@@ -87,7 +87,7 @@ Capabilities that record a human decision (accepting delivery scope, recording o
 archiving a durable conclusion, approving or requesting changes on
 reviews, suggestions and pull requests, page pull requests included; merging;
 publishing a page draft (`commitDraft`); resolving threads; the Lictory
-Intelligence policy; exporting to delivery tools) are marked `decision`.
+Intelligence policy) are marked `decision`.
 Agents change pages by proposing (`proposePageChange`: a branch, a commit and
 a pull request), never by publishing. `invoke` refuses every `decision`
 capability to a Factory agent's principal with kind `human_only` and the place

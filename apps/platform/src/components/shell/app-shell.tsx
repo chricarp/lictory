@@ -328,7 +328,7 @@ function ShellFrame({
           ) &&
           /\/(proposals|refinement)$/.test(window.location.pathname)
             ? "proposal"
-            : /\/(board|backlog|handoff)$/.test(window.location.pathname)
+            : /\/(board|backlog)$/.test(window.location.pathname)
               ? "work"
               : undefined,
         ...options,

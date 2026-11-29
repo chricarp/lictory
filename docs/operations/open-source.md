@@ -45,7 +45,7 @@ and release:
   issue/PR attachments. Keep findings outside Git and revoke an exposed
   credential before cleaning it up.
 - Keep a clean checkout working without private dependencies, personal files or
-  paid integrations: core review without AI, both delivery modes, migrations,
+  paid integrations: core review without AI, native delivery, migrations,
   the published installer, backup and restoration. Record the full local
   [verification sequence](development.md#full-verification-before-a-pull-request).
 - Old tags and images may predate the current license and notices. Review them

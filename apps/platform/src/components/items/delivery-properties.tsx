@@ -147,8 +147,7 @@ export function IterationPicker({
   const current = item.iterationId
     ? delivery.iterations.get(item.iterationId)
     : undefined;
-  if (project?.deliveryMode !== "native" || project.iterationMode === "off")
-    return null;
+  if (!project || project.iterationMode === "off") return null;
   const options = [...delivery.iterations.values()]
     .filter((i) => i.projectId === project.id && i.state !== "completed")
     .sort((a, b) => a.number - b.number);
@@ -204,8 +203,7 @@ export function EstimatePicker({
 }) {
   const { projects } = useWorkspace();
   const project = projects.find((p) => p.id === item.projectId);
-  const scale =
-    project?.deliveryMode === "native" ? project.estimateScale : "none";
+  const scale = project?.estimateScale ?? "none";
   if (scale === "none") return null;
   const options = estimateOptions[scale];
   const label =

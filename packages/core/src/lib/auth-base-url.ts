@@ -1,8 +1,8 @@
 type Environment = Readonly<Record<string, string | undefined>>;
 
 // The platform's one public origin (PLATFORM_URL): Better Auth's
-// base URL, links in email, Jira backlinks and the exact-origin check for
-// cookie-authenticated writes. Client headers never add origins. Outside
+// base URL, links in email, links back to Lictory from code hosts and Slack,
+// and the exact-origin check for cookie-authenticated writes. Client headers never add origins. Outside
 // production, BETTER_AUTH_URL and then the local dev origin are fallbacks.
 // Empty variables count as unset.
 function setting(value: string | undefined) {

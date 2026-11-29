@@ -5,7 +5,7 @@ import {
   decryptCredential,
   derivedCredentialsKeyInProduction,
   encryptCredential,
-} from "@lictory/core/delivery/credentials";
+} from "@lictory/core/lib/credentials";
 
 const secret = "test-secret";
 
@@ -16,6 +16,19 @@ void test("credentials round-trip and never appear in the ciphertext", () => {
   assert.deepEqual(decryptCredential("org-a", encoded, secret), value);
   // Fresh IV per encryption.
   assert.notEqual(encryptCredential("org-a", value, secret), encoded);
+});
+
+void test("ciphertexts stored by earlier releases still decrypt", () => {
+  // The key derivation is part of the stored format: changing it would make
+  // every stored credential unreadable.
+  assert.deepEqual(
+    decryptCredential(
+      "org-a",
+      "v1:o8h3Ll1eQYhZxSEx:6p611DWsytcfEOhUt59BzQ:HoXcE6yd9BQJwZ8QQlB9Uw",
+      "fixed-secret",
+    ),
+    { apiToken: "x" },
+  );
 });
 
 void test("a credential copied to another organization or key does not decrypt", () => {

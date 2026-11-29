@@ -1,7 +1,6 @@
 import { z } from "zod";
 import type * as s from "@lictory/core/db/schema";
 import type { PostgresJsDatabase } from "drizzle-orm/postgres-js";
-import type { DeliveryProviders } from "@lictory/core/delivery/registry";
 import type { CodeHostProviders } from "@lictory/core/code/registry";
 import type { ObjectStorage } from "@lictory/core/storage/s3";
 import type { ProposalDrafter } from "@lictory/core/ai/intake";
@@ -58,7 +57,7 @@ export const humanOnlyReasons = {
   egress:
     "Where an organization's events may be sent outside Lictory is its administrators' own decision; agents never widen it.",
   decision:
-    "Approving, merging, accepting scope, resolving discussions, recording decisions and exporting work are a person's act. An agent proposes and asks; its person decides, and text an agent reads never authorizes it.",
+    "Approving, merging, accepting scope, resolving discussions, and recording decisions are a person's act. An agent proposes and asks; its person decides, and text an agent reads never authorizes it.",
 } as const;
 export type HumanOnlyReason = keyof typeof humanOnlyReasons;
 
@@ -98,13 +97,6 @@ export type Effects = {
     deduplicationKey?: string,
   ): void;
   trackFailure(operation: string, error: unknown): void;
-  publicationCompleted?(publication: {
-    id: string;
-    organizationId: string;
-    requestedById: string;
-    status: string;
-    results: Record<string, { outcome: string }>;
-  }): void;
 };
 
 export const noEffects: Effects = {
@@ -118,8 +110,6 @@ export type CapabilityContext = {
   effects: Effects;
   // Object storage for attachments; absent when the host has none configured.
   storage?: () => ObjectStorage;
-  // Delivery adapters; defaults to the configured providers.
-  deliveryProviders?: DeliveryProviders;
   // Code host adapters; defaults to the configured hosts.
   codeHostProviders?: CodeHostProviders;
   // Lictory Intelligence adapter for proposal intake; defaults to the
@@ -199,9 +189,9 @@ export type Capability<I extends z.ZodType = z.ZodType, O = unknown> = {
   // Hints for agents (MCP tool annotations).
   destructive?: boolean;
   idempotent?: boolean;
-  // Talks to systems outside Lictory (Jira, object storage).
+  // Talks to systems outside Lictory (code hosts, Slack, object storage).
   external?: boolean;
-  // Records a human decision (approve, merge, resolve, export). The server
+  // Records a human decision (approve, merge, resolve, accept scope). The server
   // refuses it to Factory agents (`Principal.agent`), whatever their token
   // allows, and says where the person decides (`personDecisions` in
   // human-only.ts). A person's own access token may call it when the person

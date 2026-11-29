@@ -390,7 +390,8 @@ change are refused (exit 65) unless you pass `--force`:
 - a change to a generated value other state depends on: the database role
   passwords and `LICTORY_DB_NAME` (PostgreSQL keeps the old ones),
   `BETTER_AUTH_SECRET` (signs everyone out) and `DELIVERY_CREDENTIALS_KEY`
-  (stored Jira credentials become unreadable). Setting an empty one is fine.
+  (stored code host, Slack, webhook and AI provider credentials become
+  unreadable). Setting an empty one is fine.
 
 ## Instance administration
 
@@ -452,7 +453,7 @@ you are satisfied. `restore` also accepts a backup key or a local
 
 **Server loss.** Bootstrap and install a new server with the same answers and
 the `.env` secrets from your password manager (`BETTER_AUTH_SECRET` keeps
-sessions, `DELIVERY_CREDENTIALS_KEY` keeps Jira credentials readable), then
+sessions, `DELIVERY_CREDENTIALS_KEY` keeps stored credentials readable), then
 `sudo lictory restore <identity> latest`.
 
 ## Upgrades and channels

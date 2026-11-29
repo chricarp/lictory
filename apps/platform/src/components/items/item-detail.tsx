@@ -38,7 +38,6 @@ import {
   Link2,
   MoreHorizontal,
   PanelRight,
-  Upload,
   Bot,
   X,
 } from "lucide-react";
@@ -172,11 +171,6 @@ import { DiscussionSheet } from "@lictory/platform/components/discussions/presen
 import { useElementWidth } from "@lictory/platform/components/discussions/width";
 import { diffStats } from "@lictory/ui/diff";
 import {
-  ExportDialog,
-  ExternalDelivery,
-  useExportAvailability,
-} from "@lictory/platform/components/delivery/export";
-import {
   LittoConcerns,
   LittoLauncher,
 } from "@lictory/platform/components/intelligence/dock/launcher";
@@ -247,7 +241,6 @@ export function ItemDetail({
   const pathname = usePathname();
   const itemView = useItemView(item.id, !pendingCreate);
   const type = typeOf(workspace.delivery, item);
-  const native = project.deliveryMode === "native";
   const { capabilitiesIn } = workspace;
   // Stable inputs keep the item context (and every consumer) from being
   // rebuilt on renders that changed nothing about this item.
@@ -485,25 +478,15 @@ export function ItemDetail({
     },
     [attachRail],
   );
-  const [exporting, setExporting] = useState(false);
-  const exportAvailability = useExportAvailability(item);
-  // Start an agent on this item: native delivery, for people with an agent
+  // Start an agent on this item, for people with an agent
   // they may start. The dialog says what the agent works from and whether
   // the readiness policy would let agents take it on their own.
   const [startingAgent, setStartingAgent] = useState(false);
   const agents = useAgents();
   const canStartAgent =
-    native &&
     !pendingCreate &&
     !item.archivedAt &&
     startableAgents(agents.values(), workspace.userId).length > 0;
-  // Hand-off is offered for ready specifications of projects delivered in an
-  // external tool.
-  const canExport =
-    type.hasSpecification &&
-    exportAvailability.configured &&
-    exportAvailability.allowed &&
-    !item.archivedAt;
   // A comment being written on plain work (specifications use the panel).
   const [draft, setDraft] = useState<{
     quote?: string;
@@ -612,18 +595,14 @@ export function ItemDetail({
   );
   const properties = (
     <div className="space-y-1">
-      {native && (
-        <Property label="Status">
-          <IssueStatus
-            projectId={item.projectId}
-            statusId={item.statusId}
-            onChange={
-              canChange ? (statusId) => update({ statusId }) : undefined
-            }
-            hint={startHint}
-          />
-        </Property>
-      )}
+      <Property label="Status">
+        <IssueStatus
+          projectId={item.projectId}
+          statusId={item.statusId}
+          onChange={canChange ? (statusId) => update({ statusId }) : undefined}
+          hint={startHint}
+        />
+      </Property>
       {item.refinementState && (
         <Property label="Refinement">
           <RefinementStatus
@@ -656,7 +635,7 @@ export function ItemDetail({
           onChange={canChange ? (teamId) => update({ teamId }) : undefined}
         />
       </Property>
-      {native && project.iterationMode !== "off" && (
+      {project.iterationMode !== "off" && (
         <Property
           label={project.iterationMode === "automatic" ? "Cycle" : "Sprint"}
         >
@@ -668,7 +647,7 @@ export function ItemDetail({
           />
         </Property>
       )}
-      {native && project.estimateScale !== "none" && (
+      {project.estimateScale !== "none" && (
         <Property label="Estimate">
           <EstimatePicker
             item={item}
@@ -684,17 +663,15 @@ export function ItemDetail({
           onChange={canChange ? (priority) => update({ priority }) : undefined}
         />
       </Property>
-      {native && (
-        <Property label="Owner">
-          <OwnerField
-            itemId={item.id}
-            assigneeId={item.assigneeId}
-            onChange={
-              canChange ? (assigneeId) => update({ assigneeId }) : undefined
-            }
-          />
-        </Property>
-      )}
+      <Property label="Owner">
+        <OwnerField
+          itemId={item.id}
+          assigneeId={item.assigneeId}
+          onChange={
+            canChange ? (assigneeId) => update({ assigneeId }) : undefined
+          }
+        />
+      </Property>
       {(Boolean(parent) ||
         enabledTypes(workspace.delivery, item.projectId).some(
           (candidate) => candidate.level > type.level,
@@ -752,11 +729,9 @@ export function ItemDetail({
   // The workflow card names accepted and delivered revisions; the scope
   // panel appears when there is a decision to make: accepting a ready
   // revision, or an amendment of the accepted one.
-  const scopeInDocument =
-    native &&
-    (item.committedRevisionId
-      ? item.committedRevisionId !== item.revisionId
-      : item.refinementState === "ready");
+  const scopeInDocument = item.committedRevisionId
+    ? item.committedRevisionId !== item.revisionId
+    : item.refinementState === "ready";
   // Properties lead, readiness follows, then the review and the rest.
   const panel = (
     <div className="space-y-6 p-4">
@@ -776,7 +751,6 @@ export function ItemDetail({
       ) : (
         <DefinitionOfDonePanel />
       )}
-      <ExternalDelivery item={item} />
       {!pendingCreate && (
         <ItemCode item={item} project={project} canChange={canChange} />
       )}
@@ -889,23 +863,6 @@ export function ItemDetail({
                   </Button>
                 )
               )}
-              {canExport && exportAvailability.external && (
-                <Button
-                  variant="secondary"
-                  size="sm"
-                  className="max-sm:hidden"
-                  disabled={item.refinementState !== "ready"}
-                  title={
-                    item.refinementState === "ready"
-                      ? `Hand off to ${exportAvailability.connection?.name ?? exportAvailability.tool.name}`
-                      : "Only ready specifications can be handed off."
-                  }
-                  onClick={() => setExporting(true)}
-                >
-                  <Upload className="size-3.5" /> Hand off to{" "}
-                  {exportAvailability.tool.name}
-                </Button>
-              )}
               {!pendingCreate && (
                 <WatchButton
                   organizationId={workspace.organization.id}
@@ -996,29 +953,6 @@ export function ItemDetail({
                           aria-hidden
                         />
                         Start agent…
-                      </DropdownItem>
-                    )}
-                    {canExport && (
-                      <DropdownItem
-                        className={cn(
-                          "flex w-full items-center gap-2 rounded-md px-2 py-1.5 text-left text-[13px] hover:bg-muted disabled:opacity-50",
-                          // External delivery has its own header button
-                          // where there is room for it.
-                          exportAvailability.external && "sm:hidden",
-                        )}
-                        disabled={item.refinementState !== "ready"}
-                        title={
-                          item.refinementState === "ready"
-                            ? undefined
-                            : "Only ready specifications can be handed off."
-                        }
-                        onClick={() => {
-                          close();
-                          setExporting(true);
-                        }}
-                      >
-                        <Upload className="size-3.5 text-muted-foreground" />
-                        Hand off to {exportAvailability.tool.name}…
                       </DropdownItem>
                     )}
                     <DropdownItem
@@ -1154,7 +1088,7 @@ export function ItemDetail({
                     <div className="mt-3 flex flex-wrap items-center gap-x-1 gap-y-1 @min-[53rem]/frame:hidden">
                       {/* Once a revision is accepted the workflow card shows the
                         delivery status; the panel still changes it. */}
-                      {native && item.committedRevisionNumber == null && (
+                      {item.committedRevisionNumber == null && (
                         <IssueStatus
                           projectId={item.projectId}
                           statusId={item.statusId}
@@ -1174,20 +1108,18 @@ export function ItemDetail({
                             : undefined
                         }
                       />
-                      {native && (
-                        // Shares the row with priority instead of taking a line.
-                        <div className="min-w-40 flex-1">
-                          <OwnerField
-                            itemId={item.id}
-                            assigneeId={item.assigneeId}
-                            onChange={
-                              canChange
-                                ? (assigneeId) => update({ assigneeId })
-                                : undefined
-                            }
-                          />
-                        </div>
-                      )}
+                      {/* Shares the row with priority instead of taking a line. */}
+                      <div className="min-w-40 flex-1">
+                        <OwnerField
+                          itemId={item.id}
+                          assigneeId={item.assigneeId}
+                          onChange={
+                            canChange
+                              ? (assigneeId) => update({ assigneeId })
+                              : undefined
+                          }
+                        />
+                      </div>
                     </div>
                   </>
                 )}
@@ -1423,9 +1355,6 @@ export function ItemDetail({
             </Drawer>
           </div>
         </div>
-        {exporting && (
-          <ExportDialog item={item} onClose={() => setExporting(false)} />
-        )}
         {startingAgent && (
           <StartSessionDialog
             workItemId={item.id}

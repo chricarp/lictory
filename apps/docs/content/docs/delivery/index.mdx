@@ -1,53 +1,12 @@
 ---
 title: Deliver the work
-description: Choose where a project's work is delivered, and turn a ready specification into an accepted, delivered agreement.
+description: Turn a ready specification into an accepted, delivered agreement on the project's board, backlog and iterations.
 ---
 
-Delivery is where an agreed specification gets built. Each project chooses
-one place to deliver:
-
-- **In Lictory**: a board, a ranked backlog, sprints or cycles, estimates and
-  reports, next to the specifications.
-- **In Jira**: Lictory refines, reviews and approves; ready work is handed
-  off to Jira, which runs delivery. See [Deliver in Jira](/integrations/jira).
-
-Exactly one system owns delivery state. A native project's status, assignee
-and iterations live in Lictory; a Jira project's status and assignee live in
-Jira and are only read back. Refinement, reviews, approvals and readiness work
-the same in both modes.
-
-## Choose the delivery mode
-
-<Steps>
-<Step>
-
-### Open the project's delivery settings
-
-Project administrators open **Project settings → Delivery**, section
-**Where work is delivered**.
-
-</Step>
-<Step>
-
-### Pick a mode
-
-- **Deliver in Lictory**: board, backlog, sprints or cycles and estimates;
-  readiness can gate starting spec-backed work; nothing is handed off.
-- **Hand off to Jira**: ready work is handed off to one Jira project; status
-  and assignee are read back; iterations and estimates are planned in Jira.
-
-</Step>
-<Step>
-
-### Confirm the switch
-
-Switching to Jira turns off iterations and estimates and replaces the board
-and backlog with the **Hand-off** view. Items, specifications and history are
-kept, and you can switch back. Complete any active sprint or cycle first so
-its report is frozen and its unfinished work has a home.
-
-</Step>
-</Steps>
+Delivery is where an agreed specification gets built. Every project delivers
+in Lictory: a board, a ranked backlog, sprints or cycles, estimates and
+reports, next to the specifications. Status, assignee and iterations live in
+Lictory, so one system owns the work.
 
 ## Ready is not accepted
 
@@ -66,8 +25,7 @@ stay visible on the item and in its [version history](/specifications/history).
 
 ## Accept a specification for delivery
 
-Native projects only. You need a discipline that can **Change properties**
-in the project.
+You need a discipline that can **Change properties** in the project.
 
 <Steps>
 <Step>
@@ -155,14 +113,8 @@ Definition of Ready**, under **When work starts before it's ready**:
 | **Warn**  | The default. The move or acceptance goes through, the failing checks are recorded in the item's activity, and the item shows it was an exception. |
 | **Block** | Only ready specifications can start. The board refuses the move, and the accept button stays disabled until the checks pass.                      |
 
-In Jira projects the policy does not apply: only ready specifications are
-handed off.
-
 ## What to watch for
 
-- **Jira projects accept by handing off.** There is no **Accept for
-  delivery** in external mode; the handed-off revision is the scope boundary.
-  See [Deliver in Jira](/integrations/jira).
 - **Agents ask first.** Litto and MCP agents cannot start or complete a
   specification without an accepted revision; they ask you to accept the
   scope. Plain work keeps its fast path. See [agents](/integrations/agents).
@@ -186,5 +138,4 @@ handed off.
   <Card title="Break down a specification" href="/delivery/breakdown" />
   <Card title="The board" href="/delivery/board" />
   <Card title="Sprints and cycles" href="/delivery/iterations" />
-  <Card title="Deliver in Jira" href="/integrations/jira" />
 </Cards>

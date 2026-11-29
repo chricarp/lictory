@@ -6,7 +6,7 @@ description: How a spec-backed work item moves from a rough proposal through ref
 Refinement turns "Product wants to build this" into "Engineering can safely
 commit to building this", on one **work item**: the same `PAY-2` starts as a
 rough proposal, collects revisions, discussions and reviews, becomes ready,
-and is delivered in Lictory or handed off to a delivery tool.
+and is delivered.
 
 <Lifecycle />
 
@@ -48,7 +48,7 @@ Delivery**.
 | In refinement    | **Agree on what to build**                                      | Requesting a review moves the item to _In review_                                                            |
 | In review        | **Review the current specification**                            | Reviewers approve the current revision; blocking discussions are resolved                                    |
 | Ready            | **Ready for delivery**                                          | Every [readiness check](/review/readiness) passes, so Lictory sets it for you                                |
-| Delivery         | **Accepted for delivery**, **Delivery underway**, **Delivered** | Accepting the revision (in Lictory) or handing it off (to Jira)                                              |
+| Delivery         | **Accepted for delivery**, **Delivery underway**, **Delivered** | Accepting the revision for delivery                                                                          |
 
 ![PAY-2 "Retry failed card captures" in review: revision 2 of the specification with its review rail, required Engineering and QA reviews and readiness checks beside the text](/screenshots/specification-review.webp)
 
@@ -67,8 +67,7 @@ field:
 - **Refinement state** says how far the specification has got: **Draft**,
   **In refinement**, **In review** or **Ready**.
 - **Delivery status** says how far the work has got: the project's workflow
-  status (Backlog, Todo, In Progress, Done…) in a native project, or the
-  delivery tool's status in an external one.
+  status (Backlog, Todo, In Progress, Done…).
 
 A specification can be **Ready** while its work has not started, and an
 item can be **In Progress** while a later revision is back **In review**. The
@@ -130,9 +129,8 @@ types. An item opened from one of these views keeps the view highlighted in
 the sidebar and first in the breadcrumb, one click back to the list.
 
 **Ready for delivery** means the checks pass, not a commitment: the team
-still decides when to build it, by accepting the revision in a native project
-or handing it off in an external one. See [delivery](/delivery) and
-[Jira](/integrations/jira).
+still decides when to build it by accepting the revision. See
+[delivery](/delivery).
 
 ## Where to go next
 

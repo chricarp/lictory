@@ -172,8 +172,8 @@ lictory-production_zero_replica`, then `lictory-compose production up -d
    against the lost history go through the server's normal validation and
    may be rejected.
 6. Writes after the backup are lost. Tell affected organizations what window
-   was lost. Jira items exported in that window still exist in Jira; check
-   their links before the next export.
+   was lost. Branches, pull requests, comments and Slack messages Lictory
+   sent in that window still exist at the code host and in Slack.
 
 ## Zero replica loss or a wedged replica
 
@@ -209,10 +209,11 @@ stale slot (above) before anything else.
 ## Worker crashes and restarts
 
 The worker is restarted by Docker (`restart: unless-stopped`). Jobs are rows
-in PostgreSQL with leases (AI runs, the notification email outbox, delivery
-exports) and are retried after a lease expires; queued notification events
+in PostgreSQL with leases (AI runs, the notification email outbox, code host
+writes) and are retried after a lease expires; queued notification events
 are fanned out in one transaction each batch and simply stay queued; external calls are idempotent
-(email idempotency keys, Jira create attempts recorded before the call). A
+(email idempotency keys, code host writes that look for their earlier result
+before a retry). A
 crash therefore delays work but does not lose or duplicate it. The monitor
 reports work stuck past its expected time. Inspect with
 `lictory-compose production logs --tail 200 worker`.
@@ -243,7 +244,8 @@ once the database is reachable again.
 1. Create a new server and provision it ([deployment](deployment.md)).
 2. Restore `.env` from the password manager (new database passwords are fine;
    keep `BETTER_AUTH_SECRET` to keep sessions valid and
-   `DELIVERY_CREDENTIALS_KEY` to keep Jira credentials readable).
+   `DELIVERY_CREDENTIALS_KEY` to keep stored code host, Slack, webhook and AI
+   provider credentials readable).
 3. Prepare the active release (`deploy.sh production prepare < release.env`,
    from the GitHub deployment journal or the release workflow) and restore the
    database as above, before activating.

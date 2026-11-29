@@ -17,7 +17,6 @@ test("the list beside an item keeps titles readable and previews items on hover"
     key: "NAVP",
     users: ["Ari Product", "Eve Engineer"],
     disciplines: { 0: "Product", 1: "Engineering" },
-    settings: { deliveryMode: "native" },
   });
   await seedItem(seeded, { title: "Show the refund status" });
   const workItemId = await seedItem(seeded, {

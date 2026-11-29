@@ -1,6 +1,6 @@
-// A conservative shared desktop-upload limit. Linear documents 25 MB for email
-// intake; Jira's default is larger and administrator-configurable. Browser
-// uploads use this one predictable limit until a product policy is introduced.
+// A conservative shared desktop-upload limit, common for email intake in work
+// trackers. Browser uploads use this one predictable limit until a product
+// policy is introduced.
 export const MAX_FILE_SIZE = 25 * 1024 * 1024;
 
 const types: Record<string, string[]> = {

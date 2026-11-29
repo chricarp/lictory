@@ -26,7 +26,7 @@ import { ListRow } from "@lictory/platform/components/shell/list-row";
 // operator about the same things (docs/operations/deployment.md); the
 // administrator who can fix them is often someone else, so the product says
 // it where they look. The server's own checks of the organization's
-// background work (stuck or failing jobs, failed hand-offs, and for instance
+// background work (stuck or failing jobs, failed email, and for instance
 // administrators the replication slot) come from getAdministratorHealth.
 // Nothing here is a setting; it is derived state, and the card renders
 // nothing while all is well.
@@ -154,11 +154,9 @@ function Health() {
         <ListRow
           key={`server:${problem.key}:${problem.projectId ?? index}`}
           href={
-            project
-              ? paths.handoff(org, project.key)
-              : problem.key === "intelligence_failed"
-                ? paths.settings(org, "intelligence")
-                : undefined
+            problem.key === "intelligence_failed"
+              ? paths.settings(org, "intelligence")
+              : undefined
           }
           leading={<Cog aria-hidden className="text-destructive" />}
           title={project ? `${project.key}: ${problem.title}` : problem.title}

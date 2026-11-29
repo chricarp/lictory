@@ -13,11 +13,11 @@ Organization   a company, or a very large department of one
 
 ## What each scope owns
 
-| Scope        | Owns                                                                                                                                                                                                                                                                                                          | Managed by                                               |
-| ------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------- |
-| Organization | Name and branding, membership and invitations, application roles, the work item type registry, Jira connections (credentials), whether Lictory Intelligence may run, organization-wide intelligence context, creating and archiving projects                                                                  | Organization administrators                              |
-| Project      | Key and numbering, description, members and their project role, disciplines, teams, workflow statuses, enabled types, labels and milestones, iterations and their cadence, estimate scale, delivery mode, readiness policy, Jira hand-off target, review action policy, project and team intelligence context | Project administrators (and organization administrators) |
-| Team         | Name, description, members                                                                                                                                                                                                                                                                                    | Project administrators                                   |
+| Scope        | Owns                                                                                                                                                                                                                                                                         | Managed by                                               |
+| ------------ | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------- |
+| Organization | Name and branding, membership and invitations, application roles, the work item type registry, code host connections and the Slack installation (credentials), whether Lictory Intelligence may run, organization-wide intelligence context, creating and archiving projects | Organization administrators                              |
+| Project      | Key and numbering, description, members and their project role, disciplines, teams, workflow statuses, enabled types, labels and milestones, iterations and their cadence, estimate scale, readiness policy, review action policy, project and team intelligence context     | Project administrators (and organization administrators) |
+| Team         | Name, description, members                                                                                                                                                                                                                                                   | Project administrators                                   |
 
 A team owns no configuration. Every item of a project follows the project's
 workflow, readiness policy, estimate scale and iteration cadence, whichever
@@ -25,7 +25,7 @@ team (if any) works on it. Boards and backlogs can be narrowed to a team; that
 is a view, not a different process.
 
 Each team has its own backlog page: the open work it has taken on but not yet
-planned (not in an iteration; for external projects, not yet handed off),
+planned (not in an iteration),
 ranked by the team, and the project's work that no team has taken yet. Taking
 an item sets its team; releasing it clears the team. A team's ranking moves
 items between their neighbours in the team's list, so it also orders them
@@ -68,7 +68,7 @@ implemented (see [synchronization](synchronization.md)).
 
 **Discipline** (`discipline`, per project): _what kind of work does this
 person do here, and what may they do to work items?_ Product, Engineering and
-QA are seeded in every project. Each discipline carries five capabilities:
+QA are seeded in every project. Each discipline carries four capabilities:
 
 | Capability             | Allows                                                                               |
 | ---------------------- | ------------------------------------------------------------------------------------ |
@@ -76,7 +76,6 @@ QA are seeded in every project. Each discipline carries five capabilities:
 | Change properties      | Status, priority, owner, parent, labels, milestones, iterations, ordering, archiving |
 | Request reviews        | Request and cancel reviews                                                           |
 | Can be asked to review | Be a review responsibility; members decide reviews assigned to the discipline        |
-| Hand off               | Export ready work to the project's Jira project and link existing issues             |
 
 A person's capabilities in a project are the union of their active disciplines
 there; a discipline in one project grants nothing in another. Adding someone
@@ -97,31 +96,12 @@ space is restricted to named people (see [Lictory Spaces](spaces.md#access)).
 This access covers knowledge pages only; it never grants work item
 capabilities.
 
-## Delivery modes
+## Delivery
 
-Delivery mode is a project setting, so one system owns delivery for all of a
-project's work.
-
-**Native (Lictory)**: work is delivered in Lictory with the board, backlog and
-sprints or automatic cycles. Readiness policy gates moving spec-backed work
-into a started status (`off`, `warn`, `block`). Nothing is exported.
-
-**External (Jira)**: Lictory refines, reviews and approves; Jira delivers.
-
-- Iterations and estimates are owned by Jira: switching to external requires
-  completing the active iteration and turns iterations and estimates off.
-- The project chooses one Jira project on an organization connection and maps
-  its work item types to Jira issue types.
-- The **hand-off** view replaces the board: what is ready to hand off, what
-  changed since it was handed off, what Jira reports back, and what needs
-  attention (conflicts, failures, missing issues).
-- Export rules are unchanged (explicit, evidence-gated, idempotent, see
-  [delivery](delivery.md)), and only external projects can export.
-- **Status sync back**: the worker's status sync (and an on-demand refresh) reads
-  each linked issue's status, status category and assignee from Jira. It is
-  read-only: it never writes Jira and never changes Lictory-owned fields or the
-  item's Lictory status. Routine checks that find nothing new do not rewrite
-  projections.
+Every project delivers its work in Lictory with the board, backlog and sprints
+or automatic cycles, so one system owns delivery for all of a project's work.
+Readiness policy gates moving spec-backed work into a started status (`off`,
+`warn`, `block`).
 
 ## Audit
 
@@ -140,3 +120,6 @@ moved each project's settings and workflow from its main team, split shared
 teams per project, turned organization roles into disciplines of every project
 (keeping members), made every organization member a member of every project,
 and promoted project-scoped configuration managers to project administrators.
+
+Projects could once hand their delivery to Jira Cloud (an external delivery
+mode). Migration `0067` removed that integration with its tables and data.

@@ -1,6 +1,6 @@
 # Product analytics
 
-PostHog tracks actions across refinement and both delivery modes. Set
+PostHog tracks actions across refinement and delivery. Set
 `POSTHOG_PROJECT_TOKEN`/`POSTHOG_HOST` in the application's environment: the API
 and worker read them at runtime, and the API writes them into the platform's
 SPA document (`packages/core/src/lib/public-config.ts`), so the platform build
@@ -137,8 +137,8 @@ allowlist. Events use past-tense `snake_case` names and carry `analytics_version
 and `source: client | server`. Custom events use authenticated user IDs as PostHog
 person IDs. Organization events include `organization_id` and an `organization`
 group. Item events include project, team, type, status, revision, blockers and
-readiness counts. Where available, `work_item_type`, `has_specification`,
-`status_category` and `delivery_mode` make dashboard breakdowns understandable.
+readiness counts. Where available, `work_item_type`, `has_specification` and
+`status_category` make dashboard breakdowns understandable.
 
 Browser identity is linked after successful email authentication and when an
 authenticated workspace opens, including social sign-in. It resets after successful
@@ -159,7 +159,6 @@ distinct ID, for person attribution.
 | Discovery                   | `$pageview`, `command_palette_opened`, `command_palette_result_selected`, `work_item_list_configured`                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                               | Active surfaces; search adoption; filter, sort and grouping adoption                                        |
 | Website                     | `$pageview`, `$pageleave`, `cta_clicked` (`cta`: `get_started`, `install_server`, `github` or `download`; `placement`: `header`, `hero`, `final`, `open_source` or `list`; `page_type`: `home`, `guide`, `comparison`, `alternatives`, `roundup`, `legal` or `download`; `href`, which names the file for a download), all with `site: "marketing"`                                                                                                                                                                                                                                                                                                                                                                 | Which call to action, placement and kind of page sends visitors to the installation guide or the repository |
 | Native delivery             | `work_item_ranked`, `work_item_reordered`, `relation_added`, `relation_removed`, `iteration_created`, `iteration_updated`, `iteration_started`, `iteration_completed`                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                               | Board/backlog adoption; status-category progression; iteration adoption                                     |
-| External delivery           | `delivery_connection_created`, `delivery_connection_removed`, `delivery_target_configured`, `delivery_target_removed`, `delivery_publish_previewed`, `delivery_publish_requested`, `delivery_publish_completed`, `delivery_item_linked`, `delivery_item_unlinked`                                                                                                                                                                                                                                                                                                                                                                                                                                                   | Preview → publish; completion rate; partial failure/conflict counts                                         |
 | Configuration               | Team, membership, enabled type, workflow status, work item type, label, milestone and role events from the catalog                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                  | Which configuration teams actually use; native versus external adoption                                     |
 | Supporting flows            | `attachment_uploaded`, `attachment_removed`, `work_item_watch_changed`, `notification_read_changed`, `notification_archive_changed`, `notification_preferences_updated`, `notification_preferences_reset`, `appearance_changed`, `account_profile_updated`, `account_email_change_requested`, `account_password_changed`, `two_factor_disabled`, `two_factor_backup_codes_regenerated`, `passkey_added`, `passkey_removed`, `two_factor_requirement_changed`, `member_two_factor_reset`, `account_sessions_revoked`, `account_session_revoked`, `account_deleted`, `social_account_unlinked`, `password_reset_requested`, `password_reset_completed`, `verification_email_requested`, `action_failed`, `$exception` | Attachments and notification adoption; friction and render failures                                         |
 
@@ -167,17 +166,9 @@ For funnels, select the named custom events and filter successful decisions by
 `decision`. Hold `work_item_id` constant when measuring the review journey of the
 same specification across steps. Use unique users for person activation and `organization_id` for
 workspace breakdowns (organization group analytics can also be used when available
-on the PostHog plan). Break item activity down by `delivery_mode`,
-`work_item_type` or `status_category`; distinguish lifecycle direction with
+on the PostHog plan). Break item activity down by `work_item_type` or
+`status_category`; distinguish lifecycle direction with
 `archived`, `resolved`, `blocking`, `status` and `decision`.
-
-`delivery_publish_requested` records the successful publish request's returned
-state, which can still be `running`. `delivery_publish_completed` records durable
-settlement, including scheduled recovery, exactly once per publication transition.
-Both carry `publication_id`, `publication_status`, `item_count` and per-outcome
-counts (`created_count`, `failed_count`, `conflict_count`, etc.). Do not treat a
-partial publication as an all-or-nothing success. Background recovery retains the
-requesting user's identity without assigning it to an unrelated browser session.
 
 The documentation site (`apps/docs`) adds a small funnel, all with
 `site: "docs"`: `docs_search_opened`, `docs_search_result_selected` (`path` of
@@ -189,10 +180,10 @@ documentation register `site` as a super property in `ConsentProvider`.
 ## Data boundaries
 
 Explicit analytics excludes document titles/text, discussion bodies/quotes,
-suggestion rationales/replacements, search terms, filenames, Jira diagnostics,
-external credentials, email addresses and display names. IDs, controlled domain
-values, counts, presence flags and changed field **names** are sufficient to
-understand behavior. Product activity and server payloads are never spread into
+suggestion rationales/replacements, search terms, filenames, external
+diagnostics, external credentials, email addresses and display names. IDs,
+controlled domain values, counts, presence flags and changed field **names**
+are sufficient to understand behavior. Product activity and server payloads are never spread into
 PostHog properties.
 
 Automatic pageviews observe client-side navigation. URLs and referrers lose their

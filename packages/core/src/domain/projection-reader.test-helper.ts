@@ -35,7 +35,6 @@ const typeOrder: Entity["type"][] = [
   "milestone",
   "workItem",
   "relation",
-  "externalLink",
   "revision",
   "specBranch",
   "specCommit",

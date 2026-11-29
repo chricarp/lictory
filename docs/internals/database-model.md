@@ -105,22 +105,6 @@ iterations, relations and iteration events inside one organization. One active
 iteration per project is a partial unique index; iteration state and its
 timestamps are constrained together.
 
-A `delivery_connection` is an organization's authenticated access to one
-external installation (a Jira Cloud site). Its base URL is the namespace and
-never changes; the credential is AES-GCM encrypted with the organization id as
-associated data and never leaves the server. A `delivery_target` maps one
-project to an external project and its work item types to external types.
-
-`work_item_external_link` records where an item was exported: at most one link
-per item and connection, and an external identity maps to at most one local
-item, so a retried export cannot create duplicate delivery work. A pending link
-can be reserved before it has an external ID. The link remembers the revision
-and payload hash last pushed and the external last-modified time right after
-that push, so re-exports skip unchanged items and detect external edits.
-Title, content and labels are owned here and pushed one-way on explicit export;
-external status is a read-only copy. Adapters live behind
-`src/delivery/provider.ts`; nothing else may know provider-specific shapes.
-
 ## Lictory Spaces
 
 Spaces, pages and their history live in `packages/core/src/db/spaces-schema.ts`

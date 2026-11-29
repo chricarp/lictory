@@ -1,10 +1,9 @@
 import type { WorkItem } from "@lictory/core/contracts/protocol";
 import {
-  deliveryCategory,
-  readyForSelection,
-  type ExternalLink,
-} from "@lictory/core/lib/lifecycle";
-import type { Delivery, Project } from "@lictory/core/lib/work-items";
+  categoryOf,
+  type Delivery,
+  type Project,
+} from "@lictory/core/lib/work-items";
 
 // What Home shows, derived from synchronized state. Each list says how many
 // rows exist in all, so Home can show the first few and link to the rest.
@@ -15,9 +14,8 @@ type Context = {
   items: readonly WorkItem[];
   projects: readonly Project[];
   delivery: Delivery;
-  links: ReadonlyMap<string, ExternalLink>;
   userId: string;
-  // Native delivery: whether work may start now, by the one rule the
+  // Whether work may start now, by the one rule the
   // server enforces and the item and the Factory queue show
   // (`claimability`: agreed scope, readiness, blockers, no live claim).
   startable?: (item: WorkItem) => boolean;
@@ -30,21 +28,16 @@ function first<T>(all: T[], limit: number): Listed<T> {
   return { rows: all.slice(0, limit), total: all.length };
 }
 
-// Work assigned to me that has started (in Lictory, or in the delivery tool
-// for projects delivered there), most recently changed first.
+// Work assigned to me that has started, most recently changed first.
 export function inFlight(
-  { items, projects, delivery, links, userId }: Context,
+  { items, projects, delivery, userId }: Context,
   limit: number,
 ): Listed<WorkItem> {
   const byId = new Map(projects.map((p) => [p.id, p]));
   const started = items.filter((item) => {
     if (item.archivedAt || item.assigneeId !== userId) return false;
     const project = byId.get(item.projectId);
-    return (
-      !!project &&
-      deliveryCategory(item, project, delivery, links.get(item.id)) ===
-        "started"
-    );
+    return !!project && categoryOf(delivery, item) === "started";
   });
   return first(started.sort(newest), limit);
 }
@@ -54,14 +47,12 @@ export function inFlight(
 // project's policy asks): mine first, then unassigned. Work assigned to
 // someone else is theirs to start. A ready specification nobody accepted
 // yet is not here: accepting it is its owner's act, in Waiting on you. Work
-// broken down into open children starts through the children. In external
-// delivery: ready specifications not handed off yet.
+// broken down into open children starts through the children.
 export function readyToStart(
   {
     items,
     projects,
     delivery,
-    links,
     userId,
     startable,
   }: Context & { startable: (item: WorkItem) => boolean },
@@ -72,9 +63,7 @@ export function readyToStart(
   for (const child of items) {
     if (!child.parentId || child.archivedAt) continue;
     const project = byId.get(child.projectId);
-    const category =
-      project &&
-      deliveryCategory(child, project, delivery, links.get(child.id));
+    const category = project && categoryOf(delivery, child);
     if (category !== "done" && category !== "canceled")
       parents.add(child.parentId);
   }
@@ -83,8 +72,6 @@ export function readyToStart(
     if (item.assigneeId && item.assigneeId !== userId) return false;
     const project = byId.get(item.projectId);
     if (!project) return false;
-    if (project.deliveryMode !== "native")
-      return readyForSelection(item, project, delivery, links.get(item.id));
     return !parents.has(item.id) && startable(item);
   });
   ready.sort(
@@ -126,7 +113,6 @@ export function recentOutcomes<S extends OutcomeSession>(
     items,
     projects,
     delivery,
-    links,
     userId,
     sessions,
     agentOwner,
@@ -150,10 +136,7 @@ export function recentOutcomes<S extends OutcomeSession>(
     if (item.archivedAt || !recent(item.updatedAt)) continue;
     if (item.assigneeId !== userId && item.createdById !== userId) continue;
     const project = byId.get(item.projectId);
-    if (
-      project &&
-      deliveryCategory(item, project, delivery, links.get(item.id)) === "done"
-    )
+    if (project && categoryOf(delivery, item) === "done")
       rows.push({
         kind: "item",
         key: `item:${item.id}`,
@@ -340,7 +323,6 @@ const itemKinds: Record<string, readonly [string, string]> = {
     "item with changes requested",
     "items with changes requested",
   ],
-  "Publish failed": ["failed hand-off", "failed hand-offs"],
   "Ready for delivery": ["item ready for delivery", "items ready for delivery"],
 };
 

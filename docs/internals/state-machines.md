@@ -64,8 +64,8 @@ the database and names what decides how it moves:
   approval becomes stale because a revision changed, never because someone
   set it. Look for the rule in the command named as its owner.
 - **job**: background work that one module claims and settles under a lease
-  (Intelligence runs, exports to delivery tools, notification email, data
-  exports, organization deletion, Litto runs). The claim is one conditional
+  (Intelligence runs, notification email, data exports, organization
+  deletion, Litto runs). The claim is one conditional
   update and every later write is fenced by the lease or attempt, so a crashed
   worker cannot overwrite a newer one. Keep all writes of a job's status in
   its module.

@@ -282,27 +282,6 @@ export function webRoutes() {
     }
   });
 
-  // Delivery actions call external systems: online-only capabilities.
-  app.post(
-    "/api/delivery",
-    actionRoute(
-      {
-        connect: "connectDelivery",
-        disconnect: "disconnectDelivery",
-        listProjects: "listDeliveryProjects",
-        describeProject: "describeDeliveryProject",
-        setTarget: "setDeliveryTarget",
-        removeTarget: "removeDeliveryTarget",
-        preview: "previewDeliveryExport",
-        publish: "publishDelivery",
-        publication: "getDeliveryPublication",
-        linkExisting: "linkExternalItem",
-        unlink: "unlinkExternalItem",
-      },
-      "Invalid delivery request.",
-    ),
-  );
-
   app.get("/api/files", async (c) => {
     try {
       return json(

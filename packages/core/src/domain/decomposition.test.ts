@@ -791,7 +791,7 @@ void test("breakdown changes cannot rewrite spec-backed text or work already und
   });
   await assert.rejects(
     f.commit(branchId, [await changeOf(f, task, { parentId: null })]),
-    /accepted, underway or handed off/,
+    /accepted or underway/,
   );
   await assert.rejects(
     f.commit(branchId, [

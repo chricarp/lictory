@@ -470,6 +470,13 @@
       "when": 1795785495843,
       "tag": "0066_single_key_shortcuts",
       "breakpoints": true
+    },
+    {
+      "idx": 67,
+      "version": "7",
+      "when": 1795868813522,
+      "tag": "0067_remove_external_delivery",
+      "breakpoints": true
     }
   ]
 }

@@ -35,7 +35,7 @@ import { ModelsScene } from "@lictory/marketing/components/landing/scenes/models
 import { SpacesEditorScene } from "@lictory/marketing/components/landing/scenes/spaces-editor-scene";
 import {
   BoardStill,
-  PublishStill,
+  DoneStill,
 } from "@lictory/marketing/components/landing/scenes/delivery-scenes";
 import { openSource } from "@lictory/marketing/lib/open-source";
 import { TrackedLink } from "@lictory/marketing/components/marketing/tracked-link";
@@ -307,10 +307,10 @@ function Delivery() {
         id="delivery"
         compact
         label="Delivery"
-        title="Deliver in Lictory, or publish to Jira"
+        title="One system owns the work"
       >
-        Stories and tasks remember the revision they came from. One system owns
-        delivery per project.
+        Stories and tasks remember the revision they came from, and the same
+        place that agreed on them tracks them to done.
       </SectionHeading>
       <div className="delivery-options">
         <article>
@@ -322,13 +322,12 @@ function Delivery() {
           </p>
         </article>
         <article>
-          <PublishStill />
-          <h3>Publish to Jira</h3>
+          <DoneStill />
+          <h3>Done on evidence</h3>
           <p>
-            Refine in Lictory, execute in Jira. Published items link to their
-            revision.
+            An item is done when its Definition of Done passes: pull request
+            merged, required checks green. An agent’s report changes nothing.
           </p>
-          <p className="delivery-meta">Jira today · Linear is coming</p>
         </article>
       </div>
     </section>

@@ -16,7 +16,6 @@ import {
   type Principal,
   type Surface,
 } from "@lictory/core/capabilities/core";
-import { deliveryCapabilities } from "@lictory/core/capabilities/delivery";
 import { codeCapabilities } from "@lictory/core/capabilities/code";
 import {
   assertHumanOnlyMetadata,
@@ -58,7 +57,6 @@ export const capabilities: readonly AnyCapability[] = [
   ...knowledgeCapabilities,
   ...decisionCapabilities,
   ...notificationCapabilities,
-  ...deliveryCapabilities,
   ...intelligenceCapabilities,
   ...attachmentCapabilities,
   ...brandingCapabilities,

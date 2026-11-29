@@ -15,7 +15,7 @@ import {
   decryptCredential,
   derivedCredentialsKeyInProduction,
   encryptCredential,
-} from "@lictory/core/delivery/credentials";
+} from "@lictory/core/lib/credentials";
 import { platformUrl } from "@lictory/core/lib/auth-base-url";
 import type { Environment } from "@lictory/core/lib/env";
 import {
@@ -337,18 +337,14 @@ export async function saveSlackApp(
 }
 
 // A new installation without DELIVERY_CREDENTIALS_KEY in production must
-// not store credentials derived from BETTER_AUTH_SECRET (as for Jira).
+// not store credentials derived from BETTER_AUTH_SECRET (as for code hosts).
 async function requireCredentialsKey(tx: Tx, environment: Environment) {
   if (!derivedCredentialsKeyInProduction(environment)) return;
-  const [delivery] = await tx
-    .select({ id: s.deliveryConnection.id })
-    .from(s.deliveryConnection)
-    .limit(1);
   const [slack] = await tx
     .select({ id: s.slackInstallation.id })
     .from(s.slackInstallation)
     .limit(1);
-  if (!delivery && !slack)
+  if (!slack)
     throw new DomainError(
       "unavailable",
       "Slack cannot be connected: DELIVERY_CREDENTIALS_KEY is not set. An operator must set it and restart Lictory (see docs/operations/configuration.md).",

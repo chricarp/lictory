@@ -38,7 +38,7 @@ export const siteDescription =
 
 /** A self-contained summary that still makes sense when quoted on its own. */
 export const siteSummary =
-  "Lictory is the control plane of a software factory: one self-hosted product where a software team and its agents talk in channels, agree on specifications reviewed like code, and let coding agents (Claude Code, Codex, OpenCode, Gemini CLI or a built-in agent) implement them on runners the team controls, with pull requests and checks from GitHub, GitLab or Bitbucket. People make the decisions: specification approvals stay human, and an agent's code merges automatically only when the project's autonomy policy allows it and every required check passes. Delivery runs in Lictory or in Jira. " +
+  "Lictory is the control plane of a software factory: one self-hosted product where a software team and its agents talk in channels, agree on specifications reviewed like code, and let coding agents (Claude Code, Codex, OpenCode, Gemini CLI or a built-in agent) implement them on runners the team controls, with pull requests and checks from GitHub, GitLab or Bitbucket. People make the decisions: specification approvals stay human, and an agent's code merges automatically only when the project's autonomy policy allows it and every required check passes. Delivery runs in Lictory too, so one system owns the work. " +
   openSource.summary;
 
 /** Browser chrome colors: the page's paper and ink backgrounds. */

@@ -190,13 +190,11 @@ single self-contained binary for Linux, macOS and Windows (x64 and arm64).
 
 ## Claims and the factory loop
 
-A **claim** is a lease by an agent session on one native delivery item. The
-item is **claimable** when its project is native, its delivery status is not
-started, every item that blocks it is done, nobody holds it, and the
+A **claim** is a lease by an agent session on one delivery item. The
+item is **claimable** when its delivery status is not started, every item that blocks it is done, nobody holds it, and the
 readiness policy allows starting it: a spec-backed item is Ready with its
 scope accepted; an item without a specification is covered by its parent's
-accepted scope. External-delivery projects have no claims: the delivery tool
-owns execution.
+accepted scope.
 
 A project's **autonomy policy** decides how much the factory does by itself:
 

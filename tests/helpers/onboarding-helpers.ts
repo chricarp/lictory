@@ -8,7 +8,6 @@ export async function createWorkspace(
     handle,
     project,
     key,
-    mode = "native",
     planning = "off",
     finish = true,
   }: {
@@ -16,7 +15,6 @@ export async function createWorkspace(
     handle?: string;
     project: string;
     key: string;
-    mode?: "native" | "external";
     planning?: "off" | "manual";
     finish?: boolean;
   },
@@ -27,7 +25,7 @@ export async function createWorkspace(
   await page.getByLabel("Project", { exact: true }).fill(project);
   await page.getByLabel("Key", { exact: true }).fill(key);
   await page.getByRole("button", { name: "Continue", exact: true }).click();
-  await configureFirstProject(page, mode);
+  await configureFirstProject(page);
   if (finish) {
     await page
       .getByRole("button", { name: "Skip and finish", exact: true })
@@ -56,21 +54,8 @@ export async function createWorkspace(
   }
 }
 
-/** From the delivery step through Intelligence to the people step. */
-export async function configureFirstProject(
-  page: Page,
-  mode: "native" | "external" = "native",
-  aiEnabled?: boolean,
-) {
-  await expect(
-    page.getByRole("heading", { name: "Where does delivery happen?" }),
-  ).toBeVisible();
-  await page
-    .getByRole("radio", {
-      name: mode === "native" ? "Deliver in Lictory" : "Hand off to Jira",
-    })
-    .click();
-  await page.getByRole("button", { name: "Continue", exact: true }).click();
+/** From the Intelligence step to the people step. */
+export async function configureFirstProject(page: Page, aiEnabled?: boolean) {
   await expect(
     page.getByRole("heading", { name: "Lictory Intelligence", exact: true }),
   ).toBeVisible();

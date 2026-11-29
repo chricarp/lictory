@@ -1106,10 +1106,6 @@ html {
   border-radius: 15px 15px 0 0;
   background: var(--muted);
 }
-.delivery-meta {
-  color: var(--muted-foreground) !important;
-  font-size: 13px !important;
-}
 
 /* Spaces: the live draft at full width, then a reviewed change beside its
    copy, then what every space has. */

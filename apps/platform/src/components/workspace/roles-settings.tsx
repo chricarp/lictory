@@ -45,11 +45,6 @@ export const capabilityMeta: Record<
     description:
       "This discipline, or one of its members, can be assigned a review and approve it.",
   },
-  publishDelivery: {
-    label: "Hand off",
-    description:
-      "Hand off ready work to the project's delivery tool and link existing issues.",
-  },
 };
 
 // Organization members: the application role (Admin / Member) and a summary

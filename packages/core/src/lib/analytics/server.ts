@@ -1,6 +1,5 @@
 import { PostHog } from "posthog-node";
 import type { AnalyticsProperties } from "@lictory/core/lib/analytics/events";
-import { publicationProperties } from "@lictory/core/lib/analytics/publication";
 import { analyticsEventId } from "@lictory/core/lib/analytics/identity";
 import {
   analyticsConsentMode,
@@ -110,28 +109,5 @@ export function trackServerFailure(
     "action_failed",
     { operation, error_category: category },
     headers,
-  );
-}
-
-export function trackPublicationCompleted(
-  publication: {
-    id: string;
-    organizationId: string;
-    requestedById: string;
-    status: string;
-    results: Record<string, { outcome: string }>;
-  },
-  headers?: Headers,
-) {
-  trackServer(
-    publication.requestedById,
-    "delivery_publish_completed",
-    {
-      ...publicationProperties(publication),
-      organization_id: publication.organizationId,
-      provider: "jira",
-    },
-    headers,
-    publication.id,
   );
 }

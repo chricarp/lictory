@@ -1,17 +1,6 @@
-import type {
-  Directory,
-  Entity,
-  EntityOf,
-  StatusCategory,
-  WorkItem,
-} from "@lictory/core/contracts/protocol";
-import {
-  categoryOf,
-  type Delivery,
-  type Project,
-} from "@lictory/core/lib/work-items";
+import type { WorkItem } from "@lictory/core/contracts/protocol";
+import { categoryOf, type Delivery } from "@lictory/core/lib/work-items";
 
-export type ExternalLink = EntityOf<"externalLink">;
 export type LifecycleStage =
   | "proposal"
   | "refinement"
@@ -76,70 +65,17 @@ type LifecycleItem = Pick<
   committedRevisionId?: string | null;
 };
 
-// Use the current delivery target when connections change. A reserved link
-// without an external issue never claims that a handoff succeeded.
-export function externalLinksByItem(
-  entities: Iterable<Entity>,
-  targets: Directory["delivery"]["targets"],
-) {
-  const connections = new Map(
-    targets.map((t) => [t.projectId, t.connectionId]),
-  );
-  const links = new Map<string, ExternalLink>();
-  for (const entity of entities) {
-    if (entity.type !== "externalLink") continue;
-    const current = links.get(entity.workItemId);
-    const preferred = connections.get(entity.projectId);
-    if (
-      !current ||
-      (entity.connectionId === preferred &&
-        current.connectionId !== preferred) ||
-      (entity.connectionId === current.connectionId &&
-        (entity.syncedAt ?? "") > (current.syncedAt ?? ""))
-    )
-      links.set(entity.workItemId, entity);
-  }
-  return links;
-}
-
-export function deliveryCategory(
-  item: Pick<WorkItem, "statusId">,
-  project: Pick<Project, "deliveryMode">,
-  delivery: Delivery,
-  link?: ExternalLink,
-): StatusCategory | undefined {
-  if (project.deliveryMode === "native") return categoryOf(delivery, item);
-  if (!link?.externalKey) return undefined;
-  switch (link.externalStatusCategory) {
-    case "done":
-      return "done";
-    case "in_progress":
-      return "started";
-    case "todo":
-      return "unstarted";
-    default:
-      return undefined;
-  }
-}
-
 // Readiness is eligibility; commitment and execution are separate facts.
 // Tentative iteration planning does not commit an unready specification.
 export function lifecycleStage(
   item: LifecycleItem,
-  project: Pick<Project, "deliveryMode">,
   delivery: Delivery,
-  link?: ExternalLink,
 ): LifecycleStage {
-  const category = deliveryCategory(item, project, delivery, link);
+  const category = categoryOf(delivery, item);
   if (category === "done") return "completed";
   if (category === "canceled") return "canceled";
   if (category === "started") return "underway";
-  if (
-    project.deliveryMode === "external"
-      ? Boolean(link?.externalKey) || link?.status === "pending"
-      : Boolean(item.committedRevisionId)
-  )
-    return "committed";
+  if (item.committedRevisionId) return "committed";
   if (item.refinementState === "ready") return "ready";
   if (item.refinementState === "in_review") return "review";
   if (item.refinementState === "refinement" || item.refinementState === null)
@@ -147,52 +83,34 @@ export function lifecycleStage(
   return "proposal";
 }
 
-export function readyForSelection(
-  item: LifecycleItem,
-  project: Pick<Project, "deliveryMode">,
-  delivery: Delivery,
-  link?: ExternalLink,
-) {
+export function readyForSelection(item: LifecycleItem, delivery: Delivery) {
   return (
     !item.archivedAt &&
     item.refinementState === "ready" &&
-    lifecycleStage(item, project, delivery, link) === "ready" &&
-    (project.deliveryMode !== "external" || link?.status !== "pending")
+    lifecycleStage(item, delivery) === "ready"
   );
 }
 
-// The current specification moved past the revision accepted for native
-// delivery or published to the delivery tool.
+// The current specification moved past the revision accepted for delivery.
 export function isAmended(
-  item: Pick<WorkItem, "revisionId" | "revisionNumber"> & {
+  item: Pick<WorkItem, "revisionId"> & {
     committedRevisionId?: string | null;
   },
-  project: Pick<Project, "deliveryMode">,
-  link?: ExternalLink,
 ) {
-  return project.deliveryMode === "native"
-    ? Boolean(
-        item.committedRevisionId &&
-        item.committedRevisionId !== item.revisionId,
-      )
-    : Boolean(
-        link?.externalKey &&
-        link.publishedRevisionNumber != null &&
-        link.publishedRevisionNumber < item.revisionNumber,
-      );
+  return Boolean(
+    item.committedRevisionId && item.committedRevisionId !== item.revisionId,
+  );
 }
 
 // A later specification can need agreement while an earlier revision is
 // already being delivered. Keep that amendment discoverable without resetting
 // or inventing a delivery status for the existing agreement.
 export function refinementQueueStage(
-  item: LifecycleItem & Pick<WorkItem, "revisionId" | "revisionNumber">,
-  project: Pick<Project, "deliveryMode">,
+  item: LifecycleItem & Pick<WorkItem, "revisionId">,
   delivery: Delivery,
-  link?: ExternalLink,
 ): "proposal" | "refinement" | "review" | "ready" | undefined {
   if (item.archivedAt || item.refinementState === null) return undefined;
-  const stage = lifecycleStage(item, project, delivery, link);
+  const stage = lifecycleStage(item, delivery);
   if (
     stage === "proposal" ||
     stage === "refinement" ||
@@ -200,7 +118,7 @@ export function refinementQueueStage(
     stage === "ready"
   )
     return stage;
-  if (!isAmended(item, project, link)) return undefined;
+  if (!isAmended(item)) return undefined;
   return item.refinementState === "ready"
     ? "ready"
     : item.refinementState === "in_review"

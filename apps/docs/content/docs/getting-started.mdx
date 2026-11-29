@@ -49,9 +49,6 @@ becomes part of every identifier (`PAY-142`) and never changes; the name can.
 
 Guided setup asks only what a team must decide before its first day:
 
-- **Where does delivery happen?** _In Lictory_ (boards, backlog and
-  iterations next to the specifications) or _In Jira_ (export ready work;
-  Jira owns status and sprints). See [delivery](/concepts/delivery).
 - **Lictory Intelligence**: whether AI may review specifications, chat and
   propose fixes. Everything works without it; on a server without an AI
   provider it starts off.
@@ -61,11 +58,11 @@ Guided setup asks only what a team must decide before its first day:
 
 Everything else starts from defaults. Work item types, the workflow and the
 Product, Engineering and QA disciplines are created for you, and you become a
-project administrator in Product. A project delivered in Lictory plans
-continuously (a board and a ranked backlog) with story points, and work may
-start before its specification is ready while Lictory records what was
-missing ([readiness policy](/concepts/readiness#readiness-policy)). Change any
-of it in **Project settings** (**Planning**, **Definition of Ready**).
+project administrator in Product. A new project plans continuously (a board
+and a ranked backlog) with story points, and work may start before its
+specification is ready while Lictory records what was missing ([readiness
+policy](/concepts/readiness#readiness-policy)). Change any of it in **Project
+settings** (**Planning**, **Definition of Ready**).
 
 Setup ends on **Home**, where a checklist (visible to administrators) carries
 on: write a first proposal and invite your team, then connect a code host, a
@@ -165,16 +162,12 @@ applied as a new revision. A proposed change can also carry the
 
 ### Deliver
 
-- **In Lictory**: choose **Accept revision N for delivery** to record what
-  the team agreed to build, plan it into a sprint or cycle and move it across
-  the **Board**. Moving it to Done records the delivered revision. See
-  [Deliver](/delivery). With the autonomy policy at **Build** or
-  **Autopilot**, agents claim ready items themselves, open the pull request and
-  report progress on the item ([autonomy](/factory/autonomy)).
-- **In Jira**: connect a Jira site in **Organization settings →
-  Integrations**, choose the Jira project and type mapping in **Project
-  settings → Delivery**, then **Hand off** the ready work from the project's
-  **Hand-off** view. See [Jira](/integrations/jira).
+Choose **Accept revision N for delivery** to record what the team agreed to
+build, plan it into a sprint or cycle and move it across the **Board**.
+Moving it to Done records the delivered revision. See [Deliver](/delivery).
+With the autonomy policy at **Build** or **Autopilot**, agents claim ready
+items themselves, open the pull request and report progress on the item
+([autonomy](/factory/autonomy)).
 
 </Step>
 </Steps>
@@ -210,7 +203,7 @@ comments to reviewed publishing.
     Request reviews, approve revisions and read the readiness checks.
   </Card>
   <Card title="Deliver" href="/delivery">
-    Board, backlog, sprints and cycles, or hand-off to Jira.
+    Board, backlog, sprints and cycles.
   </Card>
   <Card title="Factory" href="/factory">
     Runners, agents and sessions, and how much they may do alone.

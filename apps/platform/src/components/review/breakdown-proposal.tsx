@@ -308,7 +308,7 @@ function ChangeExisting({
     proposals.filter(isChildChange).map((change) => change.workItemId),
   );
   // Children whose delivery has not been accepted or started; the server
-  // rechecks this (and hand-off) at merge.
+  // rechecks this at merge.
   const children = items.filter(
     (row) =>
       row.parentId === item.id &&

@@ -17,7 +17,7 @@ import {
   decryptCredential,
   derivedCredentialsKeyInProduction,
   encryptCredential,
-} from "@lictory/core/delivery/credentials";
+} from "@lictory/core/lib/credentials";
 import {
   aiState,
   aiWarnings,

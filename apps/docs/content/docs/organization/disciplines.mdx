@@ -19,24 +19,23 @@ another. Administrator roles grant no work item capability ([three separate ques
 
 ## Capabilities
 
-Each discipline turns on any of five capabilities. A person has the
+Each discipline turns on any of four capabilities. A person has the
 combined capabilities of their disciplines in that project.
 
-| Capability                     | Lets members                                                                                                                                 |
-| ------------------------------ | -------------------------------------------------------------------------------------------------------------------------------------------- |
-| **Edit specifications**        | Create spec-backed items, revise the main specification, restore revisions, merge pull requests into main                                    |
-| **Change properties**          | Change status, priority, owner, parent, labels, milestones, iterations and ordering; archive items; create plain work such as bugs and tasks |
-| **Request reviews**            | Ask a discipline to review a revision, or cancel a request                                                                                   |
-| **Can be asked to review**     | Be asked for reviews; its members decide them                                                                                                |
-| **Hand off to delivery tools** | Hand off ready work to the project's delivery tool and link existing issues                                                                  |
+| Capability                 | Lets members                                                                                                                                 |
+| -------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------- |
+| **Edit specifications**    | Create spec-backed items, revise the main specification, restore revisions, merge pull requests into main                                    |
+| **Change properties**      | Change status, priority, owner, parent, labels, milestones, iterations and ordering; archive items; create plain work such as bugs and tasks |
+| **Request reviews**        | Ask a discipline to review a revision, or cancel a request                                                                                   |
+| **Can be asked to review** | Be asked for reviews; its members decide them                                                                                                |
 
 Every new project starts with:
 
-| Discipline      | Edit specifications | Change properties | Request reviews | Can be asked to review | Hand off |
-| --------------- | :-----------------: | :---------------: | :-------------: | :--------------------: | :------: |
-| **Product**     |         Yes         |        Yes        |       Yes       |          Yes           |   Yes    |
-| **Engineering** |                     |        Yes        |       Yes       |          Yes           |          |
-| **QA**          |                     |        Yes        |       Yes       |          Yes           |          |
+| Discipline      | Edit specifications | Change properties | Request reviews | Can be asked to review |
+| --------------- | :-----------------: | :---------------: | :-------------: | :--------------------: |
+| **Product**     |         Yes         |        Yes        |       Yes       |          Yes           |
+| **Engineering** |                     |        Yes        |       Yes       |          Yes           |
+| **QA**          |                     |        Yes        |       Yes       |          Yes           |
 
 QA changes properties so testers can file bugs and move verified work along
 the board.
@@ -95,5 +94,3 @@ decide it) or to one person in it. See [review requests](/review/requests).
   Security for authentication and data exposure, UX for flows and copy.
 - Describe each discipline in one line ("Reviews feasibility, architecture
   and failure behavior") to help people pick reviewers.
-- Keep **Hand off** with the people who decide when work goes to Jira,
-  usually Product.

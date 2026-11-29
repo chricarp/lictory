@@ -24,7 +24,7 @@ export const guides: readonly Guide[] = [
     description:
       "What a Definition of Ready is, why a “Ready” status is not enough, and a practical checklist for deciding when a story is ready to build.",
     published: "2026-10-15",
-    updated: "2026-10-15",
+    updated: "2026-11-28",
     body: `A **Definition of Ready** (DoR) is the shared agreement on what a piece of work must contain before a team commits to building it. Where the Definition of Done protects the end of the work, the Definition of Ready protects the start.
 
 Unclear work is the most expensive work. An edge case found during refinement costs a conversation; found mid-sprint, it costs a rewrite and a slipped commitment.
@@ -80,7 +80,7 @@ Lictory treats readiness as CI for requirements: checks that pass as answers arr
 
 Each project adapts this per type of work: require a non-empty section such as “Acceptance criteria” or “Failure behavior”, an approval from disciplines such as QA or Security, or a manual sign-off. Before publishing a change to the definition, Lictory shows which items it would make ready and which would need more work. The definition is versioned: work already ready or done keeps the checks it met.
 
-Approvals belong to the reviewed revision, so a material change marks the affected approvals for another review. Each project decides what readiness means for delivery: informative, a warning when work starts, or a hard block. When delivery happens in Jira, only ready work can be handed off.
+Approvals belong to the reviewed revision, so a material change marks the affected approvals for another review. Each project decides what readiness means for delivery: informative, a warning when work starts, or a hard block. Agents claim only work the policy allows to start.
 
 ## Common mistakes
 
@@ -97,7 +97,7 @@ A good Definition of Ready is short, verifiable and tied to the text being built
     description:
       "Apply pull request practices to product requirements: revisions, diffs, anchored comments, suggested changes and approvals that go stale when the spec changes.",
     published: "2026-10-15",
-    updated: "2026-10-15",
+    updated: "2026-11-28",
     body: `Pull requests give every code change a diff, every comment a line, every approval a commit. Requirements, which cause at least as many defects, are usually reviewed in a meeting or a document with comments in the margin.
 
 Most of what works in code review applies to specifications, without asking product managers to learn Git.
@@ -158,7 +158,7 @@ Finally, replace the “Ready” status with checks: acceptance criteria present
 
 ## Doing this in Lictory
 
-Lictory is built around this workflow: immutable revisions with diffs, anchored threads, suggestions accepted as revisions, discipline-based reviews, revision-bound approvals that go stale after material changes, decisions and readiness checks. Approved work is delivered in Lictory or handed off to Jira.`,
+Lictory is built around this workflow: immutable revisions with diffs, anchored threads, suggestions accepted as revisions, discipline-based reviews, revision-bound approvals that go stale after material changes, decisions and readiness checks. Approved work is delivered in Lictory, each item linked to the revision it came from.`,
   },
   {
     slug: "acceptance-criteria",

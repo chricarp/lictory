@@ -313,12 +313,7 @@ export async function advanceProjectSchedule(
         eq(s.project.id, projectId),
       ),
     );
-  if (
-    !project ||
-    project.archivedAt ||
-    project.deliveryMode !== "native" ||
-    project.iterationMode !== "automatic"
-  )
+  if (!project || project.archivedAt || project.iterationMode !== "automatic")
     return false;
   const statuses = await tx
     .select({ id: s.workflowStatus.id, category: s.workflowStatus.category })
@@ -441,7 +436,6 @@ export async function automaticProjects(db: Database) {
     .where(
       and(
         eq(s.project.iterationMode, "automatic"),
-        eq(s.project.deliveryMode, "native"),
         isNull(s.project.archivedAt),
       ),
     );

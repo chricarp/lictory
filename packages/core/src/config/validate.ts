@@ -7,7 +7,7 @@ import {
   type Declaration,
   type ValidatedService,
 } from "@lictory/core/config/declarations";
-import { derivedCredentialsKeyInProduction } from "@lictory/core/delivery/credentials";
+import { derivedCredentialsKeyInProduction } from "@lictory/core/lib/credentials";
 import { env, type Environment } from "@lictory/core/lib/env";
 
 export type ConfigurationReport = { problems: string[]; warnings: string[] };
@@ -136,15 +136,15 @@ export function checkConfiguration(
     if (typeof result === "string") problems.push(result);
     else if (result) warnings.push(result.warning);
   }
-  // Existing installations may have stored Jira credentials with the key
-  // derived from BETTER_AUTH_SECRET; they keep working. New installations
-  // cannot store any until the key is set (delivery/credentials.ts).
+  // Existing installations may have stored credentials with the key derived
+  // from BETTER_AUTH_SECRET; they keep working. New installations cannot
+  // store any until the key is set (lib/credentials.ts).
   if (
     (service === "api" || service === "worker") &&
     derivedCredentialsKeyInProduction(source)
   )
     warnings.push(
-      "DELIVERY_CREDENTIALS_KEY is not set. Stored Jira credentials stay encrypted with a key derived from BETTER_AUTH_SECRET, so rotating BETTER_AUTH_SECRET would make them unreadable, and an installation without stored credentials cannot connect Jira. Set DELIVERY_CREDENTIALS_KEY to the current BETTER_AUTH_SECRET value (keeps existing credentials readable) or, on a new installation, to a new secret. See docs/operations/configuration.md.",
+      "DELIVERY_CREDENTIALS_KEY is not set. Stored credentials (code hosts, Slack, agent event webhooks, AI provider keys) stay encrypted with a key derived from BETTER_AUTH_SECRET, so rotating BETTER_AUTH_SECRET would make them unreadable, and an installation without stored credentials cannot store new ones. Set DELIVERY_CREDENTIALS_KEY to the current BETTER_AUTH_SECRET value (keeps existing credentials readable) or, on a new installation, to a new secret. See docs/operations/configuration.md.",
     );
   return { problems, warnings };
 }
