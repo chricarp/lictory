@@ -21,7 +21,7 @@
 # the currently deployed proxy image; the default carries no assets.
 ARG PREVIOUS_PROXY_IMAGE=no-previous-assets
 
-FROM --platform=$BUILDPLATFORM oven/bun:1.4.4-slim@sha256:1846adf22496bd711036aae8be147e57bdebbaea2e5264e3e0b5af1db187d9a4 AS bun
+FROM --platform=$BUILDPLATFORM oven/bun:1.4.5-slim@sha256:b780593f3e10918cbdaec3d5a08d52224b9198069a65eb47812085c2ec007643 AS bun
 
 # ---------------------------------------------------------------- build stages
 FROM --platform=$BUILDPLATFORM node:24.22-trixie-slim@sha256:54f84b4cf8432b21aaffd5d3ce8d41e12cea0d10d33c09d2f3c9879d49d6b446 AS source
@@ -109,7 +109,7 @@ RUN --mount=type=cache,target=/src/apps/marketing/.next/cache \
  && rm -rf /out/node_modules/sharp /out/node_modules/@img
 
 # ------------------------------------------- target-platform native packages
-FROM oven/bun:1.4.4-slim@sha256:1846adf22496bd711036aae8be147e57bdebbaea2e5264e3e0b5af1db187d9a4 AS bun-target
+FROM oven/bun:1.4.5-slim@sha256:b780593f3e10918cbdaec3d5a08d52224b9198069a65eb47812085c2ec007643 AS bun-target
 
 # Installs the workspace lockfile's exact versions for the target platform,
 # then keeps only the files the API, worker and collaboration bundles load
@@ -142,7 +142,7 @@ RUN --mount=type=cache,target=/root/.npm \
         "sharp@$(cat /tmp/sharp-version)"; \
     fi
 
-FROM caddy:2.11-alpine@sha256:e70b164da81ef698b3ad19af799ea6086ce6d9e48ed4079eb9fe26f6fbf14ee5 AS no-previous-assets
+FROM caddy:2.11-alpine@sha256:003a97808e781aa9f7e75cc2f43d34d461099031faf5e20faefb9f61126836f0 AS no-previous-assets
 RUN mkdir -p /srv/platform/current/assets
 
 FROM ${PREVIOUS_PROXY_IMAGE} AS previous-assets
@@ -196,7 +196,7 @@ USER node
 CMD ["node", "migrate.mjs"]
 
 # Reverse proxy with the SPA's static files (deploy/proxy/Caddyfile).
-FROM caddy:2.11-alpine@sha256:e70b164da81ef698b3ad19af799ea6086ce6d9e48ed4079eb9fe26f6fbf14ee5 AS proxy
+FROM caddy:2.11-alpine@sha256:003a97808e781aa9f7e75cc2f43d34d461099031faf5e20faefb9f61126836f0 AS proxy
 # Preserve the project and bundled-source notices in distributed images.
 COPY LICENSE THIRD_PARTY_NOTICES.md /usr/share/licenses/lictory/
 COPY LICENSES /usr/share/licenses/lictory/bundled/
@@ -219,7 +219,7 @@ HEALTHCHECK --start-interval=1s --interval=10s --timeout=5s --start-period=10s -
 
 # Backup, restore and monitoring tooling (deploy/backup, deploy/monitor), plus
 # the release's deployment bundle that deploy.sh installs on the server.
-FROM postgres:17-alpine@sha256:266d3c257594e195b309ae9d1805e54c788f1d7b375f56bf6c367aac6c917e7b AS ops
+FROM postgres:17-alpine@sha256:f9cf3e1f0066f0eb0c48707d864f0ac5941e9ff454a072077d97a4d278d07d73 AS ops
 # Preserve the project and bundled-source notices in distributed images.
 COPY LICENSE THIRD_PARTY_NOTICES.md /usr/share/licenses/lictory/
 COPY LICENSES /usr/share/licenses/lictory/bundled/
