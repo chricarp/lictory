@@ -47,6 +47,7 @@ import {
   recordDeparture,
 } from "@lictory/core/domain/account-deletion";
 import { trackServer } from "@lictory/core/lib/analytics/server";
+import { announce } from "@lictory/core/lib/signup-webhook";
 import { recordAuthAudit } from "@lictory/core/lib/auth-audit";
 import {
   auditedAuthPaths,
@@ -262,6 +263,9 @@ export const auth = betterAuth({
       },
       create: {
         after: async (user, ctx) => {
+          // The row is committed (the adapter runs without transactions);
+          // the operator's webhook is sent in the background.
+          announce({ type: "user.created", userId: user.id });
           await importProviderPhoto(db, user);
           trackServer(
             user.id,
@@ -533,6 +537,11 @@ export const auth = betterAuth({
         // Every organization starts with the default work item types; its
         // first project (with disciplines and workflow) comes from onboarding.
         afterCreateOrganization: async ({ organization, user }) => {
+          announce({
+            type: "workspace.created",
+            workspaceId: organization.id,
+            userId: user.id,
+          });
           await seedOrganization(db, organization.id);
           trackServer(
             user.id,
