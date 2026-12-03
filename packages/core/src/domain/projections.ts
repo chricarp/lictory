@@ -7,6 +7,7 @@ import {
   organizationLevelTypes,
   organizationProfileKey,
   projectionRow,
+  type DirectoryProjection,
   type OrganizationProfile,
   type ProjectionOperation,
   type ProjectionRow,
@@ -197,10 +198,11 @@ async function organizationProfile(
 async function directoryRows(
   tx: Tx,
   organizationId: string,
+  known?: DirectoryProjection,
 ): Promise<ProjectionRow[]> {
   const [profile, directory] = await Promise.all([
     organizationProfile(tx, organizationId),
-    organizationDirectory(tx, organizationId),
+    known ?? organizationDirectory(tx, organizationId),
   ]);
   if (!profile) return [];
   const row = (key: string, type: string, data: object): ProjectionRow => ({
@@ -227,8 +229,21 @@ export async function refreshDirectoryProjection(
   organizationId: string,
 ) {
   await lock(tx, organizationId);
+  return writeDirectoryProjection(tx, organizationId);
+}
+
+// The same for a writer that already holds the organization lock. `known` is
+// the directory as that writer read it in this transaction: a writer that
+// changed none of the directory's inputs since passes it instead of having
+// every table read again. The stored row is still compared with it, so a
+// directory that fell behind is repaired by the next mutation as before.
+export async function writeDirectoryProjection(
+  tx: Tx,
+  organizationId: string,
+  known?: DirectoryProjection,
+) {
   const [rows, stored] = await Promise.all([
-    directoryRows(tx, organizationId),
+    directoryRows(tx, organizationId, known),
     tx
       .select({ key: s.syncEntity.key, data: s.syncEntity.data })
       .from(s.syncEntity)

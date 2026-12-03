@@ -4,6 +4,7 @@ import { migrate } from "drizzle-orm/postgres-js/migrator";
 import postgres from "postgres";
 import { meteredDatabase } from "@lictory/core/benchmarks/metered-database";
 import { writePathFixture } from "@lictory/core/benchmarks/write-path";
+import { projectionDrift } from "@lictory/core/domain/projection-reader.test-helper";
 
 // The write path's cost budget. A domain command should cost in proportion to
 // what it touches, not to the size of its project. Time depends on the
@@ -21,31 +22,35 @@ const large = 60;
 
 // Per command, in a project of `large` items: statements sent (with `begin`
 // and `commit`), rows read, and how many more rows the command reads there
-// than in a project of `small` items.
+// than in a project of `small` items. A command that reads only what it
+// touches still grows a little here: the samples in between add to the
+// history of the items it is measured on (activity, messages, commits,
+// labels). Project configuration commands (`updateStatus`) compare the whole
+// project and grow with it.
 const budget: Record<
   string,
   { statements: number; rows: number; growth: number }
 > = {
-  createWorkItem: { statements: 146, rows: 602, growth: 276 },
-  "updateWorkItem priority": { statements: 158, rows: 615, growth: 292 },
-  "updateWorkItem status": { statements: 156, rows: 615, growth: 278 },
-  "updateWorkItem parent": { statements: 149, rows: 617, growth: 272 },
-  "updateWorkItem labels": { statements: 148, rows: 610, growth: 262 },
-  rankWorkItem: { statements: 147, rows: 609, growth: 260 },
-  updateSpecification: { statements: 158, rows: 618, growth: 278 },
-  createThread: { statements: 153, rows: 626, growth: 278 },
-  replyToThread: { statements: 149, rows: 637, growth: 278 },
-  setThreadState: { statements: 151, rows: 650, growth: 278 },
-  requestReview: { statements: 151, rows: 632, growth: 263 },
-  decideReview: { statements: 152, rows: 655, growth: 264 },
-  addRelation: { statements: 150, rows: 648, growth: 262 },
-  archiveWorkItem: { statements: 151, rows: 709, growth: 292 },
-  createBranch: { statements: 152, rows: 681, growth: 288 },
-  commitBranch: { statements: 155, rows: 702, growth: 297 },
-  createPullRequest: { statements: 155, rows: 733, growth: 289 },
-  createLabel: { statements: 110, rows: 488, growth: 176 },
-  updateStatus: { statements: 146, rows: 894, growth: 348 },
-  createChannel: { statements: 53, rows: 77, growth: 0 },
+  createWorkItem: { statements: 86, rows: 62, growth: 0 },
+  "updateWorkItem priority": { statements: 100, rows: 120, growth: 24 },
+  "updateWorkItem status": { statements: 98, rows: 120, growth: 14 },
+  "updateWorkItem parent": { statements: 91, rows: 164, growth: 24 },
+  "updateWorkItem labels": { statements: 92, rows: 125, growth: 22 },
+  rankWorkItem: { statements: 92, rows: 142, growth: 15 },
+  updateSpecification: { statements: 98, rows: 123, growth: 26 },
+  createThread: { statements: 93, rows: 127, growth: 26 },
+  replyToThread: { statements: 89, rows: 134, growth: 26 },
+  setThreadState: { statements: 91, rows: 143, growth: 26 },
+  requestReview: { statements: 91, rows: 115, growth: 15 },
+  decideReview: { statements: 92, rows: 126, growth: 16 },
+  addRelation: { statements: 92, rows: 99, growth: 4 },
+  archiveWorkItem: { statements: 91, rows: 98, growth: 4 },
+  createBranch: { statements: 96, rows: 146, growth: 44 },
+  commitBranch: { statements: 99, rows: 163, growth: 49 },
+  createPullRequest: { statements: 99, rows: 188, growth: 51 },
+  createLabel: { statements: 39, rows: 51, growth: 4 },
+  updateStatus: { statements: 145, rows: 902, growth: 357 },
+  createChannel: { statements: 36, rows: 42, growth: 0 },
 };
 
 const adminUrl =
@@ -112,4 +117,10 @@ void test("commands stay within their statement and row budgets as the project g
       ),
   );
   assert.deepEqual(over, []);
+  // Cheap is only worth having while it is right: what every one of these
+  // commands wrote equals a rebuild from the domain.
+  assert.deepEqual(
+    await projectionDrift(metered.db, fixture.organizationId),
+    [],
+  );
 });

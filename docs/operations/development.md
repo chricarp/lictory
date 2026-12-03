@@ -305,6 +305,17 @@ slowest start first; refresh it with
 `bun test --parallel --timings=scripts/test-timings/domain.json --update-timings src`
 when files are added or grow. A stale entry only makes the run less even.
 
+When you change how commands maintain the synchronized projections, run the
+domain tests once with `LICTORY_AUDIT_PROJECTIONS=1`: at the end of every
+transaction in which a test applies a mutation, the stored projections are
+compared with a full rebuild, so a command that leaves one stale fails where it
+runs ([what a command snapshots](../internals/synchronization.md#what-a-command-snapshots)).
+It multiplies the suites' database work and is not part of the verification
+sequence. Three tests fail under it by design: the two that bypass the domain
+or call a live draft writer without the projection refresh that follows it in
+production (`spaces.test.ts`, `specification-drafts.test.ts`), and the
+write-path budget test, which runs out of time.
+
 Browser tests in `tests/platform`, `tests/marketing` and `tests/docs` run
 against production builds: `scripts/test-e2e.ts` migrates an isolated database,
 starts the API, worker, collaboration service, zero-cache, the website (port 3101), the documentation's

@@ -28,10 +28,15 @@ import type { Tx } from "@lictory/core/domain/service";
 // Live claims, autonomy policies and Definitions of Done of an organization
 // (or one project). Only stored rows are projected: a project without a
 // policy shows Lictory's defaults in every client.
+// `only: "claims"` leaves out policies and definitions, for a writer that
+// cannot change them. Claims are never narrowed further: a command on one
+// item can move the claim of another (resolving a question on a parent
+// resumes the claim on its child), and live claims are few.
 export async function claimOrganizationEntities(
   tx: Tx,
   organizationId: string,
   projectId?: string,
+  only?: "claims",
 ): Promise<Entity[]> {
   const [claims, policies, definitions] = await Promise.all([
     tx
@@ -45,24 +50,30 @@ export async function claimOrganizationEntities(
         ),
       )
       .orderBy(asc(s.workItemClaim.createdAt)),
-    tx
-      .select()
-      .from(s.autonomyPolicy)
-      .where(
-        and(
-          eq(s.autonomyPolicy.organizationId, organizationId),
-          projectId ? eq(s.autonomyPolicy.projectId, projectId) : undefined,
-        ),
-      ),
-    tx
-      .select()
-      .from(s.definitionOfDone)
-      .where(
-        and(
-          eq(s.definitionOfDone.organizationId, organizationId),
-          projectId ? eq(s.definitionOfDone.projectId, projectId) : undefined,
-        ),
-      ),
+    only
+      ? []
+      : tx
+          .select()
+          .from(s.autonomyPolicy)
+          .where(
+            and(
+              eq(s.autonomyPolicy.organizationId, organizationId),
+              projectId ? eq(s.autonomyPolicy.projectId, projectId) : undefined,
+            ),
+          ),
+    only
+      ? []
+      : tx
+          .select()
+          .from(s.definitionOfDone)
+          .where(
+            and(
+              eq(s.definitionOfDone.organizationId, organizationId),
+              projectId
+                ? eq(s.definitionOfDone.projectId, projectId)
+                : undefined,
+            ),
+          ),
   ]);
   const questions = claims.length
     ? await tx

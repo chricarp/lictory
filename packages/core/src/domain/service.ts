@@ -8,6 +8,7 @@ import {
   ilike,
   inArray,
   isNull,
+  ne,
   or,
   sql,
 } from "drizzle-orm";
@@ -83,6 +84,7 @@ import { indexSpecificationRevisions } from "@lictory/core/spaces/knowledge";
 import { applyDecisionCommand } from "@lictory/core/domain/decisions";
 import {
   refreshDirectoryProjection,
+  writeDirectoryProjection,
   writeEntities,
   writeProjections,
 } from "@lictory/core/domain/projections";
@@ -921,27 +923,24 @@ type IntelligenceReviewRow = {
   completedAt: Date | null;
 };
 
-// Everything a list, inbox or readiness evaluation needs about a set of items.
-// Lists and readiness need only each item's current revision; the full history
-// (with its content) is loaded only for `historyFor`, the items being opened.
-async function loadItemContext(
+// The organization's configuration that summaries and readiness depend on.
+type ReadinessPolicyRevision = Pick<
+  ReadinessRevisionRow,
+  "id" | "number" | "rules"
+>;
+type ItemConfiguration = {
+  types: Map<string, { hasSpecification: boolean }>;
+  categories: Map<string, StatusCategory>;
+  // Readiness revisions by id, and each project's latest.
+  readinessRevisions: Map<string, ReadinessPolicyRevision>;
+  latestReadiness: Map<string, ReadinessPolicyRevision>;
+  disciplineNames: Map<string, string>;
+};
+async function itemConfiguration(
   tx: Tx,
   organizationId: string,
-  items: ItemRow[],
-  historyFor: string[] = [],
-) {
-  const ids = items.map((i) => i.id);
-  const historyIds = historyFor.filter((id) => ids.includes(id));
-  const baselineIds = [
-    ...new Set(
-      items.flatMap((item) =>
-        [item.committedRevisionId, item.deliveredRevisionId].filter(
-          (id): id is string => Boolean(id),
-        ),
-      ),
-    ),
-  ];
-  const [typeRows, categoryRows, readinessRows, disciplineRows, baselineRows] =
+): Promise<ItemConfiguration> {
+  const [typeRows, categoryRows, readinessRows, disciplineRows] =
     await Promise.all([
       tx
         .select()
@@ -964,35 +963,120 @@ async function loadItemContext(
         .select({ id: s.discipline.id, name: s.discipline.name })
         .from(s.discipline)
         .where(eq(s.discipline.organizationId, organizationId)),
-      baselineIds.length
-        ? tx
-            .select({
-              id: s.specificationRevision.id,
-              number: s.specificationRevision.number,
-            })
-            .from(s.specificationRevision)
-            .where(
-              and(
-                eq(s.specificationRevision.organizationId, organizationId),
-                inArray(s.specificationRevision.id, baselineIds),
-              ),
-            )
-        : Promise.resolve([]),
     ]);
-  const types = new Map(typeRows.map((t) => [t.id, t]));
-  const categories = new Map(categoryRows.map((x) => [x.id, x.category]));
-  const readinessRevisions = new Map(readinessRows.map((r) => [r.id, r]));
   const latestReadiness = new Map<string, ReadinessRevisionRow>();
   for (const r of readinessRows)
     if ((latestReadiness.get(r.projectId)?.number ?? 0) < r.number)
       latestReadiness.set(r.projectId, r);
-  const disciplineNames = new Map(disciplineRows.map((d) => [d.id, d.name]));
-  const configuration = {
-    types,
-    categories,
-    readinessRevisions,
+  return {
+    types: new Map(typeRows.map((t) => [t.id, t])),
+    categories: new Map(categoryRows.map((x) => [x.id, x.category])),
+    readinessRevisions: new Map(readinessRows.map((r) => [r.id, r])),
     latestReadiness,
-    disciplineNames,
+    disciplineNames: new Map(disciplineRows.map((d) => [d.id, d.name])),
+  };
+}
+// The same configuration from a directory read in this transaction, for a
+// writer that changes none of it: types, workflow statuses, disciplines and
+// each project's latest readiness checks are all listed there.
+function directoryItemConfiguration(
+  directory: DirectoryProjection,
+): ItemConfiguration {
+  const latest = directory.readiness.flatMap((r) =>
+    r.id
+      ? [{ projectId: r.projectId, id: r.id, number: r.number, rules: r.rules }]
+      : [],
+  );
+  return {
+    types: new Map(directory.types.map((t) => [t.id, t])),
+    categories: new Map(directory.statuses.map((x) => [x.id, x.category])),
+    readinessRevisions: new Map(latest.map((r) => [r.id, r])),
+    latestReadiness: new Map(latest.map((r) => [r.projectId, r])),
+    disciplineNames: new Map(directory.disciplines.map((d) => [d.id, d.name])),
+  };
+}
+
+// The directory every member shares: without the reader's own organizations.
+function sharedDirectory(directory: Directory): DirectoryProjection {
+  const shared: Partial<Directory> = { ...directory };
+  delete shared.organizations;
+  return shared as DirectoryProjection;
+}
+
+// Everything a list, inbox or readiness evaluation needs about a set of items.
+// Lists and readiness need only each item's current revision; the full history
+// (with its content) is loaded only for `historyFor`, the items being opened.
+async function loadItemContext(
+  tx: Tx,
+  organizationId: string,
+  items: ItemRow[],
+  historyFor: string[] = [],
+  // The organization's configuration when the caller already holds it.
+  known?: ItemConfiguration,
+) {
+  const ids = items.map((i) => i.id);
+  const historyIds = historyFor.filter((id) => ids.includes(id));
+  const baselineIds = [
+    ...new Set(
+      items.flatMap((item) =>
+        [item.committedRevisionId, item.deliveredRevisionId].filter(
+          (id): id is string => Boolean(id),
+        ),
+      ),
+    ),
+  ];
+  const [base, baselineRows] = await Promise.all([
+    known ?? itemConfiguration(tx, organizationId),
+    baselineIds.length
+      ? tx
+          .select({
+            id: s.specificationRevision.id,
+            number: s.specificationRevision.number,
+          })
+          .from(s.specificationRevision)
+          .where(
+            and(
+              eq(s.specificationRevision.organizationId, organizationId),
+              inArray(s.specificationRevision.id, baselineIds),
+            ),
+          )
+      : Promise.resolve([]),
+  ]);
+  // A directory lists each project's latest readiness checks only; items
+  // still pinned to earlier ones name them.
+  const pinnedIds = [
+    ...new Set(
+      items.flatMap((item) =>
+        item.readinessRevisionId &&
+        !base.readinessRevisions.has(item.readinessRevisionId)
+          ? [item.readinessRevisionId]
+          : [],
+      ),
+    ),
+  ];
+  const pinned = pinnedIds.length
+    ? await tx
+        .select({
+          id: s.readinessRevision.id,
+          number: s.readinessRevision.number,
+          rules: s.readinessRevision.rules,
+        })
+        .from(s.readinessRevision)
+        .where(
+          and(
+            eq(s.readinessRevision.organizationId, organizationId),
+            inArray(s.readinessRevision.id, pinnedIds),
+          ),
+        )
+    : [];
+  const configuration = {
+    ...base,
+    readinessRevisions: pinned.length
+      ? new Map([
+          ...base.readinessRevisions,
+          ...pinned.map((r) => [r.id, r] as const),
+        ])
+      : base.readinessRevisions,
     baselineNumbers: new Map(baselineRows.map((r) => [r.id, r.number])),
   };
   if (ids.length === 0)
@@ -1464,7 +1548,47 @@ async function snapshotItems(
   scope: Pick<Scope, "organizationId" | "projectId">,
   workItemIds: string[],
 ): Promise<Entity[]> {
+  return (await readScope(tx, scope, workItemIds)).entities;
+}
+
+// The part of a project a command can change, when that is less than all of
+// it. A command that names it is snapshotted before and after over this part
+// only, so its cost follows what it touches instead of the size of its
+// project. What makes that safe is in the entities' inputs: an item's summary
+// and readiness are computed from its own rows and its children's, so a
+// change to an item can move its own entities and its parent's, never those
+// of the rest of the project.
+type ScopeSelection = {
+  // Items whose summaries (and readiness) the command can change.
+  itemIds: string[];
+  // Project labels and milestones, for the commands that read or write them.
+  labels: boolean;
+  milestones: boolean;
+  // Relations the command can add or remove: by id, or leaving these items.
+  relations?: { ids?: string[]; fromIds?: string[] };
+  // The project's live claims: always for the command's own read, left out
+  // of the reads that only add items to it.
+  claims: boolean;
+  // The project and the organization's configuration, which the command
+  // read at its start and does not change.
+  project: typeof s.project.$inferSelect;
+  configuration: ItemConfiguration;
+};
+
+// The entities of a scope, and with a selection the readiness of every
+// selected item (the command's own item's is among the entities as well).
+async function readScope(
+  tx: Tx,
+  scope: Pick<Scope, "organizationId" | "projectId">,
+  workItemIds: string[],
+  selection?: ScopeSelection,
+): Promise<{
+  entities: Entity[];
+  readiness: Map<string, EntityOf<"readiness">>;
+}> {
   const { organizationId, projectId } = scope;
+  const selected = selection?.itemIds;
+  const none = Promise.resolve([] as never[]);
   const projectFilter = <
     T extends { organizationId: AnyPgColumn; projectId: AnyPgColumn },
   >(
@@ -1484,13 +1608,19 @@ async function snapshotItems(
     and(
       eq(s.specificationPullRequest.organizationId, organizationId),
       isNull(s.specificationPullRequest.deletedAt),
-      projectId
-        ? inArray(s.specificationPullRequest.workItemId, scopeItemIds())
-        : undefined,
+      selected
+        ? inArray(s.specificationPullRequest.workItemId, selected)
+        : projectId
+          ? inArray(s.specificationPullRequest.workItemId, scopeItemIds())
+          : undefined,
     );
+  // A relation is projected in the project of the item it leaves.
+  const relationIds = selection?.relations?.ids ?? [];
+  const relationFromIds = selection?.relations?.fromIds ?? [];
   const [
     projects,
     items,
+    childRows,
     pullRequests,
     prReviews,
     labels,
@@ -1498,53 +1628,129 @@ async function snapshotItems(
     relationRows,
     links,
   ] = await Promise.all([
-    tx
-      .select()
-      .from(s.project)
-      .where(
-        and(
-          eq(s.project.organizationId, organizationId),
-          projectId ? eq(s.project.id, projectId) : undefined,
-        ),
-      ),
-    tx
-      .select()
-      .from(s.workItem)
-      .where(projectFilter(s.workItem))
-      .orderBy(asc(s.workItem.createdAt)),
-    tx.select().from(s.specificationPullRequest).where(scopePullRequests()),
-    tx
-      .select()
-      .from(s.pullRequestReview)
-      .where(
-        and(
-          eq(s.pullRequestReview.organizationId, organizationId),
-          inArray(
-            s.pullRequestReview.pullRequestId,
-            tx
-              .select({ id: s.specificationPullRequest.id })
-              .from(s.specificationPullRequest)
-              .where(scopePullRequests()),
+    selection
+      ? [selection.project]
+      : tx
+          .select()
+          .from(s.project)
+          .where(
+            and(
+              eq(s.project.organizationId, organizationId),
+              projectId ? eq(s.project.id, projectId) : undefined,
+            ),
           ),
-        ),
-      ),
-    tx.select().from(s.label).where(projectFilter(s.label)),
-    tx.select().from(s.milestone).where(projectFilter(s.milestone)),
-    tx
-      .select()
-      .from(s.workItemRelation)
-      .where(
-        and(
-          eq(s.workItemRelation.organizationId, organizationId),
-          projectId
-            ? inArray(s.workItemRelation.fromId, scopeItemIds())
-            : undefined,
-        ),
-      )
-      .orderBy(asc(s.workItemRelation.createdAt)),
-    externalLinks(tx, organizationId, { projectId }),
+    selected && !selected.length
+      ? none
+      : tx
+          .select()
+          .from(s.workItem)
+          .where(
+            and(
+              projectFilter(s.workItem),
+              selected ? inArray(s.workItem.id, selected) : undefined,
+            ),
+          )
+          .orderBy(asc(s.workItem.createdAt)),
+    // Summaries count an item's children; a whole project already holds them.
+    selected?.length
+      ? tx
+          .select()
+          .from(s.workItem)
+          .where(
+            and(
+              eq(s.workItem.organizationId, organizationId),
+              inArray(s.workItem.parentId, selected),
+            ),
+          )
+      : none,
+    selected && !selected.length
+      ? none
+      : tx.select().from(s.specificationPullRequest).where(scopePullRequests()),
+    selected && !selected.length
+      ? none
+      : tx
+          .select()
+          .from(s.pullRequestReview)
+          .where(
+            and(
+              eq(s.pullRequestReview.organizationId, organizationId),
+              inArray(
+                s.pullRequestReview.pullRequestId,
+                tx
+                  .select({ id: s.specificationPullRequest.id })
+                  .from(s.specificationPullRequest)
+                  .where(scopePullRequests()),
+              ),
+            ),
+          ),
+    selection && !selection.labels
+      ? none
+      : tx.select().from(s.label).where(projectFilter(s.label)),
+    selection && !selection.milestones
+      ? none
+      : tx.select().from(s.milestone).where(projectFilter(s.milestone)),
+    selection
+      ? relationIds.length || relationFromIds.length
+        ? tx
+            .select({
+              relation: s.workItemRelation,
+              projectId: s.workItem.projectId,
+            })
+            .from(s.workItemRelation)
+            .innerJoin(
+              s.workItem,
+              and(
+                eq(
+                  s.workItem.organizationId,
+                  s.workItemRelation.organizationId,
+                ),
+                eq(s.workItem.id, s.workItemRelation.fromId),
+              ),
+            )
+            .where(
+              and(
+                eq(s.workItemRelation.organizationId, organizationId),
+                or(
+                  relationIds.length
+                    ? inArray(s.workItemRelation.id, relationIds)
+                    : undefined,
+                  relationFromIds.length
+                    ? inArray(s.workItemRelation.fromId, relationFromIds)
+                    : undefined,
+                ),
+              ),
+            )
+            .orderBy(asc(s.workItemRelation.createdAt))
+            .then((rows) =>
+              rows.map((row) => ({
+                ...row.relation,
+                projectId: row.projectId,
+              })),
+            )
+        : none
+      : tx
+          .select()
+          .from(s.workItemRelation)
+          .where(
+            and(
+              eq(s.workItemRelation.organizationId, organizationId),
+              projectId
+                ? inArray(s.workItemRelation.fromId, scopeItemIds())
+                : undefined,
+            ),
+          )
+          .orderBy(asc(s.workItemRelation.createdAt))
+          .then((rows) => rows.map((row) => ({ ...row, projectId: "" }))),
+    // External links change with delivery exports, never with a command.
+    selection ? none : externalLinks(tx, organizationId, { projectId }),
   ]);
   if (projectId) requireValue(projects[0]);
+  // The rows summaries are computed from: the scope's items and, for a
+  // selection, their children.
+  const known = new Set(items.map((item) => item.id));
+  const family = selection
+    ? [...items, ...childRows.filter((child) => !known.has(child.id))]
+    : items;
   // Result hashes need the commit graph of items with an open pull request.
   const openPrItemIds = [
     ...new Set(
@@ -1553,7 +1759,13 @@ async function snapshotItems(
   ];
   const [ctx, prBranches, prCommits, disciplineMemberships] = await Promise.all(
     [
-      loadItemContext(tx, organizationId, items, workItemIds),
+      loadItemContext(
+        tx,
+        organizationId,
+        items,
+        workItemIds,
+        selection?.configuration,
+      ),
       openPrItemIds.length
         ? tx
             .select()
@@ -1586,7 +1798,12 @@ async function snapshotItems(
     ],
   );
   const itemProject = new Map(items.map((i) => [i.id, i.projectId]));
-  const relations = relationRows.filter((r) => itemProject.has(r.fromId));
+  const relations = selection
+    ? relationRows
+    : relationRows.flatMap((r) => {
+        const fromProject = itemProject.get(r.fromId);
+        return fromProject ? [{ ...r, projectId: fromProject }] : [];
+      });
   const openPullRequests = groupBy(
     pullRequests.filter((p) => p.status === "open"),
     (p) => p.workItemId,
@@ -1622,7 +1839,7 @@ async function snapshotItems(
     ...labels.map((l) => serialize("label", l)),
     ...milestones.map((m) => serialize("milestone", m)),
     ...items.map((item) => {
-      const summary = summarize(item, items, ctx);
+      const summary = summarize(item, family, ctx);
       const active = openPullRequests.get(item.id) ?? [];
       return {
         ...summary,
@@ -1635,15 +1852,29 @@ async function snapshotItems(
         ],
       };
     }),
-    ...relations.map((r) =>
-      serialize("relation", { ...r, projectId: itemProject.get(r.fromId) }),
-    ),
+    ...relations.map((r) => serialize("relation", r)),
     ...links,
     // Live claims, autonomy policies and Definitions of Done
-    // (docs/internals/claims.md).
-    ...(await claimOrganizationEntities(tx, organizationId, projectId)),
+    // (docs/internals/claims.md). A selection reads the project's live claims
+    // all the same: a command can move the claim of another item than its
+    // own. Policies and definitions have their own writers.
+    ...(selection
+      ? selection.claims
+        ? await claimOrganizationEntities(
+            tx,
+            organizationId,
+            projectId,
+            "claims",
+          )
+        : []
+      : await claimOrganizationEntities(tx, organizationId, projectId)),
   ];
-  if (!workItemIds.length) return entities;
+  const readinessOf = new Map(
+    selection
+      ? items.map((item) => [item.id, readinessEntity(item, family, ctx)])
+      : [],
+  );
+  if (!workItemIds.length) return { entities, readiness: readinessOf };
   const detailItems = workItemIds.map((id) =>
     requireValue(items.find((p) => p.id === id)),
   );
@@ -1755,7 +1986,7 @@ async function snapshotItems(
       .map(serializeSuggestion),
   );
   entities.push(
-    ...detailItems.map((item) => readinessEntity(item, items, ctx)),
+    ...detailItems.map((item) => readinessEntity(item, family, ctx)),
   );
   entities.push(
     ...(await doneEvaluationEntities(
@@ -1777,7 +2008,7 @@ async function snapshotItems(
   entities.push(
     ...(await specificationDraftEntities(tx, organizationId, workItemIds)),
   );
-  return entities;
+  return { entities, readiness: readinessOf };
 }
 
 // External links as sync entities, optionally narrowed to items.
@@ -2059,6 +2290,9 @@ export async function applyMutation(
   const { userId } = actor;
   const { organizationId, command: c } = mutation;
   let replayed = false;
+  // The directory as read at the start, when the command changed none of its
+  // inputs: it is then compared with the stored row without being read again.
+  let unchangedDirectory: DirectoryProjection | undefined;
   let snapshots: {
     before: Entity[];
     after: Entity[];
@@ -2134,6 +2368,7 @@ export async function applyMutation(
           },
           { type: "linkContextPage", ...c.contextLink, pageId: c.pageId },
         );
+      unchangedDirectory = sharedDirectory(roster);
       return receipt(
         tx,
         organizationId,
@@ -2158,6 +2393,7 @@ export async function applyMutation(
         },
         c,
       );
+      unchangedDirectory = sharedDirectory(roster);
       return receipt(
         tx,
         organizationId,
@@ -2176,6 +2412,7 @@ export async function applyMutation(
         { organizationId, userId, admin },
         c,
       );
+      unchangedDirectory = sharedDirectory(roster);
       return receipt(
         tx,
         organizationId,
@@ -2356,13 +2593,89 @@ export async function applyMutation(
     const projectStatuses = () =>
       roster.statuses.filter((x) => x.projectId === projectId);
     const scope = { organizationId, projectId, workItemId };
-    const before =
+    // Most commands change one item and what is computed from it, and are
+    // compared over that part of the project only (`ScopeSelection`). Two
+    // are compared over the whole project: a new project, and a merge, which
+    // can create, move and archive children.
+    const selection: ScopeSelection | undefined =
+      c.type === "createProject" || c.type === "mergePullRequest"
+        ? undefined
+        : {
+            // The item, its parent and the parent it is given: a parent's
+            // summary and readiness count its children.
+            itemIds: [
+              ...new Set(
+                [
+                  workItemId,
+                  item?.parentId,
+                  "parentId" in c ? c.parentId : undefined,
+                ].filter((id): id is string => typeof id === "string"),
+              ),
+            ],
+            labels:
+              c.type === "createLabel" ||
+              c.type === "updateLabel" ||
+              (c.type === "updateWorkItem" && c.labelIds !== undefined),
+            milestones:
+              c.type === "createMilestone" ||
+              c.type === "updateMilestone" ||
+              (c.type === "updateWorkItem" && Boolean(c.milestoneId)),
+            relations:
+              c.type === "addRelation" || c.type === "removeRelation"
+                ? { ids: [c.relationId] }
+                : undefined,
+            claims: true,
+            project: projectRow!,
+            configuration: directoryItemConfiguration(roster),
+          };
+    const beforeScope =
       c.type === "createProject"
-        ? []
-        : await snapshot(tx, {
-            ...scope,
-            workItemId: c.type === "createWorkItem" ? undefined : workItemId,
-          });
+        ? { entities: [], readiness: new Map<string, EntityOf<"readiness">>() }
+        : await readScope(
+            tx,
+            scope,
+            c.type === "createWorkItem" || !workItemId ? [] : [workItemId],
+            selection,
+          );
+    const before = beforeScope.entities;
+    // Items a command turns out to change beyond its selection (the
+    // descendants an archive takes along, renumbered siblings). Called before
+    // they change: their state joins `before`, and they are read afterwards.
+    const widen = async (ids: string[]) => {
+      if (!selection) return;
+      const added = ids.filter((id) => !selection.itemIds.includes(id));
+      if (!added.length) return;
+      const more = await readScope(tx, { organizationId, projectId }, [], {
+        ...selection,
+        itemIds: added,
+        labels: false,
+        milestones: false,
+        relations: undefined,
+        claims: false,
+      });
+      before.push(...more.entities.filter((e) => e.type !== "project"));
+      for (const [id, entity] of more.readiness)
+        beforeScope.readiness.set(id, entity);
+      selection.itemIds.push(...added);
+    };
+    // An item's summary: from the snapshot, or read now when the snapshot
+    // leaves it out (an ancestor above the parent, which the command cannot
+    // change).
+    const summaryOf = async (id: string) => {
+      const isItem = (e: Entity): e is EntityOf<"workItem"> =>
+        e.type === "workItem" && e.id === id && e.projectId === projectId;
+      const known = before.find(isItem);
+      if (known || !selection) return known;
+      const read = await readScope(tx, { organizationId, projectId }, [], {
+        ...selection,
+        itemIds: [id],
+        labels: false,
+        milestones: false,
+        relations: undefined,
+        claims: false,
+      });
+      return read.entities.find(isItem);
+    };
     const latest = before
       .filter((e) => e.type === "revision")
       .sort((a, b) => b.number - a.number)[0];
@@ -2685,7 +2998,7 @@ export async function applyMutation(
           "Starting or completing this specification would accept its delivery scope. Ask the person to accept the current revision with acceptDeliveryScope first.",
         );
     };
-    const deliveryScopeChecks = (
+    const deliveryScopeChecks = async (
       typeId: string,
       state: RefinementState | null,
       parentId = item?.parentId ?? null,
@@ -2699,12 +3012,7 @@ export async function applyMutation(
         const seen = new Set<string>();
         while (parentId && !seen.has(parentId)) {
           seen.add(parentId);
-          const parent = before.find(
-            (e): e is EntityOf<"workItem"> =>
-              e.type === "workItem" &&
-              e.id === parentId &&
-              e.projectId === projectId,
-          );
+          const parent = await summaryOf(parentId);
           if (!parent) break;
           if (typeOf(parent.typeId).hasSpecification) {
             ancestor = parent;
@@ -3236,7 +3544,7 @@ export async function applyMutation(
           ["started", "done"].includes(status.category)
         ) {
           agentCannotCommit(type.id);
-          const failingChecks = deliveryScopeChecks(
+          const failingChecks = await deliveryScopeChecks(
             type.id,
             type.hasSpecification ? "draft" : null,
             c.parentId,
@@ -3313,12 +3621,17 @@ export async function applyMutation(
               `${projectRow!.name} does not use ${to.name} items.`,
             );
           await validateParent(item!.parentId, to.id);
-          const children = before.filter(
-            (e): e is EntityOf<"workItem"> =>
-              e.type === "workItem" &&
-              e.parentId === workItemId &&
-              !e.archivedAt,
-          );
+          const children = await tx
+            .select({ typeId: s.workItem.typeId })
+            .from(s.workItem)
+            .where(
+              and(
+                eq(s.workItem.organizationId, organizationId),
+                eq(s.workItem.projectId, projectId),
+                eq(s.workItem.parentId, workItemId!),
+                isNull(s.workItem.archivedAt),
+              ),
+            );
           if (children.some((ch) => typeOf(ch.typeId).level >= to.level))
             throw new DomainError(
               "validation",
@@ -3361,7 +3674,7 @@ export async function applyMutation(
             from?.category !== "started" &&
             !typeOf(typeId).hasSpecification
           ) {
-            const inherited = deliveryScopeChecks(
+            const inherited = await deliveryScopeChecks(
               typeId,
               item!.refinementState,
               c.parentId === undefined ? item!.parentId : c.parentId,
@@ -3416,7 +3729,7 @@ export async function applyMutation(
                 : latest.number;
             if (!item!.committedRevisionId) {
               agentCannotCommit(typeId);
-              const failingChecks = deliveryScopeChecks(
+              const failingChecks = await deliveryScopeChecks(
                 typeId,
                 item!.refinementState,
                 c.parentId === undefined ? item!.parentId : c.parentId,
@@ -3626,7 +3939,7 @@ export async function applyMutation(
             "Reopen this item before accepting a new delivery scope.",
           );
         if (item!.committedRevisionId === latest!.id) break;
-        const failingChecks = deliveryScopeChecks(
+        const failingChecks = await deliveryScopeChecks(
           item!.typeId,
           item!.refinementState,
         );
@@ -3671,16 +3984,25 @@ export async function applyMutation(
         requireCapability(capabilities, "changeProperties");
         // Siblings share the parent; positions are sparse so a move only
         // rewrites one row unless neighbours collide, then all siblings.
-        const siblings = before
-          .filter(
-            (e): e is EntityOf<"workItem"> =>
-              e.type === "workItem" &&
-              e.projectId === projectId &&
-              e.parentId === item!.parentId &&
-              !e.archivedAt &&
-              e.id !== workItemId,
+        const siblings = await tx
+          .select({
+            id: s.workItem.id,
+            position: s.workItem.position,
+            number: s.workItem.number,
+          })
+          .from(s.workItem)
+          .where(
+            and(
+              eq(s.workItem.organizationId, organizationId),
+              eq(s.workItem.projectId, projectId),
+              item!.parentId
+                ? eq(s.workItem.parentId, item!.parentId)
+                : isNull(s.workItem.parentId),
+              isNull(s.workItem.archivedAt),
+              ne(s.workItem.id, workItemId!),
+            ),
           )
-          .sort((a, b) => a.position - b.position || a.number - b.number);
+          .orderBy(asc(s.workItem.position), asc(s.workItem.number));
         const index = c.beforeId
           ? siblings.findIndex((x) => x.id === c.beforeId)
           : siblings.length;
@@ -3700,6 +4022,7 @@ export async function applyMutation(
             item!,
             ...siblings.slice(index),
           ];
+          await widen(siblings.map((sibling) => sibling.id));
           for (const [i, sibling] of reordered.entries())
             await tx
               .update(s.workItem)
@@ -3730,14 +4053,25 @@ export async function applyMutation(
             "validation",
             "An item cannot be its own rank neighbour.",
           );
+        const others = and(
+          eq(s.workItem.organizationId, organizationId),
+          eq(s.workItem.projectId, projectId),
+          ne(s.workItem.id, workItemId!),
+        );
+        const neighbourIds = [c.afterId, c.beforeId].filter(
+          (id): id is string => id !== null,
+        );
+        const neighbours = neighbourIds.length
+          ? await tx
+              .select({ id: s.workItem.id, rank: s.workItem.rank })
+              .from(s.workItem)
+              .where(and(others, inArray(s.workItem.id, neighbourIds)))
+          : [];
         const neighbour = (id: string | null) =>
           id === null
             ? null
             : requireValue(
-                before.find(
-                  (e): e is EntityOf<"workItem"> =>
-                    e.type === "workItem" && e.id === id,
-                ),
+                neighbours.find((row) => row.id === id),
                 "The neighbouring item is unavailable.",
               ).rank;
         let low = neighbour(c.afterId);
@@ -3747,25 +4081,42 @@ export async function applyMutation(
             "validation",
             "Place the item between neighbours that are already in order.",
           );
+        // Ranks order as plain bytes, here as in every list.
         if (low === null && high === null)
           low =
-            before
-              .filter(
-                (e): e is EntityOf<"workItem"> =>
-                  e.type === "workItem" && e.id !== workItemId,
-              )
-              .map((e) => e.rank)
-              .sort()
-              .at(-1) ?? null;
+            (
+              await tx
+                .select({
+                  last: sql<string | null>`max(${s.workItem.rank} collate "C")`,
+                })
+                .from(s.workItem)
+                .where(others)
+            )[0]?.last ?? null;
         // Filtered boards and stale neighbours can leave other items inside
-        // this interval. Never reuse an occupied rank, even on a later call.
-        const occupied = new Set(
-          before
-            .filter((e) => e.type === "workItem" && e.id !== workItemId)
-            .map((e) => (e.type === "workItem" ? e.rank : "")),
-        );
+        // this interval. Never reuse an occupied rank, even on a later call:
+        // the first free one of the ranks that follow each other towards
+        // `high`. They do not depend on which are taken, so they are checked
+        // several at a time.
         let rank = rankBetween(low, high);
-        while (occupied.has(rank)) rank = rankBetween(rank, high);
+        for (let size = 8; ; size *= 2) {
+          const candidates = [rank];
+          while (candidates.length < size)
+            candidates.push(rankBetween(candidates.at(-1)!, high));
+          const taken = new Set(
+            (
+              await tx
+                .select({ rank: s.workItem.rank })
+                .from(s.workItem)
+                .where(and(others, inArray(s.workItem.rank, candidates)))
+            ).map((row) => row.rank),
+          );
+          const free = candidates.find((candidate) => !taken.has(candidate));
+          if (free !== undefined) {
+            rank = free;
+            break;
+          }
+          rank = rankBetween(candidates.at(-1)!, high);
+        }
         await tx
           .update(s.workItem)
           .set({ rank })
@@ -4015,38 +4366,29 @@ export async function applyMutation(
         // Archiving a parent takes its active descendants with it. Restoring
         // the parent leaves them archived so a child is never revived unseen.
         if (c.archived) {
-          const rows = await tx
-            .select({
-              id: s.workItem.id,
-              parentId: s.workItem.parentId,
-              archivedAt: s.workItem.archivedAt,
-            })
-            .from(s.workItem)
-            .where(
-              and(
-                eq(s.workItem.organizationId, organizationId),
-                eq(s.workItem.projectId, projectId),
-              ),
-            );
-          const byParent = new Map<string, string[]>();
-          for (const row of rows) {
-            if (!row.parentId) continue;
-            const children = byParent.get(row.parentId) ?? [];
-            children.push(row.id);
-            byParent.set(row.parentId, children);
-          }
-          const archived = new Set(
-            rows.filter((row) => row.archivedAt).map((row) => row.id),
+          const descendants = await tx.execute<{
+            id: string;
+            archived: boolean;
+          }>(sql`
+            with recursive descendant as (
+              select id, archived_at from work_item
+              where organization_id = ${organizationId}
+                and project_id = ${projectId}
+                and parent_id = ${workItemId!}
+              union
+              select child.id, child.archived_at
+              from work_item child
+              join descendant on child.parent_id = descendant.id
+              where child.organization_id = ${organizationId}
+                and child.project_id = ${projectId}
+            )
+            select id, archived_at is not null as archived from descendant`);
+          ids.push(
+            ...descendants.filter((row) => !row.archived).map((row) => row.id),
           );
-          const queue = [...(byParent.get(workItemId!) ?? [])];
-          const seen = new Set<string>();
-          while (queue.length) {
-            const id = queue.pop()!;
-            if (seen.has(id)) continue;
-            seen.add(id);
-            if (!archived.has(id)) ids.push(id);
-            queue.push(...(byParent.get(id) ?? []));
-          }
+          // Archived descendants too: they stop counting the children that
+          // are archived now.
+          await widen(descendants.map((row) => row.id));
         }
         await tx
           .update(s.workItem)
@@ -4910,7 +5252,17 @@ export async function applyMutation(
             eq(s.workItem.id, workItemId),
           ),
         );
-    let after = await snapshot(tx, scope);
+    let afterScope = beforeScope;
+    const readAfter = async () => {
+      afterScope = await readScope(
+        tx,
+        scope,
+        workItemId ? [workItemId] : [],
+        selection,
+      );
+      return afterScope.entities;
+    };
+    let after = await readAfter();
     // Notify once when a previously approved PR result becomes stale.
     const oldBranches = before.filter(
         (e): e is EntityOf<"specBranch"> => e.type === "specBranch",
@@ -5001,7 +5353,7 @@ export async function applyMutation(
               eq(s.workItem.id, workItemId!),
             ),
           );
-        after = await snapshot(tx, scope);
+        after = await readAfter();
         const followed = after.find((e) => e.type === "readiness");
         log("readiness_checks_followed", {
           from: readinessState.policyRevisionNumber,
@@ -5044,7 +5396,7 @@ export async function applyMutation(
       }
       if (next) {
         await setRefinement(next, state, true);
-        after = await snapshot(tx, scope);
+        after = await readAfter();
       }
     }
     // Live drafts follow their line's head: a head moved from outside the
@@ -5055,7 +5407,7 @@ export async function applyMutation(
       c.type !== "createWorkItem" &&
       (await followSpecificationDrafts(tx, organizationId, workItemId))
     )
-      after = await snapshot(tx, scope);
+      after = await readAfter();
     // A removed collaborator's open branch draft closes (after commit).
     if (c.type === "setBranchCollaborator" && !c.assigned)
       await signalSpaceAccess(tx, organizationId, [c.userId]);
@@ -5106,7 +5458,21 @@ export async function applyMutation(
       ].filter((v): v is string => typeof v === "string"),
     );
     const parentReadiness: { workItemId: string; entity: Entity }[] = [];
-    if (parentIds.size) {
+    if (selection) {
+      // The readiness of every other selected item: a parent's always (as
+      // the whole-project path does), another's when the command changed it.
+      for (const id of selection.itemIds) {
+        const entity = afterScope.readiness.get(id);
+        if (
+          entity &&
+          id !== workItemId &&
+          (parentIds.has(id) ||
+            JSON.stringify(entity) !==
+              JSON.stringify(beforeScope.readiness.get(id)))
+        )
+          parentReadiness.push({ workItemId: id, entity });
+      }
+    } else if (parentIds.size) {
       const rows = await tx
         .select()
         .from(s.workItem)
@@ -5143,6 +5509,8 @@ export async function applyMutation(
       projectId,
       workItemId,
     });
+    // None of these commands writes a directory input.
+    if (selection) unchangedDirectory = sharedDirectory(roster);
     return receipt(
       tx,
       organizationId,
@@ -5154,8 +5522,10 @@ export async function applyMutation(
   })();
   // Directory inputs (projects, members, disciplines, workflow, iterations,
   // types, AI policy, readiness revisions) change with many commands; the
-  // projection is rewritten only when it differs.
-  if (!replayed) await refreshDirectoryProjection(tx, organizationId);
+  // projection is rewritten only when it differs. The organization lock is
+  // already held.
+  if (!replayed)
+    await writeDirectoryProjection(tx, organizationId, unchangedDirectory);
   if (!replayed) await mutationAudit?.(tx, organizationId);
   effects.applied?.({ userId, mutation, replayed, ...snapshots });
   return result;
