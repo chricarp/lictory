@@ -1,15 +1,22 @@
 import { and, desc, eq } from "drizzle-orm";
+import * as Y from "yjs";
 import * as s from "@lictory/core/db/schema";
 import { PROTOCOL, type Command } from "@lictory/core/contracts/protocol";
+import { postMessage } from "@lictory/core/channels/writer";
 import { seedOrganization } from "@lictory/core/domain/organization";
 import {
   directory,
   executeMutation,
   type Database,
 } from "@lictory/core/domain/service";
+import { canEditSpecificationDraft } from "@lictory/core/domain/specification-draft-access";
+import { refreshSpecificationDraftProjection } from "@lictory/core/domain/specification-drafts";
+import { appendDraftUpdates, type DraftRef } from "@lictory/core/spaces/drafts";
 
 // The write-path benchmark: one organization whose project grows to a chosen
-// number of items, and a representative set of commands to run against it.
+// number of items, and a representative set of commands to run against it,
+// with the two writers that work outside the command boundary (a message in
+// Lictory Channels, an edit of a live draft).
 // `scripts/benchmark-write-path.ts` reports their cost as the project grows;
 // `write-path.test.ts` holds the deterministic part (statements and rows per
 // command) to a budget.
@@ -33,7 +40,10 @@ export type Scenario = {
   name: string;
   // Untimed preparation of one sample; what it returns reaches `command`.
   setup?: (sample: number) => Promise<unknown>;
-  command: (sample: number, prepared: unknown) => Command | Promise<Command>;
+  // The domain command to apply, or for a writer outside the command
+  // boundary the write itself.
+  command?: (sample: number, prepared: unknown) => Command | Promise<Command>;
+  write?: (sample: number, prepared: unknown) => Promise<unknown>;
   // Untimed: puts back what the sample changed, so samples do not pile up.
   cleanup?: (sample: number, prepared: unknown) => Promise<void>;
   actor?: "owner" | "reviewer";
@@ -230,6 +240,77 @@ export async function writePathFixture(
       message: "Describe the retry window",
     };
   };
+  // A channel to post in and a specification with an open live draft, made
+  // the first time their scenarios run.
+  let channelId: string | undefined;
+  const channel = async () => {
+    if (!channelId) {
+      channelId = crypto.randomUUID();
+      await run({
+        type: "createChannel",
+        channelId,
+        kind: "public",
+        name: `benchmark-${tag}-conversation`,
+      });
+    }
+    return channelId;
+  };
+  let draft: { ref: DraftRef; sessionId: string } | undefined;
+  const liveDraft = async () => {
+    if (!draft) {
+      const sessionId = crypto.randomUUID();
+      await db.insert(s.session).values({
+        id: sessionId,
+        token: crypto.randomUUID(),
+        userId: ownerId,
+        expiresAt: new Date(Date.now() + 24 * 3_600_000),
+        updatedAt: new Date(),
+      });
+      const workItemId = crypto.randomUUID();
+      await run({
+        type: "createWorkItem",
+        projectId,
+        workItemId,
+        typeId: typeId("Story"),
+        parentId: null,
+        title: "Story with a live draft",
+        description,
+      });
+      const opened = await run({ type: "openSpecificationDraft", workItemId });
+      const { draftId, epoch } = opened.summary as {
+        draftId: string;
+        epoch: number;
+      };
+      draft = {
+        ref: { organizationId, draftId, epoch, kind: "specification" },
+        sessionId,
+      };
+      // The first edit beyond the saved cut marks the draft as changed, and
+      // the service that stored it has the projection follow once. The
+      // edits measured afterwards are the ones typing produces.
+      const first = await appendDraftUpdates(
+        db,
+        draft.ref,
+        [{ userId: ownerId, sessionId, update: edit("Retries reuse the id.") }],
+        canEditSpecificationDraft,
+      );
+      if (first.becameDirty)
+        await refreshSpecificationDraftProjection(db, organizationId, draftId);
+    }
+    return draft;
+  };
+  // One editor's keystrokes as a Yjs update.
+  function edit(text: string) {
+    const doc = new Y.Doc();
+    try {
+      const paragraph = new Y.XmlElement("paragraph");
+      paragraph.insert(0, [new Y.XmlText(text)]);
+      doc.getXmlFragment("default").insert(0, [paragraph]);
+      return Y.encodeStateAsUpdate(doc);
+    } finally {
+      doc.destroy();
+    }
+  }
   const toggles = new Map<string, number>();
   const turn = (key: string) => {
     const next = (toggles.get(key) ?? 0) + 1;
@@ -504,6 +585,44 @@ export async function writePathFixture(
         name: `benchmark-${tag}-${++sequence}`,
       }),
     },
+    {
+      // The conversation writer of Lictory Channels, as the API calls it.
+      name: "postMessage",
+      setup: channel,
+      write: (sample, prepared) =>
+        db.transaction((tx) =>
+          postMessage(
+            tx,
+            { userId: ownerId },
+            {
+              organizationId,
+              channelId: prepared as string,
+              messageId: crypto.randomUUID(),
+              body: `The provider answered after the client timeout (${sample}).`,
+            },
+          ),
+        ),
+    },
+    {
+      // The live draft writer: one editor's update stored by one append.
+      name: "appendDraftUpdates",
+      setup: liveDraft,
+      write: (sample, prepared) => {
+        const { ref, sessionId } = prepared as NonNullable<typeof draft>;
+        return appendDraftUpdates(
+          db,
+          ref,
+          [
+            {
+              userId: ownerId,
+              sessionId,
+              update: edit(`Retries reuse the transaction id (${sample}).`),
+            },
+          ],
+          canEditSpecificationDraft,
+        );
+      },
+    },
   ];
 
   return {
@@ -527,8 +646,12 @@ export async function writePathFixture(
       timed: (execute: () => Promise<unknown>) => Promise<void>,
     ) {
       const prepared = await scenario.setup?.(index);
-      const command = await scenario.command(index, prepared);
-      await timed(() => run(command, scenario.actor));
+      const command = await scenario.command?.(index, prepared);
+      await timed(() =>
+        command
+          ? run(command, scenario.actor)
+          : scenario.write!(index, prepared),
+      );
       await scenario.cleanup?.(index, prepared);
     },
   };

@@ -316,6 +316,14 @@ or call a live draft writer without the projection refresh that follows it in
 production (`spaces.test.ts`, `specification-drafts.test.ts`), and the
 write-path budget test, which runs out of time.
 
+What a domain command costs is measured by `scripts/benchmark-write-path.ts`
+(wall time, API and PostgreSQL CPU, statements and rows per command as a
+project grows; it needs a migrated, disposable database and its header lists
+the settings). The counts do not depend on the machine:
+`packages/core/src/benchmarks/write-path.test.ts` holds each command's
+statements and rows to a budget, and to no growth with the size of the
+project where the command does not need it.
+
 Browser tests in `tests/platform`, `tests/marketing` and `tests/docs` run
 against production builds: `scripts/test-e2e.ts` migrates an isolated database,
 starts the API, worker, collaboration service, zero-cache, the website (port 3101), the documentation's

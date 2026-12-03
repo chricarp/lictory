@@ -51,6 +51,9 @@ const budget: Record<
   createLabel: { statements: 39, rows: 51, growth: 4 },
   updateStatus: { statements: 145, rows: 902, growth: 357 },
   createChannel: { statements: 36, rows: 42, growth: 0 },
+  // The writers outside the command boundary.
+  postMessage: { statements: 12, rows: 7, growth: 0 },
+  appendDraftUpdates: { statements: 11, rows: 8, growth: 0 },
 };
 
 const adminUrl =
