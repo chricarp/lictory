@@ -15,6 +15,7 @@ import {
 import type { PostgresJsDatabase } from "drizzle-orm/postgres-js";
 import type { AnyPgColumn } from "drizzle-orm/pg-core";
 import * as s from "@lictory/core/db/schema";
+import { anyOf } from "@lictory/core/db/any-of";
 import { typeLevels } from "@lictory/core/lib/work-items";
 import {
   PROTOCOL,
@@ -1037,7 +1038,7 @@ async function loadItemContext(
           .where(
             and(
               eq(s.specificationRevision.organizationId, organizationId),
-              inArray(s.specificationRevision.id, baselineIds),
+              anyOf(s.specificationRevision.id, baselineIds),
             ),
           )
       : Promise.resolve([]),
@@ -1065,7 +1066,7 @@ async function loadItemContext(
         .where(
           and(
             eq(s.readinessRevision.organizationId, organizationId),
-            inArray(s.readinessRevision.id, pinnedIds),
+            anyOf(s.readinessRevision.id, pinnedIds),
           ),
         )
     : [];
@@ -1095,7 +1096,7 @@ async function loadItemContext(
       intelligenceReviews: [] as IntelligenceReviewRow[],
     });
   const where = (t: { organizationId: AnyPgColumn; workItemId: AnyPgColumn }) =>
-    and(eq(t.organizationId, organizationId), inArray(t.workItemId, ids));
+    and(eq(t.organizationId, organizationId), anyOf(t.workItemId, ids));
   const revisionColumns = {
     id: s.specificationRevision.id,
     organizationId: s.specificationRevision.organizationId,
@@ -1136,7 +1137,7 @@ async function loadItemContext(
           .where(
             and(
               eq(s.specificationRevision.organizationId, organizationId),
-              inArray(s.specificationRevision.workItemId, historyIds),
+              anyOf(s.specificationRevision.workItemId, historyIds),
             ),
           )
           .orderBy(desc(s.specificationRevision.number))
@@ -1609,7 +1610,7 @@ async function readScope(
       eq(s.specificationPullRequest.organizationId, organizationId),
       isNull(s.specificationPullRequest.deletedAt),
       selected
-        ? inArray(s.specificationPullRequest.workItemId, selected)
+        ? anyOf(s.specificationPullRequest.workItemId, selected)
         : projectId
           ? inArray(s.specificationPullRequest.workItemId, scopeItemIds())
           : undefined,
@@ -1647,7 +1648,7 @@ async function readScope(
           .where(
             and(
               projectFilter(s.workItem),
-              selected ? inArray(s.workItem.id, selected) : undefined,
+              selected ? anyOf(s.workItem.id, selected) : undefined,
             ),
           )
           .orderBy(asc(s.workItem.createdAt)),
@@ -1659,7 +1660,7 @@ async function readScope(
           .where(
             and(
               eq(s.workItem.organizationId, organizationId),
-              inArray(s.workItem.parentId, selected),
+              anyOf(s.workItem.parentId, selected),
             ),
           )
       : none,
@@ -1712,10 +1713,10 @@ async function readScope(
                 eq(s.workItemRelation.organizationId, organizationId),
                 or(
                   relationIds.length
-                    ? inArray(s.workItemRelation.id, relationIds)
+                    ? anyOf(s.workItemRelation.id, relationIds)
                     : undefined,
                   relationFromIds.length
-                    ? inArray(s.workItemRelation.fromId, relationFromIds)
+                    ? anyOf(s.workItemRelation.fromId, relationFromIds)
                     : undefined,
                 ),
               ),
@@ -1773,7 +1774,7 @@ async function readScope(
             .where(
               and(
                 eq(s.specificationBranch.organizationId, organizationId),
-                inArray(s.specificationBranch.workItemId, openPrItemIds),
+                anyOf(s.specificationBranch.workItemId, openPrItemIds),
                 isNull(s.specificationBranch.deletedAt),
               ),
             )
@@ -1785,7 +1786,7 @@ async function readScope(
             .where(
               and(
                 eq(s.specificationCommit.organizationId, organizationId),
-                inArray(s.specificationCommit.workItemId, openPrItemIds),
+                anyOf(s.specificationCommit.workItemId, openPrItemIds),
               ),
             )
         : Promise.resolve([]),
@@ -1897,7 +1898,7 @@ async function readScope(
         .where(
           and(
             eq(s.specificationBranch.organizationId, organizationId),
-            inArray(s.specificationBranch.workItemId, workItemIds),
+            anyOf(s.specificationBranch.workItemId, workItemIds),
             isNull(s.specificationBranch.deletedAt),
           ),
         ),
@@ -1907,7 +1908,7 @@ async function readScope(
         .where(
           and(
             eq(s.specificationCommit.organizationId, organizationId),
-            inArray(s.specificationCommit.workItemId, workItemIds),
+            anyOf(s.specificationCommit.workItemId, workItemIds),
           ),
         ),
       threads.length
@@ -1917,7 +1918,7 @@ async function readScope(
             .where(
               and(
                 eq(s.threadMessage.organizationId, organizationId),
-                inArray(
+                anyOf(
                   s.threadMessage.threadId,
                   threads.map((t) => t.id),
                 ),
@@ -1931,7 +1932,7 @@ async function readScope(
         .where(
           and(
             eq(s.activity.organizationId, organizationId),
-            inArray(s.activity.workItemId, workItemIds),
+            anyOf(s.activity.workItemId, workItemIds),
           ),
         )
         .orderBy(asc(s.activity.createdAt)),
@@ -1944,7 +1945,7 @@ async function readScope(
         .where(
           and(
             eq(s.decision.organizationId, organizationId),
-            inArray(s.decision.workItemId, workItemIds),
+            anyOf(s.decision.workItemId, workItemIds),
           ),
         )
         .orderBy(asc(s.decision.createdAt)),
@@ -2052,7 +2053,7 @@ export async function externalLinks(
           ? eq(s.workItem.projectId, filter.projectId)
           : undefined,
         filter.workItemIds
-          ? inArray(s.workItemExternalLink.workItemId, filter.workItemIds)
+          ? anyOf(s.workItemExternalLink.workItemId, filter.workItemIds)
           : undefined,
       ),
     )
@@ -4065,7 +4066,7 @@ export async function applyMutation(
           ? await tx
               .select({ id: s.workItem.id, rank: s.workItem.rank })
               .from(s.workItem)
-              .where(and(others, inArray(s.workItem.id, neighbourIds)))
+              .where(and(others, anyOf(s.workItem.id, neighbourIds)))
           : [];
         const neighbour = (id: string | null) =>
           id === null
@@ -4107,7 +4108,7 @@ export async function applyMutation(
               await tx
                 .select({ rank: s.workItem.rank })
                 .from(s.workItem)
-                .where(and(others, inArray(s.workItem.rank, candidates)))
+                .where(and(others, anyOf(s.workItem.rank, candidates)))
             ).map((row) => row.rank),
           );
           const free = candidates.find((candidate) => !taken.has(candidate));
@@ -4396,7 +4397,7 @@ export async function applyMutation(
           .where(
             and(
               eq(s.workItem.organizationId, organizationId),
-              inArray(s.workItem.id, ids),
+              anyOf(s.workItem.id, ids),
             ),
           );
         log(

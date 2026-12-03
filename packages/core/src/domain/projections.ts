@@ -1,5 +1,6 @@
 import { and, eq, inArray, sql } from "drizzle-orm";
 import * as s from "@lictory/core/db/schema";
+import { anyOf } from "@lictory/core/db/any-of";
 import { logoUrl, type LogoKind } from "@lictory/core/branding/logo";
 import {
   diffProjections,
@@ -87,7 +88,7 @@ async function deleteKeys(tx: Tx, organizationId: string, keys: string[]) {
       .where(
         and(
           eq(s.syncEntity.organizationId, organizationId),
-          inArray(s.syncEntity.key, keys.slice(index, index + BATCH)),
+          anyOf(s.syncEntity.key, keys.slice(index, index + BATCH)),
         ),
       );
 }
