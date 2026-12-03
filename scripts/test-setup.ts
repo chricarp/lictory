@@ -16,4 +16,20 @@ const { setDefaultTimeout } = (await import(runner)) as {
 
 setDefaultTimeout(60_000);
 
+// LICTORY_AUDIT_PROJECTIONS=1 checks the projection invariant for every
+// mutation a test applies: at the end of the transaction that applied it, the
+// stored projections must equal a full rebuild. A drifting command fails where
+// it runs. It multiplies the suites' database work, so it is opt-in: run it when
+// changing how commands maintain projections. Tests that bypass the domain or
+// call a live draft writer without the projection refresh that follows it
+// fail under it by design (docs/operations/development.md#tests).
+if (process.env.LICTORY_AUDIT_PROJECTIONS) {
+  // Test helpers of the core package are not part of this project's types.
+  const helper = "@lictory/core/domain/projection-reader.test-helper";
+  const { auditProjections } = (await import(helper)) as {
+    auditProjections: () => void;
+  };
+  auditProjections();
+}
+
 export {};

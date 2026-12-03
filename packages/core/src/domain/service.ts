@@ -2034,6 +2034,17 @@ export type MutationOutcome = {
 };
 export type MutationEffects = { applied?(outcome: MutationOutcome): void };
 
+// A check run inside the transaction of every applied mutation, after its
+// projections are written. The test suites install one that compares the
+// stored projections with a full rebuild (LICTORY_AUDIT_PROJECTIONS, see
+// scripts/test-setup.ts), so every command any test runs is verified, not
+// only the workflows that end with an explicit comparison.
+let mutationAudit:
+  ((tx: Tx, organizationId: string) => Promise<void>) | undefined;
+export function auditMutations(check: typeof mutationAudit) {
+  mutationAudit = check;
+}
+
 // The domain mutation boundary. Runs inside the caller's transaction (its own
 // in `executeMutation`, Zero's in the mutate endpoint): takes the organization
 // lock first, checks membership and the idempotency receipt, applies the
@@ -5145,6 +5156,7 @@ export async function applyMutation(
   // types, AI policy, readiness revisions) change with many commands; the
   // projection is rewritten only when it differs.
   if (!replayed) await refreshDirectoryProjection(tx, organizationId);
+  if (!replayed) await mutationAudit?.(tx, organizationId);
   effects.applied?.({ userId, mutation, replayed, ...snapshots });
   return result;
 }
