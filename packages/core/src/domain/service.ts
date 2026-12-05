@@ -2591,13 +2591,20 @@ export async function applyMutation(
         "This project is unavailable.",
       );
       // Configuration (workflow categories, disciplines, readiness checks)
-      // feeds every item's readiness, which lives in each item's scope.
-      const readinessBefore = await projectReadiness(
-        tx,
-        organizationId,
-        c.projectId,
-      );
-      const before = await snapshot(tx, scope);
+      // feeds every item's readiness, which lives in each item's scope: read
+      // with the project's snapshot, and after the command from the reads
+      // of what it did not change (`scope-reads.ts`).
+      const reads = new ScopeReads();
+      const beforeScope = await readScope(tx, scope, [], undefined, reads, {
+        readiness: true,
+      });
+      await reads.begin(tx);
+      const before = beforeScope.entities;
+      const readinessBefore = beforeScope.readiness;
+      const readAfter = async () => {
+        await reads.compare(tx);
+        return readScope(tx, scope, [], undefined, reads, { readiness: true });
+      };
       await applyProjectCommand(
         tx,
         {
@@ -2632,8 +2639,9 @@ export async function applyMutation(
             : (roster.disciplines.find((d) => d.id === c.disciplineId)
                 ?.userIds ?? []),
         );
-      // Readiness and activity live in each item's own scope.
-      const itemChanges =
+      // Readiness and activity live in each item's own scope. Published
+      // checks move the items that follow them before the second snapshot.
+      const followed =
         c.type === "publishReadinessChecks"
           ? await followReadinessChecks(
               tx,
@@ -2642,14 +2650,18 @@ export async function applyMutation(
               userId,
               readinessBefore,
             )
-          : [...(await projectReadiness(tx, organizationId, c.projectId))]
-              .filter(
-                ([id, entity]) =>
-                  JSON.stringify(entity) !==
-                  JSON.stringify(readinessBefore.get(id)),
-              )
-              .map(([workItemId, entity]) => ({ workItemId, entity }));
-      const after = await snapshot(tx, scope);
+          : undefined;
+      const afterScope = await readAfter();
+      const after = afterScope.entities;
+      const itemChanges =
+        followed ??
+        [...afterScope.readiness]
+          .filter(
+            ([id, entity]) =>
+              JSON.stringify(entity) !==
+              JSON.stringify(readinessBefore.get(id)),
+          )
+          .map(([workItemId, entity]) => ({ workItemId, entity }));
       snapshots = { before, after, directory: roster };
       await writeProjections(tx, organizationId, before, after);
       await writeEntities(
