@@ -68,7 +68,6 @@ async function fixture() {
   ]);
   await seedOrganization(db, organizationId);
   const setup: OnboardingSetup = {
-    deliveryMode: "native",
     readinessPolicy: "block",
     iterationMode: "manual",
     estimateScale: "tshirt",
@@ -193,7 +192,6 @@ void test("a failed projection write rolls back the project, setup decisions, di
 void test("concurrent first setups have one authoritative winner", async () => {
   const f = await fixture();
   const second = f.mutation({
-    deliveryMode: "external",
     iterationMode: "off",
     estimateScale: "none",
     aiEnabled: false,
@@ -211,8 +209,8 @@ void test("concurrent first setups have one authoritative winner", async () => {
     .from(s.organizationOnboarding)
     .where(eq(s.organizationOnboarding.organizationId, f.organizationId));
   assert.equal(
-    roster.projects[0]!.deliveryMode,
-    record!.decisions.deliveryMode,
+    roster.projects[0]!.iterationMode,
+    record!.decisions.iterationMode,
   );
   assert.equal(roster.projects[0]!.id, record!.projectId);
   assert.equal(roster.ai.enabled, record!.decisions.aiEnabled);
@@ -258,24 +256,16 @@ void test("legacy setup without a Lictory Intelligence choice preserves the exis
     );
   }
 });
-void test("external setup cannot enable native iteration planning", () => {
-  const setup = {
+void test("a setup from an older client that names a delivery mode is accepted without it", () => {
+  // Every project delivers in Lictory; the retired field is dropped.
+  const parsed = onboardingSetupSchema.safeParse({
     deliveryMode: "external",
     readinessPolicy: "warn",
     estimateScale: "none",
     iterationMode: "off",
     iterationWeeks: 2,
     iterationStartDay: 1,
-  };
-  assert.equal(onboardingSetupSchema.safeParse(setup).success, true);
-  assert.equal(
-    onboardingSetupSchema.safeParse({ ...setup, iterationMode: "manual" })
-      .success,
-    false,
-  );
-  assert.equal(
-    onboardingSetupSchema.safeParse({ ...setup, estimateScale: "fibonacci" })
-      .success,
-    false,
-  );
+  });
+  assert.equal(parsed.success, true);
+  assert.ok(parsed.success && !("deliveryMode" in parsed.data));
 });

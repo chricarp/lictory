@@ -25,7 +25,6 @@ import { knowledgeCapabilities } from "@lictory/core/capabilities/knowledge";
 import { decisionCapabilities } from "@lictory/core/capabilities/decisions";
 import { productKnowledgeCapabilities } from "@lictory/core/capabilities/product-knowledge";
 import { notificationCapabilities } from "@lictory/core/capabilities/notifications";
-import { deliveryCapabilities } from "@lictory/core/capabilities/delivery";
 import { intelligenceCapabilities } from "@lictory/core/capabilities/intelligence";
 import { intakeCapabilities } from "@lictory/core/capabilities/intake";
 import { attachmentCapabilities } from "@lictory/core/capabilities/attachments";
@@ -160,12 +159,6 @@ group(
   named(decisionCapabilities),
   named(productKnowledgeCapabilities),
   matching(/Decision/),
-);
-group(
-  "delivery",
-  "Delivery tools",
-  "Hand work to Jira or another delivery tool, and follow what was exported.",
-  named(deliveryCapabilities),
 );
 group(
   "intelligence",

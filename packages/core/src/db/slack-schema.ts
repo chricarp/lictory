@@ -20,7 +20,7 @@ import { organization, user } from "@lictory/core/db/auth-schema";
 // only: nothing here is replicated. Credentials (the app's client secret
 // and signing secret, the bot token) are encrypted at rest with the
 // delivery credentials key, bound to the organization
-// (delivery/credentials.ts), and never leave the server.
+// (lib/credentials.ts), and never leave the server.
 
 const createdAt = () => timestamp("created_at").defaultNow().notNull();
 const updatedAt = () =>

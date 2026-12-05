@@ -2,11 +2,11 @@
 
 An owner can delete their organization: its projects, work items,
 specifications and every revision, reviews and approvals, discussions,
-decisions, attachments, Jira connections with their credentials, and its
-audit log. Deletion is permanent, so it is never immediate. The owner
-schedules it, the organization is locked for a grace period, and only then
-does the worker delete it. Accounts are not deleted: they belong to people,
-who may belong to other organizations (see
+decisions, attachments, code host and Slack connections with their
+credentials, and its audit log. Deletion is permanent, so it is never
+immediate. The owner schedules it, the organization is locked for a grace
+period, and only then does the worker delete it. Accounts are not deleted:
+they belong to people, who may belong to other organizations (see
 [account deletion](./account-deletion.md)).
 
 ## Lifecycle
@@ -59,9 +59,10 @@ who may belong to other organizations (see
    console, for example: "The organization has 12 stored files, but the
    worker has no file storage configured…".
 
-Delivery credentials live encrypted in `delivery_connection`, so deleting the
-connections deletes them. Lictory never revokes the token at Jira. Revoking
-it there is the Jira administrator's choice.
+Stored credentials (code host credentials, Slack app secrets, agent event
+webhook secrets, AI provider keys) live encrypted in the rows that use them,
+so deleting the rows deletes them. Lictory never revokes a token at the code
+host or at Slack. Revoking it there is that system's administrator's choice.
 
 ## The lock
 
@@ -91,8 +92,8 @@ list and download exports) and cancel the deletion. Capabilities opt in with
 locked out like everyone else.
 
 Work already queued when the deletion was scheduled still finishes. That
-includes a Jira publication, an analysis, a delivery status refresh or an
-automatic cycle. Nothing new can be started. At deletion time, a writer still
+includes an analysis, a code host write, a Slack message or an automatic
+cycle. Nothing new can be started. At deletion time, a writer still
 running waits for the organization lock and then fails, because the
 organization is gone.
 
@@ -131,7 +132,8 @@ rest of the access policy.
 - Backups taken before the deletion. Lictory cannot reach them, so they keep
   the organization's data until the operator's backup retention removes
   them.
-- Jira issues that were published. They belong to Jira.
+- Pull requests, issues and messages that Lictory or its agents created at a
+  code host or in Slack. They belong to that system.
 
 The organization's handle is free for reuse once the organization is deleted.
 

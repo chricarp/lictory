@@ -25,7 +25,6 @@ test.beforeAll(async () => {
     users: ["Nadia Product", "Quinn Navigation QA"],
     disciplines: { 1: "QA" },
     settings: {
-      deliveryMode: "native",
       iterationMode: "off",
       readinessPolicy: "block",
     },

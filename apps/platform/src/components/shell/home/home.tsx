@@ -18,10 +18,6 @@ import {
   typeOf,
   type Project,
 } from "@lictory/core/lib/work-items";
-import {
-  deliveryCategory,
-  externalLinksByItem,
-} from "@lictory/core/lib/lifecycle";
 import type { WorkItem } from "@lictory/core/contracts/protocol";
 import { useSessionUser } from "@lictory/platform/lib/session";
 import { useWorkspace } from "@lictory/platform/components/workspace/provider";
@@ -96,7 +92,6 @@ function Home() {
     projects,
     delivery,
     directory,
-    view,
     userId,
     isAdmin,
     canManage,
@@ -107,20 +102,12 @@ function Home() {
   const claimability = useClaimability();
   const { sessions, agentById } = useFactory();
   const { index } = useSpaces();
-  const links = useMemo(
-    () =>
-      externalLinksByItem(
-        Object.values(view.entities),
-        directory.delivery.targets,
-      ),
-    [view.entities, directory.delivery.targets],
-  );
-  const context = { items, projects, delivery, links, userId };
+  const context = { items, projects, delivery, userId };
   const flight = useMemo(
     () => inFlight(context, SHOWN),
     // `context` is rebuilt from these each render.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [items, projects, delivery, links, userId],
+    [items, projects, delivery, userId],
   );
   const ready = useMemo(
     () =>
@@ -129,7 +116,7 @@ function Home() {
         SHOWN,
       ),
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [items, projects, delivery, links, userId, claimability],
+    [items, projects, delivery, userId, claimability],
   );
   // The window is days, so the current hour is precise enough: a stable
   // snapshot of the clock, recomputed with synchronized changes.
@@ -151,17 +138,7 @@ function Home() {
         SHOWN,
       ),
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [
-      items,
-      projects,
-      delivery,
-      links,
-      userId,
-      sessions,
-      agentById,
-      hour,
-      waiting,
-    ],
+    [items, projects, delivery, userId, sessions, agentById, hour, waiting],
   );
   const recent = useMemo(() => {
     const active = new Set(
@@ -357,7 +334,6 @@ function Home() {
                     key={item.id}
                     item={item}
                     project={projectById.get(item.projectId)}
-                    links={links}
                   />
                 ))}
               </Panel>
@@ -367,7 +343,7 @@ function Home() {
                 count={ready.total}
                 // The same rule as the project's Factory queue.
                 more={
-                  project?.deliveryMode === "native"
+                  project
                     ? {
                         label: "Factory queue",
                         href: paths.factoryQueue(org, project.key),
@@ -405,7 +381,6 @@ function Home() {
                         key={outcome.key}
                         item={outcome.item}
                         project={projectById.get(outcome.item.projectId)}
-                        links={links}
                       />
                     );
                   const { session, failed } = outcome;
@@ -520,13 +495,11 @@ function ItemRow({
   project,
   reason,
   reasonIcon,
-  links,
 }: {
   item: WorkItem;
   project: Project | undefined;
   reason?: string;
   reasonIcon?: React.ReactNode;
-  links?: ReturnType<typeof externalLinksByItem>;
 }) {
   const { organization, delivery } = useWorkspace();
   const id = identifier(project, item.number);
@@ -542,22 +515,8 @@ function ItemRow({
         (project && (
           <>
             <span className="flex shrink-0 items-center gap-1.5">
-              <StatusIcon
-                category={deliveryCategory(
-                  item,
-                  project,
-                  delivery,
-                  links?.get(item.id),
-                )}
-                color={
-                  project.deliveryMode === "external"
-                    ? undefined
-                    : status?.color
-                }
-              />
-              {project.deliveryMode === "external"
-                ? (links?.get(item.id)?.externalStatus ?? "In progress")
-                : (status?.name ?? "Started")}
+              <StatusIcon category={status?.category} color={status?.color} />
+              {status?.name ?? "Started"}
             </span>
             <span className="truncate">{project.name}</span>
           </>

@@ -310,11 +310,6 @@ export const deletionOrder: readonly PgTable[] = [
   s.specificationBranch,
   s.readinessCheck,
   s.readinessSignOff,
-  s.workItemExternalLink,
-  s.deliveryPublication,
-  s.deliveryTarget,
-  // Delivery credentials (encrypted) are columns of their connection.
-  s.deliveryConnection,
   s.specificationCommit,
   s.specificationRevision,
   s.fileObject,

@@ -3,8 +3,6 @@ import { Link } from "@lictory/platform/lib/navigation";
 import { useMemo, useState } from "react";
 import { GripVertical, ListTree, Plus } from "lucide-react";
 import { cn } from "@lictory/core/lib/utils";
-import { externalLinksByItem } from "@lictory/core/lib/lifecycle";
-import { ExternalStatusBadge } from "@lictory/platform/components/delivery/export";
 import { paths } from "@lictory/core/lib/paths";
 import {
   byPosition,
@@ -32,16 +30,7 @@ import { useItem } from "@lictory/platform/components/items/item-context";
 export function EpicStories({ onPropose }: { onPropose?: () => void }) {
   const { item, project, readOnly, capabilities, canChangeProperties } =
     useItem();
-  const { items, organization, mutate, delivery, view, directory } =
-    useWorkspace();
-  const externalLinks = useMemo(
-    () =>
-      externalLinksByItem(
-        Object.values(view.entities),
-        directory.delivery.targets,
-      ),
-    [view.entities, directory.delivery.targets],
-  );
+  const { items, organization, mutate, delivery } = useWorkspace();
   const parentType = typeOf(delivery, item);
   const childTypes = enabledTypes(delivery, item.projectId).filter(
     (t) =>
@@ -245,31 +234,21 @@ export function EpicStories({ onPropose }: { onPropose?: () => void }) {
                 </button>
               )}
               <span className="relative z-10">
-                {project.deliveryMode === "external" ? (
-                  externalLinks.get(story.id)?.externalKey ? (
-                    <ExternalStatusBadge link={externalLinks.get(story.id)!} />
-                  ) : (
-                    <span className="text-xs text-muted-foreground">
-                      Not handed off
-                    </span>
-                  )
-                ) : (
-                  <IssueStatus
-                    projectId={story.projectId}
-                    statusId={story.statusId}
-                    compact
-                    onChange={
-                      canChangeProperties && project.deliveryMode === "native"
-                        ? (statusId) =>
-                            void mutate({
-                              type: "updateWorkItem",
-                              workItemId: story.id,
-                              statusId,
-                            })
-                        : undefined
-                    }
-                  />
-                )}
+                <IssueStatus
+                  projectId={story.projectId}
+                  statusId={story.statusId}
+                  compact
+                  onChange={
+                    canChangeProperties
+                      ? (statusId) =>
+                          void mutate({
+                            type: "updateWorkItem",
+                            workItemId: story.id,
+                            statusId,
+                          })
+                      : undefined
+                  }
+                />
               </span>
               <TypeIcon type={typeOf(delivery, story)} />
               <IssueIdentifier
@@ -290,29 +269,20 @@ export function EpicStories({ onPropose }: { onPropose?: () => void }) {
               </Link>
               <ReviewSignal item={story} />
               <span className="relative z-10">
-                {project.deliveryMode === "external" ? (
-                  <span className="text-xs text-muted-foreground">
-                    {externalLinks.get(story.id)?.externalAssignee?.trim()
-                      .length
-                      ? externalLinks.get(story.id)?.externalAssignee
-                      : "Unassigned in delivery"}
-                  </span>
-                ) : (
-                  <AssigneePicker
-                    assigneeId={story.assigneeId}
-                    compact
-                    onChange={
-                      canChangeProperties && project.deliveryMode === "native"
-                        ? (assigneeId) =>
-                            void mutate({
-                              type: "updateWorkItem",
-                              workItemId: story.id,
-                              assigneeId,
-                            })
-                        : undefined
-                    }
-                  />
-                )}
+                <AssigneePicker
+                  assigneeId={story.assigneeId}
+                  compact
+                  onChange={
+                    canChangeProperties
+                      ? (assigneeId) =>
+                          void mutate({
+                            type: "updateWorkItem",
+                            workItemId: story.id,
+                            assigneeId,
+                          })
+                      : undefined
+                  }
+                />
               </span>
             </li>
           ))}

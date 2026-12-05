@@ -127,8 +127,6 @@ their version rather than overwrite it.
 
 ## Readiness and delivery
 
-### In a native project
-
 The **readiness policy** (_When work starts before it’s ready_, in the same
 settings) decides what happens when a spec-backed item that is not ready is
 accepted for delivery or first moves into a _started_ status:
@@ -145,13 +143,6 @@ bypass the policy. Once a revision is accepted for delivery, work on it
 continues while a later change is refined; a new blocking problem on the
 accepted revision itself still applies the policy.
 See [delivery](/delivery).
-
-### In an external project
-
-Only ready specifications can be handed off to Jira, whatever the policy; the
-policy setting is unavailable there (_only ready work is handed off to Jira_).
-Handing off an item with its children skips children that are not ready. See
-[Jira](/integrations/jira).
 
 ## Find ready work
 

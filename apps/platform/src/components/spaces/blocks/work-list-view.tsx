@@ -23,8 +23,8 @@ import { blockAnchor } from "@lictory/platform/components/spaces/blocks/anchor";
 // A work list in a page: a read-only, live list of the items its stored
 // query names (an epic's children, an iteration, a label, or the work the
 // page mentions), as each reader can see them now. Nothing about the items
-// is stored in the page and nothing is changed from here: the item's
-// delivery owner (Lictory or the delivery tool) keeps its state. Counts
+// is stored in the page and nothing is changed from here: the item keeps
+// its own state. Counts
 // cover only the items shown.
 
 // Shown at first, and added by each "Show more".

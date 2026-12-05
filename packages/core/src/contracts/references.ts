@@ -10,7 +10,7 @@
 //   [Retries reuse the ID](decision:DECISION_ID)    a recorded decision
 //
 // The label is what a reader without access (or any other Markdown consumer,
-// such as an external delivery tool) sees; the target is the stable identity,
+// such as a code host or Slack) sees; the target is the stable identity,
 // so renames and moves never break a reference. Readers resolve the target
 // against what they may read now and never reveal more than the label. The
 // older page form `[[page:PAGE_ID]]` is still read.

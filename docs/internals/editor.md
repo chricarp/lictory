@@ -12,9 +12,8 @@ only what is stored differs.
 
 Specifications are immutable revisions whose text is diffed line by line,
 checked for readiness sections (`sectionContent` in
-`packages/core/src/contracts/readiness.ts` reads ATX headings), patched by
-Lictory Intelligence and exported to delivery tools. The editor therefore
-never changes text nobody edited:
+`packages/core/src/contracts/readiness.ts` reads ATX headings) and patched by
+Lictory Intelligence. The editor therefore never changes text nobody edited:
 
 - **Unchanged blocks keep their exact text.** Each top-level block remembers
   the Markdown it was read from; writing back reuses it, with the original
@@ -72,27 +71,23 @@ may read). In page documents the same nodes are `workItemRef`, `pageRef`
 (`commitId` when pinned) and `decisionRef`; a page's Markdown projection
 writes them as typed links (unpinned pages as `[[page:ID]]`, never with the
 other page's title) and `markdownToDocument` reads them back, so Markdown an
-agent proposes keeps what it refers to. Exports to delivery tools write a
-reference's label as text.
+agent proposes keeps what it refers to.
 
 A reference's label is what someone without access sees. Chips
 (`apps/platform/src/components/references/`) resolve the target against what
 the reader may read now and show more only then:
 
-- **Work item:** status icon, key and current title. The status is the one
-  the rest of Work shows: the delivery tool's status for projects that deliver
-  externally ("In Progress in Jira", "Not handed off to Jira"), the workflow
-  status otherwise.
+- **Work item:** status icon, key and current title. The status is the
+  workflow status the rest of Work shows.
 - **Page:** the space's icon and the page's current title; a pinned
   reference adds "vN" and, when a newer version is published, a quiet marker.
   A pinned chip opens that version.
 - **Decision:** its title.
 
 Pointing at a chip or focusing it shows a card: an item's type, status,
-refinement state, readiness checks passed of required, owner (the delivery
-tool's assignee for external projects) and iteration; a page's space, path,
-last publication and, when pinned, the cited and latest versions with a link
-to its history; a decision's work item and the revision it was recorded at.
+refinement state, readiness checks passed of required, owner and iteration; a
+page's space, path, last publication and, when pinned, the cited and latest
+versions with a link to its history; a decision's work item and the revision it was recorded at.
 Unreadable targets show only the stored label (a page without one, "Unavailable
 page") and no card.
 

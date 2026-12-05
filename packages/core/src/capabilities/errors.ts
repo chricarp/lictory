@@ -1,6 +1,5 @@
 import { z } from "zod";
 import { LogoError } from "@lictory/core/branding/server";
-import { DeliveryError } from "@lictory/core/delivery/provider";
 import { SlackError } from "@lictory/core/channels/slack/api";
 import { ConversionError } from "@lictory/core/intelligence/convert";
 import { ContextError } from "@lictory/core/intelligence/server";
@@ -34,11 +33,6 @@ export function toCapabilityError(error: unknown): CapabilityError {
         ? { currentRevisionId: error.currentRevisionId }
         : {}),
       ...(error.kind ? { kind: error.kind } : {}),
-    });
-  if (error instanceof DeliveryError)
-    return new CapabilityError("external", error.message, {
-      kind: error.kind,
-      retryable: error.retryable,
     });
   if (error instanceof SlackError)
     return new CapabilityError("external", error.message, {

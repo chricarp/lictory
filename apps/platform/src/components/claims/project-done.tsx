@@ -59,8 +59,6 @@ export function ProjectDefinitionOfDone({
   const [error, setError] = useState<string>();
   const [notice, setNotice] = useState<string>();
   const storedJson = JSON.stringify(checks);
-  const external = project.deliveryMode !== "native";
-  const editable = canEdit && !external;
   const disciplines = directory.disciplines.filter(
     (d) => d.projectId === project.id && !d.archivedAt,
   );
@@ -122,11 +120,6 @@ export function ProjectDefinitionOfDone({
       }
     >
       <SettingsBody className="space-y-5">
-        {external && (
-          <p className="rounded-lg bg-muted px-3 py-2 text-[13px] text-muted-foreground">
-            The external delivery tool decides when work is done.
-          </p>
-        )}
         <Field label="From the code host">
           <ul className="space-y-2">
             {codeChecks.map(({ kind, hint }) => (
@@ -134,7 +127,7 @@ export function ProjectDefinitionOfDone({
                 <Switch
                   size="sm"
                   aria-label={doneCheckLabel({ id: kind, kind })}
-                  disabled={!editable}
+                  disabled={!canEdit}
                   checked={has(kind)}
                   onCheckedChange={(on) => toggle(kind, on)}
                   className="mt-0.5"
@@ -162,7 +155,7 @@ export function ProjectDefinitionOfDone({
                 <div className="flex items-center gap-2">
                   <Input
                     aria-label="Sign-off name"
-                    disabled={!editable}
+                    disabled={!canEdit}
                     value={check.label}
                     maxLength={120}
                     onChange={(e) =>
@@ -170,7 +163,7 @@ export function ProjectDefinitionOfDone({
                     }
                     className="h-8 flex-1 text-[13px]"
                   />
-                  {editable && (
+                  {canEdit && (
                     <Button
                       size="sm"
                       variant="ghost"
@@ -190,7 +183,7 @@ export function ProjectDefinitionOfDone({
                       className="flex items-center gap-1.5 text-[13px]"
                     >
                       <Checkbox
-                        disabled={!editable}
+                        disabled={!canEdit}
                         checked={check.disciplineIds.includes(d.id)}
                         onCheckedChange={(on) =>
                           updateAcceptance(check.id, {
@@ -207,7 +200,7 @@ export function ProjectDefinitionOfDone({
               </li>
             ))}
           </ul>
-          {editable && (
+          {canEdit && (
             <Button
               size="sm"
               variant="secondary"
@@ -235,7 +228,7 @@ export function ProjectDefinitionOfDone({
             No checks: people move work to Done by hand.
           </p>
         )}
-        {editable && (
+        {canEdit && (
           <div className="flex flex-wrap items-center gap-2">
             <Button disabled={!changed || saving} onClick={() => void save()}>
               {saving ? "Saving…" : "Save"}

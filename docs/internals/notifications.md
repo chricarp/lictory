@@ -63,7 +63,7 @@ The catalog (`src/notifications/catalog.ts`) is the single list of notification
 kinds, their category and their default channels. Defaults follow one rule:
 
 - **Asks something of you** (review requested, mentioned, blocking discussion,
-  approval went stale, assigned, suggestion to review, export failed): in the
+  approval went stale, assigned, suggestion to review): in the
   app and by email.
   A pull request becoming ready to merge also asks something of its author:
   it is derived from the merge requirements, not from one person's action
@@ -73,7 +73,7 @@ kinds, their category and their default channels. Defaults follow one rule:
 - **Noisy** (every specification revision): off until someone opts in.
 
 Notifications are derived from the domain activity a command logs
-(`notifyItemActivity`, `notifyIteration`, `notifyExport`). Messages log no
+(`notifyItemActivity`, `notifyIteration`). Messages log no
 activity; replies and mentions are read from the command itself.
 
 ## Queue

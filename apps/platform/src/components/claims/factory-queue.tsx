@@ -33,7 +33,6 @@ import { TypeIcon } from "@lictory/platform/components/items/icons";
 import { useWorkspace } from "@lictory/platform/components/workspace/provider";
 import { useProject } from "@lictory/platform/components/workspace/project-gate";
 import { PageHeader } from "@lictory/platform/components/shell/page-header";
-import { ExternalProjectNotice } from "@lictory/platform/components/delivery/external-notice";
 import { Panel } from "@lictory/platform/components/shell/panel";
 import { ListRow } from "@lictory/platform/components/shell/list-row";
 import { ApprovalRequest } from "@lictory/platform/components/shell/approval-request";
@@ -68,16 +67,6 @@ type Dispatch = {
 // rule, so the queue never promises what a claim would refuse.
 export function FactoryQueue() {
   const project = useProject();
-  if (project.deliveryMode !== "native")
-    return (
-      <ExternalProjectNotice
-        project={project}
-        title="Factory queue"
-        icon={<ListChecks />}
-      >
-        Claims, Build and Autopilot need delivery in Lictory.
-      </ExternalProjectNotice>
-    );
   return <Queue project={project} />;
 }
 

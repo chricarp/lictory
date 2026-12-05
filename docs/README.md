@@ -38,8 +38,7 @@ adding domain writes or synchronized entities.
   sidebar sections, Home, the command palette and how modules register into
   them, reserved module routes, and the desktop app's title bar
 - [Organizations, projects and teams](./internals/organization-model.md):
-  what each scope owns, application roles, project roles and disciplines,
-  delivery modes
+  what each scope owns, application roles, project roles and disciplines
 - [Workspace synchronization and review invariants](./internals/synchronization.md)
 - [Delivery model](./internals/delivery.md)
 - [Code hosts](./internals/code-hosts.md): GitHub, GitLab and Bitbucket

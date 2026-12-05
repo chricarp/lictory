@@ -6,15 +6,10 @@ import {
   type StatusCategory,
   type WorkItem,
 } from "@lictory/core/contracts/protocol";
-import {
-  deliveryCategory,
-  externalLinksByItem,
-} from "@lictory/core/lib/lifecycle";
 import { paths } from "@lictory/core/lib/paths";
 import { identifier, typeOf } from "@lictory/core/lib/work-items";
 import { useOptionalWorkspace } from "@lictory/platform/components/workspace/provider";
 import { useOptionalSpaceIndex } from "@lictory/platform/components/spaces/store";
-import { projectDeliveryTool } from "@lictory/platform/components/delivery/provider-name";
 import { ancestorsOf, type Space } from "@lictory/platform/data/spaces";
 import { ItemContext } from "@lictory/platform/components/items/item-context";
 
@@ -29,9 +24,7 @@ export type ItemReference = {
   title: string;
   href: string | undefined;
   typeName: string;
-  // Delivery status as the rest of Work shows it: the delivery tool's
-  // status for projects that deliver externally, the workflow status
-  // otherwise.
+  // Delivery status as the rest of Work shows it: the workflow status.
   status: {
     label: string;
     category: StatusCategory | undefined;
@@ -107,28 +100,14 @@ function useResolverValue(enabled = true): Resolver {
   const items = workspace?.items;
   const projects = workspace?.projects;
   const delivery = workspace?.delivery;
-  const directory = workspace?.directory;
-  const entities = workspace?.view.entities;
   const memberName = workspace?.memberName;
   const slug = workspace?.organization.slug;
   const organizationId = workspace?.organization.id ?? null;
   return useMemo<Resolver>(() => {
-    if (
-      !enabled ||
-      !items ||
-      !projects ||
-      !delivery ||
-      !directory ||
-      !memberName ||
-      !slug
-    )
+    if (!enabled || !items || !projects || !delivery || !memberName || !slug)
       return empty;
     const itemById = new Map(items.map((i) => [i.id, i]));
     const projectById = new Map(projects.map((p) => [p.id, p]));
-    const links = externalLinksByItem(
-      Object.values(entities ?? {}),
-      directory.delivery.targets,
-    );
     const resolved = new Map<string, ItemReference>();
     const keyOf = (item: WorkItem) =>
       identifier(projectById.get(item.projectId), item.number);
@@ -140,9 +119,6 @@ function useResolverValue(enabled = true): Resolver {
       const project = projectById.get(found.projectId);
       const type = typeOf(delivery, found);
       const key = keyOf(found);
-      const external = project?.deliveryMode === "external";
-      const link = links.get(found.id);
-      const tool = projectDeliveryTool(directory, found.projectId);
       const status = delivery.statuses.get(found.statusId);
       const iteration = found.iterationId
         ? delivery.iterations.get(found.iterationId)
@@ -153,20 +129,11 @@ function useResolverValue(enabled = true): Resolver {
         title: found.title,
         href: project ? paths.item(slug, project.key, key) : undefined,
         typeName: type.name,
-        status: external
-          ? {
-              label: link?.externalKey
-                ? `${link.externalStatus ?? "Status unavailable"} in ${tool.name}`
-                : `Not handed off to ${tool.name}`,
-              category: project
-                ? deliveryCategory(found, project, delivery, link)
-                : undefined,
-            }
-          : {
-              label: status?.name ?? "Unknown status",
-              category: status?.category,
-              color: status?.color,
-            },
+        status: {
+          label: status?.name ?? "Unknown status",
+          category: status?.category,
+          color: status?.color,
+        },
         refinement: type.hasSpecification ? found.refinementState : null,
         readiness:
           type.hasSpecification && found.readinessTotal > 0
@@ -176,13 +143,7 @@ function useResolverValue(enabled = true): Resolver {
                 blocked: found.blockingThreads > 0,
               }
             : null,
-        owner: external
-          ? link?.externalAssignee?.trim()
-            ? link.externalAssignee.trim()
-            : null
-          : found.assigneeId
-            ? memberName(found.assigneeId)
-            : null,
+        owner: found.assigneeId ? memberName(found.assigneeId) : null,
         iteration: iteration
           ? iterationLabel(iteration, project?.iterationMode)
           : null,
@@ -248,8 +209,6 @@ function useResolverValue(enabled = true): Resolver {
     items,
     projects,
     delivery,
-    directory,
-    entities,
     memberName,
     slug,
     index,

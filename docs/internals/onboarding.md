@@ -78,9 +78,8 @@ make administrator decisions.
 | ----------------------------------- | ------------------------------------------------ | ----------------------------------------------------------------- |
 | Organization name                   | Names the shared workspace                       | Organization settings                                             |
 | Project name and key                | Gives work a home and stable identifiers         | The name can change; the key is lasting identity                  |
-| Native or Jira Cloud delivery       | Establishes which system owns delivery           | No default. Project settings; delivery ownership rules apply      |
-| Readiness policy (native only)      | Makes the starting-work gate explicit            | Warn. Project settings; external export always requires it        |
-| Cadence and estimates (native only) | Defines native delivery behavior                 | No default. Project settings                                      |
+| Readiness policy                    | Makes the starting-work gate explicit            | Warn. Project settings                                            |
+| Cadence and estimates               | Defines delivery behavior                        | No default. Project settings                                      |
 | Automatic cycle schedule            | Establishes cadence before cycles start          | 2 weeks from Monday. Project settings; needs the server scheduler |
 | Lictory Intelligence                | Allows Litto chat, AI reviews and proposed fixes | Enabled. Organization settings → Lictory Intelligence             |
 | People to invite, with a discipline | Refinement needs engineering and QA in the loop  | Optional; Engineering. Organization settings → Members            |
@@ -89,10 +88,9 @@ Starter types are seeded by Better Auth's organization creation hook; the
 project's workflow, enabled types and Product, Engineering and QA disciplines are
 seeded with the project, with its creator as project administrator in Product.
 None of these are presented for confirmation. No team is needed to start; teams
-are added in project settings when a project has several verticals. Planning and
-estimates stay owned by Jira for external projects. A project with archived work
-is not a new organization: archiving every project does not repeat initial
-onboarding or silently reset project configuration.
+are added in project settings when a project has several verticals. A project
+with archived work is not a new organization: archiving every project does not
+repeat initial onboarding or silently reset project configuration.
 
 Invitees join as organization members. People invited during setup join the
 first project in the discipline chosen for each of them (Engineering unless the
@@ -104,7 +102,7 @@ member can read and discuss but cannot be asked to review; Home tells them so
 until a project administrator gives them one.
 Reviewers are chosen for individual specifications when requesting review;
 onboarding does not grant approvals or preassign every discipline to every item.
-Both delivery modes include an organization-wide Lictory Intelligence choice.
+Setup includes an organization-wide Lictory Intelligence choice.
 Enabling it permits relevant organization content to be sent to the configured
 AI provider when Lictory Intelligence runs. Lictory Intelligence proposes changes;
 people accept changes and grant approvals. Disabling it removes Lictory
@@ -113,7 +111,7 @@ and delivery remain available. If the server has no AI provider, setup saves the
 preference and explains that Lictory Intelligence is unavailable until one is
 configured. SSO administration and providers that are not implemented are not
 presented as available configuration. Collaboration requires neither Lictory
-Intelligence nor a delivery integration.
+Intelligence nor a code host.
 
 ## Completion and recovery
 
@@ -144,8 +142,8 @@ Better Auth invitation per recipient. The decision snapshot records how many wer
 requested. If any delivery fails, the workspace is already usable: the creator sees
 which recipients failed and why, and can retry them (pending invitations are
 reused) or continue without them. The empty first project points to creating a
-proposal, adding people and disciplines, reviewing the project's delivery
-choices, and choosing a Jira project when necessary.
+proposal, adding people and disciplines, and reviewing the project's delivery
+choices.
 
 Motion uses `motion/react` with `MotionConfig reducedMotion="user"`: steps slide in
 the direction of travel, selection indicators glide between options and dependent

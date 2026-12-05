@@ -1,58 +1,17 @@
-import { useState } from "react";
-import { Radio, RadioGroup } from "@ui-sdk/react/radio";
 import { Link } from "@lictory/platform/lib/navigation";
-import { GitPullRequestArrow, Sparkles, Truck } from "lucide-react";
+import { GitPullRequestArrow, Sparkles } from "lucide-react";
 import { paths } from "@lictory/core/lib/paths";
 import type { Project } from "@lictory/core/lib/work-items";
-import type { DeliveryMode } from "@lictory/core/contracts/protocol";
-import { Button } from "@lictory/ui/button";
 import { useWorkspace } from "@lictory/platform/components/workspace/provider";
 import {
   InlineError,
   SettingsBody,
   SettingsSection,
 } from "@lictory/platform/components/workspace/settings-section";
-import { ProjectHandoffTarget } from "@lictory/platform/components/delivery/delivery-settings";
-import {
-  projectDeliveryTool,
-  type DeliveryTool,
-} from "@lictory/platform/components/delivery/provider-name";
 import {
   Choice,
-  ChoiceMark,
   useCommand,
 } from "@lictory/platform/components/settings/project-shared";
-
-// The external mode names the tool the project hands off to (see
-// provider-name.ts), so the choice never promises a vendor it isn't using.
-const modesFor = (
-  tool: DeliveryTool,
-): {
-  value: DeliveryMode;
-  title: string;
-  summary: string;
-  points: string[];
-}[] => [
-  {
-    value: "native",
-    title: "Deliver in Lictory",
-    summary: "Refine and deliver in one place.",
-    points: [
-      "Board, backlog, sprints or cycles and estimates",
-      "Readiness can gate starting spec-backed work",
-    ],
-  },
-  {
-    value: "external",
-    title: `Hand off to ${tool.name}`,
-    summary: `Refine and approve here; ${tool.name} runs delivery.`,
-    points: [
-      `Ready work is handed off to one project in ${tool.name}`,
-      `Status and assignee are read back from ${tool.name}`,
-      `Iterations and estimates are planned in ${tool.name}`,
-    ],
-  },
-];
 
 export function ProjectDelivery({
   project,
@@ -63,141 +22,9 @@ export function ProjectDelivery({
 }) {
   return (
     <>
-      <DeliveryModeSection project={project} canEdit={canEdit} />
-      {project.deliveryMode === "external" && (
-        <ProjectHandoffTarget project={project} canEdit={canEdit} />
-      )}
       <PullRequestActions project={project} canEdit={canEdit} />
       <ReviewActions project={project} canEdit={canEdit} />
     </>
-  );
-}
-
-function DeliveryModeSection({
-  project,
-  canEdit,
-}: {
-  project: Project;
-  canEdit: boolean;
-}) {
-  const { directory, organization } = useWorkspace();
-  const tool = projectDeliveryTool(directory, project.id);
-  const modes = modesFor(tool);
-  const { run, error } = useCommand();
-  const [confirming, setConfirming] = useState<DeliveryMode>();
-  const activeIteration = directory.iterations.find(
-    (i) => i.projectId === project.id && i.state === "active",
-  );
-  const switchTo = async (deliveryMode: DeliveryMode) => {
-    const ok = await run({
-      type: "updateProject",
-      projectId: project.id,
-      deliveryMode,
-    });
-    if (ok) setConfirming(undefined);
-  };
-  return (
-    <SettingsSection
-      id="delivery-mode"
-      icon={<Truck />}
-      title="Where work is delivered"
-      description="One system owns this project's delivery."
-      learnMore="deliveryModes"
-    >
-      <SettingsBody className="space-y-3">
-        <RadioGroup<DeliveryMode>
-          aria-label="Delivery mode"
-          value={project.deliveryMode}
-          disabled={!canEdit}
-          onValueChange={(mode) => {
-            if (mode === null || mode === project.deliveryMode) return;
-            if (mode === "external") setConfirming("external");
-            else void switchTo("native");
-          }}
-          className="grid gap-3 sm:grid-cols-2"
-        >
-          {modes.map((m) => (
-            <Radio
-              key={m.value}
-              value={m.value}
-              className="group/choice block h-auto w-auto cursor-default rounded-xl p-4 text-left shadow-(--shadow-border) data-checked:ring-2 data-checked:ring-foreground data-unchecked:not-data-disabled:hover:bg-muted/60"
-            >
-              <span className="flex items-center gap-2 text-sm font-semibold">
-                <ChoiceMark className="mt-0" />
-                {m.title}
-              </span>
-              <span className="mt-0.5 block text-[13px] text-muted-foreground">
-                {m.summary}
-              </span>
-              <ul className="mt-3 space-y-1 text-xs text-muted-foreground">
-                {m.points.map((p) => (
-                  <li key={p} className="flex gap-1.5">
-                    <span aria-hidden>·</span>
-                    {p}
-                  </li>
-                ))}
-              </ul>
-            </Radio>
-          ))}
-        </RadioGroup>
-        {confirming === "external" && (
-          <div className="space-y-2 rounded-lg bg-muted px-4 py-3 text-[13px]">
-            {activeIteration ? (
-              <>
-                <p>
-                  Complete the active iteration before handing off to{" "}
-                  {tool.name}.
-                </p>
-                <div className="flex gap-2">
-                  <Button
-                    size="sm"
-                    variant="secondary"
-                    render={
-                      <Link
-                        href={paths.iteration(
-                          organization.slug,
-                          project.key,
-                          activeIteration.id,
-                        )}
-                      />
-                    }
-                  >
-                    Open active iteration
-                  </Button>
-                  <Button
-                    size="sm"
-                    variant="ghost"
-                    onClick={() => setConfirming(undefined)}
-                  >
-                    Cancel
-                  </Button>
-                </div>
-              </>
-            ) : (
-              <>
-                <p>
-                  Turns off iterations, estimates and boards here; {tool.name}{" "}
-                  plans them. Items and history are kept; you can switch back.
-                </p>
-                <div className="flex gap-2">
-                  <Button size="sm" onClick={() => void switchTo("external")}>
-                    Hand off to {tool.name}
-                  </Button>
-                  <Button
-                    size="sm"
-                    variant="ghost"
-                    onClick={() => setConfirming(undefined)}
-                  >
-                    Cancel
-                  </Button>
-                </div>
-              </>
-            )}
-          </div>
-        )}
-        <InlineError>{error}</InlineError>
-      </SettingsBody>
-    </SettingsSection>
   );
 }
 

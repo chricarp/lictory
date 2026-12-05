@@ -201,8 +201,8 @@ export const invitationPlacement = pgTable(
 // them in the admin console or with `lictory ai setup` (environment settings
 // take precedence and are never stored here). One row (`id = 'instance'`).
 // `settings` holds what is not secret (providers, models, endpoints, regions);
-// `secrets` the keys, encrypted like delivery credentials
-// (delivery/credentials.ts). `version` increases with every change so API
+// `secrets` the keys, encrypted like every stored credential
+// (lib/credentials.ts). `version` increases with every change so API
 // and worker replicas notice it (domain/ai-settings.ts). Changes are recorded
 // in `instance_audit_event` (`ai.configured`), without secrets.
 export const instanceAiSetting = pgTable(

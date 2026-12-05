@@ -51,7 +51,7 @@ A complete copy of the organization as of one moment:
 - projects, project members, disciplines, teams, labels, milestones, work
   item types, workflow statuses, iterations and their history, and every
   version of each Definition of Ready;
-- work items, relations and links to Jira issues;
+- work items and relations;
 - every specification revision, branch, commit and pull request; reviews and
   approvals, each with the revision it applies to; readiness checks and
   sign-offs; suggestions; discussions with every message; decisions;
@@ -61,13 +61,11 @@ A complete copy of the organization as of one moment:
 - knowledge links: pages attached to work items, the page content items were
   created from, page updates proposed from items, and context pages;
 - attachments (the files themselves when file storage is configured);
-- Jira connections (without credentials), Lictory Intelligence runs and
-  context;
+- Lictory Intelligence runs and context;
 - the audit log.
 
 Not included: private Litto conversations, personal notifications and
-preferences, and credentials of any kind (passwords, sessions, tokens, Jira
-credentials).
+preferences, and credentials of any kind (passwords, sessions, tokens).
 
 The archive is a `.tar.gz` of JSON Lines files (one per kind of record), a
 `work-items.csv` for spreadsheets, the attachment files, and a
@@ -110,16 +108,14 @@ organization list, with its deletion date.
 After the grace period (30 days, unless your installation sets another),
 its projects, work items, specifications and every revision, reviews,
 approvals, discussions, decisions, spaces and pages with their history,
-attachments, Jira connections with their credentials, and its audit log are
-permanently deleted.
+attachments, stored credentials and its audit log are permanently deleted.
 
 ### During the grace period
 
 - **Owners** can still start and download data exports, and **Cancel
   deletion**, which opens the organization again as it was.
 - **Administrators and members** see the locked page.
-- Already queued work (a Jira hand-off, an analysis) finishes; nothing new
-  starts.
+- Already queued work (such as an analysis) finishes; nothing new starts.
 - **Instance administrators** see that the deletion is scheduled, but
   cannot cancel it or bring it forward.
 
@@ -128,8 +124,6 @@ permanently deleted.
 - People's accounts, with their other organizations, are not affected.
 - The installation's history keeps a record that the organization existed,
   who scheduled its deletion and what was removed.
-- Lictory does not revoke the Jira token at Jira; the Jira administrator
-  must.
 
 ## What to watch for
 
@@ -141,7 +135,7 @@ permanently deleted.
 
 ## Tips
 
-- Export before every big change (switching delivery to Jira, a large
-  reorganization), not only before deletion.
+- Export before every big change (a large reorganization), not only before
+  deletion.
 - Tell members a few days before deleting, and when the export will be
   taken.

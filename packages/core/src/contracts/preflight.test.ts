@@ -61,7 +61,6 @@ const directory: Directory = {
   projectMembers: [],
   disciplines: [],
   iterations: [],
-  delivery: { connections: [], targets: [] },
   readiness: [],
   projects: [
     {
@@ -72,7 +71,6 @@ const directory: Directory = {
       slug: "lic",
       key: "LIC",
       description: null,
-      deliveryMode: "native",
       readinessPolicy: "block",
       estimateScale: "none",
       iterationMode: "off",

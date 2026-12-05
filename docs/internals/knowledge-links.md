@@ -204,7 +204,7 @@ visibility rule.
   section, read-only, in a popover, so a reviewer finds the background
   without leaving the review. On phones the header keeps the way back, the
   item's key, Knowledge, Discussions and Review & details; the parent,
-  Compare revisions, Watch and export move into its More menu.
+  Compare revisions and Watch move into its More menu.
 - **Delivery surfaces**: context pages (see
   [the delivery model](delivery.md#context-pages)); the project's
   Refinement home shows its spaces and teams' spaces and recently published

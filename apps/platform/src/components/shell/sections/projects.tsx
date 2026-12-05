@@ -19,7 +19,6 @@ import {
   ListOrdered,
   MessageSquareMore,
   OctagonAlert,
-  Send,
   Settings2,
 } from "lucide-react";
 import { cn } from "@lictory/core/lib/utils";
@@ -42,7 +41,6 @@ import { usePanelCollapsed } from "@lictory/platform/lib/panel-preference";
 import { useWorkspace } from "@lictory/platform/components/workspace/provider";
 import { useShell } from "@lictory/platform/components/workspace/shell";
 import { itemOrigin } from "@lictory/platform/components/items/queues";
-import { projectDeliveryTool } from "@lictory/platform/components/delivery/provider-name";
 import {
   SidebarGroup,
   SidebarLink,
@@ -213,17 +211,16 @@ function ProjectSwitcher({
   );
 }
 
-// Inside a project the rows follow the work: refine it, deliver it (by the
-// project's mode), browse everything, the teams doing it, and saved views
-// one click away without crowding the rest.
+// Inside a project the rows follow the work: refine it, deliver it, browse
+// everything, the teams doing it, and saved views one click away without
+// crowding the rest.
 function ProjectNav({ project }: { project: Project }) {
-  const { delivery, directory, organization, userId } = useWorkspace();
+  const { delivery, organization, userId } = useWorkspace();
   const active = useNavActive();
   const pathname = usePathname();
   const searchParams = useSearchParams();
   const org = organization.slug;
   const key = project.key;
-  const external = project.deliveryMode === "external";
   const teamParam = searchParams.get("team");
   // An opened item keeps the queue it came from highlighted.
   const origin = pathname.startsWith(`${paths.items(org, key)}/`)
@@ -247,11 +244,8 @@ function ProjectNav({ project }: { project: Project }) {
   const viewActive = views.some(
     (v) => v.id !== "all" && active(paths.view(org, key, v.id)),
   );
-  const tool = external
-    ? (projectDeliveryTool(directory, project.id).product ?? "External")
-    : null;
-  // Two stages, named: agreeing on what to build, then building it (or
-  // handing it off). Everything and saved views follow.
+  // Two stages, named: agreeing on what to build, then building it.
+  // Everything and saved views follow.
   return (
     <div className="space-y-0.5 pt-0.5">
       <SidebarGroup label="Refine" className="pt-1">
@@ -284,56 +278,35 @@ function ProjectNav({ project }: { project: Project }) {
         </SidebarLink>
       </SidebarGroup>
       <SidebarGroup label="Deliver" className="pt-2">
-        {external ? (
-          <SidebarLink
-            href={paths.handoff(org, key)}
-            active={active(paths.handoff(org, key))}
-            icon={<Send />}
-            trailing={
-              // The link is named Hand-off; the tool is a visual hint.
-              <span
-                aria-hidden
-                className="shrink-0 text-[11px] text-muted-foreground"
-              >
-                {tool}
-              </span>
-            }
-          >
-            Hand-off
-          </SidebarLink>
-        ) : (
-          <>
-            <SidebarLink
-              href={board}
-              active={pathname === board && !teamParam}
-              icon={<KanbanSquare />}
-            >
-              Board
-            </SidebarLink>
-            <SidebarLink
-              href={backlog}
-              active={
-                (pathname === backlog && !teamParam) ||
-                active(`/${org}/${key.toLowerCase()}/iterations`)
-              }
-              icon={<ListOrdered />}
-            >
-              {project.iterationMode === "manual"
-                ? "Backlog & sprints"
-                : project.iterationMode === "automatic"
-                  ? "Backlog & cycles"
-                  : "Backlog"}
-            </SidebarLink>
-            {/* The project's claimable work (docs/internals/claims.md). */}
-            <SidebarLink
-              href={paths.factoryQueue(org, key)}
-              active={active(paths.factoryQueue(org, key))}
-              icon={<Bot />}
-            >
-              Factory queue
-            </SidebarLink>
-          </>
-        )}
+        <SidebarLink
+          href={board}
+          active={pathname === board && !teamParam}
+          icon={<KanbanSquare />}
+        >
+          Board
+        </SidebarLink>
+        <SidebarLink
+          href={backlog}
+          active={
+            (pathname === backlog && !teamParam) ||
+            active(`/${org}/${key.toLowerCase()}/iterations`)
+          }
+          icon={<ListOrdered />}
+        >
+          {project.iterationMode === "manual"
+            ? "Backlog & sprints"
+            : project.iterationMode === "automatic"
+              ? "Backlog & cycles"
+              : "Backlog"}
+        </SidebarLink>
+        {/* The project's claimable work (docs/internals/claims.md). */}
+        <SidebarLink
+          href={paths.factoryQueue(org, key)}
+          active={active(paths.factoryQueue(org, key))}
+          icon={<Bot />}
+        >
+          Factory queue
+        </SidebarLink>
       </SidebarGroup>
       <div className="pt-2" />
       <SidebarLink

@@ -37,7 +37,6 @@ import {
   Monitor,
   Moon,
   Search,
-  Send,
   Settings,
   Settings2,
   Sun,
@@ -218,11 +217,7 @@ export function CommandPalette({
   const commands = useMemo<Item[]>(() => {
     const list: Item[] = [];
     const capabilities = capabilitiesIn(currentProject?.id);
-    if (
-      currentItem &&
-      currentProject?.deliveryMode === "native" &&
-      capabilities.changeProperties
-    ) {
+    if (currentItem && currentProject && capabilities.changeProperties) {
       const id = identifier(currentProject, currentItem.number);
       if (currentItem.assigneeId !== userId)
         list.push({
@@ -260,12 +255,7 @@ export function CommandPalette({
           });
     }
     // The Factory's start dialog, with this item filled in.
-    if (
-      currentItem &&
-      currentProject?.deliveryMode === "native" &&
-      !currentItem.archivedAt &&
-      canStartAgent
-    )
+    if (currentItem && !currentItem.archivedAt && canStartAgent)
       list.push({
         id: "start-agent",
         label: `Start agent on ${identifier(currentProject, currentItem.number)}`,
@@ -489,42 +479,32 @@ export function CommandPalette({
       });
     if (currentProject) {
       const p = currentProject;
-      if (p.deliveryMode === "external")
-        list.push({
-          id: `handoff-${p.id}`,
-          label: `${p.name} · Hand-off`,
+      list.push(
+        {
+          id: `board-${p.id}`,
+          label: `${p.name} · Board`,
           group: "Navigate",
-          icon: <Send className="size-4" />,
-          keywords: "jira export delivery handoff",
-          run: () => go(paths.handoff(org, p.key)),
-        });
-      else
-        list.push(
-          {
-            id: `board-${p.id}`,
-            label: `${p.name} · Board`,
-            group: "Navigate",
-            icon: <KanbanSquare className="size-4" />,
-            keywords: "kanban delivery",
-            run: () => go(paths.board(org, p.key)),
-          },
-          {
-            id: `backlog-${p.id}`,
-            label: `${p.name} · Backlog`,
-            group: "Navigate",
-            icon: <ListOrdered className="size-4" />,
-            keywords: "sprints cycles iterations planning",
-            run: () => go(paths.backlog(org, p.key)),
-          },
-          {
-            id: `queue-${p.id}`,
-            label: `${p.name} · Factory queue`,
-            group: "Navigate",
-            icon: <Bot className="size-4" />,
-            keywords: "agents claims claimable autonomy dispatch",
-            run: () => go(paths.factoryQueue(org, p.key)),
-          },
-        );
+          icon: <KanbanSquare className="size-4" />,
+          keywords: "kanban delivery",
+          run: () => go(paths.board(org, p.key)),
+        },
+        {
+          id: `backlog-${p.id}`,
+          label: `${p.name} · Backlog`,
+          group: "Navigate",
+          icon: <ListOrdered className="size-4" />,
+          keywords: "sprints cycles iterations planning",
+          run: () => go(paths.backlog(org, p.key)),
+        },
+        {
+          id: `queue-${p.id}`,
+          label: `${p.name} · Factory queue`,
+          group: "Navigate",
+          icon: <Bot className="size-4" />,
+          keywords: "agents claims claimable autonomy dispatch",
+          run: () => go(paths.factoryQueue(org, p.key)),
+        },
+      );
       for (const t of [...delivery.teams.values()].filter(
         (x) => x.projectId === p.id && !x.archivedAt,
       ))

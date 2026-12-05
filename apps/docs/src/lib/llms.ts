@@ -22,7 +22,7 @@ export function llmsIndex() {
 
 > ${site.description}
 
-Lictory is open-source, self-hosted work management for software teams: requirements are refined and reviewed like code (branches, pull requests, revision-bound approvals and readiness checks), then delivered natively or published to Jira. Every page below is also available as Markdown at its URL with \`.md\` appended; all of them together are in [llms-full.txt](${absoluteUrl("/llms-full.txt")}).
+Lictory is open-source, self-hosted work management for software teams: requirements are refined and reviewed like code (branches, pull requests, revision-bound approvals and readiness checks), then delivered in Lictory by the team and its agents. Every page below is also available as Markdown at its URL with \`.md\` appended; all of them together are in [llms-full.txt](${absoluteUrl("/llms-full.txt")}).
 
 ${index}
 

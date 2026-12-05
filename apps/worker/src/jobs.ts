@@ -4,13 +4,11 @@ import {
   dispatchNotificationEmails,
   processAiRuns,
   processDataExports,
-  processDeliveryPublications,
   processDueOrganizationDeletions,
   processNotificationEvents,
   recoverExpiredSessions,
   processCodeWork,
   reconcileCodeRepositories,
-  refreshDeliveryStatuses,
 } from "@lictory/core/jobs";
 import type { Analyzer } from "@lictory/core/ai/analyzer";
 import { processChatRuns } from "@lictory/core/intelligence/chat/runner";
@@ -46,21 +44,6 @@ export function workerConfig(env: Record<string, string | undefined>) {
   return {
     aiIntervalMs: milliseconds(env, "WORKER_AI_INTERVAL_MS", 30_000),
     emailIntervalMs: milliseconds(env, "WORKER_EMAIL_INTERVAL_MS", 30_000),
-    deliveryIntervalMs: milliseconds(
-      env,
-      "WORKER_DELIVERY_INTERVAL_MS",
-      30_000,
-    ),
-    deliveryRefreshIntervalMs: milliseconds(
-      env,
-      "WORKER_DELIVERY_REFRESH_INTERVAL_MS",
-      10 * 60_000,
-    ),
-    deliveryRefreshLimit: milliseconds(
-      env,
-      "WORKER_DELIVERY_REFRESH_LIMIT",
-      200,
-    ),
     schedulesIntervalMs: milliseconds(
       env,
       "WORKER_SCHEDULES_INTERVAL_MS",
@@ -85,7 +68,6 @@ export function workerConfig(env: Record<string, string | undefined>) {
 const NOTIFICATION_INTERVAL_MS = 30_000;
 const NOTIFICATION_BATCH = 50;
 const EMAIL_BATCH = 20;
-const DELIVERY_BATCH = 10;
 // Exports are rare and woken by their signal; polling only recovers leases.
 const EXPORT_INTERVAL_MS = 60_000;
 // Deletions fall due after a grace period of days; a few minutes' delay
@@ -179,18 +161,6 @@ export function workerJobs(
       },
     },
     {
-      name: "delivery",
-      kind: "delivery",
-      intervalMs: config.deliveryIntervalMs,
-      async run({ stopping }) {
-        const { more, publications } = await processDeliveryPublications(db, {
-          limit: DELIVERY_BATCH,
-          signal: stopping,
-        });
-        return { more: more && !stopping.aborted, counts: { publications } };
-      },
-    },
-    {
       name: "export",
       kind: "export",
       intervalMs: EXPORT_INTERVAL_MS,
@@ -247,18 +217,6 @@ export function workerJobs(
           signal: stopping,
         });
         return { more: counts.due === 5 && !stopping.aborted, counts };
-      },
-    },
-    {
-      name: "delivery-status",
-      intervalMs: config.deliveryRefreshIntervalMs,
-      async run() {
-        return {
-          counts: await refreshDeliveryStatuses(
-            db,
-            config.deliveryRefreshLimit,
-          ),
-        };
       },
     },
     {

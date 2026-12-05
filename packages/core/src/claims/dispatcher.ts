@@ -94,8 +94,7 @@ async function reserve(
   for (const row of policies) {
     const policy = effectiveAutonomy(row);
     const project = roster.projects.find((p) => p.id === row.projectId);
-    if (!project || project.archivedAt || project.deliveryMode !== "native")
-      continue;
+    if (!project || project.archivedAt) continue;
     // Agents the policy names that can still start work here.
     const implementers = policy.implementerAgentIds
       .map((id) => agents.find((a) => a.id === id))

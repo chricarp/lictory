@@ -9,7 +9,7 @@ import {
   decryptCredential,
   derivedCredentialsKeyInProduction,
   encryptCredential,
-} from "@lictory/core/delivery/credentials";
+} from "@lictory/core/lib/credentials";
 import { DomainError } from "@lictory/core/domain/errors";
 import { lock, type Database, type Tx } from "@lictory/core/domain/service";
 import type { Environment } from "@lictory/core/lib/env";
@@ -146,19 +146,15 @@ export function createConnections(
 
   // Production without DELIVERY_CREDENTIALS_KEY: only installations that
   // already stored credentials with the derived key keep doing so (see
-  // delivery/credentials.ts).
+  // lib/credentials.ts).
   const assertCredentialsKey = async (tx: Tx) => {
     if (!derivedCredentialsKeyInProduction(options.environment ?? process.env))
       return;
-    const [delivery] = await tx
-      .select({ id: s.deliveryConnection.id })
-      .from(s.deliveryConnection)
-      .limit(1);
     const [code] = await tx
       .select({ id: s.codeConnection.id })
       .from(s.codeConnection)
       .limit(1);
-    if (!delivery && !code)
+    if (!code)
       throw new DomainError(
         "unavailable",
         "Code hosts cannot be connected: DELIVERY_CREDENTIALS_KEY is not set. An operator must set it and restart Lictory (see docs/operations/configuration.md).",

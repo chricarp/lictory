@@ -1,14 +1,14 @@
 # Delivery model
 
-Lictory runs delivery natively or hands it to an external tool, per project.
-The refinement workflow (revisions, reviews, approvals, readiness) is identical
-in both modes; this document covers the delivery concepts built around it.
+Lictory runs delivery natively: one system owns the work. The refinement
+workflow (revisions, reviews, approvals, readiness) leads into it; this document
+covers the delivery concepts built around it.
 
 ## Projects and teams
 
 A **project** owns identity (the key and item numbers, `PAY-142`) and how its
-work is delivered: workflow, enabled types, estimate scale, iterations, delivery
-mode, readiness policy and Definition of Ready, labels and milestones. A **team** is an optional group
+work is delivered: workflow, enabled types, estimate scale, iterations,
+readiness policy and Definition of Ready, labels and milestones. A **team** is an optional group
 of people inside one project (a vertical such as Board or Auth). Every item
 belongs to one project and at most one of its teams; moving it between teams
 keeps its key, status and iteration. Boards and backlogs are project views that
@@ -134,7 +134,7 @@ agent's report never moves it. See
 ## Agreed and delivered scope
 
 Readiness qualifies a specification for selection; it is not a delivery
-commitment. Native projects accept the current revision explicitly with
+commitment. People accept the current revision explicitly with
 `acceptDeliveryScope`. Accepting from Backlog also moves the item to the first
 unstarted workflow status when available. Merely assigning an iteration or
 choosing an unstarted status remains tentative. Starting work records the
@@ -172,11 +172,6 @@ scope, while activity retains every earlier agreement and completion. Historical
 items without a recorded baseline are identified as such rather than inferring
 an agreement retrospectively.
 
-External projects use the published revision as their scope boundary. Jira owns
-delivery status and assignee; local commands cannot change these fields. A
-new Lictory revision is explicitly handed off as an update, never substituted
-for the last published revision merely because it became ready.
-
 ## Iterations
 
 Sprints and cycles are one concept, `iteration`, with a project-level mode:
@@ -213,9 +208,7 @@ Creating a page publishes its first version exactly as "New page" does in the
 space; Work never changes an existing page by itself. The page is linked to
 the iteration in the same command (`createPage` with `contextLink`): a
 refused link creates no page, and a retry of the same attempt (its answer
-lost) creates one page with one link, never a second page. External
-projects have no
-native iterations, so no iteration lists.
+lost) creates one page with one link, never a second page.
 
 ## Estimates and reports
 
@@ -243,84 +236,3 @@ five minutes (`WORKER_SCHEDULES_INTERVAL_MS`), and a project switching to
 automatic cycles runs it for that project immediately. Nothing in the domain
 depends on a scheduler vendor. See
 [background work](synchronization.md#background-work).
-
-## External delivery
-
-In external mode a project refines in Lictory and hands work off to a delivery
-system through a provider adapter (`src/delivery/provider.ts`; Jira Cloud
-first). Exactly one system owns delivery state for a project's work: external
-projects do not plan iterations or estimate in Lictory, and only external
-projects export. Their hand-off view shows what is ready, what changed since it
-was handed off, what Jira reports, and what needs attention.
-
-The interface calls this act "hand off" everywhere (the glossary's
-publish); "export" is the implementation's word for it.
-
-Export is explicit and evidence-gated, independent of the readiness policy:
-
-- Only `ready` spec-backed items are exported. A request names one root or a
-  selection; every named item goes with its subtree. Exporting one root
-  refuses entirely when it is not ready; in a selection a not-ready item is
-  skipped. Not-ready descendants (and everything under them) are skipped.
-  Plain items (tasks, subtasks) go along under an exported parent: one in
-  the same export, or one already linked to an external issue. So a task
-  added to a breakdown after its story was handed off can be exported on
-  its own, and the hand-off view lists it as ready.
-- The delivery system's hierarchy can be stricter than Lictory's: in Jira a
-  Story and a Task are both standard issues, so a Task cannot be a Story's
-  child. Each item goes under the issue of its nearest ancestor whose mapped
-  issue type sits higher in the external hierarchy (a Story's Task under the
-  Story's Epic), or without a parent when no ancestor qualifies. The
-  hierarchy levels of the external types are recorded when a project's
-  mapping is saved (a target saved earlier learns them before its next
-  export). The preview and the item's result say where such an item went;
-  in Lictory it stays under its Story. The placement is part of what is
-  exported, so exporting again is unchanged unless the hierarchy or mapping
-  changed.
-- Lictory owns summary, description (latest revision, including acceptance
-  criteria) and labels, pushed one-way on each export. Labels added in Jira
-  are kept. Status, assignee, sprint and comments are Jira's; status, its
-  category and the assignee are copied back read-only on each export and by
-  the worker's status sync (every ten minutes, least recently checked links
-  first, bounded batches) or an on-demand refresh. The sync never writes
-  Jira and never changes Lictory-owned fields.
-- Unchanged items (same payload hash) are not written. Items whose owned
-  fields were edited in Jira since the last export, and items linked to an
-  existing issue but never exported, are held as conflicts until the
-  requester confirms overwriting that item.
-- Every export is a `delivery_publication` with a result per item. Requesting
-  an export reserves the links and records the running publication, then
-  returns; the worker exports the items and clients follow progress through
-  `getDeliveryPublication` until it settles. Parents go first. A parent whose
-  create is waiting for confirmation holds its children back (they stay
-  pending); a failed parent skips its subtree, and each skipped child names
-  the parent it waits for. Retrying a failed item exports it again with its
-  subtree, so the children that waited for it follow and nothing is left
-  stranded; items already exported are unchanged and not written again.
-- No duplicates: links are reserved before the first call, a create attempt
-  is committed before it is made, and the `lictory.item` issue property lets a
-  crashed create be found and adopted. A recent attempt that cannot be
-  confirmed yet is left running and retried by the worker 30 seconds later.
-  An issue create is never retried blindly by the Jira client (a timeout or
-  5xx may have created it); only the confirmation search decides.
-- One runner per publication: the worker claims it with a five-minute lease
-  and renews the lease while it works. Every item result and create attempt
-  is written only while the lease is still held, so a runner that stalled
-  past its lease records nothing; the new owner redoes the item, adopting a
-  create through the attempt marker. Items already settled are never redone,
-  so a resumed export keeps its partial results. On shutdown the runner stops
-  between items and releases the lease for the next worker. Jira requests
-  time out after 30 seconds.
-- Network calls never run inside the organization lock; each item's outcome
-  commits with its projections and an `exported` activity.
-- The server sends authenticated requests to the site URL an organization
-  administrator enters, so connections are restricted to Jira Cloud hosts
-  (`<site>.atlassian.net`, legacy `<site>.jira.com`, default port, https). The
-  check runs when connecting and before every request, and redirects are never
-  followed: a connection or a response cannot make the API or worker call
-  internal services. Self-managed Jira on a private network will need an
-  explicit operator allowlist, not a relaxed check.
-- Organization administrators connect Jira sites (credentials). Each project's
-  administrators choose its Jira project and type mapping. Exporting and
-  linking require the "Hand off to delivery tools" capability of a discipline
-  in the project.

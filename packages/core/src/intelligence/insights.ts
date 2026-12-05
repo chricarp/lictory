@@ -8,11 +8,10 @@ import type {
   StatusCategory,
 } from "@lictory/core/contracts/protocol";
 import { iterationLabel } from "@lictory/core/contracts/protocol";
-import { deliveryIndex } from "@lictory/core/lib/work-items";
 import {
-  deliveryCategory,
-  externalLinksByItem,
-} from "@lictory/core/lib/lifecycle";
+  categoryOf as statusCategoryOf,
+  deliveryIndex,
+} from "@lictory/core/lib/work-items";
 
 // Insights: figures about refinement, delivery and people computed from the
 // workspace, never by the model. Lictory Intelligence asks for them with the
@@ -135,7 +134,6 @@ export function computeInsights(input: {
   const { directory, projectId, teamId, now } = input;
   const projects = new Map(directory.projects.map((p) => [p.id, p]));
   const delivery = deliveryIndex(directory);
-  const links = externalLinksByItem(input.entities, directory.delivery.targets);
   const teams = directory.teams.filter(
     (t) => !t.archivedAt && (!projectId || t.projectId === projectId),
   );
@@ -148,12 +146,7 @@ export function computeInsights(input: {
   );
   const byId = new Map(items.map((i) => [i.id, i]));
   const categoryOf = (i: WorkItem) =>
-    deliveryCategory(
-      i,
-      projects.get(i.projectId)!,
-      delivery,
-      links.get(i.id),
-    ) ?? "backlog";
+    statusCategoryOf(delivery, i) ?? "backlog";
   const open = (i: WorkItem) =>
     categoryOf(i) !== "done" && categoryOf(i) !== "canceled";
   const keyOf = (i: WorkItem) =>

@@ -7,9 +7,12 @@ import {
 
 import { env, type Environment } from "@lictory/core/lib/env";
 
-// Delivery credentials (API tokens) are encrypted at rest with AES-256-GCM.
-// The key comes from DELIVERY_CREDENTIALS_KEY, or is derived from
-// BETTER_AUTH_SECRET so local development needs no extra setup. The
+// Stored credentials (code host credentials, Slack app secrets, agent event
+// webhook secrets, AI provider keys) are encrypted at rest with AES-256-GCM.
+// The key comes from DELIVERY_CREDENTIALS_KEY (named after the integration
+// that introduced it; operators keep setting it), or is derived from
+// BETTER_AUTH_SECRET so local development needs no extra setup. The key
+// derivation must never change: existing ciphertexts depend on it. The
 // organization id is bound as associated data: a ciphertext copied to another
 // organization's row fails to decrypt.
 
@@ -33,7 +36,7 @@ function key(secret = process.env.DELIVERY_CREDENTIALS_KEY) {
   const material = secret?.trim() ? secret : process.env.BETTER_AUTH_SECRET;
   if (!material)
     throw new Error(
-      "DELIVERY_CREDENTIALS_KEY (or BETTER_AUTH_SECRET) must be set to store delivery credentials.",
+      "DELIVERY_CREDENTIALS_KEY (or BETTER_AUTH_SECRET) must be set to store credentials.",
     );
   return Buffer.from(
     hkdfSync("sha256", material, "lictory", "delivery-credentials", 32),
@@ -66,7 +69,7 @@ export function decryptCredential<T>(
 ): T {
   const [version, iv, tag, data] = encoded.split(":");
   if (version !== VERSION || !iv || !tag || !data)
-    throw new Error("Unsupported delivery credential format.");
+    throw new Error("Unsupported stored credential format.");
   const decipher = createDecipheriv(
     "aes-256-gcm",
     key(secret),

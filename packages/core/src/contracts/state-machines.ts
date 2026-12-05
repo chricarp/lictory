@@ -891,22 +891,9 @@ export const statusColumns: Record<string, AnyStateMachine | StatusOwner> = {
     owner:
       "nothing writes it: readiness is computed from evidence (contracts/readiness.ts)",
   },
-  delivery_sync_status: {
-    moves: "consequence",
-    owner: "exports and refreshes in delivery/service.ts",
-  },
-  delivery_connection_status: {
-    moves: "consequence",
-    owner:
-      "connecting and provider authentication errors in delivery/service.ts",
-  },
   ai_run_status: {
     moves: "job",
     owner: "claim and finish in ai/runner.ts; requests in domain/ai.ts",
-  },
-  delivery_publication_status: {
-    moves: "job",
-    owner: "the publication runner in delivery/service.ts",
   },
   notification_email_status: {
     moves: "job",

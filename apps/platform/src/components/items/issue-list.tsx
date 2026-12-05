@@ -49,12 +49,7 @@ import {
   type Project,
   type SortKey,
 } from "@lictory/core/lib/work-items";
-import {
-  deliveryCategory,
-  externalLinksByItem,
-  lifecycleStage,
-  lifecycleStages,
-} from "@lictory/core/lib/lifecycle";
+import { lifecycleStage, lifecycleStages } from "@lictory/core/lib/lifecycle";
 import type {
   StatusCategory,
   Team,
@@ -69,7 +64,6 @@ import type { IllustrationKind } from "@lictory/ui/state-illustration";
 import { useWorkspace } from "@lictory/platform/components/workspace/provider";
 import { useShell } from "@lictory/platform/components/workspace/shell";
 import { IssueRow } from "@lictory/platform/components/items/issue-row";
-import { projectDeliveryTool } from "@lictory/platform/components/delivery/provider-name";
 import {
   RefinementIcon,
   StatusIcon,
@@ -249,26 +243,13 @@ export function IssueList({
     ? items.find((i) => i.id === previewed.itemId)
     : undefined;
   const pageCounts = useItemPageCounts();
-  const links = useMemo(
-    () =>
-      externalLinksByItem(
-        Object.values(view.entities),
-        directory.delivery.targets,
-      ),
-    [view.entities, directory.delivery.targets],
-  );
   const projectById = useMemo(
     () => new Map(projects.map((p) => [p.id, p])),
     [projects],
   );
   const categoryFor = useCallback(
-    (item: WorkItem) => {
-      const owner = projectById.get(item.projectId);
-      return owner
-        ? deliveryCategory(item, owner, delivery, links.get(item.id))
-        : categoryOf(delivery, item);
-    },
-    [projectById, delivery, links],
+    (item: WorkItem) => categoryOf(delivery, item),
+    [delivery],
   );
   const visible = useMemo(() => {
     const scoped = items.filter((i) => showArchived || !i.archivedAt);
@@ -314,9 +295,7 @@ export function IssueList({
           key: stage.id,
           label: stage.label,
           items: visible.filter(
-            (item) =>
-              lifecycleStage(item, project, delivery, links.get(item.id)) ===
-              stage.id,
+            (item) => lifecycleStage(item, delivery) === stage.id,
           ),
         }))
         .filter((g) => g.items.length);
@@ -380,23 +359,14 @@ export function IssueList({
       ...(unknown.length
         ? [
             {
-              key: "not-handed-off",
-              label: "No reported delivery status",
+              key: "unknown-status",
+              label: "Unknown status",
               items: unknown,
             },
           ]
         : []),
     ];
-  }, [
-    group,
-    groupBy,
-    reviewFilter,
-    visible,
-    delivery,
-    project,
-    links,
-    categoryFor,
-  ]);
+  }, [group, groupBy, reviewFilter, visible, delivery, project, categoryFor]);
   const order = useMemo(() => groups.flatMap((g) => g.items), [groups]);
   const [lastSelected, setLastSelected] = useState(selectedId);
   if (lastSelected !== selectedId) {
@@ -989,21 +959,6 @@ export function IssueList({
                         Add people →
                       </Link>
                     )}
-                  {project.deliveryMode === "external" &&
-                    !directory.delivery.targets.some(
-                      (t) => t.projectId === project.id,
-                    ) && (
-                      <Link
-                        href={paths.projectSettings(
-                          organization.slug,
-                          project.key,
-                          "delivery",
-                        )}
-                        className="mt-3 block text-primary hover:underline"
-                      >
-                        Choose a delivery tool →
-                      </Link>
-                    )}
                   {canManage(project.id) && (
                     <Link
                       href={paths.projectSettings(
@@ -1029,38 +984,36 @@ export function IssueList({
                     <span className="text-muted-foreground tabular-nums">
                       {g.items.length}
                     </span>
-                    {!compact &&
-                      groupIndex === 0 &&
-                      project?.deliveryMode !== "external" && (
-                        // Column names, aligned with the rows' fixed slots.
+                    {!compact && groupIndex === 0 && (
+                      // Column names, aligned with the rows' fixed slots.
+                      <span
+                        aria-hidden
+                        className="ml-auto hidden items-center gap-2 font-normal text-muted-foreground md:flex"
+                      >
+                        {showEstimate && (
+                          <span className="w-7 text-center" title="Estimate">
+                            Est.
+                          </span>
+                        )}
                         <span
-                          aria-hidden
-                          className="ml-auto hidden items-center gap-2 font-normal text-muted-foreground md:flex"
+                          className="mr-3 w-36 @min-[65rem]/frame:w-52"
+                          title="Reviews and discussions of the current revision"
                         >
-                          {showEstimate && (
-                            <span className="w-7 text-center" title="Estimate">
-                              Est.
-                            </span>
-                          )}
-                          <span
-                            className="mr-3 w-36 @min-[65rem]/frame:w-52"
-                            title="Reviews and discussions of the current revision"
-                          >
-                            Review
-                          </span>
-                          <span
-                            className="w-16 @min-[65rem]/frame:w-24"
-                            title="Readiness checks that pass"
-                          >
-                            Checks
-                          </span>
-                          <span className="sr-only">Assignee</span>
-                          <span className="w-7" />
-                          <span className="hidden w-14 text-right sm:block">
-                            Updated
-                          </span>
+                          Review
                         </span>
-                      )}
+                        <span
+                          className="w-16 @min-[65rem]/frame:w-24"
+                          title="Readiness checks that pass"
+                        >
+                          Checks
+                        </span>
+                        <span className="sr-only">Assignee</span>
+                        <span className="w-7" />
+                        <span className="hidden w-14 text-right sm:block">
+                          Updated
+                        </span>
+                      </span>
+                    )}
                   </div>
                 )}
                 <ul>
@@ -1069,10 +1022,6 @@ export function IssueList({
                       key={item.id}
                       item={item}
                       project={projectById.get(item.projectId)}
-                      externalLink={links.get(item.id)}
-                      deliveryTool={
-                        projectDeliveryTool(directory, item.projectId).name
-                      }
                       hint={itemHint?.(item)}
                       parent={
                         item.parentId
@@ -1121,10 +1070,6 @@ export function IssueList({
           item={previewedItem}
           project={projectById.get(previewedItem.projectId)}
           anchor={previewed.anchor}
-          externalLink={links.get(previewedItem.id)}
-          deliveryTool={
-            projectDeliveryTool(directory, previewedItem.projectId).name
-          }
         />
       )}
     </div>

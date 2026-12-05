@@ -160,7 +160,7 @@ void test("every workspace command is exposed as a capability on every surface",
   for (const name of [
     "createAccessToken",
     "revokeAccessToken",
-    "connectDelivery",
+    "connectCodeHost",
     "syncDirectory",
   ])
     assert.ok(!listCapabilities("mcp").some((c) => c.name === name));
@@ -932,7 +932,7 @@ void test("MCP server lists typed tools and reports failures as tool results", a
   };
   assert.ok(
     policy.operations.some(
-      (o) => o.name === "connectDelivery" && o.reason === "credentials",
+      (o) => o.name === "connectCodeHost" && o.reason === "credentials",
     ),
   );
   const unknown = (await handleMcp(f.mcp, {
@@ -988,7 +988,6 @@ void test("a Factory agent never reaches a person's decision; a person's token k
     "acceptDeliveryScope",
     "recordDecision",
     "setThreadState",
-    "publishDelivery",
     "mergeCodePullRequest",
     "promoteMessageToDecision",
     "answerAgentApproval",
@@ -1374,14 +1373,6 @@ void test("watch reasons, logo removal, context retries, and empty notification 
     read: true,
   })) as { ok: boolean; affected: number };
   assert.deepEqual(read, { ok: true, affected: 0 });
-  await rejected(
-    invoke(f.mcp, "unlinkExternalItem", {
-      organizationId: f.organizationId,
-      workItemId: created.workItemId,
-      connectionId: crypto.randomUUID(),
-    }),
-    "not_found",
-  );
 });
 
 void test("missing intelligence context uses not_found across the capability boundary", async () => {

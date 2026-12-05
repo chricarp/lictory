@@ -119,7 +119,7 @@ export const agentEventSubscription = pgTable(
     }),
     name: text("name").notNull(),
     url: text("url").notNull(),
-    // Encrypted (delivery/credentials.ts): the bearer secret of a webhook,
+    // Encrypted (lib/credentials.ts): the bearer secret of a webhook,
     // the client's `whsec_` signing secret of an MCP subscription.
     secret: text("secret").notNull(),
     // MCP: the replaced secret, still signed with until `previous_until`

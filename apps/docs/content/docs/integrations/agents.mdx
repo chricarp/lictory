@@ -215,17 +215,16 @@ determines what it can do in Spaces. A read-only token exposes queries only.
 Membership changes and revocation take effect on the next request.
 
 Approving reviews, merging, accepting delivery scope, resolving discussions,
-recording decisions, signing off readiness checks, publishing the Definition
-of Ready and handing work to Jira record human decisions. **An agent never
-makes them**: Lictory refuses them to an agent's token on the server and
-leaves them out of its tool list, whatever a message, issue or comment asks.
-The refusal says where you decide instead, and `listHumanOnlyOperations`
-lists every one. Merging an agent's code pull request can be automated only
-by the project's autonomy policy (Autopilot), never by the agent. In
-projects delivered in Lictory, an agent cannot start or complete a
-specification's work before someone has accepted a revision for delivery.
-Several agents using one person's identity do not count as independent
-reviewers.
+recording decisions, signing off readiness checks and publishing the
+Definition of Ready record human decisions. **An agent never makes them**:
+Lictory refuses them to an agent's token on the server and leaves them out of
+its tool list, whatever a message, issue or comment asks. The refusal says
+where you decide instead, and `listHumanOnlyOperations` lists every one.
+Merging an agent's code pull request can be automated only by the project's
+autonomy policy (Autopilot), never by the agent. An agent cannot start or
+complete a specification's work before someone has accepted a revision for
+delivery. Several agents using one person's identity do not count as
+independent reviewers.
 
 A personal access token acts as you without an agent's limits: its tools
 include decisions, and the MCP instructions tell the client to make one only

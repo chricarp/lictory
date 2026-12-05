@@ -12,14 +12,7 @@ import {
 } from "@lictory/core/lib/work-items";
 import { useDelivery } from "@lictory/platform/components/workspace/provider";
 import type { WorkItem } from "@lictory/core/contracts/protocol";
-import {
-  deliveryCategory,
-  type ExternalLink,
-} from "@lictory/core/lib/lifecycle";
-import {
-  IssueStatus,
-  StatusIcon,
-} from "@lictory/platform/components/items/status";
+import { IssueStatus } from "@lictory/platform/components/items/status";
 import {
   AssigneePicker,
   IssuePriority,
@@ -52,8 +45,6 @@ export const IssueRow = memo(function IssueRow({
   onUpdate,
   onFocus,
   onBlur,
-  externalLink,
-  deliveryTool = "your delivery tool",
   hint,
   preview,
   pages,
@@ -79,9 +70,6 @@ export const IssueRow = memo(function IssueRow({
   // Pointer entering and leaving the row moves and hides the list's cursor.
   onFocus: () => void;
   onBlur: () => void;
-  externalLink?: ExternalLink;
-  // Names the tool an external project delivers in, for row copy.
-  deliveryTool?: string;
   hint?: string;
   // Compact rows preview the item on hover and keyboard focus.
   preview?: ItemPreviewTarget;
@@ -92,20 +80,6 @@ export const IssueRow = memo(function IssueRow({
 }) {
   const delivery = useDelivery();
   const type = typeOf(delivery, item);
-  const externalStatus =
-    project?.deliveryMode === "external" ? (
-      <span
-        title={
-          externalLink?.externalKey
-            ? `${externalLink.externalStatus ?? "Status unavailable"} in ${deliveryTool}`
-            : `Not handed off to ${deliveryTool}`
-        }
-      >
-        <StatusIcon
-          category={deliveryCategory(item, project, delivery, externalLink)}
-        />
-      </span>
-    ) : undefined;
   if (compact)
     // Beside an open item the list is narrow: the title gets the whole first
     // line (and a second when it needs one), the identifier and signals sit
@@ -157,14 +131,12 @@ export const IssueRow = memo(function IssueRow({
         <div className="mt-0.5 flex h-6 items-center gap-1.5">
           {/* Above the row link's hit area, so the status stays a control. */}
           <span className="relative -ml-1.5 inline-flex">
-            {externalStatus ?? (
-              <IssueStatus
-                projectId={item.projectId}
-                statusId={item.statusId}
-                compact
-                onChange={onUpdate && ((statusId) => onUpdate({ statusId }))}
-              />
-            )}
+            <IssueStatus
+              projectId={item.projectId}
+              statusId={item.statusId}
+              compact
+              onChange={onUpdate && ((statusId) => onUpdate({ statusId }))}
+            />
           </span>
           <TypeIcon type={type} />
           <IssueIdentifier project={project} number={item.number} />
@@ -175,7 +147,7 @@ export const IssueRow = memo(function IssueRow({
             </span>
           )}
           <ReviewSignal item={item} compact className="ml-auto shrink-0" />
-          {project?.deliveryMode !== "external" && item.assigneeId && (
+          {item.assigneeId && (
             // Initials, not a bare dot: the owner is told apart by more
             // than color.
             <Actor userId={item.assigneeId} label="none" size={20} />
@@ -204,14 +176,12 @@ export const IssueRow = memo(function IssueRow({
         compact
         onChange={onUpdate && ((priority) => onUpdate({ priority }))}
       />
-      {externalStatus ?? (
-        <IssueStatus
-          projectId={item.projectId}
-          statusId={item.statusId}
-          compact
-          onChange={onUpdate && ((statusId) => onUpdate({ statusId }))}
-        />
-      )}
+      <IssueStatus
+        projectId={item.projectId}
+        statusId={item.statusId}
+        compact
+        onChange={onUpdate && ((statusId) => onUpdate({ statusId }))}
+      />
       <TypeIcon type={type} />
       <IssueIdentifier
         project={project}
@@ -272,7 +242,7 @@ export const IssueRow = memo(function IssueRow({
         itemHref={href}
         className="hidden sm:inline-flex"
       />
-      {project?.deliveryMode !== "external" && showEstimate && (
+      {showEstimate && (
         <span className="inline-flex shrink-0 justify-center md:w-7">
           {item.estimate !== null && (
             <span
@@ -301,36 +271,23 @@ export const IssueRow = memo(function IssueRow({
       <span className="hidden w-16 shrink-0 md:inline-flex @min-[65rem]/frame:w-24">
         <ReadinessBar item={item} labelled />
       </span>
-      {project?.deliveryMode === "external" ? (
-        <span
-          className="hidden max-w-28 truncate text-xs text-muted-foreground sm:block"
-          title={`Assignee in ${deliveryTool}`}
-        >
-          {externalLink?.externalKey
-            ? externalLink.externalAssignee?.length
-              ? externalLink.externalAssignee
-              : `Unassigned in ${deliveryTool}`
-            : "Not handed off"}
-        </span>
-      ) : (
-        // Nobody assigned: no placeholder face on every row; the picker
-        // shows on hover and focus for people who assign.
-        <span
-          className={cn(
-            "inline-flex",
-            !item.assigneeId &&
-              (onUpdate
-                ? "opacity-0 group-hover:opacity-100 focus-within:opacity-100 touch:opacity-100"
-                : "invisible"),
-          )}
-        >
-          <AssigneePicker
-            assigneeId={item.assigneeId}
-            compact
-            onChange={onUpdate && ((assigneeId) => onUpdate({ assigneeId }))}
-          />
-        </span>
-      )}
+      {/* Nobody assigned: no placeholder face on every row; the picker
+          shows on hover and focus for people who assign. */}
+      <span
+        className={cn(
+          "inline-flex",
+          !item.assigneeId &&
+            (onUpdate
+              ? "opacity-0 group-hover:opacity-100 focus-within:opacity-100 touch:opacity-100"
+              : "invisible"),
+        )}
+      >
+        <AssigneePicker
+          assigneeId={item.assigneeId}
+          compact
+          onChange={onUpdate && ((assigneeId) => onUpdate({ assigneeId }))}
+        />
+      </span>
       <time
         className="hidden w-14 text-right text-xs text-muted-foreground tabular-nums sm:block"
         dateTime={item.updatedAt}
