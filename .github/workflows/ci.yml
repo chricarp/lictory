@@ -308,6 +308,7 @@ jobs:
       ref: ${{ inputs.ref || github.sha }}
       version: ${{ inputs.release_version || '0.0.0-nightly.20260101.1' }}
       signing: false
+      artifacts: ci-clients
 
   verify:
     name: Verify
