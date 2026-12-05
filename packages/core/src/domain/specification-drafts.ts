@@ -22,6 +22,7 @@ import {
 import { DomainError } from "@lictory/core/domain/errors";
 import { specificationDraftDocumentName } from "@lictory/core/spaces/collaboration-protocol";
 import { writeEntities } from "@lictory/core/domain/projections";
+import type { ScopeReads } from "@lictory/core/domain/scope-reads";
 import {
   lock,
   serialize,
@@ -476,20 +477,38 @@ export async function specificationDraftEntities(
   tx: Database | Tx,
   organizationId: string,
   workItemIds: string[],
+  // A command's reads, for its second snapshot to reuse (`scope-reads.ts`).
+  reads?: ScopeReads,
 ) {
   if (!workItemIds.length) return [];
-  const rows = await tx
-    .select()
-    .from(s.specificationDraft)
-    .where(
-      and(
-        eq(s.specificationDraft.organizationId, organizationId),
-        inArray(s.specificationDraft.workItemId, workItemIds),
-        isNull(s.specificationDraft.fencedAt),
-      ),
-    )
-    .orderBy(asc(s.specificationDraft.createdAt), asc(s.specificationDraft.id));
-  return rows.map(draftEntity);
+  const query = () =>
+    tx
+      .select()
+      .from(s.specificationDraft)
+      .where(
+        and(
+          eq(s.specificationDraft.organizationId, organizationId),
+          inArray(s.specificationDraft.workItemId, workItemIds),
+          isNull(s.specificationDraft.fencedAt),
+        ),
+      )
+      .orderBy(
+        asc(s.specificationDraft.createdAt),
+        asc(s.specificationDraft.id),
+      );
+  const rows = await (reads
+    ? reads.read(
+        "drafts",
+        [organizationId, workItemIds],
+        [s.specificationDraft],
+        query,
+      )
+    : query());
+  return rows.map((row) =>
+    reads
+      ? reads.entity(row, "specDraft", () => draftEntity(row))
+      : draftEntity(row),
+  );
 }
 
 // The draft writer's first stored edit beyond the last saved cut: the item

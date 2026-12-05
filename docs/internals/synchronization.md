@@ -235,6 +235,16 @@ that write none of its inputs (item, Spaces, knowledge and Channels commands)
 compare the directory they read at the start of the transaction; the others
 read it again.
 
+The snapshot after a command is read through the reads made before it
+(`packages/core/src/domain/scope-reads.ts`). A read is answered from memory
+when it is the same read (name and parameters) and PostgreSQL's
+transaction-local write counters (`pg_stat_get_xact_tuples_*`) show no write
+to any table it reads since the first snapshot, whatever wrote it; everything
+else is read again. Each read names every table it reads, joins and
+subqueries included: a read that names too few hands back a stale value, which
+the audited suite below catches. Without the counters (`track_counts` off)
+every read runs again.
+
 A command that must look at an item outside its snapshot (an ancestor further
 up, a rank neighbour) reads it with a query of its own. When you add a command
 or let one change more than its item and parent, widen what it snapshots

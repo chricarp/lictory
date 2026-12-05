@@ -11,11 +11,13 @@ import {
   ne,
   or,
   sql,
+  type Table,
 } from "drizzle-orm";
 import type { PostgresJsDatabase } from "drizzle-orm/postgres-js";
 import type { AnyPgColumn } from "drizzle-orm/pg-core";
 import * as s from "@lictory/core/db/schema";
 import { anyOf } from "@lictory/core/db/any-of";
+import { ScopeReads } from "@lictory/core/domain/scope-reads";
 import { typeLevels } from "@lictory/core/lib/work-items";
 import {
   PROTOCOL,
@@ -940,30 +942,40 @@ type ItemConfiguration = {
 async function itemConfiguration(
   tx: Tx,
   organizationId: string,
+  reads?: ScopeReads,
 ): Promise<ItemConfiguration> {
+  const read = scopeRead(reads, { organizationId });
   const [typeRows, categoryRows, readinessRows, disciplineRows] =
     await Promise.all([
-      tx
-        .select()
-        .from(s.workItemType)
-        .where(eq(s.workItemType.organizationId, organizationId)),
-      tx
-        .select({
-          id: s.workflowStatus.id,
-          category: s.workflowStatus.category,
-        })
-        .from(s.workflowStatus)
-        .where(eq(s.workflowStatus.organizationId, organizationId)),
+      read("types", null, [s.workItemType], () =>
+        tx
+          .select()
+          .from(s.workItemType)
+          .where(eq(s.workItemType.organizationId, organizationId)),
+      ),
+      read("categories", null, [s.workflowStatus], () =>
+        tx
+          .select({
+            id: s.workflowStatus.id,
+            category: s.workflowStatus.category,
+          })
+          .from(s.workflowStatus)
+          .where(eq(s.workflowStatus.organizationId, organizationId)),
+      ),
       // Readiness revisions are few per project: latest ones and those
       // pinned items keep are both needed.
-      tx
-        .select()
-        .from(s.readinessRevision)
-        .where(eq(s.readinessRevision.organizationId, organizationId)),
-      tx
-        .select({ id: s.discipline.id, name: s.discipline.name })
-        .from(s.discipline)
-        .where(eq(s.discipline.organizationId, organizationId)),
+      read("readinessRevisions", null, [s.readinessRevision], () =>
+        tx
+          .select()
+          .from(s.readinessRevision)
+          .where(eq(s.readinessRevision.organizationId, organizationId)),
+      ),
+      read("disciplineNames", null, [s.discipline], () =>
+        tx
+          .select({ id: s.discipline.id, name: s.discipline.name })
+          .from(s.discipline)
+          .where(eq(s.discipline.organizationId, organizationId)),
+      ),
     ]);
   const latestReadiness = new Map<string, ReadinessRevisionRow>();
   for (const r of readinessRows)
@@ -1014,7 +1026,9 @@ async function loadItemContext(
   historyFor: string[] = [],
   // The organization's configuration when the caller already holds it.
   known?: ItemConfiguration,
+  reads?: ScopeReads,
 ) {
+  const read = scopeRead(reads, { organizationId });
   const ids = items.map((i) => i.id);
   const historyIds = historyFor.filter((id) => ids.includes(id));
   const baselineIds = [
@@ -1027,20 +1041,22 @@ async function loadItemContext(
     ),
   ];
   const [base, baselineRows] = await Promise.all([
-    known ?? itemConfiguration(tx, organizationId),
+    known ?? itemConfiguration(tx, organizationId, reads),
     baselineIds.length
-      ? tx
-          .select({
-            id: s.specificationRevision.id,
-            number: s.specificationRevision.number,
-          })
-          .from(s.specificationRevision)
-          .where(
-            and(
-              eq(s.specificationRevision.organizationId, organizationId),
-              anyOf(s.specificationRevision.id, baselineIds),
+      ? read("baselines", baselineIds, [s.specificationRevision], () =>
+          tx
+            .select({
+              id: s.specificationRevision.id,
+              number: s.specificationRevision.number,
+            })
+            .from(s.specificationRevision)
+            .where(
+              and(
+                eq(s.specificationRevision.organizationId, organizationId),
+                anyOf(s.specificationRevision.id, baselineIds),
+              ),
             ),
-          )
+        )
       : Promise.resolve([]),
   ]);
   // A directory lists each project's latest readiness checks only; items
@@ -1056,19 +1072,21 @@ async function loadItemContext(
     ),
   ];
   const pinned = pinnedIds.length
-    ? await tx
-        .select({
-          id: s.readinessRevision.id,
-          number: s.readinessRevision.number,
-          rules: s.readinessRevision.rules,
-        })
-        .from(s.readinessRevision)
-        .where(
-          and(
-            eq(s.readinessRevision.organizationId, organizationId),
-            anyOf(s.readinessRevision.id, pinnedIds),
+    ? await read("pinnedReadiness", pinnedIds, [s.readinessRevision], () =>
+        tx
+          .select({
+            id: s.readinessRevision.id,
+            number: s.readinessRevision.number,
+            rules: s.readinessRevision.rules,
+          })
+          .from(s.readinessRevision)
+          .where(
+            and(
+              eq(s.readinessRevision.organizationId, organizationId),
+              anyOf(s.readinessRevision.id, pinnedIds),
+            ),
           ),
-        )
+      )
     : [];
   const configuration = {
     ...base,
@@ -1122,100 +1140,127 @@ async function loadItemContext(
     signOffs,
     intelligenceReviews,
   ] = await Promise.all([
-    tx
-      .selectDistinctOn([s.specificationRevision.workItemId], revisionColumns)
-      .from(s.specificationRevision)
-      .where(where(s.specificationRevision))
-      .orderBy(
-        s.specificationRevision.workItemId,
-        desc(s.specificationRevision.number),
-      ),
+    read("currentRevisions", ids, [s.specificationRevision], () =>
+      tx
+        .selectDistinctOn([s.specificationRevision.workItemId], revisionColumns)
+        .from(s.specificationRevision)
+        .where(where(s.specificationRevision))
+        .orderBy(
+          s.specificationRevision.workItemId,
+          desc(s.specificationRevision.number),
+        ),
+    ),
     historyIds.length
-      ? tx
-          .select(revisionColumns)
-          .from(s.specificationRevision)
-          .where(
-            and(
-              eq(s.specificationRevision.organizationId, organizationId),
-              anyOf(s.specificationRevision.workItemId, historyIds),
-            ),
-          )
-          .orderBy(desc(s.specificationRevision.number))
+      ? read("history", historyIds, [s.specificationRevision], () =>
+          tx
+            .select(revisionColumns)
+            .from(s.specificationRevision)
+            .where(
+              and(
+                eq(s.specificationRevision.organizationId, organizationId),
+                anyOf(s.specificationRevision.workItemId, historyIds),
+              ),
+            )
+            .orderBy(desc(s.specificationRevision.number)),
+        )
       : Promise.resolve([] as RevisionRow[]),
-    tx.select().from(s.thread).where(where(s.thread)),
-    tx.select().from(s.suggestion).where(where(s.suggestion)),
-    tx.select().from(s.suggestionReviewer).where(where(s.suggestionReviewer)),
-    tx.select().from(s.suggestionDecision).where(where(s.suggestionDecision)),
-    tx.select().from(s.review).where(where(s.review)),
-    tx
-      .select()
-      .from(s.reviewAssignment)
-      .where(
-        and(
-          eq(s.reviewAssignment.organizationId, organizationId),
-          inArray(
-            s.reviewAssignment.reviewId,
-            tx
-              .select({ id: s.review.id })
-              .from(s.review)
-              .where(where(s.review)),
+    read("threads", ids, [s.thread], () =>
+      tx.select().from(s.thread).where(where(s.thread)),
+    ),
+    read("suggestions", ids, [s.suggestion], () =>
+      tx.select().from(s.suggestion).where(where(s.suggestion)),
+    ),
+    read("suggestionReviewers", ids, [s.suggestionReviewer], () =>
+      tx.select().from(s.suggestionReviewer).where(where(s.suggestionReviewer)),
+    ),
+    read("suggestionDecisions", ids, [s.suggestionDecision], () =>
+      tx.select().from(s.suggestionDecision).where(where(s.suggestionDecision)),
+    ),
+    read("reviews", ids, [s.review], () =>
+      tx.select().from(s.review).where(where(s.review)),
+    ),
+    read("assignments", ids, [s.reviewAssignment, s.review], () =>
+      tx
+        .select()
+        .from(s.reviewAssignment)
+        .where(
+          and(
+            eq(s.reviewAssignment.organizationId, organizationId),
+            inArray(
+              s.reviewAssignment.reviewId,
+              tx
+                .select({ id: s.review.id })
+                .from(s.review)
+                .where(where(s.review)),
+            ),
           ),
         ),
-      ),
-    tx.select().from(s.approval).where(where(s.approval)),
-    tx.select().from(s.workItemLabel).where(where(s.workItemLabel)),
-    tx
-      .select({
-        workItemId: s.readinessSignOff.workItemId,
-        checkId: s.readinessSignOff.checkId,
-        userId: s.readinessSignOff.userId,
-        revisionId: s.readinessSignOff.revisionId,
-        revisionNumber: s.specificationRevision.number,
-        createdAt: s.readinessSignOff.createdAt,
-      })
-      .from(s.readinessSignOff)
-      .innerJoin(
-        s.specificationRevision,
-        and(
-          eq(
-            s.specificationRevision.organizationId,
-            s.readinessSignOff.organizationId,
+    ),
+    read("approvals", ids, [s.approval], () =>
+      tx.select().from(s.approval).where(where(s.approval)),
+    ),
+    read("itemLabels", ids, [s.workItemLabel], () =>
+      tx.select().from(s.workItemLabel).where(where(s.workItemLabel)),
+    ),
+    read("signOffs", ids, [s.readinessSignOff, s.specificationRevision], () =>
+      tx
+        .select({
+          workItemId: s.readinessSignOff.workItemId,
+          checkId: s.readinessSignOff.checkId,
+          userId: s.readinessSignOff.userId,
+          revisionId: s.readinessSignOff.revisionId,
+          revisionNumber: s.specificationRevision.number,
+          createdAt: s.readinessSignOff.createdAt,
+        })
+        .from(s.readinessSignOff)
+        .innerJoin(
+          s.specificationRevision,
+          and(
+            eq(
+              s.specificationRevision.organizationId,
+              s.readinessSignOff.organizationId,
+            ),
+            eq(s.specificationRevision.id, s.readinessSignOff.revisionId),
           ),
-          eq(s.specificationRevision.id, s.readinessSignOff.revisionId),
-        ),
-      )
-      .where(
-        and(where(s.readinessSignOff), isNull(s.readinessSignOff.withdrawnAt)),
-      )
-      .orderBy(asc(s.readinessSignOff.createdAt)),
+        )
+        .where(
+          and(
+            where(s.readinessSignOff),
+            isNull(s.readinessSignOff.withdrawnAt),
+          ),
+        )
+        .orderBy(asc(s.readinessSignOff.createdAt)),
+    ),
     // The latest completed Lictory Intelligence review of each item: only the
     // revision it analysed and the severities of its findings about the item,
     // never the findings themselves.
-    tx
-      .selectDistinctOn([s.aiRun.workItemId], {
-        id: s.aiRun.id,
-        workItemId: s.aiRun.workItemId,
-        revisionId: sql<
-          string | null
-        >`${s.aiRun.contextRevisions} ->> ${s.aiRun.workItemId}`,
-        severities: sql<string[]>`coalesce((
-          select jsonb_agg(f ->> 'severity')
-          from jsonb_array_elements(${s.aiRun.findings}) f
-          where f ->> 'workItemId' = ${s.aiRun.workItemId}
-        ), '[]'::jsonb)`,
-        score: s.aiRun.score,
-        model: s.aiRun.model,
-        completedAt: s.aiRun.completedAt,
-      })
-      .from(s.aiRun)
-      .where(
-        and(
-          where(s.aiRun),
-          eq(s.aiRun.kind, "item_review"),
-          eq(s.aiRun.status, "completed"),
-        ),
-      )
-      .orderBy(s.aiRun.workItemId, desc(s.aiRun.createdAt)),
+    read("intelligenceReviews", ids, [s.aiRun], () =>
+      tx
+        .selectDistinctOn([s.aiRun.workItemId], {
+          id: s.aiRun.id,
+          workItemId: s.aiRun.workItemId,
+          revisionId: sql<
+            string | null
+          >`${s.aiRun.contextRevisions} ->> ${s.aiRun.workItemId}`,
+          severities: sql<string[]>`coalesce((
+            select jsonb_agg(f ->> 'severity')
+            from jsonb_array_elements(${s.aiRun.findings}) f
+            where f ->> 'workItemId' = ${s.aiRun.workItemId}
+          ), '[]'::jsonb)`,
+          score: s.aiRun.score,
+          model: s.aiRun.model,
+          completedAt: s.aiRun.completedAt,
+        })
+        .from(s.aiRun)
+        .where(
+          and(
+            where(s.aiRun),
+            eq(s.aiRun.kind, "item_review"),
+            eq(s.aiRun.status, "completed"),
+          ),
+        )
+        .orderBy(s.aiRun.workItemId, desc(s.aiRun.createdAt)),
+    ),
   ]);
   const revisions = new Map<string, RevisionRow[]>();
   for (const r of currentRevisions) revisions.set(r.workItemId, [r]);
@@ -1576,6 +1621,21 @@ type ScopeSelection = {
   configuration: ItemConfiguration;
 };
 
+// A read through the command's memo when there is one (`scope-reads.ts`),
+// named by everything it depends on: the scope, its parameters and every
+// table it reads.
+function scopeRead(reads: ScopeReads | undefined, scope: object) {
+  return <T>(
+    name: string,
+    parameters: unknown,
+    tables: readonly Table[],
+    run: () => PromiseLike<T>,
+  ): Promise<T> =>
+    reads
+      ? reads.read(name, [scope, parameters], tables, run)
+      : Promise.resolve(run());
+}
+
 // The entities of a scope, and with a selection the readiness of every
 // selected item (the command's own item's is among the entities as well).
 async function readScope(
@@ -1583,6 +1643,11 @@ async function readScope(
   scope: Pick<Scope, "organizationId" | "projectId">,
   workItemIds: string[],
   selection?: ScopeSelection,
+  // The command's reads, for the snapshot after it to reuse what did not
+  // change (`scope-reads.ts`).
+  reads?: ScopeReads,
+  // Every item's readiness as well, for a whole project.
+  options: { readiness?: boolean } = {},
 ): Promise<{
   entities: Entity[];
   readiness: Map<string, EntityOf<"readiness">>;
@@ -1590,6 +1655,11 @@ async function readScope(
   const { organizationId, projectId } = scope;
   const selected = selection?.itemIds;
   const none = Promise.resolve([] as never[]);
+  const read = scopeRead(reads, { organizationId, projectId });
+  const entity = (type: Entity["type"], row: object) =>
+    reads
+      ? reads.entity(row, type, () => serialize(type, row))
+      : serialize(type, row);
   const projectFilter = <
     T extends { organizationId: AnyPgColumn; projectId: AnyPgColumn },
   >(
@@ -1631,119 +1701,157 @@ async function readScope(
   ] = await Promise.all([
     selection
       ? [selection.project]
-      : tx
-          .select()
-          .from(s.project)
-          .where(
-            and(
-              eq(s.project.organizationId, organizationId),
-              projectId ? eq(s.project.id, projectId) : undefined,
+      : read("project", null, [s.project], () =>
+          tx
+            .select()
+            .from(s.project)
+            .where(
+              and(
+                eq(s.project.organizationId, organizationId),
+                projectId ? eq(s.project.id, projectId) : undefined,
+              ),
             ),
-          ),
+        ),
     selected && !selected.length
       ? none
-      : tx
-          .select()
-          .from(s.workItem)
-          .where(
-            and(
-              projectFilter(s.workItem),
-              selected ? anyOf(s.workItem.id, selected) : undefined,
-            ),
-          )
-          .orderBy(asc(s.workItem.createdAt)),
+      : read("items", selected ?? null, [s.workItem], () =>
+          tx
+            .select()
+            .from(s.workItem)
+            .where(
+              and(
+                projectFilter(s.workItem),
+                selected ? anyOf(s.workItem.id, selected) : undefined,
+              ),
+            )
+            .orderBy(asc(s.workItem.createdAt)),
+        ),
     // Summaries count an item's children; a whole project already holds them.
     selected?.length
-      ? tx
-          .select()
-          .from(s.workItem)
-          .where(
-            and(
-              eq(s.workItem.organizationId, organizationId),
-              anyOf(s.workItem.parentId, selected),
+      ? read("children", selected, [s.workItem], () =>
+          tx
+            .select()
+            .from(s.workItem)
+            .where(
+              and(
+                eq(s.workItem.organizationId, organizationId),
+                anyOf(s.workItem.parentId, selected),
+              ),
             ),
-          )
+        )
       : none,
     selected && !selected.length
       ? none
-      : tx.select().from(s.specificationPullRequest).where(scopePullRequests()),
+      : read(
+          "pullRequests",
+          selected ?? null,
+          // With a selection, by item; otherwise every item of the project.
+          selected
+            ? [s.specificationPullRequest]
+            : [s.specificationPullRequest, s.workItem],
+          () =>
+            tx
+              .select()
+              .from(s.specificationPullRequest)
+              .where(scopePullRequests()),
+        ),
     selected && !selected.length
       ? none
-      : tx
-          .select()
-          .from(s.pullRequestReview)
-          .where(
-            and(
-              eq(s.pullRequestReview.organizationId, organizationId),
-              inArray(
-                s.pullRequestReview.pullRequestId,
-                tx
-                  .select({ id: s.specificationPullRequest.id })
-                  .from(s.specificationPullRequest)
-                  .where(scopePullRequests()),
+      : read(
+          "pullRequestReviews",
+          selected ?? null,
+          selected
+            ? [s.pullRequestReview, s.specificationPullRequest]
+            : [s.pullRequestReview, s.specificationPullRequest, s.workItem],
+          () =>
+            tx
+              .select()
+              .from(s.pullRequestReview)
+              .where(
+                and(
+                  eq(s.pullRequestReview.organizationId, organizationId),
+                  inArray(
+                    s.pullRequestReview.pullRequestId,
+                    tx
+                      .select({ id: s.specificationPullRequest.id })
+                      .from(s.specificationPullRequest)
+                      .where(scopePullRequests()),
+                  ),
+                ),
               ),
-            ),
-          ),
+        ),
     selection && !selection.labels
       ? none
-      : tx.select().from(s.label).where(projectFilter(s.label)),
+      : read("labels", null, [s.label], () =>
+          tx.select().from(s.label).where(projectFilter(s.label)),
+        ),
     selection && !selection.milestones
       ? none
-      : tx.select().from(s.milestone).where(projectFilter(s.milestone)),
+      : read("milestones", null, [s.milestone], () =>
+          tx.select().from(s.milestone).where(projectFilter(s.milestone)),
+        ),
     selection
       ? relationIds.length || relationFromIds.length
-        ? tx
-            .select({
-              relation: s.workItemRelation,
-              projectId: s.workItem.projectId,
-            })
-            .from(s.workItemRelation)
-            .innerJoin(
-              s.workItem,
-              and(
-                eq(
-                  s.workItem.organizationId,
-                  s.workItemRelation.organizationId,
+        ? read(
+            "relations",
+            { relationIds, relationFromIds },
+            [s.workItemRelation, s.workItem],
+            () =>
+              tx
+                .select({
+                  relation: s.workItemRelation,
+                  projectId: s.workItem.projectId,
+                })
+                .from(s.workItemRelation)
+                .innerJoin(
+                  s.workItem,
+                  and(
+                    eq(
+                      s.workItem.organizationId,
+                      s.workItemRelation.organizationId,
+                    ),
+                    eq(s.workItem.id, s.workItemRelation.fromId),
+                  ),
+                )
+                .where(
+                  and(
+                    eq(s.workItemRelation.organizationId, organizationId),
+                    or(
+                      relationIds.length
+                        ? anyOf(s.workItemRelation.id, relationIds)
+                        : undefined,
+                      relationFromIds.length
+                        ? anyOf(s.workItemRelation.fromId, relationFromIds)
+                        : undefined,
+                    ),
+                  ),
+                )
+                .orderBy(asc(s.workItemRelation.createdAt))
+                .then((rows) =>
+                  rows.map((row) => ({
+                    ...row.relation,
+                    projectId: row.projectId,
+                  })),
                 ),
-                eq(s.workItem.id, s.workItemRelation.fromId),
-              ),
-            )
+          )
+        : none
+      : read("relations", null, [s.workItemRelation, s.workItem], () =>
+          tx
+            .select()
+            .from(s.workItemRelation)
             .where(
               and(
                 eq(s.workItemRelation.organizationId, organizationId),
-                or(
-                  relationIds.length
-                    ? anyOf(s.workItemRelation.id, relationIds)
-                    : undefined,
-                  relationFromIds.length
-                    ? anyOf(s.workItemRelation.fromId, relationFromIds)
-                    : undefined,
-                ),
+                projectId
+                  ? inArray(s.workItemRelation.fromId, scopeItemIds())
+                  : undefined,
               ),
             )
             .orderBy(asc(s.workItemRelation.createdAt))
-            .then((rows) =>
-              rows.map((row) => ({
-                ...row.relation,
-                projectId: row.projectId,
-              })),
-            )
-        : none
-      : tx
-          .select()
-          .from(s.workItemRelation)
-          .where(
-            and(
-              eq(s.workItemRelation.organizationId, organizationId),
-              projectId
-                ? inArray(s.workItemRelation.fromId, scopeItemIds())
-                : undefined,
-            ),
-          )
-          .orderBy(asc(s.workItemRelation.createdAt))
-          .then((rows) => rows.map((row) => ({ ...row, projectId: "" }))),
+            .then((rows) => rows.map((row) => ({ ...row, projectId: "" }))),
+        ),
     // External links change with delivery exports, never with a command.
-    selection ? none : externalLinks(tx, organizationId, { projectId }),
+    selection ? none : externalLinks(tx, organizationId, { projectId }, reads),
   ]);
   if (projectId) requireValue(projects[0]);
   // The rows summaries are computed from: the scope's items and, for a
@@ -1766,35 +1874,42 @@ async function readScope(
         items,
         workItemIds,
         selection?.configuration,
+        reads,
       ),
       openPrItemIds.length
-        ? tx
-            .select()
-            .from(s.specificationBranch)
-            .where(
-              and(
-                eq(s.specificationBranch.organizationId, organizationId),
-                anyOf(s.specificationBranch.workItemId, openPrItemIds),
-                isNull(s.specificationBranch.deletedAt),
+        ? read("prBranches", openPrItemIds, [s.specificationBranch], () =>
+            tx
+              .select()
+              .from(s.specificationBranch)
+              .where(
+                and(
+                  eq(s.specificationBranch.organizationId, organizationId),
+                  anyOf(s.specificationBranch.workItemId, openPrItemIds),
+                  isNull(s.specificationBranch.deletedAt),
+                ),
               ),
-            )
+          )
         : Promise.resolve([]),
       openPrItemIds.length
-        ? tx
-            .select()
-            .from(s.specificationCommit)
-            .where(
-              and(
-                eq(s.specificationCommit.organizationId, organizationId),
-                anyOf(s.specificationCommit.workItemId, openPrItemIds),
+        ? read("prCommits", openPrItemIds, [s.specificationCommit], () =>
+            tx
+              .select()
+              .from(s.specificationCommit)
+              .where(
+                and(
+                  eq(s.specificationCommit.organizationId, organizationId),
+                  anyOf(s.specificationCommit.workItemId, openPrItemIds),
+                ),
               ),
-            )
+          )
         : Promise.resolve([]),
       prReviews.length
-        ? tx
-            .select()
-            .from(s.disciplineMember)
-            .where(eq(s.disciplineMember.organizationId, organizationId))
+        ? read("disciplineMembers", null, [s.disciplineMember], () =>
+            tx
+              .select()
+              .from(s.disciplineMember)
+              .where(eq(s.disciplineMember.organizationId, organizationId)),
+          )
         : Promise.resolve([]),
     ],
   );
@@ -1836,9 +1951,9 @@ async function readScope(
     ),
   ];
   const entities: Entity[] = [
-    ...projects.map((p) => serialize("project", p)),
-    ...labels.map((l) => serialize("label", l)),
-    ...milestones.map((m) => serialize("milestone", m)),
+    ...projects.map((p) => entity("project", p)),
+    ...labels.map((l) => entity("label", l)),
+    ...milestones.map((m) => entity("milestone", m)),
     ...items.map((item) => {
       const summary = summarize(item, family, ctx);
       const active = openPullRequests.get(item.id) ?? [];
@@ -1853,7 +1968,7 @@ async function readScope(
         ],
       };
     }),
-    ...relations.map((r) => serialize("relation", r)),
+    ...relations.map((r) => entity("relation", r)),
     ...links,
     // Live claims, autonomy policies and Definitions of Done
     // (docs/internals/claims.md). A selection reads the project's live claims
@@ -1866,12 +1981,19 @@ async function readScope(
             organizationId,
             projectId,
             "claims",
+            reads,
           )
         : []
-      : await claimOrganizationEntities(tx, organizationId, projectId)),
+      : await claimOrganizationEntities(
+          tx,
+          organizationId,
+          projectId,
+          undefined,
+          reads,
+        )),
   ];
   const readinessOf = new Map(
-    selection
+    selection || options.readiness
       ? items.map((item) => [item.id, readinessEntity(item, family, ctx)])
       : [],
   );
@@ -1890,65 +2012,73 @@ async function readScope(
       inDetail.has(t.workItemId) &&
       (!t.pullRequestId || activePrIds.has(t.pullRequestId)),
   );
+  const threadIds = threads.map((t) => t.id);
   const [branchRows, commitRows, messages, activity, runs, decisions] =
     await Promise.all([
-      tx
-        .select()
-        .from(s.specificationBranch)
-        .where(
-          and(
-            eq(s.specificationBranch.organizationId, organizationId),
-            anyOf(s.specificationBranch.workItemId, workItemIds),
-            isNull(s.specificationBranch.deletedAt),
+      read("branches", workItemIds, [s.specificationBranch], () =>
+        tx
+          .select()
+          .from(s.specificationBranch)
+          .where(
+            and(
+              eq(s.specificationBranch.organizationId, organizationId),
+              anyOf(s.specificationBranch.workItemId, workItemIds),
+              isNull(s.specificationBranch.deletedAt),
+            ),
           ),
-        ),
-      tx
-        .select()
-        .from(s.specificationCommit)
-        .where(
-          and(
-            eq(s.specificationCommit.organizationId, organizationId),
-            anyOf(s.specificationCommit.workItemId, workItemIds),
+      ),
+      read("commits", workItemIds, [s.specificationCommit], () =>
+        tx
+          .select()
+          .from(s.specificationCommit)
+          .where(
+            and(
+              eq(s.specificationCommit.organizationId, organizationId),
+              anyOf(s.specificationCommit.workItemId, workItemIds),
+            ),
           ),
-        ),
-      threads.length
-        ? tx
-            .select()
-            .from(s.threadMessage)
-            .where(
-              and(
-                eq(s.threadMessage.organizationId, organizationId),
-                anyOf(
-                  s.threadMessage.threadId,
-                  threads.map((t) => t.id),
+      ),
+      threadIds.length
+        ? read("messages", threadIds, [s.threadMessage], () =>
+            tx
+              .select()
+              .from(s.threadMessage)
+              .where(
+                and(
+                  eq(s.threadMessage.organizationId, organizationId),
+                  anyOf(s.threadMessage.threadId, threadIds),
                 ),
-              ),
-            )
-            .orderBy(asc(s.threadMessage.createdAt), asc(s.threadMessage.id))
+              )
+              .orderBy(asc(s.threadMessage.createdAt), asc(s.threadMessage.id)),
+          )
         : Promise.resolve([]),
-      tx
-        .select()
-        .from(s.activity)
-        .where(
-          and(
-            eq(s.activity.organizationId, organizationId),
-            anyOf(s.activity.workItemId, workItemIds),
-          ),
-        )
-        .orderBy(asc(s.activity.createdAt)),
+      read("activity", workItemIds, [s.activity], () =>
+        tx
+          .select()
+          .from(s.activity)
+          .where(
+            and(
+              eq(s.activity.organizationId, organizationId),
+              anyOf(s.activity.workItemId, workItemIds),
+            ),
+          )
+          .orderBy(asc(s.activity.createdAt)),
+      ),
       Promise.all(
-        workItemIds.map((id) => aiRunEntities(tx, organizationId, id)),
+        workItemIds.map((id) => aiRunEntities(tx, organizationId, id, reads)),
       ).then((perItem) => perItem.flat()),
-      tx
-        .select()
-        .from(s.decision)
-        .where(
-          and(
-            eq(s.decision.organizationId, organizationId),
-            anyOf(s.decision.workItemId, workItemIds),
-          ),
-        )
-        .orderBy(asc(s.decision.createdAt)),
+      read("decisions", workItemIds, [s.decision], () =>
+        tx
+          .select()
+          .from(s.decision)
+          .where(
+            and(
+              eq(s.decision.organizationId, organizationId),
+              anyOf(s.decision.workItemId, workItemIds),
+            ),
+          )
+          .orderBy(asc(s.decision.createdAt)),
+      ),
     ]);
   const reviews = ctx.reviews.filter((r) => inDetail.has(r.workItemId));
   const reviewIds = new Set(reviews.map((r) => r.id));
@@ -1980,11 +2110,15 @@ async function readScope(
     ["activity", activity],
     ["decision", decisions],
   ] as const)
-    entities.push(...rows.map((row) => serialize(type, row)));
+    entities.push(...rows.map((row) => entity(type, row)));
   entities.push(
     ...ctx.suggestions
       .filter((x) => inDetail.has(x.workItemId))
-      .map(serializeSuggestion),
+      .map((row) =>
+        reads
+          ? reads.entity(row, "suggestion", () => serializeSuggestion(row))
+          : serializeSuggestion(row),
+      ),
   );
   entities.push(
     ...detailItems.map((item) => readinessEntity(item, family, ctx)),
@@ -2003,11 +2137,17 @@ async function readScope(
           projects.find((p) => p.id === item.projectId)?.deliveryMode ??
           "native",
       })),
+      reads,
     )),
   );
   entities.push(...runs);
   entities.push(
-    ...(await specificationDraftEntities(tx, organizationId, workItemIds)),
+    ...(await specificationDraftEntities(
+      tx,
+      organizationId,
+      workItemIds,
+      reads,
+    )),
   );
   return { entities, readiness: readinessOf };
 }
@@ -2017,47 +2157,59 @@ export async function externalLinks(
   tx: Tx,
   organizationId: string,
   filter: { projectId?: string; workItemIds?: string[] },
+  // A command's reads, for its second snapshot to reuse (`scope-reads.ts`).
+  reads?: ScopeReads,
 ): Promise<EntityOf<"externalLink">[]> {
   if (filter.workItemIds?.length === 0) return [];
-  const rows = await tx
-    .select({
-      link: s.workItemExternalLink,
-      projectId: s.workItem.projectId,
-      revisionNumber: s.specificationRevision.number,
-    })
-    .from(s.workItemExternalLink)
-    .innerJoin(
-      s.workItem,
-      and(
-        eq(s.workItem.organizationId, s.workItemExternalLink.organizationId),
-        eq(s.workItem.id, s.workItemExternalLink.workItemId),
-      ),
-    )
-    .leftJoin(
-      s.specificationRevision,
-      and(
-        eq(
-          s.specificationRevision.organizationId,
-          s.workItemExternalLink.organizationId,
-        ),
-        eq(
-          s.specificationRevision.id,
-          s.workItemExternalLink.publishedRevisionId,
-        ),
-      ),
-    )
-    .where(
-      and(
-        eq(s.workItemExternalLink.organizationId, organizationId),
-        filter.projectId
-          ? eq(s.workItem.projectId, filter.projectId)
-          : undefined,
-        filter.workItemIds
-          ? anyOf(s.workItemExternalLink.workItemId, filter.workItemIds)
-          : undefined,
-      ),
-    )
-    .orderBy(asc(s.workItemExternalLink.createdAt));
+  const read = scopeRead(reads, { organizationId });
+  const rows = await read(
+    "externalLinks",
+    filter,
+    [s.workItemExternalLink, s.workItem, s.specificationRevision],
+    () =>
+      tx
+        .select({
+          link: s.workItemExternalLink,
+          projectId: s.workItem.projectId,
+          revisionNumber: s.specificationRevision.number,
+        })
+        .from(s.workItemExternalLink)
+        .innerJoin(
+          s.workItem,
+          and(
+            eq(
+              s.workItem.organizationId,
+              s.workItemExternalLink.organizationId,
+            ),
+            eq(s.workItem.id, s.workItemExternalLink.workItemId),
+          ),
+        )
+        .leftJoin(
+          s.specificationRevision,
+          and(
+            eq(
+              s.specificationRevision.organizationId,
+              s.workItemExternalLink.organizationId,
+            ),
+            eq(
+              s.specificationRevision.id,
+              s.workItemExternalLink.publishedRevisionId,
+            ),
+          ),
+        )
+        .where(
+          and(
+            eq(s.workItemExternalLink.organizationId, organizationId),
+            filter.projectId
+              ? eq(s.workItem.projectId, filter.projectId)
+              : undefined,
+            filter.workItemIds
+              ? anyOf(s.workItemExternalLink.workItemId, filter.workItemIds)
+              : undefined,
+          ),
+        )
+        .orderBy(asc(s.workItemExternalLink.createdAt)),
+  );
   return rows.map(
     ({ link, projectId, revisionNumber }) =>
       entitySchema.parse({
@@ -2629,6 +2781,9 @@ export async function applyMutation(
             project: projectRow!,
             configuration: directoryItemConfiguration(roster),
           };
+    // The snapshot after the command reuses the reads of tables it did not
+    // write (`scope-reads.ts`).
+    const reads = new ScopeReads();
     const beforeScope =
       c.type === "createProject"
         ? { entities: [], readiness: new Map<string, EntityOf<"readiness">>() }
@@ -2637,7 +2792,9 @@ export async function applyMutation(
             scope,
             c.type === "createWorkItem" || !workItemId ? [] : [workItemId],
             selection,
+            reads,
           );
+    await reads.begin(tx);
     const before = beforeScope.entities;
     // Items a command turns out to change beyond its selection (the
     // descendants an archive takes along, renumbered siblings). Called before
@@ -5255,11 +5412,13 @@ export async function applyMutation(
         );
     let afterScope = beforeScope;
     const readAfter = async () => {
+      await reads.compare(tx);
       afterScope = await readScope(
         tx,
         scope,
         workItemId ? [workItemId] : [],
         selection,
+        reads,
       );
       return afterScope.entities;
     };
