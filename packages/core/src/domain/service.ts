@@ -5748,9 +5748,92 @@ export async function applyMutation(
   return result;
 }
 
-// A scope's current entities and the reader's directory, computed from the
-// domain tables in one read-only snapshot. Agents (MCP, embedded) read
-// through this; browsers read the synchronized projections.
+// The order a snapshot emits entities in: by type, then as each type is read.
+const snapshotTypeOrder = new Map(
+  (
+    [
+      "project",
+      "label",
+      "milestone",
+      "workItem",
+      "relation",
+      "externalLink",
+      "claim",
+      "autonomyPolicy",
+      "definitionOfDone",
+      "revision",
+      "specBranch",
+      "specCommit",
+      "pullRequest",
+      "prReview",
+      "review",
+      "thread",
+      "approval",
+      "suggestionReviewer",
+      "suggestionDecision",
+      "assignment",
+      "message",
+      "activity",
+      "decision",
+      "suggestion",
+      "readiness",
+      "doneEvaluation",
+      "aiRun",
+      "specDraft",
+    ] satisfies Entity["type"][]
+  ).map((type, index) => [type, index]),
+);
+function snapshotOrder(a: Entity, b: Entity) {
+  const byType =
+    (snapshotTypeOrder.get(a.type) ?? snapshotTypeOrder.size) -
+    (snapshotTypeOrder.get(b.type) ?? snapshotTypeOrder.size);
+  if (byType) return byType;
+  // Revision history is read newest first, Lictory Intelligence runs too.
+  if (a.type === "revision" && b.type === "revision")
+    return b.number - a.number;
+  const at = (e: Entity) =>
+    "createdAt" in e && typeof e.createdAt === "string" ? e.createdAt : "";
+  const byTime =
+    a.type === "aiRun"
+      ? at(b).localeCompare(at(a))
+      : at(a).localeCompare(at(b));
+  return byTime || (a.id < b.id ? -1 : a.id > b.id ? 1 : 0);
+}
+
+// A scope's entities as the projections hold them: exactly what a snapshot
+// of the scope computes from the domain tables (every writer keeps them
+// equal to a rebuild, docs/internals/synchronization.md), read from one
+// indexed table instead of recomputed. A project's rows have no work item;
+// an item's history is stored under the item.
+async function projectedScope(tx: Tx, scope: Scope): Promise<Entity[]> {
+  const rows = await tx
+    .select({ data: s.syncEntity.data })
+    .from(s.syncEntity)
+    .where(
+      and(
+        eq(s.syncEntity.organizationId, scope.organizationId),
+        or(
+          and(
+            isNull(s.syncEntity.workItemId),
+            scope.projectId
+              ? eq(s.syncEntity.projectId, scope.projectId)
+              : undefined,
+            ne(s.syncEntity.type, "directory"),
+            ne(s.syncEntity.type, "organizationProfile"),
+          ),
+          scope.workItemId
+            ? eq(s.syncEntity.workItemId, scope.workItemId)
+            : undefined,
+        ),
+      ),
+    );
+  return rows.map((row) => row.data as unknown as Entity).sort(snapshotOrder);
+}
+
+// A scope's current entities and the reader's directory, in one read-only
+// snapshot. Agents (MCP, embedded) read through this. The entities are the
+// synchronized projections, as browsers read them; membership, access and
+// the directory are checked and read from the domain tables.
 export async function readWorkspace(
   db: Database,
   userId: string,
@@ -5761,14 +5844,16 @@ export async function readWorkspace(
       const [, roster, scopedItem] = await Promise.all([
         authorize(tx, userId, scope.organizationId),
         directory(tx, userId, scope.organizationId),
-        scope.workItemId && scope.projectId
+        scope.workItemId
           ? tx
               .select({ id: s.workItem.id })
               .from(s.workItem)
               .where(
                 and(
                   eq(s.workItem.organizationId, scope.organizationId),
-                  eq(s.workItem.projectId, scope.projectId),
+                  scope.projectId
+                    ? eq(s.workItem.projectId, scope.projectId)
+                    : undefined,
                   eq(s.workItem.id, scope.workItemId),
                 ),
               )
@@ -5776,8 +5861,8 @@ export async function readWorkspace(
       ]);
       if (scope.projectId !== undefined)
         requireValue(roster.projects.find((p) => p.id === scope.projectId));
-      if (scope.workItemId && scope.projectId) requireValue(scopedItem[0]);
-      return { entities: await snapshot(tx, scope), directory: roster };
+      if (scope.workItemId) requireValue(scopedItem[0]);
+      return { entities: await projectedScope(tx, scope), directory: roster };
     },
     { isolationLevel: "repeatable read", accessMode: "read only" },
   );

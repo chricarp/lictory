@@ -282,6 +282,13 @@ Iteration reports, the Definition of Ready history and impact preview, member
 and Epic search are read on demand through capabilities; they are not
 projected.
 
+Agents (MCP and the embedded agent) read a scope through `readWorkspace`: the
+stored projections of that scope, after membership, access and the item are
+checked against the domain tables in the same read-only transaction. They see
+the rows browsers synchronize, with one indexed query instead of recomputing
+the scope; `workspace-read.test.ts` holds them equal to a recomputed snapshot,
+in its order wherever it has one (revisions newest first).
+
 Delivery exports (see [delivery.md](delivery.md)) never go through the client
 mutation path: they call external systems and tokens must not reach browsers.
 Requesting an export reserves links and records a running publication in one
