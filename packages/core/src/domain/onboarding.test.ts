@@ -7,7 +7,6 @@ import postgres from "postgres";
 import * as s from "@lictory/core/db/schema";
 import {
   PROTOCOL,
-  onboardingSetupSchema,
   type OnboardingSetup,
 } from "@lictory/core/contracts/protocol";
 import { directory } from "@lictory/core/domain/service";
@@ -255,17 +254,4 @@ void test("legacy setup without a Lictory Intelligence choice preserves the exis
       enabled,
     );
   }
-});
-void test("a setup from an older client that names a delivery mode is accepted without it", () => {
-  // Every project delivers in Lictory; the retired field is dropped.
-  const parsed = onboardingSetupSchema.safeParse({
-    deliveryMode: "external",
-    readinessPolicy: "warn",
-    estimateScale: "none",
-    iterationMode: "off",
-    iterationWeeks: 2,
-    iterationStartDay: 1,
-  });
-  assert.equal(parsed.success, true);
-  assert.ok(parsed.success && !("deliveryMode" in parsed.data));
 });

@@ -5,9 +5,9 @@ configuration, so a setting has exactly one home.
 
 ```text
 Organization   a company, or a very large department of one
-└─ Project     a product area (Jira, Confluence…): identity, workflow,
+└─ Project     a product area (Payments, Mobile…): identity, workflow,
    │           delivery and the people who work on it
-   └─ Team     a vertical inside the product (Board, Auth…): a group of people
+   └─ Team     a vertical inside the product (Checkout, Payouts…): a group of people
                and an optional label on work items
 ```
 
@@ -120,6 +120,3 @@ moved each project's settings and workflow from its main team, split shared
 teams per project, turned organization roles into disciplines of every project
 (keeping members), made every organization member a member of every project,
 and promoted project-scoped configuration managers to project administrators.
-
-Projects could once hand their delivery to Jira Cloud (an external delivery
-mode). Migration `0067` removed that integration with its tables and data.

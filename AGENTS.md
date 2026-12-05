@@ -461,7 +461,7 @@ and record the delivered revision.
 ## Organization, project and team
 
 An organization is a company (or a very large department of one). A **project**
-is a product area inside it (Jira or Confluence inside Atlassian): it owns its
+is a product area inside it (such as Payments or Mobile): it owns its
 work items and identifiers, members and disciplines, workflow, enabled types,
 iterations and readiness policy.
 "Product" in older documents means project.
@@ -625,8 +625,8 @@ Lictory.
 
 ## Team
 
-A group of people working on one vertical of a project (Board or Auth inside
-Jira). A team belongs to one project and owns no configuration: boards and
+A group of people working on one vertical of a project (Checkout or Payouts
+inside Payments). A team belongs to one project and owns no configuration: boards and
 backlogs can be narrowed to it. Team membership grants no work item
 capabilities; it only gives access to the team's spaces.
 

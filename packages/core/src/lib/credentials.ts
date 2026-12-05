@@ -9,8 +9,8 @@ import { env, type Environment } from "@lictory/core/lib/env";
 
 // Stored credentials (code host credentials, Slack app secrets, agent event
 // webhook secrets, AI provider keys) are encrypted at rest with AES-256-GCM.
-// The key comes from DELIVERY_CREDENTIALS_KEY (named after the integration
-// that introduced it; operators keep setting it), or is derived from
+// The key comes from DELIVERY_CREDENTIALS_KEY (a historical name operators
+// keep setting), or is derived from
 // BETTER_AUTH_SECRET so local development needs no extra setup. The key
 // derivation must never change: existing ciphertexts depend on it. The
 // organization id is bound as associated data: a ciphertext copied to another

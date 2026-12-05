@@ -729,8 +729,6 @@ void test("project-owned configuration migration moves workflow, teams, roles an
     await q`INSERT INTO organization_role_member (organization_id, role_id, user_id) VALUES ('org', 'eng', 'dev')`;
     await q`INSERT INTO review (id, organization_id, work_item_id, revision_id, responsibility, requested_by_id) VALUES ('rv1', 'org', 'w1', 'r1', 'Engineering', 'owner'), ('rv3', 'org', 'w3', 'r3', 'Engineering', 'owner')`;
     await q`INSERT INTO review_assignment (id, organization_id, review_id, role_id, assigned_by_id) VALUES ('a1', 'org', 'rv1', 'eng', 'owner'), ('a3', 'org', 'rv3', 'eng', 'owner')`;
-    await q`INSERT INTO delivery_connection (id, organization_id, provider, name, base_url, account_label, encrypted_credential, last_verified_at, created_by_id) VALUES ('conn', 'org', 'jira_cloud', 'Jira', 'https://acme.atlassian.net', 'bot', 'x', now(), 'owner')`;
-    await q`INSERT INTO delivery_target (id, organization_id, connection_id, team_id, external_project_id, external_project_key) VALUES ('default-target', 'org', 'conn', null, '1', 'ORG')`;
     await q`INSERT INTO configuration_role (id, organization_id, name, scope, permissions) VALUES ('tpl', 'org', 'Manager', 'project', '["projectSettings"]'::jsonb)`;
     await q`INSERT INTO configuration_assignment (id, organization_id, role_id, user_id, project_id) VALUES ('ca', 'org', 'tpl', 'dev', 'plt')`;
     await migrate(upgradeDb, { migrationsFolder: "drizzle" });

@@ -345,7 +345,7 @@ export const milestone = pgTable(
 );
 
 // A team is a group of people working on one vertical of a project (for
-// example Board or Auth inside Jira). It owns no configuration: workflow,
+// example Checkout or Payouts inside Payments). It owns no configuration: workflow,
 // types, iterations and delivery belong to the project. Items may have no
 // team. Team membership organizes people and grants nothing.
 export const team = pgTable(
