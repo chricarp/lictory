@@ -61,7 +61,7 @@ export const products: Record<ProductId, ProductProfile> = {
     hostingShort: "Self-hosted",
     pricing: "Free. You pay only for the server you run it on.",
     selfHosting: "Docker Compose on one Linux server",
-    jiraImport: "No importer yet",
+    jiraImport: "No importer",
     sources: [
       {
         label: "Source code and license",

@@ -43,22 +43,6 @@ export const statusCategories = [
   "canceled",
 ] as const;
 export type StatusCategory = (typeof statusCategories)[number];
-export const deliveryModes = ["native", "external"] as const;
-export type DeliveryMode = (typeof deliveryModes)[number];
-// Provider-neutral category of an external status (Jira status categories).
-export const externalStatusCategories = [
-  "todo",
-  "in_progress",
-  "done",
-] as const;
-export type ExternalStatusCategory = (typeof externalStatusCategories)[number];
-export const deliverySyncStatuses = [
-  "pending",
-  "synced",
-  "failed",
-  "conflict",
-] as const;
-export type DeliverySyncStatus = (typeof deliverySyncStatuses)[number];
 export const readinessPolicies = ["off", "warn", "block"] as const;
 export type ReadinessPolicy = (typeof readinessPolicies)[number];
 export const iterationModes = ["off", "manual", "automatic"] as const;
@@ -167,7 +151,6 @@ export const entitySchema = z.discriminatedUnion("type", [
     description: z.string().nullable(),
     // Delivery configuration is the project's: every item of the project
     // follows one workflow, readiness policy, estimate scale and cadence.
-    deliveryMode: z.enum(deliveryModes),
     readinessPolicy: z.enum(readinessPolicies),
     estimateScale: z.enum(estimateScales),
     iterationMode: z.enum(iterationModes),
@@ -455,27 +438,6 @@ export const entitySchema = z.discriminatedUnion("type", [
     policyRevisionNumber: z.number().int().default(0),
     pinned: z.boolean().default(false),
   }),
-  // Where a work item was exported. Travels with the item's project so
-  // lists and boards can show the external key without loading the item.
-  z.object({
-    ...base,
-    type: z.literal("externalLink"),
-    projectId: id,
-    workItemId: id,
-    connectionId: id,
-    externalKey: z.string().nullable(),
-    externalUrl: z.string().nullable(),
-    // Read-only copy of the external status, assignee and status category,
-    // refreshed on each export and by the scheduled status sync.
-    externalStatus: z.string().nullable(),
-    externalStatusCategory: z.enum(externalStatusCategories).nullable(),
-    externalAssignee: z.string().nullable(),
-    status: z.enum(deliverySyncStatuses),
-    publishedRevisionId: id.nullable(),
-    publishedRevisionNumber: z.number().int().nullable(),
-    lastError: z.string().nullable(),
-    syncedAt: z.string().nullable(),
-  }),
   // One execution of Lictory Intelligence: an item review (the item with its
   // ancestors and descendants) or a Lictory Intelligence review action run on a
   // pull request head.
@@ -579,7 +541,6 @@ const entityTypes = z.enum([
   "suggestionDecision",
   "approval",
   "readiness",
-  "externalLink",
   "aiRun",
   "activity",
   "claim",
@@ -629,8 +590,8 @@ export const directoryMemberSchema = memberSchema.extend({
   owner: z.boolean(),
 });
 // Project roles. A project administrator manages the project's configuration
-// (settings, workflow, types, teams, members, disciplines, iterations and its
-// delivery target); a project member works in it. Organization administrators
+// (settings, workflow, types, teams, members, disciplines and iterations); a
+// project member works in it. Organization administrators
 // administer every project without being listed.
 export const projectRoles = ["admin", "member"] as const;
 export type ProjectRole = (typeof projectRoles)[number];
@@ -656,9 +617,6 @@ export const capabilitySchema = z.object({
   review: z
     .boolean()
     .describe("Can be assigned reviews (the discipline or its members)."),
-  publishDelivery: z
-    .boolean()
-    .describe("Hand work off to the project's delivery tool."),
 });
 export type Capabilities = z.infer<typeof capabilitySchema>;
 export const capabilityKeys = Object.keys(
@@ -669,7 +627,6 @@ export const noCapabilities: Capabilities = {
   changeProperties: false,
   requestReviews: false,
   review: false,
-  publishDelivery: false,
 };
 // A work discipline (Product, Engineering, QA…) of one project: who reviews
 // what, and what its members may do with the project's work items.
@@ -698,7 +655,6 @@ export function capabilitiesOf(
     changeProperties: mine.some((d) => d.capabilities.changeProperties),
     requestReviews: mine.some((d) => d.capabilities.requestReviews),
     review: mine.some((d) => d.capabilities.review),
-    publishDelivery: mine.some((d) => d.capabilities.publishDelivery),
   };
 }
 // Suggestion reviewers merge into the mainline, so they must hold an active
@@ -930,29 +886,6 @@ export const iterationReportSchema = z.object({
   ),
 });
 export type IterationReport = z.infer<typeof iterationReportSchema>;
-// Delivery metadata carries no secrets. Configuration and publish authorization
-// remain server checks; directory visibility alone grants no capability.
-export const deliveryConnectionSchema = z.object({
-  id,
-  provider: z.enum(["jira_cloud"]),
-  name: z.string(),
-  baseUrl: z.string(),
-  accountLabel: z.string(),
-  status: z.enum(["active", "invalid"]),
-  lastError: z.string().nullable(),
-});
-export type DeliveryConnectionSummary = z.infer<
-  typeof deliveryConnectionSchema
->;
-export const deliveryTargetSchema = z.object({
-  id,
-  connectionId: id,
-  projectId: id,
-  externalProjectId: z.string(),
-  externalProjectKey: z.string(),
-  typeMapping: z.record(z.string(), z.string()),
-});
-export type DeliveryTargetSummary = z.infer<typeof deliveryTargetSchema>;
 // One immutable version of a project's Definition of Ready. Number 0 with a
 // null id stands for Lictory's defaults, used until administrators publish.
 export const readinessRevisionSchema = z.object({
@@ -1018,10 +951,6 @@ export const directorySchema = z.object({
   statuses: z.array(workflowStatusSchema),
   // Planned and active iterations plus recent completed ones.
   iterations: z.array(iterationSchema),
-  delivery: z.object({
-    connections: z.array(deliveryConnectionSchema),
-    targets: z.array(deliveryTargetSchema),
-  }),
   // The readiness checks each project currently requires (latest revision).
   readiness: z.array(readinessRevisionSchema).default([]),
   // enabled: the organization allows sending its content to the AI provider.
@@ -1594,11 +1523,6 @@ const projectKey = z
   .toUpperCase()
   .regex(/^[A-Z][A-Z0-9]{1,9}$/, "Use 2-10 letters or digits, e.g. PAY.");
 // Project delivery settings, shared by project setup and updateProject.
-const deliveryModeField = z
-  .enum(deliveryModes)
-  .describe(
-    "native: delivered in Lictory (board, backlog, iterations); external: handed off to a delivery tool such as Jira, which then owns status.",
-  );
 const readinessPolicyField = z
   .enum(readinessPolicies)
   .describe(
@@ -1625,7 +1549,6 @@ const iterationStartDayField = z
   .max(6)
   .describe("Weekday iterations start on: 0 Sunday, 1 Monday … 6 Saturday.");
 export const projectSettingsSchema = z.object({
-  deliveryMode: deliveryModeField,
   readinessPolicy: readinessPolicyField,
   estimateScale: estimateScaleField,
   iterationMode: iterationModeField,
@@ -1651,7 +1574,6 @@ export const projectSettingsSchema = z.object({
 export type ProjectSettings = z.infer<typeof projectSettingsSchema>;
 export const onboardingSetupSchema = z
   .object({
-    deliveryMode: deliveryModeField,
     readinessPolicy: readinessPolicyField,
     estimateScale: estimateScaleField,
     iterationMode: iterationModeField,
@@ -1676,18 +1598,7 @@ export const onboardingSetupSchema = z
         "How many people the creator invited during setup, recorded with the setup; the invitations themselves are sent from the browser.",
       ),
   })
-  .refine(
-    (s) =>
-      s.deliveryMode !== "external" ||
-      (s.iterationMode === "off" && s.estimateScale === "none"),
-    {
-      message:
-        "Projects delivered in an external tool plan and estimate there.",
-    },
-  )
-  .describe(
-    "First-run settings of the project; omitted: Lictory's defaults. External delivery needs iterationMode off and estimateScale none.",
-  );
+  .describe("First-run settings of the project; omitted: Lictory's defaults.");
 export type OnboardingSetup = z.infer<typeof onboardingSetupSchema>;
 
 const spaceSlug = z

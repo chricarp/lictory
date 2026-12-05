@@ -38,7 +38,7 @@ organization administrators change them.
 | **Workflow & types**     | The project's statuses and their categories, and which of the organization's work item types it uses ([board](/delivery/board))                    |
 | **Readiness**            | The Definition of Ready for each type, and the readiness policy: what happens when work starts before it is ready ([readiness](/review/readiness)) |
 | **Planning**             | Iterations (none, sprints or cycles), their length and start day, and the estimate scale ([iterations](/delivery/iterations))                      |
-| **Delivery**             | Where work is delivered (Lictory or Jira), the Jira target, pull request actions and Lictory Intelligence on pull requests ([delivery](/delivery)) |
+| **Delivery**             | Pull request actions and Lictory Intelligence on pull requests ([delivery](/delivery))                                                             |
 | **Labels & milestones**  | Labels and milestones for grouping and planning; anyone whose discipline changes properties can manage them                                        |
 | **Intelligence context** | Product facts, vocabulary and standards Lictory Intelligence uses in reviews of this project's work ([context](/ai/context))                       |
 
@@ -56,7 +56,7 @@ statuses; archiving one asks where its items go.
 The **Definition of Ready** lists the checks for each type, starting from
 Lictory's defaults. Publishing a change creates a new version; history keeps
 every version. **Readiness policy** decides what happens when someone starts
-spec-backed work that is not ready, in projects delivered in Lictory:
+spec-backed work that is not ready:
 
 - **Allow**: readiness is informative only.
 - **Warn** (the default): allowed, and recorded in activity.
@@ -76,25 +76,12 @@ points (0–8) or T-shirt sizes (XS–XL).
 
 ### Delivery
 
-**Where work is delivered** picks one system for all of the project's work:
-
-- **Deliver in Lictory**: board, backlog, sprints or cycles and estimates;
-  readiness can gate starting spec-backed work; nothing is handed off.
-- **Hand off to Jira**: refine and approve here; Jira runs delivery. Ready
-  work is handed off to one Jira project, and status and assignee are read
-  back.
-
-Switching to Jira needs the active iteration completed first, so its report
-is frozen. Iterations and estimates then turn off and the hand-off view
-replaces boards and backlogs; items, specifications and history are kept.
-You can switch back. See [Jira](/integrations/jira).
-
-The same section sets **Pull request actions** (notify the author and
+**Pull request actions** (notify the author and
 collaborators when a specification pull request is ready to merge) and
 **Lictory Intelligence on pull requests** (**Off**, **Advisory** or
 **Required**; see [AI reviews](/ai/reviews)).
 
-![Delivery: Deliver in Lictory selected, with pull request actions and Lictory Intelligence on pull requests](/screenshots/project-delivery.webp)
+![Delivery: pull request actions and Lictory Intelligence on pull requests](/screenshots/project-delivery.webp)
 
 ## Archive a project
 

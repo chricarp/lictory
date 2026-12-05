@@ -85,7 +85,7 @@ call them out in the pull request:
 - revisions, approvals, readiness checks and their semantics
 - the synchronization protocol: change log, checkpoints, receipts, locks
 - database schema and migrations (`drizzle/`)
-- external side effects: Jira and other delivery providers, email, AI providers
+- external side effects: code hosts, Slack, email, AI providers
 - dependencies, CI, deployment workflows, and agent or contributor instructions
 
 ## Show that it works

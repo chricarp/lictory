@@ -279,8 +279,8 @@ export function StackComparison() {
         ))}
       </ul>
       <p className="stack-note">
-        Keep a dedicated tool for what only it does. Lictory publishes to Jira
-        Cloud and links channels to Slack, so you can move one piece at a time.
+        Your code host stays where it is, and a channel can be linked to a Slack
+        channel while the team moves over.
       </p>
     </div>
   );

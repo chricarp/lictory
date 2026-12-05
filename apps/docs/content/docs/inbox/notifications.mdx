@@ -11,7 +11,7 @@ part of, not about every edit. Notifications appear under **Updates** in the
 
 - **Asks something of you**: in the Inbox **and by email**. A review is
   requested, you are mentioned, a blocking discussion is opened, your
-  approval went stale, you are assigned, an export failed.
+  approval went stale, you are assigned.
 - **Informs you**: in the Inbox only. A status changed, someone replied, a
   discussion was resolved, an iteration started.
 - **Noisy**: off until you turn it on. Every new revision of a specification.
@@ -33,8 +33,6 @@ part of, not about every edit. Notifications appear under **Updates** in the
 | **Work items**                       | **Assigned to you**                                                                                                 | Inbox and email |
 |                                      | **Status changed**, **Archived or restored**, **Blocked by another item**                                           | Inbox           |
 | **Iterations**                       | **Iteration started**, **Iteration completed**                                                                      | Inbox           |
-| **Hand-offs**                        | **Hand-off failed**                                                                                                 | Inbox and email |
-|                                      | **Hand-off completed**                                                                                              | Inbox           |
 | **Pages**                            | **Page review requested**, **Your page approval went stale**, **Mentioned on a page**, **Blocking page discussion** | Inbox and email |
 |                                      | **Page discussion reply**                                                                                           | Inbox           |
 | **Channels**                         | **Mentioned in a channel**                                                                                          | Inbox and email |
@@ -50,10 +48,6 @@ They cannot be turned off.
 - **Your approval went stale.** The specification changed after you
   approved it; review the current revision again
   ([approvals](/review/approvals)).
-- **Hand-off failed.** A hand-off to Jira or another delivery tool finished
-  with failures or conflicts. The Hand-off view lists the items that did not
-  reach Jira and why; fix the cause and retry them. Retrying an item brings
-  its children along ([Jira](/integrations/jira)).
 - **Proposed change ready to apply.** Every requirement to apply it is met.
   The author and collaborators are told once each time it becomes ready. A
   project can turn this off with **Ready to merge notice** in **Project

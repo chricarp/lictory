@@ -566,8 +566,7 @@ const itemRoute = createRoute({
   ),
   pendingComponent: ItemSkeleton,
 });
-// Earlier addresses (/epics, /stories) stay valid for existing links,
-// including those published to delivery tools.
+// Earlier addresses (/epics, /stories) stay valid for existing links.
 const legacyItemRoutes = (["epics", "stories"] as const).map((kind) => {
   const list = createRoute({
     getParentRoute: () => projectRoute,
@@ -616,11 +615,6 @@ const backlogRoute = projectPage(
   "/backlog",
   () => import("@lictory/platform/components/delivery/backlog"),
   "Backlog",
-);
-const handoffRoute = projectPage(
-  "/handoff",
-  () => import("@lictory/platform/components/delivery/handoff"),
-  "Handoff",
 );
 // The factory queue (docs/internals/claims.md).
 const factoryQueueRoute = projectPage(
@@ -748,7 +742,6 @@ const routeTree = rootRoute.addChildren([
         ...legacyItemRoutes,
         boardRoute,
         backlogRoute,
-        handoffRoute,
         factoryQueueRoute,
         proposalsRoute,
         refinementRoute,

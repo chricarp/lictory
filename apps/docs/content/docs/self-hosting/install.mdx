@@ -46,9 +46,10 @@ keys.
 <Callout type="warn" title="Keep a copy of .env">
   Store the `.env` file in your password manager (`sudo lictory config show
   --reveal` prints it). Two values matter in a recovery: `BETTER_AUTH_SECRET`
-  keeps sessions valid, and `DELIVERY_CREDENTIALS_KEY` keeps stored Jira
-  credentials readable. Never rotate `DELIVERY_CREDENTIALS_KEY` once Jira is
-  connected; `lictory config` refuses to change it without `--force`.
+  keeps sessions valid, and `DELIVERY_CREDENTIALS_KEY` keeps stored credentials
+  readable (code hosts, Slack, AI providers, agent event webhooks). Never rotate
+  `DELIVERY_CREDENTIALS_KEY` once any is stored; `lictory config` refuses to
+  change it without `--force`.
 </Callout>
 
 On an empty database the first release runs in order: PostgreSQL creates its

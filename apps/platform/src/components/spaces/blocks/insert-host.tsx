@@ -245,11 +245,6 @@ function WorkListDialog({
             autoComplete="off"
           />
         </Field>
-        {project?.deliveryMode === "external" && needsTarget && (
-          <p className="text-xs text-muted-foreground">
-            Statuses come from {project.name}’s delivery tool.
-          </p>
-        )}
       </div>
     </Dialog>
   );

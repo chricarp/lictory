@@ -76,7 +76,7 @@ export const comparisons: readonly Comparison[] = [
       "Lictory compared with running a software team on Slack and Jira: chat, reviewed specifications, delivery and coding agents in one self-hosted product.",
     headline: "Lictory vs Slack + Jira",
     intro:
-      "Many teams talk in Slack and track work in Jira. Lictory puts the conversation, the agreed specification, the delivery work and the coding agents in one self-hosted product. Use it instead of both, or keep either one and connect it.",
+      "Many teams talk in Slack and track work in Jira. Lictory puts the conversation, the agreed specification, the delivery work and the coding agents in one self-hosted product, so one system owns the work from conversation to merged code.",
     verdict: {
       lictory:
         "Choose Lictory for conversations, specifications, delivery and coding agents in one data model and one permission system, on servers you run.",
@@ -161,13 +161,11 @@ Lictory is one product for the whole path: a **channel** message is **promoted**
 - **One record.** Chat, specifications, delivery and agent sessions share one permission check and one history.`,
       },
       {
-        id: "alongside",
-        title: "Using Lictory alongside Slack or Jira",
-        body: `You do not have to move everything at once.
-
-- **Keep Jira for delivery.** A project set to external delivery refines and approves specifications in Lictory, then publishes ready work to Jira Cloud with a link back to the approved revision. Jira then owns status and assignment.
-- **Link Slack channels.** A Lictory channel can be linked to a Slack channel. Each message is owned by the system it was written in, and Lictory never rewrites a Slack-authored message.
-- **Keep your code host.** GitHub, GitLab or Bitbucket stays the home of your code; Lictory links branches, pull requests and checks to work items.`,
+        id: "moving",
+        title: "What moves and what stays",
+        body: `- **Delivery moves.** Boards, backlog, sprints or cycles and estimates run in Lictory, which does not connect to Jira, so a team moves its delivery rather than running both. Lictory has no Jira importer.
+- **Slack can stay for a while.** A Lictory channel can be linked to a Slack channel. Each message is owned by the system it was written in, and Lictory never rewrites a Slack-authored message.
+- **Your code host stays.** GitHub, GitLab or Bitbucket stays the home of your code; Lictory links branches, pull requests and checks to work items.`,
       },
       {
         id: "cost",
@@ -191,7 +189,7 @@ Fewer products means fewer integrations to maintain and fewer places to revoke a
       {
         question: "Can we keep Jira and still use Lictory?",
         answer:
-          "Yes. Set a project to external delivery: Lictory handles conversation, refinement, review and breakdown, then publishes approved work to Jira Cloud. One system owns delivery state for each piece of work.",
+          "Not for the same work. Lictory runs delivery itself and does not connect to Jira, so a project moves its delivery to Lictory: one system owns the work, from conversation to merged code.",
       },
       {
         question: "What happens to messages in a linked Slack channel?",
@@ -204,7 +202,7 @@ Fewer products means fewer integrations to maintain and fewer places to revoke a
           "Lictory runs only on your own server; there is no Lictory cloud. Slack stores each workspace’s data in one region of its own service, the United States unless the workspace uses data residency.",
       },
     ],
-    updated: "2026-11-24",
+    updated: "2026-11-28",
   },
   {
     slug: "jira",
@@ -212,21 +210,21 @@ Fewer products means fewer integrations to maintain and fewer places to revoke a
     product: "jira",
     title: "Lictory vs Jira: review requirements before they become tickets",
     description:
-      "Lictory compared with Jira for requirements refinement, specification review and delivery, and how to refine in Lictory while delivering in Jira.",
+      "Lictory compared with Jira for requirements refinement, specification review and delivery, and what moving a team from Jira to Lictory means.",
     headline: "Lictory vs Jira",
     intro:
-      "Jira tracks delivery. Lictory covers the step before it: turning a rough proposal into a specification product, engineering and QA actually agreed on. Use it instead of Jira, or in front of it.",
+      "Jira tracks delivery. Lictory tracks delivery too, and covers the step before it: turning a rough proposal into a specification product, engineering and QA actually agreed on. One system owns the work, from the conversation to the merged pull request.",
     verdict: {
       lictory:
         "Choose Lictory when ambiguity, rework and “that is not what we agreed” are the problem, and you want traceable reviews, approvals and readiness.",
       competitor:
-        "Choose Jira alone when requirements are already clear and you mainly need configurable issue tracking, a large app marketplace or service management.",
+        "Choose Jira when requirements are already clear and you mainly need configurable issue tracking, a large app marketplace or service management.",
     },
     sections: [
       {
         id: "short-answer",
         title: "The short answer",
-        body: `Jira tracks the work. Lictory agrees what the work is.
+        body: `Jira tracks the work. Lictory agrees what the work is, then tracks it.
 
 In Jira, a requirement is an issue description, a few comments and perhaps a Confluence page. The text can change at any time, and “ready” is a status or a checklist someone ticks.
 
@@ -243,48 +241,32 @@ In Lictory, a requirement is reviewed like code: every change creates an immutab
 - **Decisions.** Conclusions from long threads become durable decision records instead of buried comments.`,
       },
       {
-        id: "with-jira",
-        title: "Using Lictory with Jira",
-        body: `Each Lictory project chooses where delivery happens. Set a project to **external delivery** and Jira stays the system your engineers work in:
-
-1. Product drafts a proposal in Lictory, even a rough one.
-2. Engineering, QA and other disciplines review it, raise blocking concerns and suggest changes.
-3. Once the readiness checks pass, the approved specification is decomposed into stories and tasks.
-4. Someone with permission hands the work off to Jira Cloud. Only ready specifications are exported, and each Jira issue links back to its revision.
-
-After hand-off, Jira owns status, assignee, sprint and comments. Lictory owns the summary, description and acceptance criteria it published, shows the Jira status read-only, and holds edits made to those fields in Jira as conflicts instead of overwriting them. Exports are idempotent: retrying a partial failure creates no duplicates.`,
-      },
-      {
         id: "native",
         title: "Replacing Jira for delivery",
-        body: `Small and medium teams can also deliver natively in Lictory, with the same refinement workflow: configurable work item types (Epic, Story, Task, Bug, Subtask by default), per-project workflow statuses, a kanban board, a ranked backlog, sprints or automatic cycles, estimates, burndown, velocity and relations (blocks, relates, duplicates).
+        body: `Lictory delivers what it refines. An approved specification is decomposed into stories and tasks that record the revision they came from, on configurable work item types (Epic, Story, Task, Bug, Subtask by default), per-project workflow statuses, a kanban board, a ranked backlog, sprints or automatic cycles, estimates, burndown, velocity and relations (blocks, relates, duplicates).
 
-Readiness then gates starting work: per project, an item that is not ready can start freely, with a warning, or not at all.
+Readiness then gates starting work: per project, an item that is not ready can start freely, with a warning, or not at all. Agents claim only items it allows, and an item is done when its Definition of Done passes.
+
+Lictory does not connect to Jira and has no Jira importer: moving a team means moving its delivery to Lictory, not running both.
 
 Lictory is not a time tracker, a capacity planner, a portfolio suite or a workflow builder.`,
       },
       {
         id: "when-jira",
         title: "When Jira is the better fit",
-        body: `Jira is stronger if you depend on workflow schemes with validators and transition rules, Marketplace apps, Jira Service Management, built-in time tracking or portfolio planning across many teams. Then keep Jira for delivery and use Lictory for refinement and review.`,
+        body: `Jira is stronger if you depend on workflow schemes with validators and transition rules, Marketplace apps, Jira Service Management, built-in time tracking or portfolio planning across many teams. Then keep Jira.`,
       },
     ],
     faqs: [
       {
         question: "Can we use Lictory and Jira together?",
         answer:
-          "Yes. Set a Lictory project to external delivery: specifications are refined and approved in Lictory, then ready work is handed off to Jira Cloud with a link back to the approved revision.",
+          "Not for the same work. Lictory runs delivery itself and does not connect to Jira: specifications, boards, iterations, agents and the Definition of Done all read the same items, so one system owns them.",
       },
       {
-        question: "Who owns the status of work after it is published to Jira?",
+        question: "Can we import our Jira projects?",
         answer:
-          "Jira. Exactly one system owns delivery state: after hand-off, status, assignee, sprint and comments belong to Jira, and Lictory shows them read-only.",
-      },
-      {
-        question:
-          "What happens if someone edits a published description in Jira?",
-        answer:
-          "Lictory does not overwrite it. The item is held as a conflict until the person exporting decides whether to replace the Jira text with the latest approved revision.",
+          "No. Lictory has no Jira importer. Teams start new work in Lictory.",
       },
       {
         question: "Do product managers need to learn Git to use Lictory?",
@@ -292,7 +274,7 @@ Lictory is not a time tracker, a capacity planner, a portfolio suite or a workfl
           "No. The workflow is inspired by pull requests, but the language is about proposals, revisions, reviews and approvals.",
       },
     ],
-    updated: "2026-11-08",
+    updated: "2026-11-28",
   },
   {
     slug: "linear",
@@ -307,7 +289,7 @@ Lictory is not a time tracker, a capacity planner, a portfolio suite or a workfl
       lictory:
         "Choose Lictory when product, engineering and QA need to agree on behavior before committing, and you want revision-bound approvals and readiness checks.",
       competitor:
-        "Choose Linear alone when your team mostly agrees on what to build and needs a fast tracker.",
+        "Choose Linear when your team mostly agrees on what to build and needs a fast tracker.",
     },
     sections: [
       {
@@ -332,7 +314,7 @@ In Linear, the requirement is an issue or project description plus comments. In 
         title: "Delivery with Linear-like simplicity",
         body: `Lictory includes native delivery for small and medium teams: configurable work item types, per-project workflow statuses, a board, a ranked backlog, manual sprints or automatic cycles, estimates, burndown, velocity and relations.
 
-Teams that deliver in an external tool can hand off approved work to Jira Cloud today. **Publishing to Linear is coming**; until then, deliver natively in Lictory or refine in Lictory alongside Linear.`,
+Delivery items record the revision they came from, agents claim only items the readiness policy allows, and an item is done when its Definition of Done passes.`,
       },
       {
         id: "when-linear",
@@ -342,9 +324,9 @@ Teams that deliver in an external tool can hand off approved work to Jira Cloud 
     ],
     faqs: [
       {
-        question: "Can Lictory publish work to Linear?",
+        question: "Can we refine in Lictory and deliver in Linear?",
         answer:
-          "Not yet; Jira Cloud today, Linear is coming. Meanwhile, deliver natively in Lictory with boards, backlog, sprints and cycles.",
+          "No. Lictory runs delivery itself, with boards, backlog, sprints and cycles, and does not connect to Linear. One system owns the work.",
       },
       {
         question: "Is Lictory as simple as Linear?",
@@ -357,7 +339,7 @@ Teams that deliver in an external tool can hand off approved work to Jira Cloud 
           "Yes. The specification is the document, with its own revisions, discussions, approvals and readiness. No separate PRD to keep in sync.",
       },
     ],
-    updated: "2026-10-15",
+    updated: "2026-11-28",
   },
   {
     slug: "lictory-vs-plane",
@@ -427,11 +409,6 @@ Teams that deliver in an external tool can hand off approved work to Jira Cloud 
         note: "Plane: Plane Cloud and the Commercial Edition, not the self-hosted Community Edition.",
       },
       {
-        feature: "Hand approved work off to Jira Cloud",
-        lictory: "yes",
-        competitor: "undocumented",
-      },
-      {
         feature: "MCP server for AI agents",
         lictory: "yes",
         competitor: "yes",
@@ -472,7 +449,7 @@ Lictory runs on **one Linux server with Docker Compose**. The \`lictory\` comman
         title: "Coming from Jira",
         body: `Plane documents a Jira importer for Jira Cloud and Server/Data Center, available on Plane Cloud and the Commercial Edition for self-hosted instances.
 
-Lictory has **no Jira importer** today. Teams usually keep Jira for delivery at first: a project set to external delivery refines and approves specifications, then hands ready work off to **Jira Cloud** with a link back to the approved revision. Projects can move to native delivery later.`,
+Lictory has **no Jira importer** and does not connect to Jira. A team moving to Lictory starts new work there, and Lictory owns its delivery from the first proposal.`,
       },
       {
         id: "when-plane",
@@ -499,10 +476,10 @@ Lictory has **no Jira importer** today. Teams usually keep Jira for delivery at 
       {
         question: "Can I import my Jira projects?",
         answer:
-          "Into Plane, yes: its Jira importer is available on Plane Cloud and the Commercial Edition. Lictory has no importer yet; teams keep Jira for delivery and hand approved work off to Jira Cloud.",
+          "Into Plane, yes: its Jira importer is available on Plane Cloud and the Commercial Edition. Lictory has no Jira importer; teams start new work in Lictory.",
       },
     ],
-    updated: "2026-11-08",
+    updated: "2026-11-28",
   },
   {
     slug: "lictory-vs-openproject",
@@ -577,11 +554,6 @@ Lictory has **no Jira importer** today. Teams usually keep Jira for delivery at 
         note: "OpenProject: a beta migrator for Jira Data Center; Jira Cloud is not supported.",
       },
       {
-        feature: "Hand approved work off to Jira Cloud",
-        lictory: "yes",
-        competitor: "undocumented",
-      },
-      {
         feature: "Vendor-hosted cloud",
         lictory: "no",
         competitor: "yes",
@@ -593,7 +565,7 @@ Lictory has **no Jira importer** today. Teams usually keep Jira for delivery at 
         title: "The short answer",
         body: `OpenProject is a project management suite: work packages, Gantt charts, agile boards, time and cost reporting, budgets, wikis, forums, meetings and, in Enterprise plans, portfolio and resource management.
 
-Lictory is built for software teams and focuses on the requirements. A specification has immutable **revisions** you can compare, **threads anchored to the exact text**, **suggestions** reviewers accept or reject, **approvals bound to a revision** and **readiness checks**. It then delivers with boards, backlog, sprints or cycles, estimates and relations, or hands the work off to Jira Cloud.`,
+Lictory is built for software teams and focuses on the requirements. A specification has immutable **revisions** you can compare, **threads anchored to the exact text**, **suggestions** reviewers accept or reject, **approvals bound to a revision** and **readiness checks**. It then delivers that work itself, with boards, backlog, sprints or cycles, estimates and relations.`,
       },
       {
         id: "documents",
@@ -619,7 +591,7 @@ Lictory is **MIT licensed** with a single edition. It is only self-hosted, on on
       {
         id: "migration",
         title: "Coming from Jira",
-        body: `OpenProject offers a Jira migrator, in beta for Jira Data Center and not for Jira Cloud. Lictory has **no importer**; a project can keep Jira Cloud for delivery and hand approved work off to it, so teams adopt Lictory for refinement without moving their tickets.`,
+        body: `OpenProject offers a Jira migrator, in beta for Jira Data Center and not for Jira Cloud. Lictory has **no importer** and does not connect to Jira: a team moving to Lictory starts new work there.`,
       },
     ],
     faqs: [
@@ -642,10 +614,10 @@ Lictory is **MIT licensed** with a single edition. It is only self-hosted, on on
       {
         question: "Can I migrate from Jira?",
         answer:
-          "OpenProject has a beta migrator for Jira Data Center. Lictory has no importer; it can hand approved work off to Jira Cloud so you keep delivering there.",
+          "OpenProject has a beta migrator for Jira Data Center. Lictory has no Jira importer; teams start new work in Lictory.",
       },
     ],
-    updated: "2026-11-08",
+    updated: "2026-11-28",
   },
   {
     slug: "lictory-vs-taiga",
@@ -712,11 +684,6 @@ Lictory is **MIT licensed** with a single edition. It is only self-hosted, on on
         note: "Taiga: Jira releases up to 8.5; not 8.6 or later.",
       },
       {
-        feature: "Hand approved work off to Jira Cloud",
-        lictory: "yes",
-        competitor: "undocumented",
-      },
-      {
         feature: "Vendor-hosted cloud",
         lictory: "no",
         competitor: "yes",
@@ -747,7 +714,7 @@ Lictory is **MIT licensed**, only self-hosted on one Linux server with Docker Co
       {
         id: "migration",
         title: "Coming from Jira",
-        body: `Taiga's importer supports Jira releases up to 8.5 and brings across issues, sprints, comments, attachments and history. Lictory has **no importer**; a Lictory project can instead keep Jira Cloud as its delivery system and hand approved work off to it.`,
+        body: `Taiga's importer supports Jira releases up to 8.5 and brings across issues, sprints, comments, attachments and history. Lictory has **no importer** and does not connect to Jira: a team moving to Lictory starts new work there.`,
       },
       {
         id: "when-taiga",
@@ -774,10 +741,10 @@ Lictory is **MIT licensed**, only self-hosted on one Linux server with Docker Co
       {
         question: "Can I bring my Jira issues?",
         answer:
-          "Taiga's importer supports Jira up to release 8.5. Lictory has no importer yet; it hands approved work off to Jira Cloud instead.",
+          "Taiga's importer supports Jira up to release 8.5. Lictory has no Jira importer; teams start new work in Lictory.",
       },
     ],
-    updated: "2026-11-08",
+    updated: "2026-11-28",
   },
 ];
 

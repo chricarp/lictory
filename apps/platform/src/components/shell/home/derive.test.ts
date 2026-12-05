@@ -4,7 +4,6 @@ import type {
   StatusCategory,
   WorkItem,
 } from "@lictory/core/contracts/protocol";
-import type { ExternalLink } from "@lictory/core/lib/lifecycle";
 import { deliveryIndex, type Project } from "@lictory/core/lib/work-items";
 import {
   inFlight,
@@ -33,10 +32,7 @@ const delivery = deliveryIndex({
     archivedAt: null,
   })),
 });
-const projects = [
-  { id: "native", key: "PAY", deliveryMode: "native" },
-  { id: "jira", key: "OPS", deliveryMode: "external" },
-] as Project[];
+const projects = [{ id: "native", key: "PAY" }] as Project[];
 
 let sequence = 0;
 function item(overrides: Partial<WorkItem>): WorkItem {
@@ -57,12 +53,14 @@ function item(overrides: Partial<WorkItem>): WorkItem {
 }
 
 const me = "ada";
-const context = (
-  items: WorkItem[],
-  links: ReadonlyMap<string, ExternalLink> = new Map(),
-) => ({ items, projects, delivery, links, userId: me });
+const context = (items: WorkItem[]) => ({
+  items,
+  projects,
+  delivery,
+  userId: me,
+});
 
-void test("in flight is my started work, newest first, in either delivery mode", () => {
+void test("in flight is my started work, newest first", () => {
   const older = item({
     statusId: "started",
     assigneeId: me,
@@ -80,31 +78,15 @@ void test("in flight is my started work, newest first, in either delivery mode",
     assigneeId: me,
     archivedAt: "2026-11-04T00:00:00Z",
   });
-  // External delivery: the tool reports the work in progress.
-  const published = item({
-    projectId: "jira",
-    assigneeId: me,
-    updatedAt: "2026-11-02T00:00:00Z",
-  });
-  const links = new Map([
-    [
-      published.id,
-      {
-        workItemId: published.id,
-        externalKey: "OPS-1",
-        externalStatusCategory: "in_progress",
-      } as ExternalLink,
-    ],
-  ]);
   const result = inFlight(
-    context([older, newer, theirs, notStarted, archived, published], links),
+    context([older, newer, theirs, notStarted, archived]),
     10,
   );
   assert.deepEqual(
     result.rows.map((r) => r.id),
-    [newer.id, published.id, older.id],
+    [newer.id, older.id],
   );
-  assert.equal(result.total, 3);
+  assert.equal(result.total, 2);
 });
 
 void test("ready to start lists startable work that is mine or unassigned, mine first", () => {
@@ -120,11 +102,10 @@ void test("ready to start lists startable work that is mine or unassigned, mine 
   const theirs = item({ statusId: "unstarted", assigneeId: "grace" });
   // Ready, but nobody accepted its scope: not startable, so not listed.
   const unaccepted = item({ refinementState: "ready" });
-  const external = item({ projectId: "jira", statusId: "unstarted" });
-  const startable = new Set([unassigned.id, mine.id, theirs.id, external.id]);
+  const startable = new Set([unassigned.id, mine.id, theirs.id]);
   const result = readyToStart(
     {
-      ...context([unassigned, mine, theirs, unaccepted, external]),
+      ...context([unassigned, mine, theirs, unaccepted]),
       startable: (i) => startable.has(i.id),
     },
     10,

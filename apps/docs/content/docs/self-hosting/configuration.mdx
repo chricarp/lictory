@@ -31,12 +31,12 @@ departing administrator) with a new random one:
 sudo lictory config rotate LICTORY_APP_PASSWORD
 ```
 
-For a database password, PostgreSQL restarts and applies the new value to
-its role before the services restart: expect about a minute of errors. If
-PostgreSQL does not take it, the previous value stays.
-`BETTER_AUTH_SECRET` signs everyone out (and needs `DELIVERY_CREDENTIALS_KEY`
-set first). `DELIVERY_CREDENTIALS_KEY` cannot be rotated yet: stored Jira and Slack
-tokens would need re-encrypting.
+For a database password, PostgreSQL restarts and applies the new value to its
+role before the services restart: expect about a minute of errors. If
+PostgreSQL does not take it, the previous value stays. `BETTER_AUTH_SECRET`
+signs everyone out (and needs `DELIVERY_CREDENTIALS_KEY` set first).
+`DELIVERY_CREDENTIALS_KEY` cannot be rotated yet: stored credentials (code
+hosts, Slack, AI providers, agent event webhooks) would need re-encrypting.
 
 On an [external database](/self-hosting/database), `rotate` does not change
 role passwords (Lictory holds no administrator connection). Set the new value

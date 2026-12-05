@@ -121,7 +121,6 @@ async function fixture() {
         changeProperties: false,
         requestReviews: true,
         review: true,
-        publishDelivery: false,
       },
     });
   for (const disciplineId of [roles.Engineering, roles.QA])
@@ -362,7 +361,7 @@ void test("claimability: readiness lost on the agreed revision follows the polic
   assert.deepEqual(await f.drift(), []);
 });
 
-void test("claiming starts the item for the agent; people and external projects are refused", async () => {
+void test("claiming starts the item for the agent; people are refused", async () => {
   const f = await fixture();
   const spec = await f.agreed();
   await assert.rejects(
@@ -426,41 +425,6 @@ void test("claiming starts the item for the agent; people and external projects 
       workItemId: spec,
     }),
     /cannot be claimed/,
-  );
-  // External delivery owns execution.
-  const other = crypto.randomUUID();
-  await f.run({
-    type: "createProject",
-    projectId: other,
-    name: "Billing",
-    key: "BIL",
-  });
-  await f.run({
-    type: "updateProject",
-    projectId: other,
-    deliveryMode: "external",
-    iterationMode: "off",
-    estimateScale: "none",
-  });
-  const external = crypto.randomUUID();
-  await f.run({
-    type: "createWorkItem",
-    projectId: other,
-    workItemId: external,
-    typeId: f.types.Task,
-    parentId: null,
-    title: "Handed off",
-  });
-  await assert.rejects(
-    claimItem(db, f.agent(), {
-      organizationId: f.organizationId,
-      workItemId: external,
-    }),
-    (e: unknown) =>
-      e instanceof Error &&
-      "kind" in e &&
-      e.kind === "external_delivery" &&
-      e.message.includes("external tool"),
   );
   assert.deepEqual(await f.drift(), []);
 });

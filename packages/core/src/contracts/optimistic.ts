@@ -44,7 +44,6 @@ export function optimistic(
           slug: c.key.toLowerCase(),
           key: c.key,
           description: c.description?.trim() ? c.description.trim() : null,
-          deliveryMode: c.setup?.deliveryMode ?? "native",
           readinessPolicy: c.setup?.readinessPolicy ?? "warn",
           estimateScale: c.setup?.estimateScale ?? "fibonacci",
           iterationMode: c.setup?.iterationMode ?? "manual",

@@ -1,7 +1,7 @@
 "use client";
 
 import type { ReactNode } from "react";
-import { Check as CheckIcon, Send } from "lucide-react";
+import { Check as CheckIcon } from "lucide-react";
 
 import { Stage } from "@lictory/marketing/vendor/stageshow/stage";
 import type { Layout } from "@lictory/marketing/vendor/stageshow/looks";
@@ -12,10 +12,10 @@ import { useSiteTheme } from "@lictory/marketing/components/landing/scenes/scene
 import "./delivery-scenes.css";
 
 /*
- * Two stills for the two delivery modes, one per card. Each is the product
+ * Two stills of one project's delivery, one per card. Each is the product
  * window pinned a gutter in from the top and sides of its card, running off
  * the bottom. Real strings: the delivery items that came from revision 13,
- * the columns or the published keys. Everything else is filler.
+ * the columns or the Definition of Done checks. Everything else is filler.
  */
 
 function Story({ id, title }: { id: string; title: string }) {
@@ -86,41 +86,39 @@ function Board({ layout }: { layout: Layout }) {
   );
 }
 
-// A different project, which hands delivery to Jira: each piece of work is
-// tracked in exactly one system
-const PUBLISHED = [
-  { type: "Story", title: "Export invoices as CSV", key: "BIL-41" },
-  { type: "Story", title: "Filter exports by date range", key: "BIL-42" },
-  { type: "Task", title: "Record each export in history", key: "BIL-43" },
+// The same board's PAY-139, done: its Definition of Done read the evidence,
+// not an agent's report
+const DONE_CHECKS = [
+  { check: "Pull request merged", evidence: "#212" },
+  { check: "Required checks passed", evidence: "build · test" },
+  { check: "Reviewer agent approved", evidence: "a1f9c2e" },
+  { check: "Acceptance criteria verified", evidence: "Priya Shah" },
 ] as const;
 
-function Publish({ layout }: { layout: Layout }) {
+function Done({ layout }: { layout: Layout }) {
   const wide = layout === "wide";
   return (
     <Window
-      title="Publish to Jira"
-      toolbar={<span className="dl-project">BIL</span>}
+      title="Definition of Done"
+      toolbar={<span className="dl-project">PAY-139</span>}
       className="dl-window"
     >
-      <div className="dl-publish">
-        <div className="dl-publish-head">
-          <span>INV-88, revision 5</span>
-          <span className="dl-publish-count">3 items published</span>
+      <div className="dl-checks">
+        <div className="dl-checks-head">
+          <span>Show the retry count on receipts</span>
+          <span className="dl-checks-count">4 of 4 passed</span>
         </div>
-        {PUBLISHED.map(({ type, title, key }) => (
-          <div key={key} className="dl-publish-row">
+        {DONE_CHECKS.map(({ check, evidence }) => (
+          <div key={check} className="dl-checks-row">
             <span className="dl-done">
               <CheckIcon />
             </span>
-            {wide ? <span className="dl-type">{type}</span> : null}
-            <span className="dl-publish-title">{title}</span>
-            <span className="dl-key">{key}</span>
+            <span className="dl-checks-title">{check}</span>
+            {wide ? <span className="dl-key">{evidence}</span> : null}
           </div>
         ))}
-        <div className="dl-publish-foot">
-          <span className="dl-button">
-            <Send /> Published
-          </span>
+        <div className="dl-checks-foot">
+          <span className="dl-status">Done · Delivered revision 13</span>
         </div>
       </div>
     </Window>
@@ -158,10 +156,10 @@ export function BoardStill() {
   );
 }
 
-export function PublishStill() {
+export function DoneStill() {
   return (
-    <DeliveryStill label="Three delivery items from revision 5 of an invoicing specification, published to Jira as BIL-41, BIL-42 and BIL-43.">
-      {(layout) => <Publish layout={layout} />}
+    <DeliveryStill label="PAY-139, Show the retry count on receipts, is done: its pull request merged, required checks passed, the reviewer agent approved and Priya Shah verified the acceptance criteria. Revision 13 is delivered.">
+      {(layout) => <Done layout={layout} />}
     </DeliveryStill>
   );
 }

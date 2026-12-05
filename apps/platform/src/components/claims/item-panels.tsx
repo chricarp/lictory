@@ -150,7 +150,7 @@ const textareaClass =
 
 // Who holds the item (an agent acting for a person), what the lease says
 // and whether it waits on people; or, unclaimed, whether agents may claim it
-// and why not. Native delivery only: external tools own execution.
+// and why not.
 export function ClaimPanel() {
   const { item, project, userId, canChangeProperties, readOnly } = useItem();
   const { organization, canManage, items, directory, memberName } =
@@ -172,7 +172,6 @@ export function ClaimPanel() {
       return `${agent}: ${state}`;
     },
   );
-  if (project.deliveryMode !== "native") return null;
   // Work still being refined belongs to readiness and the delivery scope
   // panel; the factory speaks up once only the scope decision, a blocker or
   // a claim is left.
@@ -455,7 +454,6 @@ export function DefinitionOfDonePanel() {
         : null;
     },
   );
-  if (project.deliveryMode !== "native") return null;
   if (!evaluation) {
     const done = delivery.statuses.get(item.statusId)?.category === "done";
     const delivered = done ? deliveredEvidence(activity) : undefined;

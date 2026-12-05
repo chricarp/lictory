@@ -16,9 +16,9 @@ import { workerConfig, workerJobs } from "@lictory/worker/jobs";
 import { describeError, jsonLog as log } from "@lictory/worker/log";
 import { createSupervisor } from "@lictory/worker/supervisor";
 
-// The Lictory worker: AI runs, notification fan-out and email, delivery exports and
-// status sync, and automatic cycles. Work is durable in PostgreSQL; the
-// worker is woken by `lictory_work` signals and also polls, so it can be
+// The Lictory worker: AI runs, notification fan-out and email, data exports,
+// code host and Slack sync, the factory dispatcher and automatic cycles. Work
+// is durable in PostgreSQL; the worker is woken by `lictory_work` signals and also polls, so it can be
 // restarted, run in several copies, or killed at any point. Claimed work is
 // protected by leases and resumed by the next worker after they expire.
 
@@ -81,8 +81,6 @@ log("info", "worker.started", {
   intervals: {
     ai: config.aiIntervalMs,
     email: config.emailIntervalMs,
-    delivery: config.deliveryIntervalMs,
-    deliveryStatus: config.deliveryRefreshIntervalMs,
     schedules: config.schedulesIntervalMs,
   },
   shutdownTimeoutMs: config.shutdownTimeoutMs,

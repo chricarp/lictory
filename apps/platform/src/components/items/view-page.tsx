@@ -1,7 +1,6 @@
 import { useCallback, useMemo } from "react";
 import type { WorkItem } from "@lictory/core/contracts/protocol";
 import { Link, useSearchParams } from "@lictory/platform/lib/navigation";
-import { ArrowRight } from "lucide-react";
 import { paths } from "@lictory/core/lib/paths";
 import { cn } from "@lictory/core/lib/utils";
 import {
@@ -72,7 +71,6 @@ export function ViewPage({
   )?.id;
   const meta = views.find((v) => v.id === view)!;
   const {
-    links,
     projectItems,
     stages,
     proposals: proposed,
@@ -96,7 +94,7 @@ export function ViewPage({
             if (view === "ready")
               return (
                 typeOf(delivery, item).hasSpecification &&
-                readyForSelection(item, project, delivery, links.get(item.id))
+                readyForSelection(item, delivery)
               );
             if (view === "drafts") return stages.get(item.id) === "proposal";
             return matchesView(item, view, userId, disciplineIds);
@@ -111,8 +109,6 @@ export function ViewPage({
       projectItems,
       view,
       delivery,
-      project,
-      links,
       userId,
       disciplineIds,
     ],
@@ -129,10 +125,6 @@ export function ViewPage({
     hasSpecificationTypes && !place.canPropose ? (
       <span className="mt-2 block">{place.whyNoProposal}</span>
     ) : null;
-  const deliveryHref =
-    project.deliveryMode === "external"
-      ? paths.handoff(organization.slug, project.key)
-      : paths.backlog(organization.slug, project.key);
   const stageHref = (id?: string) => {
     const next = new URLSearchParams(params);
     if (id) next.set("stage", id);
@@ -163,10 +155,10 @@ export function ViewPage({
   );
   const itemHint = useCallback(
     (item: WorkItem) =>
-      isAmended(item, project, links.get(item.id))
+      isAmended(item)
         ? `Amendment · ${nextRefinementAction(item)}`
         : nextRefinementAction(item),
-    [project, links],
+    [],
   );
   // A review queue is a decision queue: each row says which review is asked
   // of you, on which revision, and what else is outstanding.
@@ -305,17 +297,6 @@ export function ViewPage({
               ))}
             </nav>
             <ProjectKnowledge project={project} />
-            {stage === "ready" && project.deliveryMode === "external" && (
-              <div className="flex flex-wrap items-center justify-end gap-2 bg-muted/15 px-5 py-3 text-xs">
-                <Link
-                  href={deliveryHref}
-                  className="inline-flex shrink-0 items-center gap-1 font-medium text-primary hover:underline"
-                >
-                  Open hand-off
-                  <ArrowRight className="size-3" />
-                </Link>
-              </div>
-            )}
           </div>
         )
       }

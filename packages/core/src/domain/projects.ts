@@ -89,20 +89,18 @@ async function rejectOverlappingIteration(
 const blank = (v: string | null | undefined) => (v?.trim() ? v.trim() : null);
 const closed = ["done", "canceled"];
 // Moving items into started or done through workflow configuration records
-// the same native scope facts as moving them one at a time: the first agreed
+// the same scope facts as moving them one at a time: the first agreed
 // revision, then the delivered one. Existing agreements are never advanced.
 async function recordScopeForCategoryChange(
   tx: Tx,
   organizationId: string,
   userId: string,
-  project: { deliveryMode: string },
   items: (typeof s.workItem.$inferSelect)[],
   from: string,
   to: string,
   now: Date,
 ) {
-  if (project.deliveryMode !== "native" || !["started", "done"].includes(to))
-    return;
+  if (!["started", "done"].includes(to)) return;
   const completing = to === "done" && from !== "done";
   const pending = items.filter((i) => !i.committedRevisionId || completing);
   if (!pending.length) return;
@@ -193,7 +191,6 @@ export const defaultDisciplines: {
       changeProperties: true,
       requestReviews: true,
       review: true,
-      publishDelivery: true,
     },
   },
   {
@@ -204,7 +201,6 @@ export const defaultDisciplines: {
       changeProperties: true,
       requestReviews: true,
       review: true,
-      publishDelivery: false,
     },
   },
   {
@@ -218,7 +214,6 @@ export const defaultDisciplines: {
       changeProperties: true,
       requestReviews: true,
       review: true,
-      publishDelivery: false,
     },
   },
 ];
@@ -229,7 +224,6 @@ export function disciplineColumns(c: Capabilities) {
     canChangeProperties: c.changeProperties,
     canRequestReviews: c.requestReviews,
     canReview: c.review,
-    canPublishDelivery: c.publishDelivery,
   };
 }
 
@@ -370,30 +364,6 @@ export async function applyProjectCommand(
       } = c;
       void _type;
       void _projectId;
-      const mode = settings.deliveryMode ?? project.deliveryMode;
-      if (mode === "external") {
-        // Exactly one system owns delivery: the external tool plans and
-        // estimates, so Lictory stops scheduling iterations for the project.
-        if (
-          (settings.iterationMode && settings.iterationMode !== "off") ||
-          (settings.estimateScale && settings.estimateScale !== "none")
-        )
-          fail(
-            `${project.name} hands work off to an external tool. Switch the project to Lictory delivery to use sprints or estimates.`,
-          );
-        if (project.deliveryMode === "native") {
-          const active = roster.iterations.find(
-            (i) => i.projectId === project.id && i.state === "active",
-          );
-          if (active)
-            fail(
-              `Complete the active iteration (${active.name ?? `Iteration ${active.number}`}) before handing ${project.name}'s delivery to an external tool.`,
-              "conflict",
-            );
-          settings.iterationMode = "off";
-          settings.estimateScale = "none";
-        }
-      }
       await tx
         .update(s.project)
         .set({
@@ -407,10 +377,7 @@ export async function applyProjectCommand(
           updatedAt: now,
         })
         .where(where(s.project, project.id));
-      if (
-        mode === "native" &&
-        (settings.iterationMode ?? project.iterationMode) === "automatic"
-      )
+      if ((settings.iterationMode ?? project.iterationMode) === "automatic")
         await advanceProjectSchedule(
           tx,
           organizationId,
@@ -739,7 +706,6 @@ export async function applyProjectCommand(
           tx,
           organizationId,
           userId,
-          project,
           await tx
             .select()
             .from(s.workItem)
@@ -839,7 +805,6 @@ export async function applyProjectCommand(
           tx,
           organizationId,
           userId,
-          project,
           items,
           status.category,
           replacement.category,
@@ -853,10 +818,6 @@ export async function applyProjectCommand(
       return;
     }
     case "createIteration": {
-      if (project.deliveryMode === "external")
-        fail(
-          `${project.name} hands delivery to an external tool; plan iterations there.`,
-        );
       if (project.iterationMode === "off")
         fail(
           `${project.name} does not use iterations. Enable sprints or cycles in project settings.`,
@@ -921,10 +882,6 @@ export async function applyProjectCommand(
       return;
     }
     case "startIteration": {
-      if (project.deliveryMode === "external")
-        fail(
-          `${project.name} hands delivery to an external tool; plan iterations there.`,
-        );
       const it = found(
         roster.iterations.find(
           (i) => i.id === c.iterationId && i.projectId === project.id,

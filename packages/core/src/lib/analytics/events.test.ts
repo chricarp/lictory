@@ -15,7 +15,6 @@ import {
   minimizeAnonymousAnalyticsProperties,
   setWorkspacePathMatcher,
 } from "@lictory/core/lib/analytics/events";
-import { publicationProperties } from "@lictory/core/lib/analytics/publication";
 import { analyticsEventId } from "@lictory/core/lib/analytics/identity";
 
 void describe("product analytics contract", () => {
@@ -70,7 +69,6 @@ void describe("product analytics contract", () => {
           changeProperties: true,
           requestReviews: true,
           review: true,
-          publishDelivery: true,
         },
       },
     ];
@@ -145,24 +143,6 @@ void describe("product analytics contract", () => {
       "https://lictory.app/app/org/PAY/stories",
     );
     assert.equal(sanitizeAnalyticsUrl("invalid"), "");
-  });
-
-  void test("partial publications retain each outcome without exporting Jira messages", () => {
-    const properties = publicationProperties({
-      id: "publication",
-      status: "partial",
-      results: {
-        one: { outcome: "created", externalKey: "PRIVATE-1" },
-        two: { outcome: "failed", message: "Secret Jira diagnostics" },
-        three: { outcome: "conflict" },
-      },
-    });
-    assert.equal(properties.publication_status, "partial");
-    for (const field of ["created_count", "failed_count", "conflict_count"])
-      assert.equal(properties[field], 1);
-    assert.equal(properties.item_count, 3);
-    assert.ok(!JSON.stringify(properties).includes("Secret"));
-    assert.ok(!JSON.stringify(properties).includes("PRIVATE"));
   });
 });
 

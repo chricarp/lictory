@@ -21,7 +21,6 @@ import {
   Settings2,
   ShieldAlert,
   SquareKanban,
-  Upload,
   Building2,
   BookOpen,
 } from "lucide-react";
@@ -76,7 +75,6 @@ const categoryIcons: Record<NotificationCategory, typeof Bell> = {
   suggestions: GitPullRequestArrow,
   delivery: SquareKanban,
   iterations: RefreshCw,
-  export: Upload,
   pages: BookOpen,
   agents: Bot,
   channels: MessagesSquare,
@@ -474,8 +472,6 @@ const automaticKinds: ReadonlySet<string> = new Set([
   "page_approval_invalidated",
   "relation_blocked",
   "pull_request_mergeable",
-  "export_failed",
-  "export_completed",
   "code_write_failed",
   "agent_approval_requested",
   "agent_session_finished",
@@ -500,7 +496,7 @@ function Row({
   const Icon =
     n.kind === "item_ready"
       ? CircleCheckBig
-      : n.kind === "blocking_thread" || n.kind === "export_failed"
+      : n.kind === "blocking_thread"
         ? CircleAlert
         : category
           ? categoryIcons[category]
@@ -521,7 +517,6 @@ function Row({
   const archived = Boolean(n.archivedAt);
   const urgent =
     n.kind === "blocking_thread" ||
-    n.kind === "export_failed" ||
     (n.kind === "agent_session_finished" && n.detail.status === "failed");
   const time = (
     <time

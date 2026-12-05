@@ -456,14 +456,13 @@ function firstStatus(
 }
 
 function refusal(key: string, verdict: Claimability) {
-  const external = verdict.reasons.some((r) => r.code === "external_delivery");
   return new DomainError(
-    external ? "validation" : "conflict",
+    "conflict",
     `${key} cannot be claimed. ${verdict.reasons
       .map((r) => (r.command ? `${r.message} (${r.command})` : r.message))
       .join(" ")}`,
     undefined,
-    external ? "external_delivery" : "not_claimable",
+    "not_claimable",
   );
 }
 
@@ -1354,11 +1353,6 @@ export async function setAutonomyPolicy(
         "the autonomy policy",
       );
       const project = roster.projects.find((p) => p.id === projectId)!;
-      if (policy.level !== "assist" && project.deliveryMode !== "native")
-        throw new DomainError(
-          "validation",
-          `${project.key} hands delivery to an external tool. Build and Autopilot need native delivery.`,
-        );
       const agents = await claimPorts().agents.agents(tx, organizationId);
       for (const agentId of policy.implementerAgentIds) {
         const agent = agents.find((a) => a.id === agentId);
@@ -2353,10 +2347,7 @@ export async function listClaimable(
       await authorize(tx, userId, input.organizationId);
       const roster = await organizationDirectory(tx, input.organizationId);
       const projects = roster.projects.filter(
-        (p) =>
-          !p.archivedAt &&
-          p.deliveryMode === "native" &&
-          (!input.projectId || p.id === input.projectId),
+        (p) => !p.archivedAt && (!input.projectId || p.id === input.projectId),
       );
       if (
         input.projectId &&

@@ -60,11 +60,6 @@ export const capabilityMeta: Record<
     label: "Can be asked to review",
     description: "Reviews can be requested from this discipline.",
   },
-  publishDelivery: {
-    label: "Hand off to delivery tools",
-    description:
-      "Hand off ready work to this project's delivery tool and link existing issues.",
-  },
 };
 
 export function ProjectDisciplines({
@@ -204,7 +199,7 @@ function CapabilityToggles({
   detailed?: boolean;
 }) {
   if (!detailed)
-    // One line of abilities per discipline, so "can QA hand off?" is read
+    // One line of abilities per discipline, so "can QA review?" is read
     // from QA's row; the legend above says what each one allows.
     return (
       <div className="flex flex-wrap gap-x-5 gap-y-2">

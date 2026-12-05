@@ -171,7 +171,7 @@ outbox's lease pattern per subscription rather than per message:
 
 Webhook secrets are encrypted at rest with `DELIVERY_CREDENTIALS_KEY`
 (bound to the subscription id); production without it stores none, like
-Jira credentials.
+code host credentials.
 
 ## MCP Events (webhook mode)
 

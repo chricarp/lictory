@@ -44,9 +44,6 @@ rendered state with seeded data:
 - organization setup (`tests/platform/onboarding.spec.ts`): the welcome
   page, the organization, delivery and invitation steps (with an invalid
   address), on a phone and a laptop
-- the Jira hand-off (`tests/platform/knowledge-handoff.spec.ts`): the
-  hand-off page and its results dialog with a partial failure, where focus
-  waits on Retry, then on Done
 - settings: account settings, every organization settings section and every
   project settings section
 - the shell and the factory loop, in light **and dark**: Home and the Inbox
@@ -267,7 +264,6 @@ event is replayed or two surfaces show the same thing:
   merge (with who merged, Autopilot included), on the item and pull request
   pages
 - something new waiting on the person in the Inbox, wherever they are
-- an export's results once the worker finishes
 
 A person's own actions are confirmed where they acted (a toast, the
 control's new state, an inline message) and are not announced again. Form

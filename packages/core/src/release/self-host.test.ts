@@ -2269,7 +2269,7 @@ esac
       mode: 0o755,
     });
 
-    // Refusals: the delivery key, and the auth secret without its own key.
+    // Refusals: the credentials key, and the auth secret without its own key.
     assert.equal(
       f.lictory(["config", "rotate", "DELIVERY_CREDENTIALS_KEY", "--yes"])
         .status,

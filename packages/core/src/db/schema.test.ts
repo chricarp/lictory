@@ -558,7 +558,7 @@ void test("thread resolution keeps messages and readiness reruns retain previous
   );
 });
 
-void test("decision provenance and delivery hierarchy cannot cross their source context", async () => {
+void test("decision provenance cannot cross its source context", async () => {
   const a = await fixture();
   const b = await fixture();
   const decision = {
@@ -582,51 +582,6 @@ void test("decision provenance and delivery hierarchy cannot cross their source 
   await rejectsCode(
     db.insert(s.decision).values({ ...decision, workItemId: b.workItemId }),
     "23503",
-  );
-  const connection = {
-    organizationId: a.organizationId,
-    provider: "jira_cloud" as const,
-    name: "Acme Jira",
-    baseUrl: "https://acme.atlassian.net",
-    accountLabel: "bot@acme.test",
-    encryptedCredential: "v1:opaque",
-    lastVerifiedAt: new Date(),
-    createdById: a.userId,
-  };
-  const connectionId = await db
-    .insert(s.deliveryConnection)
-    .values(connection)
-    .returning({ id: s.deliveryConnection.id })
-    .then((rows) => rows[0]!.id);
-  // One active connection per external site.
-  await rejectsCode(
-    db.insert(s.deliveryConnection).values(connection),
-    "23505",
-  );
-  const link = {
-    organizationId: a.organizationId,
-    workItemId: a.workItemId,
-    connectionId,
-    externalId: "123",
-  };
-  await db.insert(s.workItemExternalLink).values(link);
-  // One destination per item and one local item per external identity:
-  // retried publishes cannot duplicate delivery work.
-  await rejectsCode(
-    db.insert(s.workItemExternalLink).values({ ...link, externalId: "124" }),
-    "23505",
-  );
-  await rejectsCode(
-    db
-      .insert(s.workItemExternalLink)
-      .values({ ...link, organizationId: b.organizationId }),
-    "23503",
-  );
-  await rejectsCode(
-    db
-      .insert(s.workItemExternalLink)
-      .values({ ...link, externalId: null, status: "synced" }),
-    "23514",
   );
 });
 
@@ -774,8 +729,6 @@ void test("project-owned configuration migration moves workflow, teams, roles an
     await q`INSERT INTO organization_role_member (organization_id, role_id, user_id) VALUES ('org', 'eng', 'dev')`;
     await q`INSERT INTO review (id, organization_id, work_item_id, revision_id, responsibility, requested_by_id) VALUES ('rv1', 'org', 'w1', 'r1', 'Engineering', 'owner'), ('rv3', 'org', 'w3', 'r3', 'Engineering', 'owner')`;
     await q`INSERT INTO review_assignment (id, organization_id, review_id, role_id, assigned_by_id) VALUES ('a1', 'org', 'rv1', 'eng', 'owner'), ('a3', 'org', 'rv3', 'eng', 'owner')`;
-    await q`INSERT INTO delivery_connection (id, organization_id, provider, name, base_url, account_label, encrypted_credential, last_verified_at, created_by_id) VALUES ('conn', 'org', 'jira_cloud', 'Jira', 'https://acme.atlassian.net', 'bot', 'x', now(), 'owner')`;
-    await q`INSERT INTO delivery_target (id, organization_id, connection_id, team_id, external_project_id, external_project_key) VALUES ('default-target', 'org', 'conn', null, '1', 'ORG')`;
     await q`INSERT INTO configuration_role (id, organization_id, name, scope, permissions) VALUES ('tpl', 'org', 'Manager', 'project', '["projectSettings"]'::jsonb)`;
     await q`INSERT INTO configuration_assignment (id, organization_id, role_id, user_id, project_id) VALUES ('ca', 'org', 'tpl', 'dev', 'plt')`;
     await migrate(upgradeDb, { migrationsFolder: "drizzle" });
@@ -865,18 +818,6 @@ void test("project-owned configuration migration moves workflow, teams, roles an
         ["pay", "owner", "member"],
         ["plt", "dev", "admin"],
         ["plt", "owner", "member"],
-      ],
-    );
-    // The organization default target applies to each project.
-    assert.deepEqual(
-      (
-        await q<
-          Row[]
-        >`SELECT project_id, external_project_key FROM delivery_target ORDER BY project_id`
-      ).map((t) => [t.project_id, t.external_project_key]),
-      [
-        ["pay", "ORG"],
-        ["plt", "ORG"],
       ],
     );
     assert.deepEqual(

@@ -53,8 +53,8 @@ import {
   useItemPeek,
 } from "@lictory/platform/components/delivery/item-peek";
 
-// A team's own backlog: the work it has taken on but not yet planned (into an
-// iteration, or for external projects, handed off), ranked by the team, plus
+// A team's own backlog: the work it has taken on but not yet planned into an
+// iteration, ranked by the team, plus
 // the project's unclaimed work it can take. Teams own no configuration; the
 // project's workflow and cadence apply.
 export function TeamBacklog() {
@@ -106,22 +106,8 @@ function TeamBacklogView({ project, team }: { project: Project; team: Team }) {
   const canTriage = capabilities.changeProperties;
   const canCreate =
     capabilities.editSpecifications || capabilities.changeProperties;
-  const native = project.deliveryMode === "native";
-  const usesIterations = native && project.iterationMode !== "off";
+  const usesIterations = project.iterationMode !== "off";
   const org = organization.slug;
-  // External projects plan by handing work off; a synced link means it is in
-  // the delivery tool.
-  const handedOff = useMemo(() => {
-    const ids = new Set<string>();
-    for (const e of Object.values(view.entities))
-      if (
-        e.type === "externalLink" &&
-        e.projectId === project.id &&
-        e.externalKey
-      )
-        ids.add(e.workItemId);
-    return ids;
-  }, [view.entities, project.id]);
   const open = useMemo(
     () =>
       items
@@ -136,8 +122,7 @@ function TeamBacklogView({ project, team }: { project: Project; team: Team }) {
         .sort(byRank),
     [items, project.id, delivery],
   );
-  const planned = (i: WorkItem) =>
-    native ? Boolean(i.iterationId) : handedOff.has(i.id);
+  const planned = (i: WorkItem) => Boolean(i.iterationId);
   const backlog = open.filter((i) => i.teamId === team.id && !planned(i));
   const intake = open.filter((i) => !i.teamId && !planned(i));
   const iterations = [...delivery.iterations.values()]
@@ -149,9 +134,6 @@ function TeamBacklogView({ project, team }: { project: Project; team: Team }) {
       rows: open.filter((i) => i.teamId === team.id && i.iterationId === it.id),
     }))
     .filter((x) => x.rows.length);
-  const handedOffRows = native
-    ? []
-    : open.filter((i) => i.teamId === team.id && handedOff.has(i.id));
   const members = team.memberIds
     .map((id) => directory.members.find((m) => m.id === id))
     .filter((m): m is NonNullable<typeof m> => Boolean(m));
@@ -190,7 +172,7 @@ function TeamBacklogView({ project, team }: { project: Project; team: Team }) {
   };
   const points = (rows: WorkItem[]) =>
     rows.reduce((sum, i) => sum + (i.estimate ?? 0), 0);
-  const showPoints = native && project.estimateScale !== "none";
+  const showPoints = project.estimateScale !== "none";
   const planPicker = (item: WorkItem) =>
     usesIterations &&
     project.iterationMode === "manual" &&
@@ -261,17 +243,15 @@ function TeamBacklogView({ project, team }: { project: Project; team: Team }) {
                 ]}
               />
             </div>
-            {native && (
-              <Button
-                variant="ghost"
-                size="sm"
-                aria-label="Board"
-                render={<Link href={paths.board(org, project.key, team.id)} />}
-              >
-                <KanbanSquare className="size-3.5" />
-                <span className="max-sm:hidden">Board</span>
-              </Button>
-            )}
+            <Button
+              variant="ghost"
+              size="sm"
+              aria-label="Board"
+              render={<Link href={paths.board(org, project.key, team.id)} />}
+            >
+              <KanbanSquare className="size-3.5" />
+              <span className="max-sm:hidden">Board</span>
+            </Button>
             {canManage(project.id) && (
               <Button
                 variant="ghost"
@@ -432,29 +412,17 @@ function TeamBacklogView({ project, team }: { project: Project; team: Team }) {
                 )}
               </section>
 
-              {(inIterations.length > 0 || handedOffRows.length > 0) && (
+              {inIterations.length > 0 && (
                 <section className="rounded-xl bg-card shadow-(--shadow-border)">
                   <div className="flex items-center gap-2 px-4 py-3">
                     <CalendarClock className="size-3.5 text-muted-foreground" />
-                    <h2 className="text-sm font-semibold">
-                      {native ? "Planned" : "Handed off"}
-                    </h2>
-                    {native && (
-                      <Link
-                        href={paths.backlog(org, project.key, team.id)}
-                        className="ml-auto text-xs text-muted-foreground underline-offset-2 hover:underline"
-                      >
-                        Plan sprints
-                      </Link>
-                    )}
-                    {!native && (
-                      <Link
-                        href={paths.handoff(org, project.key)}
-                        className="ml-auto text-xs text-muted-foreground underline-offset-2 hover:underline"
-                      >
-                        Open hand-off
-                      </Link>
-                    )}
+                    <h2 className="text-sm font-semibold">Planned</h2>
+                    <Link
+                      href={paths.backlog(org, project.key, team.id)}
+                      className="ml-auto text-xs text-muted-foreground underline-offset-2 hover:underline"
+                    >
+                      Plan sprints
+                    </Link>
                   </div>
                   <ul className="border-t">
                     {inIterations.map(({ iteration, rows }) => (
@@ -483,14 +451,6 @@ function TeamBacklogView({ project, team }: { project: Project; team: Team }) {
                         </span>
                       </li>
                     ))}
-                    {handedOffRows.length > 0 && (
-                      <li className="px-4 py-2 text-[13px] text-muted-foreground">
-                        {handedOffRows.length === 1
-                          ? "1 item is"
-                          : `${handedOffRows.length} items are`}{" "}
-                        in the delivery tool.
-                      </li>
-                    )}
                   </ul>
                 </section>
               )}

@@ -5,10 +5,7 @@ import * as s from "@lictory/core/db/schema";
 import { readAdministratorHealth } from "@lictory/core/domain/administrator-health";
 import { committedEvents } from "@lictory/core/lib/analytics/events";
 import { deliveryIndex } from "@lictory/core/lib/work-items";
-import {
-  externalLinksByItem,
-  lifecycleStage,
-} from "@lictory/core/lib/lifecycle";
+import { lifecycleStage } from "@lictory/core/lib/lifecycle";
 import {
   computeInsights,
   insightTopics,
@@ -299,7 +296,7 @@ const commandDocs: Record<CommandType, CommandDoc> = {
   updateProject: {
     title: "Update project",
     description:
-      "Project administrators: rename or describe the project and change its delivery settings: delivery mode (native = delivered in Lictory, external = handed off to Jira), readiness policy, estimate scale, iteration mode and cadence, and the Lictory Intelligence review action policy. External projects never plan iterations or estimate in Lictory.",
+      "Project administrators: rename or describe the project and change its delivery settings: readiness policy, estimate scale, iteration mode and cadence, and the Lictory Intelligence review action policy.",
   },
   publishReadinessChecks: {
     title: "Publish Definition of Ready",
@@ -346,7 +343,7 @@ const commandDocs: Record<CommandType, CommandDoc> = {
   acceptDeliveryScope: {
     title: "Accept delivery scope",
     description:
-      "Accept the current specification revision for native delivery. Requires change-properties and the exact baseRevisionId. Records the agreed revision, applies the project's readiness policy and moves unselected backlog work to an unstarted status when available. Later revisions remain proposed delivery scope until explicitly accepted. External delivery scope is accepted by publishing instead.",
+      "Accept the current specification revision for delivery. Requires change-properties and the exact baseRevisionId. Records the agreed revision, applies the project's readiness policy and moves unselected backlog work to an unstarted status when available. Later revisions remain proposed delivery scope until explicitly accepted.",
     decision: true,
   },
   recordDecision: {
@@ -435,7 +432,7 @@ const commandDocs: Record<CommandType, CommandDoc> = {
   commitBranch: {
     title: "Commit to branch",
     description:
-      "Commit a title, Markdown content and optional proposedChildren to a branch. Each entry is a new child (stable workItemId, typeId of an enabled type whose level is below the parent's, such as a Task or Bug under a Story, title, description) or a change to an existing direct child (changeId, workItemId, base {revisionId, title} read from the child, then title/description for children without a specification, parentId to move it (null detaches), or archive: true). Entries apply only after reviewed merge into main; a change applies only while the child still has its base revision and is not accepted, underway or handed off. Omit proposedChildren to preserve the base breakdown; supply the complete list when editing it. Entries already accepted in main must stay unchanged. `baseCommitId` identifies the inspected base; concurrent nonoverlapping changes combine and conflicts require explicit resolution.",
+      "Commit a title, Markdown content and optional proposedChildren to a branch. Each entry is a new child (stable workItemId, typeId of an enabled type whose level is below the parent's, such as a Task or Bug under a Story, title, description) or a change to an existing direct child (changeId, workItemId, base {revisionId, title} read from the child, then title/description for children without a specification, parentId to move it (null detaches), or archive: true). Entries apply only after reviewed merge into main; a change applies only while the child still has its base revision and is not accepted or underway. Omit proposedChildren to preserve the base breakdown; supply the complete list when editing it. Entries already accepted in main must stay unchanged. `baseCommitId` identifies the inspected base; concurrent nonoverlapping changes combine and conflicts require explicit resolution.",
   },
   openSpecificationDraft: {
     title: "Open specification draft",
@@ -605,7 +602,7 @@ const commandDocs: Record<CommandType, CommandDoc> = {
   createIteration: {
     title: "Create iteration",
     description:
-      "Plan a sprint in a project that delivers in Lictory with manual sprints (project administrators or change-properties).",
+      "Plan a sprint in a project with manual sprints (project administrators or change-properties).",
   },
   updateIteration: {
     title: "Update iteration",
@@ -811,7 +808,7 @@ const getWorkspace = defineCapability({
   name: "getWorkspace",
   title: "Get workspace configuration",
   description:
-    "The organization's projects (with their delivery settings, workflow statuses, enabled types, members, disciplines, teams and iterations), work item types, delivery targets and Lictory Intelligence policy, plus your application role and your capabilities in each project. Pass `projectId` to limit projects, statuses, teams, iterations, disciplines and delivery targets to that project. Organization roles are admin or member. Use it to resolve ids for other tools.",
+    "The organization's projects (with their delivery settings, workflow statuses, enabled types, members, disciplines, teams and iterations), work item types and Lictory Intelligence policy, plus your application role and your capabilities in each project. Pass `projectId` to limit projects, statuses, teams, iterations and disciplines to that project. Organization roles are admin or member. Use it to resolve ids for other tools.",
   kind: "query",
   surfaces: everywhere,
   input: z.object({
@@ -849,12 +846,6 @@ const getWorkspace = defineCapability({
             (i) => i.projectId === projectId,
           ),
           readiness: roster.readiness.filter((r) => r.projectId === projectId),
-          delivery: {
-            ...roster.delivery,
-            targets: roster.delivery.targets.filter(
-              (t) => t.projectId === projectId,
-            ),
-          },
         }
       : roster;
     const me = scoped.members.find((m) => m.id === ctx.principal.userId);
@@ -990,7 +981,7 @@ const listWorkItems = defineCapability({
   name: "listWorkItems",
   title: "List work items",
   description:
-    "List work item summaries with review, readiness, child counts and lifecycle stage. Filter by project, team, type, local status/assignee, refinement state, lifecycle stage or title/key. lifecycle=ready means ready for delivery (checks pass) and excludes accepted, active and completed work, active delivery and completed work. External delivery facts come from the provider link; use lifecycle for cross-mode progress.",
+    "List work item summaries with review, readiness, child counts and lifecycle stage. Filter by project, team, type, local status/assignee, refinement state, lifecycle stage or title/key. lifecycle=ready means ready for delivery (checks pass) and excludes accepted, active and completed work.",
   kind: "query",
   surfaces: everywhere,
   input: z.object({
@@ -1022,7 +1013,7 @@ const listWorkItems = defineCapability({
       ])
       .optional()
       .describe(
-        "Only items at this lifecycle stage, across delivery modes; ready means checks pass and delivery has not started.",
+        "Only items at this lifecycle stage; ready means checks pass and delivery has not started.",
       ),
     query: z.string().max(120).optional(),
     includeArchived: z.boolean().default(false),
@@ -1036,14 +1027,7 @@ const listWorkItems = defineCapability({
     });
     const text = q.query?.trim().toLowerCase();
     const delivery = deliveryIndex(roster);
-    const links = externalLinksByItem(entities, roster.delivery.targets);
-    const stageOf = (item: WorkItem) =>
-      lifecycleStage(
-        item,
-        roster.projects.find((p) => p.id === item.projectId)!,
-        delivery,
-        links.get(item.id),
-      );
+    const stageOf = (item: WorkItem) => lifecycleStage(item, delivery);
     const items = entities
       .filter((e): e is WorkItem => e.type === "workItem")
       .filter(
@@ -1068,7 +1052,6 @@ const listWorkItems = defineCapability({
         key: keyOf(i, roster.projects),
         ...i,
         lifecycle: stageOf(i),
-        externalDelivery: links.get(i.id) ?? null,
       })),
     };
   },
@@ -1176,7 +1159,6 @@ const getWorkItem = defineCapability({
         e.type !== "workItem" &&
         e.type !== "label" &&
         e.type !== "milestone" &&
-        e.type !== "externalLink" &&
         e.type !== "relation",
     );
     const of = <T extends Entity["type"]>(type: T) =>
@@ -1262,9 +1244,6 @@ const getWorkItem = defineCapability({
             roster.statuses.find((st) => st.id === c.statusId)?.name ?? null,
           refinementState: c.refinementState,
         })),
-      externalLinks: entities.filter(
-        (e) => e.type === "externalLink" && e.workItemId === item.id,
-      ),
       activity: of("activity")
         .sort((a, b) => a.createdAt.localeCompare(b.createdAt))
         .slice(q.activityLimit ? -q.activityLimit : Infinity)
@@ -1392,13 +1371,13 @@ const listMilestones = defineCapability({
 });
 
 // What the server knows is wrong with the organization's background work
-// (stuck or failing jobs, failed hand-offs; for instance administrators the
+// (stuck or failing jobs; for instance administrators the
 // replication slot too), for the "Needs an administrator" card.
 const getAdministratorHealth = defineCapability({
   name: "getAdministratorHealth",
   title: "Administrator health",
   description:
-    "Organization administrators: problems the server knows about in this organization's background work, the same database checks the instance monitor runs: notifications, email or Lictory Intelligence runs waiting for the worker, email that failed, Lictory Intelligence runs failing, hand-offs that failed and were not retried, and (for instance administrators) the replication slot that keeps browsers current. Empty while all is well.",
+    "Organization administrators: problems the server knows about in this organization's background work, the same database checks the instance monitor runs: notifications, email or Lictory Intelligence runs waiting for the worker, email that failed, Lictory Intelligence runs failing, and (for instance administrators) the replication slot that keeps browsers current. Empty while all is well.",
   kind: "query",
   surfaces: everywhere,
   input: z.object({ organizationId }),

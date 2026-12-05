@@ -71,15 +71,14 @@ and what is the factory doing?" before any module.
   An agent's question is a compact `ApprovalRequest`, reviewed in place
   before it can be approved; agents come first, because a waiting agent is
   stopped.
-- **In flight** is work assigned to me whose delivery status is started (in
-  Lictory, or as the delivery tool reports it).
-- **Ready to start** is work that is mine or unassigned and may start now.
-  In native delivery that is the claimability rule
+- **In flight** is work assigned to me whose delivery status is started.
+- **Ready to start** is work that is mine or unassigned and may start now:
+  the claimability rule
   ([claims](claims.md#claimability)) the item page and the Factory queue
   show: agreed scope, readiness, no blocker, no live claim. A ready
   specification whose scope nobody accepted waits on a person under
-  Waiting on you instead, never in both. In external delivery it is ready
-  work not handed off yet. Work assigned to someone else is theirs to start.
+  Waiting on you instead, never in both. Work assigned to someone else is
+  theirs to start.
 - **Recently edited pages** are pages whose published version changed last.
 - **Needs an administrator** (organization administrators only, nothing
   while all is well): offline or never-started organization runners, queued
@@ -87,8 +86,8 @@ and what is the factory doing?" before any module.
   stopped working (`components/shell/home/admin-health.tsx`), and the
   monitor's database checks narrowed to the organization
   (`domain/administrator-health.ts`): background work the worker has not
-  reached, email and Lictory Intelligence runs that failed, hand-offs that
-  failed and were not retried, and, for instance administrators, the
+  reached, email and Lictory Intelligence runs that failed, and, for instance
+  administrators, the
   replication slot. The instance's monitor alerts the operator about the same
   things; the organization administrator who can fix them, or tell the
   operator, is told where they look. Backups and disk are checked only by the

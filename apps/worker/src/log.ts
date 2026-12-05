@@ -1,10 +1,9 @@
 import { AnalyzerError } from "@lictory/core/ai/analyzer";
-import { DeliveryError } from "@lictory/core/delivery/provider";
 import { DomainError } from "@lictory/core/domain/errors";
 
 // Error categories and safe fields for worker logs. Raw messages can carry
 // SQL values, provider bodies or specification text, so only messages that
-// were written for users (delivery, AI and domain errors) are logged as is.
+// were written for users (AI and domain errors) are logged as is.
 
 type Categorized = {
   errorCategory: string;
@@ -18,12 +17,6 @@ export function describeError(error: unknown): Categorized {
     return { errorCategory: "internal", errorName: typeof error };
   const e = error as Error & { code?: unknown; severity?: unknown };
   const code = typeof e.code === "string" ? e.code : undefined;
-  if (error instanceof DeliveryError)
-    return {
-      errorCategory: `delivery.${error.kind}`,
-      errorName: "DeliveryError",
-      message: error.message,
-    };
   if (error instanceof AnalyzerError)
     return {
       errorCategory: "ai",

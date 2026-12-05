@@ -267,9 +267,7 @@ function projectHome(
 ) {
   if (enabledTypes(delivery, project.id).some((t) => t.hasSpecification))
     return paths.refinement(org, project.key);
-  return project.deliveryMode === "native"
-    ? paths.board(org, project.key)
-    : paths.items(org, project.key);
+  return paths.board(org, project.key);
 }
 
 export function ProjectIndexRedirect() {

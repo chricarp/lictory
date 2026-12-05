@@ -21,7 +21,7 @@ const stages = [
   },
   {
     name: "Delivery",
-    detail: "In Lictory or handed off to Jira",
+    detail: "Accepted revision, board, Definition of Done",
   },
 ];
 
