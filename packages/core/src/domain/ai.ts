@@ -20,6 +20,7 @@ import { DomainError, requireStep } from "@lictory/core/domain/errors";
 import { specificationPullRequest } from "@lictory/core/contracts/state-machines";
 import { refreshDirectories } from "@lictory/core/domain/projections";
 import type { Database, Tx } from "@lictory/core/domain/service";
+import type { ScopeReads } from "@lictory/core/domain/scope-reads";
 import {
   aiConfigured,
   aiProvider,
@@ -161,19 +162,29 @@ export async function aiRunEntities(
   tx: Tx,
   organizationId: string,
   workItemId: string,
+  // A command's reads, for its second snapshot to reuse (`scope-reads.ts`).
+  reads?: ScopeReads,
 ) {
-  const rows = await tx
-    .select()
-    .from(s.aiRun)
-    .where(
-      and(
-        eq(s.aiRun.organizationId, organizationId),
-        eq(s.aiRun.workItemId, workItemId),
-      ),
-    )
-    .orderBy(desc(s.aiRun.createdAt))
-    .limit(25);
-  return rows.map(aiRunEntity);
+  const query = () =>
+    tx
+      .select()
+      .from(s.aiRun)
+      .where(
+        and(
+          eq(s.aiRun.organizationId, organizationId),
+          eq(s.aiRun.workItemId, workItemId),
+        ),
+      )
+      .orderBy(desc(s.aiRun.createdAt))
+      .limit(25);
+  const rows = await (reads
+    ? reads.read("aiRuns", [organizationId, workItemId], [s.aiRun], query)
+    : query());
+  return rows.map((row) =>
+    reads
+      ? reads.entity(row, "aiRun", () => aiRunEntity(row))
+      : aiRunEntity(row),
+  );
 }
 
 async function runOf(tx: Tx, organizationId: string, runId: string) {

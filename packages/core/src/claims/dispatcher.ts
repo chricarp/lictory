@@ -118,6 +118,12 @@ async function reserve(
           "a former member",
       ),
     } as const;
+    // A project whose agents are all busy has nothing to start: its live
+    // claims are counted before the project is read.
+    const live = (
+      await claimOrganizationEntities(tx, organizationId, project.id, "claims")
+    ).filter((e) => e.type === "claim");
+    if (policy.maxConcurrentSessions - live.length <= 0) continue;
     const facts = await projectFacts(
       tx,
       organizationId,
@@ -290,6 +296,7 @@ async function settle(
       now,
       {
         ignoreClaimId: claim.id,
+        itemId: claim.workItemId,
       },
     );
     const item = facts.items.find((i) => i.id === claim.workItemId);
