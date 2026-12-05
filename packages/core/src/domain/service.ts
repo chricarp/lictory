@@ -2784,12 +2784,12 @@ export async function applyMutation(
     const projectStatuses = () =>
       roster.statuses.filter((x) => x.projectId === projectId);
     const scope = { organizationId, projectId, workItemId };
-    // Most commands change one item and what is computed from it, and are
-    // compared over that part of the project only (`ScopeSelection`). Two
-    // are compared over the whole project: a new project, and a merge, which
-    // can create, move and archive children.
+    // Commands change one item and what is computed from it, and are
+    // compared over that part of the project only (`ScopeSelection`); a
+    // merge that accepts a breakdown widens it to the children it creates,
+    // moves and archives. A new project is compared whole.
     const selection: ScopeSelection | undefined =
-      c.type === "createProject" || c.type === "mergePullRequest"
+      c.type === "createProject"
         ? undefined
         : {
             // The item, its parent and the parent it is given: a parent's
@@ -2854,6 +2854,21 @@ export async function applyMutation(
         beforeScope.readiness.set(id, entity);
       selection.itemIds.push(...added);
     };
+    // The item-scope entities of items the command changes besides its own
+    // (accepted children), over a selection that holds them.
+    const detailOf = async (ids: string[]) =>
+      selection
+        ? (
+            await readScope(tx, { organizationId, projectId }, ids, {
+              ...selection,
+              itemIds: ids,
+              labels: false,
+              milestones: false,
+              relations: undefined,
+              claims: false,
+            })
+          ).entities
+        : snapshotItems(tx, { organizationId, projectId }, ids);
     // An item's summary: from the snapshot, or read now when the snapshot
     // leaves it out (an ancestor above the parent, which the command cannot
     // change).
@@ -3336,6 +3351,8 @@ export async function applyMutation(
               );
             return childType;
           });
+          // The new children join the compared part of the project.
+          await widen(children.map((child) => child.workItemId));
           let rank = tail!.rank;
           const numbered = children.map((child, index) => {
             rank = rankBetween(rank, null);
@@ -3407,11 +3424,7 @@ export async function applyMutation(
             })),
           );
           const childIds = new Set(children.map((child) => child.workItemId));
-          const entities = await snapshotItems(
-            tx,
-            { organizationId, projectId },
-            [...childIds],
-          );
+          const entities = await detailOf([...childIds]);
           await writeEntities(
             tx,
             organizationId,
@@ -3450,6 +3463,15 @@ export async function applyMutation(
             )
           )
             requireCapability(capabilities, "changeProperties");
+          // Each changed child and the parent it moves under join the
+          // compared part of the project before they change. A child with
+          // active children cannot be archived, so nothing below one moves.
+          await widen([
+            ...changes.map((change) => change.workItemId),
+            ...changes.flatMap((change) =>
+              change.parentId ? [change.parentId] : [],
+            ),
+          ]);
           const touched = new Set<string>();
           for (const change of changes)
             for (const id of await applyChildChange(
@@ -3471,32 +3493,29 @@ export async function applyMutation(
               touched.add(id);
           // Each touched item's own scope (revisions, activity, readiness);
           // work item rows are project-wide and follow the command's diff.
-          for (const id of touched) {
-            // A child whose revision changed: its live drafts follow.
+          // A child whose revision changed: its live drafts follow.
+          for (const id of touched)
             await followSpecificationDrafts(tx, organizationId, id, {
               close: false,
             });
-            const entities = await snapshot(tx, {
-              organizationId,
-              projectId,
-              workItemId: id,
-            });
+          if (touched.size)
             await writeEntities(
               tx,
               organizationId,
-              entities
-                .filter(
-                  (entity) =>
-                    entity.type !== "workItem" &&
-                    "workItemId" in entity &&
-                    entity.workItemId === id,
-                )
-                .map((entity) => ({
-                  entity,
-                  scope: { projectId, workItemId: id },
-                })),
+              (await detailOf([...touched])).flatMap((entity) =>
+                entity.type !== "workItem" &&
+                "workItemId" in entity &&
+                typeof entity.workItemId === "string" &&
+                touched.has(entity.workItemId)
+                  ? [
+                      {
+                        entity,
+                        scope: { projectId, workItemId: entity.workItemId },
+                      },
+                    ]
+                  : [],
+              ),
             );
-          }
           log("delivery_breakdown_changes_accepted", {
             count: changes.length,
             childIds: changes.map((change) => change.workItemId),

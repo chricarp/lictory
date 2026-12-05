@@ -226,8 +226,11 @@ change, so that a command costs what it touches, not the size of its project.
   agent's question on a parent resumes the claim on its child), and live
   claims are few.
 - A label or milestone command reads the project's labels or milestones.
-- Creating a project and merging a pull request (which can create, move and
-  archive children) compare the whole project, as project configuration
+- Merging a pull request that accepts a breakdown also reads the children it
+  creates, moves and archives and the parents they move under, before they
+  change. A child with active children cannot be archived, so nothing further
+  down moves.
+- Creating a project compares the whole project, as project configuration
   commands do.
 
 The directory is compared with its stored row after every mutation. Commands
