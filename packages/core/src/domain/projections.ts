@@ -196,15 +196,24 @@ async function organizationProfile(
   };
 }
 
+// The directory and the organization's profile as a writer read them in its
+// transaction, when it changed none of their inputs since.
+export type KnownDirectory = {
+  directory: DirectoryProjection;
+  profile: OrganizationProfile;
+};
+
 async function directoryRows(
   tx: Tx,
   organizationId: string,
-  known?: DirectoryProjection,
+  known?: KnownDirectory,
 ): Promise<ProjectionRow[]> {
-  const [profile, directory] = await Promise.all([
-    organizationProfile(tx, organizationId),
-    known ?? organizationDirectory(tx, organizationId),
-  ]);
+  const [profile, directory] = known
+    ? [known.profile, known.directory]
+    : await Promise.all([
+        organizationProfile(tx, organizationId),
+        organizationDirectory(tx, organizationId),
+      ]);
   if (!profile) return [];
   const row = (key: string, type: string, data: object): ProjectionRow => ({
     key,
@@ -234,14 +243,15 @@ export async function refreshDirectoryProjection(
 }
 
 // The same for a writer that already holds the organization lock. `known` is
-// the directory as that writer read it in this transaction: a writer that
-// changed none of the directory's inputs since passes it instead of having
-// every table read again. The stored row is still compared with it, so a
-// directory that fell behind is repaired by the next mutation as before.
+// the directory and profile as that writer read them in this transaction: a
+// writer that changed none of their inputs since passes them instead of
+// having every table read again. The stored rows are still compared with
+// them, so a directory that fell behind (a Better Auth change whose refresh
+// did not run) is repaired by the next mutation as before.
 export async function writeDirectoryProjection(
   tx: Tx,
   organizationId: string,
-  known?: DirectoryProjection,
+  known?: KnownDirectory,
 ) {
   const [rows, stored] = await Promise.all([
     directoryRows(tx, organizationId, known),

@@ -90,6 +90,7 @@ import {
   writeDirectoryProjection,
   writeEntities,
   writeProjections,
+  type KnownDirectory,
 } from "@lictory/core/domain/projections";
 import type { DirectoryProjection } from "@lictory/core/contracts/projection";
 import {
@@ -260,6 +261,9 @@ export async function directory(
   db: Database | Tx,
   userId: string,
   organizationId?: string,
+  // The caller holds the member to the organization's two-factor requirement
+  // and deletion lock in the same transaction (`authorize`).
+  options: { accessChecked?: boolean } = {},
 ) {
   const memberOf = db
     .select({ id: s.member.organizationId })
@@ -333,7 +337,8 @@ export async function directory(
     "You are not a member of this organization.",
     "forbidden",
   );
-  await assertOrganizationAccess(db, userId, organizationId);
+  if (!options.accessChecked)
+    await assertOrganizationAccess(db, userId, organizationId);
   return {
     organizations,
     ...(await organizationDirectory(db, organizationId)),
@@ -1010,10 +1015,29 @@ function directoryItemConfiguration(
 }
 
 // The directory every member shares: without the reader's own organizations.
-function sharedDirectory(directory: Directory): DirectoryProjection {
+// The directory and organization profile a command read at its start, for a
+// command that changes none of their inputs. The profile is the reader's
+// entry in its own organization list; the command got this far, so the
+// organization is not scheduled for deletion (`authorize`).
+function knownDirectory(
+  directory: Directory,
+  organizationId: string,
+): KnownDirectory | undefined {
   const shared: Partial<Directory> = { ...directory };
   delete shared.organizations;
-  return shared as DirectoryProjection;
+  const own = directory.organizations.find((o) => o.id === organizationId);
+  if (!own) return undefined;
+  return {
+    directory: shared as DirectoryProjection,
+    profile: {
+      id: own.id,
+      name: own.name,
+      slug: own.slug,
+      logos: own.logos,
+      brandColor: own.brandColor,
+      deletion: null,
+    },
+  };
 }
 
 // Everything a list, inbox or readiness evaluation needs about a set of items.
@@ -2445,7 +2469,7 @@ export async function applyMutation(
   let replayed = false;
   // The directory as read at the start, when the command changed none of its
   // inputs: it is then compared with the stored row without being read again.
-  let unchangedDirectory: DirectoryProjection | undefined;
+  let unchangedDirectory: KnownDirectory | undefined;
   let snapshots: {
     before: Entity[];
     after: Entity[];
@@ -2469,7 +2493,9 @@ export async function applyMutation(
             eq(s.syncMutation.id, mutation.id),
           ),
         ),
-      directory(tx, userId, organizationId),
+      // `authorize`, issued with it, holds the member to the two-factor
+      // requirement and the deletion lock.
+      directory(tx, userId, organizationId, { accessChecked: true }),
     ]);
     const previous = receipts[0];
     if (previous) {
@@ -2521,7 +2547,7 @@ export async function applyMutation(
           },
           { type: "linkContextPage", ...c.contextLink, pageId: c.pageId },
         );
-      unchangedDirectory = sharedDirectory(roster);
+      unchangedDirectory = knownDirectory(roster, organizationId);
       return receipt(
         tx,
         organizationId,
@@ -2546,7 +2572,7 @@ export async function applyMutation(
         },
         c,
       );
-      unchangedDirectory = sharedDirectory(roster);
+      unchangedDirectory = knownDirectory(roster, organizationId);
       return receipt(
         tx,
         organizationId,
@@ -2565,7 +2591,7 @@ export async function applyMutation(
         { organizationId, userId, admin },
         c,
       );
-      unchangedDirectory = sharedDirectory(roster);
+      unchangedDirectory = knownDirectory(roster, organizationId);
       return receipt(
         tx,
         organizationId,
@@ -5682,7 +5708,7 @@ export async function applyMutation(
       workItemId,
     });
     // None of these commands writes a directory input.
-    if (selection) unchangedDirectory = sharedDirectory(roster);
+    if (selection) unchangedDirectory = knownDirectory(roster, organizationId);
     return receipt(
       tx,
       organizationId,
