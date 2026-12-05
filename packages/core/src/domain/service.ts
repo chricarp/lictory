@@ -5851,6 +5851,44 @@ async function projectedScope(tx: Tx, scope: Scope): Promise<Entity[]> {
   return rows.map((row) => row.data as unknown as Entity).sort(snapshotOrder);
 }
 
+// The summaries of some items of a project, with the project, computed as a
+// snapshot of the whole project computes them (from each item's own rows and
+// its children's), for a reader that judges a few items rather than the
+// project (claiming one item).
+export async function itemSummaries(
+  tx: Tx,
+  organizationId: string,
+  projectId: string,
+  roster: DirectoryProjection,
+  itemIds: string[],
+): Promise<Entity[]> {
+  const project = requireValue(
+    (
+      await tx
+        .select()
+        .from(s.project)
+        .where(
+          and(
+            eq(s.project.organizationId, organizationId),
+            eq(s.project.id, projectId),
+          ),
+        )
+    )[0],
+    "This project is unavailable.",
+  );
+  return (
+    await readScope(tx, { organizationId, projectId }, [], {
+      itemIds,
+      labels: false,
+      milestones: false,
+      relations: undefined,
+      claims: false,
+      project,
+      configuration: directoryItemConfiguration(roster),
+    })
+  ).entities;
+}
+
 // Writes what differs between a scope's stored projections and a snapshot
 // of it now, for a writer that did not read the scope before it changed it.
 // Stored rows come back from jsonb with their keys reordered, so they are
