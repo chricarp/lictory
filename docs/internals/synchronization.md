@@ -248,6 +248,13 @@ subqueries included: a read that names too few hands back a stale value, which
 the audited suite below catches. Without the counters (`track_counts` off)
 every read runs again.
 
+A writer outside the command boundary that changes one item's own rows (the
+Lictory Intelligence runner) takes the same pair of snapshots, over the item
+and its parent, through `scopeChanges`. Readiness checks that follow a change
+to some items judge those items and their parents only. `advanceSchedules`
+reads nothing before it runs: nearly every run changes nothing, and when one
+does, the stored projections stand in for the state before.
+
 A command that must look at an item outside its snapshot (an ancestor further
 up, a rank neighbour) reads it with a query of its own. When you add a command
 or let one change more than its item and parent, widen what it snapshots

@@ -25,6 +25,7 @@ import {
   canManageProject,
   canReviewSuggestions,
   capabilitiesOf,
+  entityKey,
   entitySchema,
   estimateOptions,
   isKnowledgeCommand,
@@ -86,6 +87,7 @@ import {
 import { indexSpecificationRevisions } from "@lictory/core/spaces/knowledge";
 import { applyDecisionCommand } from "@lictory/core/domain/decisions";
 import {
+  canonicalJson,
   refreshDirectoryProjection,
   writeDirectoryProjection,
   writeEntities,
@@ -2261,26 +2263,6 @@ const preReadyStates: readonly RefinementState[] = chosenRefinementStates;
 // The review entity carries its status as text; the column is the enum.
 type ReviewStatus = StateOf<typeof reviewMachine>;
 
-// Readiness projections, including empty plain-work results whose policy
-// metadata must stay consistent when the project's checks change.
-export async function projectReadiness(
-  tx: Tx,
-  organizationId: string,
-  projectId: string,
-) {
-  const rows = await tx
-    .select()
-    .from(s.workItem)
-    .where(
-      and(
-        eq(s.workItem.organizationId, organizationId),
-        eq(s.workItem.projectId, projectId),
-      ),
-    );
-  const ctx = await loadItemContext(tx, organizationId, rows);
-  return new Map(rows.map((row) => [row.id, readinessEntity(row, rows, ctx)]));
-}
-
 // After new readiness checks are published, items that follow them move with
 // their evidence: those that now pass become ready, those that no longer pass
 // leave ready. A child's readiness feeds its parent's, so this repeats until
@@ -2297,6 +2279,12 @@ export async function followReadinessChecks(
     itemIds?: Set<string>;
   } = { reason: "readiness_checks_published" },
 ) {
+  // Items that may move change their own readiness and their parents' (a
+  // parent counts its children's states); those are judged, with the
+  // children their readiness is computed from. Otherwise the whole project.
+  const judged = cause.itemIds
+    ? await withParents(tx, organizationId, projectId, [...cause.itemIds])
+    : undefined;
   const rows = await tx
     .select()
     .from(s.workItem)
@@ -2304,9 +2292,19 @@ export async function followReadinessChecks(
       and(
         eq(s.workItem.organizationId, organizationId),
         eq(s.workItem.projectId, projectId),
+        judged
+          ? or(
+              anyOf(s.workItem.id, [...judged]),
+              anyOf(s.workItem.parentId, [...judged]),
+            )
+          : undefined,
       ),
     );
-  const ctx = await loadItemContext(tx, organizationId, rows);
+  const ctx = await loadItemContext(
+    tx,
+    organizationId,
+    judged ? rows.filter((row) => judged.has(row.id)) : rows,
+  );
   const moved = new Map<
     string,
     { from: RefinementState; to: RefinementState }
@@ -2372,6 +2370,7 @@ export async function followReadinessChecks(
     : [];
   const changes: { workItemId: string; entity: Entity }[] = [];
   for (const row of rows) {
+    if (judged && !judged.has(row.id)) continue;
     const entity = readinessEntity(row, rows, ctx);
     if (JSON.stringify(entity) !== JSON.stringify(before.get(row.id)))
       changes.push({ workItemId: row.id, entity });
@@ -2382,6 +2381,28 @@ export async function followReadinessChecks(
       entity: serialize("activity", row),
     });
   return changes;
+}
+
+// Items of a project and their parents.
+async function withParents(
+  tx: Tx,
+  organizationId: string,
+  projectId: string,
+  ids: string[],
+) {
+  const rows = await tx
+    .select({ id: s.workItem.id, parentId: s.workItem.parentId })
+    .from(s.workItem)
+    .where(
+      and(
+        eq(s.workItem.organizationId, organizationId),
+        eq(s.workItem.projectId, projectId),
+        anyOf(s.workItem.id, ids),
+      ),
+    );
+  return new Set(
+    rows.flatMap((row) => (row.parentId ? [row.id, row.parentId] : [row.id])),
+  );
 }
 
 export type Actor = {
@@ -5830,6 +5851,80 @@ async function projectedScope(tx: Tx, scope: Scope): Promise<Entity[]> {
   return rows.map((row) => row.data as unknown as Entity).sort(snapshotOrder);
 }
 
+// Writes what differs between a scope's stored projections and a snapshot
+// of it now, for a writer that did not read the scope before it changed it.
+// Stored rows come back from jsonb with their keys reordered, so they are
+// compared canonically.
+async function reconcileProjections(tx: Tx, scope: Scope) {
+  const [stored, after] = await Promise.all([
+    projectedScope(tx, scope),
+    snapshot(tx, scope),
+  ]);
+  const current = new Map(after.map((e) => [entityKey(e), e]));
+  const before = stored.map((e) => {
+    const now = current.get(entityKey(e));
+    return now && canonicalJson(now) === canonicalJson(e) ? now : e;
+  });
+  await writeProjections(tx, scope.organizationId, before, after);
+}
+
+// An item's scope read before a writer outside the command boundary changes
+// it, and read again afterwards reusing every read of a table the writer did
+// not write (`scope-reads.ts`). Like an item command, it is compared over the
+// item and its parent (`ScopeSelection`): a writer that changes only the
+// item's own rows moves only their entities; the readiness it computes
+// (`readiness`) is theirs.
+export async function scopeChanges(
+  tx: Tx,
+  scope: Scope & { projectId: string; workItemId: string },
+) {
+  const { organizationId, projectId, workItemId } = scope;
+  const reads = new ScopeReads();
+  const [project, item, configuration] = await Promise.all([
+    tx
+      .select()
+      .from(s.project)
+      .where(
+        and(
+          eq(s.project.organizationId, organizationId),
+          eq(s.project.id, projectId),
+        ),
+      )
+      .then((rows) => requireValue(rows[0], "This project is unavailable.")),
+    tx
+      .select({ parentId: s.workItem.parentId })
+      .from(s.workItem)
+      .where(
+        and(
+          eq(s.workItem.organizationId, organizationId),
+          eq(s.workItem.id, workItemId),
+        ),
+      )
+      .then((rows) => requireValue(rows[0])),
+    itemConfiguration(tx, organizationId),
+  ]);
+  const selection: ScopeSelection = {
+    itemIds: item.parentId ? [workItemId, item.parentId] : [workItemId],
+    labels: false,
+    milestones: false,
+    relations: undefined,
+    claims: true,
+    project,
+    configuration,
+  };
+  const read = () => readScope(tx, scope, [workItemId], selection, reads);
+  const before = await read();
+  await reads.begin(tx);
+  return {
+    before: before.entities,
+    readiness: before.readiness,
+    after: async () => {
+      await reads.compare(tx);
+      return (await read()).entities;
+    },
+  };
+}
+
 // A scope's current entities and the reader's directory, in one read-only
 // snapshot. Agents (MCP, embedded) read through this. The entities are the
 // synchronized projections, as browsers read them; membership, access and
@@ -5956,7 +6051,6 @@ export async function advanceSchedules(db: Database, now = new Date()) {
     try {
       await db.transaction(async (tx) => {
         await lock(tx, organizationId);
-        const before = await snapshot(tx, { organizationId });
         let changed = false;
         for (const projectId of projectIds)
           changed =
@@ -5968,8 +6062,9 @@ export async function advanceSchedules(db: Database, now = new Date()) {
             )) || changed;
         if (!changed) return;
         changedOrganizations++;
-        const after = await snapshot(tx, { organizationId });
-        await writeProjections(tx, organizationId, before, after);
+        // Nearly every run changes nothing, so nothing is read before:
+        // what the projections hold stands in for the state before.
+        await reconcileProjections(tx, { organizationId });
         // Iterations live in the directory.
         await refreshDirectoryProjection(tx, organizationId);
       });
