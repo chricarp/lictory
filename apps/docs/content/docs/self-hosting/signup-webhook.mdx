@@ -1,0 +1,92 @@
+---
+title: Signup webhook
+description: Let another system know when someone creates an account or an organization on your installation, with an optional signature.
+---
+
+An installation can POST a small JSON event to a URL of yours when an account
+or an organization is created, for example to welcome new people from your
+CRM or to count sign-ups. It is off until you set a URL.
+
+```sh
+sudo lictory config set LICTORY_SIGNUP_WEBHOOK_URL=https://hooks.example.com/lictory
+sudo lictory config set LICTORY_SIGNUP_WEBHOOK_SECRET=$(openssl rand -hex 32)
+```
+
+| Setting                         | Meaning                                                                           |
+| ------------------------------- | --------------------------------------------------------------------------------- |
+| `LICTORY_SIGNUP_WEBHOOK_URL`    | An `http` or `https` URL that receives the events. Empty (default): off           |
+| `LICTORY_SIGNUP_WEBHOOK_SECRET` | Signs each delivery with a `Lictory-Signature` header. Empty: deliveries unsigned |
+
+## Events
+
+Every account counts, however it was created: self-service sign-up, single
+sign-on, an invitation, or an instance administrator. Every organization
+counts, also those created from the admin console or `lictory admin`.
+
+```json
+{
+  "id": "evt_3f1c9a52-6a7e-4c1e-9b8e-2f0d1c4b5a6e",
+  "type": "user.created",
+  "created_at": "2026-12-01T09:30:00.000Z",
+  "data": { "user_id": "aN0x7cQ2..." }
+}
+```
+
+```json
+{
+  "id": "evt_8b2d...",
+  "type": "workspace.created",
+  "created_at": "2026-12-01T09:31:12.000Z",
+  "data": { "workspace_id": "Lp4e...", "user_id": "aN0x7cQ2..." }
+}
+```
+
+`workspace.created` is an organization; `user_id` is the person who created
+it. Events carry identifiers only: no email address, name, password or token.
+Use `id` to ignore a delivery you have already handled.
+
+## Delivery
+
+Delivery never delays or fails the sign-up. The API sends the event after the
+account or organization is saved, waits at most five seconds for a `2xx`
+answer and, after a network error, a timeout, `429` or `5xx`, tries twice
+more (one and five seconds later). Other answers are not retried. A delivery
+still pending when the API restarts is lost; failures are logged with your
+URL's host only, never the URL or the secret. Redirects are not followed.
+
+## Verify the signature
+
+With a secret, each delivery carries:
+
+```text
+Lictory-Signature: t=1764581400,v1=5f2b…
+```
+
+`v1` is the hex HMAC-SHA256 of `<t>.<raw request body>`, keyed with the
+secret. Compute it over the body exactly as received (before parsing JSON),
+compare in constant time, and refuse timestamps more than five minutes from
+your clock so a captured request cannot be replayed later:
+
+```js
+import { createHmac, timingSafeEqual } from "node:crypto";
+
+const TOLERANCE_SECONDS = 5 * 60;
+
+export function verifyLictorySignature(secret, header, rawBody) {
+  const parts = Object.fromEntries(
+    (header ?? "").split(",").map((part) => part.trim().split("=", 2)),
+  );
+  const timestamp = Number(parts.t);
+  if (!Number.isInteger(timestamp) || !parts.v1) return false;
+  if (Math.abs(Date.now() / 1000 - timestamp) > TOLERANCE_SECONDS) return false;
+  const expected = createHmac("sha256", secret)
+    .update(`${timestamp}.${rawBody}`)
+    .digest("hex");
+  const given = Buffer.from(parts.v1, "utf8");
+  const wanted = Buffer.from(expected, "utf8");
+  return given.length === wanted.length && timingSafeEqual(given, wanted);
+}
+```
+
+With Express, read the raw body (`express.raw({ type: "application/json" })`)
+and pass `req.get("lictory-signature")` and `req.body.toString("utf8")`.
