@@ -145,6 +145,8 @@ its domain writes, after taking the organization advisory lock
   upserts and deletes, writes rows of other scopes explicitly (a parent's
   readiness, runs owned by other items, readiness moved by configuration,
   activity of moved items), refreshes the directory and records the receipt.
+  [What a command snapshots](#what-a-command-snapshots) says how much of a
+  project that scope is.
 - `advanceSchedules`, the Lictory Intelligence runner, delivery exports and
   status sync, branding, profile photos, handles, `seedOrganization` and the
   Better Auth hooks write projections the same way.
@@ -202,6 +204,74 @@ reconciles `sync_entity` under the lock. It is the operator recovery tool
 the test suites check after their workflows: stored projections equal a
 rebuild.
 
+## What a command snapshots
+
+What has to stay true is the result: after a command, the stored projections
+equal a rebuild. How much is read to get there depends on what the command can
+change, so that a command costs what it touches, not the size of its project.
+
+- An item command (properties, rank, relations, archive, specification,
+  discussions, suggestions, reviews, branches and their pull requests,
+  Lictory Intelligence reviews and actions) reads
+  its item's history and the summaries of the items it can move: the item, its
+  parent before and after the command, and what the command reaches beyond
+  them (the descendants an archive takes along, siblings whose positions are
+  renumbered). This is enough because a summary and a readiness result are
+  computed from an item's own rows and its children's: a change to an item
+  moves its own entities and its parent's, never another item's. Labels,
+  milestones and relations are read by the commands that write or check them;
+  a relation is read with the project of the item it leaves, which may be
+  another project than the command's. The project's live claims are compared
+  in full: a command on one item can move the claim on another (resolving an
+  agent's question on a parent resumes the claim on its child), and live
+  claims are few.
+- A label or milestone command reads the project's labels or milestones.
+- Merging a pull request that accepts a breakdown also reads the children it
+  creates, moves and archives and the parents they move under, before they
+  change. A child with active children cannot be archived, so nothing further
+  down moves.
+- Creating a project compares the whole project, as project configuration
+  commands do.
+
+The directory is compared with its stored row after every mutation. Commands
+that write none of its inputs (item, Spaces, knowledge and Channels commands)
+compare the directory they read at the start of the transaction; the others
+read it again.
+
+The snapshot after a command is read through the reads made before it
+(`packages/core/src/domain/scope-reads.ts`). A read is answered from memory
+when it is the same read (name and parameters) and PostgreSQL's
+transaction-local write counters (`pg_stat_get_xact_tuples_*`) show no write
+to any table it reads since the first snapshot, whatever wrote it; everything
+else is read again. Each read names every table it reads, joins and
+subqueries included: a read that names too few hands back a stale value, which
+the audited suite below catches. Without the counters (`track_counts` off)
+every read runs again.
+
+A writer outside the command boundary that changes one item's own rows (the
+Lictory Intelligence runner) takes the same pair of snapshots, over the item
+and its parent, through `scopeChanges`. Readiness checks that follow a change
+to some items judge those items and their parents only. `advanceSchedules`
+reads nothing before it runs: nearly every run changes nothing, and when one
+does, the stored projections stand in for the state before.
+
+A command that must look at an item outside its snapshot (an ancestor further
+up, a rank neighbour) reads it with a query of its own. When you add a command
+or let one change more than its item and parent, widen what it snapshots
+first: an entity that changes outside the snapshot is a projection that
+silently drifts. Three things guard this. `projection-scope.test.ts` runs the
+commands that reach past their item and checks the invariant after each. The
+suites check it after their workflows. And `LICTORY_AUDIT_PROJECTIONS=1 bun run
+test:domain` checks it at the end of every transaction in which the suites
+apply a mutation, so a drifting command fails where it runs; run it when you
+change how commands maintain projections
+([its runbook entry](../operations/development.md#tests) says what fails under
+it by design).
+
+`scripts/benchmark-write-path.ts` reports what commands cost as a project
+grows, and `packages/core/src/benchmarks/write-path.test.ts` holds the
+statements and rows of each to a budget.
+
 ## Projection scopes
 
 Organization-level rows (`work_item_id` NULL) are what lists, boards and the
@@ -218,6 +288,13 @@ authoritative row that replaces it share key and scope.
 Iteration reports, the Definition of Ready history and impact preview, member
 and Epic search are read on demand through capabilities; they are not
 projected.
+
+Agents (MCP and the embedded agent) read a scope through `readWorkspace`: the
+stored projections of that scope, after membership, access and the item are
+checked against the domain tables in the same read-only transaction. They see
+the rows browsers synchronize, with one indexed query instead of recomputing
+the scope; `workspace-read.test.ts` holds them equal to a recomputed snapshot,
+in its order wherever it has one (revisions newest first).
 
 Delivery exports (see [delivery.md](delivery.md)) never go through the client
 mutation path: they call external systems and tokens must not reach browsers.

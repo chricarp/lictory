@@ -19,6 +19,7 @@ import {
   writeOperations,
 } from "@lictory/core/domain/projections";
 import type { Tx } from "@lictory/core/domain/service";
+import type { ScopeReads } from "@lictory/core/domain/scope-reads";
 
 // Read projections of the claims module (docs/internals/claims.md). They
 // are part of every snapshot, so `applyMutation`, `rebuildProjections` and
@@ -28,60 +29,90 @@ import type { Tx } from "@lictory/core/domain/service";
 // Live claims, autonomy policies and Definitions of Done of an organization
 // (or one project). Only stored rows are projected: a project without a
 // policy shows Lictory's defaults in every client.
+// `only: "claims"` leaves out policies and definitions, for a writer that
+// cannot change them. Claims are never narrowed further: a command on one
+// item can move the claim of another (resolving a question on a parent
+// resumes the claim on its child), and live claims are few.
 export async function claimOrganizationEntities(
   tx: Tx,
   organizationId: string,
   projectId?: string,
+  only?: "claims",
+  // A command's reads, for its second snapshot to reuse (`scope-reads.ts`).
+  reads?: ScopeReads,
 ): Promise<Entity[]> {
+  const read = <T>(
+    name: string,
+    parameters: unknown,
+    tables: Parameters<ScopeReads["read"]>[2],
+    run: () => PromiseLike<T>,
+  ): Promise<T> =>
+    reads
+      ? reads.read(name, [organizationId, projectId, parameters], tables, run)
+      : Promise.resolve(run());
   const [claims, policies, definitions] = await Promise.all([
-    tx
-      .select()
-      .from(s.workItemClaim)
-      .where(
-        and(
-          eq(s.workItemClaim.organizationId, organizationId),
-          inArray(s.workItemClaim.state, [...liveClaimStates]),
-          projectId ? eq(s.workItemClaim.projectId, projectId) : undefined,
-        ),
-      )
-      .orderBy(asc(s.workItemClaim.createdAt)),
-    tx
-      .select()
-      .from(s.autonomyPolicy)
-      .where(
-        and(
-          eq(s.autonomyPolicy.organizationId, organizationId),
-          projectId ? eq(s.autonomyPolicy.projectId, projectId) : undefined,
-        ),
-      ),
-    tx
-      .select()
-      .from(s.definitionOfDone)
-      .where(
-        and(
-          eq(s.definitionOfDone.organizationId, organizationId),
-          projectId ? eq(s.definitionOfDone.projectId, projectId) : undefined,
-        ),
-      ),
-  ]);
-  const questions = claims.length
-    ? await tx
-        .select({
-          claimId: s.claimQuestion.claimId,
-          threadId: s.claimQuestion.threadId,
-        })
-        .from(s.claimQuestion)
+    read("claims", null, [s.workItemClaim], () =>
+      tx
+        .select()
+        .from(s.workItemClaim)
         .where(
           and(
-            eq(s.claimQuestion.organizationId, organizationId),
-            inArray(
-              s.claimQuestion.claimId,
-              claims.map((c) => c.id),
-            ),
-            isNull(s.claimQuestion.resolvedAt),
+            eq(s.workItemClaim.organizationId, organizationId),
+            inArray(s.workItemClaim.state, [...liveClaimStates]),
+            projectId ? eq(s.workItemClaim.projectId, projectId) : undefined,
           ),
         )
-        .orderBy(asc(s.claimQuestion.askedAt), asc(s.claimQuestion.id))
+        .orderBy(asc(s.workItemClaim.createdAt)),
+    ),
+    only
+      ? []
+      : read("autonomyPolicies", null, [s.autonomyPolicy], () =>
+          tx
+            .select()
+            .from(s.autonomyPolicy)
+            .where(
+              and(
+                eq(s.autonomyPolicy.organizationId, organizationId),
+                projectId
+                  ? eq(s.autonomyPolicy.projectId, projectId)
+                  : undefined,
+              ),
+            ),
+        ),
+    only
+      ? []
+      : read("definitionsOfDone", null, [s.definitionOfDone], () =>
+          tx
+            .select()
+            .from(s.definitionOfDone)
+            .where(
+              and(
+                eq(s.definitionOfDone.organizationId, organizationId),
+                projectId
+                  ? eq(s.definitionOfDone.projectId, projectId)
+                  : undefined,
+              ),
+            ),
+        ),
+  ]);
+  const claimIds = claims.map((c) => c.id);
+  const questions = claims.length
+    ? await read("claimQuestions", claimIds, [s.claimQuestion], () =>
+        tx
+          .select({
+            claimId: s.claimQuestion.claimId,
+            threadId: s.claimQuestion.threadId,
+          })
+          .from(s.claimQuestion)
+          .where(
+            and(
+              eq(s.claimQuestion.organizationId, organizationId),
+              inArray(s.claimQuestion.claimId, claimIds),
+              isNull(s.claimQuestion.resolvedAt),
+            ),
+          )
+          .orderBy(asc(s.claimQuestion.askedAt), asc(s.claimQuestion.id)),
+      )
     : [];
   return [
     ...claims.map(
@@ -214,25 +245,39 @@ export async function evaluateDone(
   tx: Tx,
   organizationId: string,
   subjects: DoneSubject[],
+  // A command's reads, for its second snapshot to reuse (`scope-reads.ts`).
+  // Code evidence and agents come from their own modules and are always read.
+  reads?: ScopeReads,
 ): Promise<Map<string, DoneEvaluation>> {
   const native = subjects.filter((x) => x.deliveryMode === "native");
   const results = new Map<string, DoneEvaluation>();
   if (!native.length) return results;
   const ids = native.map((x) => x.id);
-  const claims = await tx
-    .select({
-      id: s.workItemClaim.id,
-      workItemId: s.workItemClaim.workItemId,
-      ownerId: s.workItemClaim.ownerId,
-    })
-    .from(s.workItemClaim)
-    .where(
-      and(
-        eq(s.workItemClaim.organizationId, organizationId),
-        inArray(s.workItemClaim.workItemId, ids),
-        inArray(s.workItemClaim.state, [...liveClaimStates]),
+  const read = <T>(
+    name: string,
+    parameters: unknown,
+    tables: Parameters<ScopeReads["read"]>[2],
+    run: () => PromiseLike<T>,
+  ): Promise<T> =>
+    reads
+      ? reads.read(name, [organizationId, parameters], tables, run)
+      : Promise.resolve(run());
+  const claims = await read("doneClaims", ids, [s.workItemClaim], () =>
+    tx
+      .select({
+        id: s.workItemClaim.id,
+        workItemId: s.workItemClaim.workItemId,
+        ownerId: s.workItemClaim.ownerId,
+      })
+      .from(s.workItemClaim)
+      .where(
+        and(
+          eq(s.workItemClaim.organizationId, organizationId),
+          inArray(s.workItemClaim.workItemId, ids),
+          inArray(s.workItemClaim.state, [...liveClaimStates]),
+        ),
       ),
-    );
+  );
   const claimed = new Map(claims.map((c) => [c.workItemId, c]));
   const evaluated = native.filter(
     (x) => x.category === "started" || claimed.has(x.id),
@@ -242,56 +287,69 @@ export async function evaluateDone(
   const projectIds = [...new Set(evaluated.map((x) => x.projectId))];
   const [definitions, policies, signOffs, items, changers, agents, evidence] =
     await Promise.all([
-      tx
-        .select()
-        .from(s.definitionOfDone)
-        .where(
-          and(
-            eq(s.definitionOfDone.organizationId, organizationId),
-            inArray(s.definitionOfDone.projectId, projectIds),
+      read("doneDefinitions", projectIds, [s.definitionOfDone], () =>
+        tx
+          .select()
+          .from(s.definitionOfDone)
+          .where(
+            and(
+              eq(s.definitionOfDone.organizationId, organizationId),
+              inArray(s.definitionOfDone.projectId, projectIds),
+            ),
           ),
-        ),
-      tx
-        .select()
-        .from(s.autonomyPolicy)
-        .where(
-          and(
-            eq(s.autonomyPolicy.organizationId, organizationId),
-            inArray(s.autonomyPolicy.projectId, projectIds),
+      ),
+      read("donePolicies", projectIds, [s.autonomyPolicy], () =>
+        tx
+          .select()
+          .from(s.autonomyPolicy)
+          .where(
+            and(
+              eq(s.autonomyPolicy.organizationId, organizationId),
+              inArray(s.autonomyPolicy.projectId, projectIds),
+            ),
           ),
-        ),
-      tx
-        .select()
-        .from(s.doneSignOff)
-        .where(
-          and(
-            eq(s.doneSignOff.organizationId, organizationId),
-            inArray(s.doneSignOff.workItemId, evaluatedIds),
-            isNull(s.doneSignOff.withdrawnAt),
+      ),
+      read("doneSignOffs", evaluatedIds, [s.doneSignOff], () =>
+        tx
+          .select()
+          .from(s.doneSignOff)
+          .where(
+            and(
+              eq(s.doneSignOff.organizationId, organizationId),
+              inArray(s.doneSignOff.workItemId, evaluatedIds),
+              isNull(s.doneSignOff.withdrawnAt),
+            ),
+          )
+          .orderBy(asc(s.doneSignOff.createdAt)),
+      ),
+      read("doneItems", evaluatedIds, [s.workItem, s.workItemType], () =>
+        tx
+          .select({
+            id: s.workItem.id,
+            assigneeId: s.workItem.assigneeId,
+            hasSpecification: s.workItemType.hasSpecification,
+          })
+          .from(s.workItem)
+          .innerJoin(
+            s.workItemType,
+            and(
+              eq(s.workItemType.organizationId, s.workItem.organizationId),
+              eq(s.workItemType.id, s.workItem.typeId),
+            ),
+          )
+          .where(
+            and(
+              eq(s.workItem.organizationId, organizationId),
+              inArray(s.workItem.id, evaluatedIds),
+            ),
           ),
-        )
-        .orderBy(asc(s.doneSignOff.createdAt)),
-      tx
-        .select({
-          id: s.workItem.id,
-          assigneeId: s.workItem.assigneeId,
-          hasSpecification: s.workItemType.hasSpecification,
-        })
-        .from(s.workItem)
-        .innerJoin(
-          s.workItemType,
-          and(
-            eq(s.workItemType.organizationId, s.workItem.organizationId),
-            eq(s.workItemType.id, s.workItem.typeId),
-          ),
-        )
-        .where(
-          and(
-            eq(s.workItem.organizationId, organizationId),
-            inArray(s.workItem.id, evaluatedIds),
-          ),
-        ),
-      propertyChangers(tx, organizationId, projectIds),
+      ),
+      read(
+        "propertyChangers",
+        projectIds,
+        [s.disciplineMember, s.discipline, s.projectMember, s.member],
+        () => propertyChangers(tx, organizationId, projectIds),
+      ),
       claimPorts().agents.agents(tx, organizationId),
       claimPorts().evidence.evidence(tx, organizationId, evaluatedIds),
     ]);
@@ -394,8 +452,9 @@ export async function doneEvaluationEntities(
   tx: Tx,
   organizationId: string,
   subjects: DoneSubject[],
+  reads?: ScopeReads,
 ): Promise<Entity[]> {
-  const evaluated = await evaluateDone(tx, organizationId, subjects);
+  const evaluated = await evaluateDone(tx, organizationId, subjects, reads);
   return [...evaluated.values()].map((e) => e.entity);
 }
 

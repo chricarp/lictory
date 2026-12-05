@@ -56,6 +56,7 @@ import {
   authorize,
   delegation,
   isAdmin,
+  itemSummaries,
   lock,
   organizationDirectory,
   snapshot,
@@ -264,16 +265,29 @@ export type ProjectFacts = {
 
 // The facts claimability is computed from, for one project: its snapshot
 // (items, relations, live claims) and the items in other projects that
-// block its work.
+// block its work. With `itemId`, for that item alone: its summary and its
+// ancestors' (whose specification can cover it), the project's claims,
+// policies and definitions, and its blockers' rows.
 export async function projectFacts(
   tx: Tx,
   organizationId: string,
   projectId: string,
   roster: Roster,
   now: Date,
-  options: { ignoreClaimId?: string } = {},
+  options: { ignoreClaimId?: string; itemId?: string } = {},
 ): Promise<ProjectFacts> {
-  const entities = await snapshot(tx, { organizationId, projectId });
+  const entities = options.itemId
+    ? [
+        ...(await itemSummaries(
+          tx,
+          organizationId,
+          projectId,
+          roster,
+          await lineage(tx, organizationId, options.itemId),
+        )),
+        ...(await claimOrganizationEntities(tx, organizationId, projectId)),
+      ]
+    : await snapshot(tx, { organizationId, projectId });
   const project = entities.find(
     (e): e is EntityOf<"project"> => e.type === "project" && e.id === projectId,
   );
@@ -308,7 +322,11 @@ export async function projectFacts(
       ),
     );
   const byId = new Map<string, ClaimabilityItem>(items.map((i) => [i.id, i]));
-  const outside = [...new Set(blocks.map((b) => b.fromId))].filter(
+  // Blockers count by their status, which their rows hold.
+  const blocking = options.itemId
+    ? blocks.filter((b) => byId.has(b.toId))
+    : blocks;
+  const outside = [...new Set(blocking.map((b) => b.fromId))].filter(
     (id) => !byId.has(id),
   );
   if (outside.length)
@@ -338,7 +356,7 @@ export async function projectFacts(
         archivedAt: row.archivedAt?.toISOString() ?? null,
       });
   const blockersOf = new Map<string, string[]>();
-  for (const b of blocks)
+  for (const b of blocking)
     blockersOf.set(b.toId, [...(blockersOf.get(b.toId) ?? []), b.fromId]);
   const statuses = new Map(roster.statuses.map((x) => [x.id, x]));
   const types = new Map(roster.types.map((t) => [t.id, t]));
@@ -410,6 +428,21 @@ export async function projectFacts(
     facts.linkedPullRequests = (id) => linked.get(id) ?? [];
   }
   return { project, items, claims, entities, key, facts };
+}
+
+// An item and its ancestors, nearest first.
+async function lineage(tx: Tx, organizationId: string, itemId: string) {
+  const rows = await tx.execute<{ id: string }>(sql`
+    with recursive chain(id, parent_id, depth) as (
+      select id, parent_id, 0 from ${s.workItem}
+        where organization_id = ${organizationId} and id = ${itemId}
+      union all
+      select w.id, w.parent_id, c.depth + 1 from ${s.workItem} w
+        join chain c on w.id = c.parent_id
+        where w.organization_id = ${organizationId} and c.depth < 64
+    )
+    select id from chain order by depth`);
+  return [...rows].map((row) => row.id);
 }
 
 // A pull request a person opened keeps the factory off the item, not a
@@ -736,6 +769,7 @@ export async function claimItem(
         row.projectId,
         roster,
         now,
+        { itemId: input.workItemId },
       );
       const item = facts.items.find((i) => i.id === input.workItemId)!;
       const key = facts.key(item);
@@ -1098,6 +1132,7 @@ export async function askQuestion(
         claim.projectId,
         roster,
         now,
+        { itemId: claim.workItemId },
       );
       const claimed = facts.items.find((i) => i.id === claim.workItemId)!;
       // The question goes on the specification the work is agreed against:
