@@ -64,7 +64,27 @@ export type ConnectionFacts = {
    * started: a pooler or proxy answers in PostgreSQL's place.
    */
   proxied?: boolean;
+  /**
+   * The API and worker's connection (DATABASE_URL) only: whether a named
+   * prepared statement is still there in a later transaction, also when
+   * a pooler hands that transaction another server connection.
+   */
+  preparedStatements?: PreparedStatementProbe;
 };
+
+export type PreparedStatementProbe =
+  | {
+      result: "kept";
+      /**
+       * changed: another server connection ran the second transaction;
+       * same: the session kept its server connection (direct, session
+       * pooler); waited: the second transaction got the same server
+       * connection only once the other session's transaction ended.
+       */
+      server: "changed" | "same" | "waited";
+    }
+  | { result: "lost"; error: Failure }
+  | { result: "failed"; error: Failure };
 
 export type ServerFacts = {
   versionNum: number;
@@ -666,12 +686,70 @@ function directConnectionCheck(connections: ConnectionFacts[]) {
   );
 }
 
+// The application prepares its statements by name once per connection
+// (prepared-statements.ts) and runs them again in later transactions. A
+// transaction pooler that hands a later transaction another server
+// connection without the statement breaks every query after the first.
+function preparedStatementsCheck(
+  connection: ConnectionFacts,
+): CompatibilityCheck | undefined {
+  const probe = connection.preparedStatements;
+  if (connection.purpose !== "app" || connection.error || !probe) return;
+  const requirement =
+    "The API and worker's connection keeps prepared statements between transactions (DATABASE_URL)";
+  const fix =
+    "Connect DATABASE_URL directly (DATABASE_URL_UNPOOLED's endpoint), through a session pooler, or through PgBouncer 1.21 or newer in transaction mode with max_prepared_statements set (for example 200).";
+  if (probe.result === "lost")
+    return check(
+      "prepared-statements",
+      requirement,
+      "fail",
+      `A statement prepared in one transaction was gone in the next: a transaction pooler sits in between and does not keep prepared statements (${probe.error.message}).`,
+      fix,
+    );
+  if (probe.result === "failed")
+    return check(
+      "prepared-statements",
+      requirement,
+      "fail",
+      `Could not run a prepared statement in two transactions: ${probe.error.message}`,
+      fix,
+    );
+  if (probe.server === "changed")
+    return check(
+      "prepared-statements",
+      requirement,
+      "pass",
+      "A pooler moved the second transaction to another server connection and the prepared statement was still there.",
+    );
+  if (probe.server === "waited")
+    return check(
+      "prepared-statements",
+      requirement,
+      "warn",
+      "A pooler with a single server connection gave both transactions the same one, so whether it keeps prepared statements could not be told.",
+      fix,
+    );
+  return check(
+    "prepared-statements",
+    requirement,
+    "pass",
+    connection.proxied
+      ? "A session pooler: each session keeps its server connection and its prepared statements."
+      : "A direct connection: prepared statements stay on it.",
+  );
+}
+
 /** Every check, in the order the documentation lists the requirements. */
 export function evaluateCompatibility(
   facts: DatabaseFacts,
 ): CompatibilityCheck[] {
   const checks = facts.connections.flatMap(connectionChecks);
   checks.push(directConnectionCheck(facts.connections));
+  for (const connection of facts.connections) {
+    const prepared = preparedStatementsCheck(connection);
+    if (prepared) checks.push(prepared);
+  }
   if (facts.server) checks.push(...serverChecks(facts.server));
   if (facts.zero) checks.push(...zeroChecks(facts.zero));
   else if (!facts.connections.some((c) => c.purpose === "zero"))
@@ -752,6 +830,70 @@ async function identify(sql: postgres.Sql) {
   const announced = (result as unknown as { state?: { pid?: number } }).state
     ?.pid;
   return { ...row, proxied: announced !== undefined && announced !== row.pid };
+}
+
+/**
+ * Prepares a statement in one transaction and runs it again in a second,
+ * while another session holds a transaction open: a transaction pooler then
+ * has to give the second transaction another server connection, as it does
+ * under load. A direct connection or a session pooler keeps the statement; so
+ * does PgBouncer 1.21+ with max_prepared_statements, which prepares it again
+ * on the new server connection.
+ */
+async function probePreparedStatements(
+  url: string,
+  secret: string,
+): Promise<PreparedStatementProbe> {
+  const prepared = postgres(url, { ...clientOptions, prepare: true });
+  const other = postgres(url, clientOptions);
+  const statement = (sql: postgres.TransactionSql) =>
+    sql<{ pid: number }[]>`
+      SELECT pg_backend_pid() AS pid, ${"lictory-prepared-probe"}::text AS probe`;
+  try {
+    const [first] = await prepared.begin(statement);
+    let release!: () => void;
+    let holding!: () => void;
+    const released = new Promise<void>((resolve) => (release = resolve));
+    const held = new Promise<void>((resolve) => (holding = resolve));
+    const hold = other.begin(async (tx) => {
+      await tx`SELECT 1`;
+      holding();
+      await released;
+    });
+    await Promise.race([held, hold]);
+    // A pool of one server connection waits for the held transaction.
+    let waited = false;
+    const timer = setTimeout(() => {
+      waited = true;
+      release();
+    }, 5_000);
+    try {
+      const [second] = await prepared.begin(statement);
+      return {
+        result: "kept",
+        server:
+          first!.pid !== second!.pid ? "changed" : waited ? "waited" : "same",
+      };
+    } catch (error) {
+      const lost = failure(error, secret);
+      return /prepared statement/i.test(lost.message) ||
+        lost.code === "26000" ||
+        lost.code === "42P05"
+        ? { result: "lost", error: lost }
+        : { result: "failed", error: lost };
+    } finally {
+      clearTimeout(timer);
+      release();
+      await hold.catch(() => undefined);
+    }
+  } catch (error) {
+    return { result: "failed", error: failure(error, secret) };
+  } finally {
+    await Promise.all([
+      prepared.end({ timeout: 2 }),
+      other.end({ timeout: 2 }),
+    ]);
+  }
 }
 
 async function serverFacts(sql: postgres.Sql): Promise<ServerFacts> {
@@ -938,6 +1080,11 @@ export async function inspectDatabase(
           facts.cvr = { canCreateInDatabase: row?.ok ?? false };
         }
       });
+      if (purpose === "app")
+        connection.preparedStatements = await probePreparedStatements(
+          url,
+          secret,
+        );
     } catch (error) {
       connection.error = failure(error, secret);
     }

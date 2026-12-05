@@ -89,6 +89,71 @@ void describe("database compatibility", () => {
     assert.match(formatReport(checks), /^Compatible\.$/m);
   });
 
+  void test("the API's connection must keep prepared statements between transactions", () => {
+    const app = (overrides: Partial<ConnectionFacts>) => ({
+      ...compatibleFacts,
+      connections: [
+        external("migration"),
+        external("zero"),
+        external("app", overrides),
+      ],
+    });
+    const lost = result(
+      app({
+        proxied: true,
+        preparedStatements: {
+          result: "lost",
+          error: {
+            code: "26000",
+            message: 'prepared statement "abc" does not exist',
+          },
+        },
+      }),
+      "prepared-statements",
+    );
+    assert.equal(lost.status, "fail");
+    assert.match(lost.fix!, /max_prepared_statements/);
+    assert.equal(
+      result(
+        app({
+          proxied: true,
+          preparedStatements: { result: "kept", server: "changed" },
+        }),
+        "prepared-statements",
+      ).status,
+      "pass",
+    );
+    // A pool of one server connection proved nothing.
+    assert.equal(
+      result(
+        app({
+          proxied: true,
+          preparedStatements: { result: "kept", server: "waited" },
+        }),
+        "prepared-statements",
+      ).status,
+      "warn",
+    );
+    assert.equal(
+      result(
+        app({ preparedStatements: { result: "kept", server: "same" } }),
+        "prepared-statements",
+      ).status,
+      "pass",
+    );
+    // A session pooler keeps the server connection, and the statements.
+    assert.equal(
+      result(
+        app({
+          proxied: true,
+          preparedStatements: { result: "kept", server: "same" },
+        }),
+        "prepared-statements",
+      ).status,
+      "pass",
+    );
+  });
+
   void test("without logical WAL the check fails and says how to enable it per provider", () => {
     const facts = {
       ...compatibleFacts,
@@ -468,6 +533,7 @@ void describe("a database set up without a superuser", () => {
     assert.equal(by("cvr-database"), "pass", report1);
     assert.equal(by("publication"), "pass", report1);
     assert.equal(by("migration-privileges"), "pass", report1);
+    assert.equal(by("prepared-statements"), "pass", report1);
     // Not a superuser: PostgreSQL refuses event triggers, so degraded mode.
     assert.equal(by("event-triggers"), "warn", report1);
     for (const password of Object.values(passwords))

@@ -211,7 +211,7 @@ export const declarations: readonly Declaration[] = [
     requiredBy: [...server, "collaboration"],
     secret: "issued",
     description:
-      "PostgreSQL connection of the application role. The migration runner uses it only for the `local` target.",
+      "PostgreSQL connection of the application role: direct, a session pooler, or PgBouncer 1.21+ in transaction mode with `max_prepared_statements` (statements are prepared once per connection). The migration runner uses it only for the `local` target.",
   },
   {
     name: "DATABASE_URL_UNPOOLED",
