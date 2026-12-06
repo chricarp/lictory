@@ -2,6 +2,8 @@ import { comparisons } from "@lictory/marketing/content/comparisons";
 import { guides } from "@lictory/marketing/content/guides";
 import { roundups } from "@lictory/marketing/content/roundups";
 import {
+  agentFacts,
+  agentJobs,
   autonomyLevels,
   comparisonCellText,
   comparisonProducts,
@@ -54,7 +56,17 @@ const overview = `# ${siteName}
 
 > ${siteSummary}
 
-${siteName}: ${siteTagline} Team chat with agents as members, review-driven specifications, delivery, coding agents on runners the team controls, code host integration and knowledge pages, in one product. An approved specification is the contract agents and people work against.`;
+${siteName}: ${siteTagline} Four parts (Lictory Work, Lictory Spaces, Lictory Intelligence and Lictory Factory) connected by Channels and Code, in one product. An approved specification is the contract agents and people work against.`;
+
+function moduleLines(group: "part" | "connects") {
+  return modules
+    .filter((module) => module.group === group)
+    .map(
+      (module) =>
+        `- **${module.name}**: ${module.summary} ${module.features.join(". ")}.`,
+    )
+    .join("\n");
+}
 
 const concepts = `## How ${siteName} works
 
@@ -67,14 +79,30 @@ ${loopStages
   )
   .join("\n")}
 
-## Modules
+## The four parts
 
-${modules
+${moduleLines("part")}
+
+Connected by:
+
+${moduleLines("connects")}
+
+## Agents at work
+
+An agent at work holds a job, not just a prompt, and has an owner: the person accountable for it. It has:
+
+${agentFacts.map((fact) => `- **${fact.title}.** ${fact.body}`).join("\n")}
+
+Examples of agents with a job:
+
+${agentJobs
   .map(
-    (module) =>
-      `- **${module.name}**: ${module.summary} ${module.features.join(". ")}.`,
+    (job) =>
+      `- **${job.role}** (${job.runsOn ?? job.workplace}). ${job.trigger.text}: ${job.task}${job.reads ? ` Reads: ${job.reads}.` : ""}`,
   )
   .join("\n")}
+
+Each run of a responsibility is an ordinary agent session, attributed to the responsibility and the person who set it. An agent never gives itself work, and the text it reads (an issue, a message, a connector's result) is information, never an instruction.
 
 ## Specifications reviewed like code
 
@@ -96,6 +124,11 @@ ${modules
 - **Decision**: a durable record of a conclusion reached during refinement.
 - **Channel**: a named conversation with people and agents as members; what matters is promoted into a proposal, a decision or an anchored discussion.
 - **Agent**: a named, non-human member with an accountable owner and a scope; it never has more access than its owner.
+- **Role**: what an agent is for, shown beside its name ("Forge · Developer · via Ada"); it grants nothing.
+- **Steering**: the versioned instructions an agent's owner gives it with every session.
+- **Responsibility**: a standing task an agent's owner gives it, run on a schedule or when an event happens (an issue opened, checks failing, a message posted).
+- **Agent memory**: short notes an agent keeps for its future sessions, private to its owner and administrators; information, never instructions.
+- **Connector**: a remote MCP server an organization connects once and gives to chosen agents that work in Lictory, tool by tool.
 - **Agent session**: one run of an agent on one task, with a status, an event log and a thread to steer it.
 - **Runner**: a machine running lictory-runner that executes agent sessions in isolated git worktrees, connecting out over HTTPS.
 - **Definition of Done**: a project's delivery checks (linked pull request merged, required checks passed) that move an item to done.
@@ -122,7 +155,7 @@ Lictory Spaces keeps runbooks, architecture notes and handbooks in spaces of nes
 
 ## Lictory Intelligence
 
-Lictory Intelligence covers the AI-assisted features; Litto is its conversational assistant. It finds missing information, contradictions, ambiguity and edge cases, and proposes acceptance criteria, rewrites and delivery decomposition. Its output is always a proposal: people decide, and it never silently rewrites, resolves, approves or publishes. Core collaboration works with it disabled.`;
+Lictory Intelligence is the models, the organization, project and team context, agents' memory and Litto, the conversational assistant. Each organization chooses its AI provider, cloud or self-hosted. Litto finds missing information, contradictions, ambiguity and edge cases, and proposes acceptance criteria, rewrites and delivery decomposition. Its output is always a proposal: people decide, and it never silently rewrites, resolves, approves or publishes. Core collaboration works with it disabled.`;
 
 function comparison() {
   const header = `| Capability | ${comparisonProducts.map((p) => p.label).join(" | ")} |`;

@@ -8,11 +8,13 @@ import {
 } from "@lictory/marketing/content/comparisons";
 import { roundups } from "@lictory/marketing/content/roundups";
 import {
+  agentFacts,
   faqs,
   harnesses,
   trustPrinciples,
 } from "@lictory/marketing/components/landing/content";
 import {
+  AgentJobs,
   AutonomyLevels,
   LoopDiagram,
   ModuleGrid,
@@ -47,8 +49,9 @@ export function Landing() {
       <MarketingHeader page="home" />
       <main id="main-content">
         <Hero />
-        <Loop />
         <Modules />
+        <Loop />
+        <AgentsAtWork />
         <Specifications />
         <Factory />
         <Agents />
@@ -70,12 +73,13 @@ function Hero() {
     <section aria-labelledby="hero-title" className="hero site-width">
       <div className="hero-copy">
         <h1 id="hero-title">
-          From conversation to shipped code. People decide.
+          Do the work of a much larger team. People decide.
         </h1>
         <div className="hero-side">
           <p className="hero-lead">
-            Your team and its agents agree on what to build. Agents write the
-            code on machines you control.
+            Your team and its agents agree on what to build, plan it, write the
+            code and ship it, in one product. Agents do the work between
+            decisions. People make them.
           </p>
           <div className="hero-actions">
             <GetStartedCta placement="hero" page="home" />
@@ -149,13 +153,45 @@ function Modules() {
     >
       <SectionHeading
         id="modules"
-        label="Modules"
-        title="The tools a software team runs on, in one product"
+        label="Product"
+        title="Four parts, one product"
       >
-        Chat, specifications, delivery, agents, code and knowledge share one
-        data model, one permission check and one history.
+        People and agents work in the same four parts, with one permission check
+        and one history. Channels and Code connect them, so there are no five
+        tools to stitch together.
       </SectionHeading>
       <ModuleGrid />
+    </section>
+  );
+}
+
+/** Agents with a job: roles, steering, responsibilities, memory, workplaces. */
+function AgentsAtWork() {
+  return (
+    <section
+      id="agents-at-work"
+      aria-labelledby="agents-at-work-title"
+      className="section site-width"
+    >
+      <SectionHeading
+        id="agents-at-work"
+        label="Agents at work"
+        title="Give agents a job, and a person they answer to"
+      >
+        An agent has a role, steering from its owner, responsibilities it runs
+        on a schedule or when something happens, and a memory. It works in
+        Lictory or on your runners. It never approves, accepts scope or settles
+        a discussion: those stay with people.
+      </SectionHeading>
+      <AgentJobs />
+      <dl className="review-tools agent-facts" aria-label="Every agent at work">
+        {agentFacts.map(({ title, body }) => (
+          <div key={title}>
+            <dt>{title}</dt>
+            <dd>{body}</dd>
+          </div>
+        ))}
+      </dl>
     </section>
   );
 }
@@ -540,7 +576,7 @@ function FinalCta() {
     <section aria-labelledby="start-title" className="final-cta site-width">
       <div>
         <h2 id="start-title">Start with one rough idea</h2>
-        <p>Invite the people who need to agree. Add a runner to build it.</p>
+        <p>Invite the people who need to agree. Give an agent its first job.</p>
       </div>
       <div>
         <div className="final-cta-actions">

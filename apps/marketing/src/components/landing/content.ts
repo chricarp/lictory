@@ -59,20 +59,79 @@ export const loopStages: ReadonlyArray<{
 ];
 
 export type ModuleId =
-  "channels" | "work" | "factory" | "code" | "spaces" | "desktop";
+  | "work"
+  | "spaces"
+  | "intelligence"
+  | "factory"
+  | "channels"
+  | "code"
+  | "desktop";
 
-/** The product's modules: surfaces over one data model and one permission check. */
+/**
+ * The product: four parts people and agents work in, and what connects them.
+ * All of them are surfaces over one data model and one permission check.
+ */
 export const modules: ReadonlyArray<{
   id: ModuleId;
   name: string;
+  /** One of the four parts, or what connects them. */
+  group: "part" | "connects";
   summary: string;
   features: readonly string[];
   /** Where to get the module, when it is installed apart from the server. */
   link?: { label: string; href: string };
 }> = [
   {
+    id: "work",
+    name: "Lictory Work",
+    group: "part",
+    summary:
+      "Specifications reviewed like code, then delivery on boards, backlogs and iterations.",
+    features: [
+      "Revisions, diffs and revision-bound approvals",
+      "Boards, backlog, sprints, cycles and estimates",
+      "Items that record the revision they came from",
+    ],
+  },
+  {
+    id: "spaces",
+    name: "Lictory Spaces",
+    group: "part",
+    summary:
+      "What your organization, projects and teams know, written together.",
+    features: [
+      "Edit one live draft together",
+      "Publish directly, or review changes as pull requests",
+      "Mention work items with their live status",
+    ],
+  },
+  {
+    id: "intelligence",
+    name: "Lictory Intelligence",
+    group: "part",
+    summary: "Your models, your context, agents’ memory and Litto.",
+    features: [
+      "Any provider you configure, or models on your own servers",
+      "Context for the organization, each project and each team",
+      "Litto finds gaps and proposes changes; people decide",
+    ],
+  },
+  {
+    id: "factory",
+    name: "Lictory Factory",
+    group: "part",
+    summary:
+      "Agents at work, each with a role, steering, responsibilities and an owner.",
+    features: [
+      "Work in Lictory, or on runners you control",
+      "Run on a schedule or when something happens",
+      "A thread to steer each session, and its event log",
+    ],
+  },
+  {
     id: "channels",
     name: "Channels",
+    group: "connects",
     summary: "Team chat for people and agents.",
     features: [
       "Mention agents by handle",
@@ -81,28 +140,9 @@ export const modules: ReadonlyArray<{
     ],
   },
   {
-    id: "work",
-    name: "Work",
-    summary: "Specifications reviewed like code, and the delivery they plan.",
-    features: [
-      "Revisions, diffs and revision-bound approvals",
-      "Boards, backlog, sprints, cycles and estimates",
-      "Items that record the revision they came from",
-    ],
-  },
-  {
-    id: "factory",
-    name: "Factory",
-    summary: "Agents, their sessions and their runners.",
-    features: [
-      "A thread to steer each session, and its event log",
-      "Message, interrupt, cancel or retry",
-      "Approval requests for missing permissions",
-    ],
-  },
-  {
     id: "code",
     name: "Code",
+    group: "connects",
     summary: "Pull requests, issues and checks, linked to work items.",
     features: [
       "GitHub, GitLab and Bitbucket, cloud or self-managed",
@@ -111,18 +151,9 @@ export const modules: ReadonlyArray<{
     ],
   },
   {
-    id: "spaces",
-    name: "Spaces",
-    summary: "Runbooks, architecture notes and handbooks, written together.",
-    features: [
-      "Edit one live draft together",
-      "Publish directly, or review changes as pull requests",
-      "Mention work items with their live status",
-    ],
-  },
-  {
     id: "desktop",
     name: "Desktop",
+    group: "connects",
     summary:
       "Every Lictory server you use, in one window. macOS, Windows and Linux.",
     features: [
@@ -131,6 +162,94 @@ export const modules: ReadonlyArray<{
       "Coming: a personal runner on the same machine",
     ],
     link: { label: "Download the desktop app", href: "/download" },
+  },
+];
+
+/**
+ * Agents with a job: the examples the landing page shows as agent cards and
+ * llms.txt lists. Every trigger is one Lictory has (a schedule, an event of
+ * the responsibility catalog, or the Build policy's dispatcher).
+ */
+export const agentJobs: ReadonlyArray<{
+  role: string;
+  agent: string;
+  owner: string;
+  /** Where it works: in Lictory (hosted) or on a runner. */
+  workplace: string;
+  trigger: { kind: "schedule" | "event" | "ready"; text: string };
+  task: string;
+  /** What it reads beyond Lictory, if anything. */
+  reads?: string;
+  /** For an agent on a runner: its harness and machine. */
+  runsOn?: string;
+  last: { tone: "ok" | "wait" | "run"; text: string };
+}> = [
+  {
+    role: "Analyst",
+    agent: "Lens",
+    owner: "Maya Chen",
+    workplace: "In Lictory",
+    trigger: { kind: "schedule", text: "Weekdays at 09:00" },
+    task: "Summarize yesterday’s product analytics in #product.",
+    reads: "Product analytics, through a connector",
+    last: { tone: "ok", text: "Posted in #product at 09:04" },
+  },
+  {
+    role: "Triager",
+    agent: "Sift",
+    owner: "Jonas Weber",
+    workplace: "In Lictory",
+    trigger: { kind: "event", text: "When an issue is opened" },
+    task: "Find related work and import the issue into the right project.",
+    last: { tone: "ok", text: "Imported issue #87 as PAY-151" },
+  },
+  {
+    role: "On-call engineer",
+    agent: "Beacon",
+    owner: "Theo Martin",
+    workplace: "In Lictory",
+    trigger: { kind: "event", text: "When checks fail on main" },
+    task: "Read the errors and metrics, find the likely cause, report in #ops.",
+    reads: "Error tracking and metrics, through connectors",
+    last: { tone: "wait", text: "Waiting on Theo to approve a tool call" },
+  },
+  {
+    role: "Developer",
+    agent: "Forge",
+    owner: "Priya Shah",
+    workplace: "On a runner",
+    trigger: { kind: "ready", text: "When work is ready, under Build" },
+    task: "Claim the item, write the code, open the pull request, answer review.",
+    runsOn: "Claude Code on build-01",
+    last: { tone: "run", text: "Working on PAY-148 · #318" },
+  },
+];
+
+/** What an agent at work has, and who decides each part of it. */
+export const agentFacts: ReadonlyArray<{ title: string; body: string }> = [
+  {
+    title: "A role and a home",
+    body: "What it is for, and the organization, project or team it belongs to. Neither grants access.",
+  },
+  {
+    title: "Steering from its owner",
+    body: "Instructions for every session, versioned. Each session records the version it got.",
+  },
+  {
+    title: "Responsibilities",
+    body: "Work it does unasked, on a schedule or when an issue opens, checks fail or someone posts. Set by a person.",
+  },
+  {
+    title: "A memory",
+    body: "Notes it keeps for its next sessions, private to its owner and admins. Information, never instructions.",
+  },
+  {
+    title: "In Lictory or on your runners",
+    body: "Agents in Lictory need nothing installed. Coding agents run on machines you control.",
+  },
+  {
+    title: "Connectors",
+    body: "Agents in Lictory read your analytics, error tracking or support desk through MCP servers an admin turns on, tool by tool.",
   },
 ];
 
@@ -226,6 +345,12 @@ export const stackRows: ReadonlyArray<{
       "Agents with an owner and a scope, on your runners, with per-session credentials.",
   },
   {
+    need: "Give agents standing work",
+    stack: "Scripts and scheduled jobs with a shared API key.",
+    lictory:
+      "Responsibilities on a schedule or an event. Each run is a session with an owner.",
+  },
+  {
     need: "Keep what the team knows",
     stack: "A separate wiki with its own permissions.",
     lictory: "Spaces, with the same reviewed history as specifications.",
@@ -247,11 +372,21 @@ export const faqs: ReadonlyArray<{ question: string; answer: string }> = [
   {
     question: "What is Lictory?",
     answer:
-      "The control plane of a software factory. Your team and its agents talk, agree on a specification reviewed like code, and ship it: agents write the code on runners you control, people make the decisions.",
+      "One self-hosted product where a small team and its agents do the work of a much larger one. It has four parts: Lictory Work (specifications reviewed like code, and their delivery), Lictory Spaces (what the team knows), Lictory Intelligence (models, context and memory) and Lictory Factory (agents with roles and responsibilities). Agents do the work between decisions. People make the decisions.",
   },
   {
     question: "Is Lictory open source?",
     answer: `${openSource.summary} ${openSource.detail}`,
+  },
+  {
+    question: "What can agents do without being asked?",
+    answer:
+      "What their owner gives them as responsibilities: a task that runs on a schedule (every weekday at 09:00) or when something happens (an issue is opened, checks fail, someone posts in a channel). Each run is a session attributed to the person who set it. An agent never gives itself work.",
+  },
+  {
+    question: "Do agents need a runner?",
+    answer:
+      "Only to write code. Agents that work in Lictory need nothing installed: Lictory runs them with your organization’s AI provider, and they work with items, pages, channels and the connectors an admin gives them. Coding agents run on runners you control.",
   },
   {
     question: "Which coding agents can run in Lictory?",
@@ -286,7 +421,7 @@ export const faqs: ReadonlyArray<{ question: string; answer: string }> = [
   {
     question: "Can we use Lictory without AI or agents?",
     answer:
-      "Yes. Channels, specifications, reviews, delivery and Spaces work with no agent, runner, model or code host configured.",
+      "Yes. Channels, specifications, reviews, delivery and Spaces work with no agent, runner, model or code host configured. Agents that work in Lictory need an AI provider.",
   },
   {
     question: "Which AI models can we use? Can they run on our own servers?",
