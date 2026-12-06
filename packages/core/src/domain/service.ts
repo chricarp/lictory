@@ -34,6 +34,7 @@ import {
   isSpaceCommand,
   isTypeCommand,
   noCapabilities,
+  reservedProjectKeys,
   type Capabilities,
   type Directory,
   type Discipline,
@@ -3434,7 +3435,7 @@ export async function applyMutation(
       case "createProject": {
         require(admin, "An organization administrator must create projects.");
         // Keys become URL segments beside fixed workspace routes.
-        if (reservedKeys.has(c.key))
+        if (reservedProjectKeys.has(c.key))
           throw new DomainError(
             "validation",
             `${c.key} is reserved by Lictory. Choose another key.`,
@@ -5848,24 +5849,6 @@ const spaceAccessCommands = new Set<string>([
   "setProjectMember",
   "setDisciplineMember",
   "setTeamMembership",
-]);
-// Organization-level page segments (`/{org}/{segment}`) a project key would
-// otherwise share with its address.
-const reservedKeys = new Set([
-  "INBOX",
-  "SETTINGS",
-  "ACCOUNT",
-  "ITEMS",
-  "TEAMS",
-  "PROJECTS",
-  "INTELLIGENCE",
-  "NOTIFICATIONS",
-  "SEARCH",
-  "SPACES",
-  // Lictory Channels lives at /{org}/channels.
-  "CHANNELS",
-  "FACTORY",
-  "CODE",
 ]);
 // Commands that operate on a specification and its review. Types without a
 // specification still keep a revisioned description, but are not reviewed.
