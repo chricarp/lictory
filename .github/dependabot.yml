@@ -17,6 +17,10 @@ updates:
       # `@ai-sdk/*` provider must move together or their model types diverge.
       ai-sdk:
         patterns: ["ai", "@ai-sdk/*"]
+      # The collaboration server, the browser provider and their shared
+      # message types speak one protocol: they move together.
+      hocuspocus:
+        patterns: ["@hocuspocus/*"]
     # TypeScript 7 ships no JavaScript compiler API, and typescript-eslint
     # (type-aware lint, also loaded by eslint-config-next) refuses to load on
     # it. Lift this once a typescript-eslint release supports TypeScript 7
