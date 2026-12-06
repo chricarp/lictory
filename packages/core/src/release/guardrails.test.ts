@@ -590,7 +590,8 @@ void test("nightly pruning never runs on forks, queues with nightlies and delete
 
 void test("PR title enforcement never checks out or runs untrusted PR code", () => {
   const title = workflow("pr-title");
-  assert.ok(Object.hasOwn(title.on, "pull_request_target"));
+  assert.ok(Object.hasOwn(title.on, "pull_request"));
+  assert.ok(!Object.hasOwn(title.on, "pull_request_target"));
   const steps = title.jobs.title!.steps!;
   assert.ok(steps.every((step) => !step.uses?.includes("checkout")));
   assert.match(
