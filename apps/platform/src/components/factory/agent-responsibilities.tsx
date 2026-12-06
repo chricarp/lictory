@@ -144,7 +144,8 @@ export function AgentResponsibilities({ agent }: { agent: AgentEntity }) {
       <Panel
         title="Responsibilities"
         icon={<Repeat />}
-        count={own.length}
+        // A zero count reads as "no rows"; the form for a new one is a row.
+        count={own.length > 0 ? own.length : undefined}
         actions={
           canAdd &&
           editing !== "new" && (

@@ -112,7 +112,21 @@ test("an owner gives an agent a scheduled responsibility and runs it now", async
   await page.getByRole("link", { name: /Morning digest/ }).click();
   await expect(page).toHaveURL(/#responsibilities$/);
 
-  // Run it now: a session starts, started by the responsibility.
+  // Run it now (once the runner has said which harnesses it has): a session
+  // starts, started by the responsibility.
+  await expect
+    .poll(
+      () =>
+        withDb((db) =>
+          db
+            .select({ harnesses: s.runner.harnesses })
+            .from(s.runner)
+            .where(eq(s.runner.organizationId, seeded.organizationId))
+            .then((rows) => rows[0]?.harnesses?.length ?? 0),
+        ),
+      { timeout: 15_000 },
+    )
+    .toBeGreaterThan(0);
   await row.getByRole("button", { name: "Run now" }).click();
   const last = row.locator("[data-last-run]");
   await expect(last).toContainText("Ran", { timeout: 15_000 });
