@@ -1,5 +1,6 @@
 import { and, eq, inArray, sql } from "drizzle-orm";
 import * as s from "@lictory/core/db/schema";
+import { anyOf } from "@lictory/core/db/any-of";
 import { logoUrl, type LogoKind } from "@lictory/core/branding/logo";
 import {
   diffProjections,
@@ -7,6 +8,7 @@ import {
   organizationLevelTypes,
   organizationProfileKey,
   projectionRow,
+  type DirectoryProjection,
   type OrganizationProfile,
   type ProjectionOperation,
   type ProjectionRow,
@@ -86,7 +88,7 @@ async function deleteKeys(tx: Tx, organizationId: string, keys: string[]) {
       .where(
         and(
           eq(s.syncEntity.organizationId, organizationId),
-          inArray(s.syncEntity.key, keys.slice(index, index + BATCH)),
+          anyOf(s.syncEntity.key, keys.slice(index, index + BATCH)),
         ),
       );
 }
@@ -194,14 +196,24 @@ async function organizationProfile(
   };
 }
 
+// The directory and the organization's profile as a writer read them in its
+// transaction, when it changed none of their inputs since.
+export type KnownDirectory = {
+  directory: DirectoryProjection;
+  profile: OrganizationProfile;
+};
+
 async function directoryRows(
   tx: Tx,
   organizationId: string,
+  known?: KnownDirectory,
 ): Promise<ProjectionRow[]> {
-  const [profile, directory] = await Promise.all([
-    organizationProfile(tx, organizationId),
-    organizationDirectory(tx, organizationId),
-  ]);
+  const [profile, directory] = known
+    ? [known.profile, known.directory]
+    : await Promise.all([
+        organizationProfile(tx, organizationId),
+        organizationDirectory(tx, organizationId),
+      ]);
   if (!profile) return [];
   const row = (key: string, type: string, data: object): ProjectionRow => ({
     key,
@@ -226,8 +238,22 @@ export async function refreshDirectoryProjection(
   organizationId: string,
 ) {
   await lock(tx, organizationId);
+  return writeDirectoryProjection(tx, organizationId);
+}
+
+// The same for a writer that already holds the organization lock. `known` is
+// the directory and profile as that writer read them in this transaction: a
+// writer that changed none of their inputs since passes them instead of
+// having every table read again. The stored rows are still compared with
+// them, so a directory that fell behind (a Better Auth change whose refresh
+// did not run) is repaired by the next mutation as before.
+export async function writeDirectoryProjection(
+  tx: Tx,
+  organizationId: string,
+  known?: KnownDirectory,
+) {
   const [rows, stored] = await Promise.all([
-    directoryRows(tx, organizationId),
+    directoryRows(tx, organizationId, known),
     tx
       .select({ key: s.syncEntity.key, data: s.syncEntity.data })
       .from(s.syncEntity)

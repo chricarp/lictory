@@ -17,8 +17,7 @@ import {
   followReadinessChecks,
   lock,
   organizationDirectory,
-  projectReadiness,
-  snapshot,
+  scopeChanges,
   type Database,
   type Tx,
 } from "@lictory/core/domain/service";
@@ -242,11 +241,10 @@ async function finish(
     };
     // An item review is evidence for the item's Lictory Intelligence
     // readiness check, so it can move the item to or from ready.
+    const changes = await scopeChanges(tx, scope);
     const readinessBefore =
-      run.kind === "item_review"
-        ? await projectReadiness(tx, run.organizationId, scope.projectId)
-        : undefined;
-    const before = await snapshot(tx, scope);
+      run.kind === "item_review" ? changes.readiness : undefined;
+    const before = changes.before;
     await write(tx, current);
     const others = readinessBefore
       ? (
@@ -263,12 +261,12 @@ async function finish(
           )
         ).filter((change) => change.workItemId !== run.workItemId)
       : [];
-    let after = await snapshot(tx, scope);
+    let after = await changes.after();
     if (
       run.kind === "pr_action" &&
       (await notifyMergeable(tx, scope, before, after))
     )
-      after = await snapshot(tx, scope);
+      after = await changes.after();
     await writeProjections(tx, run.organizationId, before, after, scope);
     // Parents' readiness (children ready) lives in their own scopes.
     await writeEntities(

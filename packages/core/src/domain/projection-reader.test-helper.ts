@@ -1,4 +1,6 @@
+import { AsyncLocalStorage } from "node:async_hooks";
 import { eq } from "drizzle-orm";
+import { PostgresJsSession } from "drizzle-orm/postgres-js";
 import * as s from "@lictory/core/db/schema";
 import {
   PROTOCOL,
@@ -17,10 +19,12 @@ import {
   expectedProjections,
 } from "@lictory/core/domain/projections";
 import {
+  auditMutations,
   authorize,
   directory,
   executeMutation,
   type Database,
+  type Tx,
 } from "@lictory/core/domain/service";
 
 // Test access to the synchronized projections in the shape the domain suites
@@ -208,7 +212,10 @@ export function projectionService(
 
 // Keys whose stored projection differs from what the domain implies
 // (missing, stale or extra rows). Empty when the invariant holds.
-export async function projectionDrift(db: Database, organizationId: string) {
+export async function projectionDrift(
+  db: Database | Tx,
+  organizationId: string,
+) {
   return db.transaction(async (tx) => {
     const expected = await expectedProjections(tx, organizationId);
     const stored = await tx
@@ -234,5 +241,53 @@ export async function projectionDrift(db: Database, organizationId: string) {
     // invariant.
     drift.push(...(await spaceProjectionDrift(tx, organizationId)));
     return drift.sort();
+  });
+}
+
+// Checks the invariant for every mutation applied in this process, inside the
+// transaction that applied it and at its end (LICTORY_AUDIT_PROJECTIONS,
+// scripts/test-setup.ts). The end, because a writer may apply a command in the
+// middle of its own transaction and write its own projections after it
+// (claims): what must equal a rebuild is what the transaction commits.
+const audited = new AsyncLocalStorage<Set<string>>();
+let transactionsAudited = false;
+export function auditProjections() {
+  const check = async (tx: Tx, organizationId: string) => {
+    const drift = await projectionDrift(tx, organizationId);
+    if (drift.length)
+      throw new Error(
+        `Projections differ from a rebuild after this mutation: ${drift.join(", ")}`,
+      );
+  };
+  if (!transactionsAudited) {
+    transactionsAudited = true;
+    // Every outermost transaction of a Drizzle database starts here.
+    const session = PostgresJsSession.prototype as unknown as {
+      transaction: (
+        this: unknown,
+        run: (tx: Tx) => Promise<unknown>,
+        config?: unknown,
+      ) => Promise<unknown>;
+    };
+    const begin = session.transaction;
+    session.transaction = function (run, config) {
+      const organizations = new Set<string>();
+      return begin.call(
+        this,
+        (tx) =>
+          audited.run(organizations, async () => {
+            const result = await run(tx);
+            for (const organizationId of organizations)
+              await check(tx, organizationId);
+            return result;
+          }),
+        config,
+      );
+    };
+  }
+  auditMutations(async (tx, organizationId) => {
+    const organizations = audited.getStore();
+    if (organizations) organizations.add(organizationId);
+    else await check(tx, organizationId);
   });
 }
