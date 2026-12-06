@@ -28,6 +28,10 @@ import { toast } from "@lictory/ui/toast";
 import { useWorkspace } from "@lictory/platform/components/workspace/provider";
 import { harnessLabel } from "@lictory/platform/components/factory/labels";
 import {
+  WORKS_IN_LICTORY,
+  WorkplaceChoice,
+} from "@lictory/platform/components/factory/agent-workplace";
+import {
   FactoryPage,
   useItemKey,
   useSessionStateOf,
@@ -74,7 +78,7 @@ export function FactoryAgents() {
       mine={agent.ownerId === userId}
       canArchive={agent.ownerId === userId || isAdmin}
       canStart={
-        agent.kind === "runner" &&
+        (agent.kind === "runner" || agent.kind === "hosted") &&
         !agent.archivedAt &&
         (agent.ownerId === userId || agent.shared)
       }
@@ -207,9 +211,11 @@ export async function toggleArchived(
 export function agentKindLabel(agent: AgentEntity) {
   return agent.kind === "runner"
     ? harnessLabel(agent.harness)
-    : agent.kind === "intelligence"
-      ? "Lictory Intelligence"
-      : "External (MCP)";
+    : agent.kind === "hosted"
+      ? WORKS_IN_LICTORY
+      : agent.kind === "intelligence"
+        ? "Lictory Intelligence"
+        : "External (MCP)";
 }
 
 function AgentRow({
@@ -371,8 +377,15 @@ export function AgentDialog({
   const { organization, directory } = useWorkspace();
   const { runners } = useFactory();
   const router = useRouter();
-  const [kind, setKind] = useState<"runner" | "external">(
-    agent?.kind === "external" ? "external" : "runner",
+  const machines = runners.filter((r) => !r.hosted && !r.revokedAt);
+  // A new agent works in Lictory unless the team has connected a runner:
+  // the choice that needs no setup comes first.
+  const [kind, setKind] = useState<"runner" | "hosted" | "external">(
+    agent?.kind === "external" || agent?.kind === "hosted"
+      ? agent.kind
+      : agent || machines.length
+        ? "runner"
+        : "hosted",
   );
   const [name, setName] = useState(agent?.name ?? "");
   const [handle, setHandle] = useState(agent?.handle ?? "");
@@ -424,7 +437,9 @@ export function AgentDialog({
           instructions,
           defaultRunnerId: defaultRunnerId || null,
         }
-      : {}),
+      : kind === "hosted"
+        ? { model: model.trim() || null, instructions }
+        : {}),
   };
   const submit = async () => {
     setPending(true);
@@ -434,6 +449,7 @@ export function AgentDialog({
         await callCapability("updateAgent", {
           organizationId: organization.id,
           agentId: agent.id,
+          ...(kind !== agent.kind && kind !== "external" ? { kind } : {}),
           ...fields,
         });
       else {
@@ -492,13 +508,24 @@ export function AgentDialog({
       <div className="space-y-4">
         {!agent && (
           <Segmented
-            value={kind}
-            onValueChange={(v) => setKind(v)}
+            value={kind === "external" ? "external" : "lictory"}
+            onValueChange={(v) =>
+              setKind(
+                v === "external"
+                  ? "external"
+                  : machines.length
+                    ? "runner"
+                    : "hosted",
+              )
+            }
             aria-label="Kind of agent"
           >
-            <SegmentedItem value="runner">Runs on a runner</SegmentedItem>
+            <SegmentedItem value="lictory">Lictory runs it</SegmentedItem>
             <SegmentedItem value="external">External MCP client</SegmentedItem>
           </Segmented>
+        )}
+        {kind !== "external" && (
+          <WorkplaceChoice value={kind} onValueChange={setKind} />
         )}
         <div className="grid grid-cols-[4rem_1fr] gap-3">
           <div className="space-y-1.5">
@@ -569,29 +596,31 @@ export function AgentDialog({
             onChange={(e) => setDescription(e.target.value)}
           />
         </div>
-        {kind === "runner" && (
+        {kind !== "external" && (
           <>
             <div className="grid gap-3 sm:grid-cols-2">
-              <div className="space-y-1.5">
-                <label htmlFor={ids.harness} className={label}>
-                  Harness
-                </label>
-                <DropdownSelect
-                  id={ids.harness}
-                  value={harness}
-                  onValueChange={setHarness}
-                  size="lg"
-                  className="w-full"
-                >
-                  {harnessIds
-                    .filter((id) => id !== "opencode" && id !== "gemini")
-                    .map((id) => (
-                      <DropdownSelectOption key={id} value={id}>
-                        {harnessLabels[id]}
-                      </DropdownSelectOption>
-                    ))}
-                </DropdownSelect>
-              </div>
+              {kind === "runner" && (
+                <div className="space-y-1.5">
+                  <label htmlFor={ids.harness} className={label}>
+                    Harness
+                  </label>
+                  <DropdownSelect
+                    id={ids.harness}
+                    value={harness}
+                    onValueChange={setHarness}
+                    size="lg"
+                    className="w-full"
+                  >
+                    {harnessIds
+                      .filter((id) => id !== "opencode" && id !== "gemini")
+                      .map((id) => (
+                        <DropdownSelectOption key={id} value={id}>
+                          {harnessLabels[id]}
+                        </DropdownSelectOption>
+                      ))}
+                  </DropdownSelect>
+                </div>
+              )}
               <div className="space-y-1.5">
                 <label htmlFor={ids.model} className={label}>
                   Model{" "}
@@ -603,9 +632,9 @@ export function AgentDialog({
                   id={ids.model}
                   value={model}
                   maxLength={120}
-                  disabled={harness === "lictory"}
+                  disabled={kind === "runner" && harness === "lictory"}
                   placeholder={
-                    harness === "lictory"
+                    kind === "hosted" || harness === "lictory"
                       ? "The organization’s model"
                       : "The harness’s default"
                   }
@@ -614,31 +643,31 @@ export function AgentDialog({
                 />
               </div>
             </div>
-            <div className="space-y-1.5">
-              <label htmlFor={ids.runner} className={label}>
-                Runner
-              </label>
-              <DropdownSelect
-                id={ids.runner}
-                value={defaultRunnerId}
-                onValueChange={setDefaultRunnerId}
-                size="lg"
-                className="w-full"
-                placeholder="Any runner that can run it"
-              >
-                <DropdownSelectOption value="">
-                  Any runner that can run it
-                </DropdownSelectOption>
-                {runners
-                  .filter((r) => !r.revokedAt)
-                  .map((runner) => (
+            {kind === "runner" && (
+              <div className="space-y-1.5">
+                <label htmlFor={ids.runner} className={label}>
+                  Runner
+                </label>
+                <DropdownSelect
+                  id={ids.runner}
+                  value={defaultRunnerId}
+                  onValueChange={setDefaultRunnerId}
+                  size="lg"
+                  className="w-full"
+                  placeholder="Any runner that can run it"
+                >
+                  <DropdownSelectOption value="">
+                    Any runner that can run it
+                  </DropdownSelectOption>
+                  {machines.map((runner) => (
                     <DropdownSelectOption key={runner.id} value={runner.id}>
                       {runner.name}
                       {runner.personal ? " (personal)" : ""}
                     </DropdownSelectOption>
                   ))}
-              </DropdownSelect>
-            </div>
+                </DropdownSelect>
+              </div>
+            )}
             <div className="space-y-1.5">
               <label htmlFor={ids.instructions} className={label}>
                 Instructions{" "}
@@ -651,7 +680,11 @@ export function AgentDialog({
                 value={instructions}
                 rows={3}
                 maxLength={8000}
-                placeholder="e.g. Run the tests before you commit. Keep pull requests small."
+                placeholder={
+                  kind === "hosted"
+                    ? "e.g. Write acceptance criteria as Given/When/Then. Ask before changing scope."
+                    : "e.g. Run the tests before you commit. Keep pull requests small."
+                }
                 onChange={(e) => setInstructions(e.target.value)}
                 className={cn(
                   inputClass,

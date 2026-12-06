@@ -42,6 +42,7 @@ import {
   SessionRow,
 } from "@lictory/platform/components/factory/parts";
 import { runnerVersionSkew } from "@lictory/platform/components/factory/runner-version";
+import { HostedRunnerPanel } from "@lictory/platform/components/factory/agent-workplace";
 import { Panel } from "@lictory/platform/components/shell/panel";
 import { ListRow } from "@lictory/platform/components/shell/list-row";
 import { MetaPart } from "@lictory/platform/components/shell/meta-line";
@@ -61,7 +62,8 @@ export function FactoryRunners() {
   // `?add=1` (the command palette's "Add runner") opens the dialog.
   const search = useSearchParams();
   const [adding, setAdding] = useState(() => search.get("add") === "1");
-  const active = runners.filter((r) => !r.revokedAt);
+  // Machines: the built-in hosted runner is listed apart and never counted.
+  const active = runners.filter((r) => !r.revokedAt && !r.hosted);
   // The server's rule: a session waiting on a person takes no slot.
   const busy = (runner: RunnerEntity) =>
     sessions.filter((s) => s.runnerId === runner.id && takesSlot(s.status))
@@ -109,6 +111,7 @@ export function FactoryRunners() {
         </Button>
       }
     >
+      <HostedRunnerPanel runners={runners} sessions={sessions} />
       {!active.length ? (
         <MissingState
           headingLevel={2}
