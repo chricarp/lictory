@@ -30,6 +30,10 @@ import {
   type McpEndpoint,
   type McpTool,
 } from "@lictory/core/connectors/mcp-client";
+import {
+  agentUsesConnectors,
+  connectorAdmits,
+} from "@lictory/core/connectors/rules";
 
 // Connectors (docs/internals/agents-at-work.md#connectors): remote MCP
 // servers an organization's administrators connect once, whose tools they
@@ -90,32 +94,6 @@ function destination(url: string) {
       );
     throw error;
   }
-}
-
-// ---------------------------------------------------------------- agents
-
-// Connectors reach agents that work in Lictory (the hosted workplace).
-// Runner harnesses configure their own MCP servers on their machine, and
-// external agents are MCP clients with their own.
-export function agentUsesConnectors(kind: string) {
-  return kind === "hosted";
-}
-
-type AgentFacts = { id: string; projectIds: string[] | null };
-
-// Whether an administrator's restrictions admit this agent: listed by
-// name, and (with projects) its scope lies inside them.
-export function connectorAdmits(
-  connector: Pick<ConnectorRow, "agentIds" | "projectIds">,
-  agent: AgentFacts,
-) {
-  if (connector.agentIds && !connector.agentIds.includes(agent.id))
-    return false;
-  if (connector.projectIds) {
-    if (!agent.projectIds?.length) return false;
-    return agent.projectIds.every((p) => connector.projectIds!.includes(p));
-  }
-  return true;
 }
 
 // ---------------------------------------------------------------- secrets
@@ -187,10 +165,10 @@ export type ConnectorView = {
 };
 
 const iso = (d: Date | null) => d?.toISOString() ?? null;
-const hint = (annotations: Record<string, unknown> | null, name: string) =>
-  typeof annotations?.[name] === "boolean"
-    ? (annotations[name] as boolean)
-    : null;
+const hint = (annotations: Record<string, unknown> | null, name: string) => {
+  const value = annotations?.[name];
+  return typeof value === "boolean" ? value : null;
+};
 
 function toolView(row: ToolRow): ConnectorToolView {
   return {
@@ -884,7 +862,7 @@ export async function refreshConnectorTools(
       )
       .for("update");
     // Removed, or pointed elsewhere while we listed: this answer is stale.
-    if (!current || current.url !== row.url || current.secret !== row.secret)
+    if (current?.url !== row.url || current.secret !== row.secret)
       return {
         ok: false as const,
         failure: "stale",

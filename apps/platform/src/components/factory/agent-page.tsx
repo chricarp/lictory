@@ -50,6 +50,8 @@ import {
   AgentWakeUps,
   hasHandedOverSecret,
 } from "@lictory/platform/components/factory/agent-connection";
+import { AgentConnectors } from "@lictory/platform/components/factory/agent-connectors";
+import { agentUsesConnectors } from "@lictory/core/connectors/rules";
 
 // One agent: what it is (owner, kind, scope), its recent sessions and, for
 // its owner, everything that connects it (Connection and Wake-ups). It is
@@ -199,6 +201,7 @@ export function AgentPage() {
       <div className="min-h-0 flex-1 overflow-y-auto">
         <div className="mx-auto w-full max-w-3xl space-y-6 px-4 pt-6 pb-16 sm:px-8">
           <About agent={agent} />
+          {agentUsesConnectors(agent.kind) && <AgentConnectors agent={agent} />}
           {agent.kind !== "intelligence" &&
             (mine ? (
               agent.kind === "external" ? (

@@ -5,11 +5,13 @@ import * as s from "@lictory/core/db/schema";
 import { DomainError } from "@lictory/core/domain/errors";
 import { authorize, type Database } from "@lictory/core/domain/service";
 import {
-  agentUsesConnectors,
-  connectorAdmits,
   endpointOf,
   type ConnectorNetwork,
 } from "@lictory/core/connectors/connectors";
+import {
+  agentUsesConnectors,
+  connectorAdmits,
+} from "@lictory/core/connectors/rules";
 import {
   ConnectorError,
   McpConnection,
@@ -291,7 +293,7 @@ export async function connectorToolsFor(
       info.push(entry);
       if (row.asksFirst) toolApproval[name] = "user-approval";
       tools[name] = dynamicTool({
-        description: `From ${connector.name}, an outside system connected by the organization${row.asksFirst ? " (a person approves each call first)" : ""}: ${(row.description || row.title || row.name).slice(0, 1500)}`,
+        description: `From ${connector.name}, an outside system connected by the organization${row.asksFirst ? " (a person approves each call first)" : ""}: ${(row.description.trim() ? row.description : (row.title ?? row.name)).slice(0, 1500)}`,
         inputSchema: jsonSchema(objectSchema(row.inputSchema)),
         execute: async (input, { toolCallId }) => {
           const started = performance.now();

@@ -57,6 +57,12 @@ export const organizationSettingsSections = [
     keywords: "slack chat integrations connect",
   },
   {
+    id: "connectors",
+    label: "Connectors",
+    group: "Shared",
+    keywords: "mcp connectors tools agents analytics error tracking metrics",
+  },
+  {
     id: "code",
     label: "Code hosts",
     group: "Shared",

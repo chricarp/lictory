@@ -352,7 +352,7 @@ void test("only administrators connect systems; the token never comes back", asy
       .from(s.connector)
       .where(eq(s.connector.id, created.connector.id));
     assert.ok(row!.secret);
-    assert.ok(!row!.secret!.includes(TOKEN));
+    assert.ok(!row!.secret.includes(TOKEN));
 
     // No view returns the token: administrators, members, agents' pages.
     const adminView = await listConnectors(db, f.owner, f.organizationId);
