@@ -82,7 +82,7 @@ instance administrators); then create the first instance administrator with
 and open the admin console at http://localhost:3000/admin. See
 [instance administration](../internals/instance-administration.md).
 
-Every optional integration (OAuth, Resend, OpenAI, PostHog, Jira) stays
+Every optional integration (OAuth, Resend, OpenAI, PostHog) stays
 disabled until its variables are set in `.env`. Core refinement works without any
 of them. Attachments use the MinIO service: `.env.example` already points
 `S3_*` at it; clear those values to run without file storage.
@@ -356,21 +356,20 @@ file without an entry is estimated from its number of tests.
 ### External services in browser workflows
 
 Browser workflows never reach a real external service. `scripts/test-e2e.ts`
-starts two stand-ins of its own on 127.0.0.1 (`scripts/e2e-fakes`), in its own
+starts stand-ins of its own on 127.0.0.1 (`scripts/e2e-fakes`), in its own
 process, for the length of the run:
 
-- **A Jira Cloud site** (`jira.ts`, port 3005 + offset). It answers the Jira
-  REST endpoints the real adapter (`packages/core/src/delivery/jira`) calls,
-  with Jira's shapes, so connecting, handing off, recovering a lost create and
-  the status sync run unchanged. The site is `https://lictory-e2e.atlassian.net`:
-  it passes the adapter's production allowlist (Atlassian hosts over https,
-  the protection against server-side request forgery), which stays strict.
-  The API and worker reach the stand-in only because the runner starts them
-  with `node --import ./scripts/e2e-fakes/route-fake-sites.ts`, which routes
-  exactly the origins in `E2E_FAKE_ROUTES` to it, like an `/etc/hosts` entry.
-  Tests play the people working in Jira through its `/__fake/*` routes
-  (`E2E_FAKE_JIRA_URL`): create a project, move an issue, lose the answer to
-  the next create.
+- **Code hosts** (`code-hosts.ts`, ports 3007 to 3009 + offset): GitHub
+  (Enterprise Server shape), self-managed GitLab and Bitbucket Cloud. Each
+  answers the REST endpoints its real adapter (`packages/core/src/code/<host>`)
+  calls, with the host's shapes, and sends signed webhooks the way the host
+  would, so connecting, ingest, the outbox and merging run unchanged. Tests
+  play the people working on the host through its `/__fake/*` routes: create
+  a repository, open a pull request, turn checks green, approve.
+- **A Slack workspace** (`slack.ts`, port 3010 + offset). It answers the Web
+  API methods the Slack adapter calls and delivers the people's posts, edits
+  and reactions as Events API requests signed like Slack's, so verification,
+  dedupe and ingest run unchanged.
 - **A scripted AI provider** (`openai.ts`, port 3006 + offset), behind
   OpenAI's Responses API. It decides what a model would do from the request
   alone (the person's words, the page context and the tool results the server
@@ -381,6 +380,12 @@ process, for the length of the run:
   `/__scripted-ai/requests`) so a test can prove what never reached the
   provider. The API and worker reach it through the AI SDK's own
   `OPENAI_BASE_URL`.
+
+The API and worker reach the code host and Slack stand-ins only because the
+runner starts them with `node --import ./scripts/e2e-fakes/route-fake-sites.ts`,
+which routes exactly the origins in `E2E_FAKE_ROUTES` to them, like an
+`/etc/hosts` entry. Every production check of the adapters stays in place; only
+the transport is swapped.
 
 Only the AI files get the AI provider, because a server with AI changes what
 every other workflow sees (Litto as the home page, AI controls, onboarding).
@@ -494,7 +499,7 @@ What earns a test, while the product is young:
   minutes in CI; adding one means retiring or merging another. A smoke test
   must pass on its own: it creates its own people and organizations instead of
   relying on what an earlier test left behind.
-- A boundary with an external system (handing off to Jira, a Lictory
+- A boundary with an external system (a code host's webhooks, a Lictory
   Intelligence answer): a domain test of the adapter and its guarantees, plus
   at most one browser workflow per journey against the
   [stand-ins](#external-services-in-browser-workflows). These workflows are

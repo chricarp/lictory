@@ -59,8 +59,8 @@ async function user(label: string) {
 
 // An organization with an owner, an administrator and an Engineering
 // reviewer; a specification whose second revision the reviewer approved; an
-// attachment; a Jira connection with its (encrypted) credential; a former
-// member; and an export. Enough to reach most kinds of organization rows.
+// attachment; a former member; and an export. Enough to reach most kinds of
+// organization rows.
 async function workspace(title: string, key: string) {
   const owner = await user(`${title} Owner`);
   const administrator = await user(`${title} Admin`);
@@ -174,16 +174,6 @@ async function workspace(title: string, key: string) {
       readyAt: n === 0 ? new Date() : null,
     })),
   );
-  await db.insert(s.deliveryConnection).values({
-    organizationId,
-    provider: "jira_cloud",
-    name: "Jira",
-    baseUrl: `https://${slug}.atlassian.net`,
-    accountLabel: "bot@example.test",
-    encryptedCredential: "v1:encrypted-secret",
-    lastVerifiedAt: new Date(),
-    createdById: owner,
-  });
   // A team space with nested pages, a grant and live drafts.
   const teamId = crypto.randomUUID();
   await command({ type: "createTeam", projectId, teamId, name: "Platform" });
@@ -543,7 +533,6 @@ void test(
     assert.equal(detail.slug, w.slug);
     assert.equal(detail.members, 3);
     assert.equal(detail.files, 2);
-    assert.equal(detail.rows.delivery_connection, 1);
     assert.ok(detail.rows.specification_revision >= 2);
 
     // Running again finds nothing.

@@ -82,7 +82,7 @@ export const storyGlyph = {
   name: "Work items",
 } as const;
 
-// Jira-style priority: stacked chevrons whose color, count, and weight encode
+// Priority: stacked chevrons whose color, count, and weight encode
 // rank. Urgent/high point up in warm colors; low points down in blue; medium
 // is a yellow equals; none stays a quiet muted dash.
 export function PriorityIcon({

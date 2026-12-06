@@ -127,7 +127,6 @@ async function fixture() {
         changeProperties: false,
         requestReviews: true,
         review: true,
-        publishDelivery: false,
       },
     });
   for (const [disciplineId, member] of [
@@ -627,63 +626,6 @@ void test("workflow configuration that moves items records their delivery scope"
   assert.equal(recategorized.committedRevisionId, recategorized.revisionId);
   assert.equal(recategorized.deliveredRevisionId, null);
   assert.deepEqual(await projectionDrift(db, f.organizationId), []);
-});
-
-void test("external delivery keeps status and assignee authoritative in the external tool", async () => {
-  const f = await fixture();
-  await f.command({
-    type: "updateProject",
-    projectId: f.projectId,
-    deliveryMode: "external",
-  });
-  for (const extra of [
-    { statusId: f.statuses["In Progress"] },
-    { assigneeId: f.userId },
-  ]) {
-    await assert.rejects(
-      f.command({
-        type: "createWorkItem",
-        projectId: f.projectId,
-        workItemId: crypto.randomUUID(),
-        typeId: f.types.Task,
-        parentId: null,
-        title: "External work",
-        ...extra,
-      }),
-      /managed in the delivery tool/,
-    );
-  }
-  await assert.rejects(
-    f.command({
-      type: "updateWorkItem",
-      workItemId: f.proposalId,
-      statusId: f.statuses.Done,
-    }),
-    /managed in the delivery tool/,
-  );
-  await assert.rejects(
-    f.command({
-      type: "updateWorkItem",
-      workItemId: f.proposalId,
-      assigneeId: f.userId,
-    }),
-    /managed in the delivery tool/,
-  );
-  await assert.rejects(
-    f.command({
-      type: "acceptDeliveryScope",
-      workItemId: f.proposalId,
-      baseRevisionId: (await f.current()).id,
-    }),
-    /External delivery scope/,
-  );
-  await f.command({
-    type: "updateWorkItem",
-    workItemId: f.proposalId,
-    priority: "high",
-  });
-  assert.equal((await itemOf(f, f.proposalId)).priority, "high");
-  assert.equal((await itemOf(f, f.proposalId)).committedRevisionId, null);
 });
 
 void test("domain workflow converges in the projections, retains history, and deduplicates retries", async () => {
@@ -1931,7 +1873,6 @@ void test("disciplines grant capabilities in their project; project administrato
       changeProperties: false,
       requestReviews: false,
       review: false,
-      publishDelivery: false,
     },
   };
   await assert.rejects(
@@ -3726,7 +3667,6 @@ void test("projects start configured; project roles and disciplines are scoped t
   const f = await fixture();
   const page = await orgItems(f);
   const project = page.directory.projects.find((p) => p.id === f.projectId)!;
-  assert.equal(project.deliveryMode, "native");
   assert.equal(project.readinessPolicy, "warn");
   // The creator administers the project and holds Product.
   assert.deepEqual(
@@ -3934,7 +3874,6 @@ void test("enabled types are project configuration and plain work needs no speci
       changeProperties: true,
       requestReviews: true,
       review: true,
-      publishDelivery: false,
     },
   });
   const bug = crypto.randomUUID();
@@ -3965,69 +3904,13 @@ void test("enabled types are project configuration and plain work needs no speci
   );
 });
 
-void test("delivery mode decides who owns delivery: external projects never plan or estimate in Lictory", async () => {
+void test("a project without estimates refuses them until estimates are turned on", async () => {
   const f = await fixture();
-  const sprint = crypto.randomUUID();
-  const day = (offset: number) =>
-    new Date(Date.now() + offset * 86_400_000).toISOString().slice(0, 10);
-  await f.command({
-    type: "createIteration",
-    projectId: f.projectId,
-    iterationId: sprint,
-    name: null,
-    goal: null,
-    startsAt: day(-1),
-    endsAt: day(13),
-  });
-  await f.command({
-    type: "startIteration",
-    projectId: f.projectId,
-    iterationId: sprint,
-  });
-  await assert.rejects(
-    f.command({
-      type: "updateProject",
-      projectId: f.projectId,
-      deliveryMode: "external",
-    }),
-    /Complete the active iteration/,
-  );
-  await f.command({
-    type: "completeIteration",
-    projectId: f.projectId,
-    iterationId: sprint,
-    carryOverTo: null,
-  });
   await f.command({
     type: "updateProject",
     projectId: f.projectId,
-    deliveryMode: "external",
+    estimateScale: "none",
   });
-  const project = (await orgItems(f)).directory.projects.find(
-    (p) => p.id === f.projectId,
-  )!;
-  assert.equal(project.iterationMode, "off");
-  assert.equal(project.estimateScale, "none");
-  await assert.rejects(
-    f.command({
-      type: "updateProject",
-      projectId: f.projectId,
-      iterationMode: "manual",
-    }),
-    /to use sprints or estimates/,
-  );
-  await assert.rejects(
-    f.command({
-      type: "createIteration",
-      projectId: f.projectId,
-      iterationId: crypto.randomUUID(),
-      name: null,
-      goal: null,
-      startsAt: day(1),
-      endsAt: day(14),
-    }),
-    /external tool/,
-  );
   await assert.rejects(
     f.command({
       type: "updateWorkItem",
@@ -4036,12 +3919,9 @@ void test("delivery mode decides who owns delivery: external projects never plan
     }),
     /does not estimate work/,
   );
-  // Switching back lets the project plan again.
   await f.command({
     type: "updateProject",
     projectId: f.projectId,
-    deliveryMode: "native",
-    iterationMode: "manual",
     estimateScale: "fibonacci",
   });
   await f.command({
@@ -4049,6 +3929,7 @@ void test("delivery mode decides who owns delivery: external projects never plan
     workItemId: f.proposalId,
     estimate: 3,
   });
+  assert.equal((await itemOf(f, f.proposalId)).estimate, 3);
 });
 
 // ---------------------------------------------------------------------------

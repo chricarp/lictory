@@ -31,7 +31,6 @@ export type ClaimabilityFacts = {
   project: {
     id: string;
     key: string;
-    deliveryMode: "native" | "external";
     readinessPolicy: ReadinessPolicy;
     archivedAt: string | null;
   };
@@ -73,7 +72,6 @@ export type LinkedPullRequestFact = {
 };
 
 export const claimRefusalCodes = [
-  "external_delivery",
   "project_archived",
   "archived",
   "status_not_claimable",
@@ -106,8 +104,8 @@ export type ClaimRefusal = {
 // - claimed: a live claim holds it.
 // - needs_agreement: a person has to accept scope or select the work.
 // - blocked: agreed, but something else must happen first.
-// - outside: not delivery the factory takes (external, started, closed,
-//   archived, an agreed container such as an Epic).
+// - outside: not delivery the factory takes (started, closed, archived, an
+//   agreed container such as an Epic).
 export type ClaimStage =
   "claimable" | "claimed" | "needs_agreement" | "blocked" | "outside";
 
@@ -118,7 +116,6 @@ export type Claimability = {
 };
 
 const outsideCodes: ClaimRefusalCode[] = [
-  "external_delivery",
   "project_archived",
   "archived",
   "status_not_claimable",
@@ -166,11 +163,6 @@ export function claimability(
       ...(command ? { command } : {}),
     });
 
-  if (project.deliveryMode !== "native")
-    refuse(
-      "external_delivery",
-      `${project.key} hands delivery to an external tool. Agents claim work only in projects that deliver in Lictory.`,
-    );
   if (project.archivedAt)
     refuse("project_archived", `${project.key} is archived.`);
   if (item.archivedAt) refuse("archived", `${own} is archived.`);

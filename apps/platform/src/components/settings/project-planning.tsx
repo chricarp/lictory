@@ -1,14 +1,10 @@
-import { projectDeliveryTool } from "@lictory/platform/components/delivery/provider-name";
-import { Link } from "@lictory/platform/lib/navigation";
 import { CalendarRange } from "lucide-react";
-import { paths } from "@lictory/core/lib/paths";
 import type { Project } from "@lictory/core/lib/work-items";
 import type { EstimateScale } from "@lictory/core/contracts/protocol";
 import {
   DropdownSelect,
   DropdownSelectOption,
 } from "@lictory/ui/dropdown-select";
-import { useWorkspace } from "@lictory/platform/components/workspace/provider";
 import {
   InlineError,
   SettingsBody,
@@ -38,36 +34,17 @@ export function ProjectPlanning({
   project: Project;
   canEdit: boolean;
 }) {
-  const { organization, directory } = useWorkspace();
   const { run, error } = useCommand();
-  const external = project.deliveryMode === "external";
-  const editable = canEdit && !external;
   const update = (patch: UpdateProject) =>
     void run({ type: "updateProject", projectId: project.id, ...patch });
   return (
     <SettingsSection id="planning" icon={<CalendarRange />} title="Planning">
       <SettingsBody className="space-y-5">
-        {external && (
-          <p className="rounded-lg bg-muted px-3 py-2 text-[13px] text-muted-foreground">
-            Iterations and estimates are planned in{" "}
-            {projectDeliveryTool(directory, project.id).name}.{" "}
-            <Link
-              href={paths.projectSettings(
-                organization.slug,
-                project.key,
-                "delivery",
-              )}
-              className="underline underline-offset-2 hover:text-foreground"
-            >
-              Delivery settings
-            </Link>
-          </p>
-        )}
         <Field label="Iterations">
           <Choice
             label="Iterations"
             value={project.iterationMode}
-            disabled={!editable}
+            disabled={!canEdit}
             onChange={(iterationMode) => update({ iterationMode })}
             options={[
               { value: "off", label: "None", description: "A ranked backlog." },
@@ -89,7 +66,7 @@ export function ProjectPlanning({
             <label className="text-[13px]">
               <span className="font-medium">Length</span>
               <DropdownSelect
-                disabled={!editable}
+                disabled={!canEdit}
                 className="mt-1 w-full"
                 aria-label="Iteration length"
                 value={project.iterationWeeks}
@@ -109,7 +86,7 @@ export function ProjectPlanning({
                 <label className="text-[13px]">
                   <span className="font-medium">Starts on</span>
                   <DropdownSelect
-                    disabled={!editable}
+                    disabled={!canEdit}
                     className="mt-1 w-full"
                     aria-label="Cycle start day"
                     value={project.iterationStartDay}
@@ -127,7 +104,7 @@ export function ProjectPlanning({
                 <label className="text-[13px]">
                   <span className="font-medium">Upcoming cycles</span>
                   <DropdownSelect
-                    disabled={!editable}
+                    disabled={!canEdit}
                     className="mt-1 w-full"
                     aria-label="Upcoming cycles"
                     value={project.upcomingIterations}
@@ -148,7 +125,7 @@ export function ProjectPlanning({
         )}
         <Field label="Estimates">
           <DropdownSelect
-            disabled={!editable}
+            disabled={!canEdit}
             className="w-full"
             aria-label="Estimate scale"
             value={project.estimateScale}

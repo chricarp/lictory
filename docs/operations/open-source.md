@@ -45,7 +45,7 @@ and release:
   issue/PR attachments. Keep findings outside Git and revoke an exposed
   credential before cleaning it up.
 - Keep a clean checkout working without private dependencies, personal files or
-  paid integrations: core review without AI, both delivery modes, migrations,
+  paid integrations: core review without AI, native delivery, migrations,
   the published installer, backup and restoration. Record the full local
   [verification sequence](development.md#full-verification-before-a-pull-request).
 - Old tags and images may predate the current license and notices. Review them
@@ -72,9 +72,11 @@ snapshot in a Markdown file as evidence that protection is enabled.
   requests require maintainer approval for all external contributors. Run
   untrusted PR code on disposable runners without deployment secrets.
   Keep third-party actions pinned to full commit SHAs.
-- Keep the title workflow's `pull_request_target` metadata-only: never execute
-  PR code or title/body text. Review reusable workflows, `workflow_run` and
-  artifact consumption for trust boundaries.
+- Keep the title workflow on `pull_request` with a read-only token and no
+  secrets: never execute PR code or title/body text. Avoid
+  `pull_request_target`, which GitHub blocks on public repositories by
+  default. Review reusable workflows, `workflow_run` and artifact consumption
+  for trust boundaries.
 - Restrict `release` and `websites` environment branches to `main`, with
   required reviewers if appropriate. `RELEASE_MANAGERS` controls who may
   release; when unset only the owner can. See [release access](releases.md#who-can-release)

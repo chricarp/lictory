@@ -128,15 +128,15 @@ What publishing these readiness rules would do to the project's items, without c
 
 Organization administrators: create a project (a product area). `key` prefixes item identifiers, e.g. PAY. The project starts with the default workflow, every active type and the Product, Engineering and QA disciplines; the creator becomes its administrator. Optional `setup` records onboarding decisions.
 
-| Field            | Type   | Required | Description                                                                                                                       |
-| ---------------- | ------ | -------- | --------------------------------------------------------------------------------------------------------------------------------- |
-| `organizationId` | string | Yes      | Exact organization id or slug from listOrganizations.                                                                             |
-| `mutationId`     | id     |          | Idempotency key. Retrying with the same value never applies the command twice.                                                    |
-| `projectId`      | id     |          | Identifier for the new entity. Omit to have one assigned.                                                                         |
-| `name`           | string | Yes      | Project name.                                                                                                                     |
-| `key`            | string | Yes      | Prefix of the project's work item keys: 2-10 letters or digits starting with a letter, such as PAY (items become PAY-1, PAY-2…).  |
-| `description`    | string |          | What the project is about.                                                                                                        |
-| `setup`          | object |          | First-run settings of the project; omitted: Lictory's defaults. External delivery needs iterationMode off and estimateScale none. |
+| Field            | Type   | Required | Description                                                                                                                      |
+| ---------------- | ------ | -------- | -------------------------------------------------------------------------------------------------------------------------------- |
+| `organizationId` | string | Yes      | Exact organization id or slug from listOrganizations.                                                                            |
+| `mutationId`     | id     |          | Idempotency key. Retrying with the same value never applies the command twice.                                                   |
+| `projectId`      | id     |          | Identifier for the new entity. Omit to have one assigned.                                                                        |
+| `name`           | string | Yes      | Project name.                                                                                                                    |
+| `key`            | string | Yes      | Prefix of the project's work item keys: 2-10 letters or digits starting with a letter, such as PAY (items become PAY-1, PAY-2…). |
+| `description`    | string |          | What the project is about.                                                                                                       |
+| `setup`          | object |          | First-run settings of the project; omitted: Lictory's defaults.                                                                  |
 
 ```json title="createProject arguments"
 {
@@ -151,7 +151,7 @@ Organization administrators: create a project (a product area). `key` prefixes i
 
 **Update project.** Command · retry key `mutationId`
 
-Project administrators: rename or describe the project and change its delivery settings: delivery mode (native = delivered in Lictory, external = handed off to Jira), readiness policy, estimate scale, iteration mode and cadence, and the Lictory Intelligence review action policy. External projects never plan iterations or estimate in Lictory.
+Project administrators: rename or describe the project and change its delivery settings: readiness policy, estimate scale, iteration mode and cadence, and the Lictory Intelligence review action policy.
 
 | Field                | Type                                            | Required | Description                                                                                                                                                                   |
 | -------------------- | ----------------------------------------------- | -------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -160,7 +160,6 @@ Project administrators: rename or describe the project and change its delivery s
 | `projectId`          | string                                          | Yes      | Project id (from getWorkspace).                                                                                                                                               |
 | `name`               | string                                          |          | New project name.                                                                                                                                                             |
 | `description`        | string or null                                  |          | New description; null clears it.                                                                                                                                              |
-| `deliveryMode`       | `"native"`, `"external"`                        |          | native: delivered in Lictory (board, backlog, iterations); external: handed off to a delivery tool such as Jira, which then owns status.                                      |
 | `readinessPolicy`    | `"off"`, `"warn"`, `"block"`                    |          | What happens when a specification that is not Ready moves into a started status: off (informative), warn (allowed and recorded) or block (refused).                           |
 | `estimateScale`      | `"none"`, `"fibonacci"`, `"linear"`, `"tshirt"` |          | How work is estimated; none turns estimates off.                                                                                                                              |
 | `iterationMode`      | `"off"`, `"manual"`, `"automatic"`              |          | off: no iterations; manual: sprints people start and complete; automatic: cycles scheduled for you.                                                                           |
@@ -275,8 +274,7 @@ Project administrators: add a work discipline (e.g. Security) with the work item
     "editSpecifications": true,
     "changeProperties": true,
     "requestReviews": true,
-    "review": true,
-    "publishDelivery": true
+    "review": true
   }
 }
 ```
@@ -614,7 +612,7 @@ Project administrators: archive a status, moving its items to `replacementId`.
 
 **Create iteration.** Command · retry key `mutationId`
 
-Plan a sprint in a project that delivers in Lictory with manual sprints (project administrators or change-properties).
+Plan a sprint in a project with manual sprints (project administrators or change-properties).
 
 | Field            | Type           | Required | Description                                                                    |
 | ---------------- | -------------- | -------- | ------------------------------------------------------------------------------ |

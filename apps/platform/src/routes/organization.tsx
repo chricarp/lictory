@@ -73,12 +73,17 @@ export function OrganizationLayout() {
   const { organizations, complete } = useMemberships();
   const blocked = useConnectionBlocked();
   const organization = organizations.find((o) => o.slug === org);
-  // Organizations this route has shown, with the handle they had: if one
-  // vanishes from my memberships, access was removed (or the organization
-  // deleted).
+  // Organizations this route has shown, with the handle they had.
   const [shown, setShown] = useState<Readonly<Record<string, string>>>({});
   if (organization && shown[organization.id] !== organization.slug)
     setShown({ ...shown, [organization.id]: organization.slug });
+  // Organizations the server confirmed while this page was open: if one
+  // vanishes from my memberships, access was removed (or the organization
+  // deleted). A membership the browser only remembers from an earlier visit
+  // proves nothing; reopened after removal, the address is simply not found.
+  const [confirmed, setConfirmed] = useState<ReadonlySet<string>>(new Set());
+  if (organization && complete && !confirmed.has(organization.id))
+    setConfirmed(new Set([...confirmed, organization.id]));
   // The organization shown under this handle now has another one: it was
   // renamed, so follow it, keeping the rest of the address. (An address ahead
   // of the synchronized handle, right after renaming here, simply waits.)
@@ -100,7 +105,7 @@ export function OrganizationLayout() {
     complete &&
     !organization &&
     !renamed &&
-    Object.keys(shown).some((id) => !organizations.some((o) => o.id === id));
+    [...confirmed].some((id) => !organizations.some((o) => o.id === id));
   const notified = useRef(false);
   useEffect(() => {
     if (!lost || notified.current) return;
@@ -262,9 +267,7 @@ function projectHome(
 ) {
   if (enabledTypes(delivery, project.id).some((t) => t.hasSpecification))
     return paths.refinement(org, project.key);
-  return project.deliveryMode === "native"
-    ? paths.board(org, project.key)
-    : paths.items(org, project.key);
+  return paths.board(org, project.key);
 }
 
 export function ProjectIndexRedirect() {

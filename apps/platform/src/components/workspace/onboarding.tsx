@@ -146,7 +146,7 @@ export function CreateOrganization({
           });
           if (result.error)
             throw new Error(organizationHandleError(result.error));
-          // The project is created with the delivery setup, in one transaction.
+          // The project is created with the rest of setup, in one transaction.
           if (userId)
             seedSetupDraft(userId, result.data.id, {
               name: projectName,

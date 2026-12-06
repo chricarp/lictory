@@ -82,7 +82,7 @@ ${modules
 2. **Review.** A pull request brings changes back for review. Threads attach to the exact text they discuss. Suggestions are text changes reviewers accept or reject; each accepted suggestion creates a revision. Product, engineering, QA, security and operations review the same specification.
 3. **Readiness.** Readiness is evidence, not a status label: checks such as “acceptance criteria present”, “failure behavior addressed” and “no blocking threads”. CI for requirements.
 4. **Approval.** Approvals belong to the reviewed revision. A material change makes the affected approvals stale.
-5. **Delivery.** Each project delivers natively in ${siteName} (work item types, workflows, boards, backlog, sprints, cycles, estimates, burndown, velocity and relations) or publishes approved work to Jira (Linear is coming) with a link back to its revision.
+5. **Delivery.** Each project delivers in ${siteName} (work item types, workflows, boards, backlog, sprints, cycles, estimates, burndown, velocity and relations). Delivery items record the revision they came from, so one system owns the work from conversation to merged code.
 
 ## Key concepts
 

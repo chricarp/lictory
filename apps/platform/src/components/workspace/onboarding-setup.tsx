@@ -2,14 +2,7 @@ import { LoadingState } from "@lictory/ui/spinner";
 import { useEffect, useRef, useState, type KeyboardEvent } from "react";
 import { useRouter as useTanStackRouter } from "@tanstack/react-router";
 import { AnimatePresence, motion } from "motion/react";
-import {
-  ArrowLeft,
-  ArrowRight,
-  Send,
-  SquareKanban,
-  Users,
-  X,
-} from "lucide-react";
+import { ArrowLeft, ArrowRight, Users, X } from "lucide-react";
 import { IntelligenceMark } from "@lictory/ui/intelligence-mark";
 import { z } from "zod";
 import { Button } from "@lictory/ui/button";
@@ -34,7 +27,6 @@ import {
   CardOptions,
   OnboardingFrame,
   OnboardingHeading,
-  Reveal,
   Steps,
   setupLabels,
 } from "@lictory/platform/components/workspace/onboarding-frame";
@@ -94,12 +86,13 @@ export function OnboardingSetup({ canCreate = true }: { canCreate?: boolean }) {
           // Lictory Intelligence.
           const legacy = !z.object({ aiEnabled: z.boolean() }).safeParse(raw)
             .success;
-          // Planning is no longer asked; a draft saved there resumes at
-          // the next question.
+          // Delivery and planning are no longer asked; a draft saved
+          // there resumes at the next question.
           setDraft({
             ...parsed.data,
             step:
               (legacy && parsed.data.step === steps.people) ||
+              parsed.data.step === steps.delivery ||
               parsed.data.step === steps.planning
                 ? steps.intelligence
                 : parsed.data.step,
@@ -142,13 +135,7 @@ export function OnboardingSetup({ canCreate = true }: { canCreate?: boolean }) {
   }, [draft.step]);
   const update = (patch: Partial<Draft>) =>
     setDraft((d) => ({ ...d, ...patch }));
-  const external = draft.deliveryMode === "external";
-  const flow = [
-    steps.project,
-    steps.delivery,
-    steps.intelligence,
-    steps.people,
-  ];
+  const flow = [steps.project, steps.intelligence, steps.people];
   // Until the person chooses, Lictory Intelligence follows the server: on
   // an installation without an AI provider it starts off.
   const aiEnabled = draft.aiChosen ? draft.aiEnabled : directory.ai.available;
@@ -165,7 +152,6 @@ export function OnboardingSetup({ canCreate = true }: { canCreate?: boolean }) {
     [steps.project]: Boolean(
       draft.name.trim() && /^[A-Z][A-Z0-9]{1,9}$/.test(effectiveKey),
     ),
-    [steps.delivery]: Boolean(draft.deliveryMode),
     [steps.people]: true,
     [steps.intelligence]: true,
   };
@@ -273,10 +259,9 @@ export function OnboardingSetup({ canCreate = true }: { canCreate?: boolean }) {
         // flow, story points, warn when work starts early); the project's
         // settings change them once the team has met them.
         const setup = onboardingSetupSchema.parse({
-          deliveryMode: draft.deliveryMode,
           readinessPolicy: "warn",
           iterationMode: "off",
-          estimateScale: external ? "none" : "fibonacci",
+          estimateScale: "fibonacci",
           aiEnabled,
           iterationWeeks: 2,
           iterationStartDay: 1,
@@ -421,45 +406,6 @@ export function OnboardingSetup({ canCreate = true }: { canCreate?: boolean }) {
                   onName={(name) => update({ name })}
                   onKey={(key) => update({ key, keyTouched: true })}
                 />
-              </>
-            )}
-            {draft.step === steps.delivery && (
-              <>
-                <OnboardingHeading title="Where does delivery happen?" />
-                <CardOptions
-                  label="Delivery"
-                  value={draft.deliveryMode}
-                  onChange={(deliveryMode) => update({ deliveryMode })}
-                  options={[
-                    {
-                      value: "native",
-                      title: "Deliver in Lictory",
-                      description:
-                        "Boards, backlog and iterations next to specs.",
-                      icon: <SquareKanban />,
-                    },
-                    {
-                      value: "external",
-                      title: "Hand off to Jira",
-                      description:
-                        "Hand off ready work. Jira owns status and sprints.",
-                      icon: <Send />,
-                    },
-                  ]}
-                />
-                <Reveal show={draft.deliveryMode === "native"}>
-                  <p className="pt-6 text-xs leading-relaxed text-muted-foreground">
-                    Starts with a board, a ranked backlog and story points. Work
-                    may start before its specification is ready.
-                  </p>
-                </Reveal>
-                <Reveal show={external}>
-                  <p className="pt-6 text-xs leading-relaxed text-muted-foreground">
-                    Next: connect Jira in organization settings → Integrations,
-                    then pick the Jira project in the project’s delivery
-                    settings.
-                  </p>
-                </Reveal>
               </>
             )}
             {draft.step === steps.intelligence && (

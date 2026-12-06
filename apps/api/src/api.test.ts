@@ -1,4 +1,6 @@
 import assert from "node:assert/strict";
+import { createServer } from "node:http";
+import type { AddressInfo } from "node:net";
 import { after, before, test } from "node:test";
 import { and, eq } from "drizzle-orm";
 import { drizzle } from "drizzle-orm/postgres-js";
@@ -12,6 +14,7 @@ import type * as Db from "@lictory/core/db";
 import type * as Service from "@lictory/core/domain/service";
 import type * as Auth from "@lictory/core/lib/auth";
 import type * as App from "@lictory/api/app";
+import { settleSignupWebhooks } from "@lictory/core/lib/signup-webhook";
 
 // The API process against a disposable database: Better Auth membership
 // changes through its own API, the HTTP boundary of the Zero endpoints and
@@ -423,6 +426,94 @@ void test("instance policy: self-service accounts need an invitation, organizati
     [after.user.instanceAdmin, after.user.canCreateOrganization],
     [true, true],
   );
+});
+
+void test("the signup webhook: sent after accounts and organizations are created when configured, never failing them", async () => {
+  const received: { signature?: string; body: string }[] = [];
+  let failing = false;
+  const receiver = createServer((request, response) => {
+    // A broken receiver: the connection drops without an answer.
+    if (failing) return void request.socket.destroy();
+    let body = "";
+    request.on("data", (chunk: Buffer) => (body += chunk.toString("utf8")));
+    request.on("end", () => {
+      received.push({
+        signature: request.headers["lictory-signature"] as string | undefined,
+        body,
+      });
+      response.statusCode = 204;
+      response.end();
+    });
+  });
+  await new Promise<void>((resolve) =>
+    receiver.listen(0, "127.0.0.1", resolve),
+  );
+  const port = (receiver.address() as AddressInfo).port;
+  const createOrganization = (userId: string) =>
+    m.auth.api.createOrganization({
+      body: {
+        name: "Hooked",
+        slug: `hooked-${crypto.randomUUID().slice(0, 8)}`,
+        userId,
+      },
+    });
+  const warn = console.warn;
+  console.warn = () => undefined;
+  const previous = {
+    url: process.env.LICTORY_SIGNUP_WEBHOOK_URL,
+    secret: process.env.LICTORY_SIGNUP_WEBHOOK_SECRET,
+  };
+  const restore = (name: string, value: string | undefined) => {
+    if (value === undefined) delete process.env[name];
+    else process.env[name] = value;
+  };
+  try {
+    // Unset: nothing is sent.
+    process.env.LICTORY_SIGNUP_WEBHOOK_URL = "";
+    await createOrganization((await person("Quiet")).id);
+    await settleSignupWebhooks();
+    assert.equal(received.length, 0);
+
+    process.env.LICTORY_SIGNUP_WEBHOOK_URL = `http://127.0.0.1:${port}/hook`;
+    process.env.LICTORY_SIGNUP_WEBHOOK_SECRET = "test-only-webhook-secret";
+    const owner = await person("Hooked");
+    const organization = await createOrganization(owner.id);
+    await settleSignupWebhooks();
+    const events = received.map(
+      ({ body }) =>
+        JSON.parse(body) as { type: string; data: Record<string, string> },
+    );
+    assert.deepEqual(
+      events.map(({ type, data }) => [type, data]),
+      [
+        ["user.created", { user_id: owner.id }],
+        [
+          "workspace.created",
+          { workspace_id: organization.id, user_id: owner.id },
+        ],
+      ],
+    );
+    assert.ok(
+      received.every(({ signature }) =>
+        /^t=\d+,v1=[0-9a-f]{64}$/.test(signature ?? ""),
+      ),
+    );
+    assert.ok(received.every(({ body }) => !body.includes(owner.email)));
+
+    // A failing receiver changes nothing for the person signing up.
+    failing = true;
+    const unaffected = await person("Unaffected");
+    assert.ok(unaffected.id);
+    assert.ok(await createOrganization(unaffected.id));
+    await settleSignupWebhooks();
+    assert.equal(received.length, 2);
+  } finally {
+    console.warn = warn;
+    restore("LICTORY_SIGNUP_WEBHOOK_URL", previous.url);
+    restore("LICTORY_SIGNUP_WEBHOOK_SECRET", previous.secret);
+    receiver.closeAllConnections();
+    await new Promise<void>((resolve) => receiver.close(() => resolve()));
+  }
 });
 
 void test("the admin API serves instance administrators only, and deactivation ends access until reactivation", async () => {

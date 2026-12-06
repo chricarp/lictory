@@ -7,7 +7,7 @@ import {
   decryptCredential,
   derivedCredentialsKeyInProduction,
   encryptCredential,
-} from "@lictory/core/delivery/credentials";
+} from "@lictory/core/lib/credentials";
 import { recordAuditEvent } from "@lictory/core/domain/audit";
 import { DomainError, requireStep } from "@lictory/core/domain/errors";
 import {

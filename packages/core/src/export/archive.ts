@@ -129,10 +129,6 @@ const entities: { table: PgTable; omit?: string[] }[] = [
     ],
   },
   { table: s.fileObject },
-  { table: s.deliveryConnection, omit: ["encryptedCredential"] },
-  { table: s.deliveryTarget },
-  { table: s.workItemExternalLink },
-  { table: s.deliveryPublication },
   // Code: connections without their secrets, the repositories projects
   // use and the links people, agents and key detection made. Mirrors
   // (pull requests, branches, issues, checks) are the hosts' and are read

@@ -358,10 +358,6 @@ export const personDecisions: Record<string, Omit<HumanOnly, "reason">> = {
     alternative: "previewReadinessChecks",
   },
   setAiPolicy: { where: "Organization settings → Intelligence" },
-  publishDelivery: {
-    where: "The work item → Delivery → Export",
-    alternative: "previewDeliveryExport",
-  },
   mergeCodePullRequest: {
     where:
       "Code → the pull request → Merge (or Autopilot, when the project's autonomy policy merges passing agent pull requests)",
@@ -510,7 +506,7 @@ export function humanOnlyCapability(all: () => readonly AnyCapability[]) {
     name: "listHumanOnlyOperations",
     title: "List human-only operations",
     description:
-      "What agents deliberately cannot do: operations that stay with the person in the browser (credentials, account security, organization membership and roles, the audit log, organization data exports, Litto conversations, browser preferences) and, for a Factory agent, the decisions its person makes (approvals, merges, accepted scope, resolved discussions, recorded decisions, exports), with the reason and where the person does each one. Call it before telling someone a tool is missing.",
+      "What agents deliberately cannot do: operations that stay with the person in the browser (credentials, account security, organization membership and roles, the audit log, organization data exports, Litto conversations, browser preferences) and, for a Factory agent, the decisions its person makes (approvals, merges, accepted scope, resolved discussions, recorded decisions), with the reason and where the person does each one. Call it before telling someone a tool is missing.",
     kind: "query",
     surfaces: everywhere,
     idempotent: true,

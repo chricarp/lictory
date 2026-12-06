@@ -76,8 +76,7 @@ monitor. If a later step fails, the previous database is put back and the
 release started on it again.
 
 Restoring replaces the database: writes made after the backup are lost, and
-zero-cache rebuilds its replica so clients resync. Jira items exported in the
-lost window still exist in Jira; check their links before the next export.
+zero-cache rebuilds its replica so clients resync.
 Recovery procedures for database loss, replica loss and a lost server:
 [recovery runbook](https://github.com/chricarp/lictory/blob/main/docs/operations/recovery.md).
 

@@ -7,7 +7,6 @@ import postgres from "postgres";
 import * as s from "@lictory/core/db/schema";
 import {
   PROTOCOL,
-  onboardingSetupSchema,
   type OnboardingSetup,
 } from "@lictory/core/contracts/protocol";
 import { directory } from "@lictory/core/domain/service";
@@ -68,7 +67,6 @@ async function fixture() {
   ]);
   await seedOrganization(db, organizationId);
   const setup: OnboardingSetup = {
-    deliveryMode: "native",
     readinessPolicy: "block",
     iterationMode: "manual",
     estimateScale: "tshirt",
@@ -193,7 +191,6 @@ void test("a failed projection write rolls back the project, setup decisions, di
 void test("concurrent first setups have one authoritative winner", async () => {
   const f = await fixture();
   const second = f.mutation({
-    deliveryMode: "external",
     iterationMode: "off",
     estimateScale: "none",
     aiEnabled: false,
@@ -211,8 +208,8 @@ void test("concurrent first setups have one authoritative winner", async () => {
     .from(s.organizationOnboarding)
     .where(eq(s.organizationOnboarding.organizationId, f.organizationId));
   assert.equal(
-    roster.projects[0]!.deliveryMode,
-    record!.decisions.deliveryMode,
+    roster.projects[0]!.iterationMode,
+    record!.decisions.iterationMode,
   );
   assert.equal(roster.projects[0]!.id, record!.projectId);
   assert.equal(roster.ai.enabled, record!.decisions.aiEnabled);
@@ -257,25 +254,4 @@ void test("legacy setup without a Lictory Intelligence choice preserves the exis
       enabled,
     );
   }
-});
-void test("external setup cannot enable native iteration planning", () => {
-  const setup = {
-    deliveryMode: "external",
-    readinessPolicy: "warn",
-    estimateScale: "none",
-    iterationMode: "off",
-    iterationWeeks: 2,
-    iterationStartDay: 1,
-  };
-  assert.equal(onboardingSetupSchema.safeParse(setup).success, true);
-  assert.equal(
-    onboardingSetupSchema.safeParse({ ...setup, iterationMode: "manual" })
-      .success,
-    false,
-  );
-  assert.equal(
-    onboardingSetupSchema.safeParse({ ...setup, estimateScale: "fibonacci" })
-      .success,
-    false,
-  );
 });

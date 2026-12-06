@@ -648,15 +648,14 @@ specifications use (Markdown `![name](/api/files/{id})`, an image node's
 ### Work in pages
 
 Pages show work and start work; they never hold delivery state. Work stays
-owned by its delivery owner (Lictory or the delivery tool), and everything a
-page shows of it is read live with the reader's own access.
+owned by Work, and everything a page shows of it is read live with the
+reader's own access.
 
 - **Work lists** (`workList` block: a project and one narrow filter, `epic-children`,
   `iteration` or `label` with `filterId`, or `referenced` for the items the
   page mentions, optionally limited to a project; an optional `title`). The
   commit stores only that query. Readers see the matching items they can
-  see now (key, title, status, refinement, estimate; in external-delivery
-  projects the status read back from the delivery tool) with "N of M done",
+  see now (key, title, status, refinement, estimate) with "N of M done",
   counting only those items (canceled ones count toward neither). A list
   shows ten rows and grows ten at a time; on narrow screens titles take up
   to two lines and the status moves under them. Nothing in a list changes

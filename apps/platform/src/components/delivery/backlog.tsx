@@ -75,7 +75,6 @@ import {
   TeamFilterPicker,
   useTeamFilter,
 } from "@lictory/platform/components/delivery/board";
-import { ExternalProjectNotice } from "@lictory/platform/components/delivery/external-notice";
 import { LittoLauncher } from "@lictory/platform/components/intelligence/dock/launcher";
 
 const DAY = 86_400_000;
@@ -108,14 +107,6 @@ export function useIterationReport(
 
 export function Backlog() {
   const project = useProject();
-  if (project.deliveryMode === "external")
-    return (
-      <ExternalProjectNotice
-        project={project}
-        title="Backlog"
-        icon={<ListOrdered />}
-      />
-    );
   return <ProjectBacklog project={project} />;
 }
 

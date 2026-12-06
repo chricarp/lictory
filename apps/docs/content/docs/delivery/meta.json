@@ -9,7 +9,6 @@
     "reports",
     "relations",
     "teams",
-    "organize",
-    "[Deliver in Jira](/integrations/jira)"
+    "organize"
   ]
 }

@@ -573,37 +573,6 @@ export function ActivityEntry({ entry }: { entry: EntityOf<"activity"> }) {
         </>
       );
       break;
-    case "exported": {
-      const key = str(d.key);
-      const link = key ? (
-        str(d.url) ? (
-          <a
-            href={str(d.url)}
-            target="_blank"
-            rel="noreferrer"
-            className="font-medium underline-offset-2 hover:underline"
-          >
-            {key}
-          </a>
-        ) : (
-          <b>{key}</b>
-        )
-      ) : d.outcome === "created" ? (
-        "the delivery tool"
-      ) : (
-        "the external issue"
-      );
-      body = (
-        <>
-          {d.outcome === "created" ? "exported this to " : "updated "}
-          {link}
-          {num(d.revision) !== undefined && (
-            <> from revision {num(d.revision)}</>
-          )}
-        </>
-      );
-      break;
-    }
     case "code_review_approved":
     case "code_review_changes_requested":
     case "code_pull_request_merged": {
@@ -643,13 +612,6 @@ export function ActivityEntry({ entry }: { entry: EntityOf<"activity"> }) {
         <>
           could not open {str(d.agentName) ?? "the agent"}&apos;s pull request
           for <b>{str(d.branch)}</b>: {str(d.reason)}
-        </>
-      );
-      break;
-    case "external_linked":
-      body = (
-        <>
-          linked this to <b>{str(d.key)}</b>
         </>
       );
       break;
@@ -697,13 +659,6 @@ export function ActivityEntry({ entry }: { entry: EntityOf<"activity"> }) {
         );
       break;
     }
-    case "external_unlinked":
-      body = (
-        <>
-          unlinked <b>{str(d.key)}</b>
-        </>
-      );
-      break;
     case "branch_created":
       body = (
         <>

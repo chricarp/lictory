@@ -41,10 +41,7 @@ const fields: Record<string, Describe> = {
   spaceId: "Space id (from listSpaces).",
   pageId: "Page id (from listPages).",
   repositoryId: "Linked repository id (from listCodeRepositories).",
-  connectionId: (tool) =>
-    family(tool) === "code"
-      ? "Code host connection id (from listCodeRepositories)."
-      : "Delivery tool connection id (from getWorkspace delivery targets).",
+  connectionId: "Code host connection id (from listCodeRepositories).",
   suggestionId: "Suggestion id (from getWorkItem).",
   reviewId: "Review id (from getWorkItem).",
   entryId: "Context entry id (from listIntelligenceContext).",

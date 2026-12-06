@@ -111,6 +111,14 @@ test("navigation commits immediately inside the persistent shell and shows a loa
   const rail = page.getByRole("navigation", { name: "Workspace" });
   const board = rail.getByRole("link", { name: "Board", exact: true });
   await expect(board).toBeVisible();
+  // Opening a page is not a navigation to announce (the browser reads its
+  // title); moving to another page inside the app is.
+  const announcer = page.locator("[data-route-announcer]");
+  await page.reload();
+  await expect(board).toBeVisible();
+  await expect(page).toHaveTitle(/^Proposals · Loading project/);
+  await page.waitForTimeout(500);
+  await expect(announcer).toHaveText("");
   const railNode = await rail.elementHandle();
   // Hold the Board page's code (requested on hover intent and on click) to
   // observe the pending navigation.
@@ -147,6 +155,7 @@ test("navigation commits immediately inside the persistent shell and shows a loa
   ).toBeVisible();
   await expect(board).toHaveAttribute("aria-current", "page");
   expect(await railNode.evaluate((node) => node.isConnected)).toBe(true);
+  await expect(announcer).toHaveText(/^Board · Loading project/);
 });
 
 test("revisiting a work item paints its local history on the first frame", async ({

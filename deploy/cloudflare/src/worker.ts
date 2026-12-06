@@ -57,6 +57,8 @@ function canonicalPath(path: string, kind: Environment["SITE_KIND"]) {
 // Documentation pages that moved, so links people kept still land.
 const movedDocsPages: Record<string, string> = {
   "/delivery/factory": "/factory/autonomy",
+  // Lictory no longer connects to Jira; every project delivers in Lictory.
+  "/integrations/jira": "/delivery",
 };
 
 // Next.js exports its not-found page twice as ordinary files (/404.html,

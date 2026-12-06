@@ -51,21 +51,24 @@ test.beforeEach(async ({ page, context }) => {
   ).toBeVisible();
 });
 
-for (const mode of ["native", "external"] as const)
-  test(`${mode} onboarding resumes, invites reviewers, and saves the complete setup @smoke`, async ({
+// On a phone the person enables Lictory Intelligence; on a laptop they keep
+// it off.
+for (const mode of ["phone", "laptop"] as const)
+  test(`onboarding on a ${mode} resumes, invites reviewers, and saves the complete setup @smoke`, async ({
     page,
   }) => {
-    if (mode === "native")
+    const aiEnabled = mode === "phone";
+    if (mode === "phone")
       await page.setViewportSize({ width: 390, height: 844 });
     // Settled frames for the accessibility checks below (WCAG 2.2 AA), on
-    // a phone (native) and a laptop (external).
+    // a phone and a laptop.
     await page.emulateMedia({ reducedMotion: "reduce" });
     await expectNoAccessibilityViolations(page, `welcome (${mode})`);
     await page
       .getByRole("button", { name: "Create an organization", exact: false })
       .click();
     // Creating the workspace is the first counted step of setup.
-    await expect(page.getByText("1 of 4")).toBeVisible();
+    await expect(page.getByText("1 of 3")).toBeVisible();
     await expectNoAccessibilityViolations(page, `organization step (${mode})`);
     await page
       .getByLabel("Organization", { exact: true })
@@ -76,12 +79,9 @@ for (const mode of ["native", "external"] as const)
     await page.getByRole("button", { name: "Continue", exact: true }).click();
     // The project chosen with the organization carries into setup and survives reload.
     await expect(
-      page.getByRole("heading", { name: "Where does delivery happen?" }),
+      page.getByRole("heading", { name: "Lictory Intelligence", exact: true }),
     ).toBeVisible();
-    await expect(
-      page.getByRole("button", { name: "Continue", exact: true }),
-    ).toBeDisabled();
-    await expectNoAccessibilityViolations(page, `delivery step (${mode})`);
+    await expectNoAccessibilityViolations(page, `intelligence step (${mode})`);
     const zero = await controlZeroConnection(page);
     await page.reload();
     await page.getByRole("button", { name: "Back", exact: true }).click();
@@ -89,15 +89,14 @@ for (const mode of ["native", "external"] as const)
       "Payments",
     );
     await page.getByRole("button", { name: "Continue", exact: true }).click();
-    await configureFirstProject(page, mode, mode === "native");
+    await configureFirstProject(page, aiEnabled);
     await page.getByRole("button", { name: "Back", exact: true }).click();
     await reloadWhenSaved(page);
     await expect(
       page.getByRole("radio", {
-        name:
-          mode === "native"
-            ? "Enable Lictory Intelligence"
-            : "Keep Lictory Intelligence off",
+        name: aiEnabled
+          ? "Enable Lictory Intelligence"
+          : "Keep Lictory Intelligence off",
         exact: true,
       }),
     ).toBeChecked();
@@ -173,21 +172,20 @@ for (const mode of ["native", "external"] as const)
     expect(projects[0]).toMatchObject({
       name: "Payments",
       key: "PAY",
-      deliveryMode: mode,
       readinessPolicy: "warn",
       iterationMode: "off",
-      estimateScale: mode === "native" ? "fibonacci" : "none",
+      estimateScale: "fibonacci",
     });
     // Delivery configuration belongs to the project; no team is needed to start.
     expect(teams).toHaveLength(0);
     expect(decisions).toHaveLength(1);
     expect(decisions[0]!.decisions.invitations).toBe(1);
-    expect(decisions[0]!.decisions.aiEnabled).toBe(mode === "native");
+    expect(decisions[0]!.decisions.aiEnabled).toBe(aiEnabled);
     const [aiPolicy] = await db
       .select()
       .from(s.organizationAiPolicy)
       .where(eq(s.organizationAiPolicy.organizationId, org.id));
-    expect(aiPolicy!.enabled).toBe(mode === "native");
+    expect(aiPolicy!.enabled).toBe(aiEnabled);
     expect(invitations.map((i) => i.email)).toEqual([invitee]);
     // The invitee joins the first project, not only the organization.
     const placements = await db

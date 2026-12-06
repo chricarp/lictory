@@ -1,21 +1,13 @@
 ---
 title: Roll out to a team
-description: "The few decisions a lead makes to bring a team onto Lictory, in the order that works: delivery mode, disciplines, readiness, Done, agents and autonomy."
+description: "The few decisions a lead makes to bring a team onto Lictory, in the order that works: disciplines, readiness, Done, agents and autonomy."
 ---
 
 A team can start on the defaults the day a project exists. These are the
 decisions worth making on purpose, in order. Each can be changed later; the
 audit log and history keep what changed.
 
-## 1. Choose where delivery happens
-
-Each project delivers either **in Lictory** (board, backlog, iterations) or
-in **Jira** or another tool that then owns status and assignee. Refinement
-and review are the same either way. Pick the system your team already plans
-in; work is never tracked in both.
-See [project settings → Delivery](/organization/projects#delivery).
-
-## 2. Map people to disciplines
+## 1. Map people to disciplines
 
 Disciplines (Product, Engineering, QA, and any you add, such as Security)
 route reviews and decide what members may do with work items. Start with the
@@ -23,7 +15,7 @@ three defaults, put each person in the disciplines they actually review for,
 and add one only when a kind of review needs its own approval.
 See [disciplines](/organization/disciplines).
 
-## 3. Decide what "ready" means
+## 2. Decide what "ready" means
 
 The **Definition of Ready** lists, per work item type, the evidence a
 specification needs before work starts: no blocking discussion, the required
@@ -33,7 +25,7 @@ starting too early. The **readiness policy** stays on **Warn** while the team
 learns, then **Block** once specifications reliably get reviewed.
 See [readiness checks](/review/readiness).
 
-## 4. Decide what "done" means
+## 3. Decide what "done" means
 
 Connect the project's repositories, so pull requests and checks that name an
 item's key link to it. The **Definition of Done** then moves work to Done by
@@ -43,7 +35,7 @@ finished never moves it.
 See [code hosts](/integrations/code-hosts) and
 [Definition of Done](/factory/autonomy#definition-of-done).
 
-## 5. Bring in agents with an owner each
+## 4. Bring in agents with an owner each
 
 Install a runner on a machine the team controls and create agents on it, or
 connect an external client as an agent. Every agent has an accountable owner,
@@ -52,7 +44,7 @@ projects or to reading. Agents never approve, merge breakdowns, accept scope
 or resolve discussions.
 See [runners](/factory/runners) and [agents](/factory/agents).
 
-## 6. Raise autonomy one step at a time
+## 5. Raise autonomy one step at a time
 
 - **Assist**: people start every agent session. Start here.
 - **Build**: agents claim ready work in rank order; people merge their pull
@@ -64,7 +56,7 @@ See [runners](/factory/runners) and [agents](/factory/agents).
 Lowering the level releases nothing in flight.
 See [autonomy levels](/factory/autonomy#autonomy-levels).
 
-## 7. Agree where conversations go
+## 6. Agree where conversations go
 
 Give the project a channel for day-to-day talk. Promote a conversation's
 conclusion to a proposal, a decision or a discussion on the specification,

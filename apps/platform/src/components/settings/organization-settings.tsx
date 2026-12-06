@@ -6,7 +6,6 @@ import {
   SettingsLayout,
   type SettingsNavItem,
 } from "@lictory/platform/components/workspace/settings-section";
-import { JiraConnections } from "@lictory/platform/components/delivery/delivery-settings";
 import { CodeHostSettings } from "@lictory/platform/components/code/code-settings";
 import { paths } from "@lictory/core/lib/paths";
 import { OrganizationGeneral } from "@lictory/platform/components/settings/org-general";
@@ -28,7 +27,7 @@ const sections = organizationSettingsSections;
 type Section = OrganizationSettingsSectionId;
 
 // Organization settings own what every project shares: identity, people and
-// application roles, the project list, the type registry, Jira credentials
+// application roles, the project list, the type registry, integrations
 // and whether Lictory Intelligence may run. Everything about how a project
 // works lives in its own settings.
 export function OrganizationSettingsLayout({
@@ -90,7 +89,6 @@ function Integrations() {
   const { isAdmin } = useWorkspace();
   return (
     <>
-      <JiraConnections />
       <SlackConnection />
       {!isAdmin && (
         <ReadOnlyNotice>

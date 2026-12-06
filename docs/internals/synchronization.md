@@ -71,13 +71,12 @@ people, change application roles (through Better Auth `updateMemberRole`; the
 last administrator cannot be demoted in the UI) and administer every project.
 **Project roles** (`project_member`: admin or member) decide who configures a
 project. **Disciplines** (`discipline`, `discipline_member`, per project) carry
-five work item capabilities: `editSpecifications` (create spec-backed items,
+four work item capabilities: `editSpecifications` (create spec-backed items,
 save revisions, rename, close others' suggestions, merge suggestions once
 assigned as reviewer), `changeProperties` (status, priority, owner, epic,
 labels, milestones, ordering, archive, iteration planning, and plain work
-items), `requestReviews` (request/cancel), `review` (the discipline or one of
-its members can be assigned a review) and `publishDelivery` (hand-off to the
-project's external tool). A person's capabilities in a project are the union
+items), `requestReviews` (request/cancel) and `review` (the discipline or one
+of its members can be assigned a review). A person's capabilities in a project are the union
 over the active disciplines they hold there; the server recomputes this from
 the database inside every mutation and rejects with a message naming the
 missing capability. Neither application nor project roles grant work item
@@ -147,9 +146,9 @@ its domain writes, after taking the organization advisory lock
   activity of moved items), refreshes the directory and records the receipt.
   [What a command snapshots](#what-a-command-snapshots) says how much of a
   project that scope is.
-- `advanceSchedules`, the Lictory Intelligence runner, delivery exports and
-  status sync, branding, profile photos, handles, `seedOrganization` and the
-  Better Auth hooks write projections the same way.
+- `advanceSchedules`, the Lictory Intelligence runner, branding, profile
+  photos, handles, `seedOrganization` and the Better Auth hooks write
+  projections the same way.
 
 The live draft writer is the one writer outside this list, for the live
 drafts of [Lictory Spaces](spaces.md#draft-writes-a-narrow-exception-to-the-domain-write-rule)
@@ -183,8 +182,8 @@ the projection in the same transaction.
 The directory (`directory:{organizationId}`) carries the organization's
 members (name, email, photo, handle, application role), former members (name
 only, see [account deletion](./account-deletion.md#former-members)), projects, project
-members, disciplines, teams, types, statuses, iterations, delivery connections
-and targets (never credentials), the AI policy and each project's current
+members, disciplines, teams, types, statuses, iterations, the AI policy and
+each project's current
 readiness checks. `organizationProfile:{organizationId}` carries name, slug,
 logos and brand color. `refreshDirectoryProjection` rewrites them only when they differ; it
 runs at the end of every mutation and after every Better Auth organization,
@@ -296,39 +295,31 @@ the rows browsers synchronize, with one indexed query instead of recomputing
 the scope; `workspace-read.test.ts` holds them equal to a recomputed snapshot,
 in its order wherever it has one (revisions newest first).
 
-Delivery exports (see [delivery.md](delivery.md)) never go through the client
-mutation path: they call external systems and tokens must not reach browsers.
-Requesting an export reserves links and records a running publication in one
-locked transaction; the worker performs the external calls outside the lock and
-records each item's result with its projections. Automatic cycles are advanced
-by `advanceSchedules` in the worker.
+Automatic cycles are advanced by `advanceSchedules` in the worker.
 
 ## Background work
 
 Work that must not run inside a request (Lictory Intelligence runs,
-notification fan-out and email, delivery exports, organization data exports)
-is queued durably by rows written in the domain transaction (`ai_run` queued,
-`notification_event`, `delivery_publication` running, `organization_export`
-queued; the fan-out in turn queues `notification_email` pending) plus
-`pg_notify('lictory_work', 'ai' | 'notification' | 'email' | 'delivery' |
-'export')` in the same transaction, delivered on commit. The worker listens
+notification fan-out and email, organization data exports) is queued durably
+by rows written in the domain transaction (`ai_run` queued,
+`notification_event`, `organization_export` queued; the fan-out in turn
+queues `notification_email` pending) plus
+`pg_notify('lictory_work', 'ai' | 'notification' | 'email' | 'export')` in the
+same transaction, delivered on commit. The worker listens
 and also polls, so a lost signal only delays work. The API never runs
 background loops. The jobs are library functions in `packages/core/src/jobs`.
 
 The worker (`apps/worker`) runs one loop per job: AI runs, notification
-fan-out, notification email and delivery exports (woken by their signal,
-polled every 30 seconds),
-organization data exports (woken by their signal, polled every minute),
-delivery status sync (every ten minutes) and automatic cycles (every five
-minutes). Each loop has at most one run in flight, re-runs at once while a
+fan-out and notification email (woken by their signal, polled every 30
+seconds), organization data exports (woken by their signal, polled every
+minute) and automatic cycles (every five minutes). Each loop has at most one run in flight, re-runs at once while a
 job reports a full batch, coalesces bursts of signals into one extra run, and
 backs off after a failure without affecting the other loops. The LISTEN
 connection is its own session (`DATABASE_URL_UNPOOLED`); whenever it is
 re-established every job runs once, because signals sent meanwhile are lost.
 
 Nothing the worker holds is needed for recovery. Claimed work carries a lease
-in its row (AI run `started_at`, `delivery_publication.lease_until`,
-`organization_export.lease_until`,
+in its row (AI run `started_at`, `organization_export.lease_until`,
 `notification_email.lease_until`) and outcomes are fenced on it, so several
 workers may run, and a worker may be killed at any point: the work is resumed
 by whichever worker finds the lease expired, and a stale worker's late result
@@ -598,7 +589,10 @@ expected application rejections stay in contextual feedback. When the session
 expires or access changes, Zero stops and the workspace asks the person to
 sign in again, then reconnects. When a membership is removed, its rows leave
 every open subscription and the workspace returns to the organization list
-with "Organization access has been removed." A projection that is ever found
+with "Organization access has been removed." Only a membership the server
+confirmed while the page was open counts: one the browser remembers from an
+earlier visit does not, so reopening the address after removal shows that the
+workspace was not found. A projection that is ever found
 inconsistent with the domain is repaired with `rebuildProjections`; a lost
 zero-cache replica is rebuilt from PostgreSQL (see
 [recovery](../operations/recovery.md)).

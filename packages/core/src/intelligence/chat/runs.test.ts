@@ -406,13 +406,13 @@ void test("uncertain external actions fail visibly instead of being repeated", a
   const run = (await claimChatRun(db))!;
   const message = {
     ...(run.checkpoint as ChatMessage),
-    parts: [call("external", "publishDeliveryItems", {})],
+    parts: [call("external", "sendSlackMessage", {})],
   };
   await checkpointChatRun(db, run, message, { status: "queued" });
   await db.insert(s.intelligenceChatTool).values({
     runId: run.id,
     toolCallId: "external",
-    name: "publishDeliveryItems",
+    name: "sendSlackMessage",
     input: {},
     replayable: false,
   });

@@ -85,16 +85,12 @@ export const paths = {
   // A team's own page: its backlog of unplanned work and its intake.
   team: (org: string, project: string, team: string) =>
     `/${org}/${project.toLowerCase()}/teams/${encodeURIComponent(team)}`,
-  // Projects delivered in an external tool: what is ready, handed off, and
-  // what Jira reports back.
-  handoff: (org: string, project: string) =>
-    `/${org}/${project.toLowerCase()}/handoff`,
   // The factory queue: what agents can claim, hold, wait on and why work is
   // blocked (docs/internals/claims.md).
   factoryQueue: (org: string, project: string) =>
     `/${org}/${project.toLowerCase()}/queue`,
   // Project settings: general, members, disciplines, teams, workflow,
-  // planning, delivery, labels, context.
+  // planning, labels, context.
   projectSettings: (org: string, project: string, section?: string) =>
     `/${org}/${project.toLowerCase()}/settings${section ? `/${section}` : ""}`,
   // Code hosts (repositories, branches, pull requests). Home is the

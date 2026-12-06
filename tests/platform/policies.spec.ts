@@ -3,21 +3,15 @@ import { fillMarkdown } from "../helpers/editor";
 import { openDiscussions } from "../helpers/discussions";
 import { eq } from "drizzle-orm";
 import * as s from "@lictory/core/db/schema";
-import {
-  seedItem,
-  seedWorkspace,
-  signIn,
-  withDb,
-  type Seeded,
-} from "../helpers/seed";
+import { seedItem, seedWorkspace, signIn, withDb } from "../helpers/seed";
 import { waitUntilSaved } from "../helpers/sync-helpers";
 import { controlZeroConnection } from "../helpers/zero-socket";
 import { clientAddress } from "../helpers/client-address";
 
 // Project policy and server capabilities as a person meets them: the server
-// enforces readiness even when the browser's view is out of date, external
-// delivery hands off instead of offering a board, and features that need
-// unconfigured infrastructure explain why they are unavailable.
+// enforces readiness even when the browser's view is out of date, and
+// features that need unconfigured infrastructure explain why they are
+// unavailable.
 
 const properties = (page: Page) =>
   page.getByRole("heading", { name: "Properties", exact: true }).locator("..");
@@ -103,49 +97,6 @@ test("the server refuses to start a not-ready specification even from an outdate
       .locator('[data-slot="toast"]', { hasText: "Change not applied" })
       .first(),
   ).toContainText("Complete the required reviews and readiness checks first.");
-});
-
-test("an externally delivered project hands off instead of offering a board or backlog @smoke", async ({
-  page,
-}) => {
-  const seeded: Seeded = await seedWorkspace({
-    name: "Jira Shop",
-    key: "EXT",
-    users: ["Eli External"],
-    disciplines: { 0: "Product" },
-    settings: { deliveryMode: "external" },
-  });
-  await seedItem(seeded, { title: "Invoice exports" });
-  await signIn(page, seeded.owner.email);
-  await page.goto(seeded.projectPath("/items"));
-  const rail = page.getByRole("navigation", { name: "Workspace" });
-  await expect(
-    rail.getByRole("link", { name: "Proposals", exact: true }),
-  ).toBeVisible();
-  await expect(rail.getByRole("link", { name: "Board" })).toHaveCount(0);
-  await expect(rail.getByRole("link", { name: /^Backlog/ })).toHaveCount(0);
-  await expect(rail.getByRole("link", { name: "Hand-off" })).toBeVisible();
-  // Old links to native delivery, and the factory queue, explain where
-  // delivery happens under the page's own header.
-  for (const [surface, title] of [
-    ["board", "Board"],
-    ["backlog", "Backlog"],
-    ["queue", "Factory queue"],
-  ] as const) {
-    await page.goto(seeded.projectPath(`/${surface}`));
-    await expect(
-      page.getByRole("heading", { level: 1, name: title, exact: true }),
-    ).toBeVisible();
-    await expect(
-      page.getByRole("heading", {
-        name: "Jira Shop project delivers in your delivery tool",
-      }),
-    ).toBeVisible();
-  }
-  await page.getByRole("link", { name: "Open hand-off" }).click();
-  await expect(page).toHaveURL(
-    new RegExp(`${seeded.projectPath("/handoff")}$`),
-  );
 });
 
 test("without an AI provider or file storage, refinement works and those features explain why they are unavailable", async ({

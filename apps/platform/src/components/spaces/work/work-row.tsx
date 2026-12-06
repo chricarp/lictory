@@ -2,11 +2,6 @@ import { memo, useMemo, useState } from "react";
 import { paths } from "@lictory/core/lib/paths";
 import { cn } from "@lictory/core/lib/utils";
 import {
-  deliveryCategory,
-  externalLinksByItem,
-  type ExternalLink,
-} from "@lictory/core/lib/lifecycle";
-import {
   identifier,
   refinementMeta,
   statusOf,
@@ -28,7 +23,6 @@ import {
   StatusIcon,
 } from "@lictory/platform/components/items/status";
 import { estimateLabel } from "@lictory/platform/components/delivery/card";
-import { projectDeliveryTool } from "@lictory/platform/components/delivery/provider-name";
 
 // Work items as pages show them (the "Work linked to this page" panel and work list
 // blocks): read-only rows with the facts their delivery owner keeps. Only
@@ -40,10 +34,8 @@ export type WorkFact = {
   project: Project | undefined;
   key: string;
   href: string | undefined;
-  // Delivery status as its owner states it: the native workflow status, or
-  // the delivery tool's status read back in external projects.
+  // The workflow status.
   status: {
-    // Short ("In Progress"), and complete ("In Progress in Jira").
     label: string;
     description: string;
     category: StatusCategory | undefined;
@@ -52,49 +44,31 @@ export type WorkFact = {
 };
 
 export function useWorkFacts() {
-  const { items, projects, delivery, organization, view, directory } =
-    useWorkspace();
-  const links = useMemo(
-    () =>
-      externalLinksByItem(
-        Object.values(view.entities),
-        directory.delivery.targets,
-      ),
-    [view.entities, directory.delivery.targets],
-  );
-  // Facts keep their identity while their item (and, in external projects,
-  // its delivery link) is unchanged, so a live change to one item
+  const { items, projects, delivery, organization } = useWorkspace();
+  // Facts keep their identity while their item is unchanged, so a live
+  // change to one item
   // re-renders only its rows, not every row of every list on the page.
   const [cache] = useState(
     () =>
-      new Map<
-        string,
-        { item: WorkItem; link: string; context: unknown[]; fact: WorkFact }
-      >(),
+      new Map<string, { item: WorkItem; context: unknown[]; fact: WorkFact }>(),
   );
   return useMemo(() => {
     const itemById = new Map(items.map((i) => [i.id, i]));
     const projectById = new Map(projects.map((p) => [p.id, p]));
-    // Everything a fact derives from besides its item, its project (an
-    // entity that keeps its identity while unchanged) and its link. The
-    // project list itself is rebuilt on every synchronized change.
-    const context = [delivery, organization.slug, directory];
+    // Everything a fact derives from besides its item and its project (an
+    // entity that keeps its identity while unchanged). The project list
+    // itself is rebuilt on every synchronized change.
+    const context = [delivery, organization.slug];
     const sameContext = (c: unknown[], project: Project | undefined) =>
       c[0] === project && c.slice(1).every((x, i) => x === context[i]);
     const fact = (item: WorkItem): WorkFact => {
-      const link = JSON.stringify(links.get(item.id) ?? null);
       const project = projectById.get(item.projectId);
       const hit = cache.get(item.id);
-      if (
-        hit?.item === item &&
-        hit.link === link &&
-        sameContext(hit.context, project)
-      )
+      if (hit?.item === item && sameContext(hit.context, project))
         return hit.fact;
       const made = makeFact(item);
       cache.set(item.id, {
         item,
-        link,
         context: [project, ...context],
         fact: made,
       });
@@ -103,28 +77,12 @@ export function useWorkFacts() {
     const makeFact = (item: WorkItem): WorkFact => {
       const project = projectById.get(item.projectId);
       const key = identifier(project, item.number);
-      let status: WorkFact["status"];
-      if (project?.deliveryMode === "external") {
-        const link: ExternalLink | undefined = links.get(item.id);
-        const tool = projectDeliveryTool(directory, project.id).name;
-        const label = link?.externalKey
-          ? (link.externalStatus ?? "Status unavailable")
-          : "Not handed off";
-        status = {
-          label,
-          description: link?.externalKey
-            ? `${label} in ${tool}`
-            : `Not handed off to ${tool}`,
-          category: deliveryCategory(item, project, delivery, link),
-        };
-      } else {
-        const native = statusOf(delivery, item);
-        status = {
-          label: native?.name ?? "No status",
-          description: native?.name ?? "No status",
-          category: native?.category,
-        };
-      }
+      const current = statusOf(delivery, item);
+      const status: WorkFact["status"] = {
+        label: current?.name ?? "No status",
+        description: current?.name ?? "No status",
+        category: current?.category,
+      };
       return {
         item,
         project,
@@ -146,7 +104,7 @@ export function useWorkFacts() {
       fact,
       projectById,
     };
-  }, [items, projects, delivery, organization.slug, links, directory, cache]);
+  }, [items, projects, delivery, organization.slug, cache]);
 }
 
 // "3 of 5 done": canceled work counts toward neither number.
@@ -187,17 +145,10 @@ export const WorkRow = memo(function WorkRow({
   const delivery = useDelivery();
   const { item, project, key, href, status } = fact;
   const type = typeOf(delivery, item);
-  const estimate =
-    project?.deliveryMode === "external"
-      ? null
-      : estimateLabel(project, item.estimate);
+  const estimate = estimateLabel(project, item.estimate);
   const refinement =
     type.hasSpecification && item.refinementState ? item.refinementState : null;
-  const owner =
-    showOwner && project?.deliveryMode !== "external" && item.assigneeId
-      ? item.assigneeId
-      : null;
-  const native = project?.deliveryMode !== "external";
+  const owner = showOwner && item.assigneeId ? item.assigneeId : null;
   return (
     <li
       className={cn(
@@ -209,7 +160,7 @@ export const WorkRow = memo(function WorkRow({
       <span title={status.description} className="inline-flex pt-0.5 md:pt-0">
         <StatusIcon
           category={status.category}
-          color={native ? statusOf(delivery, item)?.color : undefined}
+          color={statusOf(delivery, item)?.color}
         />
       </span>
       {/* Keys keep their column, and a longer key widens it rather than
@@ -254,7 +205,7 @@ export const WorkRow = memo(function WorkRow({
           {refinement && ` · ${refinementMeta[refinement].label}`}
         </span>
         <span className="sr-only">
-          , {native ? `status ${status.label}` : status.description}
+          , status {status.label}
           {refinement && `, ${refinementMeta[refinement].label}`}
           {estimate && `, estimate ${estimate}`}
           {owner && (

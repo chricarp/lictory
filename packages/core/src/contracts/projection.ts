@@ -16,7 +16,6 @@ export const organizationLevelTypes: ReadonlySet<Entity["type"]> = new Set([
   "milestone",
   "workItem",
   "relation",
-  "externalLink",
   // Live claims, autonomy policies, Definitions of Done.
   "claim",
   "autonomyPolicy",

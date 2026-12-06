@@ -24,7 +24,7 @@ const day = formatDate;
 
 // What deletion removes, said the same way wherever it is offered.
 export function deletionConsequences(graceDays: number) {
-  return `Locks the organization at once. After ${graceDays} days everything in it, Jira credentials and the audit log included, is permanently deleted; an owner can cancel until then. Members are told by email. Accounts are kept.`;
+  return `Locks the organization at once. After ${graceDays} days everything in it, stored credentials and the audit log included, is permanently deleted; an owner can cancel until then. Members are told by email. Accounts are kept.`;
 }
 
 // Organization settings → Delete organization. Owners only; the server

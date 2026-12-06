@@ -1,7 +1,5 @@
 import { advanceSchedules, type Database } from "@lictory/core/domain/service";
 import { processAiRuns } from "@lictory/core/ai/runner";
-import { createDeliveryService } from "@lictory/core/delivery/service";
-import { trackPublicationCompleted } from "@lictory/core/lib/analytics/server";
 import { dispatchNotificationEmails } from "@lictory/core/notifications/email";
 import { processNotificationEvents } from "@lictory/core/notifications/events";
 import { processOrganizationExports } from "@lictory/core/export/service";
@@ -36,22 +34,6 @@ export {
 // organization lock) and bounded per call; the worker runs them on its
 // `lictory_work` signal and on a polling interval.
 
-function deliveryService(db: Database) {
-  return createDeliveryService(db, {
-    onPublicationCompleted: (publication) =>
-      trackPublicationCompleted(publication),
-  });
-}
-
-// Advances running exports (new ones, deferred create confirmations, crashed
-// runners whose lease expired).
-export function processDeliveryPublications(
-  db: Database,
-  options?: { limit?: number; signal?: AbortSignal },
-) {
-  return deliveryService(db).processPending(options);
-}
-
 // Builds at most one queued organization data export (and expires old
 // archives). Attachments are included when file storage is configured.
 export function processDataExports(
@@ -68,11 +50,6 @@ export function processDueOrganizationDeletions(
   options?: { signal?: AbortSignal },
 ) {
   return processOrganizationDeletions(db, { storage, ...options });
-}
-
-// Read-only status sync of exported items, least recently checked first.
-export function refreshDeliveryStatuses(db: Database, limit?: number) {
-  return deliveryService(db).refreshPending(limit);
 }
 
 // Code hosts (docs/internals/code-hosts.md): verified webhook deliveries

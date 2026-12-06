@@ -259,7 +259,6 @@ function PeekContent({
   const id = identifier(project, item.number);
   const pages = useItemPageCounts().get(item.id);
   const canChange = capabilitiesIn(project.id).changeProperties;
-  const native = project.deliveryMode === "native";
   const href = paths.item(organization.slug, project.key, id);
   const parent = item.parentId
     ? items.find((i) => i.id === item.parentId)
@@ -372,7 +371,7 @@ function PeekContent({
                 }
               />
             </Row>
-            {native && project.estimateScale !== "none" && (
+            {project.estimateScale !== "none" && (
               <Row label="Estimate">
                 {editable ? (
                   <EstimatePicker
@@ -384,7 +383,7 @@ function PeekContent({
                 )}
               </Row>
             )}
-            {native && project.iterationMode !== "off" && (
+            {project.iterationMode !== "off" && (
               <Row
                 label={
                   project.iterationMode === "automatic" ? "Cycle" : "Sprint"

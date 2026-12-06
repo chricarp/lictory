@@ -242,22 +242,18 @@ function TeamRow({
           )}
         </div>
         <div className="ml-auto flex items-center gap-3">
-          {project.deliveryMode === "native" && (
-            <>
-              <Link
-                href={paths.board(organization.slug, project.key, t.id)}
-                className={linkClass}
-              >
-                Board <ArrowUpRight className="size-3" />
-              </Link>
-              <Link
-                href={paths.backlog(organization.slug, project.key, t.id)}
-                className={linkClass}
-              >
-                Backlog <ArrowUpRight className="size-3" />
-              </Link>
-            </>
-          )}
+          <Link
+            href={paths.board(organization.slug, project.key, t.id)}
+            className={linkClass}
+          >
+            Board <ArrowUpRight className="size-3" />
+          </Link>
+          <Link
+            href={paths.backlog(organization.slug, project.key, t.id)}
+            className={linkClass}
+          >
+            Backlog <ArrowUpRight className="size-3" />
+          </Link>
           <Link
             href={paths.items(
               organization.slug,

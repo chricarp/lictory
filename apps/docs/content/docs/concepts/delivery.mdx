@@ -1,18 +1,11 @@
 ---
 title: Delivery
-description: How agreed specifications become delivered work, natively in Lictory or in Jira, with exactly one system owning delivery for each project.
+description: How agreed specifications become delivered work in Lictory, which owns the status, assignee and iterations of every item.
 ---
 
-Delivery mode is a per-project setting (**Project settings → Delivery**).
-Refinement is the same in both. For any piece of work, exactly one system owns
-delivery state.
-
-| Native (Deliver in Lictory)                         | External (Hand off to Jira)                 |
-| --------------------------------------------------- | ------------------------------------------- |
-| Board, backlog, sprints or cycles, estimates        | Jira plans, estimates and tracks the work   |
-| Status and assignee are set in Lictory              | Status and assignee are read back from Jira |
-| **Accept for delivery** records the agreed revision | Handing off records the agreed revision     |
-| The readiness policy gates starting work            | Only ready specifications are handed off    |
+Every project delivers in Lictory. One system owns delivery state: status,
+assignee, iterations and estimates are set here, next to the specifications
+they implement.
 
 ## Eligibility and commitment
 
@@ -23,8 +16,8 @@ revision; starting work records it automatically when nobody accepted yet.
 Moving to done records the accepted revision as **Delivered**.
 
 A later revision never replaces the agreement silently. The item shows the
-difference until someone accepts the new revision (native) or hands it off
-(Jira). See [deliver the work](/delivery).
+difference until someone accepts the new revision. See
+[deliver the work](/delivery).
 
 ## Delivery items
 
@@ -35,7 +28,7 @@ derived from. Plain items under a specification follow its readiness, so
 splitting unsettled behavior into Tasks does not bypass the gate. See
 [break down a specification](/delivery/breakdown).
 
-## Native delivery
+## What delivery includes
 
 - **Types** are an organization-wide registry that projects opt into. A type
   has a hierarchy level (Epic above Story, Story above Task and Bug, those
@@ -53,11 +46,3 @@ splitting unsettled behavior into Tasks does not bypass the gate. See
   and teams. See [relations](/delivery/relations).
 - **Teams** narrow boards and backlogs to one group without changing an
   item's identifier, status or iteration. See [teams](/delivery/teams).
-
-## External delivery
-
-Lictory refines, reviews and approves; Jira delivers. The **Hand-off** view
-replaces the board. Lictory writes the summary, description and labels;
-Jira's status and assignee are read back and shown read-only. Hand-off is
-explicit, recorded per item and safe to retry. See
-[Deliver in Jira](/integrations/jira).

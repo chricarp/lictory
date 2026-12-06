@@ -29,7 +29,7 @@ export function DeliveryScope({
   const { delivery } = useWorkspace();
   const [pending, setPending] = useState(false);
   const [error, setError] = useState<string>();
-  if (project.deliveryMode !== "native" || !current) return null;
+  if (!current) return null;
   const category = categoryOf(delivery, item);
   const closed = category === "done" || category === "canceled";
   const changed = Boolean(

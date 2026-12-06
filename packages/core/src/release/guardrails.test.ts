@@ -341,6 +341,19 @@ void test("every release carries runner and desktop downloads, checked, signed a
   // certificates reach only the desktop packaging step, only when the caller
   // asks for signing, from an environment limited to protected branches.
   const build = workflow("release-clients");
+  // Nightly and Release also run CI, which builds the same downloads
+  // unsigned in the same workflow run. Its artifacts carry another prefix, so
+  // neither set overwrites the other and publishing finds only the signed one.
+  const artifacts = "${{ inputs.artifacts || 'clients' }}";
+  const inputs = (
+    build.on.workflow_call as { inputs: Record<string, { default?: unknown }> }
+  ).inputs;
+  assert.equal(inputs.artifacts?.default, "clients");
+  const unsigned = workflow("ci").jobs.clients!;
+  assert.equal(unsigned.uses, "./.github/workflows/release-clients.yml");
+  assert.equal(String(unsigned.with?.signing), "false");
+  assert.ok(unsigned.with?.artifacts);
+  assert.ok(!`${unsigned.with.artifacts}-runner`.startsWith("clients-"));
   assert.deepEqual(Object.keys(build.on).sort(), [
     "workflow_call",
     "workflow_dispatch",
@@ -360,7 +373,7 @@ void test("every release carries runner and desktop downloads, checked, signed a
     assert.equal(setup.with?.["bun-cache"], "false");
     for (const step of job.steps!) {
       if (step.uses?.startsWith("actions/upload-artifact@"))
-        assert.match(step.with!.name!, /^clients-/);
+        assert.ok(step.with!.name!.startsWith(`${artifacts}-`), name);
       for (const [variable, value] of Object.entries(step.env ?? {}))
         if (value.includes("secrets."))
           assert.equal(
@@ -387,7 +400,7 @@ void test("every release carries runner and desktop downloads, checked, signed a
     check.steps!.some(
       (step) =>
         step.uses?.startsWith("actions/download-artifact@") &&
-        step.with?.pattern === "clients-*",
+        step.with?.pattern === `${artifacts}-*`,
     ),
   );
   assert.ok(
@@ -590,7 +603,8 @@ void test("nightly pruning never runs on forks, queues with nightlies and delete
 
 void test("PR title enforcement never checks out or runs untrusted PR code", () => {
   const title = workflow("pr-title");
-  assert.ok(Object.hasOwn(title.on, "pull_request_target"));
+  assert.ok(Object.hasOwn(title.on, "pull_request"));
+  assert.ok(!Object.hasOwn(title.on, "pull_request_target"));
   const steps = title.jobs.title!.steps!;
   assert.ok(steps.every((step) => !step.uses?.includes("checkout")));
   assert.match(

@@ -59,15 +59,14 @@ every query:
 - projects, project members, disciplines and their members, teams, labels,
   milestones, work item types and project type settings, workflow statuses,
   iterations and their events, readiness policy revisions;
-- work items, labels on them, relations, external links;
+- work items, labels on them, relations;
 - every specification revision, commit, branch and pull request with its
   reviews; reviews, review assignments and approvals (each with the
   `revisionId` it approved and how it ended); readiness checks and sign-offs;
   suggestions with reviewers and decisions; threads and messages; decisions;
   activity;
 - attachments metadata, and attachment files when file storage is configured;
-- delivery connections (without credentials), targets and publications;
-  onboarding decisions; Lictory Intelligence runs and context;
+- onboarding decisions; Lictory Intelligence runs and context;
 - [spaces](./spaces.md), named grants, pages, page commits, branches and
   their collaborators, page pull requests with their review requests and
   decisions, page threads, messages and activity, and live drafts (as working

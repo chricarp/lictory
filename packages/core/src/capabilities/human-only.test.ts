@@ -36,7 +36,7 @@ void test("every capability agents cannot call says why and where", () => {
   // Credentials stay with the person; so do account security and membership.
   for (const [name, reason] of [
     ["createAccessToken", "credentials"],
-    ["connectDelivery", "credentials"],
+    ["connectCodeHost", "credentials"],
     ["changePassword", "account"],
     ["deleteAccount", "account"],
     ["inviteMember", "membership"],

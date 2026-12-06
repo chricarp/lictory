@@ -330,7 +330,6 @@ export async function directory(
       projectTypes: [],
       statuses: [],
       iterations: [],
-      delivery: { connections: [], targets: [] },
       readiness: [],
       ai: { enabled: false, ...aiServerState() },
     };
@@ -363,7 +362,6 @@ export async function organizationDirectory(
     disciplineMembers,
     disciplineRows,
     configurationRows,
-    delivery,
     ai,
     readinessRows,
   ] = await Promise.all([
@@ -411,7 +409,6 @@ export async function organizationDirectory(
       .where(eq(s.discipline.organizationId, organizationId))
       .orderBy(asc(s.discipline.createdAt), asc(s.discipline.id)),
     deliveryDirectoryRows(db, organizationId),
-    deliveryConfiguration(db, organizationId),
     aiPolicy(db, organizationId),
     db
       .selectDistinctOn([s.readinessRevision.projectId])
@@ -449,7 +446,6 @@ export async function organizationDirectory(
       changeProperties: d.canChangeProperties,
       requestReviews: d.canRequestReviews,
       review: d.canReview,
-      publishDelivery: d.canPublishDelivery,
     },
     userIds: disciplineMembers
       .filter(
@@ -470,7 +466,6 @@ export async function organizationDirectory(
     projectMembers,
     disciplines,
     ...configuration,
-    delivery,
     readiness: projects.map((p) =>
       readinessRevisionSummary(p.id, latestReadiness.get(p.id)),
     ),
@@ -502,51 +497,6 @@ export function readinessRevisionSummary(
         authorId: null,
         createdAt: null,
       };
-}
-
-// Connections and targets, never credentials.
-async function deliveryConfiguration(
-  db: Database | Tx,
-  organizationId: string,
-): Promise<Directory["delivery"]> {
-  const [connections, targetRows] = await Promise.all([
-    db
-      .select({
-        id: s.deliveryConnection.id,
-        provider: s.deliveryConnection.provider,
-        name: s.deliveryConnection.name,
-        baseUrl: s.deliveryConnection.baseUrl,
-        accountLabel: s.deliveryConnection.accountLabel,
-        status: s.deliveryConnection.status,
-        lastError: s.deliveryConnection.lastError,
-      })
-      .from(s.deliveryConnection)
-      .where(
-        and(
-          eq(s.deliveryConnection.organizationId, organizationId),
-          isNull(s.deliveryConnection.archivedAt),
-        ),
-      )
-      .orderBy(
-        asc(s.deliveryConnection.createdAt),
-        asc(s.deliveryConnection.id),
-      ),
-    db
-      .select({
-        id: s.deliveryTarget.id,
-        connectionId: s.deliveryTarget.connectionId,
-        projectId: s.deliveryTarget.projectId,
-        externalProjectId: s.deliveryTarget.externalProjectId,
-        externalProjectKey: s.deliveryTarget.externalProjectKey,
-        typeMapping: s.deliveryTarget.typeMapping,
-      })
-      .from(s.deliveryTarget)
-      .where(eq(s.deliveryTarget.organizationId, organizationId))
-      .orderBy(asc(s.deliveryTarget.createdAt), asc(s.deliveryTarget.id)),
-  ]);
-  const active = new Set(connections.map((c) => c.id));
-  const targets = targetRows.filter((t) => active.has(t.connectionId));
-  return { connections, targets };
 }
 
 // Delivery configuration is small and read on every sync, like disciplines,
@@ -727,8 +677,6 @@ const capabilityMessages: Record<keyof Capabilities, string> = {
   requestReviews:
     "Your disciplines in this project cannot request or cancel reviews.",
   review: "Your disciplines in this project cannot be asked to review.",
-  publishDelivery:
-    "Your disciplines in this project cannot hand work off to external delivery tools. Ask a project administrator to grant “Hand off to delivery tools”.",
 };
 function requireCapability(
   capabilities: Capabilities,
@@ -1723,7 +1671,6 @@ async function readScope(
     labels,
     milestones,
     relationRows,
-    links,
   ] = await Promise.all([
     selection
       ? [selection.project]
@@ -1876,8 +1823,6 @@ async function readScope(
             .orderBy(asc(s.workItemRelation.createdAt))
             .then((rows) => rows.map((row) => ({ ...row, projectId: "" }))),
         ),
-    // External links change with delivery exports, never with a command.
-    selection ? none : externalLinks(tx, organizationId, { projectId }, reads),
   ]);
   if (projectId) requireValue(projects[0]);
   // The rows summaries are computed from: the scope's items and, for a
@@ -1995,7 +1940,6 @@ async function readScope(
       };
     }),
     ...relations.map((r) => entity("relation", r)),
-    ...links,
     // Live claims, autonomy policies and Definitions of Done
     // (docs/internals/claims.md). A selection reads the project's live claims
     // all the same: a command can move the claim of another item than its
@@ -2159,9 +2103,6 @@ async function readScope(
         category: ctx.categories.get(item.statusId),
         committedRevisionId: item.committedRevisionId,
         currentRevisionId: ctx.revisions.get(item.id)?.[0]?.id ?? null,
-        deliveryMode:
-          projects.find((p) => p.id === item.projectId)?.deliveryMode ??
-          "native",
       })),
       reads,
     )),
@@ -2176,87 +2117,6 @@ async function readScope(
     )),
   );
   return { entities, readiness: readinessOf };
-}
-
-// External links as sync entities, optionally narrowed to items.
-export async function externalLinks(
-  tx: Tx,
-  organizationId: string,
-  filter: { projectId?: string; workItemIds?: string[] },
-  // A command's reads, for its second snapshot to reuse (`scope-reads.ts`).
-  reads?: ScopeReads,
-): Promise<EntityOf<"externalLink">[]> {
-  if (filter.workItemIds?.length === 0) return [];
-  const read = scopeRead(reads, { organizationId });
-  const rows = await read(
-    "externalLinks",
-    filter,
-    [s.workItemExternalLink, s.workItem, s.specificationRevision],
-    () =>
-      tx
-        .select({
-          link: s.workItemExternalLink,
-          projectId: s.workItem.projectId,
-          revisionNumber: s.specificationRevision.number,
-        })
-        .from(s.workItemExternalLink)
-        .innerJoin(
-          s.workItem,
-          and(
-            eq(
-              s.workItem.organizationId,
-              s.workItemExternalLink.organizationId,
-            ),
-            eq(s.workItem.id, s.workItemExternalLink.workItemId),
-          ),
-        )
-        .leftJoin(
-          s.specificationRevision,
-          and(
-            eq(
-              s.specificationRevision.organizationId,
-              s.workItemExternalLink.organizationId,
-            ),
-            eq(
-              s.specificationRevision.id,
-              s.workItemExternalLink.publishedRevisionId,
-            ),
-          ),
-        )
-        .where(
-          and(
-            eq(s.workItemExternalLink.organizationId, organizationId),
-            filter.projectId
-              ? eq(s.workItem.projectId, filter.projectId)
-              : undefined,
-            filter.workItemIds
-              ? anyOf(s.workItemExternalLink.workItemId, filter.workItemIds)
-              : undefined,
-          ),
-        )
-        .orderBy(asc(s.workItemExternalLink.createdAt)),
-  );
-  return rows.map(
-    ({ link, projectId, revisionNumber }) =>
-      entitySchema.parse({
-        type: "externalLink",
-        id: link.id,
-        organizationId: link.organizationId,
-        projectId,
-        workItemId: link.workItemId,
-        connectionId: link.connectionId,
-        externalKey: link.externalKey,
-        externalUrl: link.externalUrl,
-        externalStatus: link.externalStatus,
-        externalStatusCategory: link.externalStatusCategory,
-        externalAssignee: link.externalAssignee,
-        status: link.status,
-        publishedRevisionId: link.publishedRevisionId,
-        publishedRevisionNumber: revisionNumber ?? null,
-        lastError: link.lastError,
-        syncedAt: link.syncedAt?.toISOString() ?? null,
-      }) as EntityOf<"externalLink">,
-  );
 }
 
 const preReadyStates: readonly RefinementState[] = chosenRefinementStates;
@@ -3616,7 +3476,6 @@ export async function applyMutation(
           createdById: userId,
           ...(c.setup
             ? {
-                deliveryMode: c.setup.deliveryMode,
                 readinessPolicy: c.setup.readinessPolicy,
                 estimateScale: c.setup.estimateScale,
                 iterationMode: c.setup.iterationMode,
@@ -3680,22 +3539,7 @@ export async function applyMutation(
             "validation",
             `${projectRow!.name} has no workflow statuses.`,
           );
-        if (
-          projectRow!.deliveryMode === "external" &&
-          ((c.statusId && status.category !== "backlog") || c.assigneeId)
-        )
-          throw new DomainError(
-            "validation",
-            `${projectRow!.name} delivers externally; status and assignee are managed in the delivery tool.`,
-          );
-        if (c.iterationId) {
-          if (projectRow!.deliveryMode === "external")
-            throw new DomainError(
-              "validation",
-              `${projectRow!.name} hands delivery to an external tool; plan iterations there.`,
-            );
-          openIteration(c.iterationId);
-        }
+        if (c.iterationId) openIteration(c.iterationId);
         if (c.assigneeId)
           requireValue(
             roster.members.find((m) => m.id === c.assigneeId),
@@ -3775,10 +3619,7 @@ export async function applyMutation(
             workItemId!,
             c.source,
           );
-        if (
-          projectRow!.deliveryMode === "native" &&
-          ["started", "done"].includes(status.category)
-        ) {
+        if (["started", "done"].includes(status.category)) {
           agentCannotCommit(type.id);
           const failingChecks = await deliveryScopeChecks(
             type.id,
@@ -3821,15 +3662,6 @@ export async function applyMutation(
       }
       case "updateWorkItem": {
         requireCapability(capabilities, "changeProperties");
-        if (
-          projectRow!.deliveryMode === "external" &&
-          ((c.statusId !== undefined && c.statusId !== item!.statusId) ||
-            (c.assigneeId !== undefined && c.assigneeId !== item!.assigneeId))
-        )
-          throw new DomainError(
-            "validation",
-            `${projectRow!.name} delivers externally; status and assignee are managed in the delivery tool.`,
-          );
         const patch: Partial<ItemRow> = {};
         const failingChecks = () => {
           const checks = before.find(
@@ -3926,7 +3758,6 @@ export async function applyMutation(
             // Accepting the scope applied the policy to the agreed revision;
             // a later amendment does not stop that agreement from starting.
             !(
-              projectRow!.deliveryMode === "native" &&
               item!.committedRevisionId &&
               item!.committedRevisionId !== latest?.id
             ) &&
@@ -3950,11 +3781,7 @@ export async function applyMutation(
               nowClosed ? "completed" : "reopened",
               item!.estimate,
             );
-          if (
-            projectRow!.deliveryMode === "native" &&
-            ["started", "done"].includes(to.category) &&
-            latest
-          ) {
+          if (["started", "done"].includes(to.category) && latest) {
             const committed = item!.committedRevisionId ?? latest.id;
             const committedRevision = before.find(
               (e) => e.type === "revision" && e.id === committed,
@@ -4023,14 +3850,7 @@ export async function applyMutation(
         }
         let movedIteration = false;
         if (c.iterationId !== undefined && c.iterationId !== iterationId) {
-          if (c.iterationId) {
-            if (projectRow!.deliveryMode === "external")
-              throw new DomainError(
-                "validation",
-                `${projectRow!.name} hands delivery to an external tool; plan iterations there.`,
-              );
-            openIteration(c.iterationId);
-          }
+          if (c.iterationId) openIteration(c.iterationId);
           await iterationEvent(iterationId, "removed", item!.estimate);
           // Planned and sized in one change: the iteration receives the
           // item at its new estimate (no separate estimate change follows).
@@ -4161,11 +3981,6 @@ export async function applyMutation(
       }
       case "acceptDeliveryScope": {
         requireCapability(capabilities, "changeProperties");
-        if (projectRow!.deliveryMode !== "native")
-          throw new DomainError(
-            "validation",
-            "External delivery scope is accepted by publishing to the project's delivery tool.",
-          );
         const category = projectStatuses().find(
           (s) => s.id === item!.statusId,
         )?.category;
@@ -5778,7 +5593,6 @@ const snapshotTypeOrder = new Map(
       "milestone",
       "workItem",
       "relation",
-      "externalLink",
       "claim",
       "autonomyPolicy",
       "definitionOfDone",

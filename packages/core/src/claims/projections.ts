@@ -180,7 +180,6 @@ export type DoneSubject = {
   category: StatusCategory | undefined;
   committedRevisionId: string | null;
   currentRevisionId: string | null;
-  deliveryMode: "native" | "external";
 };
 
 // People who can change properties in a project (the accountable person
@@ -238,7 +237,7 @@ export type DoneEvaluation = {
   code: CodeEvidence;
 };
 
-// Items the Definition of Done is evaluated for: native work in progress
+// Items the Definition of Done is evaluated for: work in progress
 // (started) or held by a live claim. Done items leave the projection; the
 // completion is recorded in their activity.
 export async function evaluateDone(
@@ -249,10 +248,9 @@ export async function evaluateDone(
   // Code evidence and agents come from their own modules and are always read.
   reads?: ScopeReads,
 ): Promise<Map<string, DoneEvaluation>> {
-  const native = subjects.filter((x) => x.deliveryMode === "native");
   const results = new Map<string, DoneEvaluation>();
-  if (!native.length) return results;
-  const ids = native.map((x) => x.id);
+  if (!subjects.length) return results;
+  const ids = subjects.map((x) => x.id);
   const read = <T>(
     name: string,
     parameters: unknown,
@@ -279,7 +277,7 @@ export async function evaluateDone(
       ),
   );
   const claimed = new Map(claims.map((c) => [c.workItemId, c]));
-  const evaluated = native.filter(
+  const evaluated = subjects.filter(
     (x) => x.category === "started" || claimed.has(x.id),
   );
   if (!evaluated.length) return results;
@@ -472,7 +470,6 @@ export async function doneSubjects(
       projectId: s.workItem.projectId,
       category: s.workflowStatus.category,
       committedRevisionId: s.workItem.committedRevisionId,
-      deliveryMode: s.project.deliveryMode,
       archivedAt: s.workItem.archivedAt,
       currentRevisionId: sql<string | null>`(
         select r.id from ${s.specificationRevision} r
@@ -486,13 +483,6 @@ export async function doneSubjects(
       and(
         eq(s.workflowStatus.organizationId, s.workItem.organizationId),
         eq(s.workflowStatus.id, s.workItem.statusId),
-      ),
-    )
-    .innerJoin(
-      s.project,
-      and(
-        eq(s.project.organizationId, s.workItem.organizationId),
-        eq(s.project.id, s.workItem.projectId),
       ),
     )
     .where(
@@ -513,7 +503,6 @@ export async function doneSubjects(
     category: r.category,
     committedRevisionId: r.committedRevisionId,
     currentRevisionId: r.currentRevisionId,
-    deliveryMode: r.deliveryMode,
   }));
 }
 

@@ -71,7 +71,6 @@ import {
 import { useOpenPullRequestsByItem } from "@lictory/platform/components/code/store";
 import { PageHeader } from "@lictory/platform/components/shell/page-header";
 import { ScrollStrip } from "@lictory/platform/components/shell/scroll-strip";
-import { ExternalProjectNotice } from "@lictory/platform/components/delivery/external-notice";
 import {
   MoveMenu,
   refocusMoved,
@@ -167,14 +166,6 @@ export function TeamFilterPicker({
 
 export function Board() {
   const project = useProject();
-  if (project.deliveryMode === "external")
-    return (
-      <ExternalProjectNotice
-        project={project}
-        title="Board"
-        icon={<KanbanSquare />}
-      />
-    );
   return <ProjectBoard project={project} />;
 }
 

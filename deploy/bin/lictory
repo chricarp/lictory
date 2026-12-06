@@ -3290,16 +3290,16 @@ cmd_ai() {
 # config_guarded <key>: why changing a set value breaks the installation;
 # nothing when it does not. Other state depends on these values: PostgreSQL
 # keeps the role passwords and the database name, sessions are signed with
-# BETTER_AUTH_SECRET, stored Jira credentials are encrypted with
-# DELIVERY_CREDENTIALS_KEY (or with a key derived from BETTER_AUTH_SECRET
-# while it is unset). Setting an empty one is fine.
+# BETTER_AUTH_SECRET, stored credentials (code hosts, Slack, agent event
+# webhooks, AI provider keys) are encrypted with DELIVERY_CREDENTIALS_KEY (or
+# with a key derived from BETTER_AUTH_SECRET while it is unset). Setting an empty one is fine.
 config_guarded() {
   case "$1" in
     POSTGRES_SUPERUSER_PASSWORD | LICTORY_OWNER_PASSWORD | LICTORY_APP_PASSWORD | ZERO_DB_PASSWORD | LICTORY_OPS_PASSWORD)
       echo "PostgreSQL keeps the role's current password, so the services could no longer connect" ;;
     LICTORY_DB_NAME) echo "the services would look for a database that does not exist" ;;
-    BETTER_AUTH_SECRET) echo "everyone is signed out$([ -n "$(setting DELIVERY_CREDENTIALS_KEY)" ] || printf ', and stored Jira credentials become unreadable while DELIVERY_CREDENTIALS_KEY is unset')" ;;
-    DELIVERY_CREDENTIALS_KEY) echo "stored Jira credentials become unreadable and every Jira connection must be reconnected" ;;
+    BETTER_AUTH_SECRET) echo "everyone is signed out$([ -n "$(setting DELIVERY_CREDENTIALS_KEY)" ] || printf ', and stored credentials become unreadable while DELIVERY_CREDENTIALS_KEY is unset')" ;;
+    DELIVERY_CREDENTIALS_KEY) echo "stored credentials become unreadable: every code host connection, the Slack app, agent event webhooks and AI provider keys must be entered again" ;;
   esac
 }
 
@@ -3522,7 +3522,7 @@ config_rotate() {
   local key="$1" active value consequence
   case "$key" in
     DELIVERY_CREDENTIALS_KEY)
-      die "DELIVERY_CREDENTIALS_KEY cannot be rotated yet: the stored Jira tokens would have to be re-encrypted by the application. If it leaked, reconnect each Jira site after setting a new key with: sudo lictory config set --force DELIVERY_CREDENTIALS_KEY=<new>" 65
+      die "DELIVERY_CREDENTIALS_KEY cannot be rotated yet: the stored credentials would have to be re-encrypted by the application. If it leaked, set a new key with: sudo lictory config set --force DELIVERY_CREDENTIALS_KEY=<new>, then enter each code host credential, the Slack app, agent event webhooks and AI provider keys again" 65
       ;;
   esac
   word_in "$key" "$rotatable_keys" ||
@@ -3548,10 +3548,10 @@ config_rotate() {
   if [ -n "$rotate_role" ]; then
     consequence="PostgreSQL restarts and the services reconnect with the new password: expect a minute of errors"
   elif [ "$key" = BETTER_AUTH_SECRET ]; then
-    # Without its own key, stored Jira tokens are encrypted with one derived
+    # Without its own key, stored credentials are encrypted with one derived
     # from this secret (docs/operations/configuration.md).
     [ -n "$(setting DELIVERY_CREDENTIALS_KEY)" ] ||
-      die "Set DELIVERY_CREDENTIALS_KEY first, to the current BETTER_AUTH_SECRET (it derives the same key), or stored Jira tokens become unreadable: sudo lictory config set DELIVERY_CREDENTIALS_KEY=\"\$(sudo lictory config get BETTER_AUTH_SECRET)\"" 65
+      die "Set DELIVERY_CREDENTIALS_KEY first, to the current BETTER_AUTH_SECRET (it derives the same key), or stored credentials become unreadable: sudo lictory config set DELIVERY_CREDENTIALS_KEY=\"\$(sudo lictory config get BETTER_AUTH_SECRET)\"" 65
     consequence="everyone is signed out and signs in again"
   else
     consequence="the services restart with the new value"

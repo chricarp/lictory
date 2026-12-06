@@ -33,7 +33,7 @@ Conversation → Specification → Agents → Code → Shipped
   discussion on the specification.
 - **Work:** specifications reviewed like code (revisions, diffs, anchored
   discussions, approvals that belong to a revision, readiness checks), then
-  delivery on native boards, backlogs and sprints, or published to Jira Cloud.
+  delivery on native boards, backlogs and sprints.
 - **Factory:** coding agents (Claude Code, Codex, OpenCode, Gemini CLI or a
   built-in agent) run on runners you control, each with an accountable owner,
   under a per-project autonomy policy: Assist, Build or Autopilot.
@@ -83,13 +83,9 @@ attached to the revision or change they describe.
 ![An accepted specification showing the current and accepted revisions alongside review evidence](apps/docs/public/screenshots/accepted-scope.webp)
 
 Accepting a revision records what the team agreed to build. Later edits remain
-reviewable, and completing work records the delivered revision. Each project
-chooses its delivery owner:
-
-- **In Lictory:** custom work item types and statuses, ranked boards and backlogs,
-  teams, sprints or automatic cycles, estimates, burndown, velocity and relations.
-- **In Jira Cloud:** publish ready work, update it explicitly after changes and
-  read Jira's delivery status back. Jira owns delivery status and assignment.
+reviewable, and completing work records the delivered revision. Delivery runs in
+Lictory: custom work item types and statuses, ranked boards and backlogs, teams,
+sprints or automatic cycles, estimates, burndown, velocity and relations.
 
 ### Write down what the team knows in Spaces
 
@@ -240,7 +236,7 @@ required verification sequence.
 | ---------------- | ---------------------------------------------------------------------- |
 | `apps/platform`  | React + Vite application with TanStack Router and Zero synchronization |
 | `apps/api`       | Hono on Node.js: authentication, capabilities, MCP, files and delivery |
-| `apps/worker`    | Background email, AI, Jira exports/status sync and cycles              |
+| `apps/worker`    | Background email, AI, code host and Slack sync, agent events, cycles   |
 | `apps/marketing` | Static Next.js website at lictory.com                                  |
 | `apps/docs`      | Static Fumadocs site at docs.lictory.com                               |
 | `apps/desktop`   | Electron desktop app for macOS, Windows and Linux (any Lictory server) |
@@ -255,7 +251,7 @@ transaction; Zero replicates the projections. Start with the
 ## Privacy
 
 Telemetry is off by default. AI analysis, analytics, outbound email, object
-storage, Jira and external sign-in providers contact their configured services
+storage, code hosts, Slack and external sign-in providers contact their configured services
 only when enabled. Self-hosted data stays under your control; connecting an MCP
 client also gives that client's agent access to the data your token permits.
 See [privacy and telemetry](https://docs.lictory.com/self-hosting/privacy).

@@ -75,8 +75,9 @@ is also in `/llms-full.txt`.
 
 Guides lead with product-neutral advice and describe Lictory only where it
 applies. Comparisons say where other products fit better and must not claim
-integrations Lictory does not have: publishing is to Jira Cloud today, and
-Linear is described as coming.
+integrations Lictory does not have: it does not hand off to, sync with or link
+to Jira, Linear or any other delivery tool, because one system owns the work:
+Lictory.
 
 Facts about other products (license, hosting, pricing model, Jira import) live
 once, in the product profiles of `src/content/products.ts`, and every page that
@@ -85,8 +86,8 @@ it was checked against and the date of that check; pages show the sources and a
 "Last reviewed" date. Only state what the vendor's own website, documentation
 or repository says; when something cannot be confirmed there, leave it out or
 mark the capability "Not documented" rather than guess. Lictory's own
-limitations (no importer, no Gantt or time tracking, OpenID Connect only, Jira
-Cloud only) are stated as plainly as anyone else's. Re-check the profiles before
+limitations (no importer, no delivery tool integration, no Gantt or time
+tracking, OpenID Connect only) are stated as plainly as anyone else's. Re-check the profiles before
 changing their `reviewed` date. Pages about the same products answer different
 questions (open-source licensing versus running it yourself) and must stay
 distinct rather than become near-duplicates.

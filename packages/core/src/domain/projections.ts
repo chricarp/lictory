@@ -231,8 +231,7 @@ async function directoryRows(
 
 // Rewrites the organization's directory and public profile rows when their
 // inputs changed: Better Auth organizations, members and users, branding,
-// projects, disciplines, workflow, iterations, types, delivery configuration,
-// AI policy and readiness revisions. Takes the organization lock so a slower
+// projects, disciplines, workflow, iterations, types, AI policy and readiness revisions. Takes the organization lock so a slower
 // writer never replaces a newer directory with an older one.
 export async function refreshDirectoryProjection(
   tx: Tx,
