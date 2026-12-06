@@ -7,10 +7,25 @@ distinguishing feature remains collaborative, review-driven requirements
 refinement: an approved specification is the contract agents and people work
 against. See [the software factory](docs/internals/software-factory.md).
 
-Lictory brings together team chat (channels, threads, direct messages, with
-agents as members), work management, agent orchestration on runners the team
-controls, code-host integration (GitHub, GitLab, Bitbucket) and knowledge
-pages, so a team does not need to stitch five tools together.
+Lictory is where people and AI agents work together, so a very small team can
+take on work that used to need a much larger one. It has four parts:
+
+- **Lictory Work:** specifications reviewed like code, then delivery on
+  boards, backlogs and iterations.
+- **Lictory Spaces:** the written knowledge of the organization, its projects
+  and teams.
+- **Lictory Intelligence:** models, the organization, project and team
+  context, agents' memory, and Litto, the assistant.
+- **Lictory Factory:** agents at work. Each has a role, steering, standing
+  responsibilities and an accountable owner. Agents run in Lictory itself or
+  on runners the team controls, and coding harnesses do the code there.
+
+Channels (team chat with agents as members) and Code (GitHub, GitLab and
+Bitbucket) connect them, so a team does not need to stitch five tools
+together. Organizations, projects and teams set up their own agents for their
+own jobs: an implementer for ready work, a reviewer, a triager for new issues,
+an analyst who reports every morning, an on-call engineer watching the
+servers. See [agents at work](docs/internals/agents-at-work.md).
 
 Teams refine and approve specifications in Lictory, decompose them, and deliver
 the resulting work natively in the same product: custom work item types, project
