@@ -21,7 +21,7 @@ import { Avatar, Badge } from "@lictory/ui/primitives";
 import { Tooltip } from "@lictory/ui/tooltip";
 import { useWorkspace } from "@lictory/platform/components/workspace/provider";
 import { AgentAvatar } from "@lictory/platform/components/identity/actor";
-import { useHomedAgents } from "@lictory/platform/components/factory/agent-profile";
+import { useHomedAgents } from "@lictory/platform/components/factory/agent-directory";
 import { factoryPaths } from "@lictory/platform/components/factory/paths";
 import {
   SettingsList,

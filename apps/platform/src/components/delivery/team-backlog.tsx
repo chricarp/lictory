@@ -33,7 +33,7 @@ import { Button } from "@lictory/ui/button";
 import { Popover, Picker } from "@lictory/ui/popover";
 import { EmptyState } from "@lictory/ui/primitives";
 import { PageHeader } from "@lictory/platform/components/shell/page-header";
-import { Facepile } from "@lictory/platform/components/identity/actor";
+import { TeamPeople } from "@lictory/platform/components/factory/agent-directory";
 import { MissingState } from "@lictory/ui/status-page";
 import { LoadingState } from "@lictory/ui/spinner";
 import { useWorkspace } from "@lictory/platform/components/workspace/provider";
@@ -220,17 +220,15 @@ function TeamBacklogView({ project, team }: { project: Project; team: Team }) {
         ]}
         description={team.description ?? undefined}
         meta={
-          members.length > 0 ? (
-            <Facepile
-              people={members.map((m) => ({
-                id: m.id,
-                name: m.name,
-                image: m.image,
-              }))}
-              max={6}
-              label={`${members.length} ${members.length === 1 ? "member" : "members"}`}
-            />
-          ) : undefined
+          <TeamPeople
+            projectId={project.id}
+            teamId={team.id}
+            members={members.map((m) => ({
+              id: m.id,
+              name: m.name,
+              image: m.image,
+            }))}
+          />
         }
         actions={
           <>

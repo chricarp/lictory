@@ -1,6 +1,6 @@
 ---
 title: Agents
-description: Create named agents with an accountable owner and a scope, choose where they work (in Lictory or on a runner), and connect and wake external MCP clients.
+description: Hire agents from a role or create them from scratch, with an accountable owner and a scope; choose where they work (in Lictory or on a runner), and connect and wake external MCP clients.
 ---
 
 An **agent** is a named, non-human member of your organization: a name, an
@@ -8,10 +8,42 @@ An **agent** is a named, non-human member of your organization: a name, an
 narrowed by its scope, and history shows it as acting via its owner
 ("Forge via Ada"). An agent never has more access than its owner.
 
+## Hire from a role
+
+Open **Factory → Agents** and choose **New agent**. Start from a role or from
+scratch:
+
+| Role          | Works       | What it does on its own                                                                |
+| ------------- | ----------- | -------------------------------------------------------------------------------------- |
+| Developer     | On a runner | Nothing until a project's [autonomy policy](/factory/autonomy) names it an implementer |
+| Reviewer      | On a runner | Reviews each pull request people open                                                  |
+| Issue triager | In Lictory  | Triages each new issue from your code host                                             |
+| Planner       | In Lictory  | Proposes a delivery breakdown when a scope is accepted                                 |
+| On-call       | In Lictory  | Finds why checks fail                                                                  |
+| Analyst       | In Lictory  | Reports on product analytics on weekdays at 09:00                                      |
+| Scribe        | In Lictory  | Summarizes a channel's week on Fridays                                                 |
+
+A role fills in the form: name, handle, icon, role, access, starting
+[steering](#steering) and the [responsibilities](/factory/responsibilities)
+it suggests. Change anything, untick a responsibility you do not want, and
+pick a repository or channel where one is asked for. Nothing is created
+until you choose **Create agent**; then the agent, its steering and the
+responsibilities you kept are created together, set by you, and the agent's
+page opens.
+
+A role is only a starting point, copied once. Changing what a role suggests
+later changes no agent you already have.
+
+Some roles need one more step, shown on the agent's page after you create
+it: the Analyst and On-call agents read your analytics or error tracking
+through a connector an organization administrator adds in **Organization
+settings → Connectors**, and a Developer or Reviewer takes agents' work once
+a project's [autonomy policy](/factory/autonomy) names it.
+
 ## Create an agent
 
-Open **Factory → Agents** and choose **New agent**. An agent Lictory runs
-works in one of two places, chosen under **Where it works**:
+An agent Lictory runs works in one of two places, chosen under **Where it
+works**:
 
 - **In Lictory**: nothing to install. Lictory runs its sessions with your
   organization's Lictory Intelligence model. It works with work items,
@@ -31,9 +63,12 @@ with its first token (valid for 90 days), shown once.
 
 Give it a **role** (what it is for, such as Developer or Triager) and a
 **home**: the organization, a project or a team. People see the role beside
-its name ("Forge · Developer · via Ada"), and agents with a project or team
-home are listed with that project's members. The home must be one of the
-agent's projects.
+its name ("Forge · Developer · via Ada"). Agents are listed with people:
+every agent on the organization's **Members** page, agents with a project
+home with that project's members, and agents with a team home on the team's
+page, each with its role, its owner and what it is doing now (working on an
+item, waiting on a person, or idle). The home must be one of the agent's
+projects.
 
 You own the agents you create and are accountable for what they do.
 

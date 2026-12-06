@@ -1,5 +1,4 @@
 import {
-  responsibilityEventMeta,
   responsibilityTriggerSchema,
   type EventTrigger,
   type ResponsibilityTrigger,
@@ -17,8 +16,6 @@ import { handleProblem } from "@lictory/core/lib/handles";
 //
 // Pure data, shared by the browser (it prefills the form) and the server
 // (it validates the template id a hire names).
-
-export const ROLE_CATALOG_VERSION = 1;
 
 // A trigger as a template states it: a schedule has no time zone until the
 // person hiring picks one (their browser's, by default); an event names no
@@ -275,13 +272,6 @@ export function templateTrigger(
   return trigger.kind === "schedule"
     ? { ...trigger, timezone }
     : { kind: "event", event: trigger.event };
-}
-
-// The filter a template's event responsibility takes from the form.
-export function templateFilter(trigger: TemplateTrigger) {
-  return trigger.kind === "event"
-    ? responsibilityEventMeta[trigger.event].filter
-    : "none";
 }
 
 // Templates are short: a starting point people read before hiring, well

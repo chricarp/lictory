@@ -22,12 +22,6 @@ import { Link } from "@lictory/platform/lib/navigation";
 import { Panel } from "@lictory/platform/components/shell/panel";
 import { useWorkspace } from "@lictory/platform/components/workspace/provider";
 import { factoryPaths } from "@lictory/platform/components/factory/paths";
-import { useFactory } from "@lictory/platform/components/factory/store";
-import {
-  Actor,
-  AgentAvatar,
-} from "@lictory/platform/components/identity/actor";
-import { SettingsSubheading } from "@lictory/platform/components/workspace/settings-section";
 
 // An agent's profile beyond what it is (docs/internals/agents-at-work.md):
 // its home, its versioned steering and its private memory, as sections of
@@ -494,59 +488,5 @@ export function AgentMemory({ agent }: { agent: AgentEntity }) {
         ))
       )}
     </Panel>
-  );
-}
-
-// The agents at home in a project (or one of its teams): listed with the
-// project's people. Home is where an agent belongs, not what it may do;
-// its scope says that.
-export function useHomedAgents(projectId: string, teamId?: string) {
-  const { agents } = useFactory();
-  return agents.filter(
-    (a) =>
-      !a.archivedAt &&
-      a.homeProjectId === projectId &&
-      (teamId === undefined || a.homeTeamId === teamId),
-  );
-}
-
-export function HomedAgents({ projectId }: { projectId: string }) {
-  const { organization, directory } = useWorkspace();
-  const agents = useHomedAgents(projectId);
-  if (!agents.length) return null;
-  return (
-    <>
-      <SettingsSubheading>Agents</SettingsSubheading>
-      <div className="divide-y divide-border">
-        {agents.map((agent) => {
-          const team = agent.homeTeamId
-            ? directory.teams.find((t) => t.id === agent.homeTeamId)
-            : undefined;
-          return (
-            <div
-              key={agent.id}
-              className="flex items-center gap-3 px-5 py-2.5 text-[13px]"
-            >
-              <AgentAvatar agent={agent} size={24} />
-              <div className="min-w-0 flex-1">
-                <Link
-                  href={factoryPaths.agent(organization.slug, agent.id)}
-                  className="font-medium underline-offset-2 hover:underline"
-                >
-                  {agent.name}
-                </Link>
-                <div className="truncate text-xs text-muted-foreground">
-                  {[agent.role, team?.name].filter(Boolean).join(" · ") ||
-                    `@${agent.handle}`}
-                </div>
-              </div>
-              <span className="shrink-0 text-xs text-muted-foreground">
-                via <Actor userId={agent.ownerId} size={16} label="first" />
-              </span>
-            </div>
-          );
-        })}
-      </div>
-    </>
   );
 }

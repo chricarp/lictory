@@ -39,6 +39,7 @@ test("an agent that works in Lictory answers a mention in its thread, with no ru
   await page.goto(`/${seeded.slug}/factory/agents`);
   await page.getByRole("button", { name: "New agent" }).first().click();
   const dialog = page.getByRole("dialog", { name: "New agent" });
+  await dialog.getByRole("button", { name: "Start from scratch" }).click();
   const where = dialog.getByRole("group", { name: "Where it works" });
   await expect(where).toBeVisible();
   await expect(dialog.getByText(/No setup: Lictory runs it/)).toBeVisible();
