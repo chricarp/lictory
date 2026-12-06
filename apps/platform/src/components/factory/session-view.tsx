@@ -45,6 +45,10 @@ import {
 import { AgentActor } from "@lictory/platform/components/identity/actor";
 import { Composer } from "@lictory/platform/components/channels/composer";
 import { harnessLabel } from "@lictory/platform/components/factory/labels";
+import {
+  HostedIntelligenceNotice,
+  WORKS_IN_LICTORY,
+} from "@lictory/platform/components/factory/agent-workplace";
 import { factoryPaths } from "@lictory/platform/components/factory/paths";
 import {
   MiddleTruncate,
@@ -378,12 +382,18 @@ export function SessionView() {
           )
         )}
         <span aria-hidden className="h-3.5 w-px bg-border" />
-        {runner && (
-          <Meta icon={<Server />} label="Runner">
-            {runner.name}
-          </Meta>
+        {agent?.kind === "hosted" ? (
+          <Meta>{WORKS_IN_LICTORY}</Meta>
+        ) : (
+          <>
+            {runner && (
+              <Meta icon={<Server />} label="Runner">
+                {runner.name}
+              </Meta>
+            )}
+            {agent && <Meta>{harnessLabel(agent.harness)}</Meta>}
+          </>
         )}
-        {agent && <Meta>{harnessLabel(agent.harness)}</Meta>}
         {/* A branch exists only in a repository: a session that started
             in an empty workspace has none to show. */}
         {session.branch &&
@@ -410,6 +420,11 @@ export function SessionView() {
         }}
       >
         <div className="mx-auto max-w-3xl px-4 py-6 sm:px-6">
+          {agent && agentSession.allows(session.status, "cancel") && (
+            <div className="mb-4">
+              <HostedIntelligenceNotice agent={agent} />
+            </div>
+          )}
           {truncated && (
             <div className="mb-4 text-center">
               <Button

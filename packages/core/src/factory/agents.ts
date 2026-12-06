@@ -17,6 +17,7 @@ import {
   projectAgent,
 } from "@lictory/core/factory/store";
 import { handleProblem, normalizeHandle } from "@lictory/core/lib/handles";
+import { ensureHostedRunnerIn } from "@lictory/core/factory/runners";
 
 // Agents: named, non-human members of an organization with an accountable
 // owner and a scope (docs/internals/factory.md#agents). Creating, changing
@@ -30,7 +31,9 @@ export type AgentInput = {
   handle: string;
   description?: string;
   avatar?: string | null;
-  kind: "runner" | "external";
+  // `runner`: a harness on a runner; `hosted`: in Lictory itself (its
+  // worker, with Lictory's capabilities as tools); `external`: an MCP client.
+  kind: "runner" | "hosted" | "external";
   harness?: HarnessId | null;
   model?: string | null;
   instructions?: string;
@@ -54,6 +57,11 @@ async function validate(
   const kind = input.kind ?? (current?.kind as AgentInput["kind"]);
   const harness =
     input.harness === undefined ? current?.harness : input.harness;
+  if (kind === "hosted" && input.defaultRunnerId)
+    throw new DomainError(
+      "validation",
+      "An agent that works in Lictory runs on no runner. Choose “On a runner” to pick one.",
+    );
   if (kind === "runner" && !harness)
     throw new DomainError(
       "validation",
@@ -173,15 +181,18 @@ export async function createAgent(
         createdById: userId,
         kind: input.kind,
         harness: input.kind === "runner" ? (input.harness ?? null) : null,
-        model: input.kind === "runner" ? present(input.model) : null,
+        model: input.kind === "external" ? null : present(input.model),
         instructions: input.instructions?.trim() ?? "",
         access: input.access,
         projectIds: input.projectIds?.length ? input.projectIds : null,
         shared: input.shared ?? false,
-        defaultRunnerId: input.defaultRunnerId ?? null,
+        defaultRunnerId:
+          input.kind === "runner" ? (input.defaultRunnerId ?? null) : null,
       })
       .returning();
     await projectAgent(tx, row!);
+    // Lictory's own runner appears with the first agent that works there.
+    if (row!.kind === "hosted") await ensureHostedRunnerIn(tx, organizationId);
     await recordAuditEvent(tx, {
       organizationId,
       actor: { id: userId },
@@ -216,11 +227,16 @@ export async function updateAgent(
   userId: string,
   organizationId: string,
   agentId: string,
-  changes: Partial<Omit<AgentInput, "kind">>,
+  changes: Partial<Omit<AgentInput, "kind">> & {
+    // Where it works: an agent moves between a runner and Lictory.
+    kind?: "runner" | "hosted";
+  },
 ) {
   return factoryWrite(db, organizationId, async (tx) => {
     await authorize(tx, userId, organizationId);
     const current = await lockAgent(tx, organizationId, agentId);
+    const kind = changes.kind ?? current.kind;
+    const moved = kind !== current.kind;
     if (current.ownerId !== userId)
       throw new DomainError(
         "forbidden",
@@ -231,10 +247,50 @@ export async function updateAgent(
         "conflict",
         "Restore this agent before changing it.",
       );
-    await validate(tx, organizationId, changes, current);
+    if (moved) {
+      if (current.kind !== "runner" && current.kind !== "hosted")
+        throw new DomainError(
+          "validation",
+          `${current.name} is an external agent; only agents that run sessions move between a runner and Lictory.`,
+        );
+      // Its queued and working sessions were started for where it works now.
+      const [active] = await tx
+        .select({ count: sql<number>`count(*)::int` })
+        .from(s.agentSession)
+        .where(
+          and(
+            eq(s.agentSession.agentId, current.id),
+            inArray(s.agentSession.status, [
+              "queued",
+              "assigned",
+              "running",
+              "waiting",
+            ]),
+          ),
+        );
+      if (active?.count)
+        throw new DomainError(
+          "conflict",
+          `${current.name} has sessions in progress. Let them finish or cancel them before changing where it works.`,
+          undefined,
+          "invalid_state",
+        );
+    }
+    await validate(
+      tx,
+      organizationId,
+      { ...changes, kind: kind as AgentInput["kind"] },
+      current,
+    );
     const [row] = await tx
       .update(s.agent)
       .set({
+        ...(moved && {
+          kind,
+          ...(kind === "hosted"
+            ? { harness: null, defaultRunnerId: null }
+            : {}),
+        }),
         ...(changes.name !== undefined && { name: changes.name.trim() }),
         ...(changes.handle !== undefined && {
           handle: normalizeHandle(changes.handle),
@@ -244,9 +300,9 @@ export async function updateAgent(
         }),
         ...(changes.avatar !== undefined && { avatar: changes.avatar }),
         ...(changes.harness !== undefined &&
-          current.kind === "runner" && { harness: changes.harness }),
+          kind === "runner" && { harness: changes.harness }),
         ...(changes.model !== undefined &&
-          current.kind === "runner" && {
+          kind !== "external" && {
             model: present(changes.model),
           }),
         ...(changes.instructions !== undefined && {
@@ -257,14 +313,16 @@ export async function updateAgent(
           projectIds: changes.projectIds?.length ? changes.projectIds : null,
         }),
         ...(changes.shared !== undefined && { shared: changes.shared }),
-        ...(changes.defaultRunnerId !== undefined && {
-          defaultRunnerId: changes.defaultRunnerId,
-        }),
+        ...(changes.defaultRunnerId !== undefined &&
+          kind === "runner" && {
+            defaultRunnerId: changes.defaultRunnerId,
+          }),
         updatedAt: new Date(),
       })
       .where(eq(s.agent.id, agentId))
       .returning();
     await projectAgent(tx, row!);
+    if (row!.kind === "hosted") await ensureHostedRunnerIn(tx, organizationId);
     const scopeChanged =
       row!.access !== current.access ||
       JSON.stringify(row!.projectIds) !== JSON.stringify(current.projectIds) ||
@@ -274,13 +332,16 @@ export async function updateAgent(
       actor: { id: userId },
       action: scopeChanged ? "agent.scope_changed" : "agent.updated",
       target: agentTarget(row!),
-      detail: scopeChanged
-        ? {
-            access: { from: current.access, to: row!.access },
-            projectIds: { from: current.projectIds, to: row!.projectIds },
-            shared: { from: current.shared, to: row!.shared },
-          }
-        : {},
+      detail: {
+        ...(moved ? { kind: { from: current.kind, to: row!.kind } } : {}),
+        ...(scopeChanged
+          ? {
+              access: { from: current.access, to: row!.access },
+              projectIds: { from: current.projectIds, to: row!.projectIds },
+              shared: { from: current.shared, to: row!.shared },
+            }
+          : {}),
+      },
     });
     return agentEntity(row!);
   });

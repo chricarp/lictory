@@ -32,6 +32,9 @@ export const agentKind = pgEnum("agent_kind", [
   "external",
   // Lictory Intelligence, built in.
   "intelligence",
+  // The built-in model loop executed by Lictory's own worker, with
+  // Lictory's capabilities as its tools (docs/internals/agents-at-work.md).
+  "hosted",
 ]);
 
 export const agentSessionStatus = pgEnum("agent_session_status", [
@@ -110,6 +113,9 @@ export const agent = pgTable(
 
 // A machine that executes agent sessions. Organization runners run any
 // eligible agent; personal runners (`owner_id`) only their owner's agents.
+// One `hosted` runner per organization is Lictory itself: its worker runs
+// hosted agents' sessions in-process, so it has no credential, no machine
+// and no creator, and nobody revokes or edits it.
 export const runner = pgTable(
   "runner",
   {
@@ -119,8 +125,10 @@ export const runner = pgTable(
       .references(() => organization.id, { onDelete: "cascade" }),
     ownerId: text("owner_id").references(() => user.id),
     name: text("name").notNull(),
-    // SHA-256 of the runner credential; the secret is shown once.
-    credentialHash: text("credential_hash").notNull(),
+    hosted: boolean("hosted").notNull().default(false),
+    // SHA-256 of the runner credential; the secret is shown once. Null only
+    // for the hosted runner, which never authenticates.
+    credentialHash: text("credential_hash"),
     credentialPrefix: text("credential_prefix").notNull(),
     os: text("os").notNull().default(""),
     arch: text("arch").notNull().default(""),
@@ -140,9 +148,8 @@ export const runner = pgTable(
     // it (the runner's clock).
     lastError: text("last_error"),
     lastErrorAt: timestamp("last_error_at", { withTimezone: true }),
-    createdById: text("created_by_id")
-      .notNull()
-      .references(() => user.id),
+    // Null only for the hosted runner, which Lictory creates.
+    createdById: text("created_by_id").references(() => user.id),
     registeredAt: timestamp("registered_at", { withTimezone: true })
       .defaultNow()
       .notNull(),
@@ -154,6 +161,14 @@ export const runner = pgTable(
   (t) => [
     uniqueIndex("runner_credential_idx").on(t.credentialHash),
     index("runner_organization_idx").on(t.organizationId),
+    // One hosted runner per organization, created lazily.
+    uniqueIndex("runner_hosted_idx")
+      .on(t.organizationId)
+      .where(sql`${t.hosted}`),
+    check(
+      "runner_hosted_shape",
+      sql`(${t.hosted} and ${t.credentialHash} is null and ${t.ownerId} is null) or (not ${t.hosted} and ${t.credentialHash} is not null and ${t.createdById} is not null)`,
+    ),
     check("runner_isolation", sql`${t.isolation} in ('host', 'container')`),
     check("runner_max_sessions", sql`${t.maxSessions} between 1 and 64`),
   ],

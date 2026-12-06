@@ -24,6 +24,9 @@
 // - The administrator's connection check (ai/check.ts): an "item_review" of
 //   its synthetic item DEMO-1, a lookupWorkItem tool call, and an answer
 //   after the tool result.
+// - A hosted agent's session (its system prompt says it works inside
+//   Lictory) reads the workspace with getWorkspace, then calls finish with a
+//   summary naming the projects it saw.
 // - Dictation clips (/v1/audio/transcriptions) always transcribe to the same
 //   sentence.
 import type { ServerResponse } from "node:http";
@@ -81,6 +84,41 @@ function failure(call: Call | undefined) {
   return envelope?.ok === false
     ? (textOr(record(envelope.error)?.message) ?? "It failed.")
     : undefined;
+}
+
+// A hosted agent's session (packages/core/src/factory/hosted/prompt.ts).
+function hostedStep(body: Body): Step | null {
+  const input = body.input ?? [];
+  const system = [
+    body.instructions ?? "",
+    ...input
+      .filter((i) => i.role === "system" || i.role === "developer")
+      .map((i) => textOf(i.content)),
+  ].join("\n");
+  if (!system.includes("an agent working inside Lictory")) return null;
+  const read = input.find(
+    (i) => i.type === "function_call" && i.name === "getWorkspace",
+  );
+  if (!read) return { kind: "call", name: "getWorkspace", args: {} };
+  const output = input.find(
+    (i) => i.type === "function_call_output" && i.call_id === read.call_id,
+  )?.output;
+  // Long results are cut, so the keys are read from the text itself.
+  const text = typeof output === "string" ? output : JSON.stringify(output);
+  const keys = [
+    ...new Set(
+      [
+        ...(text ?? "").matchAll(/\\?"key\\?":\\?"([A-Z][A-Z0-9]{1,9})\\?"/g),
+      ].map((m) => m[1]!),
+    ),
+  ];
+  return {
+    kind: "call",
+    name: "finish",
+    args: {
+      summary: `Read the workspace: ${keys.length ? keys.join(", ") : "no projects"}.`,
+    },
+  };
 }
 
 function chatStep(body: Body): Step | null {
@@ -361,7 +399,7 @@ export async function startScriptedAi(port: number) {
         usage,
       });
     }
-    const step = chatStep(body);
+    const step = hostedStep(body) ?? chatStep(body);
     if (!step) return unscripted(response);
     if (body.stream) return stream(response, model, step);
     // A non-streamed answer (the connection check's answer after a tool result).

@@ -377,6 +377,15 @@ messages (with any text they selected; a page of Lictory Spaces only while
 they can still read it), and the tool results the assistant reads with their
 permissions, such as published pages it opens with `getPage`.
 
+Hosted agents' sessions ([hosted sessions](factory.md#hosted-sessions)) are
+another consumer of the organization's provider, under the same switch: the
+session's task, the messages and answers of the people steering it, the
+agent's owner instructions, the session's context (where it was asked, the
+briefing), the names of the agent, its owner and the organization, and the
+results of the tools the agent calls with its owner's permissions narrowed
+by its scope (each cut at 10,000 characters). Nothing is sent while
+Intelligence is off or the server has no provider.
+
 Requests to OpenAI and Azure OpenAI use `store: false`. Other providers have
 no such request parameter; their retention is the operator's agreement with
 that provider (or their own policy, for a self-hosted endpoint).

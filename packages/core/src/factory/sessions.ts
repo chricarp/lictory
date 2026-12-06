@@ -333,9 +333,9 @@ async function assertCanStart(
       undefined,
       "invalid_state",
     );
-  // Every agent that runs sessions: runner agents, and any workplace added
-  // later. External agents and Lictory Intelligence run none here.
-  if (agent.kind === "external" || agent.kind === "intelligence")
+  // Agents that run sessions: on a runner, or hosted in Lictory. External
+  // agents and Lictory Intelligence run none here.
+  if (agent.kind !== "runner" && agent.kind !== "hosted")
     throw new DomainError(
       "validation",
       agent.kind === "external"
@@ -356,6 +356,28 @@ async function assertCanStart(
       "conflict",
       `${agent.name}'s owner is no longer a member of this organization, so it cannot act. Archive it or create a new agent.`,
     );
+  // A hosted agent's model is Lictory Intelligence's: without it the
+  // session could only fail, so it does not start.
+  if (agent.kind === "hosted") {
+    const problem = hostedUnavailable(
+      agent.name,
+      await aiPolicy(tx, agent.organizationId),
+    );
+    if (problem)
+      throw new DomainError("unavailable", problem, undefined, "ai_disabled");
+  }
+}
+
+// Why a hosted agent cannot work now, or null when it can.
+export function hostedUnavailable(
+  name: string,
+  ai: { enabled: boolean; available: boolean },
+) {
+  if (!ai.available)
+    return `${name} works in Lictory with Lictory Intelligence, and this server has no AI provider configured. An instance administrator can set one up.`;
+  if (!ai.enabled)
+    return `${name} works in Lictory with Lictory Intelligence, which is turned off for this organization. An administrator can turn it on in Settings → Intelligence.`;
+  return null;
 }
 
 export async function startSession(
@@ -471,13 +493,33 @@ export async function startSessionIn(
       assertAgentProject(actor.agent, item.projectId);
     } else if (actor.agent?.projectIds) assertAgentProject(actor.agent, null);
     const repositoryUrl = present(input.repositoryUrl);
+    const hosted = agent.kind === "hosted";
+    if (
+      hosted &&
+      (repositoryUrl ||
+        present(input.repositoryId) ||
+        present(input.branch) ||
+        present(input.baseBranch))
+    )
+      throw new DomainError(
+        "validation",
+        `${agent.name} works in Lictory and has no repository; use a runner agent to change code.`,
+      );
+    if (hosted && input.runnerId)
+      throw new DomainError(
+        "validation",
+        `${agent.name} works in Lictory, not on a runner.`,
+      );
     if (repositoryUrl) {
       const problem = repositoryProblem(repositoryUrl);
       if (problem) throw new DomainError("validation", problem);
     }
-    const branch =
-      present(input.branch) ?? defaultBranch(agent, sessionId, item ?? null);
-    if (!branchShape.test(branch))
+    // A hosted session has no workspace, so no branch.
+    const branch = hosted
+      ? null
+      : (present(input.branch) ??
+        defaultBranch(agent, sessionId, item ?? null));
+    if (branch !== null && !branchShape.test(branch))
       throw new DomainError("validation", "That branch name is not valid.");
     const baseBranch = present(input.baseBranch);
     if (baseBranch && !branchShape.test(baseBranch))
@@ -520,7 +562,9 @@ export async function startSessionIn(
         threadRootMessageId = root.threadRootId ?? threadRootMessageId;
       } else threadRootMessageId = sessionCardId(sessionId);
     } else threadRootMessageId = null;
-    const requestedRunnerId = input.runnerId ?? agent.defaultRunnerId ?? null;
+    const requestedRunnerId = hosted
+      ? null
+      : (input.runnerId ?? agent.defaultRunnerId ?? null);
     if (requestedRunnerId) {
       const [runner] = await tx
         .select()
@@ -1171,8 +1215,10 @@ export async function claimSession(
     now,
     organizationId: runner.organizationId,
   });
+  // Lictory's hosted runner takes hosted agents' sessions and nothing
+  // else; a machine takes only runner agents whose harness it reports.
   const harnesses = runnerHarnesses(runner);
-  if (!harnesses.length) return null;
+  if (!runner.hosted && !harnesses.length) return null;
   for (let attempt = 0; attempt < 5; attempt++) {
     const outcome = await writeAndPublish(
       db,
@@ -1198,9 +1244,13 @@ export async function claimSession(
             and(
               eq(s.agentSession.organizationId, runner.organizationId),
               eq(s.agentSession.status, "queued"),
-              eq(s.agent.kind, "runner"),
+              runner.hosted
+                ? eq(s.agent.kind, "hosted")
+                : and(
+                    eq(s.agent.kind, "runner"),
+                    inArray(s.agent.harness, harnesses),
+                  ),
               isNull(s.agent.archivedAt),
-              inArray(s.agent.harness, harnesses),
               or(
                 isNull(s.agentSession.requestedRunnerId),
                 eq(s.agentSession.requestedRunnerId, runner.id),
@@ -2037,9 +2087,19 @@ export async function recoverExpiredSessions(
       if (!session) return;
       requireStep(agentSession, session.status, "requeue");
       const exhausted = session.attempts >= session.maxAttempts;
-      const message = exhausted
-        ? `The runner stopped responding ${session.attempts} times; the session failed. Retry it when a runner is available.`
-        : `The runner stopped responding; the session is queued again (attempt ${session.attempts} of ${session.maxAttempts} used).`;
+      const [holder] = session.runnerId
+        ? await tx
+            .select({ hosted: s.runner.hosted })
+            .from(s.runner)
+            .where(eq(s.runner.id, session.runnerId))
+        : [];
+      const message = holder?.hosted
+        ? exhausted
+          ? `Lictory's worker stopped ${session.attempts} times while running this session; it failed. Retry it.`
+          : `Lictory's worker stopped while running this session; it continues from its log (attempt ${session.attempts} of ${session.maxAttempts} used).`
+        : exhausted
+          ? `The runner stopped responding ${session.attempts} times; the session failed. Retry it when a runner is available.`
+          : `The runner stopped responding; the session is queued again (attempt ${session.attempts} of ${session.maxAttempts} used).`;
       const eventSequence = await appendEvents(tx, session, [
         {
           type: "status",
@@ -2071,6 +2131,70 @@ export async function recoverExpiredSessions(
     });
   }
   return outcome;
+}
+
+// ------------------------------------------------------ hosted sessions
+
+// A hosted session holds no process while it waits on a person: Lictory's
+// worker parks it (no lease expiry, and a lease token nobody holds), so
+// recovery never requeues it and any worker takes it again once there is
+// work: an answer, a message, or a worker that stopped mid-run
+// (docs/internals/factory.md#hosted-sessions).
+export async function parkHostedSession(
+  db: Database,
+  runner: RunnerRow,
+  sessionId: string,
+  leaseToken: string,
+  now = new Date(),
+) {
+  if (!runner.hosted)
+    throw new DomainError("validation", "Only Lictory parks its sessions.");
+  return factoryWrite(db, runner.organizationId, async (tx) => {
+    const session = await leased(tx, runner, sessionId, leaseToken, now);
+    await tx
+      .update(s.agentSession)
+      .set({
+        leaseToken: randomBytes(24).toString("base64url"),
+        leaseExpiresAt: null,
+      })
+      .where(eq(s.agentSession.id, session.id));
+    return { status: session.status };
+  });
+}
+
+// Takes a parked hosted session with a fresh lease, or null when another
+// worker took it first or it is no longer active.
+export async function takeHostedSession(
+  db: Database,
+  runner: RunnerRow,
+  sessionId: string,
+  now = new Date(),
+) {
+  if (!runner.hosted)
+    throw new DomainError("validation", "Only Lictory takes parked sessions.");
+  return factoryWrite(db, runner.organizationId, async (tx) => {
+    const [session] = await tx
+      .select()
+      .from(s.agentSession)
+      .where(
+        and(
+          eq(s.agentSession.organizationId, runner.organizationId),
+          eq(s.agentSession.id, sessionId),
+          eq(s.agentSession.runnerId, runner.id),
+          inArray(s.agentSession.status, ACTIVE),
+          isNull(s.agentSession.leaseExpiresAt),
+        ),
+      )
+      .for("update", { skipLocked: true });
+    if (!session) return null;
+    const leaseToken = randomBytes(24).toString("base64url");
+    const leaseExpiresAt = new Date(now.getTime() + LEASE_SECONDS * 1000);
+    await tx
+      .update(s.agentSession)
+      .set({ leaseToken, leaseExpiresAt })
+      .where(eq(s.agentSession.id, session.id));
+    return { session: { ...session, leaseToken, leaseExpiresAt }, leaseToken };
+  });
 }
 
 // Sessions waiting on this person: approval requests they may answer.

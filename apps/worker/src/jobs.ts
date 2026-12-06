@@ -12,6 +12,8 @@ import {
 } from "@lictory/core/jobs";
 import type { Analyzer } from "@lictory/core/ai/analyzer";
 import { processChatRuns } from "@lictory/core/intelligence/chat/runner";
+import { processHostedSessions } from "@lictory/core/factory/hosted/work";
+import { hostedConfig } from "@lictory/core/factory/hosted/config";
 import { runDispatcher } from "@lictory/core/claims/dispatcher";
 import { pruneSlackEvents } from "@lictory/core/channels/slack/inbound";
 import { slackChatProvider } from "@lictory/core/channels/slack/provider";
@@ -111,6 +113,7 @@ export function workerJobs(
   } = {},
 ): Job[] {
   let purgedAt = 0;
+  const hosted = hostedConfig();
   return [
     ...Array.from({ length: 4 }, (_, index): Job => ({
       name: `chat-${index + 1}`,
@@ -120,6 +123,29 @@ export function workerJobs(
         await options.aiSettings?.();
         const counts = await processChatRuns(db, { signal: cancel });
         return { more: counts.claimed > 0 && !cancel.aborted, counts };
+      },
+    })),
+    // Hosted agents' sessions (docs/internals/factory.md#hosted-sessions):
+    // each loop executes one session until it finishes, fails or waits on
+    // a person (parked, holding no loop). Woken when a session is queued
+    // or steered.
+    ...Array.from({ length: hosted.perWorker }, (_, index): Job => ({
+      name: `hosted-agents-${index + 1}`,
+      kind: "hosted-agents",
+      intervalMs: 5_000,
+      // A session may work this long before it fails itself.
+      stuckMs: hosted.maxWorkMs + 10 * 60_000,
+      async run({ stopping, cancel }) {
+        await options.aiSettings?.();
+        const { claimed, ...counts } = await processHostedSessions(db, {
+          stopping,
+          cancel,
+          config: hosted,
+        });
+        return {
+          more: claimed > 0 && !stopping.aborted,
+          counts: { claimed, ...counts },
+        };
       },
     })),
     {

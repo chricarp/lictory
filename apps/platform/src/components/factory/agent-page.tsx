@@ -15,6 +15,7 @@ import {
   type AgentEntity,
 } from "@lictory/core/factory/entities";
 import { harnessLabels } from "@lictory/core/factory/protocol";
+import { HostedIntelligenceNotice } from "@lictory/platform/components/factory/agent-workplace";
 import { Button } from "@lictory/ui/button";
 import { Menu, MenuContent, MenuItem, MenuTrigger } from "@lictory/ui/menu";
 import { EmptyState } from "@lictory/ui/primitives";
@@ -98,7 +99,9 @@ export function AgentPage() {
   const mine = agent.ownerId === userId;
   const archived = Boolean(agent.archivedAt);
   const canStart =
-    agent.kind === "runner" && !archived && (mine || agent.shared);
+    (agent.kind === "runner" || agent.kind === "hosted") &&
+    !archived &&
+    (mine || agent.shared);
   const canArchive = (mine || isAdmin) && agent.kind !== "intelligence";
 
   return (
@@ -199,6 +202,7 @@ export function AgentPage() {
       />
       <div className="min-h-0 flex-1 overflow-y-auto">
         <div className="mx-auto w-full max-w-3xl space-y-6 px-4 pt-6 pb-16 sm:px-8">
+          <HostedIntelligenceNotice agent={agent} />
           <About agent={agent} />
           {agent.kind !== "intelligence" &&
             (mine ? (
@@ -208,7 +212,9 @@ export function AgentPage() {
                   <AgentWakeUps agent={agent} />
                 </>
               ) : (
-                <AgentConnection agent={agent} optional />
+                agent.kind === "runner" && (
+                  <AgentConnection agent={agent} optional />
+                )
               )
             ) : (
               agent.kind === "external" && (
@@ -281,9 +287,11 @@ function About({ agent }: { agent: AgentEntity }) {
         ? projects.map((p) => p!.key).join(", ")
         : "Every project",
     ],
-    ...(agent.kind === "runner"
+    ...(agent.kind === "runner" || agent.kind === "hosted"
       ? ([
-          ["Without asking", <WithoutAsking key="asking" agent={agent} />],
+          ...(agent.kind === "runner"
+            ? [["Without asking", <WithoutAsking key="asking" agent={agent} />]]
+            : []),
           [
             "Sessions",
             agent.shared ? "Anyone in the organization" : "Owner only",
@@ -507,7 +515,11 @@ function RecentActivity({ agent }: { agent: AgentEntity }) {
       // A runner agent works in sessions (their transcripts say what it
       // did); this lists only what it did in Lictory itself, so the title
       // says so and an empty list does not read as an idle agent.
-      title={agent.kind === "runner" ? "Actions in Lictory" : "Recent activity"}
+      title={
+        agent.kind === "runner" || agent.kind === "hosted"
+          ? "Actions in Lictory"
+          : "Recent activity"
+      }
       icon={<Activity />}
       count={calls.length}
       empty="No calls yet"

@@ -223,6 +223,14 @@ concurrency limit per organization. Turning Intelligence off fails queued
 hosted sessions before any content is sent, as it does for Lictory
 Intelligence runs.
 
+As built, Lictory's worker acts as a per-organization **hosted runner** that
+claims only hosted sessions, and the session's event log is its checkpoint:
+a session waiting on a person holds no process (it is parked, so no lease
+expires), and a session whose worker stopped resumes from the log without
+repeating a call whose outcome is uncertain. The time budget counts working
+time, not time spent waiting on a person. See
+[hosted sessions](factory.md#hosted-sessions).
+
 ## Failure without AI
 
 Agents, roles, steering, memory and responsibilities are configuration that
