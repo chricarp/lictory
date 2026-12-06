@@ -1,0 +1,894 @@
+import { useId, useMemo, useState } from "react";
+import {
+  CalendarClock,
+  CircleAlert,
+  CircleCheck,
+  CircleSlash,
+  Loader,
+  MoreHorizontal,
+  Pause,
+  Pencil,
+  Play,
+  Plus,
+  Repeat,
+  Trash2,
+} from "lucide-react";
+import { Textarea } from "@ui-sdk/react/textarea";
+import { callCapability } from "@lictory/core/capabilities/client";
+import {
+  describeTrigger,
+  RESPONSIBILITY_DEFAULT_PER_HOUR,
+  RESPONSIBILITY_MAX_PER_HOUR,
+  responsibilityEventMeta,
+  responsibilityEvents,
+  scheduleCadences,
+  weekdayNames,
+  type ResponsibilityEvent,
+  type ResponsibilityTrigger,
+  type ScheduleCadence,
+} from "@lictory/core/contracts/responsibilities";
+import {
+  responsibility as machine,
+  responsibilityState,
+} from "@lictory/core/contracts/state-machines";
+import type {
+  AgentEntity,
+  FiringEntity,
+  ResponsibilityEntity,
+} from "@lictory/core/factory/entities";
+import { absoluteTime, relativeTime } from "@lictory/core/lib/work-items";
+import { cn } from "@lictory/core/lib/utils";
+import { Button } from "@lictory/ui/button";
+import { Checkbox } from "@lictory/ui/checkbox";
+import {
+  DropdownSelect,
+  DropdownSelectOption,
+} from "@lictory/ui/dropdown-select";
+import { Input, inputClass } from "@lictory/ui/input";
+import { Menu, MenuContent, MenuItem, MenuTrigger } from "@lictory/ui/menu";
+import { Segmented, SegmentedItem } from "@lictory/ui/segmented";
+import { StatusChip, type StatusTone } from "@lictory/ui/status-chip";
+import { toast } from "@lictory/ui/toast";
+import { Link } from "@lictory/platform/lib/navigation";
+import { useWorkspace } from "@lictory/platform/components/workspace/provider";
+import { Panel } from "@lictory/platform/components/shell/panel";
+import { ListRow } from "@lictory/platform/components/shell/list-row";
+import { AgentAvatar } from "@lictory/platform/components/identity/actor";
+import { useCodeHosts } from "@lictory/platform/components/code/store";
+import { useChannels } from "@lictory/platform/components/channels/store";
+import { factoryPaths } from "@lictory/platform/components/factory/paths";
+import { useFactory } from "@lictory/platform/components/factory/store";
+
+// An agent's responsibilities (docs/internals/agents-at-work.md): the
+// standing tasks it performs without being asked, on a schedule or when
+// something happens. Everyone reads them (they are the agent's job
+// description); its owner adds, changes, pauses, runs and removes them, in
+// place, without a dialog.
+
+// The agents that hold responsibilities: those that run sessions.
+const holdsResponsibilities = (agent: Pick<AgentEntity, "kind">) =>
+  agent.kind !== "external" && agent.kind !== "intelligence";
+
+// "in 5m", "in 3h", else the day and time ("Mon 09:00").
+function untilTime(iso: string, now = Date.now()) {
+  const ms = new Date(iso).getTime() - now;
+  if (ms < 60_000) return "now";
+  const minutes = Math.round(ms / 60_000);
+  if (minutes < 60) return `in ${minutes}m`;
+  const hours = Math.round(minutes / 60);
+  if (hours < 12) return `in ${hours}h`;
+  return new Date(iso).toLocaleString(undefined, {
+    weekday: "short",
+    hour: "2-digit",
+    minute: "2-digit",
+  });
+}
+
+// What a trigger's filters point at, in names this person may see.
+function useTriggerNames() {
+  const { projects } = useWorkspace();
+  const { repositories } = useCodeHosts();
+  const { byId } = useChannels();
+  return (
+    responsibility: Pick<ResponsibilityEntity, "trigger" | "projectId">,
+  ) => {
+    const trigger = responsibility.trigger;
+    const channel =
+      trigger.kind === "event" && trigger.channelId
+        ? byId.get(trigger.channelId)
+        : undefined;
+    return {
+      repository:
+        trigger.kind === "event" && trigger.repositoryId
+          ? (repositories.find((r) => r.id === trigger.repositoryId)
+              ?.fullName ?? "a repository")
+          : null,
+      channel:
+        trigger.kind === "event" && trigger.channelId
+          ? channel?.name
+            ? `#${channel.name}`
+            : "a private channel"
+          : null,
+      project: responsibility.projectId
+        ? (projects.find((p) => p.id === responsibility.projectId)?.key ?? null)
+        : null,
+    };
+  };
+}
+
+const firingMeta: Record<
+  FiringEntity["status"],
+  { label: string; tone: StatusTone; icon: React.ReactNode }
+> = {
+  pending: { label: "Starting", tone: "info", icon: <Loader /> },
+  started: { label: "Ran", tone: "success", icon: <CircleCheck /> },
+  skipped: { label: "Skipped", tone: "neutral", icon: <CircleSlash /> },
+  refused: { label: "Couldn't start", tone: "danger", icon: <CircleAlert /> },
+  failed: { label: "Failed to start", tone: "danger", icon: <CircleAlert /> },
+};
+
+export function AgentResponsibilities({ agent }: { agent: AgentEntity }) {
+  const { userId } = useWorkspace();
+  const { responsibilities } = useFactory();
+  const [editing, setEditing] = useState<string | null>(null);
+  const own = useMemo(
+    () =>
+      responsibilities.filter((r) => r.agentId === agent.id && !r.archivedAt),
+    [responsibilities, agent.id],
+  );
+  if (!holdsResponsibilities(agent)) return null;
+  const owner = agent.ownerId === userId;
+  const canAdd = owner && !agent.archivedAt;
+  return (
+    <section id="responsibilities" className="scroll-mt-4">
+      <Panel
+        title="Responsibilities"
+        icon={<Repeat />}
+        count={own.length}
+        actions={
+          canAdd &&
+          editing !== "new" && (
+            <Button size="sm" variant="ghost" onClick={() => setEditing("new")}>
+              <Plus className="size-3.5" aria-hidden /> Add
+            </Button>
+          )
+        }
+        empty={
+          owner
+            ? "No standing tasks. Add one to have it act on a schedule or when something happens."
+            : undefined
+        }
+      >
+        {editing === "new" && (
+          <li className="px-3.5 py-3">
+            <ResponsibilityForm agent={agent} onDone={() => setEditing(null)} />
+          </li>
+        )}
+        {own.map((responsibility) =>
+          editing === responsibility.id ? (
+            <li key={responsibility.id} className="px-3.5 py-3">
+              <ResponsibilityForm
+                agent={agent}
+                responsibility={responsibility}
+                onDone={() => setEditing(null)}
+              />
+            </li>
+          ) : (
+            <ResponsibilityRow
+              key={responsibility.id}
+              responsibility={responsibility}
+              owner={owner && !agent.archivedAt}
+              onEdit={() => setEditing(responsibility.id)}
+            />
+          ),
+        )}
+      </Panel>
+    </section>
+  );
+}
+
+async function call(
+  capability: string,
+  input: Record<string, unknown>,
+  failed: string,
+) {
+  try {
+    return await callCapability<Record<string, unknown>>(capability, input);
+  } catch (error) {
+    toast({
+      type: "error",
+      title: failed,
+      description: (error as Error).message,
+    });
+    return null;
+  }
+}
+
+function ResponsibilityRow({
+  responsibility,
+  owner,
+  onEdit,
+}: {
+  responsibility: ResponsibilityEntity;
+  owner: boolean;
+  onEdit: () => void;
+}) {
+  const { organization, memberName } = useWorkspace();
+  const { byId: channelById } = useChannels();
+  const names = useTriggerNames();
+  const [running, setRunning] = useState(false);
+  const state = responsibilityState({
+    state: responsibility.state,
+    archivedAt: responsibility.archivedAt,
+  });
+  const scope = {
+    organizationId: organization.id,
+    responsibilityId: responsibility.id,
+  };
+  const last = responsibility.lastFiring;
+  const report = responsibility.reportChannelId
+    ? channelById.get(responsibility.reportChannelId)
+    : undefined;
+  const runNow = async () => {
+    setRunning(true);
+    const result = (await call(
+      "runResponsibility",
+      scope,
+      "It did not run",
+    )) as {
+      firing: FiringEntity;
+    } | null;
+    setRunning(false);
+    if (result && result.firing.status !== "started")
+      toast({
+        type: "error",
+        title: firingMeta[result.firing.status].label,
+        description: result.firing.reason ?? undefined,
+      });
+  };
+  return (
+    <li
+      data-responsibility={responsibility.id}
+      className="flex flex-col gap-1.5 px-3.5 py-3 sm:flex-row sm:items-start sm:gap-3"
+    >
+      <div className="min-w-0 flex-1 space-y-1">
+        <div className="flex min-w-0 flex-wrap items-center gap-2">
+          <h3 className="min-w-0 truncate text-[13px] font-medium">
+            {responsibility.title}
+          </h3>
+          {state === "paused" && (
+            <StatusChip tone="neutral" icon={<Pause />}>
+              Paused
+            </StatusChip>
+          )}
+        </div>
+        <p className="text-xs text-muted-foreground">
+          <span data-trigger>
+            {describeTrigger(responsibility.trigger, names(responsibility))}
+          </span>
+          {report?.name && <> · reports in #{report.name}</>}
+          {" · set by "}
+          {memberName(responsibility.updatedById)}
+        </p>
+        <p className="line-clamp-2 text-xs leading-5 whitespace-pre-line">
+          {responsibility.task}
+        </p>
+        <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-muted-foreground">
+          {last ? (
+            <span className="flex min-w-0 items-center gap-1.5" data-last-run>
+              <StatusChip
+                tone={firingMeta[last.status].tone}
+                icon={firingMeta[last.status].icon}
+                title={last.trigger}
+              >
+                {firingMeta[last.status].label}
+              </StatusChip>
+              <time dateTime={last.at} title={absoluteTime(last.at)}>
+                {relativeTime(last.at)}
+              </time>
+              {last.sessionId ? (
+                <Link
+                  className="underline underline-offset-2"
+                  href={factoryPaths.session(organization.slug, last.sessionId)}
+                >
+                  Session
+                </Link>
+              ) : (
+                last.reason && (
+                  <span className="min-w-0 truncate" title={last.reason}>
+                    {last.reason}
+                  </span>
+                )
+              )}
+            </span>
+          ) : (
+            <span>Not run yet</span>
+          )}
+          {responsibility.nextRunAt && (
+            <span className="flex items-center gap-1" data-next-run>
+              <CalendarClock className="size-3" aria-hidden />
+              Next{" "}
+              <time
+                dateTime={responsibility.nextRunAt}
+                title={absoluteTime(responsibility.nextRunAt)}
+              >
+                {untilTime(responsibility.nextRunAt)}
+              </time>
+            </span>
+          )}
+        </div>
+      </div>
+      {owner && (
+        <div className="flex shrink-0 items-center gap-1">
+          <Button
+            size="sm"
+            variant="secondary"
+            disabled={running || !machine.allows(state, "run")}
+            onClick={() => void runNow()}
+          >
+            <Play className="size-3.5" aria-hidden />
+            Run now
+          </Button>
+          <Menu>
+            <MenuTrigger
+              render={
+                <Button
+                  variant="ghost"
+                  size="icon"
+                  aria-label={`More actions for ${responsibility.title}`}
+                >
+                  <MoreHorizontal className="size-4" aria-hidden />
+                </Button>
+              }
+            />
+            <MenuContent align="end">
+              <MenuItem onSelect={onEdit}>
+                <Pencil className="size-3.5" aria-hidden /> Edit
+              </MenuItem>
+              {machine.allows(state, "pause") && (
+                <MenuItem
+                  onSelect={() =>
+                    void call(
+                      "setResponsibilityPaused",
+                      { ...scope, paused: true },
+                      "It was not paused",
+                    )
+                  }
+                >
+                  <Pause className="size-3.5" aria-hidden /> Pause
+                </MenuItem>
+              )}
+              {machine.allows(state, "resume") && (
+                <MenuItem
+                  onSelect={() =>
+                    void call(
+                      "setResponsibilityPaused",
+                      { ...scope, paused: false },
+                      "It was not resumed",
+                    )
+                  }
+                >
+                  <Play className="size-3.5" aria-hidden /> Resume
+                </MenuItem>
+              )}
+              <MenuItem
+                onSelect={() =>
+                  void call(
+                    "setResponsibilityArchived",
+                    { ...scope, archived: true },
+                    "It was not removed",
+                  )
+                }
+              >
+                <Trash2 className="size-3.5" aria-hidden /> Remove
+              </MenuItem>
+            </MenuContent>
+          </Menu>
+        </div>
+      )}
+    </li>
+  );
+}
+
+const cadenceLabels: Record<ScheduleCadence, string> = {
+  hourly: "Every hour",
+  daily: "Every day",
+  weekdays: "Weekdays",
+  weekly: "Every week",
+};
+
+const ANY = "any";
+const NONE = "none";
+const browserZone = () => {
+  try {
+    return Intl.DateTimeFormat().resolvedOptions().timeZone || "UTC";
+  } catch {
+    return "UTC";
+  }
+};
+const zones = () => {
+  try {
+    return Intl.supportedValuesOf("timeZone");
+  } catch {
+    return [];
+  }
+};
+
+// Add or change one responsibility, in place.
+function ResponsibilityForm({
+  agent,
+  responsibility,
+  onDone,
+}: {
+  agent: AgentEntity;
+  responsibility?: ResponsibilityEntity;
+  onDone: () => void;
+}) {
+  const { organization, projects } = useWorkspace();
+  const { repositories } = useCodeHosts();
+  const { list: channels } = useChannels();
+  const ids = {
+    title: useId(),
+    task: useId(),
+    cadence: useId(),
+    at: useId(),
+    day: useId(),
+    zone: useId(),
+    zones: useId(),
+    event: useId(),
+    repository: useId(),
+    channel: useId(),
+    project: useId(),
+    report: useId(),
+    perHour: useId(),
+    error: useId(),
+  };
+  const initial = responsibility?.trigger;
+  const [title, setTitle] = useState(responsibility?.title ?? "");
+  const [task, setTask] = useState(responsibility?.task ?? "");
+  const [kind, setKind] = useState<ResponsibilityTrigger["kind"]>(
+    initial?.kind ?? "schedule",
+  );
+  const [cadence, setCadence] = useState<ScheduleCadence>(
+    initial?.kind === "schedule" ? initial.cadence : "weekdays",
+  );
+  const [at, setAt] = useState(
+    initial?.kind === "schedule" ? initial.at : "09:00",
+  );
+  const [day, setDay] = useState(
+    initial?.kind === "schedule" ? (initial.dayOfWeek ?? 1) : 1,
+  );
+  const [zone, setZone] = useState(
+    initial?.kind === "schedule" ? initial.timezone : browserZone(),
+  );
+  const [event, setEvent] = useState<ResponsibilityEvent>(
+    initial?.kind === "event" ? initial.event : "issue.opened",
+  );
+  const [repositoryId, setRepositoryId] = useState(
+    initial?.kind === "event" ? (initial.repositoryId ?? ANY) : ANY,
+  );
+  const [channelId, setChannelId] = useState(
+    initial?.kind === "event" ? (initial.channelId ?? "") : "",
+  );
+  const [projectId, setProjectId] = useState(responsibility?.projectId ?? NONE);
+  const [reportChannelId, setReportChannelId] = useState(
+    responsibility?.reportChannelId ?? NONE,
+  );
+  const [allowOverlap, setAllowOverlap] = useState(
+    responsibility?.allowOverlap ?? false,
+  );
+  const [perHour, setPerHour] = useState(
+    String(responsibility?.maxPerHour ?? RESPONSIBILITY_DEFAULT_PER_HOUR),
+  );
+  const [pending, setPending] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const allZones = useMemo(() => zones(), []);
+  const filter = responsibilityEventMeta[event].filter;
+  // Channels the owner can read (to listen) and post in (to report).
+  const readable = channels.filter(
+    (c) =>
+      c.kind !== "direct" && !c.archivedAt && (c.kind === "public" || c.member),
+  );
+  const postable = readable.filter((c) => c.member);
+  const inScope = projects.filter(
+    (p) =>
+      !p.archivedAt && (!agent.projectIds || agent.projectIds.includes(p.id)),
+  );
+  const trigger: ResponsibilityTrigger =
+    kind === "schedule"
+      ? {
+          kind,
+          cadence,
+          at: cadence === "hourly" ? `00:${at.slice(3, 5) || "00"}` : at,
+          ...(cadence === "weekly" ? { dayOfWeek: day } : {}),
+          timezone: zone.trim(),
+        }
+      : {
+          kind,
+          event,
+          repositoryId:
+            filter === "repository" && repositoryId !== ANY
+              ? repositoryId
+              : null,
+          channelId: filter === "channel" && channelId ? channelId : null,
+        };
+  const submit = async () => {
+    setPending(true);
+    setError(null);
+    const fields = {
+      title,
+      task,
+      trigger,
+      projectId: projectId === NONE ? null : projectId,
+      reportChannelId: reportChannelId === NONE ? null : reportChannelId,
+      allowOverlap,
+      maxPerHour: Number(perHour),
+    };
+    try {
+      if (responsibility)
+        await callCapability("updateResponsibility", {
+          organizationId: organization.id,
+          responsibilityId: responsibility.id,
+          expectedVersion: responsibility.version,
+          ...fields,
+        });
+      else
+        await callCapability("createResponsibility", {
+          organizationId: organization.id,
+          agentId: agent.id,
+          responsibilityId: crypto.randomUUID(),
+          ...fields,
+        });
+      onDone();
+    } catch (e) {
+      setError((e as Error).message);
+      setPending(false);
+    }
+  };
+  const label = "text-[13px] font-medium";
+  return (
+    <form
+      aria-label={
+        responsibility ? `Edit ${responsibility.title}` : "New responsibility"
+      }
+      className="space-y-3"
+      onSubmit={(e) => {
+        e.preventDefault();
+        void submit();
+      }}
+    >
+      <div className="space-y-1.5">
+        <label htmlFor={ids.title} className={label}>
+          Name
+        </label>
+        <Input
+          id={ids.title}
+          value={title}
+          onChange={(e) => setTitle(e.target.value)}
+          maxLength={80}
+          placeholder="e.g. Triage new issues"
+          autoFocus
+          aria-describedby={error ? ids.error : undefined}
+        />
+      </div>
+      <div className="space-y-1.5">
+        <label htmlFor={ids.task} className={label}>
+          What should it do each time?
+        </label>
+        <Textarea
+          id={ids.task}
+          value={task}
+          onChange={(e) => setTask(e.target.value)}
+          rows={4}
+          maxLength={8000}
+          placeholder="e.g. Read the new issue, label it, and ask for what is missing to reproduce it."
+          className={cn(
+            inputClass,
+            "h-auto min-h-24 resize-y py-2.5 text-[14px] leading-6",
+          )}
+        />
+      </div>
+      <div className="space-y-2">
+        <span className={label} id={`${ids.cadence}-when`}>
+          When
+        </span>
+        <div>
+          <Segmented
+            value={kind}
+            onValueChange={setKind}
+            aria-labelledby={`${ids.cadence}-when`}
+          >
+            <SegmentedItem value="schedule">On a schedule</SegmentedItem>
+            <SegmentedItem value="event">When something happens</SegmentedItem>
+          </Segmented>
+        </div>
+        {kind === "schedule" ? (
+          <div className="grid gap-3 sm:grid-cols-2">
+            <div className="space-y-1.5">
+              <label htmlFor={ids.cadence} className={label}>
+                Repeats
+              </label>
+              <DropdownSelect
+                id={ids.cadence}
+                value={cadence}
+                onValueChange={(v) => setCadence(v as ScheduleCadence)}
+                className="w-full"
+              >
+                {scheduleCadences.map((c) => (
+                  <DropdownSelectOption key={c} value={c}>
+                    {cadenceLabels[c]}
+                  </DropdownSelectOption>
+                ))}
+              </DropdownSelect>
+            </div>
+            {cadence === "weekly" && (
+              <div className="space-y-1.5">
+                <label htmlFor={ids.day} className={label}>
+                  Day
+                </label>
+                <DropdownSelect
+                  id={ids.day}
+                  value={String(day)}
+                  onValueChange={(v) => setDay(Number(v))}
+                  className="w-full"
+                >
+                  {weekdayNames.map((name, index) => (
+                    <DropdownSelectOption key={name} value={String(index + 1)}>
+                      {name}
+                    </DropdownSelectOption>
+                  ))}
+                </DropdownSelect>
+              </div>
+            )}
+            <div className="space-y-1.5">
+              <label htmlFor={ids.at} className={label}>
+                {cadence === "hourly" ? "Minute past the hour" : "Time"}
+              </label>
+              {cadence === "hourly" ? (
+                <Input
+                  id={ids.at}
+                  type="number"
+                  min={0}
+                  max={59}
+                  value={Number(at.slice(3, 5))}
+                  onChange={(e) =>
+                    setAt(
+                      `00:${String(Math.min(59, Math.max(0, Number(e.target.value) || 0))).padStart(2, "0")}`,
+                    )
+                  }
+                />
+              ) : (
+                <Input
+                  id={ids.at}
+                  type="time"
+                  value={at}
+                  onChange={(e) => setAt(e.target.value)}
+                />
+              )}
+            </div>
+            <div className="space-y-1.5">
+              <label htmlFor={ids.zone} className={label}>
+                Time zone
+              </label>
+              <Input
+                id={ids.zone}
+                value={zone}
+                onChange={(e) => setZone(e.target.value)}
+                list={ids.zones}
+                autoComplete="off"
+                spellCheck={false}
+              />
+              <datalist id={ids.zones}>
+                {allZones.map((z) => (
+                  <option key={z} value={z} />
+                ))}
+              </datalist>
+            </div>
+          </div>
+        ) : (
+          <div className="grid gap-3 sm:grid-cols-2">
+            <div className="space-y-1.5">
+              <label htmlFor={ids.event} className={label}>
+                Event
+              </label>
+              <DropdownSelect
+                id={ids.event}
+                value={event}
+                onValueChange={(v) => setEvent(v as ResponsibilityEvent)}
+                className="w-full"
+              >
+                {responsibilityEvents.map((e) => (
+                  <DropdownSelectOption key={e} value={e}>
+                    {responsibilityEventMeta[e].label}
+                  </DropdownSelectOption>
+                ))}
+              </DropdownSelect>
+            </div>
+            {filter === "repository" && (
+              <div className="space-y-1.5">
+                <label htmlFor={ids.repository} className={label}>
+                  Repository
+                </label>
+                <DropdownSelect
+                  id={ids.repository}
+                  value={repositoryId}
+                  onValueChange={setRepositoryId}
+                  className="w-full"
+                >
+                  <DropdownSelectOption value={ANY}>
+                    Any repository
+                  </DropdownSelectOption>
+                  {repositories
+                    .filter((r) => !r.hostArchived)
+                    .map((r) => (
+                      <DropdownSelectOption
+                        key={r.id}
+                        value={r.id}
+                        label={r.fullName}
+                      >
+                        <span className="truncate font-mono text-[12.5px]">
+                          {r.fullName}
+                        </span>
+                      </DropdownSelectOption>
+                    ))}
+                </DropdownSelect>
+              </div>
+            )}
+            {filter === "channel" && (
+              <div className="space-y-1.5">
+                <label htmlFor={ids.channel} className={label}>
+                  Channel
+                </label>
+                <DropdownSelect
+                  id={ids.channel}
+                  value={channelId}
+                  onValueChange={setChannelId}
+                  placeholder="Choose a channel"
+                  className="w-full"
+                >
+                  {readable.map((c) => (
+                    <DropdownSelectOption
+                      key={c.id}
+                      value={c.id}
+                      label={`#${c.name}`}
+                    >
+                      #{c.name}
+                    </DropdownSelectOption>
+                  ))}
+                </DropdownSelect>
+              </div>
+            )}
+          </div>
+        )}
+      </div>
+      <div className="grid gap-3 sm:grid-cols-2">
+        <div className="space-y-1.5">
+          <label htmlFor={ids.project} className={label}>
+            Project{" "}
+            <span className="font-normal text-muted-foreground">
+              (optional)
+            </span>
+          </label>
+          <DropdownSelect
+            id={ids.project}
+            value={projectId}
+            onValueChange={setProjectId}
+            className="w-full"
+          >
+            <DropdownSelectOption value={NONE}>
+              {agent.projectIds ? "None" : "Any project"}
+            </DropdownSelectOption>
+            {inScope.map((p) => (
+              <DropdownSelectOption key={p.id} value={p.id} label={p.name}>
+                {p.name}
+              </DropdownSelectOption>
+            ))}
+          </DropdownSelect>
+        </div>
+        <div className="space-y-1.5">
+          <label htmlFor={ids.report} className={label}>
+            Report in{" "}
+            <span className="font-normal text-muted-foreground">
+              (optional)
+            </span>
+          </label>
+          <DropdownSelect
+            id={ids.report}
+            value={reportChannelId}
+            onValueChange={setReportChannelId}
+            className="w-full"
+          >
+            <DropdownSelectOption value={NONE}>No channel</DropdownSelectOption>
+            {postable.map((c) => (
+              <DropdownSelectOption
+                key={c.id}
+                value={c.id}
+                label={`#${c.name}`}
+              >
+                #{c.name}
+              </DropdownSelectOption>
+            ))}
+          </DropdownSelect>
+        </div>
+      </div>
+      <div className="flex flex-wrap items-center gap-x-5 gap-y-2 text-[13px]">
+        <label className="flex items-center gap-2">
+          <Checkbox
+            checked={allowOverlap}
+            onCheckedChange={(checked) => setAllowOverlap(checked === true)}
+          />
+          Run again before the last run ends
+        </label>
+        <label htmlFor={ids.perHour} className="flex items-center gap-2">
+          At most
+          <Input
+            id={ids.perHour}
+            type="number"
+            min={1}
+            max={RESPONSIBILITY_MAX_PER_HOUR}
+            value={perHour}
+            onChange={(e) => setPerHour(e.target.value)}
+            className="h-8 w-16 px-2 text-[13px]"
+          />
+          runs an hour
+        </label>
+      </div>
+      {error && (
+        <p id={ids.error} role="alert" className="text-[13px] text-destructive">
+          {error}
+        </p>
+      )}
+      <div className="flex justify-end gap-2">
+        <Button type="button" variant="ghost" onClick={onDone}>
+          Cancel
+        </Button>
+        <Button
+          type="submit"
+          disabled={pending || !title.trim() || !task.trim()}
+        >
+          {responsibility ? "Save" : "Add responsibility"}
+        </Button>
+      </div>
+    </form>
+  );
+}
+
+// The factory overview's "Coming up": the next scheduled runs across the
+// organization, soonest first. Hidden while nothing is scheduled.
+const COMING_UP = 5;
+export function ComingUp() {
+  const { organization } = useWorkspace();
+  const { responsibilities, agentById } = useFactory();
+  const names = useTriggerNames();
+  const next = responsibilities
+    .filter((r) => r.nextRunAt && !r.archivedAt)
+    .sort((a, b) => a.nextRunAt!.localeCompare(b.nextRunAt!));
+  return (
+    <Panel title="Coming up" icon={<CalendarClock />} count={next.length}>
+      {next.slice(0, COMING_UP).map((r) => {
+        const agent = agentById.get(r.agentId);
+        return (
+          <ListRow
+            key={r.id}
+            href={factoryPaths.agent(
+              organization.slug,
+              r.agentId,
+              "responsibilities",
+            )}
+            leading={
+              agent ? <AgentAvatar agent={agent} size={20} /> : undefined
+            }
+            title={r.title}
+            meta={
+              <>
+                {agent?.name}
+                {describeTrigger(r.trigger, names(r))}
+              </>
+            }
+            time={{ iso: r.nextRunAt!, label: untilTime(r.nextRunAt!) }}
+          />
+        );
+      })}
+    </Panel>
+  );
+}

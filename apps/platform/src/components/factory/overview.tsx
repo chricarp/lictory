@@ -32,6 +32,7 @@ import {
 import { StartSessionDialog } from "@lictory/platform/components/factory/start-session";
 import { harnessLabel } from "@lictory/platform/components/factory/labels";
 import { useFactory } from "@lictory/platform/components/factory/store";
+import { ComingUp } from "@lictory/platform/components/factory/agent-responsibilities";
 import {
   agentsWaitingLabel,
   overviewBlocks,
@@ -209,6 +210,7 @@ export function FactoryOverview() {
           />
         ))}
       </Panel>
+      <ComingUp />
       <Panel
         title="Recent"
         icon={<History />}

@@ -38,8 +38,10 @@ const filters: { value: Filter; label: string; statuses: SessionStatus[] }[] = [
 const PAGE = 50;
 
 const ANY = "any";
-// A policy's sessions have no person who asked; they are filtered as such.
+// A policy's or a responsibility's sessions have no person who asked; they
+// are filtered as such.
 const POLICY = "policy";
+const RESPONSIBILITY = "responsibility";
 
 export function FactorySessions() {
   const { userId, memberName } = useWorkspace();
@@ -59,8 +61,10 @@ export function FactorySessions() {
   const starterChoices = useMemo(() => {
     const ids = new Set<string>();
     let policy = false;
+    let responsibility = false;
     for (const s of sessions)
       if (s.startedByPolicy) policy = true;
+      else if (s.startedByResponsibility) responsibility = true;
       else if (s.requestedById) ids.add(s.requestedById);
     const people = [...ids]
       .map((id) => ({ id, name: id === userId ? "You" : memberName(id) }))
@@ -69,9 +73,13 @@ export function FactorySessions() {
           Number(b.id === userId) - Number(a.id === userId) ||
           a.name.localeCompare(b.name),
       );
-    return policy
-      ? [...people, { id: POLICY, name: "An autonomy policy" }]
-      : people;
+    return [
+      ...people,
+      ...(policy ? [{ id: POLICY, name: "An autonomy policy" }] : []),
+      ...(responsibility
+        ? [{ id: RESPONSIBILITY, name: "A responsibility" }]
+        : []),
+    ];
   }, [sessions, userId, memberName]);
   const listed = useMemo(() => {
     const statuses = filters.find((f) => f.value === filter)?.statuses ?? [];
@@ -83,7 +91,11 @@ export function FactorySessions() {
           (starterId === ANY ||
             (starterId === POLICY
               ? !!s.startedByPolicy
-              : !s.startedByPolicy && s.requestedById === starterId)),
+              : starterId === RESPONSIBILITY
+                ? !!s.startedByResponsibility
+                : !s.startedByPolicy &&
+                  !s.startedByResponsibility &&
+                  s.requestedById === starterId)),
       )
       .sort((a, b) => b.createdAt.localeCompare(a.createdAt));
   }, [sessions, filter, agentId, starterId]);
