@@ -10,7 +10,12 @@ export type SetupFacts = {
   // Work items in the organization, archived or not.
   workItems: number;
   codeConnections: readonly { status: string }[];
-  runners: readonly { lastSeenAt: string | null; revokedAt: string | null }[];
+  runners: readonly {
+    lastSeenAt: string | null;
+    revokedAt: string | null;
+    // Lictory's own runner for hosted agents: not a machine anyone connected.
+    hosted?: boolean;
+  }[];
   agents: readonly { archivedAt: string | null }[];
   channels: readonly { kind: string; archivedAt: number | string | null }[];
   // People in the organization, including me.
@@ -81,7 +86,9 @@ export function setupSteps(
       title: "Connect a runner",
       detail: "A server, VPS or laptop where agents work",
       // Connected at least once: a laptop that sleeps stays set up.
-      done: facts.runners.some((r) => !r.revokedAt && r.lastSeenAt !== null),
+      done: facts.runners.some(
+        (r) => !r.hosted && !r.revokedAt && r.lastSeenAt !== null,
+      ),
       action: { label: "Add runner", href: paths.factory(org) + "/runners" },
     },
     {

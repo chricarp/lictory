@@ -18,6 +18,11 @@ export const workKinds = [
   "code",
   "slack",
   "agent-events",
+  // Responsibility trigger events to match and firings to start
+  // (factory/responsibilities.ts); queued by database triggers.
+  "responsibilities",
+  // Hosted agent sessions queued or steered (factory/signals.ts).
+  "hosted-agents",
 ] as const;
 export type WorkKind = (typeof workKinds)[number];
 

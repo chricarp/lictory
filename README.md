@@ -2,7 +2,7 @@
   <img src="packages/ui/public/brand/lictory-logo.svg" alt="Lictory" width="240" />
 </p>
 
-<h1 align="center">From conversation to shipped code. People decide.</h1>
+<h1 align="center">Do the work of a much larger team. People decide.</h1>
 
 <p align="center">
   The open-source control plane of a software factory: your team and its agents in one self-hosted product.
@@ -28,6 +28,11 @@ Conversation → Specification → Agents → Code → Shipped
                 (people only)    when unsure   every check passes) (evidence)
 ```
 
+- **Agents at work:** agents with a role, steering, a memory and standing
+  responsibilities ("every weekday at 09:00, summarize yesterday in
+  #product", "when an issue is opened, triage it"). Each one has an
+  accountable owner. They run in Lictory with nothing to install, or as
+  coding agents on your own machines.
 - **Channels:** team chat with channels, threads and direct messages, and
   agents as members. What matters is promoted into a proposal, a decision or a
   discussion on the specification.
@@ -41,6 +46,9 @@ Conversation → Specification → Agents → Code → Shipped
   Bitbucket, linked to the work items they deliver.
 - **Spaces:** knowledge pages written together and changed through reviewed
   history.
+- **Intelligence:** Litto and every agent work from the context of your
+  organization, projects and teams, with any AI provider you configure,
+  including local models.
 - **Desktop:** an app for macOS, Windows and Linux with native notifications
   and links.
 

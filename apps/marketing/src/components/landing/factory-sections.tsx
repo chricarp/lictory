@@ -4,17 +4,23 @@ import {
   ArrowRight,
   BadgeCheck,
   Bot,
+  CalendarClock,
   Check,
+  CircleDot,
   FileText,
   GitPullRequest,
   Hash,
   MessageSquare,
   PackageCheck,
+  Plug,
   Server,
   UserCheck,
+  Zap,
 } from "lucide-react";
+import { IntelligenceMark } from "@lictory/ui/intelligence-mark";
 
 import {
+  agentJobs,
   autonomyLevels,
   loopStages,
   modules,
@@ -22,9 +28,10 @@ import {
   type ModuleId,
 } from "@lictory/marketing/components/landing/content";
 
-// Static parts of the landing page's factory story: the loop, the modules,
-// the autonomy levels and the comparison with a tool stack. Everything here
-// is plain HTML and CSS, so it renders without scripts and costs no motion.
+// Static parts of the landing page's factory story: the loop, the product's
+// parts, agents at work, the autonomy levels and the comparison with a tool
+// stack. Everything here is plain HTML and CSS, so it renders without scripts
+// and costs no motion.
 
 const stageIcons = [
   MessageSquare,
@@ -118,21 +125,44 @@ function Vignette({ id }: { id: ModuleId }) {
         <div className="mv-ready">Ready</div>
       </>
     ),
+    intelligence: (
+      <>
+        <div className="mv-line">
+          <span className="mv-litto">
+            <IntelligenceMark />
+          </span>
+          <strong>Litto</strong>
+          <span className="mv-pill">Your model</span>
+        </div>
+        <div className="mv-line">
+          Context <strong>Payments</strong>
+          <span className="mv-pill">Version 7</span>
+        </div>
+        <div className="mv-line">
+          Memory <strong>Forge</strong>
+          <em>12 notes</em>
+        </div>
+        <div className="mv-ask">Retries do not define a timeout.</div>
+      </>
+    ),
     factory: (
       <>
         <div className="mv-runner">
-          <Server /> <span className="mv-key">build-01</span>
+          <span className="mv-avatar mv-agent">
+            <Bot />
+          </span>
+          <strong>Lens</strong> <em>Analyst</em>
+          <span className="mv-status" data-tone="ok">
+            09:00
+          </span>
+        </div>
+        <div className="mv-runner">
+          <Server /> <strong>Forge</strong> <em>build-01</em>
           <span className="mv-status" data-tone="ok">
             Running
           </span>
         </div>
-        <div className="mv-runner">
-          <Server /> <span className="mv-key">mac-mini</span>
-          <span className="mv-status" data-tone="wait">
-            Waiting
-          </span>
-        </div>
-        <div className="mv-ask">Atlas asks Theo for approval</div>
+        <div className="mv-ask">Beacon asks Theo for approval</div>
       </>
     ),
     code: (
@@ -193,25 +223,122 @@ function Vignette({ id }: { id: ModuleId }) {
 
 export function ModuleGrid() {
   return (
-    <ul className="module-grid">
-      {modules.map(({ id, name, summary, features, link }) => (
-        <li key={id} className="module-card">
-          <Vignette id={id} />
-          <h3>{name}</h3>
-          <p>{summary}</p>
-          <ul className="module-features">
-            {features.map((feature) => (
-              <li key={feature}>{feature}</li>
-            ))}
-          </ul>
-          {link ? (
-            <Link href={link.href} className="module-link">
-              {link.label}
-              <ArrowRight aria-hidden />
-            </Link>
-          ) : null}
-        </li>
-      ))}
+    <>
+      <ModuleList
+        group="part"
+        label="The four parts"
+        className="module-grid module-parts"
+      />
+      <p className="module-subhead">Connected by</p>
+      <ModuleList
+        group="connects"
+        label="Connected by"
+        className="module-grid"
+      />
+    </>
+  );
+}
+
+function ModuleList({
+  group,
+  label,
+  className,
+}: {
+  group: "part" | "connects";
+  label: string;
+  className: string;
+}) {
+  return (
+    <ul className={className} aria-label={label}>
+      {modules
+        .filter((module) => module.group === group)
+        .map(({ id, name, summary, features, link }) => (
+          <li key={id} className="module-card">
+            <Vignette id={id} />
+            <h3>{name}</h3>
+            <p>{summary}</p>
+            <ul className="module-features">
+              {features.map((feature) => (
+                <li key={feature}>{feature}</li>
+              ))}
+            </ul>
+            {link ? (
+              <Link href={link.href} className="module-link">
+                {link.label}
+                <ArrowRight aria-hidden />
+              </Link>
+            ) : null}
+          </li>
+        ))}
+    </ul>
+  );
+}
+
+const triggerIcons = {
+  schedule: CalendarClock,
+  event: Zap,
+  ready: CircleDot,
+} as const;
+
+/**
+ * Agents with a job: one card per agent, with its role, owner, workplace,
+ * what starts its work and how its last run went. Real text, not a picture:
+ * the cards carry the section's story for every reader.
+ */
+export function AgentJobs() {
+  return (
+    <ul className="job-grid" aria-label="Agents at work">
+      {agentJobs.map(
+        ({
+          role,
+          agent,
+          owner,
+          workplace,
+          trigger,
+          task,
+          reads,
+          runsOn,
+          last,
+        }) => {
+          const TriggerIcon = triggerIcons[trigger.kind];
+          return (
+            <li key={role} className="job-card">
+              <div className="job-head">
+                <span className="job-avatar" aria-hidden>
+                  <Bot />
+                </span>
+                <p className="job-who">
+                  <strong>{agent}</strong>
+                  <span>via {owner}</span>
+                </p>
+                <span className="job-where">{workplace}</span>
+              </div>
+              <h3>{role}</h3>
+              <p className="job-trigger">
+                <TriggerIcon aria-hidden />
+                {trigger.text}
+              </p>
+              <p className="job-task">{task}</p>
+              {reads ? (
+                <p className="job-reads">
+                  <Plug aria-hidden />
+                  {reads}
+                </p>
+              ) : null}
+              {runsOn ? (
+                <p className="job-reads">
+                  <Server aria-hidden />
+                  {runsOn}
+                </p>
+              ) : null}
+              <p className="job-last" data-tone={last.tone}>
+                <span className="sr-only">Last run: </span>
+                {last.text}
+              </p>
+            </li>
+          );
+        },
+      )}
     </ul>
   );
 }

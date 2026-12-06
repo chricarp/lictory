@@ -33,6 +33,11 @@ import { cn } from "@lictory/core/lib/utils";
 import { StatusChip } from "@lictory/ui/status-chip";
 import { Markdown } from "@lictory/platform/components/items/markdown";
 import {
+  BriefingSummary,
+  briefingLine,
+  isBriefing,
+} from "@lictory/platform/components/factory/briefing-summary";
+import {
   AgentAvatar,
   PersonAvatar,
 } from "@lictory/platform/components/identity/actor";
@@ -119,33 +124,47 @@ export const TranscriptRow = memo(function TranscriptRow({
         </div>
       );
     }
-    case "context":
-      // What Lictory told the agent besides a person's words: where it was
-      // asked and the quoted conversation, or a policy's task. Lictory's
-      // text, never shown as anyone's message.
+    case "context": {
+      // What Lictory told the agent besides a person's words: its briefing
+      // (role, steering version, Context, memory), where it was asked and
+      // the quoted conversation, or a policy's task. Lictory's text, never
+      // shown as anyone's message.
+      const summary =
+        str(data.summary) ||
+        (isBriefing(data.briefing) ? briefingLine(data.briefing) : "");
       return (
         <Fold
           icon={<Info />}
           title={`Context ${agent?.name ?? "the agent"} received`}
           sans
           detail={
-            str(data.summary) ? (
+            summary ? (
               <span className="hidden min-w-0 truncate text-muted-foreground sm:block">
-                {str(data.summary)}
+                {summary}
               </span>
             ) : undefined
           }
         >
-          {str(data.summary) && (
+          {summary && (
             <p className="mb-1.5 text-xs text-muted-foreground sm:hidden">
-              {str(data.summary)}
+              {summary}
             </p>
           )}
-          <p className="rounded-lg bg-muted/60 p-2.5 text-xs leading-5 whitespace-pre-wrap text-muted-foreground">
-            {str(data.text)}
-          </p>
+          {isBriefing(data.briefing) && (
+            <BriefingSummary
+              briefing={data.briefing}
+              agent={agent}
+              sessionId={session.id}
+            />
+          )}
+          {str(data.text) && (
+            <p className="rounded-lg bg-muted/60 p-2.5 text-xs leading-5 whitespace-pre-wrap text-muted-foreground">
+              {str(data.text)}
+            </p>
+          )}
         </Fold>
       );
+    }
     case "message":
       return (
         <div className="flex gap-2 py-1">

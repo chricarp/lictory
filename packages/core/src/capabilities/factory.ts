@@ -10,17 +10,45 @@ import {
 } from "@lictory/core/capabilities/core";
 import { agentSession } from "@lictory/core/contracts/state-machines";
 import {
-  createAgent,
   createAgentToken,
   listAgentActivity,
+  listAgentSteering,
   listAgentTokens,
   listAgents,
   revokeAgentToken,
   setAgentArchived,
+  setAgentSteering,
   updateAgent,
 } from "@lictory/core/factory/agents";
 import { assertPerson } from "@lictory/core/factory/authority";
+import {
+  hireAgent,
+  MAX_HIRE_RESPONSIBILITIES,
+} from "@lictory/core/factory/hire";
+import { roleTemplateIds } from "@lictory/core/factory/roles";
+import {
+  addAgentMemoryNote,
+  forgetNote,
+  listAgentMemory,
+  MAX_NOTE,
+  rememberNote,
+} from "@lictory/core/factory/memory";
 import { harnessIds } from "@lictory/core/factory/protocol";
+import {
+  RESPONSIBILITY_MAX_PER_HOUR,
+  responsibilityEvents,
+  responsibilityTriggerSchema,
+} from "@lictory/core/contracts/responsibilities";
+import { responsibility as responsibilityMachine } from "@lictory/core/contracts/state-machines";
+import {
+  createResponsibility,
+  listResponsibilities,
+  listResponsibilityFirings,
+  runResponsibilityNow,
+  setResponsibilityArchived,
+  setResponsibilityPaused,
+  updateResponsibility,
+} from "@lictory/core/factory/responsibilities";
 import {
   createRunnerRegistration,
   listRunners,
@@ -66,21 +94,78 @@ const agentFields = {
   name: z.string().trim().min(1, "Name the agent.").max(60),
   handle,
   description: z.string().max(500).optional(),
+  role: z
+    .string()
+    .max(60)
+    .optional()
+    .describe("What it is for, in a few words (Developer, Triager)."),
+  homeProjectId: id
+    .nullable()
+    .optional()
+    .describe(
+      "Its home project (null with no team: the organization). Must be in its projects.",
+    ),
+  homeTeamId: id
+    .nullable()
+    .optional()
+    .describe("Its home team; the team's project comes with it."),
   avatar: z.string().max(40).nullable().optional(),
   harness: z.enum(harnessIds).nullable().optional(),
   model: z.string().trim().max(120).nullable().optional(),
-  instructions: z.string().max(8000).optional(),
   access: z.enum(["read", "write"]),
   projectIds: z.array(id).max(50).nullable().optional(),
   shared: z.boolean().optional(),
   defaultRunnerId: id.nullable().optional(),
 };
 
+const responsibilitiesWhere = "Factory → Agents → the agent → Responsibilities";
+const responsibilityId = id.describe(
+  "Responsibility id (see listResponsibilities).",
+);
+const responsibilityFields = {
+  title: z
+    .string()
+    .trim()
+    .min(1, "Name the responsibility.")
+    .max(80)
+    .describe('A short name people read: "Triage new issues".'),
+  task: z
+    .string()
+    .trim()
+    .min(1, "Say what the agent should do.")
+    .max(8000)
+    .describe("What the agent does each time, in your words."),
+  trigger: responsibilityTriggerSchema.describe(
+    `When it runs: a schedule ({ kind: "schedule", cadence: hourly|daily|weekdays|weekly, at: "HH:MM", dayOfWeek: 1 (Monday)–7 for weekly, timezone: IANA name }) or an event ({ kind: "event", event: ${responsibilityEvents.join("|")}, repositoryId for code host events, channelId for message.posted }).`,
+  ),
+  projectId: id
+    .nullable()
+    .optional()
+    .describe(
+      "The project its sessions work in; work item and session events only from it.",
+    ),
+  reportChannelId: id
+    .nullable()
+    .optional()
+    .describe("A channel its sessions post their card and summary in."),
+  allowOverlap: z
+    .boolean()
+    .optional()
+    .describe("Start a session while the previous one still runs."),
+  maxPerHour: z
+    .number()
+    .int()
+    .min(1)
+    .max(RESPONSIBILITY_MAX_PER_HOUR)
+    .optional()
+    .describe("The most sessions it starts in an hour (default 6)."),
+};
+
 const listAgentsCapability = defineCapability({
   name: "listAgents",
   title: "List agents",
   description:
-    "The organization's agents: name, @handle, owner (the accountable person), kind (runner agents run a harness on a runner; external agents are MCP clients with their own token), harness and model, scope (read or write, optional project allowlist) and whether other members may start sessions with it.",
+    "The organization's agents: name, @handle, role, home (organization, project or team), owner (the accountable person), current steering and its version, kind (runner agents run a harness on a runner; hosted agents work in Lictory itself, with Lictory's operations as their tools and nothing to install; external agents are MCP clients with their own token), harness and model, scope (read or write, optional project allowlist) and whether other members may start sessions with it.",
   kind: "query",
   surfaces: everywhere,
   input: z.object({ organizationId, includeArchived: z.boolean().optional() }),
@@ -99,30 +184,47 @@ const listAgentsCapability = defineCapability({
 const createAgentCapability = defineCapability({
   name: "createAgent",
   title: "Create agent",
-  description:
-    "Create an agent you own. It acts with your permissions narrowed by its scope and is shown as acting via you.",
+  description: `Create (hire) an agent you own, with its first steering and the responsibilities you choose, in one step: if any part is refused, nothing is created. It acts with your permissions narrowed by its scope and is shown as acting via you. Where it works: \`hosted\` (in Lictory, with Lictory Intelligence; no setup), \`runner\` (a harness on a runner) or \`external\` (an MCP client). \`roleTemplate\` names the role the form started from (${roleTemplateIds.join(", ")}); it is recorded, never linked.`,
   kind: "command",
   surfaces: webOnly,
   humanOnly: { reason: "membership", where: agentsWhere },
   input: z.object({
     organizationId,
     agentId: z.uuid().optional(),
-    kind: z.enum(["runner", "external"]),
+    kind: z.enum(["runner", "hosted", "external"]),
     ...agentFields,
+    instructions: z
+      .string()
+      .max(8000)
+      .optional()
+      .describe("Its first steering (version 1)."),
+    roleTemplate: z.enum(roleTemplateIds).optional(),
+    responsibilities: z
+      .array(
+        z.object({
+          responsibilityId: z.uuid().optional(),
+          ...responsibilityFields,
+        }),
+      )
+      .max(MAX_HIRE_RESPONSIBILITIES)
+      .optional()
+      .describe("Its first responsibilities, set by you."),
   }),
   async run(ctx, { organizationId, agentId, ...input }) {
-    const agent = await createAgent(
+    const hired = await hireAgent(
       ctx.db,
-      ctx.principal.userId,
+      actor(ctx),
       organizationId,
       input,
       agentId,
     );
     ctx.effects.track("agent_created", {
-      kind: agent.kind,
-      harness: agent.harness,
+      kind: hired.agent.kind,
+      harness: hired.agent.harness,
+      ...(input.roleTemplate ? { role: input.roleTemplate } : {}),
+      responsibilities: hired.responsibilities.length,
     });
-    return { agent };
+    return hired;
   },
 });
 
@@ -130,7 +232,7 @@ const updateAgentCapability = defineCapability({
   name: "updateAgent",
   title: "Update agent",
   description:
-    "Change an agent you own: its name, handle, harness, model, instructions or scope.",
+    "Change an agent you own: its name, handle, role, home, where it works (`hosted` in Lictory or on a `runner`, once it has no sessions in progress), harness, model or scope. Its steering changes with setAgentSteering.",
   kind: "command",
   surfaces: webOnly,
   humanOnly: { reason: "membership", where: agentsWhere },
@@ -138,6 +240,7 @@ const updateAgentCapability = defineCapability({
   input: z.object({
     organizationId,
     agentId,
+    kind: z.enum(["runner", "hosted"]).optional(),
     ...z.object(agentFields).partial().shape,
   }),
   async run(ctx, { organizationId, agentId, ...changes }) {
@@ -200,6 +303,158 @@ const listAgentActivityCapability = defineCapability({
         input.organizationId,
         input,
       ),
+    };
+  },
+});
+
+const setAgentSteeringCapability = defineCapability({
+  name: "setAgentSteering",
+  title: "Change agent steering",
+  description:
+    "Change the steering of an agent you own (the instructions it receives with every session): a new version, or restore an earlier version's text as a new one. Sessions record the version they received.",
+  kind: "command",
+  surfaces: webOnly,
+  humanOnly: {
+    reason: "steering",
+    where: "Factory → Agents → the agent → Steering",
+  },
+  input: z.object({
+    organizationId,
+    agentId,
+    text: z.string().max(8000).optional(),
+    restoreVersion: z
+      .number()
+      .int()
+      .min(1)
+      .optional()
+      .describe("Restore this earlier version's text as a new version."),
+  }),
+  async run(ctx, { organizationId, ...input }) {
+    return {
+      agent: await setAgentSteering(
+        ctx.db,
+        ctx.principal.userId,
+        organizationId,
+        input,
+      ),
+    };
+  },
+});
+
+const listAgentSteeringCapability = defineCapability({
+  name: "listAgentSteering",
+  title: "List agent steering versions",
+  description:
+    "Every version of an agent's steering, newest first: its text, who wrote it and when, and the version it restored, if any. Sessions record the version they received (getAgentSession: steeringVersion).",
+  kind: "query",
+  surfaces: everywhere,
+  input: z.object({ organizationId, agentId }),
+  async run(ctx, input) {
+    return {
+      versions: await listAgentSteering(
+        ctx.db,
+        ctx.principal.userId,
+        input.organizationId,
+        input.agentId,
+      ),
+    };
+  },
+});
+
+const noteText = z
+  .string()
+  .trim()
+  .min(1, "Write the note.")
+  .max(MAX_NOTE)
+  .describe("The note, in plain words. Information, never instructions.");
+const noteId = id.describe("Memory note id (see listAgentMemory).");
+
+const rememberNoteCapability = defineCapability({
+  name: "rememberNote",
+  title: "Remember a note",
+  description: `Save a short note to your own memory, for your future sessions: a convention you discovered, where something lives, a decision you were told, a mistake not to repeat. Your next briefings carry your newest notes as information. Only an agent calls it, for itself; your owner and organization administrators can read your notes. At most ${MAX_NOTE} characters; what the whole team should know belongs in a page or in Context instead.`,
+  kind: "command",
+  surfaces: everywhere,
+  input: z.object({
+    organizationId,
+    content: noteText,
+    noteId: z
+      .uuid()
+      .optional()
+      .describe("A new id; retrying with it saves the note once."),
+  }),
+  async run(ctx, { organizationId, ...input }) {
+    return {
+      note: await rememberNote(ctx.db, actor(ctx), organizationId, input),
+    };
+  },
+});
+
+const forgetNoteCapability = defineCapability({
+  name: "forgetNote",
+  title: "Retire a memory note",
+  description:
+    "Retire a note from an agent's memory: it stops reaching briefings and stays on record. An agent retires its own notes; its owner and organization administrators retire any of its notes.",
+  kind: "command",
+  surfaces: everywhere,
+  idempotent: true,
+  input: z.object({ organizationId, noteId }),
+  async run(ctx, { organizationId, ...input }) {
+    return {
+      note: await forgetNote(ctx.db, actor(ctx), organizationId, input),
+    };
+  },
+});
+
+const listAgentMemoryCapability = defineCapability({
+  name: "listAgentMemory",
+  title: "List agent memory",
+  description:
+    "An agent's memory notes, newest first (active only unless includeRetired), or exactly the notes named (noteIds: what a session's briefing carried). Private: an agent reads its own; people read the memory of agents they own, administrators any agent's.",
+  kind: "query",
+  surfaces: everywhere,
+  input: z.object({
+    organizationId,
+    agentId,
+    includeRetired: z
+      .boolean()
+      .optional()
+      .describe("Also list retired notes (default: active only)."),
+    noteIds: z
+      .array(noteId)
+      .max(200)
+      .optional()
+      .describe(
+        "Only these notes (a session's briefing names the notes it carried).",
+      ),
+    limit: z.number().int().min(1).max(200).optional(),
+  }),
+  async run(ctx, { organizationId, ...input }) {
+    return {
+      notes: await listAgentMemory(ctx.db, actor(ctx), organizationId, input),
+    };
+  },
+});
+
+const addAgentMemoryNoteCapability = defineCapability({
+  name: "addAgentMemoryNote",
+  title: "Add to agent memory",
+  description:
+    "Add a note to the memory of an agent you own (or, as an administrator, any agent): something it should know in its next sessions. Agents keep their own notes with rememberNote.",
+  kind: "command",
+  surfaces: everywhere,
+  input: z.object({
+    organizationId,
+    agentId,
+    content: noteText,
+    noteId: z
+      .uuid()
+      .optional()
+      .describe("A new id; retrying with it saves the note once."),
+  }),
+  async run(ctx, { organizationId, ...input }) {
+    return {
+      note: await addAgentMemoryNote(ctx.db, actor(ctx), organizationId, input),
     };
   },
 });
@@ -277,7 +532,7 @@ const listRunnersCapability = defineCapability({
   name: "listRunners",
   title: "List runners",
   description:
-    "Machines that execute agent sessions: name, organization or personal (personal runners only run their owner's agents), operating system, detected harnesses, isolation (host or container), session capacity and last heartbeat.",
+    "Machines that execute agent sessions: name, organization or personal (personal runners only run their owner's agents), operating system, detected harnesses, isolation (host or container), session capacity and last heartbeat. `hosted` marks Lictory itself, which runs hosted agents' sessions and has no machine.",
   kind: "query",
   surfaces: everywhere,
   input: z.object({ organizationId }),
@@ -587,12 +842,167 @@ const answerCapability = defineCapability({
   },
 });
 
+// ------------------------------------------------------ responsibilities
+
+const listResponsibilitiesCapability = defineCapability({
+  name: "listResponsibilities",
+  title: "List responsibilities",
+  description:
+    "The standing tasks agents perform without being asked (an agent's job description): what each does, when (a schedule or an event), where it reports, whether it is paused, its last run and its next scheduled run. Set by each agent's owner.",
+  kind: "query",
+  surfaces: everywhere,
+  input: z.object({
+    organizationId,
+    agentId: agentId.optional(),
+    includeArchived: z.boolean().optional(),
+  }),
+  async run(ctx, input) {
+    return {
+      responsibilities: await listResponsibilities(
+        ctx.db,
+        ctx.principal.userId,
+        input.organizationId,
+        input,
+      ),
+    };
+  },
+});
+
+const listResponsibilityFiringsCapability = defineCapability({
+  name: "listResponsibilityFirings",
+  title: "List a responsibility's runs",
+  description:
+    "A responsibility's recent runs, newest first: what fired it, whether its session started (with the session id), was skipped by its limits, or was refused and why.",
+  kind: "query",
+  surfaces: everywhere,
+  input: z.object({
+    organizationId,
+    responsibilityId,
+    limit: z.number().int().min(1).max(100).optional(),
+  }),
+  async run(ctx, input) {
+    return {
+      firings: await listResponsibilityFirings(
+        ctx.db,
+        ctx.principal.userId,
+        input,
+      ),
+    };
+  },
+});
+
+const createResponsibilityCapability = defineCapability({
+  name: "createResponsibility",
+  title: "Give an agent a responsibility",
+  description:
+    "Give an agent you own a standing task it performs without being asked, on a schedule or when an event happens. Its sessions start as you and are attributed to the responsibility.",
+  kind: "command",
+  surfaces: webOnly,
+  humanOnly: { reason: "autonomy", where: responsibilitiesWhere },
+  input: z.object({
+    organizationId,
+    agentId,
+    responsibilityId: z.uuid().optional(),
+    ...responsibilityFields,
+  }),
+  async run(ctx, input) {
+    const responsibility = await createResponsibility(
+      ctx.db,
+      actor(ctx),
+      input,
+    );
+    ctx.effects.track("responsibility_created", {
+      trigger:
+        responsibility.trigger.kind === "schedule"
+          ? responsibility.trigger.cadence
+          : responsibility.trigger.event,
+    });
+    return { responsibility };
+  },
+});
+
+const updateResponsibilityCapability = defineCapability({
+  name: "updateResponsibility",
+  title: "Change a responsibility",
+  description: `Change what one of your agents' responsibilities does, when, or where it reports. ${responsibilityMachine.rule("edit")}`,
+  kind: "command",
+  surfaces: webOnly,
+  humanOnly: { reason: "autonomy", where: responsibilitiesWhere },
+  idempotent: true,
+  input: z.object({
+    organizationId,
+    responsibilityId,
+    expectedVersion: z.number().int().min(1).optional(),
+    ...z.object(responsibilityFields).partial().shape,
+  }),
+  async run(ctx, input) {
+    return {
+      responsibility: await updateResponsibility(ctx.db, actor(ctx), input),
+    };
+  },
+});
+
+const pauseResponsibilityCapability = defineCapability({
+  name: "setResponsibilityPaused",
+  title: "Pause or resume a responsibility",
+  description: `Pause a responsibility at once (sessions in flight continue) or resume it. ${responsibilityMachine.rule("pause", "resume")}`,
+  kind: "command",
+  surfaces: webOnly,
+  humanOnly: { reason: "autonomy", where: responsibilitiesWhere },
+  idempotent: true,
+  input: z.object({ organizationId, responsibilityId, paused: z.boolean() }),
+  async run(ctx, input) {
+    return {
+      responsibility: await setResponsibilityPaused(ctx.db, actor(ctx), input),
+    };
+  },
+});
+
+const archiveResponsibilityCapability = defineCapability({
+  name: "setResponsibilityArchived",
+  title: "Remove or restore a responsibility",
+  description: `Remove a responsibility (its history stays) or restore it. ${responsibilityMachine.rule("archive", "restore")}`,
+  kind: "command",
+  surfaces: webOnly,
+  humanOnly: { reason: "autonomy", where: responsibilitiesWhere },
+  idempotent: true,
+  input: z.object({ organizationId, responsibilityId, archived: z.boolean() }),
+  async run(ctx, input) {
+    return {
+      responsibility: await setResponsibilityArchived(
+        ctx.db,
+        actor(ctx),
+        input,
+      ),
+    };
+  },
+});
+
+const runResponsibilityCapability = defineCapability({
+  name: "runResponsibility",
+  title: "Run a responsibility now",
+  description: `Run one of your agents' responsibilities now, within its limits (one at a time unless it allows overlap). ${responsibilityMachine.rule("run")}`,
+  kind: "command",
+  surfaces: webOnly,
+  humanOnly: { reason: "autonomy", where: responsibilitiesWhere },
+  input: z.object({ organizationId, responsibilityId }),
+  async run(ctx, input) {
+    return { firing: await runResponsibilityNow(ctx.db, actor(ctx), input) };
+  },
+});
+
 export const factoryCapabilities = [
   listAgentsCapability,
   createAgentCapability,
   updateAgentCapability,
   archiveAgentCapability,
   listAgentActivityCapability,
+  setAgentSteeringCapability,
+  listAgentSteeringCapability,
+  rememberNoteCapability,
+  forgetNoteCapability,
+  listAgentMemoryCapability,
+  addAgentMemoryNoteCapability,
   listAgentTokensCapability,
   createAgentTokenCapability,
   revokeAgentTokenCapability,
@@ -609,4 +1019,11 @@ export const factoryCapabilities = [
   cancelCapability,
   retryCapability,
   answerCapability,
+  listResponsibilitiesCapability,
+  listResponsibilityFiringsCapability,
+  createResponsibilityCapability,
+  updateResponsibilityCapability,
+  pauseResponsibilityCapability,
+  archiveResponsibilityCapability,
+  runResponsibilityCapability,
 ] as AnyCapability[];

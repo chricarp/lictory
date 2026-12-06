@@ -12,11 +12,15 @@ import {
 } from "@lictory/core/jobs";
 import type { Analyzer } from "@lictory/core/ai/analyzer";
 import { processChatRuns } from "@lictory/core/intelligence/chat/runner";
+import { processHostedSessions } from "@lictory/core/factory/hosted/work";
+import { hostedConfig } from "@lictory/core/factory/hosted/config";
 import { runDispatcher } from "@lictory/core/claims/dispatcher";
 import { pruneSlackEvents } from "@lictory/core/channels/slack/inbound";
 import { slackChatProvider } from "@lictory/core/channels/slack/provider";
 import { processAgentEventDeliveries } from "@lictory/core/agent-events/delivery";
 import { purgeAgentEvents } from "@lictory/core/agent-events/feed";
+import { processResponsibilities } from "@lictory/core/factory/responsibilities";
+import { refreshDueConnectors } from "@lictory/core/connectors/connectors";
 import type { Job } from "@lictory/worker/supervisor";
 
 export type WorkerConfig = ReturnType<typeof workerConfig>;
@@ -91,6 +95,14 @@ const CODE_RECONCILE_INTERVAL_MS = 60_000;
 const SLACK_INTERVAL_MS = 15_000;
 const SLACK_BATCH = 25;
 const SLACK_PRUNE_INTERVAL_MS = 60 * 60_000;
+// Responsibilities: events are woken by their signal (written by the
+// trigger outbox); polling fires schedules (to the quarter minute) and
+// retries firings whose start was interrupted.
+const RESPONSIBILITIES_INTERVAL_MS = 15_000;
+// Connectors' tool lists are refreshed every few hours each; checking every
+// ten minutes spreads them out.
+const CONNECTOR_INTERVAL_MS = 10 * 60_000;
+const CONNECTOR_BATCH = 5;
 
 export function workerJobs(
   db: Database,
@@ -106,6 +118,7 @@ export function workerJobs(
   } = {},
 ): Job[] {
   let purgedAt = 0;
+  const hosted = hostedConfig();
   return [
     ...Array.from({ length: 4 }, (_, index): Job => ({
       name: `chat-${index + 1}`,
@@ -115,6 +128,29 @@ export function workerJobs(
         await options.aiSettings?.();
         const counts = await processChatRuns(db, { signal: cancel });
         return { more: counts.claimed > 0 && !cancel.aborted, counts };
+      },
+    })),
+    // Hosted agents' sessions (docs/internals/factory.md#hosted-sessions):
+    // each loop executes one session until it finishes, fails or waits on
+    // a person (parked, holding no loop). Woken when a session is queued
+    // or steered.
+    ...Array.from({ length: hosted.perWorker }, (_, index): Job => ({
+      name: `hosted-agents-${index + 1}`,
+      kind: "hosted-agents",
+      intervalMs: 5_000,
+      // A session may work this long before it fails itself.
+      stuckMs: hosted.maxWorkMs + 10 * 60_000,
+      async run({ stopping, cancel }) {
+        await options.aiSettings?.();
+        const { claimed, ...counts } = await processHostedSessions(db, {
+          stopping,
+          cancel,
+          config: hosted,
+        });
+        return {
+          more: claimed > 0 && !stopping.aborted,
+          counts: { claimed, ...counts },
+        };
       },
     })),
     {
@@ -263,6 +299,20 @@ export function workerJobs(
       },
     },
     {
+      // Agents' responsibilities (docs/internals/agents-at-work.md): due
+      // schedule slots and queued trigger events become firings, and each
+      // firing's session starts as the agent's owner.
+      name: "responsibilities",
+      kind: "responsibilities",
+      intervalMs: RESPONSIBILITIES_INTERVAL_MS,
+      async run({ stopping }) {
+        const { more, counts } = await processResponsibilities(db, {
+          signal: stopping,
+        });
+        return { more: more && !stopping.aborted, counts };
+      },
+    },
+    {
       // Agent sessions whose runner stopped renewing its lease return to the
       // queue or fail after their attempts (claims also recover them).
       name: "factory-leases",
@@ -314,6 +364,22 @@ export function workerJobs(
       intervalMs: SLACK_PRUNE_INTERVAL_MS,
       async run() {
         return { counts: { removed: await pruneSlackEvents(db) } };
+      },
+    },
+    {
+      // Connectors (docs/internals/agents-at-work.md#connectors): their
+      // servers' tool lists, refreshed so disappeared and changed tools are
+      // disabled without waiting for an administrator to test.
+      name: "connectors",
+      intervalMs: CONNECTOR_INTERVAL_MS,
+      async run({ stopping }) {
+        const counts = await refreshDueConnectors(db, {
+          limit: CONNECTOR_BATCH,
+        });
+        return {
+          more: counts.claimed === CONNECTOR_BATCH && !stopping.aborted,
+          counts,
+        };
       },
     },
     {

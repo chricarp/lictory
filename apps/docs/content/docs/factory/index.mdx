@@ -1,12 +1,14 @@
 ---
 title: The Factory
-description: Start coding agents on runners you control, follow and steer their work, and answer what they ask.
+description: Start agent sessions in Lictory or on runners you control, follow and steer their work, and answer what they ask.
 ---
 
-The **Factory** is where your team's coding agents work. An agent such as
-Claude Code, Codex or Lictory's built-in harness runs on a **runner**, a
-machine you control, in its own git branch. People start, steer and decide;
-agents do the work in between.
+The **Factory** is where your team's agents work. An agent works **in
+Lictory**, with nothing to install, or **on a runner**, a machine you
+control, where a coding harness such as Claude Code, Codex or Lictory's
+built-in one works in its own git branch. People start, steer and decide;
+agents do the work in between. To give agents standing jobs, see
+[agents at work](/factory/agents-at-work).
 
 Open it from **Factory** in the sidebar. The overview shows:
 
@@ -22,9 +24,9 @@ it.
 
 ## Before you start
 
-1. [Add a runner](/factory/runners): a server, a VPS, a laptop or a Mac with
-   `lictory-runner` installed.
-2. [Create an agent](/factory/agents) you own, and choose its harness.
+1. [Create an agent](/factory/agents) you own, and choose where it works.
+2. For an agent on a runner, [add a runner](/factory/runners): a server, a
+   VPS, a laptop or a Mac with `lictory-runner` installed.
 
 ## Start a session
 
@@ -33,8 +35,9 @@ Optionally name a work item (its key goes into the branch name and commit
 message, so the code links back to it) and a repository with its base
 branch.
 
-The session is **queued** until a runner that may run the agent claims it.
-When no online runner can (none is online, none has the agent's harness, or
+An agent that works in Lictory runs its session on Lictory's own worker. For
+an agent on a runner, the session is **queued** until a runner that may run
+the agent claims it. When no online runner can (none is online, none has the agent's harness, or
 the only ones are other people's personal runners), the session, its card and
 its item say **No runner** and the overview points you to **Runners**.
 

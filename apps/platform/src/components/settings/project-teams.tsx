@@ -20,6 +20,9 @@ import { PeoplePicker } from "@lictory/platform/components/ui/people-picker";
 import { Avatar, Badge } from "@lictory/ui/primitives";
 import { Tooltip } from "@lictory/ui/tooltip";
 import { useWorkspace } from "@lictory/platform/components/workspace/provider";
+import { AgentAvatar } from "@lictory/platform/components/identity/actor";
+import { useHomedAgents } from "@lictory/platform/components/factory/agent-directory";
+import { factoryPaths } from "@lictory/platform/components/factory/paths";
 import {
   SettingsList,
   SettingsSection,
@@ -210,6 +213,7 @@ function TeamRow({
               ? plural(t.memberIds.length, "member")
               : "No members"}
           </span>
+          <TeamAgents projectId={project.id} teamId={t.id} />
           {editable && (
             <Popover
               width={260}
@@ -315,5 +319,38 @@ function NewTeam({
         Cancel
       </Button>
     </form>
+  );
+}
+
+// The agents at home in the team, beside its members.
+function TeamAgents({
+  projectId,
+  teamId,
+}: {
+  projectId: string;
+  teamId: string;
+}) {
+  const { organization } = useWorkspace();
+  const agents = useHomedAgents(projectId, teamId);
+  if (!agents.length) return null;
+  return (
+    <span className="flex items-center gap-1.5">
+      <span className="flex -space-x-1">
+        {agents.slice(0, 4).map((agent) => (
+          <Link
+            key={agent.id}
+            href={factoryPaths.agent(organization.slug, agent.id)}
+            aria-label={`${agent.name}${agent.role ? `, ${agent.role}` : ""}`}
+            title={`${agent.name}${agent.role ? ` · ${agent.role}` : ""}`}
+            className="rounded-md focus-ring outline-none"
+          >
+            <AgentAvatar agent={agent} size={20} ring />
+          </Link>
+        ))}
+      </span>
+      <span className="text-xs text-muted-foreground">
+        {plural(agents.length, "agent")}
+      </span>
+    </span>
   );
 }

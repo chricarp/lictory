@@ -571,12 +571,27 @@ html {
   color: var(--positive);
 }
 
-/* Modules: six cards, each with a small product vignette */
+/* The product: the four parts in a row of cards, then what connects them.
+   Each card has a small product vignette. */
 .module-grid {
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));
   gap: 16px;
   margin-top: 56px;
+}
+.module-parts {
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+}
+.module-subhead {
+  margin-top: 48px;
+  color: var(--muted-foreground);
+  font-family: var(--font-geist-mono), monospace;
+  font-size: 12px;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+}
+.module-subhead + .module-grid {
+  margin-top: 16px;
 }
 .module-card {
   display: flex;
@@ -719,7 +734,9 @@ html {
 }
 .mv-tag,
 .mv-pill {
+  flex-shrink: 0;
   margin-left: auto;
+  white-space: nowrap;
   padding: 0 7px;
   border-radius: 999px;
   box-shadow: inset 0 0 0 1px var(--border);
@@ -852,6 +869,150 @@ html {
 .mv-toast span {
   color: var(--muted-foreground);
   font-size: 11.5px;
+}
+.mv-litto {
+  display: grid;
+  place-items: center;
+  width: 20px;
+  height: 20px;
+  border-radius: 6px;
+  background: color-mix(in srgb, var(--lane-ai) 18%, var(--card));
+  color: var(--lane-ai);
+}
+.mv-litto svg {
+  width: 12px;
+  height: 12px;
+}
+
+/* Agents at work: one card per agent with a job, then what every agent has.
+   Cards are the product's own vocabulary (name, via its owner, workplace,
+   trigger, last run) in the module cards' tray-and-card language. */
+.job-grid {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 16px;
+  margin-top: 56px;
+}
+.job-card {
+  display: flex;
+  flex-direction: column;
+  padding: 16px 16px 18px;
+  border: 1px solid var(--border);
+  border-radius: 22px;
+  background: var(--card);
+}
+.job-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+.job-avatar {
+  display: grid;
+  place-items: center;
+  width: 28px;
+  height: 28px;
+  flex-shrink: 0;
+  border-radius: 8px;
+  background: color-mix(in srgb, var(--lane-ai) 16%, var(--card));
+  color: var(--lane-ai);
+}
+.job-who {
+  display: grid;
+  min-width: 0;
+  font-size: 13px;
+  line-height: 17px;
+}
+.job-who strong {
+  font-weight: 500;
+}
+.job-who span {
+  overflow: hidden;
+  color: var(--muted-foreground);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.job-where {
+  margin-left: auto;
+  padding: 0 8px;
+  border-radius: 999px;
+  box-shadow: inset 0 0 0 1px var(--border);
+  color: var(--secondary-text);
+  font-size: 11.5px;
+  line-height: 20px;
+  white-space: nowrap;
+}
+.job-card h3 {
+  margin-top: 20px;
+  font-size: 18px;
+  font-weight: 600;
+  letter-spacing: -0.02em;
+}
+.job-trigger {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin-top: 6px;
+  color: var(--brand-text);
+  font-size: 13px;
+  font-weight: 500;
+  line-height: 20px;
+}
+.marketing-site .job-trigger svg.lucide {
+  width: 14px;
+  height: 14px;
+}
+.job-task {
+  margin-top: 8px;
+  color: var(--secondary-text);
+  font-size: 14px;
+  line-height: 22px;
+}
+.job-reads {
+  display: flex;
+  align-items: flex-start;
+  gap: 6px;
+  margin-top: 8px;
+  color: var(--muted-foreground);
+  font-size: 13px;
+  line-height: 20px;
+}
+.marketing-site .job-reads svg.lucide {
+  width: 14px;
+  height: 14px;
+  margin-top: 3px;
+}
+/* The last run sits at the card's foot, however long the task above it. */
+.job-card > :nth-last-child(2) {
+  margin-bottom: 16px;
+}
+.job-last {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-top: auto;
+  padding-top: 14px;
+  border-top: 1px solid var(--border);
+  color: var(--foreground);
+  font-size: 13px;
+  line-height: 20px;
+}
+.job-last::before {
+  content: "";
+  width: 7px;
+  height: 7px;
+  flex-shrink: 0;
+  border-radius: 999px;
+  background: var(--positive);
+}
+.job-last[data-tone="wait"]::before {
+  background: var(--caution);
+}
+.job-last[data-tone="run"]::before {
+  background: var(--lane-eng);
+}
+.agent-facts {
+  margin-top: 56px;
 }
 
 /* Factory: the runners scene, the autonomy levels beside their copy, then
@@ -1303,7 +1464,8 @@ html {
   .loop-stage:not(:last-child)::after {
     display: none;
   }
-  .module-grid {
+  .module-grid,
+  .job-grid {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
   .trust-list {
@@ -1510,10 +1672,14 @@ html {
   .hosting-facts,
   .trust-list,
   .loop,
-  .module-grid {
+  .module-grid,
+  .job-grid {
     grid-template-columns: minmax(0, 1fr);
     gap: 24px;
     margin-top: 56px;
+  }
+  .module-subhead + .module-grid {
+    margin-top: 16px;
   }
 
   .review-stage {

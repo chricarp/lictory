@@ -253,6 +253,12 @@ export const ChannelMessage = memo(function ChannelMessage({
         {!grouped && (
           <div className="flex flex-wrap items-baseline gap-x-1.5">
             <span className="text-[14px] font-semibold">{author}</span>
+            {agentAuthor && agentOf(agentAuthor.id)?.role && (
+              <span className="text-xs text-muted-foreground">
+                <span aria-hidden>· </span>
+                {agentOf(agentAuthor.id)!.role}
+              </span>
+            )}
             {agentAuthor?.ownerId && (
               <Tooltip label={`Acts for ${nameOf(agentAuthor.ownerId)}`}>
                 <span className="text-xs text-muted-foreground">

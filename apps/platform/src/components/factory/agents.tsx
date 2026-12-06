@@ -4,7 +4,6 @@ import {
   Archive,
   Bot,
   Check,
-  Moon,
   Pencil,
   Play,
   Plus,
@@ -28,19 +27,18 @@ import { toast } from "@lictory/ui/toast";
 import { useWorkspace } from "@lictory/platform/components/workspace/provider";
 import { harnessLabel } from "@lictory/platform/components/factory/labels";
 import {
-  FactoryPage,
-  useItemKey,
-  useSessionStateOf,
-} from "@lictory/platform/components/factory/parts";
+  WORKS_IN_LICTORY,
+  WorkplaceChoice,
+} from "@lictory/platform/components/factory/agent-workplace";
+import { FactoryPage } from "@lictory/platform/components/factory/parts";
 import { agentActivity } from "@lictory/platform/components/factory/overview-blocks";
+import { AgentStateChip } from "@lictory/platform/components/factory/agent-directory";
 import { factoryPaths } from "@lictory/platform/components/factory/paths";
 import { absoluteTime, relativeTime } from "@lictory/core/lib/work-items";
 import { MissingState } from "@lictory/ui/status-page";
-import { StatusChip, StatusDot } from "@lictory/ui/status-chip";
 import { Tooltip } from "@lictory/ui/tooltip";
 import { Panel } from "@lictory/platform/components/shell/panel";
 import { ListRow } from "@lictory/platform/components/shell/list-row";
-import { SessionStateChip } from "@lictory/platform/components/shell/session-chip";
 import {
   Actor,
   AgentAvatar,
@@ -49,6 +47,21 @@ import { StartSessionDialog } from "@lictory/platform/components/factory/start-s
 import { useFactory } from "@lictory/platform/components/factory/store";
 import { handOverSecret } from "@lictory/platform/components/factory/agent-connection";
 import { useRouter } from "@lictory/platform/lib/navigation";
+import {
+  HomeSelect,
+  homeLabel,
+} from "@lictory/platform/components/factory/agent-profile";
+import {
+  draftMissing,
+  draftsFor,
+  draftsToInput,
+  HireResponsibilities,
+  needSentence,
+  RolePicker,
+  useFreeHandle,
+  type ResponsibilityDraft,
+} from "@lictory/platform/components/factory/agent-hire";
+import type { RoleTemplate } from "@lictory/core/factory/roles";
 
 // Agents: named members with an accountable owner and a scope. Anyone can
 // create agents they own; the owner changes them; the owner or an
@@ -74,7 +87,7 @@ export function FactoryAgents() {
       mine={agent.ownerId === userId}
       canArchive={agent.ownerId === userId || isAdmin}
       canStart={
-        agent.kind === "runner" &&
+        (agent.kind === "runner" || agent.kind === "hosted") &&
         !agent.archivedAt &&
         (agent.ownerId === userId || agent.shared)
       }
@@ -207,9 +220,11 @@ export async function toggleArchived(
 export function agentKindLabel(agent: AgentEntity) {
   return agent.kind === "runner"
     ? harnessLabel(agent.harness)
-    : agent.kind === "intelligence"
-      ? "Lictory Intelligence"
-      : "External (MCP)";
+    : agent.kind === "hosted"
+      ? WORKS_IN_LICTORY
+      : agent.kind === "intelligence"
+        ? "Lictory Intelligence"
+        : "External (MCP)";
 }
 
 function AgentRow({
@@ -229,8 +244,6 @@ function AgentRow({
 }) {
   const { organization, directory } = useWorkspace();
   const { sessions } = useFactory();
-  const stateOf = useSessionStateOf();
-  const itemKey = useItemKey();
   const activity = useMemo(
     () => agentActivity(agent.id, sessions),
     [agent.id, sessions],
@@ -239,25 +252,7 @@ function AgentRow({
     ?.map((id) => directory.projects.find((p) => p.id === id)?.key)
     .filter(Boolean);
   const archive = () => toggleArchived(organization.id, agent);
-  const current = activity.current;
-  const key = current ? itemKey(current.workItemId) : undefined;
-  const status = agent.archivedAt ? (
-    <StatusChip tone="neutral" icon={<Archive />}>
-      Archived
-    </StatusChip>
-  ) : current ? (
-    current.status === "running" || current.status === "assigned" ? (
-      <StatusChip tone="info" icon={<StatusDot pulse />}>
-        {key ? `Working on ${key}` : "Working"}
-      </StatusChip>
-    ) : (
-      <SessionStateChip state={stateOf(current, agent)} />
-    )
-  ) : (
-    <StatusChip tone="neutral" icon={<Moon />}>
-      Idle
-    </StatusChip>
-  );
+  const status = <AgentStateChip agent={agent} />;
   const lastActive = activity.lastActive;
   const actions = (
     <>
@@ -309,6 +304,7 @@ function AgentRow({
             label="first"
             className="shrink-0"
           />
+          {agent.role && <span className="shrink-0">{agent.role}</span>}
           <span className="flex min-w-0 items-center gap-1">
             <span className="shrink-0">{agentKindLabel(agent)}</span>
             {agent.model && (
@@ -320,6 +316,7 @@ function AgentRow({
           </span>
           <span className="truncate">
             {projects?.length ? projects.join(", ") : "Every project"}
+            {agent.homeProjectId && ` · Home ${homeLabel(agent, directory)}`}
             {agent.shared && " · Shared"}
           </span>
         </>
@@ -359,8 +356,9 @@ const handleOf = (name: string) =>
     .replace(/_+$/, "")
     .slice(0, 30);
 
-// Creates or edits an agent. A new external agent gets its first token at
-// once and opens on its page, where the token is shown once with the setup.
+// Creates or edits an agent. A new agent starts from a role (or a blank
+// form) and opens on its page; a new external agent gets its first token
+// at once, shown there once with the setup.
 export function AgentDialog({
   agent,
   onClose,
@@ -371,14 +369,26 @@ export function AgentDialog({
   const { organization, directory } = useWorkspace();
   const { runners } = useFactory();
   const router = useRouter();
-  const [kind, setKind] = useState<"runner" | "external">(
-    agent?.kind === "external" ? "external" : "runner",
+  const machines = runners.filter((r) => !r.hosted && !r.revokedAt);
+  // A new agent works in Lictory unless the team has connected a runner:
+  // the choice that needs no setup comes first.
+  const [kind, setKind] = useState<"runner" | "hosted" | "external">(
+    agent?.kind === "external" || agent?.kind === "hosted"
+      ? agent.kind
+      : agent || machines.length
+        ? "runner"
+        : "hosted",
   );
   const [name, setName] = useState(agent?.name ?? "");
   const [handle, setHandle] = useState(agent?.handle ?? "");
   const [handleEdited, setHandleEdited] = useState(Boolean(agent));
   const [avatar, setAvatar] = useState(agent?.avatar ?? "");
   const [description, setDescription] = useState(agent?.description ?? "");
+  const [role, setRole] = useState(agent?.role ?? "");
+  const [home, setHome] = useState({
+    projectId: agent?.homeProjectId ?? null,
+    teamId: agent?.homeTeamId ?? null,
+  });
   const [harness, setHarness] = useState<string>(
     agent?.harness ?? "claude-code",
   );
@@ -395,6 +405,31 @@ export function AgentDialog({
     agent?.defaultRunnerId ?? "",
   );
   const [error, setError] = useState<string | null>(null);
+  // A new agent starts on the roles; editing goes straight to the form.
+  const [step, setStep] = useState<"role" | "form">(agent ? "form" : "role");
+  const [template, setTemplate] = useState<RoleTemplate | null>(null);
+  const [drafts, setDrafts] = useState<ResponsibilityDraft[]>([]);
+  const freeHandle = useFreeHandle();
+  // Copies the role into the form once; the person changes it from there.
+  const pick = (chosen: RoleTemplate | null) => {
+    setTemplate(chosen);
+    setStep("form");
+    setError(null);
+    if (!chosen) {
+      setDrafts([]);
+      return;
+    }
+    setKind(chosen.workplace);
+    setName(chosen.name);
+    setHandle(freeHandle(chosen.handle));
+    setHandleEdited(false);
+    setAvatar(chosen.avatar);
+    setDescription(chosen.description);
+    setRole(chosen.title);
+    setAccess(chosen.access);
+    setInstructions(chosen.steering);
+    setDrafts(draftsFor(chosen));
+  };
   const [pending, setPending] = useState(false);
   const [agentId] = useState(() => crypto.randomUUID());
   const ids = {
@@ -402,6 +437,8 @@ export function AgentDialog({
     handle: useId(),
     avatar: useId(),
     description: useId(),
+    role: useId(),
+    home: useId(),
     harness: useId(),
     model: useId(),
     instructions: useId(),
@@ -414,6 +451,9 @@ export function AgentDialog({
     handle,
     avatar: avatar.trim() || null,
     description,
+    role,
+    homeProjectId: home.projectId,
+    homeTeamId: home.teamId,
     access,
     projectIds: projectIds.length ? projectIds : null,
     shared,
@@ -421,10 +461,11 @@ export function AgentDialog({
       ? {
           harness,
           model: model.trim() || null,
-          instructions,
           defaultRunnerId: defaultRunnerId || null,
         }
-      : {}),
+      : kind === "hosted"
+        ? { model: model.trim() || null }
+        : {}),
   };
   const submit = async () => {
     setPending(true);
@@ -434,6 +475,7 @@ export function AgentDialog({
         await callCapability("updateAgent", {
           organizationId: organization.id,
           agentId: agent.id,
+          ...(kind !== agent.kind && kind !== "external" ? { kind } : {}),
           ...fields,
         });
       else {
@@ -442,6 +484,16 @@ export function AgentDialog({
           agentId,
           kind,
           ...fields,
+          // Its first steering; later changes are versioned on its page.
+          ...(kind !== "external" && instructions.trim()
+            ? { instructions }
+            : {}),
+          ...(template ? { roleTemplate: template.id } : {}),
+          // External agents run no sessions, so they hold no
+          // responsibilities.
+          ...(kind !== "external" && drafts.length
+            ? { responsibilities: draftsToInput(drafts, home.projectId) }
+            : {}),
         });
         if (kind === "external") {
           try {
@@ -460,7 +512,10 @@ export function AgentDialog({
           router.push(
             factoryPaths.agent(organization.slug, agentId, "connection"),
           );
-        }
+        } else
+          router.push(
+            `${factoryPaths.agent(organization.slug, agentId)}${template?.needs.length ? `?hired=${template.id}` : ""}`,
+          );
       }
       onClose();
     } catch (e) {
@@ -469,20 +524,59 @@ export function AgentDialog({
     }
   };
   const label = "text-[13px] font-medium";
+  const homeProject = home.projectId
+    ? directory.projects.find((p) => p.id === home.projectId)
+    : undefined;
+  const ticked = kind !== "external" ? drafts : [];
+  if (step === "role")
+    return (
+      <Dialog
+        title="New agent"
+        onClose={onClose}
+        width="max-w-xl"
+        footer={
+          <Button variant="ghost" onClick={onClose}>
+            Cancel
+          </Button>
+        }
+      >
+        <RolePicker onPick={pick} />
+      </Dialog>
+    );
   return (
     <Dialog
-      title={agent ? `Edit ${agent.name}` : "New agent"}
+      title={
+        agent
+          ? `Edit ${agent.name}`
+          : template
+            ? `New agent · ${template.title}`
+            : "New agent"
+      }
       onClose={onClose}
       onSubmit={() => void submit()}
       width="max-w-xl"
       footer={
         <>
+          {!agent && (
+            <Button
+              variant="ghost"
+              className="mr-auto"
+              onClick={() => setStep("role")}
+            >
+              All roles
+            </Button>
+          )}
           <Button variant="ghost" onClick={onClose}>
             Cancel
           </Button>
           <Button
             type="submit"
-            disabled={pending || !name.trim() || !handle.trim()}
+            disabled={
+              pending ||
+              !name.trim() ||
+              !handle.trim() ||
+              ticked.some(draftMissing)
+            }
           >
             {pending ? "Saving…" : agent ? "Save" : "Create agent"}
           </Button>
@@ -492,13 +586,24 @@ export function AgentDialog({
       <div className="space-y-4">
         {!agent && (
           <Segmented
-            value={kind}
-            onValueChange={(v) => setKind(v)}
+            value={kind === "external" ? "external" : "lictory"}
+            onValueChange={(v) =>
+              setKind(
+                v === "external"
+                  ? "external"
+                  : machines.length
+                    ? "runner"
+                    : "hosted",
+              )
+            }
             aria-label="Kind of agent"
           >
-            <SegmentedItem value="runner">Runs on a runner</SegmentedItem>
+            <SegmentedItem value="lictory">Lictory runs it</SegmentedItem>
             <SegmentedItem value="external">External MCP client</SegmentedItem>
           </Segmented>
+        )}
+        {kind !== "external" && (
+          <WorkplaceChoice value={kind} onValueChange={setKind} />
         )}
         <div className="grid grid-cols-[4rem_1fr] gap-3">
           <div className="space-y-1.5">
@@ -569,29 +674,59 @@ export function AgentDialog({
             onChange={(e) => setDescription(e.target.value)}
           />
         </div>
-        {kind === "runner" && (
+        <div className="grid gap-3 sm:grid-cols-2">
+          <div className="space-y-1.5">
+            <label htmlFor={ids.role} className={label}>
+              Role{" "}
+              <span className="font-normal text-muted-foreground">
+                (optional)
+              </span>
+            </label>
+            <Input
+              id={ids.role}
+              value={role}
+              maxLength={60}
+              placeholder="e.g. Developer"
+              onChange={(e) => setRole(e.target.value)}
+            />
+          </div>
+          <div className="space-y-1.5">
+            <label htmlFor={ids.home} className={label}>
+              Home
+            </label>
+            <HomeSelect
+              id={ids.home}
+              projectIds={projectIds}
+              value={home}
+              onChange={setHome}
+            />
+          </div>
+        </div>
+        {kind !== "external" && (
           <>
             <div className="grid gap-3 sm:grid-cols-2">
-              <div className="space-y-1.5">
-                <label htmlFor={ids.harness} className={label}>
-                  Harness
-                </label>
-                <DropdownSelect
-                  id={ids.harness}
-                  value={harness}
-                  onValueChange={setHarness}
-                  size="lg"
-                  className="w-full"
-                >
-                  {harnessIds
-                    .filter((id) => id !== "opencode" && id !== "gemini")
-                    .map((id) => (
-                      <DropdownSelectOption key={id} value={id}>
-                        {harnessLabels[id]}
-                      </DropdownSelectOption>
-                    ))}
-                </DropdownSelect>
-              </div>
+              {kind === "runner" && (
+                <div className="space-y-1.5">
+                  <label htmlFor={ids.harness} className={label}>
+                    Harness
+                  </label>
+                  <DropdownSelect
+                    id={ids.harness}
+                    value={harness}
+                    onValueChange={setHarness}
+                    size="lg"
+                    className="w-full"
+                  >
+                    {harnessIds
+                      .filter((id) => id !== "opencode" && id !== "gemini")
+                      .map((id) => (
+                        <DropdownSelectOption key={id} value={id}>
+                          {harnessLabels[id]}
+                        </DropdownSelectOption>
+                      ))}
+                  </DropdownSelect>
+                </div>
+              )}
               <div className="space-y-1.5">
                 <label htmlFor={ids.model} className={label}>
                   Model{" "}
@@ -603,9 +738,9 @@ export function AgentDialog({
                   id={ids.model}
                   value={model}
                   maxLength={120}
-                  disabled={harness === "lictory"}
+                  disabled={kind === "runner" && harness === "lictory"}
                   placeholder={
-                    harness === "lictory"
+                    kind === "hosted" || harness === "lictory"
                       ? "The organization’s model"
                       : "The harness’s default"
                   }
@@ -614,52 +749,75 @@ export function AgentDialog({
                 />
               </div>
             </div>
-            <div className="space-y-1.5">
-              <label htmlFor={ids.runner} className={label}>
-                Runner
-              </label>
-              <DropdownSelect
-                id={ids.runner}
-                value={defaultRunnerId}
-                onValueChange={setDefaultRunnerId}
-                size="lg"
-                className="w-full"
-                placeholder="Any runner that can run it"
-              >
-                <DropdownSelectOption value="">
-                  Any runner that can run it
-                </DropdownSelectOption>
-                {runners
-                  .filter((r) => !r.revokedAt)
-                  .map((runner) => (
+            {kind === "runner" && (
+              <div className="space-y-1.5">
+                <label htmlFor={ids.runner} className={label}>
+                  Runner
+                </label>
+                <DropdownSelect
+                  id={ids.runner}
+                  value={defaultRunnerId}
+                  onValueChange={setDefaultRunnerId}
+                  size="lg"
+                  className="w-full"
+                  placeholder="Any runner that can run it"
+                >
+                  <DropdownSelectOption value="">
+                    Any runner that can run it
+                  </DropdownSelectOption>
+                  {machines.map((runner) => (
                     <DropdownSelectOption key={runner.id} value={runner.id}>
                       {runner.name}
                       {runner.personal ? " (personal)" : ""}
                     </DropdownSelectOption>
                   ))}
-              </DropdownSelect>
-            </div>
-            <div className="space-y-1.5">
-              <label htmlFor={ids.instructions} className={label}>
-                Instructions{" "}
-                <span className="font-normal text-muted-foreground">
-                  (optional)
-                </span>
-              </label>
-              <Textarea
-                id={ids.instructions}
-                value={instructions}
-                rows={3}
-                maxLength={8000}
-                placeholder="e.g. Run the tests before you commit. Keep pull requests small."
-                onChange={(e) => setInstructions(e.target.value)}
-                className={cn(
-                  inputClass,
-                  "h-auto resize-y py-2 text-[14px] leading-6",
-                )}
-              />
-            </div>
+                </DropdownSelect>
+              </div>
+            )}
+            {/* Steering changes later are versioned on the agent's page. */}
+            {!agent && (
+              <div className="space-y-1.5">
+                <label htmlFor={ids.instructions} className={label}>
+                  Steering{" "}
+                  <span className="font-normal text-muted-foreground">
+                    (optional)
+                  </span>
+                </label>
+                <Textarea
+                  id={ids.instructions}
+                  value={instructions}
+                  rows={template ? 7 : 3}
+                  maxLength={8000}
+                  placeholder={
+                    kind === "hosted"
+                      ? "e.g. Write acceptance criteria as Given/When/Then. Ask before changing scope."
+                      : "e.g. Run the tests before you commit. Keep pull requests small."
+                  }
+                  onChange={(e) => setInstructions(e.target.value)}
+                  className={cn(
+                    inputClass,
+                    "h-auto resize-y py-2 text-[14px] leading-6",
+                  )}
+                />
+              </div>
+            )}
           </>
+        )}
+        {!agent && kind !== "external" && (
+          <HireResponsibilities
+            drafts={drafts}
+            onChange={setDrafts}
+            projectName={homeProject?.key ?? null}
+          />
+        )}
+        {!agent && template && template.needs.length > 0 && (
+          <ul className="space-y-1 text-xs text-muted-foreground">
+            {template.needs.map((need) => (
+              <li key={need.kind === "connector" ? need.what : need.as}>
+                {needSentence(need, name.trim() || template.name)}
+              </li>
+            ))}
+          </ul>
         )}
         <fieldset className="space-y-2">
           <legend className={label}>Scope</legend>
@@ -687,13 +845,19 @@ export function AgentDialog({
                 label={project.key}
                 title={project.name}
                 pressed={projectIds.includes(project.id)}
-                onToggle={() =>
-                  setProjectIds((current) =>
-                    current.includes(project.id)
-                      ? current.filter((id) => id !== project.id)
-                      : [...current, project.id],
+                onToggle={() => {
+                  const next = projectIds.includes(project.id)
+                    ? projectIds.filter((id) => id !== project.id)
+                    : [...projectIds, project.id];
+                  setProjectIds(next);
+                  // The home stays inside the scope.
+                  if (
+                    next.length &&
+                    home.projectId &&
+                    !next.includes(home.projectId)
                   )
-                }
+                    setHome({ projectId: null, teamId: null });
+                }}
               />
             ))}
           </div>

@@ -109,6 +109,9 @@ const appEnv = {
   // Agent event webhooks reach the specs' local fake receivers
   // (tests/platform/agent-events.spec.ts).
   AGENT_EVENTS_ALLOW_PRIVATE_NETWORKS: "true",
+  // Connectors reach the spec's local MCP server
+  // (tests/platform/connectors.spec.ts).
+  CONNECTORS_ALLOW_PRIVATE_NETWORKS: "true",
   // No AI provider, except for the workflows of Lictory Intelligence (the
   // scripted provider below).
   OPENAI_API_KEY: "",

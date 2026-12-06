@@ -608,7 +608,7 @@ export const declarations: readonly Declaration[] = [
     default: "Derived from BETTER_AUTH_SECRET (see below)",
     secret: "generated",
     description:
-      "Encrypts stored credentials: code host credentials, the Slack app's secrets, agent event webhook secrets and AI provider keys. Never rotate it once credentials are stored. Required in production before the first of them is stored; see the note below.",
+      "Encrypts stored credentials: code host credentials, the Slack app's secrets, agent event webhook secrets, connector secrets and AI provider keys. Never rotate it once credentials are stored. Required in production before the first of them is stored; see the note below.",
   },
 
   // ---------------------------------------------------------- agent events
@@ -620,6 +620,15 @@ export const declarations: readonly Declaration[] = [
     value: { type: "boolean" },
     description:
       "Lets agent event webhooks reach loopback and private-network addresses (10/8, 172.16/12, 192.168/16, 100.64/10, fc00::/7, single-label and `.internal`/`.local`/`.lan` names), and plain http there, for self-hosted agents on your LAN. Link-local and cloud metadata addresses stay refused. See docs/internals/agent-events.md.",
+  },
+  {
+    name: "CONNECTORS_ALLOW_PRIVATE_NETWORKS",
+    group: "Integrations",
+    services: server,
+    default: "`false`",
+    value: { type: "boolean" },
+    description:
+      "Lets connectors (remote MCP servers an organization gives its agents) reach loopback and private-network addresses (10/8, 172.16/12, 192.168/16, 100.64/10, fc00::/7, single-label and `.internal`/`.local`/`.lan` names), and plain http there, for MCP servers on your LAN. Link-local and cloud metadata addresses stay refused. See docs/internals/agents-at-work.md#connectors.",
   },
   {
     name: "CODE_HOST_PRIVATE_HOSTS",
@@ -1115,6 +1124,42 @@ export const declarations: readonly Declaration[] = [
     value: { type: "integer", minimum },
     description,
   })),
+  {
+    name: "WORKER_HOSTED_AGENTS",
+    group: "Worker",
+    services: ["worker"],
+    default: "`2`",
+    value: { type: "integer", minimum: 0 },
+    description:
+      "Hosted agent sessions one worker process executes at once (at most 32). Sessions waiting on a person take no place.",
+  },
+  {
+    name: "LICTORY_HOSTED_SESSIONS_PER_ORGANIZATION",
+    group: "Worker",
+    services: server,
+    default: "`2`",
+    value: { type: "integer", minimum: 0 },
+    description:
+      "Hosted agent sessions of one organization that work at once (at most 64); more wait in the queue. Sessions waiting on a person take no place.",
+  },
+  {
+    name: "LICTORY_HOSTED_SESSION_MAX_STEPS",
+    group: "Worker",
+    services: ["worker"],
+    default: "`40`",
+    value: { type: "integer", minimum: 0 },
+    description:
+      "Model steps a hosted agent session may take before it fails (a retry starts over).",
+  },
+  {
+    name: "LICTORY_HOSTED_SESSION_MAX_MINUTES",
+    group: "Worker",
+    services: ["worker"],
+    default: "`20`",
+    value: { type: "integer", minimum: 0 },
+    description:
+      "Minutes a hosted agent session may work without waiting on a person before it fails.",
+  },
   {
     name: "WORKER_HEALTH_HOST",
     group: "Worker",

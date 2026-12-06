@@ -13,7 +13,12 @@ import {
   uniqueIndex,
 } from "drizzle-orm/pg-core";
 import { organization, user } from "@lictory/core/db/auth-schema";
-import { project, workItem } from "@lictory/core/db/domain-schema";
+import { project, team, workItem } from "@lictory/core/db/domain-schema";
+import type {
+  ResponsibilityTrigger,
+  StartedByResponsibility,
+} from "@lictory/core/contracts/responsibilities";
+import type { SessionBriefingRecord } from "@lictory/core/factory/entities";
 
 // The Factory: agents, the runners that execute their sessions and the
 // sessions themselves (docs/internals/factory.md). Domain rows here are never
@@ -28,6 +33,9 @@ export const agentKind = pgEnum("agent_kind", [
   "external",
   // Lictory Intelligence, built in.
   "intelligence",
+  // The built-in model loop executed by Lictory's own worker, with
+  // Lictory's capabilities as its tools (docs/internals/agents-at-work.md).
+  "hosted",
 ]);
 
 export const agentSessionStatus = pgEnum("agent_session_status", [
@@ -63,6 +71,17 @@ export const agent = pgTable(
     handle: text("handle").notNull(),
     name: text("name").notNull(),
     description: text("description").notNull().default(""),
+    // What it is for, as people read it beside its name ("Developer").
+    // Information for people and for its briefing; it grants nothing.
+    role: text("role").notNull().default(""),
+    // Where it belongs: the organization (both null), one project, or one
+    // team of a project (the team implies its project). Inside its scope.
+    homeProjectId: text("home_project_id").references(() => project.id, {
+      onDelete: "set null",
+    }),
+    homeTeamId: text("home_team_id").references(() => team.id, {
+      onDelete: "set null",
+    }),
     // A short visual token (an emoji or a palette name), never a URL.
     avatar: text("avatar"),
     // The accountable person. The agent never has more access than they do.
@@ -73,8 +92,12 @@ export const agent = pgTable(
     // Runner agents: which harness runs them and with which model.
     harness: text("harness"),
     model: text("model"),
-    // Extra instructions given to the harness with every session.
+    // The current steering: what its owner tells it with every session
+    // (the harness's instructions). Every change adds an immutable
+    // `agent_steering_version`; `steering_version` is the current one's
+    // number, 0 while it has never had steering.
     instructions: text("instructions").notNull().default(""),
+    steeringVersion: integer("steering_version").notNull().default(0),
     // `read` agents only reach queries.
     access: text("access").notNull().default("write"),
     // Null: every project of the organization. Otherwise only these.
@@ -101,11 +124,93 @@ export const agent = pgTable(
     check("agent_access", sql`${t.access} in ('read', 'write')`),
     check("agent_handle_format", sql`${t.handle} ~ '^[a-z][a-z0-9_]{2,29}$'`),
     check("agent_name_present", sql`length(trim(${t.name})) > 0`),
+    check("agent_role_length", sql`length(${t.role}) <= 60`),
+    check(
+      "agent_home_team_project",
+      sql`${t.homeTeamId} is null or ${t.homeProjectId} is not null`,
+    ),
+  ],
+);
+
+// One version of an agent's steering. Immutable: an edit or a restore adds
+// a version. Sessions record the version they received.
+export const agentSteeringVersion = pgTable(
+  "agent_steering_version",
+  {
+    organizationId: text("organization_id")
+      .notNull()
+      .references(() => organization.id, { onDelete: "cascade" }),
+    agentId: text("agent_id")
+      .notNull()
+      .references(() => agent.id, { onDelete: "cascade" }),
+    version: integer("version").notNull(),
+    text: text("text").notNull(),
+    // The owner who wrote it (only owners change steering).
+    authorId: text("author_id")
+      .notNull()
+      .references(() => user.id),
+    // Set when this version restored an earlier one's text.
+    restoredFrom: integer("restored_from"),
+    createdAt: timestamp("created_at", { withTimezone: true })
+      .defaultNow()
+      .notNull(),
+  },
+  (t) => [
+    primaryKey({ columns: [t.agentId, t.version] }),
+    index("agent_steering_version_organization_idx").on(t.organizationId),
+    check("agent_steering_version_positive", sql`${t.version} > 0`),
+  ],
+);
+
+// A note an agent keeps for its future sessions, or one its owner or an
+// administrator added. Private to the owner and administrators (the agent
+// reads with its owner's access), so never projected to browsers. Immutable:
+// retiring keeps the record.
+export const agentMemoryNote = pgTable(
+  "agent_memory_note",
+  {
+    id: text("id").primaryKey(),
+    organizationId: text("organization_id")
+      .notNull()
+      .references(() => organization.id, { onDelete: "cascade" }),
+    agentId: text("agent_id")
+      .notNull()
+      .references(() => agent.id, { onDelete: "cascade" }),
+    content: text("content").notNull(),
+    // The session that wrote it (the agent), or null when a person added it.
+    sessionId: text("session_id"),
+    // The person who added it; for a note the agent wrote, its owner (as
+    // whom it acted).
+    createdById: text("created_by_id")
+      .notNull()
+      .references(() => user.id),
+    createdByAgent: boolean("created_by_agent").notNull(),
+    createdAt: timestamp("created_at", { withTimezone: true })
+      .defaultNow()
+      .notNull(),
+    retiredAt: timestamp("retired_at", { withTimezone: true }),
+    retiredById: text("retired_by_id").references(() => user.id),
+    // Set when the agent itself retired it (from this session).
+    retiredBySessionId: text("retired_by_session_id"),
+  },
+  (t) => [
+    index("agent_memory_note_agent_idx").on(
+      t.organizationId,
+      t.agentId,
+      t.createdAt,
+    ),
+    check(
+      "agent_memory_note_content",
+      sql`length(trim(${t.content})) > 0 and length(${t.content}) <= 2000`,
+    ),
   ],
 );
 
 // A machine that executes agent sessions. Organization runners run any
 // eligible agent; personal runners (`owner_id`) only their owner's agents.
+// One `hosted` runner per organization is Lictory itself: its worker runs
+// hosted agents' sessions in-process, so it has no credential, no machine
+// and no creator, and nobody revokes or edits it.
 export const runner = pgTable(
   "runner",
   {
@@ -115,8 +220,10 @@ export const runner = pgTable(
       .references(() => organization.id, { onDelete: "cascade" }),
     ownerId: text("owner_id").references(() => user.id),
     name: text("name").notNull(),
-    // SHA-256 of the runner credential; the secret is shown once.
-    credentialHash: text("credential_hash").notNull(),
+    hosted: boolean("hosted").notNull().default(false),
+    // SHA-256 of the runner credential; the secret is shown once. Null only
+    // for the hosted runner, which never authenticates.
+    credentialHash: text("credential_hash"),
     credentialPrefix: text("credential_prefix").notNull(),
     os: text("os").notNull().default(""),
     arch: text("arch").notNull().default(""),
@@ -136,9 +243,8 @@ export const runner = pgTable(
     // it (the runner's clock).
     lastError: text("last_error"),
     lastErrorAt: timestamp("last_error_at", { withTimezone: true }),
-    createdById: text("created_by_id")
-      .notNull()
-      .references(() => user.id),
+    // Null only for the hosted runner, which Lictory creates.
+    createdById: text("created_by_id").references(() => user.id),
     registeredAt: timestamp("registered_at", { withTimezone: true })
       .defaultNow()
       .notNull(),
@@ -150,6 +256,14 @@ export const runner = pgTable(
   (t) => [
     uniqueIndex("runner_credential_idx").on(t.credentialHash),
     index("runner_organization_idx").on(t.organizationId),
+    // One hosted runner per organization, created lazily.
+    uniqueIndex("runner_hosted_idx")
+      .on(t.organizationId)
+      .where(sql`${t.hosted}`),
+    check(
+      "runner_hosted_shape",
+      sql`(${t.hosted} and ${t.credentialHash} is null and ${t.ownerId} is null) or (not ${t.hosted} and ${t.credentialHash} is not null and ${t.createdById} is not null)`,
+    ),
     check("runner_isolation", sql`${t.isolation} in ('host', 'container')`),
     check("runner_max_sessions", sql`${t.maxSessions} between 1 and 64`),
   ],
@@ -222,6 +336,12 @@ export const agentSession = pgTable(
       level: "build" | "autopilot";
       setById: string;
     }>(),
+    // Set when one of the agent's responsibilities started the session:
+    // which one, at which version, and the person who set it
+    // (docs/internals/agents-at-work.md#responsibilities).
+    startedByResponsibility: jsonb(
+      "started_by_responsibility",
+    ).$type<StartedByResponsibility>(),
     status: agentSessionStatus("status").notNull().default("queued"),
     title: text("title").notNull(),
     // The task in the words of whoever gave it (a person, or the policy).
@@ -230,6 +350,11 @@ export const agentSession = pgTable(
     // conversation quoted as information). The harness receives it after
     // the task; the transcript shows it as Lictory's, never as a person's.
     context: text("context"),
+    // The steering version the session received (0: none), and what its
+    // briefing carried: role and home, the Context entry versions and the
+    // memory notes (docs/internals/agents-at-work.md#the-briefing).
+    steeringVersion: integer("steering_version"),
+    briefing: jsonb("briefing").$type<SessionBriefingRecord>(),
     workItemId: text("work_item_id").references(() => workItem.id, {
       onDelete: "set null",
     }),
@@ -403,5 +528,187 @@ export const factoryEntity = pgTable(
   },
   (t) => [
     index("factory_entity_scope_idx").on(t.organizationId, t.type, t.updatedAt),
+  ],
+);
+
+// ------------------------------------------------------ responsibilities
+
+// A standing task an agent performs without being asked
+// (docs/internals/agents-at-work.md#responsibilities). Set by the agent's
+// owner; `version` counts the changes to what it does.
+export const agentResponsibilityState = pgEnum("agent_responsibility_state", [
+  "active",
+  "paused",
+]);
+
+export const agentResponsibility = pgTable(
+  "agent_responsibility",
+  {
+    id: text("id").primaryKey(),
+    organizationId: text("organization_id")
+      .notNull()
+      .references(() => organization.id, { onDelete: "cascade" }),
+    agentId: text("agent_id")
+      .notNull()
+      .references(() => agent.id, { onDelete: "cascade" }),
+    title: text("title").notNull(),
+    // The task, in the words of the person who set it.
+    task: text("task").notNull(),
+    // Validated by `responsibilityTriggerSchema`.
+    trigger: jsonb("trigger").$type<ResponsibilityTrigger>().notNull(),
+    // The event a trigger listens to (null for a schedule): what event
+    // producers check, cheaply, before queueing anything.
+    eventType: text("event_type"),
+    // Optional: the project its sessions work in and whose work item events
+    // it listens to.
+    projectId: text("project_id").references(() => project.id, {
+      onDelete: "set null",
+    }),
+    // Optional: where its sessions post their card and summary (owned by
+    // Channels; no foreign key across modules).
+    reportChannelId: text("report_channel_id"),
+    allowOverlap: boolean("allow_overlap").notNull().default(false),
+    maxPerHour: integer("max_per_hour").notNull().default(6),
+    state: agentResponsibilityState("state").notNull().default("active"),
+    version: integer("version").notNull().default(1),
+    // The next schedule slot (schedules only, while active).
+    nextRunAt: timestamp("next_run_at", { withTimezone: true }),
+    createdById: text("created_by_id")
+      .notNull()
+      .references(() => user.id),
+    updatedById: text("updated_by_id")
+      .notNull()
+      .references(() => user.id),
+    createdAt: timestamp("created_at", { withTimezone: true })
+      .defaultNow()
+      .notNull(),
+    updatedAt: timestamp("updated_at", { withTimezone: true })
+      .defaultNow()
+      .notNull(),
+    archivedAt: timestamp("archived_at", { withTimezone: true }),
+  },
+  (t) => [
+    index("agent_responsibility_agent_idx").on(t.organizationId, t.agentId),
+    index("agent_responsibility_event_idx")
+      .on(t.organizationId, t.eventType)
+      .where(sql`${t.state} = 'active' and ${t.archivedAt} is null`),
+    index("agent_responsibility_due_idx")
+      .on(t.nextRunAt)
+      .where(sql`${t.state} = 'active' and ${t.archivedAt} is null`),
+    check(
+      "agent_responsibility_max_per_hour",
+      sql`${t.maxPerHour} between 1 and 60`,
+    ),
+    check(
+      "agent_responsibility_title_present",
+      sql`length(trim(${t.title})) > 0`,
+    ),
+  ],
+);
+
+export const agentResponsibilityFiringStatus = pgEnum(
+  "agent_responsibility_firing_status",
+  [
+    // Recorded; its session is being started (leased by `leaseUntil`).
+    "pending",
+    "started",
+    // Not run, by the responsibility's own limits (overlap, rate).
+    "skipped",
+    // Could not start: the owner left, the agent is archived, no workplace.
+    "refused",
+    // Starting failed unexpectedly, after retries.
+    "failed",
+  ],
+);
+
+// One firing of a responsibility: at most one per key (the schedule slot,
+// the event, a person's "Run now"), whichever worker records it.
+export const agentResponsibilityFiring = pgTable(
+  "agent_responsibility_firing",
+  {
+    id: text("id").primaryKey(),
+    organizationId: text("organization_id")
+      .notNull()
+      .references(() => organization.id, { onDelete: "cascade" }),
+    responsibilityId: text("responsibility_id")
+      .notNull()
+      .references(() => agentResponsibility.id, { onDelete: "cascade" }),
+    // `schedule:<slot ISO>`, `event:<trigger event id>`, `manual:<uuid>`.
+    key: text("key").notNull(),
+    // The responsibility's version when it fired.
+    version: integer("version").notNull(),
+    status: agentResponsibilityFiringStatus("status").notNull(),
+    reason: text("reason"),
+    // What fired it, as identifiers and a short description (the session's
+    // trigger context), and what it names.
+    trigger: text("trigger").notNull(),
+    workItemId: text("work_item_id"),
+    repositoryId: text("repository_id"),
+    // Who asked, for a manual run.
+    requestedById: text("requested_by_id").references(() => user.id),
+    sessionId: text("session_id").references(() => agentSession.id, {
+      onDelete: "set null",
+    }),
+    attempts: integer("attempts").notNull().default(0),
+    leaseUntil: timestamp("lease_until", { withTimezone: true }),
+    createdAt: timestamp("created_at", { withTimezone: true })
+      .defaultNow()
+      .notNull(),
+    settledAt: timestamp("settled_at", { withTimezone: true }),
+  },
+  (t) => [
+    uniqueIndex("agent_responsibility_firing_key_idx").on(
+      t.responsibilityId,
+      t.key,
+    ),
+    index("agent_responsibility_firing_recent_idx").on(
+      t.responsibilityId,
+      t.createdAt,
+    ),
+    index("agent_responsibility_firing_pending_idx")
+      .on(t.leaseUntil)
+      .where(sql`${t.status} = 'pending'`),
+  ],
+);
+
+// The trigger outbox: what happened that a responsibility may listen to,
+// written in the transaction that caused it (only while a responsibility of
+// the organization listens to that event) and matched by the worker
+// (factory/responsibilities.ts). Identifiers only: the agent reads the
+// subject with its own tools.
+export const agentTriggerEvent = pgTable(
+  "agent_trigger_event",
+  {
+    id: text("id").primaryKey(),
+    organizationId: text("organization_id")
+      .notNull()
+      .references(() => organization.id, { onDelete: "cascade" }),
+    event: text("event").notNull(),
+    // Stable per occurrence, so a replayed webhook queues it once.
+    dedupeKey: text("dedupe_key").notNull(),
+    projectId: text("project_id"),
+    workItemId: text("work_item_id"),
+    repositoryId: text("repository_id"),
+    channelId: text("channel_id"),
+    // The event's other identifiers (issue number, message id, session id).
+    subject: jsonb("subject")
+      .$type<Record<string, string | number | null>>()
+      .notNull(),
+    actorUserId: text("actor_user_id"),
+    // The agent that did it, when one did: its own responsibilities ignore it.
+    actorAgentId: text("actor_agent_id"),
+    occurredAt: timestamp("occurred_at", { withTimezone: true })
+      .defaultNow()
+      .notNull(),
+    processedAt: timestamp("processed_at", { withTimezone: true }),
+  },
+  (t) => [
+    uniqueIndex("agent_trigger_event_dedupe_idx").on(
+      t.organizationId,
+      t.dedupeKey,
+    ),
+    index("agent_trigger_event_queue_idx")
+      .on(t.occurredAt)
+      .where(sql`${t.processedAt} is null`),
   ],
 );

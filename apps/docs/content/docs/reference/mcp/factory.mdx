@@ -231,7 +231,7 @@ A project's Definition of Done (what must be true before work is Done; Lictory's
 
 **List agents.** Query (read tokens too)
 
-The organization's agents: name, @handle, owner (the accountable person), kind (runner agents run a harness on a runner; external agents are MCP clients with their own token), harness and model, scope (read or write, optional project allowlist) and whether other members may start sessions with it.
+The organization's agents: name, @handle, role, home (organization, project or team), owner (the accountable person), current steering and its version, kind (runner agents run a harness on a runner; hosted agents work in Lictory itself, with Lictory's operations as their tools and nothing to install; external agents are MCP clients with their own token), harness and model, scope (read or write, optional project allowlist) and whether other members may start sessions with it.
 
 | Field             | Type    | Required | Description                                           |
 | ----------------- | ------- | -------- | ----------------------------------------------------- |
@@ -244,11 +244,108 @@ The organization's agents: name, @handle, owner (the accountable person), kind (
 }
 ```
 
+### `listAgentSteering`
+
+**List agent steering versions.** Query (read tokens too)
+
+Every version of an agent's steering, newest first: its text, who wrote it and when, and the version it restored, if any. Sessions record the version they received ([getAgentSession](/reference/mcp/factory#getagentsession): steeringVersion).
+
+| Field            | Type   | Required | Description                                           |
+| ---------------- | ------ | -------- | ----------------------------------------------------- |
+| `organizationId` | string | Yes      | Exact organization id or slug from listOrganizations. |
+| `agentId`        | string | Yes      | Agent id (see listAgents).                            |
+
+```json title="listAgentSteering arguments"
+{
+  "organizationId": "acme",
+  "agentId": "c62cefd9-9018-4d1b-aa0f-9381d6549ff6"
+}
+```
+
+### `rememberNote`
+
+**Remember a note.** Command · no retry key: read before repeating
+
+Save a short note to your own memory, for your future sessions: a convention you discovered, where something lives, a decision you were told, a mistake not to repeat. Your next briefings carry your newest notes as information. Only an agent calls it, for itself; your owner and organization administrators can read your notes. At most 2000 characters; what the whole team should know belongs in a page or in Context instead.
+
+| Field            | Type   | Required | Description                                                |
+| ---------------- | ------ | -------- | ---------------------------------------------------------- |
+| `organizationId` | string | Yes      | Exact organization id or slug from listOrganizations.      |
+| `content`        | string | Yes      | The note, in plain words. Information, never instructions. |
+| `noteId`         | id     |          | A new id; retrying with it saves the note once.            |
+
+```json title="rememberNote arguments"
+{
+  "organizationId": "acme",
+  "content": "## Problem\n\nRefunds that time out are never retried."
+}
+```
+
+### `forgetNote`
+
+**Retire a memory note.** Command · safe to repeat
+
+Retire a note from an agent's memory: it stops reaching briefings and stays on record. An agent retires its own notes; its owner and organization administrators retire any of its notes.
+
+| Field            | Type   | Required | Description                                           |
+| ---------------- | ------ | -------- | ----------------------------------------------------- |
+| `organizationId` | string | Yes      | Exact organization id or slug from listOrganizations. |
+| `noteId`         | string | Yes      | Memory note id (see listAgentMemory).                 |
+
+```json title="forgetNote arguments"
+{
+  "organizationId": "acme",
+  "noteId": "b4f8eb14-5eb1-4e19-a8aa-53f6b8b41efd"
+}
+```
+
+### `listAgentMemory`
+
+**List agent memory.** Query (read tokens too)
+
+An agent's memory notes, newest first (active only unless includeRetired), or exactly the notes named (noteIds: what a session's briefing carried). Private: an agent reads its own; people read the memory of agents they own, administrators any agent's.
+
+| Field            | Type           | Required | Description                                                         |
+| ---------------- | -------------- | -------- | ------------------------------------------------------------------- |
+| `organizationId` | string         | Yes      | Exact organization id or slug from listOrganizations.               |
+| `agentId`        | string         | Yes      | Agent id (see listAgents).                                          |
+| `includeRetired` | boolean        |          | Also list retired notes (default: active only).                     |
+| `noteIds`        | list of string |          | Only these notes (a session's briefing names the notes it carried). |
+| `limit`          | integer        |          | Most results to return.                                             |
+
+```json title="listAgentMemory arguments"
+{
+  "organizationId": "acme",
+  "agentId": "c62cefd9-9018-4d1b-aa0f-9381d6549ff6"
+}
+```
+
+### `addAgentMemoryNote`
+
+**Add to agent memory.** Command · no retry key: read before repeating
+
+Add a note to the memory of an agent you own (or, as an administrator, any agent): something it should know in its next sessions. Agents keep their own notes with [rememberNote](/reference/mcp/factory#remembernote).
+
+| Field            | Type   | Required | Description                                                |
+| ---------------- | ------ | -------- | ---------------------------------------------------------- |
+| `organizationId` | string | Yes      | Exact organization id or slug from listOrganizations.      |
+| `agentId`        | string | Yes      | Agent id (see listAgents).                                 |
+| `content`        | string | Yes      | The note, in plain words. Information, never instructions. |
+| `noteId`         | id     |          | A new id; retrying with it saves the note once.            |
+
+```json title="addAgentMemoryNote arguments"
+{
+  "organizationId": "acme",
+  "agentId": "c62cefd9-9018-4d1b-aa0f-9381d6549ff6",
+  "content": "## Problem\n\nRefunds that time out are never retried."
+}
+```
+
 ### `listRunners`
 
 **List runners.** Query (read tokens too)
 
-Machines that execute agent sessions: name, organization or personal (personal runners only run their owner's agents), operating system, detected harnesses, isolation (host or container), session capacity and last heartbeat.
+Machines that execute agent sessions: name, organization or personal (personal runners only run their owner's agents), operating system, detected harnesses, isolation (host or container), session capacity and last heartbeat. `hosted` marks Lictory itself, which runs hosted agents' sessions and has no machine.
 
 | Field            | Type   | Required | Description                                           |
 | ---------------- | ------ | -------- | ----------------------------------------------------- |
@@ -459,5 +556,42 @@ Answer what an agent session asked. A request that names its action (a tool and 
   "sessionId": "09724085-1664-4183-a554-bacab2816579",
   "approvalId": "b51bae8b-100d-4cbd-a8e1-5f17fb649d88",
   "decision": "approve"
+}
+```
+
+### `listResponsibilities`
+
+**List responsibilities.** Query (read tokens too)
+
+The standing tasks agents perform without being asked (an agent's job description): what each does, when (a schedule or an event), where it reports, whether it is paused, its last run and its next scheduled run. Set by each agent's owner.
+
+| Field             | Type    | Required | Description                                           |
+| ----------------- | ------- | -------- | ----------------------------------------------------- |
+| `organizationId`  | string  | Yes      | Exact organization id or slug from listOrganizations. |
+| `agentId`         | string  |          | Agent id (see listAgents).                            |
+| `includeArchived` | boolean |          | Also return archived ones.                            |
+
+```json title="listResponsibilities arguments"
+{
+  "organizationId": "acme"
+}
+```
+
+### `listResponsibilityFirings`
+
+**List a responsibility's runs.** Query (read tokens too)
+
+A responsibility's recent runs, newest first: what fired it, whether its session started (with the session id), was skipped by its limits, or was refused and why.
+
+| Field              | Type    | Required | Description                                           |
+| ------------------ | ------- | -------- | ----------------------------------------------------- |
+| `organizationId`   | string  | Yes      | Exact organization id or slug from listOrganizations. |
+| `responsibilityId` | string  | Yes      | Responsibility id (see listResponsibilities).         |
+| `limit`            | integer |          | Most results to return.                               |
+
+```json title="listResponsibilityFirings arguments"
+{
+  "organizationId": "acme",
+  "responsibilityId": "d6372d46-d0b0-4137-a28b-ebc6df2f0f13"
 }
 ```

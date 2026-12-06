@@ -10,6 +10,8 @@ type AgentRow = typeof s.agent.$inferSelect;
 type RunnerRow = typeof s.runner.$inferSelect;
 type SessionRow = typeof s.agentSession.$inferSelect;
 type ApprovalRow = typeof s.agentApproval.$inferSelect;
+type ResponsibilityRow = typeof s.agentResponsibility.$inferSelect;
+type FiringRow = typeof s.agentResponsibilityFiring.$inferSelect;
 
 const iso = (value: Date | null | undefined) => value?.toISOString() ?? null;
 
@@ -19,7 +21,65 @@ export function sessionTitle(title: string) {
   return title.replace(/(^|\s)@@+(?=[\w-])/g, "$1@");
 }
 
-export type AgentKind = "runner" | "external" | "intelligence";
+// What a session's briefing carried (`agent_session.briefing`), so "what
+// was the agent told?" stays answerable after steering, Context or memory
+// change.
+export type SessionBriefingRecord = {
+  role: string;
+  home: {
+    scope: "organization" | "project" | "team";
+    projectId: string | null;
+    teamId: string | null;
+    name: string;
+  };
+  steeringVersion: number;
+  // The Context compounded for the work: whose (the item's or the home's)
+  // and the exact entry versions.
+  contextFor: { projectId: string | null; teamId: string | null };
+  context: {
+    entryId: string;
+    versionId: string;
+    version: number;
+    scope: "organization" | "project" | "team";
+    scopeName: string;
+    title: string;
+    truncated: boolean;
+  }[];
+  contextOmitted: number;
+  noteIds: string[];
+  notesOmitted: number;
+};
+
+// One version of an agent's steering (listAgentSteering).
+export type SteeringVersion = {
+  version: number;
+  text: string;
+  authorId: string;
+  // The earlier version whose text this one restored.
+  restoredFrom: number | null;
+  createdAt: string;
+};
+
+// One note of an agent's memory (listAgentMemory). Never projected.
+export type MemoryNote = {
+  id: string;
+  agentId: string;
+  content: string;
+  // The session that wrote it, or null when a person added it.
+  sessionId: string | null;
+  createdById: string;
+  createdByAgent: boolean;
+  createdAt: string;
+  retiredAt: string | null;
+  retiredById: string | null;
+  retiredBySessionId: string | null;
+};
+
+export type AgentKind = "runner" | "external" | "intelligence" | "hosted";
+
+// Agents that run sessions: on a runner, or in Lictory itself.
+export const runsSessions = (kind: AgentKind) =>
+  kind === "runner" || kind === "hosted";
 export type AgentAccess = "read" | "write";
 
 export function agentEntity(row: AgentRow) {
@@ -29,12 +89,20 @@ export function agentEntity(row: AgentRow) {
     handle: row.handle,
     name: row.name,
     description: row.description,
+    role: row.role,
+    // Null: the organization. A team home also names its project.
+    homeProjectId: row.homeProjectId,
+    homeTeamId: row.homeTeamId,
     avatar: row.avatar,
     ownerId: row.ownerId,
     kind: row.kind,
     harness: row.harness as HarnessId | null,
     model: row.model,
+    // The current steering and its version (0: never steered). Earlier
+    // versions: listAgentSteering. Memory is never projected (private to
+    // the owner and administrators).
     instructions: row.instructions,
+    steeringVersion: row.steeringVersion,
     access: row.access as AgentAccess,
     projectIds: row.projectIds ?? null,
     shared: row.shared,
@@ -51,6 +119,9 @@ export function runnerEntity(row: RunnerRow) {
     type: "runner" as const,
     id: row.id,
     name: row.name,
+    // Lictory itself: its worker runs hosted agents' sessions. It has no
+    // machine, credential or owner, and is never revoked or edited.
+    hosted: row.hosted,
     personal: row.ownerId !== null,
     ownerId: row.ownerId,
     prefix: row.credentialPrefix,
@@ -124,6 +195,8 @@ export function waitsForRunner(
   return (
     session.status === "queued" &&
     !!agent &&
+    // Lictory runs hosted agents itself: they never wait for a machine.
+    agent.kind !== "hosted" &&
     !runners.some((runner) => runnerCanRun(runner, agent, session, now))
   );
 }
@@ -215,6 +288,10 @@ export function sessionEntity(row: SessionRow, approvals: ApprovalRow[]) {
     requestedById: row.requestedById,
     // An autonomy policy started it: shown as "Build policy (set by Ada)".
     startedByPolicy: row.startedByPolicy ?? null,
+    // A responsibility started it: "Triage new issues · set by Ada".
+    startedByResponsibility: row.startedByResponsibility ?? null,
+    // The steering version it received (null before briefings existed).
+    steeringVersion: row.steeringVersion ?? null,
     status: row.status,
     title: row.title,
     prompt:
@@ -251,7 +328,56 @@ export function sessionEntity(row: SessionRow, approvals: ApprovalRow[]) {
 }
 export type SessionEntity = ReturnType<typeof sessionEntity>;
 
-export type FactoryEntity = AgentEntity | RunnerEntity | SessionEntity;
+// One firing as the agent page shows it: when, what fired it, how it went
+// and the session it started.
+export function firingEntity(row: FiringRow) {
+  return {
+    id: row.id,
+    key: row.key,
+    status: row.status,
+    reason: row.reason,
+    trigger: row.trigger,
+    sessionId: row.sessionId,
+    version: row.version,
+    at: row.createdAt.toISOString(),
+  };
+}
+export type FiringEntity = ReturnType<typeof firingEntity>;
+
+// A responsibility: the agent's job description, readable by every member
+// like the agent itself, with its last firing and its next scheduled run so
+// the agent page and the Factory overview stay live.
+export function responsibilityEntity(
+  row: ResponsibilityRow,
+  lastFiring: FiringRow | null,
+) {
+  return {
+    type: "responsibility" as const,
+    id: row.id,
+    agentId: row.agentId,
+    title: row.title,
+    task: row.task,
+    trigger: row.trigger,
+    projectId: row.projectId,
+    reportChannelId: row.reportChannelId,
+    allowOverlap: row.allowOverlap,
+    maxPerHour: row.maxPerHour,
+    state: row.state,
+    version: row.version,
+    nextRunAt:
+      row.state === "active" && !row.archivedAt ? iso(row.nextRunAt) : null,
+    lastFiring: lastFiring ? firingEntity(lastFiring) : null,
+    createdById: row.createdById,
+    updatedById: row.updatedById,
+    createdAt: row.createdAt.toISOString(),
+    updatedAt: row.updatedAt.toISOString(),
+    archivedAt: iso(row.archivedAt),
+  };
+}
+export type ResponsibilityEntity = ReturnType<typeof responsibilityEntity>;
+
+export type FactoryEntity =
+  AgentEntity | RunnerEntity | SessionEntity | ResponsibilityEntity;
 
 // One row of the event log as the browser reads it.
 export type SessionEventRow = {

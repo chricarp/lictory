@@ -5,17 +5,18 @@ import { isIP } from "node:net";
 import { envBoolean, type Environment } from "@lictory/core/lib/env";
 
 // Outbound requests to destinations people enter (webhooks of agent
-// events). Server-side request forgery is the risk: a URL a person or an
+// events, connectors' MCP servers). Server-side request forgery is the risk: a URL a person or an
 // agent chooses must not make the server call what only it can reach
 // (loopback services, the private network, cloud instance metadata). So:
 //
 // - every address is judged, whether written in the URL or behind a name,
 //   and a name is resolved once and connected to at the address that was
 //   judged (no second lookup an attacker's DNS could answer differently);
-// - private networks are refused unless the operator allows them
-//   (`AGENT_EVENTS_ALLOW_PRIVATE_NETWORKS`, for agents on the LAN of a
-//   self-hosted installation); link-local, metadata, unspecified, multicast
-//   and reserved addresses are refused always;
+// - private networks are refused unless the operator allows them, per
+//   purpose (`AGENT_EVENTS_ALLOW_PRIVATE_NETWORKS` for webhooks,
+//   `CONNECTORS_ALLOW_PRIVATE_NETWORKS` for connectors, for systems on the
+//   LAN of a self-hosted installation); link-local, metadata, unspecified,
+//   multicast and reserved addresses are refused always;
 // - https is required except to a private destination the operator
 //   allowed; redirects are never followed; time and response size are
 //   bounded.
@@ -175,9 +176,28 @@ function privateName(hostname: string) {
   );
 }
 
+// What the requests are for, in the words of their messages: the
+// destinations ("Webhooks"), one of them ("webhook"), the operator's
+// setting that admits private networks, and the user agent.
+export type EgressPurpose = {
+  plural: string;
+  singular: string;
+  setting: string;
+  userAgent: string;
+};
+
+const webhooks: EgressPurpose = {
+  plural: "Webhooks",
+  singular: "webhook",
+  setting: "AGENT_EVENTS_ALLOW_PRIVATE_NETWORKS",
+  userAgent: "Lictory-Webhooks/1",
+};
+
 export type EgressPolicy = {
   // The operator allows private networks (self-hosted agents on the LAN).
   allowPrivateNetworks?: boolean;
+  // Webhooks unless said otherwise.
+  purpose?: EgressPurpose;
 };
 
 export function allowPrivateNetworksFromEnv(
@@ -188,13 +208,15 @@ export function allowPrivateNetworksFromEnv(
   );
 }
 
-const refusedAddress = (what: string, policy: EgressPolicy) =>
-  new EgressError(
+const refusedAddress = (what: string, policy: EgressPolicy) => {
+  const purpose = policy.purpose ?? webhooks;
+  return new EgressError(
     "blocked_address",
     policy.allowPrivateNetworks
-      ? `${what} is a link-local, metadata or reserved address, which webhooks never reach.`
-      : `${what} is not a public internet address. Webhooks reach public hosts only, unless the operator allows private networks (AGENT_EVENTS_ALLOW_PRIVATE_NETWORKS).`,
+      ? `${what} is a link-local, metadata or reserved address, which ${purpose.plural.toLowerCase()} never reach.`
+      : `${what} is not a public internet address. ${purpose.plural} reach public hosts only, unless the operator allows private networks (${purpose.setting}).`,
   );
+};
 
 function judge(address: string, what: string, policy: EgressPolicy) {
   const kind = classifyAddress(address);
@@ -209,6 +231,7 @@ function judge(address: string, what: string, policy: EgressPolicy) {
 // Checks a destination URL before it is stored and again before every
 // request. Returns the normalized URL.
 export function checkDestinationUrl(raw: string, policy: EgressPolicy = {}) {
+  const noun = `${capitalize((policy.purpose ?? webhooks).singular)} URLs`;
   let url: URL;
   try {
     url = new URL(raw.trim());
@@ -219,14 +242,14 @@ export function checkDestinationUrl(raw: string, policy: EgressPolicy = {}) {
     );
   }
   if (url.protocol !== "https:" && url.protocol !== "http:")
-    throw new EgressError("invalid_url", "Webhook URLs use https.");
+    throw new EgressError("invalid_url", `${noun} use https.`);
   if (url.username || url.password)
     throw new EgressError(
       "invalid_url",
       "Put credentials in the secret, not in the URL.",
     );
   if (url.hash)
-    throw new EgressError("invalid_url", "Webhook URLs have no #fragment.");
+    throw new EgressError("invalid_url", `${noun} have no #fragment.`);
   if (url.href.length > 2048)
     throw new EgressError("invalid_url", "This URL is too long.");
   const host = url.hostname.replace(/^\[|\]$/g, "");
@@ -243,7 +266,7 @@ export function checkDestinationUrl(raw: string, policy: EgressPolicy = {}) {
   )
     throw new EgressError(
       "invalid_url",
-      "Webhook URLs use https. Plain http is accepted only for private-network destinations the operator allows.",
+      `${noun} use https. Plain http is accepted only for private-network destinations the operator allows.`,
     );
   return url;
 }
@@ -262,7 +285,7 @@ const systemResolver: Resolver = (hostname) =>
   );
 
 type EgressRequest = {
-  method?: "POST" | "GET";
+  method?: "POST" | "GET" | "DELETE";
   headers?: Record<string, string>;
   body?: string;
   timeoutMs?: number;
@@ -272,14 +295,28 @@ type EgressRequest = {
 
 type EgressResponse = {
   status: number;
+  // Lowercase names; repeated headers joined with ", ".
+  headers: Record<string, string>;
   body: string;
   truncated: boolean;
 };
 
+const headersOf = (res: http.IncomingMessage) =>
+  Object.fromEntries(
+    Object.entries(res.headers).flatMap(([name, value]) =>
+      value === undefined
+        ? []
+        : [[name, Array.isArray(value) ? value.join(", ") : value]],
+    ),
+  );
+
 const DEFAULT_TIMEOUT_MS = 10_000;
 const DEFAULT_MAX_RESPONSE = 64 * 1024;
 
-function classifyError(error: unknown): EgressError {
+const capitalize = (word: string) =>
+  word.charAt(0).toUpperCase() + word.slice(1);
+
+function classifyError(error: unknown, purpose: EgressPurpose): EgressError {
   if (error instanceof EgressError) return error;
   const code = (error as { code?: string }).code ?? "";
   const message = error instanceof Error ? error.message : String(error);
@@ -289,7 +326,10 @@ function classifyError(error: unknown): EgressError {
       "The receiver refused the connection.",
     );
   if (code === "ENOTFOUND" || code === "EAI_AGAIN" || code === "EAI_NONAME")
-    return new EgressError("dns", "The webhook's host name does not resolve.");
+    return new EgressError(
+      "dns",
+      `The ${purpose.singular}'s host name does not resolve.`,
+    );
   if (
     /^(ERR_TLS|ERR_SSL|CERT_|UNABLE_TO|DEPTH_ZERO|SELF_SIGNED|ERR_OSSL)/.test(
       code,
@@ -318,6 +358,7 @@ export function egressRequest(
     );
   }
   const resolve = policy.resolve ?? systemResolver;
+  const purpose = policy.purpose ?? webhooks;
   const timeoutMs = request.timeoutMs ?? DEFAULT_TIMEOUT_MS;
   const limit = request.maxResponseBytes ?? DEFAULT_MAX_RESPONSE;
   const hostname = url.hostname.replace(/^\[|\]$/g, "");
@@ -327,7 +368,7 @@ export function egressRequest(
       if (finished) return;
       finished = true;
       clearTimeout(timer);
-      if (error) fail(classifyError(error));
+      if (error) fail(classifyError(error, purpose));
       else settle(response!);
     };
     const timer = setTimeout(() => {
@@ -352,7 +393,7 @@ export function egressRequest(
             if (!addresses.length)
               throw new EgressError(
                 "dns",
-                "The webhook's host name does not resolve.",
+                `The ${purpose.singular}'s host name does not resolve.`,
               );
             for (const a of addresses) judge(a.address, name, policy);
             if (options?.all) callback(null, addresses);
@@ -375,7 +416,7 @@ export function egressRequest(
           path: `${url.pathname}${url.search}`,
           method: request.method ?? "POST",
           headers: {
-            "user-agent": "Lictory-Webhooks/1",
+            "user-agent": purpose.userAgent,
             ...(request.body !== undefined
               ? { "content-length": String(Buffer.byteLength(request.body)) }
               : {}),
@@ -398,6 +439,7 @@ export function egressRequest(
               res.destroy();
               done(null, {
                 status: res.statusCode ?? 0,
+                headers: headersOf(res),
                 body: Buffer.concat(chunks).toString("utf8"),
                 truncated,
               });
@@ -408,6 +450,7 @@ export function egressRequest(
           res.on("end", () =>
             done(null, {
               status: res.statusCode ?? 0,
+              headers: headersOf(res),
               body: Buffer.concat(chunks).toString("utf8"),
               truncated,
             }),

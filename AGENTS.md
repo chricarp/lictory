@@ -7,10 +7,25 @@ distinguishing feature remains collaborative, review-driven requirements
 refinement: an approved specification is the contract agents and people work
 against. See [the software factory](docs/internals/software-factory.md).
 
-Lictory brings together team chat (channels, threads, direct messages, with
-agents as members), work management, agent orchestration on runners the team
-controls, code-host integration (GitHub, GitLab, Bitbucket) and knowledge
-pages, so a team does not need to stitch five tools together.
+Lictory is where people and AI agents work together, so a very small team can
+take on work that used to need a much larger one. It has four parts:
+
+- **Lictory Work:** specifications reviewed like code, then delivery on
+  boards, backlogs and iterations.
+- **Lictory Spaces:** the written knowledge of the organization, its projects
+  and teams.
+- **Lictory Intelligence:** models, the organization, project and team
+  context, agents' memory, and Litto, the assistant.
+- **Lictory Factory:** agents at work. Each has a role, steering, standing
+  responsibilities and an accountable owner. Agents run in Lictory itself or
+  on runners the team controls, and coding harnesses do the code there.
+
+Channels (team chat with agents as members) and Code (GitHub, GitLab and
+Bitbucket) connect them, so a team does not need to stitch five tools
+together. Organizations, projects and teams set up their own agents for their
+own jobs: an implementer for ready work, a reviewer, a triager for new issues,
+an analyst who reports every morning, an on-call engineer watching the
+servers. See [agents at work](docs/internals/agents-at-work.md).
 
 Teams refine and approve specifications in Lictory, decompose them, and deliver
 the resulting work natively in the same product: custom work item types, project
@@ -405,8 +420,34 @@ discussions.
 ## Agent
 
 A named, non-human member of an organization with an accountable owner and a
-scope: a coding harness on a runner, an external MCP client, or Lictory
+scope: a coding harness on a runner, a hosted agent that works in Lictory
+itself with the organization's model, an external MCP client, or Lictory
 Intelligence. It never has more access than its owner.
+
+---
+
+## Role
+
+What an agent is for, in a few words people read beside its name ("Forge ·
+Developer · via Ada"). Its home (the organization, a project or a team,
+inside its scope) says where it belongs. Neither grants anything.
+
+---
+
+## Steering
+
+The instructions an agent's owner gives it with every session. Versioned:
+each change adds an immutable version and each session records the version
+it received. Only the owner changes it; an agent never does.
+
+---
+
+## Agent memory
+
+Short notes an agent keeps for its future sessions, private to its owner and
+administrators. Information, never instructions or permission; retiring a
+note keeps the record. Memory is not knowledge: what the team should know
+belongs in Spaces or Context.
 
 ---
 
@@ -422,7 +463,8 @@ answer or approval.
 
 A machine (server, VPS, laptop, Mac) running `lictory-runner`, which executes
 agent sessions in isolated worktrees. It connects outbound to Lictory, holds
-leases and receives short-lived, scoped credentials per session.
+leases and receives short-lived, scoped credentials per session. Hosted
+agents need none: Lictory's worker runs their sessions.
 
 ---
 
@@ -430,6 +472,15 @@ leases and receives short-lived, scoped credentials per session.
 
 A lease by an agent session on one delivery item that the readiness policy
 allows to start.
+
+---
+
+## Responsibility
+
+A standing task an agent's owner gives it: run on a schedule or when an
+event from a fixed catalog happens (an issue opened, checks failing, a
+message posted). Each firing is a session attributed to the responsibility
+and the person who set it, at most once per slot or event.
 
 ---
 

@@ -37,6 +37,10 @@ import { popupContainer } from "@lictory/ui/popup";
 import { useRouter } from "@lictory/platform/lib/navigation";
 import { useWorkspace } from "@lictory/platform/components/workspace/provider";
 import { harnessLabel } from "@lictory/platform/components/factory/labels";
+import {
+  HostedIntelligenceNotice,
+  WORKS_IN_LICTORY,
+} from "@lictory/platform/components/factory/agent-workplace";
 import { factoryPaths } from "@lictory/platform/components/factory/paths";
 import { useFactory } from "@lictory/platform/components/factory/store";
 import { useCodeHosts } from "@lictory/platform/components/code/store";
@@ -49,15 +53,15 @@ import { useClaimability } from "@lictory/platform/components/claims/claims";
 const DEFAULT = "default";
 const OTHER = "other";
 
-// The agents this person may start: runner agents they own or that are
-// shared, not archived (the server's `assertCanStart` decides).
+// The agents this person may start: runner and hosted agents they own or
+// that are shared, not archived (the server's `assertCanStart` decides).
 export function startableAgents(
   agents: Iterable<AgentEntity>,
   userId: string,
 ): AgentEntity[] {
   return [...agents].filter(
     (a) =>
-      a.kind === "runner" &&
+      (a.kind === "runner" || a.kind === "hosted") &&
       !a.archivedAt &&
       (a.ownerId === userId || a.shared),
   );
@@ -143,6 +147,9 @@ export function StartSessionDialog({
 
   // Nothing to clone: no linked repository chosen, no project default
   // and no address.
+  const chosen = startable.find((a) => a.id === agentId);
+  // A hosted agent works in Lictory itself: it has no repository.
+  const hosted = chosen?.kind === "hosted";
   const noRepository =
     !chosenUrl &&
     (choice === OTHER || !repositories.length || !choices.fallback);
@@ -157,8 +164,8 @@ export function StartSessionDialog({
           agentId,
           prompt,
           workItemId,
-          repositoryUrl: chosenUrl || null,
-          baseBranch: baseBranch.trim() || null,
+          repositoryUrl: hosted ? null : chosenUrl || null,
+          baseBranch: hosted ? null : baseBranch.trim() || null,
           mutationId,
         },
       );
@@ -213,7 +220,9 @@ export function StartSessionDialog({
                     {agent.name}
                   </span>
                   <span className="ml-auto pl-3 text-xs text-muted-foreground">
-                    {harnessLabel(agent.harness)}
+                    {agent.kind === "hosted"
+                      ? WORKS_IN_LICTORY
+                      : harnessLabel(agent.harness)}
                   </span>
                 </DropdownSelectOption>
               ))}
@@ -250,117 +259,120 @@ export function StartSessionDialog({
         </div>
         <WorkItemPicker value={workItemId} onChange={setWorkItemId} />
         {item && (
-          <WorksFrom
-            item={item}
-            agentName={
-              startable.find((a) => a.id === agentId)?.name ?? "The agent"
-            }
-          />
+          <WorksFrom item={item} agentName={chosen?.name ?? "The agent"} />
         )}
+        {chosen && <HostedIntelligenceNotice agent={chosen} />}
         {/* A long repository name truncates; it never pushes the base
             branch past the dialog's edge. */}
-        <div className="grid gap-3 sm:grid-cols-[minmax(0,1fr)_10rem]">
-          <div className="min-w-0 space-y-1.5">
-            <label htmlFor={ids.repository} className="text-[13px] font-medium">
-              Repository{" "}
-              <span className="font-normal text-muted-foreground">
-                (optional)
-              </span>
-            </label>
-            {repositories.length ? (
-              <DropdownSelect
-                id={ids.repository}
-                value={choice}
-                onValueChange={setRepository}
-                size="lg"
-                className="w-full"
+        {!hosted && (
+          <div className="grid gap-3 sm:grid-cols-[minmax(0,1fr)_10rem]">
+            <div className="min-w-0 space-y-1.5">
+              <label
+                htmlFor={ids.repository}
+                className="text-[13px] font-medium"
               >
-                <DropdownSelectOption
-                  value={DEFAULT}
-                  label={
-                    choices.fallback
-                      ? `Project default (${choices.fallback.fullName})`
-                      : "None"
-                  }
+                Repository{" "}
+                <span className="font-normal text-muted-foreground">
+                  (optional)
+                </span>
+              </label>
+              {repositories.length ? (
+                <DropdownSelect
+                  id={ids.repository}
+                  value={choice}
+                  onValueChange={setRepository}
+                  size="lg"
+                  className="w-full"
                 >
-                  <span className="truncate">
-                    {choices.fallback
-                      ? `Project default (${choices.fallback.fullName})`
-                      : "None"}
-                  </span>
-                </DropdownSelectOption>
-                {choices.repositories.map((r) => (
                   <DropdownSelectOption
-                    key={r.id}
-                    value={r.id}
-                    label={r.fullName}
+                    value={DEFAULT}
+                    label={
+                      choices.fallback
+                        ? `Project default (${choices.fallback.fullName})`
+                        : "None"
+                    }
                   >
-                    <span className="truncate font-mono text-[12.5px]">
-                      {r.fullName}
+                    <span className="truncate">
+                      {choices.fallback
+                        ? `Project default (${choices.fallback.fullName})`
+                        : "None"}
                     </span>
-                    {r.visibility !== "public" && (
-                      <span className="ml-auto pl-3 text-xs text-muted-foreground">
-                        {r.visibility === "private" ? "Private" : "Internal"}
-                      </span>
-                    )}
                   </DropdownSelectOption>
-                ))}
-                <DropdownSelectOption value={OTHER} label="Another address…">
-                  Another address…
-                </DropdownSelectOption>
-              </DropdownSelect>
-            ) : null}
-            {(!repositories.length || choice === OTHER) && (
+                  {choices.repositories.map((r) => (
+                    <DropdownSelectOption
+                      key={r.id}
+                      value={r.id}
+                      label={r.fullName}
+                    >
+                      <span className="truncate font-mono text-[12.5px]">
+                        {r.fullName}
+                      </span>
+                      {r.visibility !== "public" && (
+                        <span className="ml-auto pl-3 text-xs text-muted-foreground">
+                          {r.visibility === "private" ? "Private" : "Internal"}
+                        </span>
+                      )}
+                    </DropdownSelectOption>
+                  ))}
+                  <DropdownSelectOption value={OTHER} label="Another address…">
+                    Another address…
+                  </DropdownSelectOption>
+                </DropdownSelect>
+              ) : null}
+              {(!repositories.length || choice === OTHER) && (
+                <Input
+                  id={
+                    repositories.length
+                      ? `${ids.repository}-url`
+                      : ids.repository
+                  }
+                  aria-label={
+                    repositories.length ? "Repository address" : undefined
+                  }
+                  value={repositoryUrl}
+                  onChange={(event) => setRepositoryUrl(event.target.value)}
+                  placeholder="e.g. https://github.com/acme/payments.git"
+                  autoComplete="off"
+                  spellCheck={false}
+                />
+              )}
+              {noRepository ? (
+                // Said before it starts: the work of a session with no
+                // repository is discarded with its scratch workspace.
+                <p
+                  data-no-repository
+                  className="flex items-start gap-1.5 text-xs font-medium text-[color-mix(in_oklab,var(--warning)_70%,var(--foreground))]"
+                >
+                  <TriangleAlert
+                    aria-hidden
+                    className="mt-px size-3.5 shrink-0"
+                  />
+                  No repository: changed files are discarded when the session
+                  ends.
+                </p>
+              ) : (
+                (choice === OTHER || !repositories.length) && (
+                  <p className="text-xs text-muted-foreground">
+                    Cloned with the runner’s own git credentials.
+                  </p>
+                )
+              )}
+            </div>
+            <div className="min-w-0 space-y-1.5">
+              <label htmlFor={ids.base} className="text-[13px] font-medium">
+                Base branch
+              </label>
               <Input
-                id={
-                  repositories.length ? `${ids.repository}-url` : ids.repository
-                }
-                aria-label={
-                  repositories.length ? "Repository address" : undefined
-                }
-                value={repositoryUrl}
-                onChange={(event) => setRepositoryUrl(event.target.value)}
-                placeholder="e.g. https://github.com/acme/payments.git"
+                id={ids.base}
+                value={baseBranch}
+                onChange={(event) => setBaseBranch(event.target.value)}
+                placeholder="Default"
                 autoComplete="off"
                 spellCheck={false}
               />
-            )}
-            {noRepository ? (
-              // Said before it starts: the work of a session with no
-              // repository is discarded with its scratch workspace.
-              <p
-                data-no-repository
-                className="flex items-start gap-1.5 text-xs font-medium text-[color-mix(in_oklab,var(--warning)_70%,var(--foreground))]"
-              >
-                <TriangleAlert
-                  aria-hidden
-                  className="mt-px size-3.5 shrink-0"
-                />
-                No repository: changed files are discarded when the session
-                ends.
-              </p>
-            ) : (
-              (choice === OTHER || !repositories.length) && (
-                <p className="text-xs text-muted-foreground">
-                  Cloned with the runner’s own git credentials.
-                </p>
-              )
-            )}
+            </div>
           </div>
-          <div className="min-w-0 space-y-1.5">
-            <label htmlFor={ids.base} className="text-[13px] font-medium">
-              Base branch
-            </label>
-            <Input
-              id={ids.base}
-              value={baseBranch}
-              onChange={(event) => setBaseBranch(event.target.value)}
-              placeholder="Default"
-              autoComplete="off"
-              spellCheck={false}
-            />
-          </div>
-        </div>
+        )}
         {error && (
           <p role="alert" className="text-[13px] text-destructive">
             {error}

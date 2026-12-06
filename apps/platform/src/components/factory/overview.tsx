@@ -32,6 +32,7 @@ import {
 import { StartSessionDialog } from "@lictory/platform/components/factory/start-session";
 import { harnessLabel } from "@lictory/platform/components/factory/labels";
 import { useFactory } from "@lictory/platform/components/factory/store";
+import { ComingUp } from "@lictory/platform/components/factory/agent-responsibilities";
 import {
   agentsWaitingLabel,
   overviewBlocks,
@@ -76,9 +77,15 @@ export function FactoryOverview() {
     () => waiting.filter((row) => waitingGroup(row) === "agents"),
     [waiting],
   );
-  const online = runners.filter((r) => !r.revokedAt && runnerOnline(r)).length;
-  const active = runners.filter((r) => !r.revokedAt).length;
-  const runnable = agents.filter((a) => a.kind === "runner" && !a.archivedAt);
+  // Machines: Lictory's own hosted runner is not one.
+  const machines = runners.filter((r) => !r.revokedAt && !r.hosted);
+  const online = machines.filter((r) => runnerOnline(r)).length;
+  const active = machines.length;
+  const runnable = agents.filter(
+    (a) => (a.kind === "runner" || a.kind === "hosted") && !a.archivedAt,
+  );
+  // An agent that works in Lictory needs no machine.
+  const hostedAgents = runnable.some((a) => a.kind === "hosted");
   const start = (
     <Button onClick={() => setStarting(true)} disabled={!runnable.length}>
       <Play className="size-3.5" aria-hidden />
@@ -93,7 +100,7 @@ export function FactoryOverview() {
       </FactoryPage>
     );
   // A factory needs a runner and an agent before anything can happen.
-  if (!sessions.length && (!runnable.length || !active))
+  if (!sessions.length && !hostedAgents && (!runnable.length || !active))
     return (
       <FactoryPage>
         <Setup hasAgents={runnable.length > 0} hasRunners={active > 0} />
@@ -108,7 +115,8 @@ export function FactoryOverview() {
       `${blocks.waitingOnOthers.length} waiting on teammates`,
     `${blocks.running.filter((s) => s.status !== "queued").length} running`,
     blocks.queued > 0 && `${blocks.queued} queued`,
-    `${online} of ${active} ${active === 1 ? "runner" : "runners"} online`,
+    (active > 0 || !hostedAgents) &&
+      `${online} of ${active} ${active === 1 ? "runner" : "runners"} online`,
   ].filter(Boolean);
   const recent = blocks.recent.slice(0, RECENT);
   // Queued work no online runner can take waits silently otherwise.
@@ -209,6 +217,7 @@ export function FactoryOverview() {
           />
         ))}
       </Panel>
+      <ComingUp />
       <Panel
         title="Recent"
         icon={<History />}
@@ -266,7 +275,8 @@ function Setup({
     >
       <ol className="mt-2 space-y-2 text-left">
         <SetupStep n={1} done={hasRunners}>
-          Add a runner, a machine that runs coding agents
+          Add a runner, a machine that runs coding agents (an agent that works
+          in Lictory needs none)
         </SetupStep>
         <SetupStep n={2} done={hasAgents}>
           Create an agent

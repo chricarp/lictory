@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState, type ReactNode } from "react";
-import { Factory, GitPullRequest } from "lucide-react";
+import { Factory, GitPullRequest, Repeat } from "lucide-react";
 import {
   sessionTitle,
   waitsForRunner,
@@ -106,15 +106,27 @@ export function FactoryPage({
   );
 }
 
-// Who started a session: the person, or "Build policy (set by Ada)" for a
-// session an autonomy policy started (its owner stays accountable).
+// Who started a session: the person, "Build policy (set by Ada)" for a
+// session an autonomy policy started, or "Triage new issues (set by Ada)"
+// for one a responsibility started (its owner stays accountable).
 export function SessionStarter({
   session,
   size = 16,
 }: {
-  session: Pick<SessionEntity, "requestedById" | "startedByPolicy">;
+  session: Pick<
+    SessionEntity,
+    "requestedById" | "startedByPolicy" | "startedByResponsibility"
+  >;
   size?: 16 | 20;
 }) {
+  if (session.startedByResponsibility)
+    return (
+      <ResponsibilityActor
+        title={session.startedByResponsibility.title}
+        setById={session.startedByResponsibility.setById}
+        size={size}
+      />
+    );
   return session.startedByPolicy ? (
     <PolicyActor
       level={session.startedByPolicy.level}
@@ -123,6 +135,43 @@ export function SessionStarter({
     />
   ) : (
     <Actor userId={session.requestedById} size={size} label="first" />
+  );
+}
+
+// A responsibility as the one who started something: "Triage new issues
+// (set by Ada)".
+export function ResponsibilityActor({
+  title,
+  setById,
+  size = 16,
+}: {
+  title: string;
+  setById: string;
+  size?: 16 | 20;
+}) {
+  const { memberName } = useWorkspace();
+  const name = memberName(setById);
+  return (
+    <span
+      data-responsibility-actor
+      className="inline-flex min-w-0 items-center gap-1.5"
+    >
+      <span
+        aria-hidden
+        style={{ width: size, height: size }}
+        className="grid shrink-0 place-items-center rounded-[28%] bg-muted text-muted-foreground ring-1 ring-foreground/10 ring-inset"
+      >
+        <Repeat className="size-[62%]" />
+      </span>
+      <span className="min-w-0 truncate font-medium text-foreground">
+        {title}
+      </span>
+      <Tooltip label={`Responsibility set by ${name}`}>
+        <span className="shrink-0 text-muted-foreground">
+          (set by {name.split(" ")[0]})
+        </span>
+      </Tooltip>
+    </span>
   );
 }
 

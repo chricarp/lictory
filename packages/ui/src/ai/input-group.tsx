@@ -10,7 +10,9 @@ import { cn } from "@lictory/core/lib/utils";
 export function InputGroup({ className, ...props }: ComponentProps<"div">) {
   return (
     <div
-      data-slot="input-group"
+      // Not "input-group": ui-sdk's default stylesheet sizes its own input
+      // group by that slot (a 2rem control), which would clamp this frame.
+      data-slot="prompt-input"
       role="group"
       className={cn(
         "group/input-group relative flex w-full min-w-0 flex-col rounded-[1.25rem] bg-card inset-ring inset-ring-input transition-shadow duration-200",

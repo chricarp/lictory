@@ -54,8 +54,10 @@ export const humanOnlyReasons = {
     "What Lictory Intelligence may read from another system (such as Slack messages) is an organization administrator's own decision; agents never widen what they can read.",
   autonomy:
     "How much agents may do by themselves, and the evidence that their work is done, are people's decisions: an agent never changes its own autonomy, its Definition of Done, or signs off its own work.",
+  steering:
+    "What an agent is told and what it is for are its owner's decision: an agent never changes its own steering, role or home, or another agent's.",
   egress:
-    "Where an organization's events may be sent outside Lictory is its administrators' own decision; agents never widen it.",
+    "Where an organization's events may be sent outside Lictory, and which outside systems its agents may reach, are people's decisions: administrators connect systems and owners give them to their agents; agents never widen it.",
   decision:
     "Approving, merging, accepting scope, resolving discussions, and recording decisions are a person's act. An agent proposes and asks; its person decides, and text an agent reads never authorizes it.",
 } as const;

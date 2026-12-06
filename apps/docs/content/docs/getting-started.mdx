@@ -1,7 +1,11 @@
 ---
 title: Getting started
-description: Set up a team in Lictory, connect your code host and a first agent, and take a specification from proposal through review and approval to delivery.
+description: Set up a team in Lictory, give a first agent a job, connect your code host, and take a specification from proposal through review and approval to delivery.
 ---
+
+Lictory has four parts: **Work** (specifications and delivery), **Spaces**
+(what the team knows), **Intelligence** (models, context and memory) and the
+**Factory** (agents at work). This guide sets up a team and walks through each.
 
 **Joining a team that already uses Lictory?** [Sign in](#sign-in), then skip
 to [Write a first proposal](#write-a-first-proposal). The steps in between are
@@ -102,16 +106,21 @@ any of them.
    settings → Code hosts**, connect GitHub, GitLab or Bitbucket, add the
    webhook it shows and link repositories to the project
    ([code hosts](/integrations/code-hosts)).
-2. **Add a runner**: in **Factory → Runners**, create a registration token and
-   run the command it shows on a machine you control
+2. **Create an agent**: in **Factory → Agents**, name it and give it a role,
+   a home and a scope. Under **Where it works**, choose **In Lictory**
+   (nothing to install; it needs Lictory Intelligence on) or **On a runner**
+   for coding work. You are its owner and it acts with your permissions
+   ([agents](/factory/agents)). Start a first session from **Factory → Start
+   session**, or mention it in a channel.
+3. **Give it a job** (optional): on the agent's page, add a
+   [responsibility](/factory/responsibilities) that runs on a schedule or
+   when something happens, such as "every weekday at 09:00, summarize
+   yesterday in #product" ([agents at work](/factory/agents-at-work)).
+4. **Add a runner** for coding agents: in **Factory → Runners**, create a
+   registration token and run the command it shows on a machine you control
    ([runners](/factory/runners)).
-3. **Create an agent**: in **Factory → Agents**, name it, choose its harness
-   (Claude Code, Codex or the built-in one) and its scope. You are its owner
-   and it acts with your permissions ([agents](/factory/agents)). Start a
-   first session from **Factory → Start session**, or mention it in a
-   channel.
 
-How much agents do by themselves is the project's
+How much agents do with ready work by themselves is the project's
 [autonomy policy](/factory/autonomy), **Assist** by default.
 
 </Step>
@@ -204,6 +213,10 @@ comments to reviewed publishing.
   </Card>
   <Card title="Deliver" href="/delivery">
     Board, backlog, sprints and cycles.
+  </Card>
+  <Card title="Agents at work" href="/factory/agents-at-work">
+    Give agents a role, steering and responsibilities, with a person accountable
+    for each.
   </Card>
   <Card title="Factory" href="/factory">
     Runners, agents and sessions, and how much they may do alone.

@@ -82,6 +82,18 @@ export const auditActions = {
   },
   "agent.archived": { category: "access", label: "Archived an agent" },
   "agent.restored": { category: "access", label: "Restored an agent" },
+  "agent.steering_changed": {
+    category: "agent",
+    label: "Changed an agent's steering",
+  },
+  "agent.memory_added": {
+    category: "agent",
+    label: "Added a note to an agent's memory",
+  },
+  "agent.memory_retired": {
+    category: "agent",
+    label: "Retired a note from an agent's memory",
+  },
   "runner.registration_created": {
     category: "access",
     label: "Created a runner registration token",
@@ -143,6 +155,19 @@ export const auditActions = {
     category: "access",
     label: "Unlinked a channel from Slack",
   },
+  // Connectors (docs/internals/agents-at-work.md#connectors): outside
+  // systems an organization's agents may reach with its credential.
+  "connector.created": { category: "access", label: "Added a connector" },
+  "connector.updated": { category: "access", label: "Changed a connector" },
+  "connector.removed": { category: "access", label: "Removed a connector" },
+  "connector.tool_changed": {
+    category: "access",
+    label: "Changed a connector's tool",
+  },
+  "agent.connectors_changed": {
+    category: "access",
+    label: "Changed an agent's connectors",
+  },
   // Autopilot (docs/internals/claims.md#the-dispatcher): Lictory merged an
   // agent's pull request under a project's autonomy policy. The actor is
   // the administrator whose policy authorized it.
@@ -161,6 +186,32 @@ export const auditActions = {
     category: "agent",
     label: "Withdrew a Definition of Done override",
   },
+  // Responsibilities (docs/internals/agents-at-work.md#responsibilities):
+  // work an agent starts without being asked, set by its owner.
+  "responsibility.created": {
+    category: "agent",
+    label: "Gave an agent a responsibility",
+  },
+  "responsibility.updated": {
+    category: "agent",
+    label: "Changed an agent's responsibility",
+  },
+  "responsibility.paused": {
+    category: "agent",
+    label: "Paused an agent's responsibility",
+  },
+  "responsibility.resumed": {
+    category: "agent",
+    label: "Resumed an agent's responsibility",
+  },
+  "responsibility.archived": {
+    category: "agent",
+    label: "Removed an agent's responsibility",
+  },
+  "responsibility.restored": {
+    category: "agent",
+    label: "Restored an agent's responsibility",
+  },
 } as const satisfies Record<
   string,
   { category: Exclude<AuditCategory, "configuration">; label: string }
@@ -170,7 +221,7 @@ export type AuditAction = keyof typeof auditActions;
 // One audit log entry as the server returns it.
 export type AuditEntry = {
   id: string;
-  source: "event" | "configuration" | "agent";
+  source: "event" | "configuration" | "agent" | "connector";
   category: AuditCategory;
   at: string;
   actor: { id: string; name: string | null; email: string | null } | null;

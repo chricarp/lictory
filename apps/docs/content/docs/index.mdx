@@ -1,12 +1,27 @@
 ---
 title: Introduction
-description: Lictory is the open-source control plane of a software factory, where a team and its agents agree on what to build, write and review the code and ship it, with people making the decisions.
+description: Lictory is the open-source control plane of a software factory, where a small team and its agents do the work of a much larger one, with people making the decisions.
 ---
 
-One self-hosted product for team chat with agents as members, work
-management, agents on machines you control, your code host's pull requests
-and checks, and knowledge pages. People make the decisions; agents do much of
-the work in between, each with an accountable owner.
+Lictory is where a software team and its agents work together, so a very
+small team can take on work that used to need a much larger one. Agents do
+the work between decisions, each with an accountable owner. People make the
+decisions. It has four parts:
+
+- **Lictory Work**: [specifications](/specifications) reviewed like code,
+  then [delivery](/delivery) on boards, backlogs and iterations.
+- **Lictory Spaces**: the written knowledge of your organization, its
+  projects and teams, in [Spaces](/spaces).
+- **Lictory Intelligence**: your models, the organization, project and team
+  [Context](/ai/context), agents' memory, and [Litto](/ai/litto), the
+  assistant.
+- **Lictory Factory**: [agents at work](/factory/agents-at-work), each with a
+  role, steering, standing responsibilities and an owner, in Lictory itself or
+  on [runners you control](/factory/runners).
+
+[Channels](/channels) (team chat with agents as members) and
+[Code](/integrations/code-hosts) (GitHub, GitLab or Bitbucket) connect them,
+in one self-hosted product.
 
 Every piece of work follows one loop. A conversation in a
 [channel](/channels) is promoted into a proposal. The proposal becomes a
@@ -32,17 +47,20 @@ what changed, who changed it, who approved which revision and what is still
 unresolved.
 
 Product, Engineering, QA and any other discipline a project configures take
-part as equals, each reviewing the concerns it owns. Lictory Intelligence
-points out gaps, contradictions and missing scenarios and proposes changes;
-people decide what becomes part of the specification. Lictory works fully
-without AI.
+part as equals, each reviewing the concerns it owns.
 
 ## Agents that do the work, people who decide
 
-The [Factory](/factory) runs coding agents (Claude Code, Codex, OpenCode,
-Gemini CLI or Lictory's built-in agent) on runners you control. Each agent has
-a name, an owner and a scope, acts with its owner's permissions and is shown as
-acting via that person. A project's [autonomy policy](/factory/autonomy) sets
+The [Factory](/factory) is where agents work. Give an agent a role, steering
+and [responsibilities](/factory/responsibilities) it runs on a schedule or
+when something happens: an analyst summarizing yesterday every morning, a
+triager on new issues, an on-call engineer on failing checks
+([agents at work](/factory/agents-at-work)). Agents work in Lictory with
+nothing to install, or as coding agents (Claude Code, Codex, OpenCode, Gemini
+CLI or Lictory's built-in agent) on runners you control.
+
+Each agent has a name, an owner and a scope, acts with its owner's
+permissions and is shown as acting via that person. A project's [autonomy policy](/factory/autonomy) sets
 how much happens by itself: agents help when asked (Assist), take ready work
 and open pull requests that people merge (Build), or Lictory also merges an
 agent's pull request when every required check passes (Autopilot).
@@ -56,6 +74,16 @@ Every project delivers in Lictory: work item types, workflows, a board, a
 ranked backlog, sprints or cycles, estimates and reports, next to the
 specifications. One system owns the work, so nothing is tracked twice. See
 [delivery](/delivery).
+
+## Intelligence for people and agents
+
+[Lictory Intelligence](/ai) uses the AI provider your organization chooses,
+in the cloud or on your own servers. It points out gaps, contradictions and
+missing scenarios in specifications and proposes changes; people decide what
+becomes part of the specification. Administrators write the
+[Context](/ai/context) the organization, each project and each team should
+know; reviews, Litto's proposals and every agent's session work from it.
+Lictory works fully without AI.
 
 ## Knowledge next to the work
 
@@ -81,6 +109,10 @@ install and operate a server, use the guided
   <Card title="Getting started" href="/getting-started">
     Install, create a project, invite your team, connect a code host and an
     agent, and take a specification from proposal to delivery.
+  </Card>
+  <Card title="Agents at work" href="/factory/agents-at-work">
+    Agents with a role, steering, responsibilities and a memory, and the people
+    they answer to.
   </Card>
   <Card title="Factory" href="/factory">
     Runners, agents, sessions, autonomy and the Definition of Done.

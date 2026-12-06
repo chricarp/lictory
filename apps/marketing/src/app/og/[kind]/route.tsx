@@ -21,11 +21,11 @@ export async function GET(
       ? "The software factory"
       : "Shared work · Private details",
     title: marketing
-      ? "From conversation to shipped code, with your team in charge"
+      ? "Do the work of a much larger team. People decide."
       : `${previewLabels[kind as keyof typeof previewLabels]} in Lictory`,
     titleSize: marketing ? 64 : 72,
     subtitle: marketing
-      ? "Channels, reviewed specifications and coding agents on your own runners, in one self-hosted product."
+      ? "Work, Spaces, Intelligence and Factory: your team and its agents, in one self-hosted product."
       : "Sign in with an account that has access to see the details.",
     footer: marketing
       ? ["Talk → Agree → Build → Ship", "Open source · Self-hosted"]

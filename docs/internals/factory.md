@@ -14,8 +14,12 @@ Factory's durable rules. Code: `packages/core/src/factory/`,
 An **agent** (`agent`) is a named, non-human member of one organization:
 a handle unique in the organization (`@forge`, never a member's handle), an
 optional icon, an **owner** and a **scope**. Kinds: `runner` (a harness run
-on a runner), `external` (an MCP client with a token bound to the agent) and
-`intelligence` (Lictory Intelligence, built in; never created by people).
+on a runner), `hosted` (works in Lictory itself, run by Lictory's worker with
+the organization's model; see [hosted sessions](#hosted-sessions)),
+`external` (an MCP client with a token bound to the agent) and
+`intelligence` (Lictory Intelligence, built in; never created by people). An
+owner may move an agent between `runner` and `hosted` while it has no active
+session.
 
 The person who creates an agent owns it and is accountable for it. Only the
 owner changes it; the owner or an organization administrator archives it.
@@ -24,6 +28,48 @@ operations in the browser (`humanOnly`): an agent never creates agents,
 widens a scope or mints credentials. A `shared` agent may be started by any
 member; it still acts as its owner, which is why sharing is the owner's
 explicit choice and the default is private.
+
+### Role, home, steering and memory
+
+The rules are in [agents at work](agents-at-work.md); here is how they are
+stored.
+
+- **Role and home** are columns of `agent`. The home is the organization
+  (both null), a project (`home_project_id`) or a team (`home_team_id`,
+  which always records its project too). `createAgent` and `updateAgent`
+  refuse a project or team home outside the agent's project allowlist, and
+  a scope change that would leave the home outside it. The organization is
+  always a valid home. Agents with a project or team home are listed with
+  that project's members and on that team in the project's settings.
+- **Steering** is `agent.instructions` with its version
+  (`agent.steering_version`, 0 while never steered). Every change adds an
+  immutable `agent_steering_version` row (text, author, the version it
+  restored if any); `setAgentSteering` is the owner's alone and `humanOnly`
+  (reason `steering`). A session records `steering_version` when it starts,
+  and the runner's assignment carries that version's text as the harness's
+  instructions, so a change after the start never changes what a session
+  was told.
+- **Memory** is `agent_memory_note`: at most 2,000 characters, written by
+  the agent (`rememberNote`, only with a token bound to an agent, into that
+  agent's memory) or by its owner or an administrator
+  (`addAgentMemoryNote`), retired, never deleted (`forgetNote`, by the agent
+  for its own notes, its owner or an administrator). Memory is never
+  projected: `factory_entity` and the event log are every member's to read,
+  so notes are read only through `listAgentMemory`, which admits the agent
+  itself, its owner and administrators. Adding and retiring are audited
+  without the note's text.
+- **The briefing** (`factory/briefing.ts`) is composed in `startSessionIn`:
+  role and home, the steering version (its text stays in the instructions,
+  not repeated), the Lictory Intelligence Context of the item's project and
+  team (else the agent's home) within `BRIEFING_CONTEXT_BUDGET`, the newest
+  active notes within `BRIEFING_MEMORY_BUDGET`, then the caller's `context`
+  (where it was asked, a trigger). The result is the session's `context`;
+  `agent_session.briefing` records what it carried (role, home, steering
+  version, Context entry versions, note ids, what was left out). The
+  session's "Context received" event repeats that record, with note ids
+  only; owners and administrators read the notes' text from it through
+  `listAgentMemory`. An agent with no role, home, steering, Context or notes
+  gets no briefing.
 
 ### Authority: owner ∩ scope
 
@@ -111,6 +157,15 @@ derived from the last heartbeat; the projection records heartbeats at most
 every 45 seconds, and readers treat a runner as online for about two minutes
 after its last recorded one.
 
+Each organization with a hosted agent also has one **hosted runner**
+(`runner.hosted`, "Lictory (hosted)"), created with its first hosted agent:
+Lictory's worker acting as a runner for hosted sessions. It has no
+credential (a check constraint keeps hosted rows credential-free, and runner
+authentication never accepts one), no owner and nothing to revoke; its
+capacity is `LICTORY_HOSTED_SESSIONS_PER_ORGANIZATION`. The Runners page
+lists it apart from machines, and nothing that counts machines (onboarding,
+the Factory's runner counts, "waits for a runner") counts it.
+
 ## Agent sessions
 
 An **agent session** (`agent_session`) is one run of an agent on one task:
@@ -123,7 +178,14 @@ it (`started_by_policy`: the level and the administrator who set it) and
 reads "Build policy (set by Ada)" wherever the Factory says who started it,
 in its log and on the claim's activity; the agent's owner is still the
 requester, so authority, steering and approvals are unchanged. Its task is
-then the policy's, shown as context rather than as anyone's message. Its
+then the policy's, shown as context rather than as anyone's message. A
+session one of the agent's
+[responsibilities](agents-at-work.md#responsibilities) started records it
+the same way (`started_by_responsibility`: the responsibility, its title and
+version, and the person who last set it) and reads "Triage new issues (set by
+Ada)"; its prompt is the responsibility's task, its context says what
+triggered it (identifiers only), and it reports in the responsibility's
+channel. Its
 status is the
 declared machine `agentSession` in `contracts/state-machines.ts`:
 
@@ -243,8 +305,8 @@ approval requests) in the same transaction. It never writes `sync_entity`.
 Browsers read `factory_entity` and `agent_session_event` through Zero
 (publication migration `*_factory_zero_publication.sql`), authorized by
 organization membership. Projections are built only by
-`factory/entities.ts`, which never includes credential hashes, lease tokens
-or steering inputs; the domain tables stay out of the publication. Every
+`factory/entities.ts`, which never includes credential hashes, lease tokens,
+steering inputs or memory notes; the domain tables stay out of the publication. Every
 member of the organization sees the organization's agents, runners and
 sessions: the Factory is the team's shared view of what agents are doing.
 Queries are windowed: the most recent 200 sessions, and the latest events of
@@ -380,6 +442,74 @@ mcp_servers.lictory.url`, `bearer_token_env_var`) is not verified against
 - A scripted test harness (`lictory-runner start --test-harness`) stands in
   for every harness in tests.
 
+## Hosted sessions
+
+A hosted agent's session runs in Lictory: no machine, harness, shell, files
+or repository. The worker's `hosted-agents` job (several loops per worker,
+`WORKER_HOSTED_AGENTS`; woken by the Factory's notifications) drives it
+through the functions the runner routes use (claim, start, events with
+runner sequences, complete, the lease's renewal), so statuses, leases and
+fencing, the event log, approval requests, interrupt, cancel, retry,
+recovery, cards, threads, notifications and the Factory's pages are the
+same for both workplaces. Code: `packages/core/src/factory/hosted/`.
+
+- **Claims are exclusive.** A hosted runner claims only sessions of `hosted`
+  agents; a real runner only sessions of `runner` agents whose harness it
+  has. Starting a hosted session with a repository, branch or runner is
+  refused ("… works in Lictory and has no repository; use a runner agent to
+  change code").
+- **Model access.** A hosted session runs only while Lictory Intelligence
+  is enabled for the organization and the server has a provider; otherwise
+  starting is refused and a session taken anyway fails before anything is
+  sent, saying which of the two is missing. The agent's model overrides the
+  organization's.
+- **Tools.** The capabilities its principal may call: the session's agent
+  as over MCP with the session's token (owner ∩ scope, never a decision,
+  never a browser-only operation), the organization filled in, plus
+  `ask_person` (a question as an approval request; the session waits) and
+  `finish` (the summary). New capabilities appear by themselves.
+- **Prompt.** The runner principles for a workplace with no shell, then the
+  owner's instructions, then the session's `context` (where it was asked;
+  the briefing).
+- **Steering.** A person's message reaches the model at the next step
+  boundary; interrupt lets the current step (and its calls) finish, then the
+  session waits for the next message; cancel aborts the model call at once.
+- **Budgets.** Steps per run (`LICTORY_HOSTED_SESSION_MAX_STEPS`) and working
+  minutes per stretch of work (`LICTORY_HOSTED_SESSION_MAX_MINUTES`; time
+  spent waiting on a person does not count). Exceeding either fails the
+  session with what to do next.
+
+### The log is the checkpoint
+
+A hosted session holds no process while it waits. When it waits on a person,
+or its worker shuts down, the session is **parked**: its lease token is
+replaced by one nobody holds and its expiry cleared, so lease recovery
+never requeues it and no attempt is spent. Any worker takes a parked session
+when it has work again (an answer resumed it, a message came after it
+asked for one, or a worker left it running) and continues from the log.
+
+Each step rebuilds the model's conversation from the current run's events
+(after the last `queued` status): a hidden `model_step` status marks the
+step before the model is called; its text, reasoning and tool calls follow;
+each call's result is its `tool_result` (a question is its approval request
+and the person's answer). People's messages reach the first step that
+began after them, after the results of the step they arrived during. Tool
+calls are recorded before they run, with a generated `mutationId` for
+commands that take one, and their results after.
+
+When a worker stops mid-step (its lease expires; recovery requeues the
+session and an attempt is used), the next worker finds the last step's calls
+without results. As in Litto, a call whose outcome was lost is run again
+only when that is safe (a query, a command with a retry key, an idempotent
+command inside Lictory); otherwise the log gets an error and the model a
+result saying the outcome is uncertain and it was not run again. A hidden
+`settling` status marks when a step's calls start to run: calls found
+without results before it never ran (a step waiting on approvals for
+[connector](agents-at-work.md#connectors) calls), so they run when the
+person answers; after it, a connector call counts as uncertain. A person's
+retry starts over from the task with the messages sent before, as for
+runners.
+
 ## Distribution
 
 `bun apps/runner/scripts/build.ts [target…]` compiles single-file binaries
@@ -479,7 +609,7 @@ only. Lictory's **context** (`context`) is stored apart: where it was asked
 the earlier thread quoted between delimiters as information, never
 instruction; private conversations are not copied into a session every
 member can read in the Factory. The harness receives the task, then the
-context; the transcript shows the task as the person's message and the
+context (after the agent's [briefing](#role-home-steering-and-memory)); the transcript shows the task as the person's message and the
 context as a folded "Context Forge received" event (`context`), so no text
 is attributed to someone who did not write it. A message linking exactly one
 work item in the agent's scope names it, and a repository it names
