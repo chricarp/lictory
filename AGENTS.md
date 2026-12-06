@@ -405,7 +405,8 @@ discussions.
 ## Agent
 
 A named, non-human member of an organization with an accountable owner and a
-scope: a coding harness on a runner, an external MCP client, or Lictory
+scope: a coding harness on a runner, a hosted agent that works in Lictory
+itself with the organization's model, an external MCP client, or Lictory
 Intelligence. It never has more access than its owner.
 
 ---
@@ -422,7 +423,8 @@ answer or approval.
 
 A machine (server, VPS, laptop, Mac) running `lictory-runner`, which executes
 agent sessions in isolated worktrees. It connects outbound to Lictory, holds
-leases and receives short-lived, scoped credentials per session.
+leases and receives short-lived, scoped credentials per session. Hosted
+agents need none: Lictory's worker runs their sessions.
 
 ---
 

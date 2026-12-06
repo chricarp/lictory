@@ -18,8 +18,8 @@ runners are specified in [the Factory](factory.md); authority in
 
 ## The four parts of the product an agent uses
 
-| Part                     | What the agent gets from it                                                                 |
-| ------------------------ | ------------------------------------------------------------------------------------------- |
+| Part                     | What the agent gets from it                                                                |
+| ------------------------ | ------------------------------------------------------------------------------------------ |
 | **Lictory Work**         | The agreed work: items, approved specifications, readiness, claims, the Definition of Done |
 | **Lictory Spaces**       | The team's written knowledge, read through knowledge search and pages                      |
 | **Lictory Intelligence** | Models, the organization, project and team context, and the agent's own memory             |
@@ -98,16 +98,16 @@ optional channel its sessions report to.
 Triggers are a schedule (hourly, daily or on weekdays at a time, weekly on a
 day, in a time zone) or an event from a fixed catalog:
 
-| Event                     | Fires when                                                      |
-| ------------------------- | --------------------------------------------------------------- |
-| `issue.opened`            | the code host reports a new issue in a repository               |
-| `pull_request.opened`     | a code pull request is opened (not by a Lictory session)        |
-| `checks.failed`           | required checks fail on a pull request or a default branch head |
-| `item.created`            | a work item is created in the project                           |
-| `item.ready`              | a spec-backed item becomes Ready                                |
-| `specification.approved`  | an item's scope is accepted                                     |
-| `message.posted`          | a person posts in the channel (not a reply in a session thread) |
-| `session.failed`          | another agent's session fails                                   |
+| Event                    | Fires when                                                      |
+| ------------------------ | --------------------------------------------------------------- |
+| `issue.opened`           | the code host reports a new issue in a repository               |
+| `pull_request.opened`    | a code pull request is opened (not by a Lictory session)        |
+| `checks.failed`          | required checks fail on a pull request or a default branch head |
+| `item.created`           | a work item is created in the project                           |
+| `item.ready`             | a spec-backed item becomes Ready                                |
+| `specification.approved` | an item's scope is accepted                                     |
+| `message.posted`         | a person posts in the channel (not a reply in a session thread) |
+| `session.failed`         | another agent's session fails                                   |
 
 Rules:
 
@@ -159,6 +159,14 @@ server has a provider, within a step and time budget per session and a
 concurrency limit per organization. Turning Intelligence off fails queued
 hosted sessions before any content is sent, as it does for Lictory
 Intelligence runs.
+
+As built, Lictory's worker acts as a per-organization **hosted runner** that
+claims only hosted sessions, and the session's event log is its checkpoint:
+a session waiting on a person holds no process (it is parked, so no lease
+expires), and a session whose worker stopped resumes from the log without
+repeating a call whose outcome is uncertain. The time budget counts working
+time, not time spent waiting on a person. See
+[hosted sessions](factory.md#hosted-sessions).
 
 ## Failure without AI
 

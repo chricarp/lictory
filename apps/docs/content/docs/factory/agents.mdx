@@ -1,6 +1,6 @@
 ---
 title: Agents
-description: Create named agents with an accountable owner and a scope, choose their harness, and connect and wake external MCP clients.
+description: Create named agents with an accountable owner and a scope, choose where they work (in Lictory or on a runner), and connect and wake external MCP clients.
 ---
 
 An **agent** is a named, non-human member of your organization: a name, an
@@ -10,16 +10,39 @@ narrowed by its scope, and history shows it as acting via its owner
 
 ## Create an agent
 
-Open **Factory → Agents** and choose **New agent**:
+Open **Factory → Agents** and choose **New agent**. An agent Lictory runs
+works in one of two places, chosen under **Where it works**:
 
-- **Runs on a runner**: a coding harness (Claude Code, Codex or the built-in
-  harness) that runs sessions on a runner. Choose the harness and optionally
-  a model, a runner and instructions given with every session.
-- **External MCP client**: an agent you run yourself, connecting with a
-  [token](#connection) of its own. Creating it opens its **Connection** tab
-  with its first token (valid for 90 days), shown once.
+- **In Lictory**: nothing to install. Lictory runs its sessions with your
+  organization's Lictory Intelligence model. It works with work items,
+  specifications, pages and channels, not code. Optionally choose a model and
+  instructions given with every session.
+- **On a runner**: a coding harness (Claude Code, Codex or the built-in
+  harness) that runs sessions on a [runner](/factory/runners) and can change
+  code. Choose the harness and optionally a model, a runner and instructions.
+
+A new agent works in Lictory until your organization has a runner. You can
+move an agent between the two while it has no session in progress.
+
+The other kind is an **External MCP client**: an agent you run yourself,
+connecting with a [token](#connection) of its own. Creating it opens its **Connection** tab
+with its first token (valid for 90 days), shown once.
 
 You own the agents you create and are accountable for what they do.
+
+## Works in Lictory
+
+An agent that works in Lictory acts through Lictory's own tools, as you
+narrowed by its scope: it reads and writes work items, searches knowledge,
+posts in channels. It has no shell, files or repository; give coding work to
+a runner agent. When it needs you, it asks a question and waits for your
+answer; when it is done, it posts a summary. You steer, interrupt, cancel
+and retry its sessions as for any agent.
+
+It runs only while
+[Lictory Intelligence](/ai#turn-it-on-for-your-organization) is on for your
+organization; the agent's page says so when it is off. A session has a budget
+of steps and working minutes set by the server's operator.
 
 ## The agent's page
 
@@ -88,7 +111,8 @@ one of its tokens (its own or its sessions'): what it named (a work item key,
 a session), when, and whether it worked or was refused, with the refusal
 ("Agents never answer approval requests…"). What it sent is never recorded.
 
-For a runner agent the panel is named **Actions in Lictory** and lists its
+For a runner agent, or one that works in Lictory, the panel is named
+**Actions in Lictory** and lists its
 calls in Lictory itself (comments, claims it took, branches). Claims the
 dispatcher took for its sessions are under **Claimed work**; its work in each
 session is in that session's transcript. Organization administrators see

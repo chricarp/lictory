@@ -14,8 +14,12 @@ Factory's durable rules. Code: `packages/core/src/factory/`,
 An **agent** (`agent`) is a named, non-human member of one organization:
 a handle unique in the organization (`@forge`, never a member's handle), an
 optional icon, an **owner** and a **scope**. Kinds: `runner` (a harness run
-on a runner), `external` (an MCP client with a token bound to the agent) and
-`intelligence` (Lictory Intelligence, built in; never created by people).
+on a runner), `hosted` (works in Lictory itself, run by Lictory's worker with
+the organization's model; see [hosted sessions](#hosted-sessions)),
+`external` (an MCP client with a token bound to the agent) and
+`intelligence` (Lictory Intelligence, built in; never created by people). An
+owner may move an agent between `runner` and `hosted` while it has no active
+session.
 
 The person who creates an agent owns it and is accountable for it. Only the
 owner changes it; the owner or an organization administrator archives it.
@@ -110,6 +114,15 @@ runner's time), which the runner's page shows; a runner that sends no
 derived from the last heartbeat; the projection records heartbeats at most
 every 45 seconds, and readers treat a runner as online for about two minutes
 after its last recorded one.
+
+Each organization with a hosted agent also has one **hosted runner**
+(`runner.hosted`, "Lictory (hosted)"), created with its first hosted agent:
+Lictory's worker acting as a runner for hosted sessions. It has no
+credential (a check constraint keeps hosted rows credential-free, and runner
+authentication never accepts one), no owner and nothing to revoke; its
+capacity is `LICTORY_HOSTED_SESSIONS_PER_ORGANIZATION`. The Runners page
+lists it apart from machines, and nothing that counts machines (onboarding,
+the Factory's runner counts, "waits for a runner") counts it.
 
 ## Agent sessions
 
@@ -379,6 +392,70 @@ mcp_servers.lictory.url`, `bearer_token_env_var`) is not verified against
   runner never reports them.
 - A scripted test harness (`lictory-runner start --test-harness`) stands in
   for every harness in tests.
+
+## Hosted sessions
+
+A hosted agent's session runs in Lictory: no machine, harness, shell, files
+or repository. The worker's `hosted-agents` job (several loops per worker,
+`WORKER_HOSTED_AGENTS`; woken by the Factory's notifications) drives it
+through the functions the runner routes use (claim, start, events with
+runner sequences, complete, the lease's renewal), so statuses, leases and
+fencing, the event log, approval requests, interrupt, cancel, retry,
+recovery, cards, threads, notifications and the Factory's pages are the
+same for both workplaces. Code: `packages/core/src/factory/hosted/`.
+
+- **Claims are exclusive.** A hosted runner claims only sessions of `hosted`
+  agents; a real runner only sessions of `runner` agents whose harness it
+  has. Starting a hosted session with a repository, branch or runner is
+  refused ("… works in Lictory and has no repository; use a runner agent to
+  change code").
+- **Model access.** A hosted session runs only while Lictory Intelligence
+  is enabled for the organization and the server has a provider; otherwise
+  starting is refused and a session taken anyway fails before anything is
+  sent, saying which of the two is missing. The agent's model overrides the
+  organization's.
+- **Tools.** The capabilities its principal may call: the session's agent
+  as over MCP with the session's token (owner ∩ scope, never a decision,
+  never a browser-only operation), the organization filled in, plus
+  `ask_person` (a question as an approval request; the session waits) and
+  `finish` (the summary). New capabilities appear by themselves.
+- **Prompt.** The runner principles for a workplace with no shell, then the
+  owner's instructions, then the session's `context` (where it was asked;
+  the briefing).
+- **Steering.** A person's message reaches the model at the next step
+  boundary; interrupt lets the current step (and its calls) finish, then the
+  session waits for the next message; cancel aborts the model call at once.
+- **Budgets.** Steps per run (`LICTORY_HOSTED_SESSION_MAX_STEPS`) and working
+  minutes per stretch of work (`LICTORY_HOSTED_SESSION_MAX_MINUTES`; time
+  spent waiting on a person does not count). Exceeding either fails the
+  session with what to do next.
+
+### The log is the checkpoint
+
+A hosted session holds no process while it waits. When it waits on a person,
+or its worker shuts down, the session is **parked**: its lease token is
+replaced by one nobody holds and its expiry cleared, so lease recovery
+never requeues it and no attempt is spent. Any worker takes a parked session
+when it has work again (an answer resumed it, a message came after it
+asked for one, or a worker left it running) and continues from the log.
+
+Each step rebuilds the model's conversation from the current run's events
+(after the last `queued` status): a hidden `model_step` status marks the
+step before the model is called; its text, reasoning and tool calls follow;
+each call's result is its `tool_result` (a question is its approval request
+and the person's answer). People's messages reach the first step that
+began after them, after the results of the step they arrived during. Tool
+calls are recorded before they run, with a generated `mutationId` for
+commands that take one, and their results after.
+
+When a worker stops mid-step (its lease expires; recovery requeues the
+session and an attempt is used), the next worker finds the last step's calls
+without results. As in Litto, a call whose outcome was lost is run again
+only when that is safe (a query, a command with a retry key, an idempotent
+command inside Lictory); otherwise the log gets an error and the model a
+result saying the outcome is uncertain and it was not run again. A person's
+retry starts over from the task with the messages sent before, as for
+runners.
 
 ## Distribution
 
