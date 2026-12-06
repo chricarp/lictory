@@ -260,7 +260,9 @@ export const deletionOrder: readonly PgTable[] = [
   s.pageContextLink,
   // Agent sessions reference work items and projects; their events,
   // inputs and approval requests cascade with them, agents and runners with
-  // the organization.
+  // the organization. Responsibilities reference projects and sessions.
+  s.agentResponsibilityFiring,
+  s.agentResponsibility,
   s.agentSession,
   // Queued events first: the delete waits for a fan-out in flight, so the
   // notifications it writes are removed by the next statements.

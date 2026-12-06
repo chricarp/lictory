@@ -477,6 +477,13 @@
       "when": 1795868813522,
       "tag": "0067_remove_external_delivery",
       "breakpoints": true
+    },
+    {
+      "idx": 68,
+      "version": "7",
+      "when": 1796516154060,
+      "tag": "0069_agent_responsibilities",
+      "breakpoints": true
     }
   ]
 }

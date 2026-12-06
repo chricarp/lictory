@@ -3,6 +3,7 @@ import * as s from "@lictory/core/db/schema";
 import type { Database, Tx } from "@lictory/core/domain/service";
 import {
   agentEntity,
+  responsibilityEntity,
   runnerEntity,
   sessionEntity,
 } from "@lictory/core/factory/entities";
@@ -100,6 +101,26 @@ export async function projectSession(tx: Tx, row: SessionRow) {
     "session",
     row.id,
     sessionEntity(row, approvals),
+  );
+}
+
+// A responsibility with its latest firing.
+export async function projectResponsibility(
+  tx: Tx,
+  row: typeof s.agentResponsibility.$inferSelect,
+) {
+  const [last] = await tx
+    .select()
+    .from(s.agentResponsibilityFiring)
+    .where(eq(s.agentResponsibilityFiring.responsibilityId, row.id))
+    .orderBy(desc(s.agentResponsibilityFiring.createdAt))
+    .limit(1);
+  await upsertEntity(
+    tx,
+    row.organizationId,
+    "responsibility",
+    row.id,
+    responsibilityEntity(row, last ?? null),
   );
 }
 

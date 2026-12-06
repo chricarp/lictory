@@ -31,6 +31,10 @@ import {
 } from "@lictory/core/factory/authority";
 import { policyStarter } from "@lictory/core/claims/contracts";
 import {
+  responsibilityStarter,
+  type StartedByResponsibility,
+} from "@lictory/core/contracts/responsibilities";
+import {
   asksPermission,
   sessionEntity,
   SLOT_STATUSES,
@@ -311,6 +315,9 @@ export type StartSessionInput = {
   // the agent besides the task, and the autonomy policy that started it.
   context?: string | null;
   startedByPolicy?: { level: "build" | "autopilot"; setById: string } | null;
+  // One of the agent's responsibilities started it (its owner is the
+  // requester): shown as "Triage new issues · set by Ada".
+  startedByResponsibility?: StartedByResponsibility | null;
 };
 
 // Checks that `userId` may start a session with this agent now.
@@ -326,7 +333,9 @@ async function assertCanStart(
       undefined,
       "invalid_state",
     );
-  if (agent.kind !== "runner")
+  // Every agent that runs sessions: runner agents, and any workplace added
+  // later. External agents and Lictory Intelligence run none here.
+  if (agent.kind === "external" || agent.kind === "intelligence")
     throw new DomainError(
       "validation",
       agent.kind === "external"
@@ -549,6 +558,7 @@ export async function startSessionIn(
         prompt,
         context: present(input.context),
         startedByPolicy: input.startedByPolicy ?? null,
+        startedByResponsibility: input.startedByResponsibility ?? null,
         workItemId: item?.id ?? null,
         projectId: item?.projectId ?? null,
         repositoryUrl,
@@ -562,20 +572,26 @@ export async function startSessionIn(
       .returning();
     const requester = await memberName(tx, actor.userId);
     const policy = input.startedByPolicy ?? null;
+    const duty = input.startedByResponsibility ?? null;
     const starter = policy
-      ? policyStarter(policy, await memberName(tx, policy.setById))
-      : requester;
+      ? `The ${policyStarter(policy, await memberName(tx, policy.setById))}`
+      : duty
+        ? responsibilityStarter(duty, await memberName(tx, duty.setById))
+        : requester;
     const context = present(input.context);
-    // The task is a person's message only when a person wrote it; what
-    // Lictory adds (where it was asked, a policy's instructions) is its own
-    // event, never attributed to someone who did not write it.
+    // The task is a person's message only when a person wrote it now; what
+    // Lictory adds (where it was asked, a policy's instructions, the task a
+    // responsibility holds and what fired it) is its own event, never
+    // attributed to someone who did not send it.
     const sequence = await appendEvents(tx, row!, [
-      policy
+      policy || duty
         ? {
             type: "context",
             data: {
-              source: "policy",
-              summary: `The ${starter} dispatched this task.`,
+              source: policy ? "policy" : "responsibility",
+              summary: policy
+                ? `${starter} dispatched this task.`
+                : `Responsibility: ${starter}.`,
               text: [prompt, ...(context ? ["", context] : [])].join("\n"),
             },
           }
@@ -587,7 +603,7 @@ export async function startSessionIn(
               authorName: requester,
             },
           },
-      ...(context && !policy
+      ...(context && !policy && !duty
         ? [
             {
               type: "context" as const,
@@ -600,9 +616,10 @@ export async function startSessionIn(
         data: {
           phase: "queued",
           status: "queued",
-          message: `${policy ? `The ${starter}` : requester} started the session.`,
-          byId: policy ? policy.setById : actor.userId,
+          message: `${starter} started the session.`,
+          byId: policy ? policy.setById : duty ? duty.setById : actor.userId,
           ...(policy ? { policy } : {}),
+          ...(duty ? { responsibility: duty } : {}),
         },
       },
     ]);

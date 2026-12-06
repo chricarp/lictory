@@ -132,6 +132,9 @@ export const codeRepository = pgTable(
     // owner/name, group/subgroup/project or workspace/slug.
     fullName: text("full_name").notNull(),
     defaultBranch: text("default_branch").notNull(),
+    // The default branch's head as its last push reported it (the branch
+    // itself is not mirrored): checks failing there fire responsibilities.
+    defaultBranchHeadSha: text("default_branch_head_sha"),
     webUrl: text("web_url").notNull(),
     cloneUrl: text("clone_url").notNull(),
     visibility: codeRepositoryVisibility("visibility").notNull(),

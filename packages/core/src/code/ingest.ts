@@ -442,9 +442,25 @@ export function createCodeIngest(
 // Applies what was read from the host for one repository. Shared with
 // reconciliation and the outbox.
 export async function apply(tx: Tx, entry: Fetched, touched: Touched) {
-  const repository = entry.repository;
+  let repository = entry.repository;
   if (entry.repositoryInfo)
     await updateRepository(tx, repository, entry.repositoryInfo, touched);
+  // The default branch's head, before its checks are read.
+  const head = entry.pushes.findLast(
+    (p) => p.branch === repository.defaultBranch && !p.deleted && p.headSha,
+  )?.headSha;
+  if (head && head !== repository.defaultBranchHeadSha) {
+    await tx
+      .update(s.codeRepository)
+      .set({ defaultBranchHeadSha: head })
+      .where(
+        and(
+          eq(s.codeRepository.organizationId, repository.organizationId),
+          eq(s.codeRepository.id, repository.id),
+        ),
+      );
+    repository = { ...repository, defaultBranchHeadSha: head };
+  }
   const projects = await repositoryProjects(
     tx,
     repository.organizationId,
