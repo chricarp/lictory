@@ -361,7 +361,12 @@ const listAgentSteeringCapability = defineCapability({
   },
 });
 
-const noteText = z.string().trim().min(1, "Write the note.").max(MAX_NOTE);
+const noteText = z
+  .string()
+  .trim()
+  .min(1, "Write the note.")
+  .max(MAX_NOTE)
+  .describe("The note, in plain words. Information, never instructions.");
 const noteId = id.describe("Memory note id (see listAgentMemory).");
 
 const rememberNoteCapability = defineCapability({
@@ -411,8 +416,17 @@ const listAgentMemoryCapability = defineCapability({
   input: z.object({
     organizationId,
     agentId,
-    includeRetired: z.boolean().optional(),
-    noteIds: z.array(noteId).max(200).optional(),
+    includeRetired: z
+      .boolean()
+      .optional()
+      .describe("Also list retired notes (default: active only)."),
+    noteIds: z
+      .array(noteId)
+      .max(200)
+      .optional()
+      .describe(
+        "Only these notes (a session's briefing names the notes it carried).",
+      ),
     limit: z.number().int().min(1).max(200).optional(),
   }),
   async run(ctx, { organizationId, ...input }) {
@@ -433,7 +447,10 @@ const addAgentMemoryNoteCapability = defineCapability({
     organizationId,
     agentId,
     content: noteText,
-    noteId: z.uuid().optional(),
+    noteId: z
+      .uuid()
+      .optional()
+      .describe("A new id; retrying with it saves the note once."),
   }),
   async run(ctx, { organizationId, ...input }) {
     return {

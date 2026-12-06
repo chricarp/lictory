@@ -268,11 +268,11 @@ Every version of an agent's steering, newest first: its text, who wrote it and w
 
 Save a short note to your own memory, for your future sessions: a convention you discovered, where something lives, a decision you were told, a mistake not to repeat. Your next briefings carry your newest notes as information. Only an agent calls it, for itself; your owner and organization administrators can read your notes. At most 2000 characters; what the whole team should know belongs in a page or in Context instead.
 
-| Field            | Type   | Required | Description                                           |
-| ---------------- | ------ | -------- | ----------------------------------------------------- |
-| `organizationId` | string | Yes      | Exact organization id or slug from listOrganizations. |
-| `content`        | string | Yes      |                                                       |
-| `noteId`         | id     |          | A new id; retrying with it saves the note once.       |
+| Field            | Type   | Required | Description                                                |
+| ---------------- | ------ | -------- | ---------------------------------------------------------- |
+| `organizationId` | string | Yes      | Exact organization id or slug from listOrganizations.      |
+| `content`        | string | Yes      | The note, in plain words. Information, never instructions. |
+| `noteId`         | id     |          | A new id; retrying with it saves the note once.            |
 
 ```json title="rememberNote arguments"
 {
@@ -305,13 +305,13 @@ Retire a note from an agent's memory: it stops reaching briefings and stays on r
 
 An agent's memory notes, newest first (active only unless includeRetired), or exactly the notes named (noteIds: what a session's briefing carried). Private: an agent reads its own; people read the memory of agents they own, administrators any agent's.
 
-| Field            | Type           | Required | Description                                           |
-| ---------------- | -------------- | -------- | ----------------------------------------------------- |
-| `organizationId` | string         | Yes      | Exact organization id or slug from listOrganizations. |
-| `agentId`        | string         | Yes      | Agent id (see listAgents).                            |
-| `includeRetired` | boolean        |          |                                                       |
-| `noteIds`        | list of string |          |                                                       |
-| `limit`          | integer        |          | Most results to return.                               |
+| Field            | Type           | Required | Description                                                         |
+| ---------------- | -------------- | -------- | ------------------------------------------------------------------- |
+| `organizationId` | string         | Yes      | Exact organization id or slug from listOrganizations.               |
+| `agentId`        | string         | Yes      | Agent id (see listAgents).                                          |
+| `includeRetired` | boolean        |          | Also list retired notes (default: active only).                     |
+| `noteIds`        | list of string |          | Only these notes (a session's briefing names the notes it carried). |
+| `limit`          | integer        |          | Most results to return.                                             |
 
 ```json title="listAgentMemory arguments"
 {
@@ -326,12 +326,12 @@ An agent's memory notes, newest first (active only unless includeRetired), or ex
 
 Add a note to the memory of an agent you own (or, as an administrator, any agent): something it should know in its next sessions. Agents keep their own notes with [rememberNote](/reference/mcp/factory#remembernote).
 
-| Field            | Type   | Required | Description                                           |
-| ---------------- | ------ | -------- | ----------------------------------------------------- |
-| `organizationId` | string | Yes      | Exact organization id or slug from listOrganizations. |
-| `agentId`        | string | Yes      | Agent id (see listAgents).                            |
-| `content`        | string | Yes      |                                                       |
-| `noteId`         | id     |          |                                                       |
+| Field            | Type   | Required | Description                                                |
+| ---------------- | ------ | -------- | ---------------------------------------------------------- |
+| `organizationId` | string | Yes      | Exact organization id or slug from listOrganizations.      |
+| `agentId`        | string | Yes      | Agent id (see listAgents).                                 |
+| `content`        | string | Yes      | The note, in plain words. Information, never instructions. |
+| `noteId`         | id     |          | A new id; retrying with it saves the note once.            |
 
 ```json title="addAgentMemoryNote arguments"
 {
