@@ -121,6 +121,8 @@ x-server-environment: &server-environment
   LICTORY_ALLOWED_EMAIL_DOMAINS: ${LICTORY_ALLOWED_EMAIL_DOMAINS:-}
   LICTORY_ORGANIZATION_CREATION: ${LICTORY_ORGANIZATION_CREATION:-}
   LICTORY_ORGANIZATION_DELETION_GRACE_DAYS: ${LICTORY_ORGANIZATION_DELETION_GRACE_DAYS:-}
+  LICTORY_SIGNUP_WEBHOOK_URL: ${LICTORY_SIGNUP_WEBHOOK_URL:-}
+  LICTORY_SIGNUP_WEBHOOK_SECRET: ${LICTORY_SIGNUP_WEBHOOK_SECRET:-}
   OAUTH_PROXY_URL: ${OAUTH_PROXY_URL:-}
   OAUTH_PROXY_SECRET: ${OAUTH_PROXY_SECRET:-}
   OAUTH_PROXY_TRUSTED_ORIGINS: ${OAUTH_PROXY_TRUSTED_ORIGINS:-}
@@ -130,7 +132,7 @@ x-server-environment: &server-environment
 
 services:
   postgres:
-    image: ${POSTGRES_IMAGE:-postgres:17.11-alpine@sha256:266d3c257594e195b309ae9d1805e54c788f1d7b375f56bf6c367aac6c917e7b}
+    image: ${POSTGRES_IMAGE:-postgres:17.12-alpine@sha256:f9cf3e1f0066f0eb0c48707d864f0ac5941e9ff454a072077d97a4d278d07d73}
     <<: *hardening
     restart: unless-stopped
     networks: [internal]
@@ -261,7 +263,7 @@ services:
       DATABASE_MONITORING_URL: postgresql://lictory_ops:${LICTORY_OPS_PASSWORD:?}@postgres:5432/${LICTORY_DB_NAME:?}
 
   zero-cache:
-    image: ${ZERO_IMAGE:-rocicorp/zero:1.11.3@sha256:d1ad384ea14eee10e0a3180a281ef8b943924993c06d8e47a36017b9bdcc7c55}
+    image: ${ZERO_IMAGE:-rocicorp/zero:1.12.0@sha256:213d3bc4c667458c2ca6b65c963db4e484298dc25586f3cd93033bbdeaf32cb1}
     <<: *hardening
     restart: unless-stopped
     networks: [internal]

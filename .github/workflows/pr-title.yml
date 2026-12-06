@@ -1,10 +1,10 @@
 name: PR title
 
 on:
-  # Deliberate, so the title check also runs for fork PRs and title edits. It
+  # Title edits and label changes rerun the check. It needs no secrets and
   # never checks out or runs PR code (asserted in
   # packages/core/src/release/guardrails.test.ts).
-  pull_request_target: # zizmor: ignore[dangerous-triggers]
+  pull_request:
     types:
       [
         opened,
@@ -26,8 +26,8 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     steps:
-      # No checkout or execution of PR code in pull_request_target.
-      - uses: amannn/action-semantic-pull-request@48f256284bd46cdaab1048c3721360e808335d50 # v6.1.1
+      # Reads the title through the API with the read-only token; no checkout.
+      - uses: amannn/action-semantic-pull-request@66e72920af32222769c386d81f89656ebcb6d6d5 # v6.1.4
         env:
           GITHUB_TOKEN: ${{ github.token }}
         with:

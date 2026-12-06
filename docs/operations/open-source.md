@@ -72,9 +72,11 @@ snapshot in a Markdown file as evidence that protection is enabled.
   requests require maintainer approval for all external contributors. Run
   untrusted PR code on disposable runners without deployment secrets.
   Keep third-party actions pinned to full commit SHAs.
-- Keep the title workflow's `pull_request_target` metadata-only: never execute
-  PR code or title/body text. Review reusable workflows, `workflow_run` and
-  artifact consumption for trust boundaries.
+- Keep the title workflow on `pull_request` with a read-only token and no
+  secrets: never execute PR code or title/body text. Avoid
+  `pull_request_target`, which GitHub blocks on public repositories by
+  default. Review reusable workflows, `workflow_run` and artifact consumption
+  for trust boundaries.
 - Restrict `release` and `websites` environment branches to `main`, with
   required reviewers if appropriate. `RELEASE_MANAGERS` controls who may
   release; when unset only the owner can. See [release access](releases.md#who-can-release)

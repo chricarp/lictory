@@ -45,7 +45,7 @@
     "@hocuspocus/provider": "4.7.1",
     "@next/eslint-plugin-next": "16.4.6",
     "@playwright/test": "^1.64.1",
-    "@rocicorp/zero": "1.11.3",
+    "@rocicorp/zero": "1.12.0",
     "@tailwindcss/postcss": "^4",
     "@types/eslint-plugin-jsx-a11y": "^6.10.1",
     "@types/mdast": "^4.0.4",
@@ -72,14 +72,17 @@
     "tailwindcss": "^4",
     "typescript": "^5",
     "typescript-eslint": "^8.72.1",
-    "ws": "^8.22.0"
+    "ws": "^8.23.1"
   },
   "overrides": {
     "@next/eslint-plugin-next": {
       "fast-glob": "npm:tinyglobby@0.2.17"
     },
+    "cross-spawn": "7.1.2",
+    "tar": "8.0.5",
     "tinypool": "2.2.0",
-    "undici": "7.30.1"
+    "undici": "7.30.1",
+    "ws": "8.23.1"
   },
   "ignoreScripts": [
     "sharp",

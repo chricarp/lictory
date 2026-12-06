@@ -512,7 +512,10 @@ expected application rejections stay in contextual feedback. When the session
 expires or access changes, Zero stops and the workspace asks the person to
 sign in again, then reconnects. When a membership is removed, its rows leave
 every open subscription and the workspace returns to the organization list
-with "Organization access has been removed." A projection that is ever found
+with "Organization access has been removed." Only a membership the server
+confirmed while the page was open counts: one the browser remembers from an
+earlier visit does not, so reopening the address after removal shows that the
+workspace was not found. A projection that is ever found
 inconsistent with the domain is repaired with `rebuildProjections`; a lost
 zero-cache replica is rebuilt from PostgreSQL (see
 [recovery](../operations/recovery.md)).
