@@ -31,7 +31,7 @@ export const siteTagline =
   "A small team and its agents do the work of a much larger one, with people making the decisions.";
 
 /** The short line in the footer of every generated social card. */
-export const siteCardTagline = "From conversation to shipped code.";
+export const siteCardTagline = "Do the work of a much larger team.";
 
 export const siteDescription =
   "One self-hosted product where a small team and its agents agree on specifications, deliver them and keep what they know. People decide. MIT licensed.";

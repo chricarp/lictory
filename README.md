@@ -2,7 +2,7 @@
   <img src="packages/ui/public/brand/lictory-logo.svg" alt="Lictory" width="240" />
 </p>
 
-<h1 align="center">From conversation to shipped code. People decide.</h1>
+<h1 align="center">Do the work of a much larger team. People decide.</h1>
 
 <p align="center">
   The open-source control plane of a software factory: your team and its agents in one self-hosted product.
