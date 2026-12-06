@@ -17,3 +17,4 @@ export * from "@lictory/core/db/channel-schema";
 export * from "@lictory/core/db/code-schema";
 export * from "@lictory/core/db/slack-schema";
 export * from "@lictory/core/db/agent-event-schema";
+export * from "@lictory/core/db/connector-schema";

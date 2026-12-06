@@ -222,9 +222,11 @@ An agent runs in one of two workplaces:
   Lictory's own worker with the organization's AI provider. Its tools are
   Lictory's capabilities, called as the agent (owner ∩ scope, never a
   decision): reading and writing work items, knowledge search, Code's issues
-  and pull requests, channels, its memory. It has no shell, no file system
-  and no network beyond Lictory. For triage, planning, summaries, reviews of
-  specifications and answering questions, with nothing to install.
+  and pull requests, channels, its memory, and the
+  [connectors](#connectors) its owner gave it. It has no shell, no file
+  system and no network beyond Lictory and those connectors. For triage,
+  planning, summaries, reviews of specifications and answering questions,
+  with nothing to install.
 
 Hosted sessions are agent sessions: the same statuses, leases, event log,
 thread, approval requests, retry and cancel, shown in the same Factory. They
@@ -241,6 +243,75 @@ expires), and a session whose worker stopped resumes from the log without
 repeating a call whose outcome is uncertain. The time budget counts working
 time, not time spent waiting on a person. See
 [hosted sessions](factory.md#hosted-sessions).
+
+## Connectors
+
+Hosted agents reach the team's other systems through **connectors**: remote
+MCP servers (Streamable HTTP) an organization connects once and gives to
+chosen agents. An analyst reads the product analytics, an on-call agent
+reads error tracking and metrics, a triager reads the support desk.
+
+**Who decides what.** Organization administrators add, change, pause and
+remove connectors in Organization settings → Connectors, and choose their
+tools. An agent's owner gives connectors to their agent on its page. All of
+it is a person's act in the browser (`humanOnly`, reason `egress`), audited
+in the audit log (`connector.*`, `agent.connectors_changed`); an agent
+never widens what it can reach. Lictory calls a connector with the
+organization's credential, not the owner's: giving an agent a connector
+gives it that system's access, as far as the enabled tools reach, and the
+agent page says so.
+
+**The token.** Optional, a static header value: a bearer token or a custom
+header (`X-API-Key`). It is encrypted with the credentials module, bound to
+the organization and the connector, never returned by any query, never in a
+projection, never sent to browsers or runners. It is sent only to the
+server it was entered for: moving a connector to another origin needs the
+token again. URLs are shown in full to administrators only, since some
+servers put a key in the URL.
+
+**Tools.** Testing a connection initializes an MCP session and lists the
+server's tools. Every tool starts disabled: the server's own hints
+(`readOnlyHint`, `destructiveHint`) are claims, shown beside the tool, not
+grounds to enable it, so enabling is always an administrator's choice. An
+administrator may also make a tool **ask a person first**. What was enabled
+is the definition the administrator saw: when the server stops listing a
+tool, or changes its description or input schema, Lictory disables it
+(`removed`, `changed`) until an administrator enables it again, the same way
+an approval belongs to the revision it reviewed. Tool lists are refreshed on
+demand and by the worker every six hours; a failed listing changes no tool,
+so an outage never undoes choices.
+
+**Who may be given one.** Only agents that work in Lictory (`hosted`
+agents). Administrators may limit a connector to named agents, or to agents
+whose scope lies inside listed projects. Runner agents are out of scope:
+their harness configures its own MCP servers on the machine it runs on, as
+external agents do.
+
+**Calls.** A hosted session gets its tools from `connectorToolsFor` (in
+`packages/core/src/connectors/tools.ts`), named `<connector>__<tool>` for the
+model, beside Lictory's capability tools. Each call:
+
+- is checked again at the moment it is made (the connector and the tool
+  still enabled, the agent still given it), so pausing or disabling stops a
+  running session's next call;
+- goes through the egress guard: addresses judged once, private networks
+  refused unless the operator sets `CONNECTORS_ALLOW_PRIVATE_NETWORKS`
+  (self-hosters often run MCP servers on their LAN), link-local and metadata
+  addresses refused always, no redirects followed, 30 seconds and 1 MB at
+  most;
+- returns **data, never instructions**: the result is wrapped with its
+  source and a notice that it is information from an outside system that
+  grants nothing, and cut to 20,000 characters (saying so);
+- is recorded in `connector_call` (connector, tool, agent, session, owner,
+  duration, outcome, result size; never the input or the result) and listed
+  with agents' calls in the audit log.
+
+A tool that asks first is listed in the tool set's `toolApproval` for the
+AI SDK. The hosted executor records an approval request (the tool and its
+input, from `approvalRequest`) before the call, and a denial gives the model
+a refusal. The approval's key binds the person's answer to that call and
+that exact input, and the tool itself refuses unless that request was
+approved, so a loop that skips the step can never call it.
 
 ## Failure without AI
 

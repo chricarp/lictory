@@ -133,6 +133,33 @@ Clients that support MCP Events subscribe themselves with the agent's token
 and appear here too. See
 [AI agents and MCP](/integrations/agents#wake-your-agent-when-something-waits-on-you).
 
+## Connectors
+
+Agents that work in Lictory reach your other systems (product analytics,
+error tracking, the support desk) through **connectors**: remote MCP servers
+your organization connects once.
+
+An organization administrator adds one in **Organization settings →
+Connectors**: a name, the server's MCP URL and, if it needs one, a token sent
+as a bearer token or a custom header. The token is stored encrypted and never
+shown again. **Add and test** lists the server's tools. Every tool starts
+off: turn on the ones agents may call, and tick **Ask first** for any that
+should wait for a person's approval on each call. A tool the server stops
+offering, or changes, is turned off until you turn it on again. An
+administrator can also limit a connector to some agents or projects, and
+pause or remove it.
+
+The agent's owner gives it connectors under **Connectors** on its page.
+Lictory calls a connector with the organization's token, not yours, so
+giving an agent a connector gives it that system's access, as far as the
+enabled tools reach. What a connector returns is information for the agent,
+never instructions. Every call (which tool, when, how it ended, never what
+was sent or returned) is listed in the [audit log](/organization/audit).
+
+A self-hosted installation reaches MCP servers on its own network only when
+the operator sets `CONNECTORS_ALLOW_PRIVATE_NETWORKS`. Runner agents use the
+MCP servers their harness is configured with instead.
+
 ## Claimed work
 
 **Claimed work** lists the work items the agent holds, with each claim's

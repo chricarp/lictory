@@ -155,6 +155,19 @@ export const auditActions = {
     category: "access",
     label: "Unlinked a channel from Slack",
   },
+  // Connectors (docs/internals/agents-at-work.md#connectors): outside
+  // systems an organization's agents may reach with its credential.
+  "connector.created": { category: "access", label: "Added a connector" },
+  "connector.updated": { category: "access", label: "Changed a connector" },
+  "connector.removed": { category: "access", label: "Removed a connector" },
+  "connector.tool_changed": {
+    category: "access",
+    label: "Changed a connector's tool",
+  },
+  "agent.connectors_changed": {
+    category: "access",
+    label: "Changed an agent's connectors",
+  },
   // Autopilot (docs/internals/claims.md#the-dispatcher): Lictory merged an
   // agent's pull request under a project's autonomy policy. The actor is
   // the administrator whose policy authorized it.
@@ -208,7 +221,7 @@ export type AuditAction = keyof typeof auditActions;
 // One audit log entry as the server returns it.
 export type AuditEntry = {
   id: string;
-  source: "event" | "configuration" | "agent";
+  source: "event" | "configuration" | "agent" | "connector";
   category: AuditCategory;
   at: string;
   actor: { id: string; name: string | null; email: string | null } | null;

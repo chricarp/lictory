@@ -78,7 +78,7 @@ const eventCategories = new Set<AuditCategory>([
 ]);
 
 function conditions(
-  alias: "e" | "c" | "i",
+  alias: "e" | "c" | "i" | "k",
   actorColumn: string,
   organizationId: string,
   filters: AuditLogFilters,
@@ -196,6 +196,25 @@ async function auditLogPage(
       where ${sql.join(where, sql` and `)}
       order by i.created_at desc, i.id desc
       limit ${take})`);
+    // Connector calls hosted agents made, as their owner: which tool of
+    // which outside system, how long, how it ended (never the payload).
+    const calls = conditions("k", "user_id", organizationId, options, cursor);
+    branches.push(sql`(select 'connector' as source, k.id, ${iso("k")},
+        k.created_at, k.user_id as actor_id, u.name as actor_name,
+        u.email as actor_email, k.tool as action,
+        'agent' as target_type, k.agent_id as target_id,
+        a.name as target_label,
+        jsonb_build_object('connector', k.connector_name,
+          'connectorId', k.connector_id, 'sessionId', k.session_id,
+          'outcome', k.outcome, 'error', k.error,
+          'durationMs', k.duration_ms, 'truncated', k.truncated) as detail
+      from connector_call k
+      left join "user" u on u.id = k.user_id
+      left join agent a on a.id = k.agent_id
+        and a.organization_id = k.organization_id
+      where ${sql.join(calls, sql` and `)}
+      order by k.created_at desc, k.id desc
+      limit ${take})`);
   }
 
   const rows = (await db.execute(sql`
@@ -220,6 +239,9 @@ const roleName = (role: unknown) =>
   typeof role === "string" && /\b(owner|admin)\b/.test(role)
     ? "admin"
     : "member";
+
+const quotedName = (value: string | null | undefined) =>
+  value ? `“${value}”` : "a connector";
 
 const quoted = (value: string | null | undefined) =>
   value ? `“${value}”` : "an access token";
@@ -339,6 +361,27 @@ function describeEvent(row: Row, detail: Record<string, unknown>) {
           }`
         : `Withdrew the override of ${check} on ${item}${revision}`;
     }
+    case "connector.created":
+      return `Connected ${quotedName(row.target_label)}${
+        typeof detail.host === "string" ? ` at ${detail.host}` : ""
+      }`;
+    case "connector.removed":
+      return `Removed the connector ${quotedName(row.target_label)}`;
+    case "connector.tool_changed":
+      return `${
+        detail.enabled === true
+          ? "Enabled"
+          : detail.enabled === false
+            ? "Disabled"
+            : detail.asksFirst === true
+              ? "Made ask first"
+              : "Stopped asking first for"
+      } ${typeof detail.tool === "string" ? `“${detail.tool}”` : "a tool"} of ${quotedName(row.target_label)}`;
+    case "agent.connectors_changed": {
+      const added = Array.isArray(detail.added) ? detail.added.length : 0;
+      const removed = Array.isArray(detail.removed) ? detail.removed.length : 0;
+      return `Changed ${target}'s connectors (${added} given, ${removed} taken away)`;
+    }
     case "access_token.revoked":
       return `Revoked access token ${quoted(row.target_label)}`;
     case "two_factor.requirement_changed":
@@ -384,6 +427,22 @@ function toEntry(row: Row): AuditEntry {
       label: "Changed configuration",
       summary: describeConfiguration(row.action, recorded, names ?? {}),
       detail: recorded,
+    };
+  }
+  if (row.source === "connector") {
+    const connector =
+      typeof detail.connector === "string" ? detail.connector : "a connector";
+    return {
+      ...base,
+      category: "agent",
+      action: row.action,
+      label: "Connector call",
+      summary: `${row.target_label ?? "An agent"} called ${row.action} on ${connector}${
+        typeof detail.outcome === "string" && detail.outcome !== "ok"
+          ? ` (${detail.outcome})`
+          : ""
+      }`,
+      detail,
     };
   }
   if (row.source === "agent") {

@@ -18,6 +18,7 @@ import { OrganizationAudit } from "@lictory/platform/components/settings/org-aud
 import { OrganizationExport } from "@lictory/platform/components/settings/org-export";
 import { OrganizationDeletion } from "@lictory/platform/components/settings/org-deletion";
 import { SlackConnection } from "@lictory/platform/components/settings/org-slack";
+import { OrganizationConnectors } from "@lictory/platform/components/settings/org-connectors";
 import {
   organizationSettingsSections,
   type OrganizationSettingsSectionId,
@@ -79,6 +80,7 @@ export function OrganizationSettingsSection({ section }: { section: string }) {
       {active === "delete" && <OrganizationDeletion />}
       {active === "types" && <OrganizationTypes />}
       {active === "integrations" && <Integrations />}
+      {active === "connectors" && <OrganizationConnectors />}
       {active === "code" && <CodeHostSettings />}
       {active === "intelligence" && <OrganizationIntelligence />}
     </>

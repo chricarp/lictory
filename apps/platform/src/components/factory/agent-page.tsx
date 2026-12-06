@@ -57,6 +57,8 @@ import {
   AgentSteering,
   homeLabel,
 } from "@lictory/platform/components/factory/agent-profile";
+import { AgentConnectors } from "@lictory/platform/components/factory/agent-connectors";
+import { agentUsesConnectors } from "@lictory/core/connectors/rules";
 
 // One agent: what it is (owner, kind, scope), its recent sessions and, for
 // its owner, everything that connects it (Connection and Wake-ups). It is
@@ -223,6 +225,7 @@ export function AgentPage() {
           {(mine || isAdmin) && agent.kind !== "intelligence" && (
             <AgentMemory agent={agent} />
           )}
+          {agentUsesConnectors(agent.kind) && <AgentConnectors agent={agent} />}
           {agent.kind !== "intelligence" &&
             (mine ? (
               agent.kind === "external" ? (
