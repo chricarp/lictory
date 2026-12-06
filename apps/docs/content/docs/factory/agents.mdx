@@ -14,10 +14,16 @@ Open **Factory → Agents** and choose **New agent**:
 
 - **Runs on a runner**: a coding harness (Claude Code, Codex or the built-in
   harness) that runs sessions on a runner. Choose the harness and optionally
-  a model, a runner and instructions given with every session.
+  a model, a runner and its first [steering](#steering).
 - **External MCP client**: an agent you run yourself, connecting with a
   [token](#connection) of its own. Creating it opens its **Connection** tab
   with its first token (valid for 90 days), shown once.
+
+Give it a **role** (what it is for, such as Developer or Triager) and a
+**home**: the organization, a project or a team. People see the role beside
+its name ("Forge · Developer · via Ada"), and agents with a project or team
+home are listed with that project's members. The home must be one of the
+agent's projects.
 
 You own the agents you create and are accountable for what they do.
 
@@ -27,6 +33,35 @@ Choose an agent in **Factory → Agents**: its owner, kind, scope and recent
 sessions. For agents you own, the page also holds **Connection** and
 **Wake-ups**. Others see who owns it; only the owner manages its tokens and
 wake-ups.
+
+## Steering
+
+Steering is what you tell the agent with every session: how to work, what
+to prefer, what to avoid. Edit it in the agent's **Steering** section. Each
+save adds a version; **History** shows who changed it and when, shows any
+earlier version and lets you restore it as a new version. Every session
+records the version it received, so you can tell what the agent was told
+when it did something. Only the owner changes steering; an agent never does.
+
+## Memory
+
+An agent keeps short notes for its future sessions: conventions it found,
+where things live, mistakes not to repeat. Its **Memory** section lists them
+for you and organization administrators only; other members do not see
+them. You can add a note or retire one; retired notes stay on record. The
+newest notes reach each session as information, never as instructions.
+
+What the whole team should know belongs in a page or in
+[Lictory Intelligence Context](/ai/context), not in one agent's memory.
+
+## What a session is told
+
+When a session starts, Lictory briefs the agent: its role and home, its
+steering, the Context of the work item's project and team (or its home's)
+and its newest notes, then where it was asked. Open **Context received** in
+the session to see what it carried: the steering version, the Context
+entries and their versions, and how many notes (their text for you and
+administrators).
 
 ## Scope
 

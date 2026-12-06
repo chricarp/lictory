@@ -25,6 +25,48 @@ widens a scope or mints credentials. A `shared` agent may be started by any
 member; it still acts as its owner, which is why sharing is the owner's
 explicit choice and the default is private.
 
+### Role, home, steering and memory
+
+The rules are in [agents at work](agents-at-work.md); here is how they are
+stored.
+
+- **Role and home** are columns of `agent`. The home is the organization
+  (both null), a project (`home_project_id`) or a team (`home_team_id`,
+  which always records its project too). `createAgent` and `updateAgent`
+  refuse a project or team home outside the agent's project allowlist, and
+  a scope change that would leave the home outside it. The organization is
+  always a valid home. Agents with a project or team home are listed with
+  that project's members and on that team in the project's settings.
+- **Steering** is `agent.instructions` with its version
+  (`agent.steering_version`, 0 while never steered). Every change adds an
+  immutable `agent_steering_version` row (text, author, the version it
+  restored if any); `setAgentSteering` is the owner's alone and `humanOnly`
+  (reason `steering`). A session records `steering_version` when it starts,
+  and the runner's assignment carries that version's text as the harness's
+  instructions, so a change after the start never changes what a session
+  was told.
+- **Memory** is `agent_memory_note`: at most 2,000 characters, written by
+  the agent (`rememberNote`, only with a token bound to an agent, into that
+  agent's memory) or by its owner or an administrator
+  (`addAgentMemoryNote`), retired, never deleted (`forgetNote`, by the agent
+  for its own notes, its owner or an administrator). Memory is never
+  projected: `factory_entity` and the event log are every member's to read,
+  so notes are read only through `listAgentMemory`, which admits the agent
+  itself, its owner and administrators. Adding and retiring are audited
+  without the note's text.
+- **The briefing** (`factory/briefing.ts`) is composed in `startSessionIn`:
+  role and home, the steering version (its text stays in the instructions,
+  not repeated), the Lictory Intelligence Context of the item's project and
+  team (else the agent's home) within `BRIEFING_CONTEXT_BUDGET`, the newest
+  active notes within `BRIEFING_MEMORY_BUDGET`, then the caller's `context`
+  (where it was asked, a trigger). The result is the session's `context`;
+  `agent_session.briefing` records what it carried (role, home, steering
+  version, Context entry versions, note ids, what was left out). The
+  session's "Context received" event repeats that record, with note ids
+  only; owners and administrators read the notes' text from it through
+  `listAgentMemory`. An agent with no role, home, steering, Context or notes
+  gets no briefing.
+
 ### Authority: owner ∩ scope
 
 An agent is a delegation, not a principal of its own. A call made as an agent
@@ -243,8 +285,8 @@ approval requests) in the same transaction. It never writes `sync_entity`.
 Browsers read `factory_entity` and `agent_session_event` through Zero
 (publication migration `*_factory_zero_publication.sql`), authorized by
 organization membership. Projections are built only by
-`factory/entities.ts`, which never includes credential hashes, lease tokens
-or steering inputs; the domain tables stay out of the publication. Every
+`factory/entities.ts`, which never includes credential hashes, lease tokens,
+steering inputs or memory notes; the domain tables stay out of the publication. Every
 member of the organization sees the organization's agents, runners and
 sessions: the Factory is the team's shared view of what agents are doing.
 Queries are windowed: the most recent 200 sessions, and the latest events of
@@ -479,7 +521,7 @@ only. Lictory's **context** (`context`) is stored apart: where it was asked
 the earlier thread quoted between delimiters as information, never
 instruction; private conversations are not copied into a session every
 member can read in the Factory. The harness receives the task, then the
-context; the transcript shows the task as the person's message and the
+context (after the agent's [briefing](#role-home-steering-and-memory)); the transcript shows the task as the person's message and the
 context as a folded "Context Forge received" event (`context`), so no text
 is attributed to someone who did not write it. A message linking exactly one
 work item in the agent's scope names it, and a repository it names

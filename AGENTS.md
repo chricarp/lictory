@@ -410,6 +410,31 @@ Intelligence. It never has more access than its owner.
 
 ---
 
+## Role
+
+What an agent is for, in a few words people read beside its name ("Forge ·
+Developer · via Ada"). Its home (the organization, a project or a team,
+inside its scope) says where it belongs. Neither grants anything.
+
+---
+
+## Steering
+
+The instructions an agent's owner gives it with every session. Versioned:
+each change adds an immutable version and each session records the version
+it received. Only the owner changes it; an agent never does.
+
+---
+
+## Agent memory
+
+Short notes an agent keeps for its future sessions, private to its owner and
+administrators. Information, never instructions or permission; retiring a
+note keeps the record. Memory is not knowledge: what the team should know
+belongs in Spaces or Context.
+
+---
+
 ## Agent session
 
 One run of an agent on one task, with its status, an append-only event log

@@ -18,8 +18,8 @@ runners are specified in [the Factory](factory.md); authority in
 
 ## The four parts of the product an agent uses
 
-| Part                     | What the agent gets from it                                                                 |
-| ------------------------ | ------------------------------------------------------------------------------------------- |
+| Part                     | What the agent gets from it                                                                |
+| ------------------------ | ------------------------------------------------------------------------------------------ |
 | **Lictory Work**         | The agreed work: items, approved specifications, readiness, claims, the Definition of Done |
 | **Lictory Spaces**       | The team's written knowledge, read through knowledge search and pages                      |
 | **Lictory Intelligence** | Models, the organization, project and team context, and the agent's own memory             |
@@ -43,7 +43,9 @@ project. The home decides:
 - where it is listed (the project's or team's people, beside its members),
 - the default channel its responsibilities report to.
 
-The home must lie inside the agent's scope. Scope, not home, is authority.
+A project or team home must lie inside the agent's scope (its projects);
+the organization is a valid home for every agent. A team home always names
+its project. Scope, not home, is authority.
 
 ## Steering
 
@@ -70,6 +72,11 @@ that wrote it.
   with its owner's access and may remember what other members cannot see.
 - Notes are immutable; retiring keeps the record. A briefing carries the
   newest active notes within a fixed budget and records which it carried.
+  The session's transcript, which every member reads, names the notes it
+  carried by id only.
+- A note belongs to the agent whose token wrote it, never to one the call
+  names. Writing is a command, so a read-only agent reads its memory but
+  keeps no notes.
 
 Memory is not knowledge. What the whole team should know belongs in Spaces
 or in Context, which people own and review.
@@ -82,7 +89,11 @@ current steering, the compounded Context of the item's (else its home's)
 organization, project and team, and its memory, each within a budget, then
 what the session is about (the item, the conversation, the trigger). The
 session records exactly which steering version, Context versions and notes
-it received. The harness receives the task first and the briefing second, as
+it received. The steering reaches the harness as its instructions; the
+briefing names its version rather than repeating it, so one text is the
+steering. An agent with nothing to brief (no role, home, steering, Context
+or notes) receives only what the session is about. The harness receives
+the task first and the briefing second, as
 [sessions in channels](factory.md#sessions-in-channels) already separates
 a person's words from Lictory's.
 
@@ -98,16 +109,16 @@ optional channel its sessions report to.
 Triggers are a schedule (hourly, daily or on weekdays at a time, weekly on a
 day, in a time zone) or an event from a fixed catalog:
 
-| Event                     | Fires when                                                      |
-| ------------------------- | --------------------------------------------------------------- |
-| `issue.opened`            | the code host reports a new issue in a repository               |
-| `pull_request.opened`     | a code pull request is opened (not by a Lictory session)        |
-| `checks.failed`           | required checks fail on a pull request or a default branch head |
-| `item.created`            | a work item is created in the project                           |
-| `item.ready`              | a spec-backed item becomes Ready                                |
-| `specification.approved`  | an item's scope is accepted                                     |
-| `message.posted`          | a person posts in the channel (not a reply in a session thread) |
-| `session.failed`          | another agent's session fails                                   |
+| Event                    | Fires when                                                      |
+| ------------------------ | --------------------------------------------------------------- |
+| `issue.opened`           | the code host reports a new issue in a repository               |
+| `pull_request.opened`    | a code pull request is opened (not by a Lictory session)        |
+| `checks.failed`          | required checks fail on a pull request or a default branch head |
+| `item.created`           | a work item is created in the project                           |
+| `item.ready`             | a spec-backed item becomes Ready                                |
+| `specification.approved` | an item's scope is accepted                                     |
+| `message.posted`         | a person posts in the channel (not a reply in a session thread) |
+| `session.failed`         | another agent's session fails                                   |
 
 Rules:
 
