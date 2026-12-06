@@ -16,7 +16,6 @@
     "verbatimModuleSyntax": true,
     "jsx": "react-jsx",
     "incremental": true,
-    "baseUrl": ".",
     "paths": {
       "@lictory/core/*": ["./packages/core/src/*"],
       "@lictory/ui/*": ["./packages/ui/src/*"],

@@ -485,6 +485,25 @@ export const declarations: readonly Declaration[] = [
       "Days between an owner scheduling an organization's deletion and the deletion itself (1 to 365). The organization is locked meanwhile, and an owner can cancel. Applies to deletions scheduled after a change.",
   },
 
+  {
+    name: "LICTORY_SIGNUP_WEBHOOK_URL",
+    group: "Access policy",
+    services: ["api"],
+    default: "off",
+    secret: "issued",
+    description:
+      "An http(s) URL that receives a POST when an account (`user.created`) or an organization (`workspace.created`) is created: identifiers only, best effort, never delaying or failing the sign-up. Logs name its host only. See apps/docs/content/docs/self-hosting/signup-webhook.mdx.",
+  },
+  {
+    name: "LICTORY_SIGNUP_WEBHOOK_SECRET",
+    group: "Access policy",
+    services: ["api"],
+    default: "unsigned",
+    secret: "generated",
+    description:
+      'Signs signup webhook deliveries: `Lictory-Signature: t=<unix seconds>,v1=<hex HMAC-SHA256 of "<t>.<body>">`.',
+  },
+
   // ------------------------------------------------------------- sync (Zero)
   {
     name: "ZERO_QUERY_API_KEY",

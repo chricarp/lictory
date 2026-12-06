@@ -22,7 +22,7 @@ services:
   # triggers that replicate schema changes incrementally (without them, every
   # migration resets all synced state).
   postgres:
-    image: postgres:17-alpine@sha256:266d3c257594e195b309ae9d1805e54c788f1d7b375f56bf6c367aac6c917e7b
+    image: postgres:17-alpine@sha256:f9cf3e1f0066f0eb0c48707d864f0ac5941e9ff454a072077d97a4d278d07d73
     environment:
       POSTGRES_DB: lictory
       POSTGRES_USER: lictory
@@ -54,7 +54,7 @@ services:
   # its own (as in production), separate from the application's data. Created
   # here rather than by an init script so existing volumes get it too.
   postgres-setup:
-    image: postgres:17-alpine@sha256:266d3c257594e195b309ae9d1805e54c788f1d7b375f56bf6c367aac6c917e7b
+    image: postgres:17-alpine@sha256:f9cf3e1f0066f0eb0c48707d864f0ac5941e9ff454a072077d97a4d278d07d73
     environment:
       PGHOST: postgres
       PGUSER: lictory
@@ -76,7 +76,7 @@ services:
   # zero-cache replicates) before zero-cache starts. Re-run after generating a
   # migration with `docker compose run --rm migrate` or `bun run db:migrate`.
   migrate:
-    image: oven/bun:1.4.4-alpine@sha256:4cf82f5686b196504fe119db3fcd9185b191f82ece82c40680e597228ec6070a
+    image: oven/bun:1.4.5-alpine@sha256:da816670775f4c2b4e990b6b1847cf5540dcdc721a42033dd331ce7a88ba6a3b
     working_dir: /app
     command: ["bun", "scripts/migrate.ts"]
     environment:
@@ -140,7 +140,7 @@ services:
     restart: unless-stopped
 
   mailpit:
-    image: axllent/mailpit:v1.33@sha256:aef2aacc11f075ec0fb6874275ee4a421e688e11a96ebb296134d1735c7761ce
+    image: axllent/mailpit:v1.34@sha256:23a2ef85bc50853ab3093645d1d64679afd8887e89da5e48a88940c172591a4e
     environment:
       MP_SMTP_AUTH_ACCEPT_ANY: "1"
       MP_SMTP_AUTH_ALLOW_INSECURE: "1"

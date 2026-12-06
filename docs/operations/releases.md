@@ -29,8 +29,9 @@ package-based nightly patch calculation.
 
 Titles follow [Conventional Commits 1.0](https://www.conventionalcommits.org/en/v1.0.0/).
 The required **Conventional PR title** check uses the pinned
-`amannn/action-semantic-pull-request` action. It runs without checking out PR
-code, including on fork PRs. Editing a title reruns the check.
+`amannn/action-semantic-pull-request` action on `pull_request`. It runs
+without checking out PR code; on fork PRs it waits for a maintainer to approve
+the run. Editing a title reruns the check.
 
 | PR title                                                                          | Effect after a published stable `1.4.2` |
 | --------------------------------------------------------------------------------- | --------------------------------------- |
