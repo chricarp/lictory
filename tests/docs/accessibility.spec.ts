@@ -6,6 +6,7 @@ import { expectNoAccessibilityViolations } from "../helpers/accessibility";
 const pages = [
   "/",
   "/getting-started",
+  "/factory/agents-at-work",
   "/factory/runners",
   "/basics/account",
   "/basics/accessibility",

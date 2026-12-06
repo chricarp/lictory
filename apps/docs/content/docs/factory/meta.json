@@ -1,4 +1,11 @@
 {
   "title": "Factory",
-  "pages": ["index", "autonomy", "runners", "agents", "responsibilities"]
+  "pages": [
+    "index",
+    "agents-at-work",
+    "autonomy",
+    "runners",
+    "agents",
+    "responsibilities"
+  ]
 }
