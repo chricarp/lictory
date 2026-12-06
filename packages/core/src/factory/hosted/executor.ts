@@ -1,5 +1,11 @@
 import { and, asc, eq, inArray } from "drizzle-orm";
-import { isStepCount, streamText, type LanguageModel } from "ai";
+import {
+  isStepCount,
+  streamText,
+  type LanguageModel,
+  type ModelMessage,
+  type ToolSet,
+} from "ai";
 import * as s from "@lictory/core/db/schema";
 import type {
   AnyCapability,
@@ -343,7 +349,17 @@ export async function runHostedSession(
       let finished: string | null = null;
       for (const call of step.calls) {
         if (call.name === ASK_PERSON) {
-          asks.push({ ...call, result: null, asked: false, sequence: 0 });
+          asks.push({
+            callId: call.callId,
+            name: call.name,
+            input:
+              call.input && typeof call.input === "object"
+                ? (call.input as Record<string, unknown>)
+                : {},
+            result: null,
+            asked: false,
+            sequence: 0,
+          });
           continue;
         }
         if (call.name === FINISH) {
@@ -673,8 +689,8 @@ const errorText = (error: unknown) =>
 async function modelStep(input: {
   model: LanguageModel;
   system: string;
-  messages: Parameters<typeof streamText>[0]["messages"];
-  tools: Parameters<typeof streamText>[0]["tools"];
+  messages: ModelMessage[];
+  tools: ToolSet;
   signal: AbortSignal;
 }) {
   let failure: unknown;
