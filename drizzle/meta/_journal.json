@@ -479,6 +479,13 @@
       "breakpoints": true
     },
     {
+      "idx": 68,
+      "version": "7",
+      "when": 1796516110572,
+      "tag": "0068_agent_profile_memory",
+      "breakpoints": true
+    },
+    {
       "idx": 69,
       "version": "7",
       "when": 1796516154060,

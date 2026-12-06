@@ -21,6 +21,60 @@ export function sessionTitle(title: string) {
   return title.replace(/(^|\s)@@+(?=[\w-])/g, "$1@");
 }
 
+// What a session's briefing carried (`agent_session.briefing`), so "what
+// was the agent told?" stays answerable after steering, Context or memory
+// change.
+export type SessionBriefingRecord = {
+  role: string;
+  home: {
+    scope: "organization" | "project" | "team";
+    projectId: string | null;
+    teamId: string | null;
+    name: string;
+  };
+  steeringVersion: number;
+  // The Context compounded for the work: whose (the item's or the home's)
+  // and the exact entry versions.
+  contextFor: { projectId: string | null; teamId: string | null };
+  context: {
+    entryId: string;
+    versionId: string;
+    version: number;
+    scope: "organization" | "project" | "team";
+    scopeName: string;
+    title: string;
+    truncated: boolean;
+  }[];
+  contextOmitted: number;
+  noteIds: string[];
+  notesOmitted: number;
+};
+
+// One version of an agent's steering (listAgentSteering).
+export type SteeringVersion = {
+  version: number;
+  text: string;
+  authorId: string;
+  // The earlier version whose text this one restored.
+  restoredFrom: number | null;
+  createdAt: string;
+};
+
+// One note of an agent's memory (listAgentMemory). Never projected.
+export type MemoryNote = {
+  id: string;
+  agentId: string;
+  content: string;
+  // The session that wrote it, or null when a person added it.
+  sessionId: string | null;
+  createdById: string;
+  createdByAgent: boolean;
+  createdAt: string;
+  retiredAt: string | null;
+  retiredById: string | null;
+  retiredBySessionId: string | null;
+};
+
 export type AgentKind = "runner" | "external" | "intelligence" | "hosted";
 
 // Agents that run sessions: on a runner, or in Lictory itself.
@@ -35,12 +89,20 @@ export function agentEntity(row: AgentRow) {
     handle: row.handle,
     name: row.name,
     description: row.description,
+    role: row.role,
+    // Null: the organization. A team home also names its project.
+    homeProjectId: row.homeProjectId,
+    homeTeamId: row.homeTeamId,
     avatar: row.avatar,
     ownerId: row.ownerId,
     kind: row.kind,
     harness: row.harness as HarnessId | null,
     model: row.model,
+    // The current steering and its version (0: never steered). Earlier
+    // versions: listAgentSteering. Memory is never projected (private to
+    // the owner and administrators).
     instructions: row.instructions,
+    steeringVersion: row.steeringVersion,
     access: row.access as AgentAccess,
     projectIds: row.projectIds ?? null,
     shared: row.shared,
@@ -228,6 +290,8 @@ export function sessionEntity(row: SessionRow, approvals: ApprovalRow[]) {
     startedByPolicy: row.startedByPolicy ?? null,
     // A responsibility started it: "Triage new issues · set by Ada".
     startedByResponsibility: row.startedByResponsibility ?? null,
+    // The steering version it received (null before briefings existed).
+    steeringVersion: row.steeringVersion ?? null,
     status: row.status,
     title: row.title,
     prompt:

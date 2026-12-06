@@ -84,6 +84,7 @@ export function ClaimOwner({
         agent={agent ?? { id: claim.agentId, name: claim.agentName }}
         ownerId={claim.ownerId}
         size={size}
+        showRole={false}
         className="min-w-0"
       />
       {forWhom && (

@@ -140,6 +140,7 @@ function Conversation({ channel }: { channel: Channel }) {
           handle: a.handle,
           kind: "agent" as const,
           avatar: a.avatar,
+          role: a.role,
         })),
     ],
     [directory.members, factory.agents],

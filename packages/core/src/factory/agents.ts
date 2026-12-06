@@ -9,7 +9,10 @@ import {
   type Database,
   type Tx,
 } from "@lictory/core/domain/service";
-import { agentEntity } from "@lictory/core/factory/entities";
+import {
+  agentEntity,
+  type SteeringVersion,
+} from "@lictory/core/factory/entities";
 import { harnessIds, type HarnessId } from "@lictory/core/factory/protocol";
 import {
   factoryWrite,
@@ -30,12 +33,19 @@ export type AgentInput = {
   name: string;
   handle: string;
   description?: string;
+  role?: string;
+  // The home: both null for the organization; a team implies its project
+  // (given or not). Replaced together when either is given.
+  homeProjectId?: string | null;
+  homeTeamId?: string | null;
   avatar?: string | null;
   // `runner`: a harness on a runner; `hosted`: in Lictory itself (its
   // worker, with Lictory's capabilities as tools); `external`: an MCP client.
   kind: "runner" | "hosted" | "external";
   harness?: HarnessId | null;
   model?: string | null;
+  // The first steering (version 1). Later changes go through
+  // setAgentSteering, which versions them.
   instructions?: string;
   access: "read" | "write";
   projectIds?: string[] | null;
@@ -120,6 +130,8 @@ async function validate(
         "One of the chosen projects is unavailable.",
       );
   }
+  if (input.role !== undefined && input.role.trim().length > 60)
+    throw new DomainError("validation", "Keep the role under 60 characters.");
   if (input.defaultRunnerId) {
     const [found] = await tx
       .select({ id: s.runner.id })
@@ -134,6 +146,70 @@ async function validate(
     if (!found)
       throw new DomainError("validation", "That runner is unavailable.");
   }
+  return resolveHome(tx, organizationId, input, current);
+}
+
+// The agent's home after a change: given (either field), or its current
+// one. A team implies its project; a project or team home must lie inside
+// the scope the agent will have, which a scope change is checked against
+// too. The organization is every agent's home by default.
+async function resolveHome(
+  tx: Tx,
+  organizationId: string,
+  input: Partial<AgentInput>,
+  current?: AgentRow,
+) {
+  const given =
+    input.homeProjectId !== undefined || input.homeTeamId !== undefined;
+  let projectId = given
+    ? (input.homeProjectId ?? null)
+    : (current?.homeProjectId ?? null);
+  const teamId = given
+    ? (input.homeTeamId ?? null)
+    : (current?.homeTeamId ?? null);
+  if (given && teamId) {
+    const [team] = await tx
+      .select({ projectId: s.team.projectId, archivedAt: s.team.archivedAt })
+      .from(s.team)
+      .where(
+        and(eq(s.team.organizationId, organizationId), eq(s.team.id, teamId)),
+      );
+    if (!team || team.archivedAt)
+      throw new DomainError("validation", "That team is unavailable.");
+    if (projectId && projectId !== team.projectId)
+      throw new DomainError(
+        "validation",
+        "That team belongs to another project. Choose the team alone; its project comes with it.",
+      );
+    projectId = team.projectId;
+  }
+  let projectName: string | null = null;
+  if (projectId) {
+    const [project] = await tx
+      .select({ name: s.project.name, archivedAt: s.project.archivedAt })
+      .from(s.project)
+      .where(
+        and(
+          eq(s.project.organizationId, organizationId),
+          eq(s.project.id, projectId),
+        ),
+      );
+    if (!project || (given && project.archivedAt))
+      throw new DomainError("validation", "That project is unavailable.");
+    projectName = project.name;
+  }
+  const scope =
+    input.projectIds !== undefined
+      ? input.projectIds?.length
+        ? input.projectIds
+        : null
+      : (current?.projectIds ?? null);
+  if (scope && projectId && !scope.includes(projectId))
+    throw new DomainError(
+      "validation",
+      `${projectName ?? "That project"} is outside the agent's projects. Its home must lie inside its scope: add the project to its scope or choose another home.`,
+    );
+  return { homeProjectId: projectId, homeTeamId: teamId };
 }
 
 const agentTarget = (row: AgentRow) => ({
@@ -166,7 +242,8 @@ export async function createAgent(
         throw new DomainError("conflict", "This agent id is already used.");
       return agentEntity(existing);
     }
-    await validate(tx, organizationId, input);
+    const home = await validate(tx, organizationId, input);
+    const steering = input.instructions?.trim() ?? "";
     const [row] = await tx
       .insert(s.agent)
       .values({
@@ -175,6 +252,8 @@ export async function createAgent(
         handle: normalizeHandle(input.handle),
         name: input.name.trim(),
         description: input.description?.trim() ?? "",
+        role: input.role?.trim() ?? "",
+        ...home,
         avatar: input.avatar ?? null,
         // The person creating an agent is accountable for it.
         ownerId: userId,
@@ -182,7 +261,8 @@ export async function createAgent(
         kind: input.kind,
         harness: input.kind === "runner" ? (input.harness ?? null) : null,
         model: input.kind === "external" ? null : present(input.model),
-        instructions: input.instructions?.trim() ?? "",
+        instructions: steering,
+        steeringVersion: steering ? 1 : 0,
         access: input.access,
         projectIds: input.projectIds?.length ? input.projectIds : null,
         shared: input.shared ?? false,
@@ -190,6 +270,14 @@ export async function createAgent(
           input.kind === "runner" ? (input.defaultRunnerId ?? null) : null,
       })
       .returning();
+    if (steering)
+      await tx.insert(s.agentSteeringVersion).values({
+        organizationId,
+        agentId,
+        version: 1,
+        text: steering,
+        authorId: userId,
+      });
     await projectAgent(tx, row!);
     // Lictory's own runner appears with the first agent that works there.
     if (row!.kind === "hosted") await ensureHostedRunnerIn(tx, organizationId);
@@ -203,6 +291,8 @@ export async function createAgent(
         harness: row!.harness,
         access: row!.access,
         projectIds: row!.projectIds,
+        homeProjectId: row!.homeProjectId,
+        homeTeamId: row!.homeTeamId,
       },
     });
     return agentEntity(row!);
@@ -227,7 +317,7 @@ export async function updateAgent(
   userId: string,
   organizationId: string,
   agentId: string,
-  changes: Partial<Omit<AgentInput, "kind">> & {
+  changes: Partial<Omit<AgentInput, "kind" | "instructions">> & {
     // Where it works: an agent moves between a runner and Lictory.
     kind?: "runner" | "hosted";
   },
@@ -276,7 +366,7 @@ export async function updateAgent(
           "invalid_state",
         );
     }
-    await validate(
+    const home = await validate(
       tx,
       organizationId,
       { ...changes, kind: kind as AgentInput["kind"] },
@@ -285,6 +375,8 @@ export async function updateAgent(
     const [row] = await tx
       .update(s.agent)
       .set({
+        ...home,
+        ...(changes.role !== undefined && { role: changes.role.trim() }),
         ...(moved && {
           kind,
           ...(kind === "hosted"
@@ -305,9 +397,6 @@ export async function updateAgent(
           kind !== "external" && {
             model: present(changes.model),
           }),
-        ...(changes.instructions !== undefined && {
-          instructions: changes.instructions.trim(),
-        }),
         ...(changes.access !== undefined && { access: changes.access }),
         ...(changes.projectIds !== undefined && {
           projectIds: changes.projectIds?.length ? changes.projectIds : null,
@@ -327,6 +416,9 @@ export async function updateAgent(
       row!.access !== current.access ||
       JSON.stringify(row!.projectIds) !== JSON.stringify(current.projectIds) ||
       row!.shared !== current.shared;
+    const homeChanged =
+      row!.homeProjectId !== current.homeProjectId ||
+      row!.homeTeamId !== current.homeTeamId;
     await recordAuditEvent(tx, {
       organizationId,
       actor: { id: userId },
@@ -341,10 +433,166 @@ export async function updateAgent(
               shared: { from: current.shared, to: row!.shared },
             }
           : {}),
+        ...(homeChanged
+          ? {
+              home: {
+                from: {
+                  projectId: current.homeProjectId,
+                  teamId: current.homeTeamId,
+                },
+                to: { projectId: row!.homeProjectId, teamId: row!.homeTeamId },
+              },
+            }
+          : {}),
       },
     });
     return agentEntity(row!);
   });
+}
+
+// ---------------------------------------------------------------- steering
+
+const MAX_STEERING = 8000;
+
+function steeringVersionEntity(
+  row: typeof s.agentSteeringVersion.$inferSelect,
+): SteeringVersion {
+  return {
+    version: row.version,
+    text: row.text,
+    authorId: row.authorId,
+    restoredFrom: row.restoredFrom,
+    createdAt: row.createdAt.toISOString(),
+  };
+}
+
+// The owner changes the agent's steering: a new immutable version, or a
+// restore of an earlier one (its text as a new version). Agents never change
+// steering, their own or another's. Unchanged text adds nothing.
+export async function setAgentSteering(
+  db: Database,
+  userId: string,
+  organizationId: string,
+  input: { agentId: string; text?: string; restoreVersion?: number },
+) {
+  return factoryWrite(db, organizationId, async (tx) => {
+    await authorize(tx, userId, organizationId);
+    const current = await lockAgent(tx, organizationId, input.agentId);
+    if (current.ownerId !== userId)
+      throw new DomainError(
+        "forbidden",
+        "Only the agent's owner changes its steering.",
+      );
+    if (current.archivedAt)
+      throw new DomainError(
+        "conflict",
+        "Restore this agent before changing it.",
+      );
+    let text: string;
+    let restoredFrom: number | null = null;
+    if (input.restoreVersion !== undefined) {
+      const [earlier] = await tx
+        .select()
+        .from(s.agentSteeringVersion)
+        .where(
+          and(
+            eq(s.agentSteeringVersion.organizationId, organizationId),
+            eq(s.agentSteeringVersion.agentId, current.id),
+            eq(s.agentSteeringVersion.version, input.restoreVersion),
+          ),
+        );
+      if (!earlier)
+        throw new DomainError(
+          "not_found",
+          "This version of the steering does not exist.",
+        );
+      text = earlier.text;
+      restoredFrom = earlier.version;
+    } else text = input.text?.trim() ?? "";
+    if (text.length > MAX_STEERING)
+      throw new DomainError(
+        "validation",
+        `Keep the steering under ${MAX_STEERING.toLocaleString("en")} characters.`,
+      );
+    if (text === current.instructions) return agentEntity(current);
+    const version = current.steeringVersion + 1;
+    await tx.insert(s.agentSteeringVersion).values({
+      organizationId,
+      agentId: current.id,
+      version,
+      text,
+      authorId: userId,
+      restoredFrom,
+    });
+    const [row] = await tx
+      .update(s.agent)
+      .set({
+        instructions: text,
+        steeringVersion: version,
+        updatedAt: new Date(),
+      })
+      .where(eq(s.agent.id, current.id))
+      .returning();
+    await projectAgent(tx, row!);
+    await recordAuditEvent(tx, {
+      organizationId,
+      actor: { id: userId },
+      action: "agent.steering_changed",
+      target: agentTarget(row!),
+      detail: { version, ...(restoredFrom ? { restoredFrom } : {}) },
+    });
+    return agentEntity(row!);
+  });
+}
+
+// Every version of an agent's steering, newest first. Members read an
+// agent's steering (it is on the agent's page), so they read its history.
+export async function listAgentSteering(
+  db: Database,
+  userId: string,
+  organizationId: string,
+  agentId: string,
+) {
+  await authorize(db, userId, organizationId);
+  const [agent] = await db
+    .select({ id: s.agent.id })
+    .from(s.agent)
+    .where(
+      and(eq(s.agent.organizationId, organizationId), eq(s.agent.id, agentId)),
+    );
+  requireAgent(agent);
+  const rows = await db
+    .select()
+    .from(s.agentSteeringVersion)
+    .where(
+      and(
+        eq(s.agentSteeringVersion.organizationId, organizationId),
+        eq(s.agentSteeringVersion.agentId, agentId),
+      ),
+    )
+    .orderBy(desc(s.agentSteeringVersion.version));
+  return rows.map(steeringVersionEntity);
+}
+
+// The steering text a session received (its recorded version).
+export async function steeringText(
+  tx: Database | Tx,
+  agent: Pick<AgentRow, "id" | "organizationId" | "instructions">,
+  version: number | null,
+) {
+  if (version === null) return agent.instructions;
+  if (version === 0) return "";
+  const [row] = await tx
+    .select({ text: s.agentSteeringVersion.text })
+    .from(s.agentSteeringVersion)
+    .where(
+      and(
+        eq(s.agentSteeringVersion.organizationId, agent.organizationId),
+        eq(s.agentSteeringVersion.agentId, agent.id),
+        eq(s.agentSteeringVersion.version, version),
+      ),
+    );
+  return row?.text ?? agent.instructions;
 }
 
 // Archiving stops every token of the agent and keeps its history. The

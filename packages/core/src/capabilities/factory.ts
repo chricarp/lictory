@@ -13,13 +13,22 @@ import {
   createAgent,
   createAgentToken,
   listAgentActivity,
+  listAgentSteering,
   listAgentTokens,
   listAgents,
   revokeAgentToken,
   setAgentArchived,
+  setAgentSteering,
   updateAgent,
 } from "@lictory/core/factory/agents";
 import { assertPerson } from "@lictory/core/factory/authority";
+import {
+  addAgentMemoryNote,
+  forgetNote,
+  listAgentMemory,
+  MAX_NOTE,
+  rememberNote,
+} from "@lictory/core/factory/memory";
 import { harnessIds } from "@lictory/core/factory/protocol";
 import {
   RESPONSIBILITY_MAX_PER_HOUR,
@@ -81,10 +90,24 @@ const agentFields = {
   name: z.string().trim().min(1, "Name the agent.").max(60),
   handle,
   description: z.string().max(500).optional(),
+  role: z
+    .string()
+    .max(60)
+    .optional()
+    .describe("What it is for, in a few words (Developer, Triager)."),
+  homeProjectId: id
+    .nullable()
+    .optional()
+    .describe(
+      "Its home project (null with no team: the organization). Must be in its projects.",
+    ),
+  homeTeamId: id
+    .nullable()
+    .optional()
+    .describe("Its home team; the team's project comes with it."),
   avatar: z.string().max(40).nullable().optional(),
   harness: z.enum(harnessIds).nullable().optional(),
   model: z.string().trim().max(120).nullable().optional(),
-  instructions: z.string().max(8000).optional(),
   access: z.enum(["read", "write"]),
   projectIds: z.array(id).max(50).nullable().optional(),
   shared: z.boolean().optional(),
@@ -95,7 +118,7 @@ const listAgentsCapability = defineCapability({
   name: "listAgents",
   title: "List agents",
   description:
-    "The organization's agents: name, @handle, owner (the accountable person), kind (runner agents run a harness on a runner; hosted agents work in Lictory itself, with Lictory's operations as their tools and nothing to install; external agents are MCP clients with their own token), harness and model, scope (read or write, optional project allowlist) and whether other members may start sessions with it.",
+    "The organization's agents: name, @handle, role, home (organization, project or team), owner (the accountable person), current steering and its version, kind (runner agents run a harness on a runner; hosted agents work in Lictory itself, with Lictory's operations as their tools and nothing to install; external agents are MCP clients with their own token), harness and model, scope (read or write, optional project allowlist) and whether other members may start sessions with it.",
   kind: "query",
   surfaces: everywhere,
   input: z.object({ organizationId, includeArchived: z.boolean().optional() }),
@@ -124,6 +147,11 @@ const createAgentCapability = defineCapability({
     agentId: z.uuid().optional(),
     kind: z.enum(["runner", "hosted", "external"]),
     ...agentFields,
+    instructions: z
+      .string()
+      .max(8000)
+      .optional()
+      .describe("Its first steering (version 1)."),
   }),
   async run(ctx, { organizationId, agentId, ...input }) {
     const agent = await createAgent(
@@ -145,7 +173,7 @@ const updateAgentCapability = defineCapability({
   name: "updateAgent",
   title: "Update agent",
   description:
-    "Change an agent you own: its name, handle, where it works (`hosted` in Lictory or on a `runner`, once it has no sessions in progress), harness, model, instructions or scope.",
+    "Change an agent you own: its name, handle, role, home, where it works (`hosted` in Lictory or on a `runner`, once it has no sessions in progress), harness, model or scope. Its steering changes with setAgentSteering.",
   kind: "command",
   surfaces: webOnly,
   humanOnly: { reason: "membership", where: agentsWhere },
@@ -216,6 +244,141 @@ const listAgentActivityCapability = defineCapability({
         input.organizationId,
         input,
       ),
+    };
+  },
+});
+
+const setAgentSteeringCapability = defineCapability({
+  name: "setAgentSteering",
+  title: "Change agent steering",
+  description:
+    "Change the steering of an agent you own (the instructions it receives with every session): a new version, or restore an earlier version's text as a new one. Sessions record the version they received.",
+  kind: "command",
+  surfaces: webOnly,
+  humanOnly: {
+    reason: "steering",
+    where: "Factory → Agents → the agent → Steering",
+  },
+  input: z.object({
+    organizationId,
+    agentId,
+    text: z.string().max(8000).optional(),
+    restoreVersion: z
+      .number()
+      .int()
+      .min(1)
+      .optional()
+      .describe("Restore this earlier version's text as a new version."),
+  }),
+  async run(ctx, { organizationId, ...input }) {
+    return {
+      agent: await setAgentSteering(
+        ctx.db,
+        ctx.principal.userId,
+        organizationId,
+        input,
+      ),
+    };
+  },
+});
+
+const listAgentSteeringCapability = defineCapability({
+  name: "listAgentSteering",
+  title: "List agent steering versions",
+  description:
+    "Every version of an agent's steering, newest first: its text, who wrote it and when, and the version it restored, if any. Sessions record the version they received (getAgentSession: steeringVersion).",
+  kind: "query",
+  surfaces: everywhere,
+  input: z.object({ organizationId, agentId }),
+  async run(ctx, input) {
+    return {
+      versions: await listAgentSteering(
+        ctx.db,
+        ctx.principal.userId,
+        input.organizationId,
+        input.agentId,
+      ),
+    };
+  },
+});
+
+const noteText = z.string().trim().min(1, "Write the note.").max(MAX_NOTE);
+const noteId = id.describe("Memory note id (see listAgentMemory).");
+
+const rememberNoteCapability = defineCapability({
+  name: "rememberNote",
+  title: "Remember a note",
+  description: `Save a short note to your own memory, for your future sessions: a convention you discovered, where something lives, a decision you were told, a mistake not to repeat. Your next briefings carry your newest notes as information. Only an agent calls it, for itself; your owner and organization administrators can read your notes. At most ${MAX_NOTE} characters; what the whole team should know belongs in a page or in Context instead.`,
+  kind: "command",
+  surfaces: everywhere,
+  input: z.object({
+    organizationId,
+    content: noteText,
+    noteId: z
+      .uuid()
+      .optional()
+      .describe("A new id; retrying with it saves the note once."),
+  }),
+  async run(ctx, { organizationId, ...input }) {
+    return {
+      note: await rememberNote(ctx.db, actor(ctx), organizationId, input),
+    };
+  },
+});
+
+const forgetNoteCapability = defineCapability({
+  name: "forgetNote",
+  title: "Retire a memory note",
+  description:
+    "Retire a note from an agent's memory: it stops reaching briefings and stays on record. An agent retires its own notes; its owner and organization administrators retire any of its notes.",
+  kind: "command",
+  surfaces: everywhere,
+  idempotent: true,
+  input: z.object({ organizationId, noteId }),
+  async run(ctx, { organizationId, ...input }) {
+    return {
+      note: await forgetNote(ctx.db, actor(ctx), organizationId, input),
+    };
+  },
+});
+
+const listAgentMemoryCapability = defineCapability({
+  name: "listAgentMemory",
+  title: "List agent memory",
+  description:
+    "An agent's memory notes, newest first (active only unless includeRetired), or exactly the notes named (noteIds: what a session's briefing carried). Private: an agent reads its own; people read the memory of agents they own, administrators any agent's.",
+  kind: "query",
+  surfaces: everywhere,
+  input: z.object({
+    organizationId,
+    agentId,
+    includeRetired: z.boolean().optional(),
+    noteIds: z.array(noteId).max(200).optional(),
+    limit: z.number().int().min(1).max(200).optional(),
+  }),
+  async run(ctx, { organizationId, ...input }) {
+    return {
+      notes: await listAgentMemory(ctx.db, actor(ctx), organizationId, input),
+    };
+  },
+});
+
+const addAgentMemoryNoteCapability = defineCapability({
+  name: "addAgentMemoryNote",
+  title: "Add to agent memory",
+  description:
+    "Add a note to the memory of an agent you own (or, as an administrator, any agent): something it should know in its next sessions. Agents keep their own notes with rememberNote.",
+  kind: "command",
+  surfaces: everywhere,
+  input: z.object({
+    organizationId,
+    agentId,
+    content: noteText,
+    noteId: z.uuid().optional(),
+  }),
+  async run(ctx, { organizationId, ...input }) {
+    return {
+      note: await addAgentMemoryNote(ctx.db, actor(ctx), organizationId, input),
     };
   },
 });
@@ -801,6 +964,12 @@ export const factoryCapabilities = [
   updateAgentCapability,
   archiveAgentCapability,
   listAgentActivityCapability,
+  setAgentSteeringCapability,
+  listAgentSteeringCapability,
+  rememberNoteCapability,
+  forgetNoteCapability,
+  listAgentMemoryCapability,
+  addAgentMemoryNoteCapability,
   listAgentTokensCapability,
   createAgentTokenCapability,
   revokeAgentTokenCapability,

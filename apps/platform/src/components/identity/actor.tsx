@@ -158,6 +158,8 @@ export type AgentIdentity = {
   name: string;
   // An emoji or up to four characters the owner chose.
   avatar?: string | null;
+  // What it is for ("Developer"), shown beside its name.
+  role?: string | null;
 };
 
 // An agent's avatar: a rounded square in the agent's color with its emoji
@@ -264,6 +266,7 @@ export function AgentActor({
   ownerId,
   size = 20,
   avatar = true,
+  showRole = true,
   className,
 }: {
   agent: AgentIdentity | undefined;
@@ -272,6 +275,9 @@ export function AgentActor({
   ownerId?: string | null;
   size?: ActorSize;
   avatar?: boolean;
+  // "Forge · Developer · via Ada" when the agent has a role; chips that
+  // are short of room leave it out.
+  showRole?: boolean;
   className?: string;
 }) {
   const member = usePerson(ownerId);
@@ -285,9 +291,16 @@ export function AgentActor({
     >
       {avatar && <AgentAvatar agent={agent} size={size} />}
       <span className="shrink-0 font-medium text-foreground">{agent.name}</span>
+      {showRole && agent.role?.trim() && (
+        <span className="min-w-0 truncate text-muted-foreground">
+          <span aria-hidden>· </span>
+          {agent.role.trim()}
+        </span>
+      )}
       {/* Read as words ("Forge via Ada"); a flex gap draws the space. */}{" "}
       <Tooltip label={`Acts for ${person.name}`}>
         <span className="min-w-0 truncate text-muted-foreground">
+          {showRole && agent.role?.trim() && <span aria-hidden>· </span>}
           via {firstName(person.name)}
         </span>
       </Tooltip>

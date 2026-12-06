@@ -15,6 +15,7 @@ import {
   SettingsList,
   SettingsSection,
 } from "@lictory/platform/components/workspace/settings-section";
+import { HomedAgents } from "@lictory/platform/components/factory/agent-profile";
 import {
   SectionError,
   plural,
@@ -198,6 +199,7 @@ export function ProjectMembers({
           );
         })}
       </SettingsList>
+      <HomedAgents projectId={project.id} />
       <SectionError error={error} />
     </SettingsSection>
   );

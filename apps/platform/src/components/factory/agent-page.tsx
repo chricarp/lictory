@@ -52,6 +52,11 @@ import {
   AgentWakeUps,
   hasHandedOverSecret,
 } from "@lictory/platform/components/factory/agent-connection";
+import {
+  AgentMemory,
+  AgentSteering,
+  homeLabel,
+} from "@lictory/platform/components/factory/agent-profile";
 
 // One agent: what it is (owner, kind, scope), its recent sessions and, for
 // its owner, everything that connects it (Connection and Wake-ups). It is
@@ -113,6 +118,12 @@ export function AgentPage() {
         meta={
           <span className="flex min-w-0 items-center gap-1.5">
             <span className="font-mono">@{agent.handle}</span>
+            {agent.role && (
+              <>
+                <span aria-hidden>·</span>
+                <span className="truncate">{agent.role}</span>
+              </>
+            )}
             <span aria-hidden>·</span>
             <span className="truncate">{agentKindLabel(agent)}</span>
           </span>
@@ -204,6 +215,14 @@ export function AgentPage() {
         <div className="mx-auto w-full max-w-3xl space-y-6 px-4 pt-6 pb-16 sm:px-8">
           <HostedIntelligenceNotice agent={agent} />
           <About agent={agent} />
+          {/* Steering and memory reach an agent's sessions; external
+              agents and Lictory Intelligence run none here. */}
+          {agent.kind !== "intelligence" && agent.kind !== "external" && (
+            <AgentSteering agent={agent} />
+          )}
+          {(mine || isAdmin) && agent.kind !== "intelligence" && (
+            <AgentMemory agent={agent} />
+          )}
           {agent.kind !== "intelligence" &&
             (mine ? (
               agent.kind === "external" ? (
@@ -269,6 +288,8 @@ function About({ agent }: { agent: AgentEntity }) {
         className="shrink-0"
       />,
     ],
+    ...(agent.role ? ([["Role", agent.role]] as [string, ReactNode][]) : []),
+    ["Home", homeLabel(agent, directory)],
     ["Kind", agentKindLabel(agent)],
     ...(agent.model
       ? ([
