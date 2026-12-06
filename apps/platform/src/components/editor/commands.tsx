@@ -386,8 +386,9 @@ export type Mentionable = {
   handle?: string | null;
   // An agent (channels): written as `@[handle](agent:ID)`.
   kind?: "agent";
-  // An agent's emoji, for its avatar in the list.
+  // An agent's emoji, for its avatar in the list, and its role.
   avatar?: string | null;
+  role?: string | null;
   // A person's photo.
   image?: string | null;
 };
@@ -417,7 +418,9 @@ export function mentionItems(
   ].map((person) => ({
     id: person.id,
     label: person.name,
-    hint: person.handle ? `@${person.handle}` : person.email,
+    hint: person.handle
+      ? `@${person.handle}${person.role ? ` · ${person.role}` : ""}`
+      : person.email,
     group: person.kind === "agent" ? "Agents" : "People",
     icon:
       person.kind === "agent" ? (

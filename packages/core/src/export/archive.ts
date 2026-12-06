@@ -162,6 +162,9 @@ const entities: { table: PgTable; omit?: string[] }[] = [
   // The Factory. Credentials (runner credential hashes, registration
   // tokens, session tokens) and lease tokens never leave the server.
   { table: s.agent },
+  // Steering versions, and agents' memory (administrators read it anyway).
+  { table: s.agentSteeringVersion },
+  { table: s.agentMemoryNote },
   { table: s.runner, omit: ["credentialHash", "credentialPrefix"] },
   { table: s.agentSession, omit: ["leaseToken", "accessTokenId"] },
   { table: s.agentSessionEvent },

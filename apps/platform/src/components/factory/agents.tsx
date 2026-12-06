@@ -49,6 +49,10 @@ import { StartSessionDialog } from "@lictory/platform/components/factory/start-s
 import { useFactory } from "@lictory/platform/components/factory/store";
 import { handOverSecret } from "@lictory/platform/components/factory/agent-connection";
 import { useRouter } from "@lictory/platform/lib/navigation";
+import {
+  HomeSelect,
+  homeLabel,
+} from "@lictory/platform/components/factory/agent-profile";
 
 // Agents: named members with an accountable owner and a scope. Anyone can
 // create agents they own; the owner changes them; the owner or an
@@ -309,6 +313,7 @@ function AgentRow({
             label="first"
             className="shrink-0"
           />
+          {agent.role && <span className="shrink-0">{agent.role}</span>}
           <span className="flex min-w-0 items-center gap-1">
             <span className="shrink-0">{agentKindLabel(agent)}</span>
             {agent.model && (
@@ -320,6 +325,7 @@ function AgentRow({
           </span>
           <span className="truncate">
             {projects?.length ? projects.join(", ") : "Every project"}
+            {agent.homeProjectId && ` · Home ${homeLabel(agent, directory)}`}
             {agent.shared && " · Shared"}
           </span>
         </>
@@ -379,6 +385,11 @@ export function AgentDialog({
   const [handleEdited, setHandleEdited] = useState(Boolean(agent));
   const [avatar, setAvatar] = useState(agent?.avatar ?? "");
   const [description, setDescription] = useState(agent?.description ?? "");
+  const [role, setRole] = useState(agent?.role ?? "");
+  const [home, setHome] = useState({
+    projectId: agent?.homeProjectId ?? null,
+    teamId: agent?.homeTeamId ?? null,
+  });
   const [harness, setHarness] = useState<string>(
     agent?.harness ?? "claude-code",
   );
@@ -402,6 +413,8 @@ export function AgentDialog({
     handle: useId(),
     avatar: useId(),
     description: useId(),
+    role: useId(),
+    home: useId(),
     harness: useId(),
     model: useId(),
     instructions: useId(),
@@ -414,6 +427,9 @@ export function AgentDialog({
     handle,
     avatar: avatar.trim() || null,
     description,
+    role,
+    homeProjectId: home.projectId,
+    homeTeamId: home.teamId,
     access,
     projectIds: projectIds.length ? projectIds : null,
     shared,
@@ -421,7 +437,6 @@ export function AgentDialog({
       ? {
           harness,
           model: model.trim() || null,
-          instructions,
           defaultRunnerId: defaultRunnerId || null,
         }
       : {}),
@@ -442,6 +457,8 @@ export function AgentDialog({
           agentId,
           kind,
           ...fields,
+          // Its first steering; later changes are versioned on its page.
+          ...(kind === "runner" && instructions.trim() ? { instructions } : {}),
         });
         if (kind === "external") {
           try {
@@ -569,6 +586,34 @@ export function AgentDialog({
             onChange={(e) => setDescription(e.target.value)}
           />
         </div>
+        <div className="grid gap-3 sm:grid-cols-2">
+          <div className="space-y-1.5">
+            <label htmlFor={ids.role} className={label}>
+              Role{" "}
+              <span className="font-normal text-muted-foreground">
+                (optional)
+              </span>
+            </label>
+            <Input
+              id={ids.role}
+              value={role}
+              maxLength={60}
+              placeholder="e.g. Developer"
+              onChange={(e) => setRole(e.target.value)}
+            />
+          </div>
+          <div className="space-y-1.5">
+            <label htmlFor={ids.home} className={label}>
+              Home
+            </label>
+            <HomeSelect
+              id={ids.home}
+              projectIds={projectIds}
+              value={home}
+              onChange={setHome}
+            />
+          </div>
+        </div>
         {kind === "runner" && (
           <>
             <div className="grid gap-3 sm:grid-cols-2">
@@ -639,26 +684,29 @@ export function AgentDialog({
                   ))}
               </DropdownSelect>
             </div>
-            <div className="space-y-1.5">
-              <label htmlFor={ids.instructions} className={label}>
-                Instructions{" "}
-                <span className="font-normal text-muted-foreground">
-                  (optional)
-                </span>
-              </label>
-              <Textarea
-                id={ids.instructions}
-                value={instructions}
-                rows={3}
-                maxLength={8000}
-                placeholder="e.g. Run the tests before you commit. Keep pull requests small."
-                onChange={(e) => setInstructions(e.target.value)}
-                className={cn(
-                  inputClass,
-                  "h-auto resize-y py-2 text-[14px] leading-6",
-                )}
-              />
-            </div>
+            {/* Steering changes later are versioned on the agent's page. */}
+            {!agent && (
+              <div className="space-y-1.5">
+                <label htmlFor={ids.instructions} className={label}>
+                  Steering{" "}
+                  <span className="font-normal text-muted-foreground">
+                    (optional)
+                  </span>
+                </label>
+                <Textarea
+                  id={ids.instructions}
+                  value={instructions}
+                  rows={3}
+                  maxLength={8000}
+                  placeholder="e.g. Run the tests before you commit. Keep pull requests small."
+                  onChange={(e) => setInstructions(e.target.value)}
+                  className={cn(
+                    inputClass,
+                    "h-auto resize-y py-2 text-[14px] leading-6",
+                  )}
+                />
+              </div>
+            )}
           </>
         )}
         <fieldset className="space-y-2">
@@ -687,13 +735,19 @@ export function AgentDialog({
                 label={project.key}
                 title={project.name}
                 pressed={projectIds.includes(project.id)}
-                onToggle={() =>
-                  setProjectIds((current) =>
-                    current.includes(project.id)
-                      ? current.filter((id) => id !== project.id)
-                      : [...current, project.id],
+                onToggle={() => {
+                  const next = projectIds.includes(project.id)
+                    ? projectIds.filter((id) => id !== project.id)
+                    : [...projectIds, project.id];
+                  setProjectIds(next);
+                  // The home stays inside the scope.
+                  if (
+                    next.length &&
+                    home.projectId &&
+                    !next.includes(home.projectId)
                   )
-                }
+                    setHome({ projectId: null, teamId: null });
+                }}
               />
             ))}
           </div>
