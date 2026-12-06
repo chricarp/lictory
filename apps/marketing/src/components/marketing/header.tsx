@@ -25,10 +25,10 @@ export function MarketingHeader({
   const links = useMemo(
     () =>
       [
+        ["Product", `${sections}#modules`],
         ["How it works", `${sections}#how-it-works`],
-        ["Modules", `${sections}#modules`],
+        ["Agents", `${sections}#agents-at-work`],
         ["Factory", `${sections}#factory`],
-        ["Agents", `${sections}#agents`],
         ["Open source", `${sections}#open-source`],
         ["Guides", "/guides"],
         [downloadLabel, downloadPath],

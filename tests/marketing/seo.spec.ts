@@ -46,6 +46,8 @@ test("search engines and AI assistants can discover the public website", async (
   expect(full).toContain("### Lictory vs Slack + Jira");
   expect(full).toContain("| Run coding agents |");
   expect(full).toContain("- **Autopilot**:");
+  expect(full).toContain("## Agents at work");
+  expect(full).toContain("- **Lictory Factory**:");
 });
 
 test("guides and comparisons have Markdown versions for AI assistants", async ({

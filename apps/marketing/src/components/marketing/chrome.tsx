@@ -26,17 +26,23 @@ export function MarketingFooter({ sections = "" }: { sections?: string }) {
         <Logo className="text-foreground [&>span]:h-6" />
         <nav aria-label="Footer" className="flex flex-wrap gap-x-12 gap-y-6">
           <div className="flex flex-col gap-2">
+            <Link href={`${sections}#modules`} className={footerLinkClass}>
+              Product
+            </Link>
             <Link href={`${sections}#how-it-works`} className={footerLinkClass}>
               How it works
             </Link>
-            <Link href={`${sections}#modules`} className={footerLinkClass}>
-              Modules
+            <Link
+              href={`${sections}#agents-at-work`}
+              className={footerLinkClass}
+            >
+              Agents at work
             </Link>
             <Link href={`${sections}#factory`} className={footerLinkClass}>
               Factory
             </Link>
             <Link href={`${sections}#agents`} className={footerLinkClass}>
-              Agents
+              Trust
             </Link>
             <Link href={`${sections}#spaces`} className={footerLinkClass}>
               Spaces

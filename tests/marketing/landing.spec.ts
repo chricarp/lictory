@@ -5,7 +5,7 @@ import { test, expect } from "@playwright/test";
 const tryUrl = "https://docs.lictory.com/self-hosting/try";
 const installUrl = "https://docs.lictory.com/self-hosting/install";
 const repositoryUrl = "https://github.com/chricarp/lictory";
-const heroTitle = "From conversation to shipped code. People decide.";
+const heroTitle = "Do the work of a much larger team. People decide.";
 
 for (const width of [320, 390]) {
   test(`mobile landing makes getting started visible and tells the factory story at ${width}px`, async ({
@@ -44,19 +44,37 @@ for (const width of [320, 390]) {
     await expect(loop.getByText("Decided by a person:")).toHaveCount(4);
     await expect(loop.getByText("Evidence:")).toHaveCount(1);
 
-    for (const module of [
-      "Channels",
-      "Work",
-      "Factory",
-      "Code",
-      "Spaces",
-      "Desktop",
-    ])
-      await expect(
-        page
-          .locator("#modules")
-          .getByRole("heading", { level: 3, name: module, exact: true }),
-      ).toBeVisible();
+    // The product is four parts, and what connects them.
+    const parts = page.getByRole("list", { name: "The four parts" });
+    await expect(parts.getByRole("heading", { level: 3 })).toHaveText([
+      "Lictory Work",
+      "Lictory Spaces",
+      "Lictory Intelligence",
+      "Lictory Factory",
+    ]);
+    await expect(
+      page
+        .getByRole("list", { name: "Connected by" })
+        .getByRole("heading", { level: 3 }),
+    ).toHaveText(["Channels", "Code", "Desktop"]);
+
+    // Agents with a job: each card names its role, its owner, what starts
+    // its work and how its last run went.
+    const jobs = page.getByRole("list", { name: "Agents at work" });
+    await expect(jobs.getByRole("heading", { level: 3 })).toHaveText([
+      "Analyst",
+      "Triager",
+      "On-call engineer",
+      "Developer",
+    ]);
+    const analyst = jobs.getByRole("listitem").filter({ hasText: "Analyst" });
+    await expect(analyst).toContainText("via Maya Chen");
+    await expect(analyst).toContainText("Weekdays at 09:00");
+    await expect(
+      jobs.getByText("Last run: Waiting on Theo to approve a tool call"),
+    ).toBeVisible();
+    const jobsBox = await jobs.boundingBox();
+    expect(jobsBox!.x + jobsBox!.width).toBeLessThanOrEqual(width);
 
     const review = page.getByRole("img", {
       name: /blocking question.*revision 13/,
@@ -191,7 +209,7 @@ for (const width of [320, 390, 768, 1280]) {
         .getByRole("navigation", { name: "Mobile sections" })
         .getByRole("link", { name: "Agents", exact: true })
         .click();
-      await expect(page).toHaveURL(/#agents$/);
+      await expect(page).toHaveURL(/#agents-at-work$/);
       await expect(toggle).toHaveAttribute("aria-expanded", "false");
     } else {
       await page
@@ -199,9 +217,9 @@ for (const width of [320, 390, 768, 1280]) {
         .getByRole("link", { name: "Agents", exact: true })
         .click();
     }
-    await expect(page.locator("#agents h2")).toBeInViewport();
+    await expect(page.locator("#agents-at-work h2")).toBeInViewport();
     await expect(async () => {
-      const heading = await page.locator("#agents h2").boundingBox();
+      const heading = await page.locator("#agents-at-work h2").boundingBox();
       const dock = await page.locator(".header-inner").boundingBox();
       expect(heading!.y).toBeGreaterThan(dock!.y + dock!.height);
       expect(dock!.y).toBeGreaterThanOrEqual(0);
@@ -266,7 +284,7 @@ test("mobile navigation dismisses outside, stays closed after resizing and respe
   await expect(menu).toBeVisible();
   await page.keyboard.press("Tab");
   await expect(
-    menu.getByRole("link", { name: "How it works", exact: true }),
+    menu.getByRole("link", { name: "Product", exact: true }),
   ).toBeFocused();
   await page.keyboard.press("Escape");
   await expect(toggle).toBeFocused();
