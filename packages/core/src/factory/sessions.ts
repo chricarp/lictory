@@ -56,6 +56,8 @@ import {
   type RunnerEvent,
   type SessionInput,
 } from "@lictory/core/factory/protocol";
+import { steeringText } from "@lictory/core/factory/agents";
+import { composeBriefing } from "@lictory/core/factory/briefing";
 import type { RunnerRow } from "@lictory/core/factory/runners";
 import { signalFactory } from "@lictory/core/factory/signals";
 import {
@@ -424,7 +426,14 @@ export async function startSessionIn(
         `Keep the instructions under ${MAX_PROMPT.toLocaleString("en")} characters; link to the work item or a page for the rest.`,
       );
     let item:
-      { id: string; key: string; title: string; projectId: string } | undefined;
+      | {
+          id: string;
+          key: string;
+          title: string;
+          projectId: string;
+          teamId: string | null;
+        }
+      | undefined;
     if (input.workItemId) {
       const [found] = await tx
         .select({
@@ -432,6 +441,7 @@ export async function startSessionIn(
           number: s.workItem.number,
           title: s.workItem.title,
           projectId: s.workItem.projectId,
+          teamId: s.workItem.teamId,
           key: s.project.key,
         })
         .from(s.workItem)
@@ -536,6 +546,14 @@ export async function startSessionIn(
       item?.title ??
       prompt.split("\n")[0]!
     ).slice(0, 200);
+    // What Lictory tells the agent besides the task: its briefing, then
+    // the caller's context. Recorded with exactly what it carried.
+    const context = present(input.context);
+    const briefing = await composeBriefing(tx, {
+      agent,
+      item: item ? { projectId: item.projectId, teamId: item.teamId } : null,
+      context,
+    });
     const [row] = await tx
       .insert(s.agentSession)
       .values({
@@ -547,7 +565,9 @@ export async function startSessionIn(
         status: "queued",
         title,
         prompt,
-        context: present(input.context),
+        context: briefing.text,
+        steeringVersion: briefing.record.steeringVersion,
+        briefing: briefing.record,
         startedByPolicy: input.startedByPolicy ?? null,
         workItemId: item?.id ?? null,
         projectId: item?.projectId ?? null,
@@ -565,10 +585,13 @@ export async function startSessionIn(
     const starter = policy
       ? policyStarter(policy, await memberName(tx, policy.setById))
       : requester;
-    const context = present(input.context);
     // The task is a person's message only when a person wrote it; what
-    // Lictory adds (where it was asked, a policy's instructions) is its own
-    // event, never attributed to someone who did not write it.
+    // Lictory adds (where it was asked, a policy's instructions, the
+    // briefing) is its own event, never attributed to someone who did not
+    // write it. The event names what the briefing carried (versions and
+    // note ids, never the notes' text: the log is every member's to read,
+    // memory is not).
+    const told = briefing.substantive ? { briefing: briefing.record } : {};
     const sequence = await appendEvents(tx, row!, [
       policy
         ? {
@@ -577,6 +600,7 @@ export async function startSessionIn(
               source: "policy",
               summary: `The ${starter} dispatched this task.`,
               text: [prompt, ...(context ? ["", context] : [])].join("\n"),
+              ...told,
             },
           }
         : {
@@ -587,11 +611,11 @@ export async function startSessionIn(
               authorName: requester,
             },
           },
-      ...(context && !policy
+      ...((context || briefing.substantive) && !policy
         ? [
             {
               type: "context" as const,
-              data: { source: "lictory", text: context },
+              data: { source: "lictory", text: context ?? "", ...told },
             },
           ]
         : []),
@@ -1307,7 +1331,12 @@ export async function claimSession(
             handle: agent.handle,
             harness: agent.harness as HarnessId,
             model: agent.model,
-            instructions: agent.instructions,
+            // The steering version the session received when it started.
+            instructions: await steeringText(
+              tx,
+              agent,
+              session.steeringVersion,
+            ),
             access: agent.access === "read" ? "read" : "write",
           },
           requestedBy: { id: session.requestedById, name: requester },

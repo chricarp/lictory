@@ -13,7 +13,8 @@ import {
   uniqueIndex,
 } from "drizzle-orm/pg-core";
 import { organization, user } from "@lictory/core/db/auth-schema";
-import { project, workItem } from "@lictory/core/db/domain-schema";
+import { project, team, workItem } from "@lictory/core/db/domain-schema";
+import type { SessionBriefingRecord } from "@lictory/core/factory/entities";
 
 // The Factory: agents, the runners that execute their sessions and the
 // sessions themselves (docs/internals/factory.md). Domain rows here are never
@@ -63,6 +64,17 @@ export const agent = pgTable(
     handle: text("handle").notNull(),
     name: text("name").notNull(),
     description: text("description").notNull().default(""),
+    // What it is for, as people read it beside its name ("Developer").
+    // Information for people and for its briefing; it grants nothing.
+    role: text("role").notNull().default(""),
+    // Where it belongs: the organization (both null), one project, or one
+    // team of a project (the team implies its project). Inside its scope.
+    homeProjectId: text("home_project_id").references(() => project.id, {
+      onDelete: "set null",
+    }),
+    homeTeamId: text("home_team_id").references(() => team.id, {
+      onDelete: "set null",
+    }),
     // A short visual token (an emoji or a palette name), never a URL.
     avatar: text("avatar"),
     // The accountable person. The agent never has more access than they do.
@@ -73,8 +85,12 @@ export const agent = pgTable(
     // Runner agents: which harness runs them and with which model.
     harness: text("harness"),
     model: text("model"),
-    // Extra instructions given to the harness with every session.
+    // The current steering: what its owner tells it with every session
+    // (the harness's instructions). Every change adds an immutable
+    // `agent_steering_version`; `steering_version` is the current one's
+    // number, 0 while it has never had steering.
     instructions: text("instructions").notNull().default(""),
+    steeringVersion: integer("steering_version").notNull().default(0),
     // `read` agents only reach queries.
     access: text("access").notNull().default("write"),
     // Null: every project of the organization. Otherwise only these.
@@ -101,6 +117,85 @@ export const agent = pgTable(
     check("agent_access", sql`${t.access} in ('read', 'write')`),
     check("agent_handle_format", sql`${t.handle} ~ '^[a-z][a-z0-9_]{2,29}$'`),
     check("agent_name_present", sql`length(trim(${t.name})) > 0`),
+    check("agent_role_length", sql`length(${t.role}) <= 60`),
+    check(
+      "agent_home_team_project",
+      sql`${t.homeTeamId} is null or ${t.homeProjectId} is not null`,
+    ),
+  ],
+);
+
+// One version of an agent's steering. Immutable: an edit or a restore adds
+// a version. Sessions record the version they received.
+export const agentSteeringVersion = pgTable(
+  "agent_steering_version",
+  {
+    organizationId: text("organization_id")
+      .notNull()
+      .references(() => organization.id, { onDelete: "cascade" }),
+    agentId: text("agent_id")
+      .notNull()
+      .references(() => agent.id, { onDelete: "cascade" }),
+    version: integer("version").notNull(),
+    text: text("text").notNull(),
+    // The owner who wrote it (only owners change steering).
+    authorId: text("author_id")
+      .notNull()
+      .references(() => user.id),
+    // Set when this version restored an earlier one's text.
+    restoredFrom: integer("restored_from"),
+    createdAt: timestamp("created_at", { withTimezone: true })
+      .defaultNow()
+      .notNull(),
+  },
+  (t) => [
+    primaryKey({ columns: [t.agentId, t.version] }),
+    index("agent_steering_version_organization_idx").on(t.organizationId),
+    check("agent_steering_version_positive", sql`${t.version} > 0`),
+  ],
+);
+
+// A note an agent keeps for its future sessions, or one its owner or an
+// administrator added. Private to the owner and administrators (the agent
+// reads with its owner's access), so never projected to browsers. Immutable:
+// retiring keeps the record.
+export const agentMemoryNote = pgTable(
+  "agent_memory_note",
+  {
+    id: text("id").primaryKey(),
+    organizationId: text("organization_id")
+      .notNull()
+      .references(() => organization.id, { onDelete: "cascade" }),
+    agentId: text("agent_id")
+      .notNull()
+      .references(() => agent.id, { onDelete: "cascade" }),
+    content: text("content").notNull(),
+    // The session that wrote it (the agent), or null when a person added it.
+    sessionId: text("session_id"),
+    // The person who added it; for a note the agent wrote, its owner (as
+    // whom it acted).
+    createdById: text("created_by_id")
+      .notNull()
+      .references(() => user.id),
+    createdByAgent: boolean("created_by_agent").notNull(),
+    createdAt: timestamp("created_at", { withTimezone: true })
+      .defaultNow()
+      .notNull(),
+    retiredAt: timestamp("retired_at", { withTimezone: true }),
+    retiredById: text("retired_by_id").references(() => user.id),
+    // Set when the agent itself retired it (from this session).
+    retiredBySessionId: text("retired_by_session_id"),
+  },
+  (t) => [
+    index("agent_memory_note_agent_idx").on(
+      t.organizationId,
+      t.agentId,
+      t.createdAt,
+    ),
+    check(
+      "agent_memory_note_content",
+      sql`length(trim(${t.content})) > 0 and length(${t.content}) <= 2000`,
+    ),
   ],
 );
 
@@ -230,6 +325,11 @@ export const agentSession = pgTable(
     // conversation quoted as information). The harness receives it after
     // the task; the transcript shows it as Lictory's, never as a person's.
     context: text("context"),
+    // The steering version the session received (0: none), and what its
+    // briefing carried: role and home, the Context entry versions and the
+    // memory notes (docs/internals/agents-at-work.md#the-briefing).
+    steeringVersion: integer("steering_version"),
+    briefing: jsonb("briefing").$type<SessionBriefingRecord>(),
     workItemId: text("work_item_id").references(() => workItem.id, {
       onDelete: "set null",
     }),

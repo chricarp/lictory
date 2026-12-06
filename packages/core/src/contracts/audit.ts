@@ -82,6 +82,18 @@ export const auditActions = {
   },
   "agent.archived": { category: "access", label: "Archived an agent" },
   "agent.restored": { category: "access", label: "Restored an agent" },
+  "agent.steering_changed": {
+    category: "agent",
+    label: "Changed an agent's steering",
+  },
+  "agent.memory_added": {
+    category: "agent",
+    label: "Added a note to an agent's memory",
+  },
+  "agent.memory_retired": {
+    category: "agent",
+    label: "Retired a note from an agent's memory",
+  },
   "runner.registration_created": {
     category: "access",
     label: "Created a runner registration token",
