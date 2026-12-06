@@ -144,6 +144,9 @@ export const runnerEventData = {
     tool: shortText.optional(),
     input: z.unknown().optional(),
     reason: z.string().max(2000).optional(),
+    // The tool call this request permits, when it permits one (a hosted
+    // agent's asks-first connector call). Absent: a question.
+    forCallId: z.string().min(1).max(200).optional(),
   }),
   error: z.object({
     message: z.string().max(4000),

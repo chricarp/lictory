@@ -502,7 +502,11 @@ session and an attempt is used), the next worker finds the last step's calls
 without results. As in Litto, a call whose outcome was lost is run again
 only when that is safe (a query, a command with a retry key, an idempotent
 command inside Lictory); otherwise the log gets an error and the model a
-result saying the outcome is uncertain and it was not run again. A person's
+result saying the outcome is uncertain and it was not run again. A hidden
+`settling` status marks when a step's calls start to run: calls found
+without results before it never ran (a step waiting on approvals for
+[connector](agents-at-work.md#connectors) calls), so they run when the
+person answers; after it, a connector call counts as uncertain. A person's
 retry starts over from the task with the messages sent before, as for
 runners.
 

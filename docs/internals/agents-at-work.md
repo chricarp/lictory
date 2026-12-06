@@ -306,12 +306,22 @@ model, beside Lictory's capability tools. Each call:
   duration, outcome, result size; never the input or the result) and listed
   with agents' calls in the audit log.
 
-A tool that asks first is listed in the tool set's `toolApproval` for the
-AI SDK. The hosted executor records an approval request (the tool and its
-input, from `approvalRequest`) before the call, and a denial gives the model
-a refusal. The approval's key binds the person's answer to that call and
-that exact input, and the tool itself refuses unless that request was
-approved, so a loop that skips the step can never call it.
+A tool that asks first is listed in the tool set's `toolApproval`. When a
+step calls one, the hosted executor records an approval request for each
+such call (the tool and its input, from `approvalRequest`, with the call's
+`forCallId`) before any call of that step runs, and the session waits on
+the person, parked. An approval makes that one call; a denial gives the
+model a refusal and nothing is sent. The approval's key binds the person's
+answer to that call and that exact input, and the tool itself refuses
+unless that request was approved, so a loop that skips the step can never
+call it.
+
+A connector call is never made twice. The executor marks the moment a
+step's calls start to run (a hidden `settling` status); a worker that finds
+a step's connector calls without results after that mark treats them as
+uncertain, as for any command without a retry key, and never repeats them.
+Before the mark, they never ran, so waiting on approvals and resuming them
+is safe.
 
 ## Failure without AI
 

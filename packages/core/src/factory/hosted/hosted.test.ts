@@ -48,6 +48,12 @@ import {
   processHostedSessions,
 } from "@lictory/core/factory/hosted/work";
 import type { HostedConfig } from "@lictory/core/factory/hosted/config";
+import {
+  setAgentConnectors,
+  setConnectorTool,
+  type ConnectorView,
+} from "@lictory/core/connectors/connectors";
+import { mockServer } from "@lictory/core/connectors/mock-mcp.test-helper";
 
 // Hosted agents (docs/internals/factory.md#hosted-sessions): sessions that
 // Lictory's worker runs with the organization's model, through the
@@ -73,6 +79,9 @@ const saved = Object.fromEntries(aiSettings.map((k) => [k, process.env[k]]));
 before(async () => {
   for (const k of aiSettings) delete process.env[k];
   process.env.OPENAI_API_KEY = "test-key-not-a-credential";
+  // Connector credentials are sealed; the mock MCP server is on loopback.
+  process.env.DELIVERY_CREDENTIALS_KEY ??= "hosted-test-key-0123456789abcdef";
+  process.env.CONNECTORS_ALLOW_PRIVATE_NETWORKS = "true";
   await admin`CREATE DATABASE ${admin(databaseName)}`;
   created = true;
   await migrate(db, { migrationsFolder: "drizzle" });
@@ -438,7 +447,7 @@ void test("ask_person waits on the person; their answer resumes the session wher
   assert.equal(approval!.title, "Are partial refunds in scope?");
   assert.equal(approval!.status, "pending");
   // A recovery pass never requeues a parked session.
-  await recoverExpiredSessions(db, new Date(Date.now() + 3_600_000));
+  await recoverExpiredSessions(db, { now: new Date(Date.now() + 3_600_000) });
   assert.equal((await f.session(session.id)).status, "waiting");
 
   await invoke(web(f.ada), "answerAgentApproval", {
@@ -631,6 +640,13 @@ void test("a stopped worker's session resumes from its log: safe calls run again
       at: new Date().toISOString(),
       data: { callId: "c2", name: risky.name, input: {} },
     },
+    // The calls had started to run.
+    {
+      seq: 4,
+      type: "status",
+      at: new Date().toISOString(),
+      data: { phase: "settling" },
+    },
   ]);
   // The first call had run (its result was lost with the worker).
   await invoke(context(principal), "createWorkItem", {
@@ -680,6 +696,113 @@ void test("a stopped worker's session resumes from its log: safe calls run again
   assert.match(said(prompts[0]!), /outcome is uncertain/);
   // One model call: the recorded step was never asked again.
   assert.equal(prompts.length, 1);
+});
+
+void test("a connector tool that asks first waits for a person; approved it runs once, declined never", async () => {
+  const f = await fixture();
+  const token = "sk-live-hosted-connector-0123456789";
+  const server = await mockServer({ token });
+  server.state.tools = [
+    {
+      name: "export_users",
+      description: "Export users.",
+      result: (args) => `exported ${String(args.query)}`,
+    },
+  ];
+  try {
+    const { connector } = (await invoke(web(f.ada), "createConnector", {
+      organizationId: f.organizationId,
+      name: "PostHog",
+      url: server.url,
+      auth: { kind: "bearer", secret: token },
+    })) as { connector: ConnectorView };
+    await setConnectorTool(db, f.ada, {
+      organizationId: f.organizationId,
+      connectorId: connector.id,
+      tool: "export_users",
+      enabled: true,
+      asksFirst: true,
+    });
+    await setAgentConnectors(db, f.ada, {
+      organizationId: f.organizationId,
+      agentId: f.agent.id,
+      connectorIds: [connector.id],
+    });
+    const call = {
+      name: "posthog__export_users",
+      input: { query: "churned last week" },
+    };
+    const pending = async (sessionId: string) => {
+      const rows = await db
+        .select()
+        .from(s.agentApproval)
+        .where(
+          and(
+            eq(s.agentApproval.sessionId, sessionId),
+            eq(s.agentApproval.status, "pending"),
+          ),
+        );
+      assert.equal(rows.length, 1);
+      return rows[0]!;
+    };
+
+    // Approved: the call waits for the person, then runs once.
+    const approved = scripted([
+      { calls: [call] },
+      { calls: [{ name: "finish", input: { summary: "Exported." } }] },
+    ]);
+    const first = await f.start();
+    assert.deepEqual(await work(approved.model), { claimed: 1, parked: 1 });
+    assert.ok(toolNames(approved.prompts[0]!).includes(call.name));
+    assert.equal((await f.session(first.id)).status, "waiting");
+    const request = await pending(first.id);
+    assert.equal(request.title, "Call export_users on PostHog");
+    // Nothing reached the outside system before the person decided.
+    assert.equal(server.state.calls.length, 0);
+    await invoke(web(f.ada), "answerAgentApproval", {
+      organizationId: f.organizationId,
+      sessionId: first.id,
+      approvalId: request.id,
+      decision: "approve",
+    });
+    assert.deepEqual(await work(approved.model), {
+      claimed: 1,
+      completed: 1,
+    });
+    assert.deepEqual(server.state.calls, [
+      { name: "export_users", args: { query: "churned last week" } },
+    ]);
+    // The result reached the model as outside data.
+    assert.equal(approved.prompts.length, 2);
+    assert.match(said(approved.prompts[1]!), /exported churned last week/);
+    const results = (await f.events(first.id)).filter(
+      (e) => e.type === "tool_result",
+    );
+    assert.equal(results.length, 1);
+    assert.equal(data(results[0]!).isError, undefined);
+
+    // Declined: the call is never made, and the model is told.
+    const declined = scripted([
+      { calls: [call] },
+      { calls: [{ name: "finish", input: { summary: "Did not export." } }] },
+    ]);
+    const second = await f.start();
+    assert.deepEqual(await work(declined.model), { claimed: 1, parked: 1 });
+    await invoke(web(f.ada), "answerAgentApproval", {
+      organizationId: f.organizationId,
+      sessionId: second.id,
+      approvalId: (await pending(second.id)).id,
+      decision: "deny",
+    });
+    assert.deepEqual(await work(declined.model), {
+      claimed: 1,
+      completed: 1,
+    });
+    assert.equal(server.state.calls.length, 1);
+    assert.match(said(declined.prompts[1]!), /A person declined this call/);
+  } finally {
+    await server.close();
+  }
 });
 
 void test("without Lictory Intelligence a hosted session fails before anything is sent", async () => {

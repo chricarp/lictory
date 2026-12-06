@@ -2,6 +2,7 @@ import { and, asc, eq, inArray } from "drizzle-orm";
 import {
   isStepCount,
   streamText,
+  tool,
   type LanguageModel,
   type ModelMessage,
   type ToolSet,
@@ -34,6 +35,7 @@ import {
   FINISH,
   MODEL_STEP,
   rebuildRun,
+  SETTLING,
   type ToolCall,
 } from "@lictory/core/factory/hosted/conversation";
 import { hostedSystemPrompt } from "@lictory/core/factory/hosted/prompt";
@@ -43,6 +45,7 @@ import {
   hostedCapabilities,
   hostedTools,
   recordedInput,
+  cutResult,
   replayable,
   runCapability,
 } from "@lictory/core/factory/hosted/tools";
@@ -56,6 +59,11 @@ import {
   startRun,
 } from "@lictory/core/factory/sessions";
 import type { SessionRow } from "@lictory/core/factory/store";
+import { steeringText } from "@lictory/core/factory/agents";
+import {
+  connectorToolsFor,
+  type ConnectorToolSet,
+} from "@lictory/core/connectors/tools";
 
 // Executes one hosted session for as long as it has work: Lictory's worker
 // acting as the organization's hosted runner, through the same functions a
@@ -235,6 +243,16 @@ export async function runHostedSession(
     return "parked" as const;
   };
 
+  // The agent's connector tools (docs/internals/agents-at-work.md#connectors),
+  // read once per execution; their connections close when it ends.
+  let connectorSet: ConnectorToolSet | null = null;
+  const connectorsFor = async (agentId: string) =>
+    (connectorSet ??= await connectorToolsFor(db, {
+      organizationId,
+      agentId,
+      sessionId,
+    }));
+
   try {
     if (work.session.status === "assigned")
       try {
@@ -272,8 +290,13 @@ export async function runHostedSession(
       const run = rebuild(state);
 
       if (run.pending.length) {
-        // A stopped worker left these, or a question lost its answer.
-        await settle(run.pending, { recovered: true });
+        // Connector calls waiting for a person's approval wait with them.
+        if (run.pending.some((c) => c.approval?.decision === null))
+          return await park();
+        // A stopped worker left these (once they started running), a
+        // question lost its answer, or a person answered the approvals the
+        // step's calls waited for.
+        await settle(run.pending, { recovered: run.settleStarted });
         continue;
       }
       if (run.interrupted && !run.undelivered) {
@@ -300,6 +323,7 @@ export async function runHostedSession(
       // One model step: marked first, so people's messages that arrive
       // while the model thinks are delivered after it.
       await write([{ type: "status", data: { phase: MODEL_STEP } }]);
+      const connectors = await connectorsFor(agent.id);
       let step: Awaited<ReturnType<typeof modelStep>>;
       try {
         step = await modelStep({
@@ -308,7 +332,12 @@ export async function runHostedSession(
             agent: {
               name: agent.name,
               handle: agent.handle,
-              instructions: agent.instructions,
+              // The steering version the session was started with.
+              instructions: await steeringText(
+                db,
+                agent,
+                session.steeringVersion,
+              ),
               access: agent.access === "read" ? "read" : "write",
             },
             owner: state.ownerName,
@@ -319,7 +348,10 @@ export async function runHostedSession(
             now: new Date(),
           }),
           messages: run.messages,
-          tools: hostedTools(capabilities, organizationId),
+          tools: {
+            ...hostedTools(capabilities, organizationId),
+            ...modelOnly(connectors.tools),
+          },
           signal: abort,
         });
       } catch (error) {
@@ -389,7 +421,24 @@ export async function runHostedSession(
         });
       }
       await write(events);
-      await settle(calls, { recovered: false });
+      // Connector calls that ask a person first: every request is raised
+      // before any of the step's calls runs, and the step waits for the
+      // answers (the session is waiting on a person meanwhile).
+      const approvals = calls.filter(
+        (call) => !call.result && connectors.toolApproval[call.name],
+      );
+      if (approvals.length) {
+        await write(
+          approvals.map((call) => ({
+            type: "approval_request",
+            data: {
+              ...connectors.approvalRequest(call.name, call.input, call.callId),
+              forCallId: call.callId,
+            },
+          })),
+        );
+        if (!asks.length) continue;
+      } else await settle(calls, { recovered: false });
       if (asks.length) {
         // One question at a time; a second is answered as such.
         const [ask, ...more] = asks;
@@ -439,6 +488,9 @@ export async function runHostedSession(
   } finally {
     done.abort();
     await watch;
+    await (connectorSet as ConnectorToolSet | null)
+      ?.close()
+      .catch(() => undefined);
   }
 
   // Runs recorded calls in order and records their results. Recovered
@@ -449,6 +501,9 @@ export async function runHostedSession(
     const principal = principalFor(state);
     const ctx: CapabilityContext = { db, principal, effects: noEffects };
     const capabilities = hostedCapabilities(principal);
+    const connectors = await connectorsFor(state.agent.id);
+    if (calls.some((call) => !call.result && call.name !== ASK_PERSON))
+      await write([{ type: "status", data: { phase: SETTLING } }]);
     // A shutdown lets recorded calls finish: they are short, and a call
     // recorded but never run would read as uncertain to the next worker.
     for (const call of calls) {
@@ -468,6 +523,40 @@ export async function runHostedSession(
         continue;
       }
       let result = call.result;
+      const external = connectors.tools[call.name];
+      if (!result && external && !capabilities.has(call.name)) {
+        // An outside system: never run again once it may have run.
+        if (how.recovered) {
+          result = { output: uncertain(call.name), isError: true };
+          await write([
+            {
+              type: "error",
+              data: {
+                message: `${uncertain(call.name)} ${state.agent.name} was told.`,
+              },
+            },
+          ]);
+        } else if (call.approval && call.approval.decision !== "approve")
+          result = {
+            output: `A person declined this call to ${call.name}; it was not made.`,
+            isError: true,
+          };
+        else {
+          const outcome: unknown = await external.execute!(call.input, {
+            toolCallId: call.callId,
+            messages: [],
+            context: {},
+          });
+          const failed =
+            !!outcome &&
+            typeof outcome === "object" &&
+            ("failed" in outcome || "refused" in outcome);
+          result = {
+            output: cutResult(JSON.stringify(outcome) ?? "null"),
+            isError: failed,
+          };
+        }
+      }
       const capability: AnyCapability | undefined = capabilities.get(call.name);
       if (!result && !capability)
         result = {
@@ -754,4 +843,16 @@ async function modelStep(input: {
       "The AI provider cut the agent's answer short. Retry the session.",
     );
   return { text, reasoning, calls };
+}
+
+// The model sees a connector tool's description and input, never its
+// `execute`: the executor records each call in the log before running it.
+function modelOnly(tools: ToolSet): ToolSet {
+  const out: ToolSet = {};
+  for (const [name, entry] of Object.entries(tools))
+    out[name] = tool({
+      description: entry.description,
+      inputSchema: entry.inputSchema,
+    });
+  return out;
 }

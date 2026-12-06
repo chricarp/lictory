@@ -21,6 +21,9 @@ import type { ModelMessage } from "ai";
 export const ASK_PERSON = "ask_person";
 export const FINISH = "finish";
 export const MODEL_STEP = "model_step";
+// Written once before a step's calls start running: a call without a result
+// after it may have run (a stopped worker's); before it, none has.
+export const SETTLING = "settling";
 
 export type LogEvent = {
   sequence: number;
@@ -36,6 +39,9 @@ export type ToolCall = {
   result: { output: string; isError: boolean } | null;
   // ask_person: the question it raised.
   asked: boolean;
+  // A connector tool that asks a person first: its approval request and
+  // the person's decision (null while it waits).
+  approval?: { requestId: string; decision: string | null };
 };
 
 type Step = {
@@ -60,6 +66,8 @@ export type Run = {
   lastText: string;
   // Sequence of the run's last event.
   through: number;
+  // The last step's calls started running (its `settling` marker).
+  settleStarted: boolean;
 };
 
 const str = (value: unknown) => (typeof value === "string" ? value : "");
@@ -98,7 +106,9 @@ export function rebuildRun(input: {
   let lastAwait = 0;
   let lastInterrupt = 0;
   let lastUserMessage = 0;
+  let lastSettling = 0;
   let through = 0;
+  const approvals = new Map<string, ToolCall>();
   for (const event of events) {
     through = event.sequence;
     const data = event.data;
@@ -109,6 +119,7 @@ export function rebuildRun(input: {
         else if (data.phase === "awaiting_message") lastAwait = event.sequence;
         else if (data.phase === "interrupt_requested")
           lastInterrupt = event.sequence;
+        else if (data.phase === SETTLING) lastSettling = event.sequence;
         break;
       case "message": {
         const step = steps.at(-1);
@@ -146,6 +157,14 @@ export function rebuildRun(input: {
         break;
       }
       case "approval_request": {
+        // A connector call that asks a person first: the request belongs to
+        // that call.
+        const owner = calls.get(str(data.forCallId));
+        if (str(data.forCallId) && owner) {
+          owner.approval = { requestId: str(data.requestId), decision: null };
+          approvals.set(str(data.requestId), owner);
+          break;
+        }
         // An `ask_person` call is recorded as the question it raised.
         const step = steps.at(-1);
         if (!step) break;
@@ -165,6 +184,11 @@ export function rebuildRun(input: {
         break;
       }
       case "approval_answer": {
+        const approved = approvals.get(str(data.requestId));
+        if (approved?.approval) {
+          approved.approval.decision = str(data.decision) || "deny";
+          break;
+        }
         const call = calls.get(str(data.requestId));
         if (call && !call.result)
           call.result = { output: answerOutput(data), isError: false };
@@ -240,5 +264,6 @@ export function rebuildRun(input: {
     interrupted: lastInterrupt > lastAwait && lastInterrupt > lastUserMessage,
     lastText,
     through,
+    settleStarted: !!lastStep && lastSettling > lastStep.marker,
   };
 }
