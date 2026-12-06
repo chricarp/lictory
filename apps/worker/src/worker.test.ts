@@ -398,6 +398,7 @@ void test("the worker process reports health and exits cleanly on SIGTERM", asyn
       "chat-4",
       "code",
       "code-reconcile",
+      "connectors",
       "email",
       "export",
       "factory",

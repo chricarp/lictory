@@ -55,7 +55,7 @@ export const humanOnlyReasons = {
   autonomy:
     "How much agents may do by themselves, and the evidence that their work is done, are people's decisions: an agent never changes its own autonomy, its Definition of Done, or signs off its own work.",
   egress:
-    "Where an organization's events may be sent outside Lictory is its administrators' own decision; agents never widen it.",
+    "Where an organization's events may be sent outside Lictory, and which outside systems its agents may reach, are people's decisions: administrators connect systems and owners give them to their agents; agents never widen it.",
   decision:
     "Approving, merging, accepting scope, resolving discussions, and recording decisions are a person's act. An agent proposes and asks; its person decides, and text an agent reads never authorizes it.",
 } as const;

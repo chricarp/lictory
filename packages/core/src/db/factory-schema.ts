@@ -28,6 +28,9 @@ export const agentKind = pgEnum("agent_kind", [
   "external",
   // Lictory Intelligence, built in.
   "intelligence",
+  // The built-in model loop run by Lictory's worker (stream C of agents at
+  // work owns it; connectors reach only these agents).
+  "hosted",
 ]);
 
 export const agentSessionStatus = pgEnum("agent_session_status", [

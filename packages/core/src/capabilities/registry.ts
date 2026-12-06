@@ -37,6 +37,7 @@ import {
   workspaceCapabilities,
 } from "@lictory/core/capabilities/workspace";
 import { factoryCapabilities } from "@lictory/core/capabilities/factory";
+import { connectorCapabilities } from "@lictory/core/capabilities/connectors";
 import {
   assertAgentOrganization,
   assertAgentProject,
@@ -69,6 +70,7 @@ export const capabilities: readonly AnyCapability[] = [
   ...intakeCapabilities,
   ...claimCapabilities,
   ...factoryCapabilities,
+  ...connectorCapabilities,
   ...channelCapabilities,
   ...codeCapabilities,
   ...slackCapabilities,
