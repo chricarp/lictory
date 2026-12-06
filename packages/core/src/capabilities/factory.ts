@@ -10,7 +10,6 @@ import {
 } from "@lictory/core/capabilities/core";
 import { agentSession } from "@lictory/core/contracts/state-machines";
 import {
-  createAgent,
   createAgentToken,
   listAgentActivity,
   listAgentSteering,
@@ -22,6 +21,11 @@ import {
   updateAgent,
 } from "@lictory/core/factory/agents";
 import { assertPerson } from "@lictory/core/factory/authority";
+import {
+  hireAgent,
+  MAX_HIRE_RESPONSIBILITIES,
+} from "@lictory/core/factory/hire";
+import { roleTemplateIds } from "@lictory/core/factory/roles";
 import {
   addAgentMemoryNote,
   forgetNote,
@@ -114,6 +118,49 @@ const agentFields = {
   defaultRunnerId: id.nullable().optional(),
 };
 
+const responsibilitiesWhere = "Factory → Agents → the agent → Responsibilities";
+const responsibilityId = id.describe(
+  "Responsibility id (see listResponsibilities).",
+);
+const responsibilityFields = {
+  title: z
+    .string()
+    .trim()
+    .min(1, "Name the responsibility.")
+    .max(80)
+    .describe('A short name people read: "Triage new issues".'),
+  task: z
+    .string()
+    .trim()
+    .min(1, "Say what the agent should do.")
+    .max(8000)
+    .describe("What the agent does each time, in your words."),
+  trigger: responsibilityTriggerSchema.describe(
+    `When it runs: a schedule ({ kind: "schedule", cadence: hourly|daily|weekdays|weekly, at: "HH:MM", dayOfWeek: 1 (Monday)–7 for weekly, timezone: IANA name }) or an event ({ kind: "event", event: ${responsibilityEvents.join("|")}, repositoryId for code host events, channelId for message.posted }).`,
+  ),
+  projectId: id
+    .nullable()
+    .optional()
+    .describe(
+      "The project its sessions work in; work item and session events only from it.",
+    ),
+  reportChannelId: id
+    .nullable()
+    .optional()
+    .describe("A channel its sessions post their card and summary in."),
+  allowOverlap: z
+    .boolean()
+    .optional()
+    .describe("Start a session while the previous one still runs."),
+  maxPerHour: z
+    .number()
+    .int()
+    .min(1)
+    .max(RESPONSIBILITY_MAX_PER_HOUR)
+    .optional()
+    .describe("The most sessions it starts in an hour (default 6)."),
+};
+
 const listAgentsCapability = defineCapability({
   name: "listAgents",
   title: "List agents",
@@ -137,8 +184,7 @@ const listAgentsCapability = defineCapability({
 const createAgentCapability = defineCapability({
   name: "createAgent",
   title: "Create agent",
-  description:
-    "Create an agent you own. It acts with your permissions narrowed by its scope and is shown as acting via you. Where it works: `hosted` (in Lictory, with Lictory Intelligence; no setup), `runner` (a harness on a runner) or `external` (an MCP client).",
+  description: `Create (hire) an agent you own, with its first steering and the responsibilities you choose, in one step: if any part is refused, nothing is created. It acts with your permissions narrowed by its scope and is shown as acting via you. Where it works: \`hosted\` (in Lictory, with Lictory Intelligence; no setup), \`runner\` (a harness on a runner) or \`external\` (an MCP client). \`roleTemplate\` names the role the form started from (${roleTemplateIds.join(", ")}); it is recorded, never linked.`,
   kind: "command",
   surfaces: webOnly,
   humanOnly: { reason: "membership", where: agentsWhere },
@@ -152,20 +198,33 @@ const createAgentCapability = defineCapability({
       .max(8000)
       .optional()
       .describe("Its first steering (version 1)."),
+    roleTemplate: z.enum(roleTemplateIds).optional(),
+    responsibilities: z
+      .array(
+        z.object({
+          responsibilityId: z.uuid().optional(),
+          ...responsibilityFields,
+        }),
+      )
+      .max(MAX_HIRE_RESPONSIBILITIES)
+      .optional()
+      .describe("Its first responsibilities, set by you."),
   }),
   async run(ctx, { organizationId, agentId, ...input }) {
-    const agent = await createAgent(
+    const hired = await hireAgent(
       ctx.db,
-      ctx.principal.userId,
+      actor(ctx),
       organizationId,
       input,
       agentId,
     );
     ctx.effects.track("agent_created", {
-      kind: agent.kind,
-      harness: agent.harness,
+      kind: hired.agent.kind,
+      harness: hired.agent.harness,
+      ...(input.roleTemplate ? { role: input.roleTemplate } : {}),
+      responsibilities: hired.responsibilities.length,
     });
-    return { agent };
+    return hired;
   },
 });
 
@@ -767,49 +826,6 @@ const answerCapability = defineCapability({
 });
 
 // ------------------------------------------------------ responsibilities
-
-const responsibilitiesWhere = "Factory → Agents → the agent → Responsibilities";
-const responsibilityId = id.describe(
-  "Responsibility id (see listResponsibilities).",
-);
-const responsibilityFields = {
-  title: z
-    .string()
-    .trim()
-    .min(1, "Name the responsibility.")
-    .max(80)
-    .describe('A short name people read: "Triage new issues".'),
-  task: z
-    .string()
-    .trim()
-    .min(1, "Say what the agent should do.")
-    .max(8000)
-    .describe("What the agent does each time, in your words."),
-  trigger: responsibilityTriggerSchema.describe(
-    `When it runs: a schedule ({ kind: "schedule", cadence: hourly|daily|weekdays|weekly, at: "HH:MM", dayOfWeek: 1 (Monday)–7 for weekly, timezone: IANA name }) or an event ({ kind: "event", event: ${responsibilityEvents.join("|")}, repositoryId for code host events, channelId for message.posted }).`,
-  ),
-  projectId: id
-    .nullable()
-    .optional()
-    .describe(
-      "The project its sessions work in; work item and session events only from it.",
-    ),
-  reportChannelId: id
-    .nullable()
-    .optional()
-    .describe("A channel its sessions post their card and summary in."),
-  allowOverlap: z
-    .boolean()
-    .optional()
-    .describe("Start a session while the previous one still runs."),
-  maxPerHour: z
-    .number()
-    .int()
-    .min(1)
-    .max(RESPONSIBILITY_MAX_PER_HOUR)
-    .optional()
-    .describe("The most sessions it starts in an hour (default 6)."),
-};
 
 const listResponsibilitiesCapability = defineCapability({
   name: "listResponsibilities",

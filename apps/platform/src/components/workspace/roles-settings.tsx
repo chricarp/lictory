@@ -15,6 +15,7 @@ import { Checkbox } from "@lictory/ui/checkbox";
 import { Input } from "@lictory/ui/input";
 import { Avatar, Badge } from "@lictory/ui/primitives";
 import { useWorkspace } from "@lictory/platform/components/workspace/provider";
+import { OrganizationAgents } from "@lictory/platform/components/factory/agent-directory";
 import {
   InlineError,
   SettingsBody,
@@ -202,6 +203,7 @@ export function People() {
           version={invitesVersion}
         />
       )}
+      <OrganizationAgents />
     </>
   );
 }

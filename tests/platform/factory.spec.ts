@@ -125,13 +125,17 @@ test("a person runs an agent on their own runner, steers it and approves what it
   await tabs.getByRole("link", { name: "Agents", exact: true }).click();
   await page.getByRole("button", { name: "New agent" }).first().click();
   const agentDialog = page.getByRole("dialog", { name: "New agent" });
+  await agentDialog.getByRole("button", { name: "Start from scratch" }).click();
   await agentDialog.getByLabel("Name", { exact: true }).fill("Forge");
   await expect(agentDialog.getByLabel("Handle", { exact: true })).toHaveValue(
     "forge",
   );
   await agentDialog.getByRole("button", { name: "Create agent" }).click();
   await expect(agentDialog).toBeHidden();
+  // It opens on its page.
+  await expect(page.getByRole("heading", { name: "Forge" })).toBeVisible();
   await expect(page.getByText("@forge")).toBeVisible();
+  await page.getByRole("link", { name: "Back to agents" }).click();
 
   // Start a session from the overview.
   await tabs.getByRole("link", { name: "Overview", exact: true }).click();

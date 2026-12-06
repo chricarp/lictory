@@ -29,6 +29,8 @@ import { ensureHostedRunnerIn } from "@lictory/core/factory/runners";
 
 type AgentRow = typeof s.agent.$inferSelect;
 
+export const MAX_STEERING = 8000;
+
 export type AgentInput = {
   name: string;
   handle: string;
@@ -218,6 +220,8 @@ const agentTarget = (row: AgentRow) => ({
   label: `@${row.handle}`,
 });
 
+export type AgentOrigin = { roleTemplate: string; version: number };
+
 export async function createAgent(
   db: Database,
   userId: string,
@@ -227,76 +231,95 @@ export async function createAgent(
 ) {
   return factoryWrite(db, organizationId, async (tx) => {
     await authorize(tx, userId, organizationId);
-    // A retried creation with the same id returns the agent it created.
-    const [existing] = await tx
-      .select()
-      .from(s.agent)
-      .where(
-        and(
-          eq(s.agent.organizationId, organizationId),
-          eq(s.agent.id, agentId),
-        ),
-      );
-    if (existing) {
-      if (existing.ownerId !== userId)
-        throw new DomainError("conflict", "This agent id is already used.");
-      return agentEntity(existing);
-    }
-    const home = await validate(tx, organizationId, input);
-    const steering = input.instructions?.trim() ?? "";
-    const [row] = await tx
-      .insert(s.agent)
-      .values({
-        id: agentId,
-        organizationId,
-        handle: normalizeHandle(input.handle),
-        name: input.name.trim(),
-        description: input.description?.trim() ?? "",
-        role: input.role?.trim() ?? "",
-        ...home,
-        avatar: input.avatar ?? null,
-        // The person creating an agent is accountable for it.
-        ownerId: userId,
-        createdById: userId,
-        kind: input.kind,
-        harness: input.kind === "runner" ? (input.harness ?? null) : null,
-        model: input.kind === "external" ? null : present(input.model),
-        instructions: steering,
-        steeringVersion: steering ? 1 : 0,
-        access: input.access,
-        projectIds: input.projectIds?.length ? input.projectIds : null,
-        shared: input.shared ?? false,
-        defaultRunnerId:
-          input.kind === "runner" ? (input.defaultRunnerId ?? null) : null,
-      })
-      .returning();
-    if (steering)
-      await tx.insert(s.agentSteeringVersion).values({
-        organizationId,
-        agentId,
-        version: 1,
-        text: steering,
-        authorId: userId,
-      });
-    await projectAgent(tx, row!);
-    // Lictory's own runner appears with the first agent that works there.
-    if (row!.kind === "hosted") await ensureHostedRunnerIn(tx, organizationId);
-    await recordAuditEvent(tx, {
-      organizationId,
-      actor: { id: userId },
-      action: "agent.created",
-      target: agentTarget(row!),
-      detail: {
-        kind: row!.kind,
-        harness: row!.harness,
-        access: row!.access,
-        projectIds: row!.projectIds,
-        homeProjectId: row!.homeProjectId,
-        homeTeamId: row!.homeTeamId,
-      },
-    });
-    return agentEntity(row!);
+    return (await insertAgent(tx, userId, organizationId, input, agentId))
+      .agent;
   });
+}
+
+// Creates the agent, its first steering version and its projection inside
+// the caller's transaction (which holds the shared organization lock and
+// checked membership). A retried creation with the same id returns the
+// agent it created, flagged, so callers do not repeat what came with it.
+export async function insertAgent(
+  tx: Tx,
+  userId: string,
+  organizationId: string,
+  input: AgentInput,
+  agentId: string,
+  origin?: AgentOrigin,
+) {
+  const [existing] = await tx
+    .select()
+    .from(s.agent)
+    .where(
+      and(eq(s.agent.organizationId, organizationId), eq(s.agent.id, agentId)),
+    );
+  if (existing) {
+    if (existing.ownerId !== userId)
+      throw new DomainError("conflict", "This agent id is already used.");
+    return { agent: agentEntity(existing), created: false };
+  }
+  const home = await validate(tx, organizationId, input);
+  const steering = input.instructions?.trim() ?? "";
+  if (steering.length > MAX_STEERING)
+    throw new DomainError(
+      "validation",
+      `Keep the steering under ${MAX_STEERING.toLocaleString("en")} characters.`,
+    );
+  const [row] = await tx
+    .insert(s.agent)
+    .values({
+      id: agentId,
+      organizationId,
+      handle: normalizeHandle(input.handle),
+      name: input.name.trim(),
+      description: input.description?.trim() ?? "",
+      role: input.role?.trim() ?? "",
+      ...home,
+      avatar: input.avatar ?? null,
+      // The person creating an agent is accountable for it.
+      ownerId: userId,
+      createdById: userId,
+      kind: input.kind,
+      harness: input.kind === "runner" ? (input.harness ?? null) : null,
+      model: input.kind === "external" ? null : present(input.model),
+      instructions: steering,
+      steeringVersion: steering ? 1 : 0,
+      access: input.access,
+      projectIds: input.projectIds?.length ? input.projectIds : null,
+      shared: input.shared ?? false,
+      defaultRunnerId:
+        input.kind === "runner" ? (input.defaultRunnerId ?? null) : null,
+    })
+    .returning();
+  if (steering)
+    await tx.insert(s.agentSteeringVersion).values({
+      organizationId,
+      agentId,
+      version: 1,
+      text: steering,
+      authorId: userId,
+    });
+  await projectAgent(tx, row!);
+  // Lictory's own runner appears with the first agent that works there.
+  if (row!.kind === "hosted") await ensureHostedRunnerIn(tx, organizationId);
+  await recordAuditEvent(tx, {
+    organizationId,
+    actor: { id: userId },
+    action: "agent.created",
+    target: agentTarget(row!),
+    detail: {
+      kind: row!.kind,
+      harness: row!.harness,
+      access: row!.access,
+      projectIds: row!.projectIds,
+      homeProjectId: row!.homeProjectId,
+      homeTeamId: row!.homeTeamId,
+      // Where the form started; the agent holds a copy, never a link.
+      ...(origin ? { roleTemplate: origin } : {}),
+    },
+  });
+  return { agent: agentEntity(row!), created: true };
 }
 
 async function lockAgent(tx: Tx, organizationId: string, agentId: string) {
@@ -451,8 +474,6 @@ export async function updateAgent(
 }
 
 // ---------------------------------------------------------------- steering
-
-const MAX_STEERING = 8000;
 
 function steeringVersionEntity(
   row: typeof s.agentSteeringVersion.$inferSelect,

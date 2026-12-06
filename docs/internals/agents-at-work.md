@@ -40,12 +40,46 @@ project. The home decides:
 - which [Lictory Intelligence Context](ai.md#lictory-intelligence-context)
   compounds into its briefing when a session names no item (an item's own
   project and team win when it does),
-- where it is listed (the project's or team's people, beside its members),
+- where it is listed beside people: every agent on the organization's
+  Members page, and on the project's or team's people (the project's
+  Members, the team page's people) when it is at home there, each with its
+  role, the owner it acts via and what it is doing now (working on an item,
+  waiting on a person, idle),
 - the default channel its responsibilities report to.
 
 A project or team home must lie inside the agent's scope (its projects);
 the organization is a valid home for every agent. A team home always names
 its project. Scope, not home, is authority.
+
+## Roles you can hire
+
+Most agents hold one of a handful of well-known jobs, so "New agent" starts
+from a **role template**: Developer and Reviewer (on a runner), Issue
+triager, Planner, On-call, Analyst and Scribe (in Lictory). A template is
+static data in core (`factory/roles.ts`), versioned, validated by a test
+(every trigger in the responsibility catalog, every text within the
+agent's limits): a name, handle and icon, the role text, where it works,
+its access, a starting steering, the responsibilities it suggests (title,
+task, trigger) and what it needs afterwards (a connector, a place in a
+project's autonomy policy). A role whose job needs an outside system says
+so; no template brings a connector.
+
+- **Copied once, never linked.** A template only prefills the form. The
+  person sees every value, changes or unticks any of it, and chooses
+  repositories and channels the template cannot know. What is created is
+  what they submitted. Nothing points from an agent to its template, so
+  changing a template later changes no agent; the audit log records which
+  template and version a hire started from.
+- **Hiring is one person's act, atomic.** `createAgent` creates the agent,
+  steering version 1 and the ticked responsibilities in one transaction,
+  each audited as when made one by one, the responsibilities set by that
+  person. If any part is refused (a repository that is gone, a channel they
+  cannot post in), nothing is created. Agents never hire (`humanOnly`, and
+  the domain refuses an agent actor too).
+- **No fake triggers.** A role whose work comes from the autonomy policy
+  (a Developer takes ready work from the dispatcher; a Reviewer named in
+  the policy reviews agents' pull requests) suggests no responsibility for
+  it; the agent's page says what to set instead.
 
 ## Steering
 

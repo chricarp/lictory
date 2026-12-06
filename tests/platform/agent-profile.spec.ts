@@ -23,6 +23,7 @@ test("an owner steers an agent in versions and keeps its memory on its page", as
   await page.goto(`/${seeded.slug}/factory/agents`);
   await page.getByRole("button", { name: "New agent" }).first().click();
   const dialog = page.getByRole("dialog", { name: "New agent" });
+  await dialog.getByRole("button", { name: "Start from scratch" }).click();
   await dialog.getByLabel("Name", { exact: true }).fill("Forge");
   await dialog.getByLabel(/^Role/).fill("Developer");
   await dialog.getByLabel("Home", { exact: true }).click();
@@ -33,8 +34,7 @@ test("an owner steers an agent in versions and keeps its memory on its page", as
   await dialog.getByRole("button", { name: "Create agent" }).click();
   await expect(dialog).toBeHidden();
 
-  // Its page names the role; the steering is version 1.
-  await page.getByRole("link", { name: /Forge/ }).first().click();
+  // It opens on its page, which names the role; the steering is version 1.
   await expect(page.getByRole("heading", { name: "Forge" })).toBeVisible();
   const about = page.getByRole("region", { name: "About" });
   await expect(about.getByText("Developer")).toBeVisible();

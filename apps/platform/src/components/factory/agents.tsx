@@ -4,7 +4,6 @@ import {
   Archive,
   Bot,
   Check,
-  Moon,
   Pencil,
   Play,
   Plus,
@@ -31,20 +30,15 @@ import {
   WORKS_IN_LICTORY,
   WorkplaceChoice,
 } from "@lictory/platform/components/factory/agent-workplace";
-import {
-  FactoryPage,
-  useItemKey,
-  useSessionStateOf,
-} from "@lictory/platform/components/factory/parts";
+import { FactoryPage } from "@lictory/platform/components/factory/parts";
 import { agentActivity } from "@lictory/platform/components/factory/overview-blocks";
+import { AgentStateChip } from "@lictory/platform/components/factory/agent-directory";
 import { factoryPaths } from "@lictory/platform/components/factory/paths";
 import { absoluteTime, relativeTime } from "@lictory/core/lib/work-items";
 import { MissingState } from "@lictory/ui/status-page";
-import { StatusChip, StatusDot } from "@lictory/ui/status-chip";
 import { Tooltip } from "@lictory/ui/tooltip";
 import { Panel } from "@lictory/platform/components/shell/panel";
 import { ListRow } from "@lictory/platform/components/shell/list-row";
-import { SessionStateChip } from "@lictory/platform/components/shell/session-chip";
 import {
   Actor,
   AgentAvatar,
@@ -57,6 +51,17 @@ import {
   HomeSelect,
   homeLabel,
 } from "@lictory/platform/components/factory/agent-profile";
+import {
+  draftMissing,
+  draftsFor,
+  draftsToInput,
+  HireResponsibilities,
+  needSentence,
+  RolePicker,
+  useFreeHandle,
+  type ResponsibilityDraft,
+} from "@lictory/platform/components/factory/agent-hire";
+import type { RoleTemplate } from "@lictory/core/factory/roles";
 
 // Agents: named members with an accountable owner and a scope. Anyone can
 // create agents they own; the owner changes them; the owner or an
@@ -239,8 +244,6 @@ function AgentRow({
 }) {
   const { organization, directory } = useWorkspace();
   const { sessions } = useFactory();
-  const stateOf = useSessionStateOf();
-  const itemKey = useItemKey();
   const activity = useMemo(
     () => agentActivity(agent.id, sessions),
     [agent.id, sessions],
@@ -249,25 +252,7 @@ function AgentRow({
     ?.map((id) => directory.projects.find((p) => p.id === id)?.key)
     .filter(Boolean);
   const archive = () => toggleArchived(organization.id, agent);
-  const current = activity.current;
-  const key = current ? itemKey(current.workItemId) : undefined;
-  const status = agent.archivedAt ? (
-    <StatusChip tone="neutral" icon={<Archive />}>
-      Archived
-    </StatusChip>
-  ) : current ? (
-    current.status === "running" || current.status === "assigned" ? (
-      <StatusChip tone="info" icon={<StatusDot pulse />}>
-        {key ? `Working on ${key}` : "Working"}
-      </StatusChip>
-    ) : (
-      <SessionStateChip state={stateOf(current, agent)} />
-    )
-  ) : (
-    <StatusChip tone="neutral" icon={<Moon />}>
-      Idle
-    </StatusChip>
-  );
+  const status = <AgentStateChip agent={agent} />;
   const lastActive = activity.lastActive;
   const actions = (
     <>
@@ -371,8 +356,9 @@ const handleOf = (name: string) =>
     .replace(/_+$/, "")
     .slice(0, 30);
 
-// Creates or edits an agent. A new external agent gets its first token at
-// once and opens on its page, where the token is shown once with the setup.
+// Creates or edits an agent. A new agent starts from a role (or a blank
+// form) and opens on its page; a new external agent gets its first token
+// at once, shown there once with the setup.
 export function AgentDialog({
   agent,
   onClose,
@@ -419,6 +405,31 @@ export function AgentDialog({
     agent?.defaultRunnerId ?? "",
   );
   const [error, setError] = useState<string | null>(null);
+  // A new agent starts on the roles; editing goes straight to the form.
+  const [step, setStep] = useState<"role" | "form">(agent ? "form" : "role");
+  const [template, setTemplate] = useState<RoleTemplate | null>(null);
+  const [drafts, setDrafts] = useState<ResponsibilityDraft[]>([]);
+  const freeHandle = useFreeHandle();
+  // Copies the role into the form once; the person changes it from there.
+  const pick = (chosen: RoleTemplate | null) => {
+    setTemplate(chosen);
+    setStep("form");
+    setError(null);
+    if (!chosen) {
+      setDrafts([]);
+      return;
+    }
+    setKind(chosen.workplace);
+    setName(chosen.name);
+    setHandle(freeHandle(chosen.handle));
+    setHandleEdited(false);
+    setAvatar(chosen.avatar);
+    setDescription(chosen.description);
+    setRole(chosen.title);
+    setAccess(chosen.access);
+    setInstructions(chosen.steering);
+    setDrafts(draftsFor(chosen));
+  };
   const [pending, setPending] = useState(false);
   const [agentId] = useState(() => crypto.randomUUID());
   const ids = {
@@ -474,7 +485,15 @@ export function AgentDialog({
           kind,
           ...fields,
           // Its first steering; later changes are versioned on its page.
-          ...(kind !== "external" && instructions.trim() ? { instructions } : {}),
+          ...(kind !== "external" && instructions.trim()
+            ? { instructions }
+            : {}),
+          ...(template ? { roleTemplate: template.id } : {}),
+          // External agents run no sessions, so they hold no
+          // responsibilities.
+          ...(kind !== "external" && drafts.length
+            ? { responsibilities: draftsToInput(drafts, home.projectId) }
+            : {}),
         });
         if (kind === "external") {
           try {
@@ -493,7 +512,10 @@ export function AgentDialog({
           router.push(
             factoryPaths.agent(organization.slug, agentId, "connection"),
           );
-        }
+        } else
+          router.push(
+            `${factoryPaths.agent(organization.slug, agentId)}${template?.needs.length ? `?hired=${template.id}` : ""}`,
+          );
       }
       onClose();
     } catch (e) {
@@ -502,20 +524,59 @@ export function AgentDialog({
     }
   };
   const label = "text-[13px] font-medium";
+  const homeProject = home.projectId
+    ? directory.projects.find((p) => p.id === home.projectId)
+    : undefined;
+  const ticked = kind !== "external" ? drafts : [];
+  if (step === "role")
+    return (
+      <Dialog
+        title="New agent"
+        onClose={onClose}
+        width="max-w-xl"
+        footer={
+          <Button variant="ghost" onClick={onClose}>
+            Cancel
+          </Button>
+        }
+      >
+        <RolePicker onPick={pick} />
+      </Dialog>
+    );
   return (
     <Dialog
-      title={agent ? `Edit ${agent.name}` : "New agent"}
+      title={
+        agent
+          ? `Edit ${agent.name}`
+          : template
+            ? `New agent · ${template.title}`
+            : "New agent"
+      }
       onClose={onClose}
       onSubmit={() => void submit()}
       width="max-w-xl"
       footer={
         <>
+          {!agent && (
+            <Button
+              variant="ghost"
+              className="mr-auto"
+              onClick={() => setStep("role")}
+            >
+              All roles
+            </Button>
+          )}
           <Button variant="ghost" onClick={onClose}>
             Cancel
           </Button>
           <Button
             type="submit"
-            disabled={pending || !name.trim() || !handle.trim()}
+            disabled={
+              pending ||
+              !name.trim() ||
+              !handle.trim() ||
+              ticked.some(draftMissing)
+            }
           >
             {pending ? "Saving…" : agent ? "Save" : "Create agent"}
           </Button>
@@ -725,7 +786,7 @@ export function AgentDialog({
                 <Textarea
                   id={ids.instructions}
                   value={instructions}
-                  rows={3}
+                  rows={template ? 7 : 3}
                   maxLength={8000}
                   placeholder={
                     kind === "hosted"
@@ -741,6 +802,22 @@ export function AgentDialog({
               </div>
             )}
           </>
+        )}
+        {!agent && kind !== "external" && (
+          <HireResponsibilities
+            drafts={drafts}
+            onChange={setDrafts}
+            projectName={homeProject?.key ?? null}
+          />
+        )}
+        {!agent && template && template.needs.length > 0 && (
+          <ul className="space-y-1 text-xs text-muted-foreground">
+            {template.needs.map((need) => (
+              <li key={need.kind === "connector" ? need.what : need.as}>
+                {needSentence(need, name.trim() || template.name)}
+              </li>
+            ))}
+          </ul>
         )}
         <fieldset className="space-y-2">
           <legend className={label}>Scope</legend>

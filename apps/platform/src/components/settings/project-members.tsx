@@ -15,7 +15,7 @@ import {
   SettingsList,
   SettingsSection,
 } from "@lictory/platform/components/workspace/settings-section";
-import { HomedAgents } from "@lictory/platform/components/factory/agent-profile";
+import { HomedAgents } from "@lictory/platform/components/factory/agent-directory";
 import {
   SectionError,
   plural,

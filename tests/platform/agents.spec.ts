@@ -190,6 +190,7 @@ test("an external agent is connected and woken from its own page", async ({
   await page.goto(`/${slug}/factory/agents`);
   await page.getByRole("button", { name: "New agent" }).first().click();
   const dialog = page.getByRole("dialog", { name: "New agent" });
+  await dialog.getByRole("button", { name: "Start from scratch" }).click();
   await dialog.getByText("External MCP client").click();
   await dialog.getByLabel("Name", { exact: true }).fill("Scout");
   await dialog.getByRole("button", { name: "Create agent" }).click();
