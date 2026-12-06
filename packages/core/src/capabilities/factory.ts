@@ -80,7 +80,7 @@ const listAgentsCapability = defineCapability({
   name: "listAgents",
   title: "List agents",
   description:
-    "The organization's agents: name, @handle, owner (the accountable person), kind (runner agents run a harness on a runner; external agents are MCP clients with their own token), harness and model, scope (read or write, optional project allowlist) and whether other members may start sessions with it.",
+    "The organization's agents: name, @handle, owner (the accountable person), kind (runner agents run a harness on a runner; hosted agents work in Lictory itself, with Lictory's operations as their tools and nothing to install; external agents are MCP clients with their own token), harness and model, scope (read or write, optional project allowlist) and whether other members may start sessions with it.",
   kind: "query",
   surfaces: everywhere,
   input: z.object({ organizationId, includeArchived: z.boolean().optional() }),
@@ -100,14 +100,14 @@ const createAgentCapability = defineCapability({
   name: "createAgent",
   title: "Create agent",
   description:
-    "Create an agent you own. It acts with your permissions narrowed by its scope and is shown as acting via you.",
+    "Create an agent you own. It acts with your permissions narrowed by its scope and is shown as acting via you. Where it works: `hosted` (in Lictory, with Lictory Intelligence; no setup), `runner` (a harness on a runner) or `external` (an MCP client).",
   kind: "command",
   surfaces: webOnly,
   humanOnly: { reason: "membership", where: agentsWhere },
   input: z.object({
     organizationId,
     agentId: z.uuid().optional(),
-    kind: z.enum(["runner", "external"]),
+    kind: z.enum(["runner", "hosted", "external"]),
     ...agentFields,
   }),
   async run(ctx, { organizationId, agentId, ...input }) {
@@ -130,7 +130,7 @@ const updateAgentCapability = defineCapability({
   name: "updateAgent",
   title: "Update agent",
   description:
-    "Change an agent you own: its name, handle, harness, model, instructions or scope.",
+    "Change an agent you own: its name, handle, where it works (`hosted` in Lictory or on a `runner`, once it has no sessions in progress), harness, model, instructions or scope.",
   kind: "command",
   surfaces: webOnly,
   humanOnly: { reason: "membership", where: agentsWhere },
@@ -138,6 +138,7 @@ const updateAgentCapability = defineCapability({
   input: z.object({
     organizationId,
     agentId,
+    kind: z.enum(["runner", "hosted"]).optional(),
     ...z.object(agentFields).partial().shape,
   }),
   async run(ctx, { organizationId, agentId, ...changes }) {
@@ -277,7 +278,7 @@ const listRunnersCapability = defineCapability({
   name: "listRunners",
   title: "List runners",
   description:
-    "Machines that execute agent sessions: name, organization or personal (personal runners only run their owner's agents), operating system, detected harnesses, isolation (host or container), session capacity and last heartbeat.",
+    "Machines that execute agent sessions: name, organization or personal (personal runners only run their owner's agents), operating system, detected harnesses, isolation (host or container), session capacity and last heartbeat. `hosted` marks Lictory itself, which runs hosted agents' sessions and has no machine.",
   kind: "query",
   surfaces: everywhere,
   input: z.object({ organizationId }),

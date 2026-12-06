@@ -264,17 +264,21 @@ historical and stays so existing installations keep working.
 
 ## Worker
 
-| Variable                       | Required | Default     | Read by | Secret | Description                                                                |
-| ------------------------------ | -------- | ----------- | ------- | ------ | -------------------------------------------------------------------------- |
-| `WORKER_AI_INTERVAL_MS`        | No       | `30000`     | worker  | No     | Polling interval for AI runs.                                              |
-| `WORKER_EMAIL_INTERVAL_MS`     | No       | `30000`     | worker  | No     | Polling interval for notification email.                                   |
-| `WORKER_SCHEDULES_INTERVAL_MS` | No       | `300000`    | worker  | No     | How often automatic cycles are advanced.                                   |
-| `WORKER_FACTORY_INTERVAL_MS`   | No       | `60000`     | worker  | No     | How often the factory dispatcher expires claims and starts claimable work. |
-| `WORKER_SHUTDOWN_TIMEOUT_MS`   | No       | `25000`     | worker  | No     | How long running jobs may finish after SIGTERM.                            |
-| `WORKER_STUCK_MS`              | No       | `1800000`   | worker  | No     | A job run longer than this marks the worker unhealthy.                     |
-| `WORKER_HEALTH_PORT`           | No       | `3003`      | worker  | No     | Port of the loopback health endpoint (`/healthz`).                         |
-| `WORKER_DB_POOL_MAX`           | No       | `4`         | worker  | No     | Maximum database connections of the worker.                                |
-| `WORKER_HEALTH_HOST`           | No       | `127.0.0.1` | worker  | No     | Interface of the health endpoint.                                          |
+| Variable                                   | Required | Default     | Read by     | Secret | Description                                                                                                                                   |
+| ------------------------------------------ | -------- | ----------- | ----------- | ------ | --------------------------------------------------------------------------------------------------------------------------------------------- |
+| `WORKER_AI_INTERVAL_MS`                    | No       | `30000`     | worker      | No     | Polling interval for AI runs.                                                                                                                 |
+| `WORKER_EMAIL_INTERVAL_MS`                 | No       | `30000`     | worker      | No     | Polling interval for notification email.                                                                                                      |
+| `WORKER_SCHEDULES_INTERVAL_MS`             | No       | `300000`    | worker      | No     | How often automatic cycles are advanced.                                                                                                      |
+| `WORKER_FACTORY_INTERVAL_MS`               | No       | `60000`     | worker      | No     | How often the factory dispatcher expires claims and starts claimable work.                                                                    |
+| `WORKER_SHUTDOWN_TIMEOUT_MS`               | No       | `25000`     | worker      | No     | How long running jobs may finish after SIGTERM.                                                                                               |
+| `WORKER_STUCK_MS`                          | No       | `1800000`   | worker      | No     | A job run longer than this marks the worker unhealthy.                                                                                        |
+| `WORKER_HEALTH_PORT`                       | No       | `3003`      | worker      | No     | Port of the loopback health endpoint (`/healthz`).                                                                                            |
+| `WORKER_DB_POOL_MAX`                       | No       | `4`         | worker      | No     | Maximum database connections of the worker.                                                                                                   |
+| `WORKER_HOSTED_AGENTS`                     | No       | `2`         | worker      | No     | Hosted agent sessions one worker process executes at once (at most 32). Sessions waiting on a person take no place.                           |
+| `LICTORY_HOSTED_SESSIONS_PER_ORGANIZATION` | No       | `2`         | api, worker | No     | Hosted agent sessions of one organization that work at once (at most 64); more wait in the queue. Sessions waiting on a person take no place. |
+| `LICTORY_HOSTED_SESSION_MAX_STEPS`         | No       | `40`        | worker      | No     | Model steps a hosted agent session may take before it fails (a retry starts over).                                                            |
+| `LICTORY_HOSTED_SESSION_MAX_MINUTES`       | No       | `20`        | worker      | No     | Minutes a hosted agent session may work without waiting on a person before it fails.                                                          |
+| `WORKER_HEALTH_HOST`                       | No       | `127.0.0.1` | worker      | No     | Interface of the health endpoint.                                                                                                             |
 
 ## Collaboration service
 

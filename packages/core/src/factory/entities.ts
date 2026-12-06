@@ -19,7 +19,11 @@ export function sessionTitle(title: string) {
   return title.replace(/(^|\s)@@+(?=[\w-])/g, "$1@");
 }
 
-export type AgentKind = "runner" | "external" | "intelligence";
+export type AgentKind = "runner" | "external" | "intelligence" | "hosted";
+
+// Agents that run sessions: on a runner, or in Lictory itself.
+export const runsSessions = (kind: AgentKind) =>
+  kind === "runner" || kind === "hosted";
 export type AgentAccess = "read" | "write";
 
 export function agentEntity(row: AgentRow) {
@@ -51,6 +55,9 @@ export function runnerEntity(row: RunnerRow) {
     type: "runner" as const,
     id: row.id,
     name: row.name,
+    // Lictory itself: its worker runs hosted agents' sessions. It has no
+    // machine, credential or owner, and is never revoked or edited.
+    hosted: row.hosted,
     personal: row.ownerId !== null,
     ownerId: row.ownerId,
     prefix: row.credentialPrefix,
@@ -124,6 +131,8 @@ export function waitsForRunner(
   return (
     session.status === "queued" &&
     !!agent &&
+    // Lictory runs hosted agents itself: they never wait for a machine.
+    agent.kind !== "hosted" &&
     !runners.some((runner) => runnerCanRun(runner, agent, session, now))
   );
 }

@@ -1,5 +1,5 @@
 import { createHash, randomBytes, timingSafeEqual } from "node:crypto";
-import { and, eq, gt, inArray, isNull } from "drizzle-orm";
+import { and, eq, gt, inArray, isNull, sql } from "drizzle-orm";
 import type { z } from "zod";
 import * as s from "@lictory/core/db/schema";
 import { recordAuditEvent } from "@lictory/core/domain/audit";
@@ -20,6 +20,10 @@ import {
 } from "@lictory/core/factory/protocol";
 import { sessionLeasesRenewed } from "@lictory/core/factory/ports";
 import { factoryWrite, projectRunner } from "@lictory/core/factory/store";
+import {
+  HOSTED_RUNNER_NAME,
+  hostedConfig,
+} from "@lictory/core/factory/hosted/config";
 
 // Runners: machines that execute agent sessions
 // (docs/internals/factory.md#runners). A registration token is created by a
@@ -218,7 +222,8 @@ export async function authenticateRunner(db: Database, secret: string) {
     .from(s.runner)
     .where(eq(s.runner.credentialHash, digest));
   if (
-    !row ||
+    !row?.credentialHash ||
+    row.hosted ||
     row.revokedAt ||
     !timingSafeEqual(Buffer.from(row.credentialHash), Buffer.from(digest))
   )
@@ -383,6 +388,11 @@ export async function revokeRunner(
       .for("update");
     if (!current)
       throw new DomainError("not_found", "This runner does not exist.");
+    if (current.hosted)
+      throw new DomainError(
+        "validation",
+        `${current.name} is Lictory itself: it runs hosted agents and cannot be revoked. Archive a hosted agent to stop it, or have an administrator turn Lictory Intelligence off.`,
+      );
     const allowed = current.ownerId
       ? current.ownerId === userId || isAdmin(membership)
       : isAdmin(membership);
@@ -441,4 +451,65 @@ export async function listRunners(
     )
     .orderBy(s.runner.name);
   return rows.map(runnerEntity);
+}
+
+// The organization's hosted runner (docs/internals/factory.md#hosted-sessions):
+// Lictory's own worker, which runs hosted agents' sessions in-process
+// through the same claim, lease and event functions a runner calls. Created
+// the first time it is needed; its capacity follows the configured limit.
+export async function ensureHostedRunnerIn(tx: Tx, organizationId: string) {
+  const capacity = hostedConfig().perOrganization;
+  const [inserted] = await tx
+    .insert(s.runner)
+    .values({
+      id: crypto.randomUUID(),
+      organizationId,
+      name: HOSTED_RUNNER_NAME,
+      hosted: true,
+      credentialHash: null,
+      credentialPrefix: "",
+      maxSessions: capacity,
+      createdById: null,
+    })
+    .onConflictDoNothing({
+      target: s.runner.organizationId,
+      where: sql`${s.runner.hosted}`,
+    })
+    .returning();
+  let row = inserted;
+  if (!row) {
+    [row] = await tx
+      .select()
+      .from(s.runner)
+      .where(
+        and(
+          eq(s.runner.organizationId, organizationId),
+          eq(s.runner.hosted, true),
+        ),
+      );
+    if (row!.maxSessions === capacity) return row!;
+    [row] = await tx
+      .update(s.runner)
+      .set({ maxSessions: capacity })
+      .where(eq(s.runner.id, row!.id))
+      .returning();
+  }
+  await projectRunner(tx, row!);
+  return row!;
+}
+
+export async function ensureHostedRunner(db: Database, organizationId: string) {
+  const [row] = await db
+    .select()
+    .from(s.runner)
+    .where(
+      and(
+        eq(s.runner.organizationId, organizationId),
+        eq(s.runner.hosted, true),
+      ),
+    );
+  if (row && row.maxSessions === hostedConfig().perOrganization) return row;
+  return factoryWrite(db, organizationId, (tx) =>
+    ensureHostedRunnerIn(tx, organizationId),
+  );
 }

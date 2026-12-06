@@ -127,7 +127,7 @@ const claimAgents: ClaimAgentDirectory = {
         and(
           eq(s.agent.organizationId, organizationId),
           isNull(s.agent.archivedAt),
-          inArray(s.agent.kind, ["runner", "external"]),
+          inArray(s.agent.kind, ["runner", "hosted", "external"]),
         ),
       );
     return rows.map((a) => ({
@@ -135,6 +135,7 @@ const claimAgents: ClaimAgentDirectory = {
       name: a.name,
       ownerId: a.ownerId,
       projectIds: a.projectIds ?? null,
+      // Dispatched work is code work: a hosted agent has no repository.
       dispatchable: a.kind === "runner",
     }));
   },
@@ -783,7 +784,7 @@ async function mentioned(tx: Tx, event: AgentMentionEvent) {
         inArray(s.agent.id, event.agentIds),
         // External agents read channels through their own client and
         // Lictory Intelligence runs no sessions: a mention is only text.
-        eq(s.agent.kind, "runner"),
+        inArray(s.agent.kind, ["runner", "hosted"]),
       ),
     );
   if (!agents.length) return;
@@ -861,12 +862,16 @@ async function mentioned(tx: Tx, event: AgentMentionEvent) {
       (!agent.projectIds || agent.projectIds.includes(home.projectId))
         ? home.projectId
         : null);
-    const repositoryId = await sessionRepositoryNamed(tx, {
-      organizationId: event.organizationId,
-      projectId,
-      homeProjectId,
-      text: plainMessage(event.body),
-    });
+    // A hosted agent works in Lictory, never in a repository.
+    const repositoryId =
+      agent.kind === "hosted"
+        ? null
+        : await sessionRepositoryNamed(tx, {
+            organizationId: event.organizationId,
+            projectId,
+            homeProjectId,
+            text: plainMessage(event.body),
+          });
     // The person's words are the task; where they asked and the quoted
     // conversation are Lictory's context, stored and shown apart from
     // them (named, never as raw identifiers).
@@ -986,7 +991,7 @@ const channelAgents = (): ChannelAgentDirectory => ({
         and(
           eq(s.agent.organizationId, organizationId),
           isNull(s.agent.archivedAt),
-          inArray(s.agent.kind, ["runner", "external"]),
+          inArray(s.agent.kind, ["runner", "hosted", "external"]),
           sql`${s.agent.handle} like ${`${prefix.toLowerCase().replace(/[%_\\]/g, "\\$&")}%`}`,
         ),
       )
