@@ -13,13 +13,28 @@ updates:
       development:
         dependency-type: development
         update-types: [minor, patch]
+      # The AI SDK's packages share one provider interface: `ai` and every
+      # `@ai-sdk/*` provider must move together or their model types diverge.
+      ai-sdk:
+        patterns: ["ai", "@ai-sdk/*"]
     # TypeScript 7 ships no JavaScript compiler API, and typescript-eslint
     # (type-aware lint, also loaded by eslint-config-next) refuses to load on
     # it. Lift this once a typescript-eslint release supports TypeScript 7
     # (typescript-eslint/typescript-eslint#10940).
+    # OpenTelemetry JS 3.x (api 1.10, exporter-logs-otlp-http 0.300+) cannot
+    # be installed beside @rocicorp/zero, which pins api 1.9.1 and the 2.x SDK.
+    # Lift these once Zero moves to the 3.x SDK.
     ignore:
       - dependency-name: typescript
         update-types: [version-update:semver-major]
+      - dependency-name: "@opentelemetry/*"
+        update-types: [version-update:semver-major]
+      - dependency-name: "@opentelemetry/api"
+        versions: [">=1.10.0"]
+      - dependency-name: "@opentelemetry/exporter-logs-otlp-http"
+        versions: [">=0.300.0"]
+      - dependency-name: "@opentelemetry/api-logs"
+        versions: [">=0.300.0"]
   - package-ecosystem: github-actions
     directory: /
     schedule:
