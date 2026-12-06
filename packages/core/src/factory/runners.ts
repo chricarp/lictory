@@ -508,7 +508,7 @@ export async function ensureHostedRunner(db: Database, organizationId: string) {
         eq(s.runner.hosted, true),
       ),
     );
-  if (row && row.maxSessions === hostedConfig().perOrganization) return row;
+  if (row?.maxSessions === hostedConfig().perOrganization) return row;
   return factoryWrite(db, organizationId, (tx) =>
     ensureHostedRunnerIn(tx, organizationId),
   );

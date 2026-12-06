@@ -166,8 +166,7 @@ export async function runHostedSession(
               ),
             );
           if (
-            !row ||
-            row.leaseToken !== leaseToken ||
+            row?.leaseToken !== leaseToken ||
             !(ACTIVE as readonly string[]).includes(row.status)
           )
             lost.abort(new Lost());
@@ -263,9 +262,7 @@ export async function runHostedSession(
       if (problem) return await fail(problem);
       if (agent.archivedAt)
         return await fail(`${agent.name} was archived, so it stopped.`);
-      const principal = principalFor(state);
-      const ctx: CapabilityContext = { db, principal, effects: noEffects };
-      const capabilities = hostedCapabilities(principal);
+      const capabilities = hostedCapabilities(principalFor(state));
       const run = rebuild(state);
 
       if (run.pending.length) {
@@ -396,10 +393,7 @@ export async function runHostedSession(
               requestId: ask!.callId,
               title: parsed.success
                 ? parsed.data.question
-                : String(
-                    (ask!.input as { question?: unknown }).question ??
-                      "A question",
-                  ).slice(0, 300),
+                : questionOf(ask!.input),
               ...(parsed.success && parsed.data.why
                 ? { reason: parsed.data.why }
                 : {}),
@@ -659,6 +653,23 @@ type StepCall = {
   error: string;
 };
 
+// The question of an ask_person call whose input was not valid.
+function questionOf(input: unknown) {
+  const question = (input as { question?: unknown } | null)?.question;
+  return typeof question === "string" && question.trim()
+    ? question.trim().slice(0, 300)
+    : "A question";
+}
+
+const errorText = (error: unknown) =>
+  error instanceof Error
+    ? error.message
+    : typeof error === "string"
+      ? error
+      : error === undefined || error === null
+        ? ""
+        : JSON.stringify(error);
+
 async function modelStep(input: {
   model: LanguageModel;
   system: string;
@@ -686,7 +697,8 @@ async function modelStep(input: {
       failure ??= error;
     },
   });
-  if (failure) throw failure;
+  if (failure)
+    throw failure instanceof Error ? failure : new Error(errorText(failure));
   input.signal.throwIfAborted();
   const content = await result.content;
   let text = "";
@@ -701,15 +713,11 @@ async function modelStep(input: {
         name: part.toolName,
         input: part.input,
         invalid: part.invalid === true,
-        error:
-          part.error instanceof Error
-            ? part.error.message
-            : String(part.error ?? ""),
+        error: errorText(part.error),
       });
     else if (part.type === "tool-error") {
       const call = calls.find((c) => c.callId === part.toolCallId);
-      const message =
-        part.error instanceof Error ? part.error.message : String(part.error);
+      const message = errorText(part.error);
       if (call) {
         call.invalid = true;
         call.error = message;

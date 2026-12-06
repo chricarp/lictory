@@ -134,7 +134,9 @@ function scripted(turns: Turn[]) {
           turn.hold,
           new Promise((_, reject) =>
             options.abortSignal?.addEventListener("abort", () =>
-              reject(options.abortSignal!.reason),
+              reject(
+                new Error("aborted", { cause: options.abortSignal!.reason }),
+              ),
             ),
           ),
         ]);
@@ -672,7 +674,7 @@ void test("a stopped worker's session resumes from its log: safe calls run again
     log.some(
       (e) =>
         e.type === "error" &&
-        /outcome is uncertain/.test(String(data(e).message)),
+        String(data(e).message).includes("outcome is uncertain"),
     ),
   );
   assert.match(said(prompts[0]!), /outcome is uncertain/);
@@ -821,7 +823,9 @@ void test("the conversation is rebuilt from the log; a retry carries each messag
   // The task once; the early note before the first step; the message that
   // came during the step after its results.
   const roles = run.messages.map((m) =>
-    m.role === "user" ? `user:${String(m.content)}` : m.role,
+    m.role === "user" && typeof m.content === "string"
+      ? `user:${m.content}`
+      : m.role,
   );
   assert.deepEqual(roles, [
     "user:Do it.",

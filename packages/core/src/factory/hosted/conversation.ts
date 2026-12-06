@@ -209,7 +209,7 @@ export function rebuildRun(input: {
       // Every call needs a result before the model goes on. The last
       // step's open calls are the executor's to settle; an earlier one
       // without a result (never expected) reads as one.
-      const answered = step.calls.filter((c) => c.result || !last);
+      const answered = step.calls.filter((c) => c.result !== null || !last);
       if (answered.length)
         messages.push({
           role: "tool",

@@ -10,7 +10,7 @@ const setting = (
   fallback: number,
   max: number,
   source: Environment,
-) => Math.min(max, envInteger(name, source) || fallback);
+) => Math.min(max, envInteger(name, source) ?? fallback);
 
 export function hostedConfig(source: Environment = process.env) {
   return {
