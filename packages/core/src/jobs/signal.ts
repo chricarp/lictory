@@ -18,6 +18,8 @@ export const workKinds = [
   "code",
   "slack",
   "agent-events",
+  // Hosted agent sessions queued or steered (factory/signals.ts).
+  "hosted-agents",
 ] as const;
 export type WorkKind = (typeof workKinds)[number];
 
