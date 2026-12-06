@@ -37,6 +37,9 @@ function RouteAnnouncer() {
   const [message, setMessage] = useState("");
   const first = useRef(true);
   useEffect(() => {
+    // Until the router has resolved the page it opened on, there is nothing
+    // to compare with; that page's title is read by the browser itself.
+    if (pathname === undefined) return;
     if (first.current) {
       first.current = false;
       return;
@@ -53,7 +56,12 @@ function RouteAnnouncer() {
     return () => cancelAnimationFrame(frame);
   }, [pathname]);
   return (
-    <p aria-live="polite" aria-atomic="true" className="sr-only">
+    <p
+      aria-live="polite"
+      aria-atomic="true"
+      className="sr-only"
+      data-route-announcer
+    >
       {message}
     </p>
   );

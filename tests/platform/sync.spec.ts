@@ -378,6 +378,63 @@ test("removing a member takes the organization away from their open workspace an
   }
 });
 
+test("a person removed while away reopens the address and is told it was not found, not that access was just removed", async ({
+  browser,
+}) => {
+  test.setTimeout(120_000);
+  const seeded = await seed("AWAY");
+  await seedItem(seeded, { title: "Chargeback window" });
+  const ada = await newPerson(browser);
+  const ben = await newPerson(browser);
+  try {
+    await signIn(ada.page, seeded.users[0]!.email);
+    const zero = await controlZeroConnection(ben.context);
+    await signIn(ben.page, seeded.users[1]!.email);
+    await ben.page.goto(seeded.itemPath(1));
+    await opened(ben.page, "Chargeback window");
+    // Ben's browser keeps the organization on the device, stops hearing from
+    // the server and is closed before he is removed.
+    await waitUntilStoredLocally(ben.page, "Chargeback window");
+    await zero.interrupt();
+    await ben.page.close();
+
+    const removed = await ada.page.request.post(
+      "/api/auth/organization/remove-member",
+      {
+        data: {
+          memberIdOrEmail: seeded.users[1]!.email,
+          organizationId: seeded.organizationId,
+        },
+        headers: { Origin: platformOrigin },
+      },
+    );
+    expect(removed.status()).toBe(200);
+
+    // Reopened, the page first shows what the device remembers; the server's
+    // answer then takes the organization away without claiming it was just
+    // removed from an open workspace.
+    const page = await ben.context.newPage();
+    await page.goto(seeded.itemPath(1));
+    await expect(
+      page.getByRole("heading", { name: "Chargeback window", level: 1 }),
+    ).toBeVisible();
+    zero.restore();
+    await expect(
+      page.getByRole("heading", { name: "This workspace was not found" }),
+    ).toBeVisible({ timeout: 30_000 });
+    await expect(page).toHaveURL(seeded.itemPath(1));
+    await expect(page.getByText("Chargeback window")).toHaveCount(0);
+    await expect(
+      page.locator('[data-slot="toast"]', {
+        hasText: "Organization access has been removed.",
+      }),
+    ).toHaveCount(0);
+  } finally {
+    await ada.context.close();
+    await ben.context.close();
+  }
+});
+
 test("changes made offline survive a reload, apply once back online and reach other tabs and people", async ({
   browser,
 }) => {
@@ -449,7 +506,9 @@ test("changes made offline survive a reload, apply once back online and reach ot
     await expect(phoneNotice).toContainText(/You’re offline/);
 
     // Back online but still without a workspace connection: a reload keeps
-    // the unsent work, kept by Zero on this device.
+    // the unsent work, kept by Zero on this device once it has written it to
+    // IndexedDB (within about a second, when the tab is idle).
+    await waitUntilStoredLocally(ben.page, text);
     await ben.context.setOffline(false);
     await ben.page.reload();
     await expect(
