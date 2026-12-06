@@ -81,7 +81,9 @@ export function AgentConnectors({ agent }: { agent: AgentEntity }) {
       <Panel
         title="Connectors"
         icon={<Plug />}
-        count={reading.connectors.filter((c) => c.assigned).length}
+        // How many it has; none given yet still lists the owner's choices
+        // (a count of 0 would read as an empty panel).
+        count={reading.connectors.filter((c) => c.assigned).length || undefined}
         empty={
           mine ? (
             <>
