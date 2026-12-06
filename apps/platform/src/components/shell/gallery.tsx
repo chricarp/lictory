@@ -89,6 +89,7 @@ function fakeSession(
     requestedRunnerId: null,
     requestedById: "p-ada",
     startedByPolicy: null,
+    startedByResponsibility: null,
     status,
     title: "PAY-6: Duplicate charge when the provider times out",
     prompt: "",

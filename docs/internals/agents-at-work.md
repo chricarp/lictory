@@ -18,8 +18,8 @@ runners are specified in [the Factory](factory.md); authority in
 
 ## The four parts of the product an agent uses
 
-| Part                     | What the agent gets from it                                                                 |
-| ------------------------ | ------------------------------------------------------------------------------------------- |
+| Part                     | What the agent gets from it                                                                |
+| ------------------------ | ------------------------------------------------------------------------------------------ |
 | **Lictory Work**         | The agreed work: items, approved specifications, readiness, claims, the Definition of Done |
 | **Lictory Spaces**       | The team's written knowledge, read through knowledge search and pages                      |
 | **Lictory Intelligence** | Models, the organization, project and team context, and the agent's own memory             |
@@ -98,16 +98,16 @@ optional channel its sessions report to.
 Triggers are a schedule (hourly, daily or on weekdays at a time, weekly on a
 day, in a time zone) or an event from a fixed catalog:
 
-| Event                     | Fires when                                                      |
-| ------------------------- | --------------------------------------------------------------- |
-| `issue.opened`            | the code host reports a new issue in a repository               |
-| `pull_request.opened`     | a code pull request is opened (not by a Lictory session)        |
-| `checks.failed`           | required checks fail on a pull request or a default branch head |
-| `item.created`            | a work item is created in the project                           |
-| `item.ready`              | a spec-backed item becomes Ready                                |
-| `specification.approved`  | an item's scope is accepted                                     |
-| `message.posted`          | a person posts in the channel (not a reply in a session thread) |
-| `session.failed`          | another agent's session fails                                   |
+| Event                    | Fires when                                                      |
+| ------------------------ | --------------------------------------------------------------- |
+| `issue.opened`           | the code host reports a new issue in a repository               |
+| `pull_request.opened`    | a code pull request is opened (not by a Lictory session)        |
+| `checks.failed`          | required checks fail on a pull request or a default branch head |
+| `item.created`           | a work item is created in the project                           |
+| `item.ready`             | a spec-backed item becomes Ready                                |
+| `specification.approved` | an item's scope is accepted                                     |
+| `message.posted`         | a person posts in the channel (not a reply in a session thread) |
+| `session.failed`         | another agent's session fails                                   |
 
 Rules:
 
@@ -131,6 +131,69 @@ Rules:
    is recorded on the responsibility with its reason.
 5. **Pausing is immediate and reversible**, and never cancels sessions in
    flight.
+
+### Filters
+
+A code host event takes an optional repository (none: any repository the
+organization mirrors); `message.posted` requires a channel the owner can
+read, so a responsibility never listens to every conversation. Work item
+and session events take no filter of their own: the responsibility's
+project narrows them (no project: every project the agent may work in).
+Issues and pull requests that existed before their repository was linked
+are history, not news: mirroring a repository fires nothing.
+
+### Schedules
+
+A schedule slot is a wall-clock time in the responsibility's time zone
+(any IANA zone), computed with the platform's time zone data, so "weekdays
+at 09:00 Europe/Rome" runs at 08:00 UTC in winter and 07:00 UTC in summer.
+A time a daylight saving change skips runs just after the change; a
+repeated one runs at its first occurrence. A responsibility stores its next
+slot; a worker that was down fires the latest slot it missed, once, and
+moves on.
+
+### Events
+
+Each event in the catalog is a row in the trigger outbox, written in the
+transaction that caused it (the work item's activity, the posted message,
+the session's change to failed, the code host ingest) and only when an
+active responsibility of the organization listens to that event, so the
+write path pays nothing for organizations that have none. Work item,
+message and session events come from database triggers on the rows those
+writes already make, whichever writer makes them. An event carries
+identifiers (project, item, repository, channel, the acting user or agent)
+and a dedupe key, never content.
+
+The worker's `responsibilities` job (every 15 seconds and on a signal when
+an event or a run is queued) fires due schedules, matches new events against
+the active responsibilities listening to them, and starts what it queued.
+A firing records the responsibility's version and how it was triggered;
+its status is one of:
+
+| Status    | Means                                                                   |
+| --------- | ----------------------------------------------------------------------- |
+| `pending` | queued; the worker starts its session (and retries it after a lease)    |
+| `started` | its session was created                                                 |
+| `skipped` | a limit held it back (a run still going, the hourly limit reached)      |
+| `refused` | it cannot run, with the reason (owner left, archived, no runner for it) |
+| `failed`  | starting it failed three times                                          |
+
+The session's id derives from the firing, so a retried start never makes a
+second session. A pull request opened by a Lictory session is recognized
+when the event is matched (by its recorded session or its branch), since
+the code host may report it before the session records it.
+
+### Run now
+
+The owner can run a responsibility by hand, also while it is paused: a
+firing with a key of its own, under the same limits, started in the
+request so the person sees its session (or why it did not start) at once.
+The session's context says who ran it.
+
+Which agents hold responsibilities: those that run sessions (every kind
+except external agents, which bring their own loop, and Lictory
+Intelligence). A firing for a runner agent is refused while no runner
+reports its harness; for other kinds, while Lictory Intelligence is off.
 
 The autonomy policy's dispatcher remains the way implementers take ready
 work: a responsibility gives an agent a duty; the policy decides how much of

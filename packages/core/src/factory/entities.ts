@@ -10,6 +10,8 @@ type AgentRow = typeof s.agent.$inferSelect;
 type RunnerRow = typeof s.runner.$inferSelect;
 type SessionRow = typeof s.agentSession.$inferSelect;
 type ApprovalRow = typeof s.agentApproval.$inferSelect;
+type ResponsibilityRow = typeof s.agentResponsibility.$inferSelect;
+type FiringRow = typeof s.agentResponsibilityFiring.$inferSelect;
 
 const iso = (value: Date | null | undefined) => value?.toISOString() ?? null;
 
@@ -215,6 +217,8 @@ export function sessionEntity(row: SessionRow, approvals: ApprovalRow[]) {
     requestedById: row.requestedById,
     // An autonomy policy started it: shown as "Build policy (set by Ada)".
     startedByPolicy: row.startedByPolicy ?? null,
+    // A responsibility started it: "Triage new issues · set by Ada".
+    startedByResponsibility: row.startedByResponsibility ?? null,
     status: row.status,
     title: row.title,
     prompt:
@@ -251,7 +255,56 @@ export function sessionEntity(row: SessionRow, approvals: ApprovalRow[]) {
 }
 export type SessionEntity = ReturnType<typeof sessionEntity>;
 
-export type FactoryEntity = AgentEntity | RunnerEntity | SessionEntity;
+// One firing as the agent page shows it: when, what fired it, how it went
+// and the session it started.
+export function firingEntity(row: FiringRow) {
+  return {
+    id: row.id,
+    key: row.key,
+    status: row.status,
+    reason: row.reason,
+    trigger: row.trigger,
+    sessionId: row.sessionId,
+    version: row.version,
+    at: row.createdAt.toISOString(),
+  };
+}
+export type FiringEntity = ReturnType<typeof firingEntity>;
+
+// A responsibility: the agent's job description, readable by every member
+// like the agent itself, with its last firing and its next scheduled run so
+// the agent page and the Factory overview stay live.
+export function responsibilityEntity(
+  row: ResponsibilityRow,
+  lastFiring: FiringRow | null,
+) {
+  return {
+    type: "responsibility" as const,
+    id: row.id,
+    agentId: row.agentId,
+    title: row.title,
+    task: row.task,
+    trigger: row.trigger,
+    projectId: row.projectId,
+    reportChannelId: row.reportChannelId,
+    allowOverlap: row.allowOverlap,
+    maxPerHour: row.maxPerHour,
+    state: row.state,
+    version: row.version,
+    nextRunAt:
+      row.state === "active" && !row.archivedAt ? iso(row.nextRunAt) : null,
+    lastFiring: lastFiring ? firingEntity(lastFiring) : null,
+    createdById: row.createdById,
+    updatedById: row.updatedById,
+    createdAt: row.createdAt.toISOString(),
+    updatedAt: row.updatedAt.toISOString(),
+    archivedAt: iso(row.archivedAt),
+  };
+}
+export type ResponsibilityEntity = ReturnType<typeof responsibilityEntity>;
+
+export type FactoryEntity =
+  AgentEntity | RunnerEntity | SessionEntity | ResponsibilityEntity;
 
 // One row of the event log as the browser reads it.
 export type SessionEventRow = {

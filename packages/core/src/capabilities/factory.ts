@@ -22,6 +22,21 @@ import {
 import { assertPerson } from "@lictory/core/factory/authority";
 import { harnessIds } from "@lictory/core/factory/protocol";
 import {
+  RESPONSIBILITY_MAX_PER_HOUR,
+  responsibilityEvents,
+  responsibilityTriggerSchema,
+} from "@lictory/core/contracts/responsibilities";
+import { responsibility as responsibilityMachine } from "@lictory/core/contracts/state-machines";
+import {
+  createResponsibility,
+  listResponsibilities,
+  listResponsibilityFirings,
+  runResponsibilityNow,
+  setResponsibilityArchived,
+  setResponsibilityPaused,
+  updateResponsibility,
+} from "@lictory/core/factory/responsibilities";
+import {
   createRunnerRegistration,
   listRunners,
   revokeRunner,
@@ -587,6 +602,198 @@ const answerCapability = defineCapability({
   },
 });
 
+// ------------------------------------------------------ responsibilities
+
+const responsibilitiesWhere = "Factory → Agents → the agent → Responsibilities";
+const responsibilityId = id.describe(
+  "Responsibility id (see listResponsibilities).",
+);
+const responsibilityFields = {
+  title: z
+    .string()
+    .trim()
+    .min(1, "Name the responsibility.")
+    .max(80)
+    .describe('A short name people read: "Triage new issues".'),
+  task: z
+    .string()
+    .trim()
+    .min(1, "Say what the agent should do.")
+    .max(8000)
+    .describe("What the agent does each time, in your words."),
+  trigger: responsibilityTriggerSchema.describe(
+    `When it runs: a schedule ({ kind: "schedule", cadence: hourly|daily|weekdays|weekly, at: "HH:MM", dayOfWeek: 1 (Monday)–7 for weekly, timezone: IANA name }) or an event ({ kind: "event", event: ${responsibilityEvents.join("|")}, repositoryId for code host events, channelId for message.posted }).`,
+  ),
+  projectId: id
+    .nullable()
+    .optional()
+    .describe(
+      "The project its sessions work in; work item and session events only from it.",
+    ),
+  reportChannelId: id
+    .nullable()
+    .optional()
+    .describe("A channel its sessions post their card and summary in."),
+  allowOverlap: z
+    .boolean()
+    .optional()
+    .describe("Start a session while the previous one still runs."),
+  maxPerHour: z
+    .number()
+    .int()
+    .min(1)
+    .max(RESPONSIBILITY_MAX_PER_HOUR)
+    .optional()
+    .describe("The most sessions it starts in an hour (default 6)."),
+};
+
+const listResponsibilitiesCapability = defineCapability({
+  name: "listResponsibilities",
+  title: "List responsibilities",
+  description:
+    "The standing tasks agents perform without being asked (an agent's job description): what each does, when (a schedule or an event), where it reports, whether it is paused, its last run and its next scheduled run. Set by each agent's owner.",
+  kind: "query",
+  surfaces: everywhere,
+  input: z.object({
+    organizationId,
+    agentId: agentId.optional(),
+    includeArchived: z.boolean().optional(),
+  }),
+  async run(ctx, input) {
+    return {
+      responsibilities: await listResponsibilities(
+        ctx.db,
+        ctx.principal.userId,
+        input.organizationId,
+        input,
+      ),
+    };
+  },
+});
+
+const listResponsibilityFiringsCapability = defineCapability({
+  name: "listResponsibilityFirings",
+  title: "List a responsibility's runs",
+  description:
+    "A responsibility's recent runs, newest first: what fired it, whether its session started (with the session id), was skipped by its limits, or was refused and why.",
+  kind: "query",
+  surfaces: everywhere,
+  input: z.object({
+    organizationId,
+    responsibilityId,
+    limit: z.number().int().min(1).max(100).optional(),
+  }),
+  async run(ctx, input) {
+    return {
+      firings: await listResponsibilityFirings(
+        ctx.db,
+        ctx.principal.userId,
+        input,
+      ),
+    };
+  },
+});
+
+const createResponsibilityCapability = defineCapability({
+  name: "createResponsibility",
+  title: "Give an agent a responsibility",
+  description:
+    "Give an agent you own a standing task it performs without being asked, on a schedule or when an event happens. Its sessions start as you and are attributed to the responsibility.",
+  kind: "command",
+  surfaces: webOnly,
+  humanOnly: { reason: "autonomy", where: responsibilitiesWhere },
+  input: z.object({
+    organizationId,
+    agentId,
+    responsibilityId: z.uuid().optional(),
+    ...responsibilityFields,
+  }),
+  async run(ctx, input) {
+    const responsibility = await createResponsibility(
+      ctx.db,
+      actor(ctx),
+      input,
+    );
+    ctx.effects.track("responsibility_created", {
+      trigger:
+        responsibility.trigger.kind === "schedule"
+          ? responsibility.trigger.cadence
+          : responsibility.trigger.event,
+    });
+    return { responsibility };
+  },
+});
+
+const updateResponsibilityCapability = defineCapability({
+  name: "updateResponsibility",
+  title: "Change a responsibility",
+  description: `Change what one of your agents' responsibilities does, when, or where it reports. ${responsibilityMachine.rule("edit")}`,
+  kind: "command",
+  surfaces: webOnly,
+  humanOnly: { reason: "autonomy", where: responsibilitiesWhere },
+  idempotent: true,
+  input: z.object({
+    organizationId,
+    responsibilityId,
+    expectedVersion: z.number().int().min(1).optional(),
+    ...z.object(responsibilityFields).partial().shape,
+  }),
+  async run(ctx, input) {
+    return {
+      responsibility: await updateResponsibility(ctx.db, actor(ctx), input),
+    };
+  },
+});
+
+const pauseResponsibilityCapability = defineCapability({
+  name: "setResponsibilityPaused",
+  title: "Pause or resume a responsibility",
+  description: `Pause a responsibility at once (sessions in flight continue) or resume it. ${responsibilityMachine.rule("pause", "resume")}`,
+  kind: "command",
+  surfaces: webOnly,
+  humanOnly: { reason: "autonomy", where: responsibilitiesWhere },
+  idempotent: true,
+  input: z.object({ organizationId, responsibilityId, paused: z.boolean() }),
+  async run(ctx, input) {
+    return {
+      responsibility: await setResponsibilityPaused(ctx.db, actor(ctx), input),
+    };
+  },
+});
+
+const archiveResponsibilityCapability = defineCapability({
+  name: "setResponsibilityArchived",
+  title: "Remove or restore a responsibility",
+  description: `Remove a responsibility (its history stays) or restore it. ${responsibilityMachine.rule("archive", "restore")}`,
+  kind: "command",
+  surfaces: webOnly,
+  humanOnly: { reason: "autonomy", where: responsibilitiesWhere },
+  idempotent: true,
+  input: z.object({ organizationId, responsibilityId, archived: z.boolean() }),
+  async run(ctx, input) {
+    return {
+      responsibility: await setResponsibilityArchived(
+        ctx.db,
+        actor(ctx),
+        input,
+      ),
+    };
+  },
+});
+
+const runResponsibilityCapability = defineCapability({
+  name: "runResponsibility",
+  title: "Run a responsibility now",
+  description: `Run one of your agents' responsibilities now, within its limits (one at a time unless it allows overlap). ${responsibilityMachine.rule("run")}`,
+  kind: "command",
+  surfaces: webOnly,
+  humanOnly: { reason: "autonomy", where: responsibilitiesWhere },
+  input: z.object({ organizationId, responsibilityId }),
+  async run(ctx, input) {
+    return { firing: await runResponsibilityNow(ctx.db, actor(ctx), input) };
+  },
+});
+
 export const factoryCapabilities = [
   listAgentsCapability,
   createAgentCapability,
@@ -609,4 +816,11 @@ export const factoryCapabilities = [
   cancelCapability,
   retryCapability,
   answerCapability,
+  listResponsibilitiesCapability,
+  listResponsibilityFiringsCapability,
+  createResponsibilityCapability,
+  updateResponsibilityCapability,
+  pauseResponsibilityCapability,
+  archiveResponsibilityCapability,
+  runResponsibilityCapability,
 ] as AnyCapability[];

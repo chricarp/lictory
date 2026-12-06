@@ -123,7 +123,14 @@ it (`started_by_policy`: the level and the administrator who set it) and
 reads "Build policy (set by Ada)" wherever the Factory says who started it,
 in its log and on the claim's activity; the agent's owner is still the
 requester, so authority, steering and approvals are unchanged. Its task is
-then the policy's, shown as context rather than as anyone's message. Its
+then the policy's, shown as context rather than as anyone's message. A
+session one of the agent's
+[responsibilities](agents-at-work.md#responsibilities) started records it
+the same way (`started_by_responsibility`: the responsibility, its title and
+version, and the person who last set it) and reads "Triage new issues (set by
+Ada)"; its prompt is the responsibility's task, its context says what
+triggered it (identifiers only), and it reports in the responsibility's
+channel. Its
 status is the
 declared machine `agentSession` in `contracts/state-machines.ts`:
 

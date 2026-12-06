@@ -6,6 +6,7 @@ import type {
 } from "@lictory/core/db/code-schema";
 import { detectKeys } from "@lictory/core/code/keys";
 import { queuePullRequestTransitions } from "@lictory/core/code/agent-events";
+import { queueTriggerEvent } from "@lictory/core/factory/trigger-events";
 import { excerpt } from "@lictory/core/code/http";
 import type {
   CodeBranchInfo,
@@ -216,7 +217,39 @@ export async function upsertPullRequest(
     })
     .returning({ id: s.codePullRequest.id });
   touched.pullRequestIds.add(created!.id);
+  // A pull request opened since Lictory follows the repository is news to
+  // responsibilities, unless a Lictory session opened it (rechecked when
+  // matched: its provenance may arrive after the webhook).
+  if (
+    isNews(repository, info) &&
+    info.state === "open" &&
+    !provenance?.agentSessionId
+  )
+    await queueTriggerEvent(tx, {
+      organizationId,
+      event: "pull_request.opened",
+      dedupeKey: `pull_request.opened:${created!.id}`,
+      repositoryId: repository.id,
+      subject: { pullRequestId: created!.id, number: info.number },
+      actorUserId: provenance?.openedById ?? null,
+      actorAgentId: provenance?.agentId ?? null,
+    });
   return { id: created!.id, changed: true, created: true };
+}
+
+// Whether a mirrored issue or pull request is new since Lictory started
+// following the repository: a first sighting of an older one (a backfill, a
+// newly linked repository) is history, not news.
+function isNews(repository: RepositoryRow, info: { createdAt: Date }) {
+  return info.createdAt.getTime() >= repository.createdAt.getTime();
+}
+
+// The failed runs that count: the required ones when the host says which
+// are required, else every failed run.
+function failedRuns(summary: CodeChecksSummary) {
+  const failed = summary.runs.filter((r) => r.state === "failure");
+  const known = summary.runs.some((r) => r.required !== undefined);
+  return known ? failed.filter((r) => r.required) : failed;
 }
 
 export async function upsertChecks(
@@ -227,6 +260,21 @@ export async function upsertChecks(
   touched: Touched,
 ) {
   const organizationId = repository.organizationId;
+  // Checks that just failed (they had not failed at this commit before).
+  let newlyFailed = false;
+  if (summary.state === "failure" && failedRuns(summary).length) {
+    const [before] = await tx
+      .select({ state: s.codeCommitChecks.state })
+      .from(s.codeCommitChecks)
+      .where(
+        and(
+          eq(s.codeCommitChecks.organizationId, organizationId),
+          eq(s.codeCommitChecks.repositoryId, repository.id),
+          eq(s.codeCommitChecks.sha, sha),
+        ),
+      );
+    newlyFailed = before?.state !== "failure";
+  }
   // The repository's first reported check changes what it shows
   // (`reportsChecks`).
   if (summary.state !== "none") {
@@ -262,7 +310,11 @@ export async function upsertChecks(
     });
   // The pull requests at this head show the checks.
   const prs = await tx
-    .select({ id: s.codePullRequest.id })
+    .select({
+      id: s.codePullRequest.id,
+      number: s.codePullRequest.number,
+      state: s.codePullRequest.state,
+    })
     .from(s.codePullRequest)
     .where(
       and(
@@ -272,6 +324,23 @@ export async function upsertChecks(
       ),
     );
   for (const pr of prs) touched.pullRequestIds.add(pr.id);
+  if (newlyFailed) {
+    // On an open pull request's head, or the default branch's head.
+    const pr = prs.find((p) => p.state === "open");
+    if (pr || repository.defaultBranchHeadSha === sha)
+      await queueTriggerEvent(tx, {
+        organizationId,
+        event: "checks.failed",
+        dedupeKey: `checks.failed:${repository.id}:${sha}`,
+        repositoryId: repository.id,
+        subject: {
+          sha,
+          pullRequestId: pr?.id ?? null,
+          pullRequestNumber: pr?.number ?? null,
+          branch: pr ? null : repository.defaultBranch,
+        },
+      });
+  }
 }
 
 export async function upsertBranch(
@@ -371,6 +440,14 @@ export async function upsertIssue(
     })
     .returning({ id: s.codeIssue.id });
   touched.issueIds.add(created!.id);
+  if (isNews(repository, info) && info.state === "open")
+    await queueTriggerEvent(tx, {
+      organizationId,
+      event: "issue.opened",
+      dedupeKey: `issue.opened:${created!.id}`,
+      repositoryId: repository.id,
+      subject: { issueId: created!.id, number: info.number },
+    });
   return { id: created!.id, changed: true };
 }
 

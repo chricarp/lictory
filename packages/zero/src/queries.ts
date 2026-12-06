@@ -194,11 +194,11 @@ export const queries = defineQueries({
         .whereExists("readers", (r) => r.where("userId", ctx.userID))
         .whereExists("members", (m) => m.where("userId", ctx.userID)),
   ),
-  // The Factory: agents and runners of the organization.
+  // The Factory: agents, runners and agents' responsibilities.
   factory: defineQuery(organizationArgs, ({ args, ctx }) =>
     zql.factoryEntity
       .where("organizationId", args.organizationId)
-      .where("type", "IN", ["agent", "runner"])
+      .where("type", "IN", ["agent", "runner", "responsibility"])
       .whereExists("members", (m) => m.where("userId", ctx.userID)),
   ),
   // Agent session summaries, most recently updated first (a window).

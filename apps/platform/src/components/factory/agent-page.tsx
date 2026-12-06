@@ -40,6 +40,7 @@ import { useFactory } from "@lictory/platform/components/factory/store";
 import { useChannels } from "@lictory/platform/components/channels/store";
 import { channelLabel } from "@lictory/platform/components/channels/data";
 import { StartSessionDialog } from "@lictory/platform/components/factory/start-session";
+import { AgentResponsibilities } from "@lictory/platform/components/factory/agent-responsibilities";
 import {
   AgentDialog,
   agentKindLabel,
@@ -221,6 +222,7 @@ export function AgentPage() {
                 />
               )
             ))}
+          <AgentResponsibilities agent={agent} />
           <Panel title="Recent sessions" icon={<History />} count={own.length}>
             {own.map((session) => (
               <SessionRow key={session.id} session={session} agent={agent} />

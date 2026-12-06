@@ -161,6 +161,32 @@ export const auditActions = {
     category: "agent",
     label: "Withdrew a Definition of Done override",
   },
+  // Responsibilities (docs/internals/agents-at-work.md#responsibilities):
+  // work an agent starts without being asked, set by its owner.
+  "responsibility.created": {
+    category: "agent",
+    label: "Gave an agent a responsibility",
+  },
+  "responsibility.updated": {
+    category: "agent",
+    label: "Changed an agent's responsibility",
+  },
+  "responsibility.paused": {
+    category: "agent",
+    label: "Paused an agent's responsibility",
+  },
+  "responsibility.resumed": {
+    category: "agent",
+    label: "Resumed an agent's responsibility",
+  },
+  "responsibility.archived": {
+    category: "agent",
+    label: "Removed an agent's responsibility",
+  },
+  "responsibility.restored": {
+    category: "agent",
+    label: "Restored an agent's responsibility",
+  },
 } as const satisfies Record<
   string,
   { category: Exclude<AuditCategory, "configuration">; label: string }

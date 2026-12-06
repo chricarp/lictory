@@ -14,6 +14,10 @@ import {
 } from "drizzle-orm/pg-core";
 import { organization, user } from "@lictory/core/db/auth-schema";
 import { project, workItem } from "@lictory/core/db/domain-schema";
+import type {
+  ResponsibilityTrigger,
+  StartedByResponsibility,
+} from "@lictory/core/contracts/responsibilities";
 
 // The Factory: agents, the runners that execute their sessions and the
 // sessions themselves (docs/internals/factory.md). Domain rows here are never
@@ -222,6 +226,12 @@ export const agentSession = pgTable(
       level: "build" | "autopilot";
       setById: string;
     }>(),
+    // Set when one of the agent's responsibilities started the session:
+    // which one, at which version, and the person who set it
+    // (docs/internals/agents-at-work.md#responsibilities).
+    startedByResponsibility: jsonb(
+      "started_by_responsibility",
+    ).$type<StartedByResponsibility>(),
     status: agentSessionStatus("status").notNull().default("queued"),
     title: text("title").notNull(),
     // The task in the words of whoever gave it (a person, or the policy).
@@ -403,5 +413,187 @@ export const factoryEntity = pgTable(
   },
   (t) => [
     index("factory_entity_scope_idx").on(t.organizationId, t.type, t.updatedAt),
+  ],
+);
+
+// ------------------------------------------------------ responsibilities
+
+// A standing task an agent performs without being asked
+// (docs/internals/agents-at-work.md#responsibilities). Set by the agent's
+// owner; `version` counts the changes to what it does.
+export const agentResponsibilityState = pgEnum("agent_responsibility_state", [
+  "active",
+  "paused",
+]);
+
+export const agentResponsibility = pgTable(
+  "agent_responsibility",
+  {
+    id: text("id").primaryKey(),
+    organizationId: text("organization_id")
+      .notNull()
+      .references(() => organization.id, { onDelete: "cascade" }),
+    agentId: text("agent_id")
+      .notNull()
+      .references(() => agent.id, { onDelete: "cascade" }),
+    title: text("title").notNull(),
+    // The task, in the words of the person who set it.
+    task: text("task").notNull(),
+    // Validated by `responsibilityTriggerSchema`.
+    trigger: jsonb("trigger").$type<ResponsibilityTrigger>().notNull(),
+    // The event a trigger listens to (null for a schedule): what event
+    // producers check, cheaply, before queueing anything.
+    eventType: text("event_type"),
+    // Optional: the project its sessions work in and whose work item events
+    // it listens to.
+    projectId: text("project_id").references(() => project.id, {
+      onDelete: "set null",
+    }),
+    // Optional: where its sessions post their card and summary (owned by
+    // Channels; no foreign key across modules).
+    reportChannelId: text("report_channel_id"),
+    allowOverlap: boolean("allow_overlap").notNull().default(false),
+    maxPerHour: integer("max_per_hour").notNull().default(6),
+    state: agentResponsibilityState("state").notNull().default("active"),
+    version: integer("version").notNull().default(1),
+    // The next schedule slot (schedules only, while active).
+    nextRunAt: timestamp("next_run_at", { withTimezone: true }),
+    createdById: text("created_by_id")
+      .notNull()
+      .references(() => user.id),
+    updatedById: text("updated_by_id")
+      .notNull()
+      .references(() => user.id),
+    createdAt: timestamp("created_at", { withTimezone: true })
+      .defaultNow()
+      .notNull(),
+    updatedAt: timestamp("updated_at", { withTimezone: true })
+      .defaultNow()
+      .notNull(),
+    archivedAt: timestamp("archived_at", { withTimezone: true }),
+  },
+  (t) => [
+    index("agent_responsibility_agent_idx").on(t.organizationId, t.agentId),
+    index("agent_responsibility_event_idx")
+      .on(t.organizationId, t.eventType)
+      .where(sql`${t.state} = 'active' and ${t.archivedAt} is null`),
+    index("agent_responsibility_due_idx")
+      .on(t.nextRunAt)
+      .where(sql`${t.state} = 'active' and ${t.archivedAt} is null`),
+    check(
+      "agent_responsibility_max_per_hour",
+      sql`${t.maxPerHour} between 1 and 60`,
+    ),
+    check(
+      "agent_responsibility_title_present",
+      sql`length(trim(${t.title})) > 0`,
+    ),
+  ],
+);
+
+export const agentResponsibilityFiringStatus = pgEnum(
+  "agent_responsibility_firing_status",
+  [
+    // Recorded; its session is being started (leased by `leaseUntil`).
+    "pending",
+    "started",
+    // Not run, by the responsibility's own limits (overlap, rate).
+    "skipped",
+    // Could not start: the owner left, the agent is archived, no workplace.
+    "refused",
+    // Starting failed unexpectedly, after retries.
+    "failed",
+  ],
+);
+
+// One firing of a responsibility: at most one per key (the schedule slot,
+// the event, a person's "Run now"), whichever worker records it.
+export const agentResponsibilityFiring = pgTable(
+  "agent_responsibility_firing",
+  {
+    id: text("id").primaryKey(),
+    organizationId: text("organization_id")
+      .notNull()
+      .references(() => organization.id, { onDelete: "cascade" }),
+    responsibilityId: text("responsibility_id")
+      .notNull()
+      .references(() => agentResponsibility.id, { onDelete: "cascade" }),
+    // `schedule:<slot ISO>`, `event:<trigger event id>`, `manual:<uuid>`.
+    key: text("key").notNull(),
+    // The responsibility's version when it fired.
+    version: integer("version").notNull(),
+    status: agentResponsibilityFiringStatus("status").notNull(),
+    reason: text("reason"),
+    // What fired it, as identifiers and a short description (the session's
+    // trigger context), and what it names.
+    trigger: text("trigger").notNull(),
+    workItemId: text("work_item_id"),
+    repositoryId: text("repository_id"),
+    // Who asked, for a manual run.
+    requestedById: text("requested_by_id").references(() => user.id),
+    sessionId: text("session_id").references(() => agentSession.id, {
+      onDelete: "set null",
+    }),
+    attempts: integer("attempts").notNull().default(0),
+    leaseUntil: timestamp("lease_until", { withTimezone: true }),
+    createdAt: timestamp("created_at", { withTimezone: true })
+      .defaultNow()
+      .notNull(),
+    settledAt: timestamp("settled_at", { withTimezone: true }),
+  },
+  (t) => [
+    uniqueIndex("agent_responsibility_firing_key_idx").on(
+      t.responsibilityId,
+      t.key,
+    ),
+    index("agent_responsibility_firing_recent_idx").on(
+      t.responsibilityId,
+      t.createdAt,
+    ),
+    index("agent_responsibility_firing_pending_idx")
+      .on(t.leaseUntil)
+      .where(sql`${t.status} = 'pending'`),
+  ],
+);
+
+// The trigger outbox: what happened that a responsibility may listen to,
+// written in the transaction that caused it (only while a responsibility of
+// the organization listens to that event) and matched by the worker
+// (factory/responsibilities.ts). Identifiers only: the agent reads the
+// subject with its own tools.
+export const agentTriggerEvent = pgTable(
+  "agent_trigger_event",
+  {
+    id: text("id").primaryKey(),
+    organizationId: text("organization_id")
+      .notNull()
+      .references(() => organization.id, { onDelete: "cascade" }),
+    event: text("event").notNull(),
+    // Stable per occurrence, so a replayed webhook queues it once.
+    dedupeKey: text("dedupe_key").notNull(),
+    projectId: text("project_id"),
+    workItemId: text("work_item_id"),
+    repositoryId: text("repository_id"),
+    channelId: text("channel_id"),
+    // The event's other identifiers (issue number, message id, session id).
+    subject: jsonb("subject")
+      .$type<Record<string, string | number | null>>()
+      .notNull(),
+    actorUserId: text("actor_user_id"),
+    // The agent that did it, when one did: its own responsibilities ignore it.
+    actorAgentId: text("actor_agent_id"),
+    occurredAt: timestamp("occurred_at", { withTimezone: true })
+      .defaultNow()
+      .notNull(),
+    processedAt: timestamp("processed_at", { withTimezone: true }),
+  },
+  (t) => [
+    uniqueIndex("agent_trigger_event_dedupe_idx").on(
+      t.organizationId,
+      t.dedupeKey,
+    ),
+    index("agent_trigger_event_queue_idx")
+      .on(t.occurredAt)
+      .where(sql`${t.processedAt} is null`),
   ],
 );

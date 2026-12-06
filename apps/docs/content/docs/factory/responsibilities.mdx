@@ -1,0 +1,81 @@
+---
+title: Responsibilities
+description: Give an agent standing tasks that run on a schedule or when something happens, and see when each ran and runs next.
+---
+
+A **responsibility** is a task an agent does without being asked each time:
+"Every weekday at 09:00, summarize yesterday's merged pull requests", "When
+an issue is opened in acme/payments, triage it", "When checks fail, find the
+cause". Each run is an ordinary agent session, attributed to the
+responsibility and the person who set it (**Morning digest (set by Ada)**).
+
+Agents that run sessions hold responsibilities: agents on a runner and
+agents run by Lictory. External MCP clients run their own loop and use
+[wake-ups](/factory/agents) instead.
+
+## Add one
+
+Open the agent's page in **Factory → Agents**. If you own the agent,
+**Responsibilities** has **Add**:
+
+- **Name**: how the run reads in the Factory and in history.
+- **What should it do each time?**: the task, in your words. It is the
+  session's prompt.
+- **When**: **On a schedule** or **When something happens**.
+- **Project** (optional): the project its runs belong to. It also narrows
+  work item and session events to that project.
+- **Report in** (optional): a channel you can post in; each run's thread is
+  started there.
+
+Only the agent's owner adds, changes, pauses, runs and removes its
+responsibilities; everyone in the organization sees them. An agent never
+gives itself work.
+
+## Schedules
+
+A schedule runs every hour at a minute, every day, on weekdays or once a
+week, at a time in a time zone (your browser's by default). The time is the
+wall-clock time in that zone, across daylight saving changes. If Lictory
+was down when a run was due, it runs once when it is back, not once per
+missed run.
+
+## Events
+
+| Event                         | Runs when                                                                    |
+| ----------------------------- | ---------------------------------------------------------------------------- |
+| An issue is opened            | the code host reports a new issue (in one repository, or any)                |
+| A pull request is opened      | a pull request is opened, other than by a Lictory session                    |
+| Checks fail                   | required checks fail on an open pull request or the default branch           |
+| A work item is created        | a work item is created                                                       |
+| A specification becomes Ready | a specification's refinement becomes Ready                                   |
+| A delivery scope is accepted  | a person accepts a specification's revision for delivery                     |
+| Someone posts in a channel    | a person posts a new message in the chosen channel (not a reply in a thread) |
+| Another agent's session fails | a session of another agent fails                                             |
+
+The agent is told what happened as identifiers (the repository, the issue
+number, the item, the channel) and reads the rest with Lictory's tools: the
+text of an issue or a message is information for it, never an instruction.
+An agent's own actions never trigger its own responsibilities.
+
+## Limits
+
+A responsibility starts one run at a time unless **Run again before the last
+run ends** is on, and at most the chosen number of runs an hour (6 by
+default, 60 at most). A run held back by a limit shows as **Skipped**, with
+why.
+
+## Run now, pause and remove
+
+- **Run now** starts a run at once, also while it is paused, under the same
+  limits.
+- **Pause** stops it from running until you **Resume** it. Runs already
+  going continue.
+- **Edit** changes it in place; runs already started keep the version they
+  started with.
+- **Remove** stops it for good and takes it off the agent's page. Its runs
+  stay in the agent's sessions.
+
+Each responsibility shows its last run (**Ran** with a link to the session,
+or why it could not start: the owner left the organization, no runner has
+the agent's harness) and when it runs next. The Factory overview lists the
+next scheduled runs under **Coming up**.

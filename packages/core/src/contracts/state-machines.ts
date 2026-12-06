@@ -712,6 +712,67 @@ export const agentEventSubscription = stateMachine({
   },
 });
 
+// A standing task an agent performs without being asked
+// (docs/internals/agents-at-work.md#responsibilities). Its owner pauses and
+// resumes it, removes and restores it; pausing never cancels sessions in
+// flight. Removal is recorded as an archive time beside the state.
+export const responsibility = stateMachine({
+  name: "responsibility",
+  states: {
+    active: "Runs on its trigger.",
+    paused: "Kept, but runs only when its owner runs it by hand.",
+    archived: "Removed; its history stays and its owner can restore it.",
+  },
+  derived: ["archived"],
+  steps: {
+    pause: {
+      does: "Pause",
+      from: ["active"],
+      to: "paused",
+      idempotent: true,
+      refused: "Restore this responsibility before pausing it.",
+    },
+    resume: {
+      does: "Resume",
+      from: ["paused"],
+      to: "active",
+      idempotent: true,
+      refused: "Restore this responsibility before resuming it.",
+    },
+    edit: {
+      does: "Change what it does or when",
+      from: ["active", "paused"],
+      refused: "Restore this responsibility before changing it.",
+    },
+    run: {
+      does: "Run it now",
+      from: ["active", "paused"],
+      refused: "Restore this responsibility before running it.",
+    },
+    archive: {
+      does: "Remove",
+      from: ["active", "paused"],
+      to: "archived",
+      idempotent: true,
+      refused: "This responsibility is already removed.",
+    },
+    // A restored responsibility comes back paused: its owner resumes it
+    // when it should run again.
+    restore: {
+      does: "Restore",
+      from: ["archived"],
+      to: "paused",
+      idempotent: true,
+      refused: "This responsibility was not removed.",
+    },
+  },
+});
+
+export const responsibilityState = (row: {
+  state: "active" | "paused";
+  archivedAt?: unknown;
+}) => (row.archivedAt ? "archived" : row.state);
+
 // The state of a pull request row: closing is recorded as a deletion time
 // beside the stored status.
 export function pullRequestState<S extends string>(row: {
@@ -920,6 +981,11 @@ export const statusColumns: Record<string, AnyStateMachine | StatusOwner> = {
       "saving the app, the OAuth install, disconnecting and Slack's authentication errors and uninstall events in channels/slack/installation.ts",
   },
   agent_event_subscription_status: declared(agentEventSubscription),
+  agent_responsibility_state: declared(responsibility),
+  agent_responsibility_firing_status: {
+    moves: "job",
+    owner: "record and start firings in factory/responsibilities.ts",
+  },
   "invitation.status": {
     moves: "external",
     owner: "Better Auth's organization plugin",

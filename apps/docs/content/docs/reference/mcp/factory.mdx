@@ -461,3 +461,40 @@ Answer what an agent session asked. A request that names its action (a tool and 
   "decision": "approve"
 }
 ```
+
+### `listResponsibilities`
+
+**List responsibilities.** Query (read tokens too)
+
+The standing tasks agents perform without being asked (an agent's job description): what each does, when (a schedule or an event), where it reports, whether it is paused, its last run and its next scheduled run. Set by each agent's owner.
+
+| Field             | Type    | Required | Description                                           |
+| ----------------- | ------- | -------- | ----------------------------------------------------- |
+| `organizationId`  | string  | Yes      | Exact organization id or slug from listOrganizations. |
+| `agentId`         | string  |          | Agent id (see listAgents).                            |
+| `includeArchived` | boolean |          | Also return archived ones.                            |
+
+```json title="listResponsibilities arguments"
+{
+  "organizationId": "acme"
+}
+```
+
+### `listResponsibilityFirings`
+
+**List a responsibility's runs.** Query (read tokens too)
+
+A responsibility's recent runs, newest first: what fired it, whether its session started (with the session id), was skipped by its limits, or was refused and why.
+
+| Field              | Type    | Required | Description                                           |
+| ------------------ | ------- | -------- | ----------------------------------------------------- |
+| `organizationId`   | string  | Yes      | Exact organization id or slug from listOrganizations. |
+| `responsibilityId` | string  | Yes      | Responsibility id (see listResponsibilities).         |
+| `limit`            | integer |          | Most results to return.                               |
+
+```json title="listResponsibilityFirings arguments"
+{
+  "organizationId": "acme",
+  "responsibilityId": "d6372d46-d0b0-4137-a28b-ebc6df2f0f13"
+}
+```

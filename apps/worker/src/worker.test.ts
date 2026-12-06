@@ -404,6 +404,7 @@ void test("the worker process reports health and exits cleanly on SIGTERM", asyn
       "factory-leases",
       "notification",
       "organization-deletion",
+      "responsibilities",
       "schedules",
       "slack",
       "slack-prune",

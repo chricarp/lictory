@@ -3,6 +3,7 @@ import { useQuery } from "@rocicorp/zero/react";
 import { queries } from "@lictory/zero/queries";
 import type {
   AgentEntity,
+  ResponsibilityEntity,
   RunnerEntity,
   SessionEntity,
   SessionEventRow,
@@ -33,9 +34,13 @@ export function useFactory() {
   return useMemo(() => {
     const agents: AgentEntity[] = [];
     const runners: RunnerEntity[] = [];
+    const responsibilities: ResponsibilityEntity[] = [];
     for (const row of rows as readonly Row[])
       if (row.type === "agent") agents.push(row.data as AgentEntity);
       else if (row.type === "runner") runners.push(row.data as RunnerEntity);
+      else if (row.type === "responsibility")
+        responsibilities.push(row.data as ResponsibilityEntity);
+    responsibilities.sort((a, b) => a.createdAt.localeCompare(b.createdAt));
     agents.sort((a, b) => a.name.localeCompare(b.name));
     runners.sort((a, b) => a.name.localeCompare(b.name));
     const sessions = (sessionRows as readonly Row[]).map(
@@ -46,6 +51,8 @@ export function useFactory() {
       agentById: new Map(agents.map((a) => [a.id, a])),
       runners,
       runnerById: new Map(runners.map((r) => [r.id, r])),
+      // Agents' standing tasks, oldest first (archived ones included).
+      responsibilities,
       sessions,
       complete:
         result.type === "complete" && sessionsResult.type === "complete",
