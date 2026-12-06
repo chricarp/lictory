@@ -272,77 +272,90 @@ async function validate(tx: Tx, agent: AgentRow, input: ResponsibilityInput) {
 
 // ------------------------------------------------------- person commands
 
+export type NewResponsibility = ResponsibilityInput & {
+  organizationId: string;
+  agentId: string;
+  responsibilityId?: string;
+};
+
 export async function createResponsibility(
   db: Database,
   actor: SessionActor,
-  input: ResponsibilityInput & {
-    organizationId: string;
-    agentId: string;
-    responsibilityId?: string;
-  },
+  input: NewResponsibility,
+): Promise<ResponsibilityEntity> {
+  return factoryWrite(db, input.organizationId, (tx) =>
+    insertResponsibility(tx, actor, input),
+  );
+}
+
+// Gives the agent a responsibility inside the caller's transaction (which
+// holds the shared organization lock): hiring an agent adds its first
+// responsibilities in the transaction that creates it.
+export async function insertResponsibility(
+  tx: Tx,
+  actor: SessionActor,
+  input: NewResponsibility,
 ): Promise<ResponsibilityEntity> {
   const { organizationId } = input;
-  return factoryWrite(db, organizationId, async (tx) => {
-    const agent = await ownedAgent(tx, actor, organizationId, input.agentId);
-    if (input.responsibilityId) {
-      // A retried create returns what it created.
-      const [existing] = await tx
-        .select()
-        .from(s.agentResponsibility)
-        .where(
-          and(
-            eq(s.agentResponsibility.organizationId, organizationId),
-            eq(s.agentResponsibility.id, input.responsibilityId),
-          ),
-        );
-      if (existing) {
-        if (existing.agentId !== agent.id)
-          throw new DomainError("conflict", "This id is already used.");
-        return responsibilityEntity(existing, null);
-      }
+  const agent = await ownedAgent(tx, actor, organizationId, input.agentId);
+  if (input.responsibilityId) {
+    // A retried create returns what it created.
+    const [existing] = await tx
+      .select()
+      .from(s.agentResponsibility)
+      .where(
+        and(
+          eq(s.agentResponsibility.organizationId, organizationId),
+          eq(s.agentResponsibility.id, input.responsibilityId),
+        ),
+      );
+    if (existing) {
+      if (existing.agentId !== agent.id)
+        throw new DomainError("conflict", "This id is already used.");
+      return responsibilityEntity(existing, null);
     }
-    if (agent.archivedAt)
-      throw new DomainError(
-        "conflict",
-        `${agent.name} is archived. Restore it to give it responsibilities.`,
-        undefined,
-        "invalid_state",
-      );
-    if (!runsSessions(agent))
-      throw new DomainError(
-        "validation",
-        `${agent.name} runs no sessions here, so it cannot hold responsibilities.`,
-      );
-    const values = await validate(tx, agent, input);
-    const now = new Date();
-    const [row] = await tx
-      .insert(s.agentResponsibility)
-      .values({
-        id: input.responsibilityId ?? crypto.randomUUID(),
-        organizationId,
-        agentId: agent.id,
-        ...values,
-        state: "active",
-        nextRunAt: nextRun(values.trigger, now),
-        createdById: actor.userId,
-        updatedById: actor.userId,
-        createdAt: now,
-        updatedAt: now,
-      })
-      .returning();
-    await recordAuditEvent(tx, {
+  }
+  if (agent.archivedAt)
+    throw new DomainError(
+      "conflict",
+      `${agent.name} is archived. Restore it to give it responsibilities.`,
+      undefined,
+      "invalid_state",
+    );
+  if (!runsSessions(agent))
+    throw new DomainError(
+      "validation",
+      `${agent.name} runs no sessions here, so it cannot hold responsibilities.`,
+    );
+  const values = await validate(tx, agent, input);
+  const now = new Date();
+  const [row] = await tx
+    .insert(s.agentResponsibility)
+    .values({
+      id: input.responsibilityId ?? crypto.randomUUID(),
       organizationId,
-      actor: { id: actor.userId },
-      action: "responsibility.created",
-      target: target(row!),
-      detail: {
-        agentId: agent.id,
-        trigger: describeTrigger(values.trigger),
-      },
-    });
-    await projectResponsibility(tx, row!);
-    return responsibilityEntity(row!, null);
+      agentId: agent.id,
+      ...values,
+      state: "active",
+      nextRunAt: nextRun(values.trigger, now),
+      createdById: actor.userId,
+      updatedById: actor.userId,
+      createdAt: now,
+      updatedAt: now,
+    })
+    .returning();
+  await recordAuditEvent(tx, {
+    organizationId,
+    actor: { id: actor.userId },
+    action: "responsibility.created",
+    target: target(row!),
+    detail: {
+      agentId: agent.id,
+      trigger: describeTrigger(values.trigger),
+    },
   });
+  await projectResponsibility(tx, row!);
+  return responsibilityEntity(row!, null);
 }
 
 export async function updateResponsibility(
