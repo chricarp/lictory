@@ -433,6 +433,15 @@ allows to start.
 
 ---
 
+## Responsibility
+
+A standing task an agent's owner gives it: run on a schedule or when an
+event from a fixed catalog happens (an issue opened, checks failing, a
+message posted). Each firing is a session attributed to the responsibility
+and the person who set it, at most once per slot or event.
+
+---
+
 ## Autonomy policy
 
 A project's choice of how much the factory does by itself: Assist (agents
