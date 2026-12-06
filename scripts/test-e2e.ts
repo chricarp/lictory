@@ -12,9 +12,9 @@
 // durations for that balance. The applications build concurrently, and the
 // documentation is built and served only when the selected tests include it.
 //
-// External services are local stand-ins (scripts/e2e-fakes): a Jira Cloud
-// site, a Slack workspace and, for the workflows of Lictory Intelligence (*.ai.spec.ts), a
-// scripted AI provider. Those workflows run last, against the API and worker
+// External services are local stand-ins (scripts/e2e-fakes): code hosts, a
+// Slack workspace and, for the workflows of Lictory Intelligence
+// (*.ai.spec.ts), a scripted AI provider. Those workflows run last, against the API and worker
 // restarted with the provider configured: every other workflow keeps a
 // server without AI, as a default installation has.
 import { spawn, type ChildProcess } from "node:child_process";
@@ -31,7 +31,6 @@ import {
   updateTimings,
 } from "./e2e-selection";
 import { busyPorts, e2ePorts } from "./e2e-ports";
-import { FAKE_JIRA_SITE, startFakeJira } from "./e2e-fakes/jira";
 import { startScriptedAi } from "./e2e-fakes/openai";
 import {
   FAKE_BITBUCKET_API,
@@ -104,8 +103,8 @@ const appEnv = {
   OAUTH_PROXY_SECRET: "",
   OAUTH_PROXY_TRUSTED_ORIGINS: "",
   RESEND_API_KEY: "",
-  // Production requires an explicit key before Jira can be connected (the
-  // fake Jira site in tests/platform/knowledge-handoff.spec.ts).
+  // Production requires an explicit key before credentials are stored (code
+  // hosts, Slack, agent event webhooks).
   DELIVERY_CREDENTIALS_KEY: "e2e-delivery-credentials-key-local-only",
   // Agent event webhooks reach the specs' local fake receivers
   // (tests/platform/agent-events.spec.ts).
@@ -349,7 +348,6 @@ const reportDir = process.env.E2E_UPDATE_TIMINGS
   ? mkdtempSync(join(tmpdir(), "lictory-e2e-report-"))
   : undefined;
 
-let fakeJira: Awaited<ReturnType<typeof startFakeJira>> | undefined;
 let scriptedAi: Awaited<ReturnType<typeof startScriptedAi>> | undefined;
 let fakeCodeHosts: Awaited<ReturnType<typeof startFakeGitHub>>[] | undefined;
 let fakeSlack: Awaited<ReturnType<typeof startFakeSlack>> | undefined;
@@ -416,7 +414,6 @@ try {
   }
 
   // Stand-ins for external services, local to this run (scripts/e2e-fakes).
-  fakeJira = await startFakeJira(ports.fakeJira);
   scriptedAi = await startScriptedAi(ports.scriptedAi);
   // Code hosts (tests/platform/code.spec.ts): GitHub Enterprise Server and
   // self-managed GitLab shapes on their own fake sites, Bitbucket Cloud on
@@ -427,8 +424,8 @@ try {
     startFakeBitbucket(ports.fakeBitbucket),
   ]);
   fakeSlack = await startFakeSlack(ports.fakeSlack);
-  // The API and the worker reach the fake Jira site through a preloaded
-  // route that only this script passes; with `ai`, the scripted provider
+  // The API and the worker reach the fake code hosts and Slack through a
+  // preloaded route that only this script passes; with `ai`, the scripted provider
   // through the AI SDK's OPENAI_BASE_URL.
   const scriptedAiKey = "e2e-scripted-ai-key";
   // The existing-installation configuration (an OpenAI key, the SDK's base
@@ -444,7 +441,6 @@ try {
   const backendEnv = (ai: boolean): NodeJS.ProcessEnv => ({
     ...appEnv,
     E2E_FAKE_ROUTES: JSON.stringify({
-      [FAKE_JIRA_SITE]: fakeJira!.url,
       [FAKE_GITHUB_SITE]: fakeCodeHosts![0]!.url,
       [FAKE_GITLAB_SITE]: fakeCodeHosts![1]!.url,
       [FAKE_BITBUCKET_API]: fakeCodeHosts![2]!.url,
@@ -579,9 +575,8 @@ try {
         E2E_PLATFORM_URL: platformUrl,
         E2E_MARKETING_URL: siteUrl,
         E2E_DOCS_URL: docsUrl,
-        // The test's side of the fakes (what people do in Jira, what was
-        // sent to the AI provider).
-        E2E_FAKE_JIRA_URL: fakeJira.url,
+        // The test's side of the fakes (what people do on the code hosts
+        // and in Slack, what was sent to the AI provider).
         E2E_FAKE_GITHUB_URL: fakeCodeHosts[0]!.url,
         E2E_FAKE_GITLAB_URL: fakeCodeHosts[1]!.url,
         E2E_FAKE_BITBUCKET_URL: fakeCodeHosts[2]!.url,
@@ -618,7 +613,6 @@ try {
   if (interrupted) process.exitCode = 130;
   await stopAll();
   await Promise.all([
-    fakeJira?.close(),
     scriptedAi?.close(),
     ...(fakeCodeHosts ?? []).map((host) => host.close()),
     fakeSlack?.close(),

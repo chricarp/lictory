@@ -50,7 +50,8 @@ else. Outbound connections happen only for what the operator configures:
 | `POSTHOG_PROJECT_TOKEN` + `POSTHOG_HOST`                         | Product analytics: browser events via `/relay`, server events, job logs                                                                                                                                                                                                                                                                                                                                             |
 | `RESEND_*` or `SMTP_*`                                           | Transactional and notification email                                                                                                                                                                                                                                                                                                                                                                                |
 | `S3_*` or `R2_*`                                                 | Uploaded files                                                                                                                                                                                                                                                                                                                                                                                                      |
-| A project's delivery connection                                  | Published work items and status reads with that Jira site                                                                                                                                                                                                                                                                                                                                                           |
+| An organization's code host connections                          | Repository, pull request and check reads, comments and merges with that host                                                                                                                                                                                                                                                                                                                                        |
+| An organization's Slack installation                             | Messages and reactions with that Slack workspace                                                                                                                                                                                                                                                                                                                                                                    |
 | `GOOGLE_*`, `MICROSOFT_*`, `OAUTH_PROXY_*`                       | Sign-in through those identity providers                                                                                                                                                                                                                                                                                                                                                                            |
 | `ACME_EMAIL`, `BACKUP_*`, alert and ping URLs                    | Certificate issuance, encrypted backups, alerts and monitoring pings                                                                                                                                                                                                                                                                                                                                                |
 
@@ -79,7 +80,7 @@ Only the proxy publishes ports (80 and 443). PostgreSQL, zero-cache and the
 collaboration service are on an internal Docker network with no route to or
 from the internet. The API,
 worker and ops tooling also join an egress-only network for external
-APIs (object storage, Resend or SMTP, OpenAI, Jira, PostHog, OAuth providers). The host firewall
+APIs (object storage, Resend or SMTP, OpenAI, code hosts, Slack, PostHog, OAuth providers). The host firewall
 allows SSH (rate limited), HTTP and HTTPS only. With an
 [external database](external-database.md#configuration) there is no
 PostgreSQL container: migrations, zero-cache and the collaboration service
@@ -189,17 +190,17 @@ migration runner validate their settings at startup and stop with every problem
 listed (missing required values, placeholders, secrets shorter than 32 bytes);
 see the [configuration reference](./configuration.md).
 
-| Setting                                                                  | Notes                                                                                                                                                                          |
-| ------------------------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| `SITE_HOST`, `WWW_HOST`, `APP_HOST`, `ACME_EMAIL`                        | Public hosts; certificates are issued automatically. `SITE_HOST` (the marketing site) is optional: without it, website links use `PLATFORM_URL`                                |
-| `DELIVERY_CREDENTIALS_KEY`                                               | Never rotate once Jira connections exist; stored credentials become unreadable                                                                                                 |
-| `R2_*` or `S3_*`                                                         | Optional attachment bucket and object read/write credentials; one of the two, see file storage docs                                                                            |
-| `RESEND_*` or `SMTP_*`                                                   | A mail transport and sender ([Email](#email)); without one, email is disabled                                                                                                  |
-| `BACKUP_*`                                                               | `BACKUP_TARGET` (`s3`, `local`, `rclone`, `none`) and its storage with its own credentials; `BACKUP_AGE_RECIPIENTS` is a public key ([recovery](recovery.md#where-backups-go)) |
-| `ALERT_WEBHOOK_URL`, `MONITOR_PING_URL`, `BACKUP_PING_URL`               | Alert webhook and dead-man's-switch pings                                                                                                                                      |
-| `GOOGLE_*`, `MICROSOFT_*`, `LICTORY_AI_*`, `OPENAI_API_KEY`, `POSTHOG_*` | Optional                                                                                                                                                                       |
-| `LEGAL_TERMS_URL`, `LEGAL_PRIVACY_URL`                                   | The operator's own terms and privacy notice, linked at sign-up and from the consent banner; unset shows no acceptance notice and no legal links                                |
-| `LICTORY_IMAGE_REGISTRY`, `LICTORY_RELEASE_CHANNEL`                      | Releases must be digests in this registry and of this channel (`stable` by default for `production`, `nightly` otherwise)                                                      |
+| Setting                                                                  | Notes                                                                                                                                                                           |
+| ------------------------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `SITE_HOST`, `WWW_HOST`, `APP_HOST`, `ACME_EMAIL`                        | Public hosts; certificates are issued automatically. `SITE_HOST` (the marketing site) is optional: without it, website links use `PLATFORM_URL`                                 |
+| `DELIVERY_CREDENTIALS_KEY`                                               | Encrypts stored credentials (code host credentials, Slack app secrets, agent event webhook secrets, AI provider keys). Never rotate once any are stored; they become unreadable |
+| `R2_*` or `S3_*`                                                         | Optional attachment bucket and object read/write credentials; one of the two, see file storage docs                                                                             |
+| `RESEND_*` or `SMTP_*`                                                   | A mail transport and sender ([Email](#email)); without one, email is disabled                                                                                                   |
+| `BACKUP_*`                                                               | `BACKUP_TARGET` (`s3`, `local`, `rclone`, `none`) and its storage with its own credentials; `BACKUP_AGE_RECIPIENTS` is a public key ([recovery](recovery.md#where-backups-go))  |
+| `ALERT_WEBHOOK_URL`, `MONITOR_PING_URL`, `BACKUP_PING_URL`               | Alert webhook and dead-man's-switch pings                                                                                                                                       |
+| `GOOGLE_*`, `MICROSOFT_*`, `LICTORY_AI_*`, `OPENAI_API_KEY`, `POSTHOG_*` | Optional                                                                                                                                                                        |
+| `LEGAL_TERMS_URL`, `LEGAL_PRIVACY_URL`                                   | The operator's own terms and privacy notice, linked at sign-up and from the consent banner; unset shows no acceptance notice and no legal links                                 |
+| `LICTORY_IMAGE_REGISTRY`, `LICTORY_RELEASE_CHANNEL`                      | Releases must be digests in this registry and of this channel (`stable` by default for `production`, `nightly` otherwise)                                                       |
 
 Each service receives only the variables it needs (see
 `deploy/compose.production.yaml`). Secrets are visible to anyone who can run
@@ -464,8 +465,7 @@ runs every five minutes and alerts on public route failures (the app's
 `/readyz`, and the marketing site when `SITE_HOST` is set), disk usage
 above 80 %, unhealthy or stopped containers, a lagging, lost or orphaned
 replication slot, `pg_wal` above 6 GB, failed or stuck AI runs, failed or
-overdue notification events and email, partial, failed or stuck delivery exports
-and items whose failed hand-off was never retried, automatic cycles overdue by
+overdue notification events and email, automatic cycles overdue by
 two hours, offline organization runners, agent sessions no online runner can
 take (or stuck in assigned), suspended or failing agent event subscriptions,
 refused Slack tokens and failed or stalled Slack events and mirrored messages,
@@ -479,8 +479,8 @@ per container.
 
 Organization administrators see the monitor's database checks for their
 own organization on their Home, under **Needs an administrator**: work the
-worker has not reached for 15 minutes, failed email and AI runs, and
-hand-offs that failed and were not retried; instance administrators also see
+worker has not reached for 15 minutes and failed email and AI runs; instance
+administrators also see
 a lagging, lost or missing replication slot there. Backup age, disk and
 container health stay with the monitor, which reads them on the host.
 
@@ -528,12 +528,9 @@ several replicas depends on whether its state lives in PostgreSQL:
   another. Streams end after four minutes and reconnect to any replica.
 - **`worker`: yes.** Jobs claim work through the database: notification email
   with `FOR UPDATE SKIP LOCKED` plus a lease, chat runs with `SKIP LOCKED`,
-  delivery exports with a fenced lease that the runner renews, AI runs with a
-  lease taken under the organization lock, and automatic cycles under the
-  organization lock. Each replica LISTENs on `lictory_work` and also polls.
-  The delivery status refresh takes no claim: two replicas may read the same
-  external items in one interval, which costs provider calls but changes no
-  outcome.
+  AI runs with a lease taken under the organization lock, and automatic
+  cycles under the organization lock. Each replica LISTENs on `lictory_work`
+  and also polls.
 - **`migrate`: one at a time.** A one-shot job. An advisory lock makes a second
   run wait and then fail without applying anything.
 - **`zero-cache`: no.** One process holds the SQLite replica on its volume and

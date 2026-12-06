@@ -5,8 +5,7 @@ description: See the live state of work items on a page, find the work a page is
 
 Pages show and start work but never hold its state. A chip, card or list on
 a page is read when someone opens it, with that reader's access. Delivery
-stays with its owner: Lictory, or the delivery tool (such as Jira) in a
-project that hands work off.
+state stays on the work item.
 
 ## When to use it
 
@@ -25,13 +24,10 @@ its card:
 
 ![The card of the PAY-2 chip: Story, Retry failed card captures, In Progress, In review, 2 of 4 checks with what is still missing (a blocking discussion, and Engineering and QA reviews of revision 2), owner Dev Patel, Sprint 1 and Open PAY-2](/screenshots/detail-item-chip-card.webp)
 
-- **Status**: the delivery status. In a project that delivers externally,
-  the status read back from the delivery tool, such as _In Progress in Jira_,
-  or _Not handed off to Jira_ before the item is published there.
+- **Status**: the delivery status.
 - **Refinement**: the refinement state, for items with a specification.
 - Readiness: _N of M checks_ and up to two checks still missing.
-- **Owner**: the assignee (the delivery tool's assignee in external
-  projects), or _Unassigned_.
+- **Owner**: the assignee, or _Unassigned_.
 - **Iteration**: the sprint or cycle it is planned in.
 
 The card reflects your access now. Nothing on the page changes the item;

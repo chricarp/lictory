@@ -23,10 +23,8 @@ import { documentEnd } from "../helpers/keyboard";
 // a page's text becomes a work item that remembers it, the specification
 // cites the page at the version it was read, the work is reviewed and
 // delivered, the page update is proposed from the item, reviewed from the
-// Inbox and merged, and each side then shows the other. In a project that
-// delivers externally the same links show the delivery tool's status and no
-// native iteration controls; a page someone stops being allowed to read
-// leaves every open surface.
+// Inbox and merged, and each side then shows the other. A page someone
+// stops being allowed to read leaves every open surface.
 
 test.beforeEach(async ({ context }) => {
   await context.setExtraHTTPHeaders({ "x-forwarded-for": clientAddress() });
@@ -257,58 +255,6 @@ test("a page becomes reviewed, delivered work that proposes the page update back
   } finally {
     await Promise.all([ada.context.close(), ben.context.close()]);
   }
-});
-
-test("in a project delivered externally, links show the delivery tool's status and no native iteration controls", async ({
-  page,
-}) => {
-  const seeded = await seedWorkspace({
-    name: "Jira loop",
-    key: "JLOOP",
-    users: ["Eli External"],
-    disciplines: { 0: "Product" },
-    settings: { deliveryMode: "external" },
-  });
-  const workItemId = await seedItem(seeded, { title: "Invoice exports" });
-  const space = await createSpace(seeded, "Finance handbook");
-  const handbook = await createPage(seeded, space, "Invoice handbook", [
-    paragraph(
-      "p-exports",
-      text("Exports follow "),
-      itemRef(workItemId, "JLOOP-1"),
-    ),
-  ]);
-  await signIn(page, seeded.owner.email);
-
-  // The page: the chip and its card, and "Work on this page", say where
-  // delivery happens.
-  await page.goto(handbook.url);
-  const chip = page
-    .getByRole("document", { name: /content/ })
-    .locator('[data-reference="item"]');
-  await expect(chip).toContainText("Invoice exports");
-  await chip.focus();
-  await expect(page.getByRole("tooltip")).toContainText(
-    "Not handed off to your delivery tool",
-  );
-  await page.keyboard.press("Escape");
-  await expect(
-    page.getByTestId("page-work").locator('[data-work-row="JLOOP-1"]'),
-  ).toContainText("Not handed off");
-
-  // The item: its knowledge, and no native delivery controls.
-  await page.goto(seeded.itemPath(1));
-  await expect(knowledge(page)).toContainText("Invoice handbook");
-  await expect(knowledge(page)).toContainText("Mentioned in latest");
-  await expect(page.getByRole("button", { name: /^Iteration:/ })).toHaveCount(
-    0,
-  );
-  const rail = page.getByRole("navigation", { name: "Workspace" });
-  await expect(rail.getByRole("link", { name: "Board" })).toHaveCount(0);
-  await expect(rail.getByRole("link", { name: /^Backlog/ })).toHaveCount(0);
-  await expect(
-    page.getByRole("button", { name: /^Context pages of Sprint/ }),
-  ).toHaveCount(0);
 });
 
 test("losing access to a restricted page removes it from an open item's knowledge and its chip card", async ({

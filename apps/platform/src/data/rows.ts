@@ -74,7 +74,6 @@ export const emptyDirectoryProjection: DirectoryProjection = {
   projectTypes: [],
   statuses: [],
   iterations: [],
-  delivery: { connections: [], targets: [] },
   readiness: [],
   ai: {
     enabled: false,

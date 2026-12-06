@@ -30,10 +30,6 @@ import {
   iterationLabel,
   type WorkItem,
 } from "@lictory/core/contracts/protocol";
-import {
-  deliveryCategory,
-  type ExternalLink,
-} from "@lictory/core/lib/lifecycle";
 import { Avatar } from "@lictory/ui/primitives";
 import { useWorkspace } from "@lictory/platform/components/workspace/provider";
 import {
@@ -119,14 +115,10 @@ export function ItemPreviewCard({
   item,
   project,
   anchor,
-  externalLink,
-  deliveryTool,
 }: {
   item: WorkItem;
   project: Project | undefined;
   anchor: HTMLElement;
-  externalLink?: ExternalLink;
-  deliveryTool: string;
 }) {
   const panelRef = useRef<HTMLDivElement>(null);
   const [position, setPosition] = useState<{ top: number; left: number }>();
@@ -165,12 +157,7 @@ export function ItemPreviewCard({
         position ? "animate-in" : "invisible",
       )}
     >
-      <PreviewContent
-        item={item}
-        project={project}
-        externalLink={externalLink}
-        deliveryTool={deliveryTool}
-      />
+      <PreviewContent item={item} project={project} />
     </div>,
     document.body,
   );
@@ -179,17 +166,12 @@ export function ItemPreviewCard({
 function PreviewContent({
   item,
   project,
-  externalLink,
-  deliveryTool,
 }: {
   item: WorkItem;
   project: Project | undefined;
-  externalLink?: ExternalLink;
-  deliveryTool: string;
 }) {
   const { items, delivery, labels, milestones, memberName } = useWorkspace();
   const type = typeOf(delivery, item);
-  const external = project?.deliveryMode === "external";
   const status = delivery.statuses.get(item.statusId);
   const parent = item.parentId
     ? items.find((i) => i.id === item.parentId)
@@ -202,7 +184,7 @@ function PreviewContent({
     ? milestones.find((m) => m.id === item.milestoneId)
     : undefined;
   const itemLabels = labels.filter((l) => item.labelIds.includes(l.id));
-  const estimate = external ? null : estimateLabel(project, item.estimate);
+  const estimate = estimateLabel(project, item.estimate);
   const reviews = item.reviews.filter((r) => r.status !== "cancelled");
   const spec = type.hasSpecification && item.refinementState;
   const accepted = item.committedRevisionNumber;
@@ -243,50 +225,15 @@ function PreviewContent({
 
       <dl className="grid grid-cols-[5.5rem_minmax(0,1fr)] gap-x-2 gap-y-1.5">
         <Field label="Status">
-          {external ? (
-            <>
-              <StatusIcon
-                category={deliveryCategory(
-                  item,
-                  project,
-                  delivery,
-                  externalLink,
-                )}
-              />
-              <span className="truncate">
-                {externalLink?.externalKey
-                  ? `${externalLink.externalStatus ?? "Status unavailable"} in ${deliveryTool}`
-                  : `Not handed off to ${deliveryTool}`}
-              </span>
-            </>
-          ) : (
-            <>
-              <StatusIcon category={status?.category} color={status?.color} />
-              <span className="truncate">
-                {status?.name ?? "Unknown status"}
-              </span>
-            </>
-          )}
+          <StatusIcon category={status?.category} color={status?.color} />
+          <span className="truncate">{status?.name ?? "Unknown status"}</span>
         </Field>
         <Field label="Priority">
           <PriorityIcon priority={item.priority} />
           <span>{priorityMeta[item.priority].label}</span>
         </Field>
-        <Field label={external ? "Assignee" : "Owner"}>
-          {external ? (
-            <span
-              className={cn(
-                "truncate",
-                !externalLink?.externalAssignee && "text-muted-foreground",
-              )}
-            >
-              {externalLink?.externalKey
-                ? externalLink.externalAssignee?.length
-                  ? externalLink.externalAssignee
-                  : `Unassigned in ${deliveryTool}`
-                : "Not handed off"}
-            </span>
-          ) : item.assigneeId ? (
+        <Field label="Owner">
+          {item.assigneeId ? (
             <>
               <Avatar
                 userId={item.assigneeId}

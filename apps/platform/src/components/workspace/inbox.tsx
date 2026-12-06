@@ -23,11 +23,7 @@ import { EmptyState } from "@lictory/ui/primitives";
 import { paths } from "@lictory/core/lib/paths";
 import { identifier, needsMyReview } from "@lictory/core/lib/work-items";
 import type { WorkItem } from "@lictory/core/contracts/protocol";
-import {
-  externalLinksByItem,
-  lifecycleStage,
-  readyForSelection,
-} from "@lictory/core/lib/lifecycle";
+import { lifecycleStage, readyForSelection } from "@lictory/core/lib/lifecycle";
 import { useWorkspace } from "@lictory/platform/components/workspace/provider";
 import { LittoLauncher } from "@lictory/platform/components/intelligence/dock/launcher";
 import {
@@ -82,30 +78,17 @@ const blockingCount = (n: number) =>
 // on my items, items of mine that became ready. An entry disappears when the
 // underlying state resolves, unlike notifications, which record events.
 export function useAttention() {
-  const {
-    items,
-    userId,
-    disciplineIds,
-    delivery,
-    projects,
-    directory,
-    view,
-    memberName,
-  } = useWorkspace();
+  const { items, userId, disciplineIds, delivery, projects, memberName } =
+    useWorkspace();
   return useMemo<Entry[]>(() => {
     const mine = (i: WorkItem) =>
       i.assigneeId === userId || i.createdById === userId;
     const list: Entry[] = [];
-    const links = externalLinksByItem(
-      Object.values(view.entities),
-      directory.delivery.targets,
-    );
     for (const item of items) {
       if (item.archivedAt) continue;
       const project = projects.find((p) => p.id === item.projectId);
       if (!project) continue;
-      const link = links.get(item.id);
-      const stage = lifecycleStage(item, project, delivery, link);
+      const stage = lifecycleStage(item, delivery);
       if (needsMyReview(item, userId, disciplineIds)) {
         const pending = item.reviews.filter(
           (r) =>
@@ -154,16 +137,6 @@ export function useAttention() {
           icon: <MessageSquareWarning className="size-4 text-warning" />,
           weight: 1,
         });
-      else if (mine(item) && link?.status === "failed")
-        // The delivery tool refused it: nothing reaches it until someone
-        // fixes the cause and retries from the item.
-        list.push({
-          item,
-          reason: "Publish failed",
-          detail: `${link.lastError ?? "The delivery tool refused it."} Retry from the item.`,
-          icon: <CircleAlert className="size-4 text-destructive" />,
-          weight: 1,
-        });
       else if (mine(item) && item.blockingThreads > 0)
         list.push({
           item,
@@ -176,15 +149,10 @@ export function useAttention() {
         mine(item) &&
         stage !== "completed" &&
         stage !== "canceled" &&
-        (project.deliveryMode === "external"
-          ? Boolean(
-              link?.publishedRevisionId &&
-              link.publishedRevisionId !== item.revisionId,
-            )
-          : Boolean(
-              item.committedRevisionId &&
-              item.committedRevisionId !== item.revisionId,
-            ))
+        Boolean(
+          item.committedRevisionId &&
+          item.committedRevisionId !== item.revisionId,
+        )
       )
         list.push({
           item,
@@ -206,7 +174,7 @@ export function useAttention() {
           icon: <CircleAlert className="size-4 text-warning" />,
           weight: 2,
         });
-      else if (mine(item) && readyForSelection(item, project, delivery, link))
+      else if (mine(item) && readyForSelection(item, delivery))
         list.push({
           item,
           reason: "Ready for delivery",
@@ -219,16 +187,7 @@ export function useAttention() {
       (a, b) =>
         a.weight - b.weight || b.item.updatedAt.localeCompare(a.item.updatedAt),
     );
-  }, [
-    items,
-    userId,
-    disciplineIds,
-    delivery,
-    projects,
-    directory.delivery.targets,
-    view.entities,
-    memberName,
-  ]);
+  }, [items, userId, disciplineIds, delivery, projects, memberName]);
 }
 
 const pageReasons: Record<

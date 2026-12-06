@@ -157,7 +157,6 @@ const safeFields = [
   "priority",
   "refinementState",
   "estimate",
-  "deliveryMode",
   "readinessPolicy",
   "estimateScale",
   "iterationMode",
@@ -249,14 +248,12 @@ export function committedEvents(
     (entity) => entity.type === "workItem" && entity.id === itemId,
   );
   if (item?.type === "workItem") {
-    const project = directory?.projects.find((p) => p.id === item.projectId);
     const status = directory?.statuses.find((x) => x.id === item.statusId);
     const type = directory?.types.find((type) => type.id === item.typeId);
     const previous = before.find(
       (entity) => entity.type === "workItem" && entity.id === itemId,
     );
     Object.assign(primary.properties, {
-      ...(project ? { delivery_mode: project.deliveryMode } : {}),
       ...(type
         ? {
             work_item_type: type.name,

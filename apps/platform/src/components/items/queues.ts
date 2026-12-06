@@ -1,10 +1,7 @@
 import { useMemo } from "react";
 import { paths } from "@lictory/core/lib/paths";
 import { typeOf, type Project } from "@lictory/core/lib/work-items";
-import {
-  externalLinksByItem,
-  refinementQueueStage,
-} from "@lictory/core/lib/lifecycle";
+import { refinementQueueStage } from "@lictory/core/lib/lifecycle";
 import { useWorkspace } from "@lictory/platform/components/workspace/provider";
 
 // The queue an item was opened from. Item pages keep it in `?from=` so the
@@ -69,15 +66,7 @@ export function originLink(
 // Proposal and refinement queues of one project, shared by the queue pages
 // and the list beside an opened item.
 export function useLifecycleQueues(project: Project) {
-  const { items, delivery, directory, view } = useWorkspace();
-  const links = useMemo(
-    () =>
-      externalLinksByItem(
-        Object.values(view.entities),
-        directory.delivery.targets,
-      ),
-    [view.entities, directory.delivery.targets],
-  );
+  const { items, delivery } = useWorkspace();
   const projectItems = useMemo(
     () => items.filter((i) => i.projectId === project.id && !i.archivedAt),
     [items, project.id],
@@ -86,10 +75,7 @@ export function useLifecycleQueues(project: Project) {
     const stages = new Map(
       projectItems
         .filter((item) => typeOf(delivery, item).hasSpecification)
-        .map((item) => [
-          item.id,
-          refinementQueueStage(item, project, delivery, links.get(item.id)),
-        ]),
+        .map((item) => [item.id, refinementQueueStage(item, delivery)]),
     );
     const proposals = projectItems.filter(
       (item) => stages.get(item.id) === "proposal",
@@ -99,6 +85,6 @@ export function useLifecycleQueues(project: Project) {
         stages.get(item.id),
       ),
     );
-    return { links, projectItems, stages, proposals, refining };
-  }, [projectItems, project, delivery, links]);
+    return { projectItems, stages, proposals, refining };
+  }, [projectItems, delivery]);
 }

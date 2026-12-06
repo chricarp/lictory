@@ -192,7 +192,7 @@ export function createSupervisor(
       }));
     },
     // Alive means every loop is either waiting for its next run or running
-    // for less than `stuckMs`. Failing jobs (an unreachable Jira or database)
+    // for less than `stuckMs`. Failing jobs (an unreachable code host or database)
     // are reported but do not make the process unhealthy: a restart would not
     // fix them, and the loops keep retrying.
     healthy() {

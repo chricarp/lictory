@@ -14,7 +14,7 @@ import { indexSpecificationRevisions } from "@lictory/core/spaces/knowledge";
 // The child stays authoritative: a change is a reviewed delta against the
 // child's state when it was proposed (`base`). It applies only while the
 // child still has that revision and parent, and never to work that is
-// already accepted, underway, finished or handed off. Otherwise merge refuses
+// already accepted, underway or finished. Otherwise merge refuses
 // with the child named, so accepted work is never silently rewritten.
 export type BreakdownScope = {
   organizationId: string;
@@ -78,25 +78,14 @@ export async function inspectChildChange(
       `${label} is no longer a child of this item. Drop its proposed change or propose it on its current parent.`,
     );
   const status = roster.statuses.find((x) => x.id === child.statusId);
-  const [link] = await tx
-    .select({ id: s.workItemExternalLink.id })
-    .from(s.workItemExternalLink)
-    .where(
-      and(
-        eq(s.workItemExternalLink.organizationId, organizationId),
-        eq(s.workItemExternalLink.workItemId, child.id),
-      ),
-    )
-    .limit(1);
   if (
     (status && lockedCategories.has(status.category)) ||
     child.committedRevisionId ||
-    child.deliveredRevisionId ||
-    link
+    child.deliveredRevisionId
   )
     throw new DomainError(
       "conflict",
-      `${label} is already accepted, underway or handed off. Change it on the item itself.`,
+      `${label} is already accepted or underway. Change it on the item itself.`,
     );
   if (
     (change.title !== undefined || change.description !== undefined) &&

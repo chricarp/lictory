@@ -30,9 +30,8 @@ Title: a conventional commit in plain language, e.g.
 - [ ] Database schema or migrations
 - [ ] Notifications
 - [ ] AI analysis or AI provider data
-- [ ] External integrations (Jira, email, storage)
+- [ ] External integrations (code hosts, Slack, email, storage)
 - [ ] Audit history
-- [ ] Both delivery modes (native and external) checked
 - [ ] Responsive layout or accessibility
 - [ ] Documentation
 

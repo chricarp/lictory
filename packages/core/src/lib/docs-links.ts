@@ -9,10 +9,7 @@ export const docsPages = {
   branding: "/organization/security#name-handle-and-branding",
   codeHosts: "/integrations/code-hosts",
   codeHostWebhook: "/integrations/code-hosts#add-the-webhook",
-  jira: "/integrations/jira",
-  jiraTypes: "/integrations/jira#choose-the-jira-project-and-map-types",
   slack: "/integrations/slack",
-  deliveryModes: "/concepts/delivery",
   shortcuts: "/basics/shortcuts",
 } as const;
 

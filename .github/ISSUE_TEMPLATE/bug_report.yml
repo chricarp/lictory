@@ -31,7 +31,6 @@ body:
         - Review (threads, suggestions, approvals)
         - Readiness checks and decisions
         - Native delivery (board, backlog, iterations, estimates)
-        - External delivery (Jira or other providers)
         - Synchronization and realtime
         - Lictory AI
         - Notifications and email
@@ -42,16 +41,6 @@ body:
         - Not sure
     validations:
       required: true
-
-  - type: dropdown
-    id: delivery-mode
-    attributes:
-      label: Delivery mode
-      options:
-        - Native (delivered in Lictory)
-        - External (Jira or another provider)
-        - Not applicable
-        - Not sure
 
   - type: textarea
     id: steps

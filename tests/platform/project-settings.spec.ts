@@ -74,7 +74,7 @@ test.beforeAll(async () => {
         },
       );
     projectId = crypto.randomUUID();
-    await run({ type: "createProject", projectId, name: "Jira", key: "JIRA" });
+    await run({ type: "createProject", projectId, name: "Atlas", key: "ATLS" });
     // The lead administers the project; the engineer is only a member.
     await run({
       type: "setProjectMember",
@@ -164,7 +164,7 @@ test("organization settings keep their header and sidebar while switching sectio
   for (const [section, label, heading] of [
     ["projects", "Projects", "Projects"],
     ["types", "Work item types", "Work item types"],
-    ["integrations", "Integrations", "Jira"],
+    ["integrations", "Integrations", "Slack"],
     ["intelligence", "Lictory Intelligence", "Lictory Intelligence"],
     ["general", "General", "General"],
   ] as const) {
@@ -223,10 +223,10 @@ test("project settings keep their header and sidebar while switching sections", 
   await page.setViewportSize({ width: 1440, height: 900 });
   await signIn(page, 0);
 
-  await page.goto(paths.projectSettings(slug, "JIRA"));
+  await page.goto(paths.projectSettings(slug, "ATLS"));
   // The page header names the section; the project is its breadcrumb.
   const header = page.locator("[data-page-header]");
-  await expect(header.getByRole("link", { name: "Jira" })).toBeVisible();
+  await expect(header.getByRole("link", { name: "Atlas" })).toBeVisible();
   const nav = page.getByRole("navigation", { name: "Settings sections" });
   await expect(header).toBeVisible();
   await expect(
@@ -244,7 +244,7 @@ test("project settings keep their header and sidebar while switching sections", 
   ] as const) {
     await nav.getByRole("link", { name: label, exact: true }).click();
     await expect(page).toHaveURL(
-      new RegExp(`${paths.projectSettings(slug, "JIRA", section)}$`),
+      new RegExp(`${paths.projectSettings(slug, "ATLS", section)}$`),
     );
     await expect(
       nav.getByRole("link", { name: label, exact: true }),
@@ -279,18 +279,18 @@ test("project administrators configure teams, disciplines and delivery; capabili
 
     // A project member without a discipline reads settings but cannot change
     // them, and cannot change work item properties.
-    await engineer.goto(paths.projectSettings(slug, "JIRA", "teams"));
+    await engineer.goto(paths.projectSettings(slug, "ATLS", "teams"));
     await expect(
       engineer.getByRole("button", { name: "Add team" }),
     ).toHaveCount(0);
-    await engineer.goto(paths.items(slug, "JIRA"));
+    await engineer.goto(paths.items(slug, "ATLS"));
     await expect(engineer.getByText("Virtualize board columns")).toBeVisible();
     await expect(
       engineer.getByRole("button", { name: /^Status:/ }).first(),
     ).toHaveCount(0);
 
     // The project lead creates a team: a vertical with no configuration.
-    await lead.goto(paths.projectSettings(slug, "JIRA", "teams"));
+    await lead.goto(paths.projectSettings(slug, "ATLS", "teams"));
     await lead.getByRole("button", { name: "Add team" }).click();
     await lead.getByLabel("Team name", { exact: true }).fill("Board");
     await lead.getByRole("button", { name: "Create", exact: true }).click();
@@ -300,7 +300,7 @@ test("project administrators configure teams, disciplines and delivery; capabili
 
     // Granting the Engineering discipline gives the engineer property rights,
     // and the open second browser picks them up through synchronization.
-    await lead.goto(paths.projectSettings(slug, "JIRA", "members"));
+    await lead.goto(paths.projectSettings(slug, "ATLS", "members"));
     await lead
       .getByLabel(`Disciplines of ${names[2]}`)
       .getByRole("button", { name: "Engineering", exact: true })
@@ -318,20 +318,20 @@ test("project administrators configure teams, disciplines and delivery; capabili
 
     // The team owns a backlog: it takes unclaimed project work, ranks it,
     // and its board is the project board narrowed to the team.
-    await engineer.goto(paths.board(slug, "JIRA"));
+    await engineer.goto(paths.board(slug, "ATLS"));
     await engineer
       .getByRole("navigation", { name: "Workspace" })
       .getByRole("link", { name: "Board", exact: true })
-      .and(engineer.locator('a[href*="/jira/teams/"]'))
+      .and(engineer.locator('a[href*="/atls/teams/"]'))
       .click();
-    await expect(engineer).toHaveURL(/\/jira\/teams\//);
+    await expect(engineer).toHaveURL(/\/atls\/teams\//);
     const intake = engineer.getByRole("region", {
       name: "Unassigned project work",
     });
     const teamBacklog = engineer.getByRole("region", { name: "Team backlog" });
     await expect(intake.getByText("Virtualize board columns")).toBeVisible();
     await intake
-      .getByRole("button", { name: /^Take JIRA-1 into Board$/ })
+      .getByRole("button", { name: /^Take ATLS-1 into Board$/ })
       .click();
     await expect(
       teamBacklog.getByText("Virtualize board columns"),
@@ -346,28 +346,21 @@ test("project administrators configure teams, disciplines and delivery; capabili
       .getByRole("main")
       .getByRole("link", { name: "Board", exact: true })
       .click();
-    await expect(engineer).toHaveURL(/\/jira\/board\?team=/);
+    await expect(engineer).toHaveURL(/\/atls\/board\?team=/);
 
-    // Handing delivery off replaces the board with the hand-off view. No
-    // delivery tool is connected, so the copy names none.
-    await lead.goto(paths.projectSettings(slug, "JIRA", "delivery"));
+    // Delivery settings: the lead turns off the ready-to-merge notice; the
+    // engineer, who does not administer the project, reads it only.
+    await lead.goto(paths.projectSettings(slug, "ATLS", "delivery"));
     await lead
-      .getByRole("radiogroup", { name: "Delivery mode" })
-      .getByRole("radio", { name: /Hand off to your delivery tool/ })
-      .click();
-    await lead
-      .getByRole("button", { name: "Hand off to your delivery tool" })
+      .getByRole("radiogroup", { name: "Ready to merge notice" })
+      .getByRole("radio", { name: /^Off/ })
       .click();
     await expect(
       lead
-        .getByRole("radiogroup", { name: "Delivery mode" })
-        .getByRole("radio", { name: /Hand off to your delivery tool/ }),
+        .getByRole("radiogroup", { name: "Ready to merge notice" })
+        .getByRole("radio", { name: /^Off/ }),
     ).toHaveAttribute("aria-checked", "true");
     await reloadWhenSaved(lead);
-    await expect(
-      lead.getByRole("link", { name: "Hand-off", exact: true }),
-    ).toBeVisible();
-    await expect(lead.getByRole("link", { name: /Backlog/ })).toHaveCount(0);
     await lead.screenshot({ path: "/tmp/lictory-project-delivery.png" });
 
     const client = postgres(process.env.DATABASE_URL!, { max: 1 });
@@ -376,21 +369,17 @@ test("project administrators configure teams, disciplines and delivery; capabili
         .select()
         .from(s.project)
         .where(eq(s.project.id, projectId));
-      expect(saved).toMatchObject({
-        deliveryMode: "external",
-        iterationMode: "off",
-        estimateScale: "none",
-      });
+      expect(saved).toMatchObject({ mergeReadyNotice: false });
     } finally {
       await client.end();
     }
 
     // The engineer is not a project administrator.
-    await engineer.goto(paths.projectSettings(slug, "JIRA", "delivery"));
+    await engineer.goto(paths.projectSettings(slug, "ATLS", "delivery"));
     await expect(
       engineer
-        .getByRole("radiogroup", { name: "Delivery mode" })
-        .getByRole("radio", { name: /Deliver in Lictory/ }),
+        .getByRole("radiogroup", { name: "Ready to merge notice" })
+        .getByRole("radio", { name: /^Notify when ready to merge/ }),
     ).toBeDisabled();
   } finally {
     await engineerContext.close();

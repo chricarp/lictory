@@ -28,7 +28,6 @@ test.beforeAll(async () => {
     name: "Factory floor",
     key: "FLR",
     users: ["Ada Floor", "Grace Floor"],
-    settings: { deliveryMode: "native" },
   });
   const owner = seeded.owner;
   // Waiting on Ada: a review of the specification's current revision.

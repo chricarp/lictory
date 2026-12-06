@@ -27,12 +27,6 @@ specification changes retain that agreement and display the difference until a
 person accepts the updated scope. The project's readiness policy governs
 exceptions. See [delivery](delivery.md) for enforcement and completion behavior.
 
-External projects accept scope by publishing. The published revision and the
-provider's read-only status and assignee drive lifecycle views. Local delivery
-status and assignee changes are refused: one system owns execution. An exporting
-item is held out of the selection queue while publication settles; failure and
-conflict remain visible in Hand-off.
-
 ## Specification agreement and delivery preparation
 
 Reviews approve specification behavior. Existing specification-backed children
@@ -59,7 +53,7 @@ amendment on that child's own specification, where its reviewers approve it.
 The child remains authoritative. Each change records the child revision it was
 proposed against. Merge applies it only while the child still has that
 revision, is still this item's child and has not been accepted for delivery,
-started, finished, canceled or handed off; otherwise merge refuses and names
+started, finished or canceled; otherwise merge refuses and names
 the child, so nothing changed meanwhile is overwritten. The branch shows a
 stale change before merge. Applied changes stay in commit history (like
 accepted proposal IDs) so they apply once, and the child's activity records the
@@ -159,8 +153,6 @@ Each work item contributes at most two candidate revisions (its recorded
 delivered revision and its current approved ready revision), so specification
 search scales with the number of items rather than with revision history.
 Decisions are matched through trigram indexes (`pg_trgm`).
-External Done status remains a provider fact, rather than an attestation that a
-particular revision was implemented; it does not create delivered knowledge.
 
 ## Agent participation
 
@@ -201,15 +193,15 @@ Project navigation follows the purpose of the work, independently of item type:
 
 - **Proposals** holds incomplete specifications that have not started refinement.
 - **Refinement** holds specifications being clarified, reviewed or ready for
-  delivery, including amendments to an already accepted or handed-off revision.
+  delivery, including amendments to an already accepted revision.
   Its Ready for delivery queue is eligibility, not commitment. An amendment does
   not reset the original delivery state or replace its recorded scope.
-- **Delivery** uses the project's native board/backlog or external hand-off.
+- **Delivery** uses the project's board and backlog.
 - **All items** is the catalog across every configured type and lifecycle stage,
   including completed, canceled and optionally archived work.
 
 Refinement is a project's home when it enables specification-backed types;
-projects of plain work open their board (native) or catalog (external).
+projects of plain work open their board.
 
 Types are filters and creation choices, never mandatory sidebar destinations.
 The organization owns types; each project enables the ones it uses. No type
@@ -220,7 +212,7 @@ Every item has one type-neutral address, `/{organization}/{project}/items/{KEY-n
 An item opened from Proposals, Refinement or Reviews carries that queue in
 `?from=` so the sidebar, breadcrumb and the list beside it stay in place. The
 earlier `/epics` and `/stories` addresses redirect, including links already
-published to delivery tools.
+shared elsewhere.
 
 The same words describe the same facts everywhere: **Ready for delivery** means
 the checks pass for the current revision; **Accept for delivery** is the

@@ -20,7 +20,6 @@ import {
 import { isCarriedApproval } from "@lictory/core/contracts/decomposition";
 import { pullRequestIsActive } from "@lictory/core/contracts/state-machines";
 import {
-  externalLinksByItem,
   isAmended,
   lifecycleStage,
   nextRefinementAction,
@@ -29,7 +28,6 @@ import {
 import { Button } from "@lictory/ui/button";
 import { useItem } from "@lictory/platform/components/items/item-context";
 import { useWorkspace } from "@lictory/platform/components/workspace/provider";
-import { projectDeliveryTool } from "@lictory/platform/components/delivery/provider-name";
 import { StatusIcon } from "@lictory/platform/components/items/status";
 import { useMyReview } from "@lictory/platform/components/review/review-panel";
 
@@ -83,12 +81,8 @@ export function ItemWorkflow({
   // A requested reviewer sees their own step first: the decision, and
   // whether an approval they gave earlier stopped applying.
   const mine = useMyReview();
-  const { organization, directory, delivery, items } = useWorkspace();
-  const link = externalLinksByItem(entities, directory.delivery.targets).get(
-    item.id,
-  );
-  const native = project.deliveryMode === "native";
-  const stage = lifecycleStage(item, project, delivery, link);
+  const { organization, delivery, items } = useWorkspace();
+  const stage = lifecycleStage(item, delivery);
   const delivering = [
     "committed",
     "underway",
@@ -100,7 +94,7 @@ export function ItemWorkflow({
     type.hasSpecification &&
     delivering &&
     stage !== "canceled" &&
-    isAmended(item, project, link);
+    isAmended(item);
   // The stages are the refinement states, named as the Refinement property
   // and the Refinement tabs name them, then delivery: one vocabulary for
   // where an item stands. An amendment is refined while delivery continues,
@@ -118,38 +112,24 @@ export function ItemWorkflow({
         );
   // Boards and backlogs show implementation work; higher levels are
   // delivered through their children.
-  const container = native && isTopLevel(type);
-  const tool = projectDeliveryTool(directory, project.id);
-  // In an external project the delivery tool owns delivery status: its own
-  // words lead, named as its.
-  const externalStatus =
-    !native && delivering && link?.externalStatus
-      ? `${link.externalStatus} in ${tool.name}`
-      : null;
+  const container = isTopLevel(type);
   const label =
-    externalStatus ??
-    (type.hasSpecification || delivering
+    type.hasSpecification || delivering
       ? labels[stage]
-      : "Ready to plan the work");
-  const agreed = native
-    ? item.committedRevisionNumber
-    : link?.publishedRevisionNumber;
+      : "Ready to plan the work";
+  const agreed = item.committedRevisionNumber;
   const description = amendment
-    ? `Delivery continues with revision ${agreed ?? "—"} until this change is ${native ? "accepted" : "handed off"}.`
-    : !native && (stage === "committed" || stage === "underway")
-      ? `${tool.Name} owns delivery status and assignee.`
-      : !type.hasSpecification
-        ? null
-        : stage === "ready" && native
-          ? "Delivery starts when a person accepts it."
-          : stage === "refinement" || stage === "review"
-            ? nextRefinementAction(item)
-            : null;
-  const destination = !native
-    ? paths.handoff(organization.slug, project.key)
-    : delivering
-      ? paths.board(organization.slug, project.key)
-      : paths.backlog(organization.slug, project.key);
+    ? `Delivery continues with revision ${agreed ?? "—"} until this change is accepted.`
+    : !type.hasSpecification
+      ? null
+      : stage === "ready"
+        ? "Delivery starts when a person accepts it."
+        : stage === "refinement" || stage === "review"
+          ? nextRefinementAction(item)
+          : null;
+  const destination = delivering
+    ? paths.board(organization.slug, project.key)
+    : paths.backlog(organization.slug, project.key);
   // The main button is the step the NEXT line names: while no required
   // review is requested, that is requesting them (which also moves a draft
   // into review). Starting refinement first is optional, so it is quieter.
@@ -162,7 +142,7 @@ export function ItemWorkflow({
       Request reviews
     </Button>
   );
-  // Accepting a ready native scope happens in the panel below; the other
+  // Accepting a ready scope happens in the panel below; the other
   // stages point to the place where their next step happens.
   const action = mine.review ? (
     <div className="flex flex-wrap gap-1.5">
@@ -203,12 +183,12 @@ export function ItemWorkflow({
     <Button variant="ghost" size="sm" onClick={onBreakdown}>
       <ListTree className="size-3.5" /> View breakdown
     </Button>
-  ) : stage === "ready" && native ? null : (
+  ) : stage === "ready" ? null : (
     <Link
       href={destination}
       className="inline-flex h-8 shrink-0 items-center gap-1.5 rounded-md px-2.5 text-xs font-medium text-primary hover:bg-primary/5 focus-visible:ring-2 focus-visible:ring-ring/60 focus-visible:outline-none"
     >
-      {!native ? "Open hand-off" : delivering ? "Open board" : "Open backlog"}
+      {delivering ? "Open board" : "Open backlog"}
       <ArrowRight className="size-3.5" />
     </Link>
   );
@@ -420,42 +400,34 @@ export function ItemWorkflow({
   const parent = item.parentId
     ? items.find((i) => i.id === item.parentId)
     : undefined;
-  const handedOff =
-    !native && link?.externalKey && link.publishedRevisionNumber != null ? (
+  const deliveryEvidence = item.committedRevisionNumber != null && (
+    <>
+      {status && (
+        <li>
+          <Pill tone={status.category === "done" ? "good" : "neutral"}>
+            <StatusIcon
+              category={status.category}
+              color={status.color}
+              className="size-3"
+            />
+            {status.name}
+          </Pill>
+        </li>
+      )}
       <li className="px-1 text-muted-foreground">
-        Handed off revision {link.publishedRevisionNumber}
-      </li>
-    ) : null;
-  const deliveryEvidence =
-    handedOff ??
-    (native && item.committedRevisionNumber != null && (
-      <>
-        {status && (
-          <li>
-            <Pill tone={status.category === "done" ? "good" : "neutral"}>
-              <StatusIcon
-                category={status.category}
-                color={status.color}
-                className="size-3"
-              />
-              {status.name}
-            </Pill>
-          </li>
-        )}
-        <li className="px-1 text-muted-foreground">
-          {/* Plain work without a description of its own is agreed through
+        {/* Plain work without a description of its own is agreed through
               its parent's specification: an empty revision 1 is not the
               agreement. */}
-          {!type.hasSpecification && parent && empty
-            ? `Part of ${identifier(project, parent.number)}’s accepted scope`
-            : item.deliveredRevisionNumber == null
-              ? `Accepted revision ${item.committedRevisionNumber}`
-              : item.deliveredRevisionNumber === item.committedRevisionNumber
-                ? `Delivered revision ${item.deliveredRevisionNumber}`
-                : `Accepted revision ${item.committedRevisionNumber} · Delivered revision ${item.deliveredRevisionNumber}`}
-        </li>
-      </>
-    ));
+        {!type.hasSpecification && parent && empty
+          ? `Part of ${identifier(project, parent.number)}’s accepted scope`
+          : item.deliveredRevisionNumber == null
+            ? `Accepted revision ${item.committedRevisionNumber}`
+            : item.deliveredRevisionNumber === item.committedRevisionNumber
+              ? `Delivered revision ${item.deliveredRevisionNumber}`
+              : `Accepted revision ${item.committedRevisionNumber} · Delivered revision ${item.deliveredRevisionNumber}`}
+      </li>
+    </>
+  );
   const evidence = (
     <dl className="grid gap-1.5 text-[11.5px] sm:gap-2">
       {specEvidence && <EvidenceRow label="Spec">{specEvidence}</EvidenceRow>}

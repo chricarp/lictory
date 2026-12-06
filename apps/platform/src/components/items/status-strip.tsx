@@ -39,9 +39,8 @@ export function ItemStatusStrip({
   onOpen: (section: RailSection) => void;
   className?: string;
 }) {
-  const { item, project, entities } = useItem();
+  const { item, entities } = useItem();
   const claim = useLiveClaims().get(item.id);
-  if (project.deliveryMode !== "native") return null;
   const evaluation = entities.find(
     (e): e is DoneEvaluationEntity =>
       e.type === "doneEvaluation" && e.workItemId === item.id,

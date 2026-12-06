@@ -54,7 +54,7 @@ export const organizationSettingsSections = [
     id: "integrations",
     label: "Integrations",
     group: "Shared",
-    keywords: "jira slack integrations connect",
+    keywords: "slack chat integrations connect",
   },
   {
     id: "code",

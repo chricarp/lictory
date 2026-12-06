@@ -136,7 +136,7 @@ export const declarations: readonly Declaration[] = [
       "BETTER_AUTH_URL, then `http://localhost:3000` (outside production)",
     value: { type: "origin" },
     description:
-      "The platform's one public origin (`https://lictory.example.com`): Better Auth's base URL, links in email, Jira backlinks and the exact-origin check for cookie-authenticated writes and for WebSocket connections to the collaboration service.",
+      "The platform's one public origin (`https://lictory.example.com`): Better Auth's base URL, links in email, links back to Lictory from code hosts and Slack, and the exact-origin check for cookie-authenticated writes and for WebSocket connections to the collaboration service.",
   },
   {
     name: "BETTER_AUTH_URL",
@@ -337,7 +337,7 @@ export const declarations: readonly Declaration[] = [
     requiredBy: ["api", "collaboration"],
     secret: "generated",
     description:
-      "Signs sessions and auth tokens; the collaboration service verifies session cookies with it. Rotating it signs everyone out. Keep it separate per environment. Also derives the delivery credentials key when DELIVERY_CREDENTIALS_KEY is unset.",
+      "Signs sessions and auth tokens; the collaboration service verifies session cookies with it. Rotating it signs everyone out. Keep it separate per environment. Also derives the credentials key when DELIVERY_CREDENTIALS_KEY is unset.",
   },
   {
     name: "GOOGLE_CLIENT_ID",
@@ -600,15 +600,15 @@ export const declarations: readonly Declaration[] = [
     description: "Sender address for SMTP.",
   },
 
-  // -------------------------------------------------------------- delivery
+  // ---------------------------------------------------------- integrations
   {
     name: "DELIVERY_CREDENTIALS_KEY",
-    group: "Delivery integrations",
+    group: "Integrations",
     services: server,
     default: "Derived from BETTER_AUTH_SECRET (see below)",
     secret: "generated",
     description:
-      "Encrypts stored delivery credentials (Jira API tokens) and the secrets of agent event webhooks. Never rotate it once credentials are stored. Required in production before the first Jira connection or webhook; see the note below.",
+      "Encrypts stored credentials: code host credentials, the Slack app's secrets, agent event webhook secrets and AI provider keys. Never rotate it once credentials are stored. Required in production before the first of them is stored; see the note below.",
   },
 
   // ---------------------------------------------------------- agent events
@@ -623,7 +623,7 @@ export const declarations: readonly Declaration[] = [
   },
   {
     name: "CODE_HOST_PRIVATE_HOSTS",
-    group: "Delivery integrations",
+    group: "Integrations",
     services: server,
     description:
       "Comma-separated host names (or addresses) of self-managed code hosts on private networks that Lictory may call, such as `gitlab.internal`. Without it, GitHub Enterprise Server and GitLab connections must use public https addresses; cloud metadata and link-local addresses are always refused. See docs/internals/code-hosts.md#egress.",
@@ -1069,24 +1069,6 @@ export const declarations: readonly Declaration[] = [
         "30000",
         1,
         "Polling interval for notification email.",
-      ],
-      [
-        "WORKER_DELIVERY_INTERVAL_MS",
-        "30000",
-        1,
-        "Polling interval for delivery exports.",
-      ],
-      [
-        "WORKER_DELIVERY_REFRESH_INTERVAL_MS",
-        "600000",
-        1,
-        "How often delivery status is refreshed from external systems.",
-      ],
-      [
-        "WORKER_DELIVERY_REFRESH_LIMIT",
-        "200",
-        1,
-        "Items refreshed per delivery status run.",
       ],
       [
         "WORKER_SCHEDULES_INTERVAL_MS",

@@ -96,7 +96,6 @@ const publishedAddresses = [
   "/spaces/access",
   "/spaces/agents",
   "/spaces/faq",
-  "/integrations/jira",
   "/integrations/agents",
   "/self-hosting",
   "/self-hosting/try",

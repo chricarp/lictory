@@ -44,7 +44,6 @@ body:
         - label: Permissions or organization boundaries
         - label: Revisions, approvals or readiness
         - label: Native delivery
-        - label: External delivery (Jira or other providers)
         - label: Lictory AI
         - label: Notifications
 

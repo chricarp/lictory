@@ -77,11 +77,11 @@ Every fact about another product comes from its own website, documentation or re
         product: "lictory",
         summary: `Lictory is an open-source control plane for software teams and their agents, built around one idea: **requirements are reviewed like code**. Specifications change through immutable revisions; reviewers discuss the exact text, accept or reject suggested wording and approve a specific revision; readiness checks show when work can start.
 
-Delivery runs natively (board, ranked backlog, sprints or automatic cycles, estimates, burndown, velocity and relations) or is handed off to Jira Cloud. The same product has team chat with agents as members, GitHub, GitLab and Bitbucket links, and coding agents on runners you control.`,
+Delivery runs in Lictory too (board, ranked backlog, sprints or automatic cycles, estimates, burndown, velocity and relations), so one system owns the work. The same product has team chat with agents as members, GitHub, GitLab and Bitbucket links, and coding agents on runners you control.`,
         bestFor:
           "Software teams whose problem with Jira is unclear requirements and untraceable sign-off, not ticket tracking.",
         considerations:
-          "No Gantt charts, time tracking, custom fields or portfolio planning, by design. No Jira importer yet, no hosted cloud, and single sign-on through OpenID Connect only (no SAML or SCIM).",
+          "No Gantt charts, time tracking, custom fields or portfolio planning, by design. No Jira importer, no hosted cloud, and single sign-on through OpenID Connect only (no SAML or SCIM).",
       },
       {
         product: "plane",
@@ -129,13 +129,6 @@ Delivery runs natively (board, ranked backlog, sprints or automatic cycles, esti
 
 Also check what the open-source edition contains. Plane and OpenProject sell editions with more features, Taiga's paid plans are for hosting and support, and Lictory has a single edition.`,
       },
-      {
-        id: "with-jira",
-        title: "Not ready to leave Jira?",
-        body: `Lictory can sit in front of Jira instead of replacing it. Set a project to external delivery: specifications are refined and approved in Lictory, then ready work is handed off to Jira Cloud with a link back to the approved revision.
-
-After hand-off, Jira owns status, assignee and sprint, and edits to the published text in Jira are held as conflicts instead of being overwritten. See [Lictory vs Jira](/compare/jira).`,
-      },
     ],
     faqs: [
       {
@@ -147,7 +140,7 @@ After hand-off, Jira owns status, assignee and sprint, and edits to the publishe
         question:
           "Which open-source Jira alternatives can import Jira projects?",
         answer:
-          "Plane (on Plane Cloud and its Commercial Edition), OpenProject (a beta migrator for Jira Data Center) and Taiga (Jira releases up to 8.5) document importers. Lictory has no importer yet.",
+          "Plane (on Plane Cloud and its Commercial Edition), OpenProject (a beta migrator for Jira Data Center) and Taiga (Jira releases up to 8.5) document importers. Lictory has no importer.",
       },
       {
         question: "Are open-source Jira alternatives really free?",
@@ -157,10 +150,10 @@ After hand-off, Jira owns status, assignee and sprint, and edits to the publishe
       {
         question: "Can I keep Jira and still use Lictory?",
         answer:
-          "Yes. Lictory projects set to external delivery hand approved work off to Jira Cloud. Self-managed Jira Data Center is not supported as a target yet.",
+          "Not for the same work. Lictory runs delivery itself and does not connect to Jira, so one system owns the work.",
       },
     ],
-    updated: "2026-11-08",
+    updated: "2026-11-28",
   },
   {
     path: "/self-hosted-jira-alternative",
@@ -184,7 +177,7 @@ The \`lictory\` command installs a verified release, checks the server, takes an
         bestFor:
           "Teams that want every feature in the self-hosted edition and a short operations runbook.",
         considerations:
-          "An installation is one server. Sign-in through OpenID Connect providers, without SAML or SCIM. No Jira importer, and hand-off to Jira supports Jira Cloud only, not Data Center.",
+          "An installation is one server. Sign-in through OpenID Connect providers, without SAML or SCIM. No Jira importer, and no connection to Jira.",
       },
       {
         product: "openproject",
@@ -245,9 +238,7 @@ Releases are checked against their published digests before anything runs. Backu
       {
         id: "moving",
         title: "Moving without a big bang",
-        body: `Lictory has no Jira importer, so a team leaving Data Center usually starts new work in Lictory and lets Jira wind down: new proposals are refined, approved and delivered in Lictory while existing tickets finish where they are.
-
-Lictory's hand-off to Jira supports Jira Cloud only: it helps teams moving to Jira Cloud, not teams staying on Data Center in the meantime.`,
+        body: `Lictory has no Jira importer, so a team leaving Data Center usually starts new work in Lictory and lets Jira wind down: new proposals are refined, approved and delivered in Lictory while existing tickets finish where they are. Nothing links the two: each piece of work lives in one system.`,
       },
     ],
     faqs: [
@@ -273,7 +264,7 @@ Lictory's hand-off to Jira supports Jira Cloud only: it helps teams moving to Ji
           "No. An installation is one Linux server with Docker Compose. Any compatible PostgreSQL, including managed services, can replace the bundled database.",
       },
     ],
-    updated: "2026-11-08",
+    updated: "2026-11-28",
   },
   {
     path: "/best-requirements-management-tools",
@@ -298,7 +289,7 @@ The tools fall into four groups:
         product: "lictory",
         summary: `Lictory treats a requirement like a code change. Specifications change on branches and are reviewed through pull requests; every accepted change is an immutable revision; discussions attach to the exact text; approvals belong to a revision and go stale when it changes materially; readiness checks show when work can start.
 
-Approved specifications become delivery work in Lictory or are handed off to Jira Cloud, each item linked to the revision it came from.`,
+Approved specifications become delivery work in Lictory, each item linked to the revision it came from.`,
         bestFor:
           "Software product teams that need product, engineering and QA to agree on requirements before development.",
         considerations:
@@ -376,7 +367,7 @@ Approved specifications become delivery work in Lictory or are handed off to Jir
         body: `Start from your constraints, not the feature lists:
 
 1. **Do you work under a safety or regulatory standard?** If auditors expect traceability, baselines and electronic signatures, start with Jama Connect, IBM DOORS Next, Polarion or, on Azure DevOps, Modern Requirements4DevOps.
-2. **Where does delivery happen?** Tools that live beside your tracker (Modern Requirements in Azure DevOps, Confluence with Jira) reduce friction. Lictory delivers natively or hands work off to Jira Cloud.
+2. **Where does delivery happen?** Tools that live beside your tracker (Modern Requirements in Azure DevOps, Confluence with Jira) reduce friction. Lictory is the tracker: it delivers the work it refines.
 3. **Who writes and reviews requirements?** If product managers, QA and engineers all review, choose a tool they will all use; text files in Git suit engineers best.
 4. **What actually goes wrong?** If work starts on requirements nobody fully agreed to, you need review and approval, not just storage. That is what Lictory is built for.
 5. **Hosting and budget.** Open-source tools (Lictory, Doorstop, StrictDoc) cost nothing to license; commercial suites usually start with a sales conversation.`,
@@ -408,15 +399,15 @@ Lictory brings that discipline in the form software teams know from code review:
       {
         question: "Is Jira a requirements management tool?",
         answer:
-          "Jira tracks work items. Teams often keep requirements in Confluence pages or issue descriptions linked to Jira, or add a dedicated tool in front of it. Lictory reviews and approves specifications and then hands the work off to Jira Cloud.",
+          "Jira tracks work items. Teams often keep requirements in Confluence pages or issue descriptions linked to Jira, or add a dedicated tool in front of it. Lictory reviews and approves specifications and delivers the work itself, replacing Jira rather than sitting in front of it.",
       },
       {
         question: "Can I use Lictory without changing my tracker?",
         answer:
-          "If your tracker is Jira Cloud, yes: set the project to external delivery and Lictory hands approved work off to Jira. Publishing to Linear is coming; other trackers are not supported yet.",
+          "No. Lictory runs delivery itself, with boards, backlog, sprints and cycles, and does not connect to Jira, Linear or other trackers. One system owns the work.",
       },
     ],
-    updated: "2026-11-08",
+    updated: "2026-11-28",
   },
 ];
 

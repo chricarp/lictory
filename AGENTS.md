@@ -12,15 +12,10 @@ agents as members), work management, agent orchestration on runners the team
 controls, code-host integration (GitHub, GitLab, Bitbucket) and knowledge
 pages, so a team does not need to stitch five tools together.
 
-Teams can use Lictory in two ways, on the same data model:
-
-1. **Refinement + export.** Refine and approve specifications in Lictory, decompose
-   them, and publish the resulting work into Jira, Linear or another delivery system.
-2. **Full stack.** Refine specifications and also run delivery natively: custom work
-   item types, project workflows, boards, backlog, sprints/cycles, estimates, relations.
-
-Delivery mode is a per-project setting, not a different product. Both modes must keep
-working; a feature for one mode must not degrade the other.
+Teams refine and approve specifications in Lictory, decompose them, and deliver
+the resulting work natively in the same product: custom work item types, project
+workflows, boards, backlog, sprints/cycles, estimates, relations. One system
+owns the work: Lictory.
 
 The product exists, first of all, to solve the gap between:
 
@@ -32,7 +27,7 @@ and:
 
 Product requirements are treated similarly to code changes: they are drafted, reviewed, discussed, revised, approved, versioned, and eventually promoted into delivery work.
 
-A Product Owner should be able to create a rough feature proposal, invite or automatically involve the right people, collaborate asynchronously with engineering and QA, resolve ambiguity, reach an agreed specification, decompose that specification into delivery work, and then either deliver that work in Lictory or publish it into Jira or another delivery platform.
+A Product Owner should be able to create a rough feature proposal, invite or automatically involve the right people, collaborate asynchronously with engineering and QA, resolve ambiguity, reach an agreed specification, decompose that specification into delivery work, and then deliver that work in Lictory.
 
 ---
 
@@ -91,7 +86,7 @@ The system may:
 - propose requirement rewrites
 - suggest delivery decomposition
 - identify possible contradictions
-- generate draft Jira work items
+- generate draft delivery work items
 
 But humans decide what becomes part of the specification.
 
@@ -101,7 +96,7 @@ Never silently resolve discussions.
 
 Never silently approve requirements.
 
-Never silently publish work into external systems unless an explicitly configured automation permits it.
+Never silently act in external systems (code hosts, Slack) unless an explicitly configured automation permits it.
 
 Agents may do most of the work: implement, review code, open pull requests,
 answer questions, propose specifications and breakdowns. A project's
@@ -197,11 +192,12 @@ The workflow should surface the right concerns for the feature being reviewed.
 
 ---
 
-## 5. Delivery is native or external, never both at once for the same work
+## 5. Delivery is native: one system owns the work
 
-Lictory can run delivery natively (boards, backlog, sprints/cycles, estimates,
-relations) or hand it off to Jira, Linear or another delivery system. Each project
-chooses. The refinement workflow is identical in both modes.
+Lictory runs delivery natively (boards, backlog, sprints/cycles, estimates,
+relations). As the control plane of a software factory it has to see the work
+its agents and people do, so it does not manage work that happens in another
+delivery system.
 
 Native delivery should cover what small and medium software teams need to work
 every day, with Linear-like simplicity:
@@ -220,11 +216,10 @@ It should not grow into:
 - a portfolio/roadmap suite
 - an arbitrary workflow builder with transition rules
 
-Readiness connects the two worlds: a spec-backed item's refinement state gates
-starting work (native mode, per project policy) or publishing (external mode).
+Readiness connects refinement to delivery: a spec-backed item's refinement state
+gates starting work (per project policy).
 
-For the same piece of work, exactly one system owns delivery state. Do not create
-ambiguous dual tracking.
+Lictory owns delivery state. Do not create ambiguous dual tracking.
 
 ---
 
@@ -388,7 +383,7 @@ A kind of work a person does in one project, such as Product, Engineering, QA,
 Security or UX. Disciplines are configured per project, route reviews (the
 discipline's name is the review responsibility) and carry the work item
 capabilities their members have in that project: edit specifications, change
-properties, request reviews, be asked to review, hand off to delivery tools.
+properties, request reviews, be asked to review.
 
 A person may hold several disciplines in a project and different ones in another.
 
@@ -433,8 +428,8 @@ leases and receives short-lived, scoped credentials per session.
 
 ## Claim
 
-A lease by an agent session on one native delivery item that the readiness
-policy allows to start. External-delivery projects have no claims.
+A lease by an agent session on one delivery item that the readiness policy
+allows to start.
 
 ---
 
@@ -466,9 +461,9 @@ and record the delivered revision.
 ## Organization, project and team
 
 An organization is a company (or a very large department of one). A **project**
-is a product area inside it (Jira or Confluence inside Atlassian): it owns its
+is a product area inside it (such as Payments or Mobile): it owns its
 work items and identifiers, members and disciplines, workflow, enabled types,
-iterations, delivery mode, readiness policy and delivery integration target.
+iterations and readiness policy.
 "Product" in older documents means project.
 
 See [organizations, projects and teams](docs/internals/organization-model.md).
@@ -623,17 +618,15 @@ When a long thread contains an important conclusion, the product should make it 
 
 A unit of implementation work. Delivery items are ordinary work items: an
 approved specification is decomposed into child items (Stories, Tasks, Subtasks)
-that record the revision they were derived from.
-
-In native mode they are delivered in Lictory. In external mode they are published
-to systems such as Jira.
+that record the revision they were derived from. They are delivered in
+Lictory.
 
 ---
 
 ## Team
 
-A group of people working on one vertical of a project (Board or Auth inside
-Jira). A team belongs to one project and owns no configuration: boards and
+A group of people working on one vertical of a project (Checkout or Payouts
+inside Payments). A team belongs to one project and owns no configuration: boards and
 backlogs can be narrowed to it. Team membership grants no work item
 capabilities; it only gives access to the team's spaces.
 
@@ -704,14 +697,7 @@ A directed link between work items: blocks, relates, duplicates.
 
 ## Publish
 
-The act of creating or updating delivery work in an external system.
-
-Publishing is not approval.
-
-Approval happens before publishing.
-
-Publishing a page in Lictory Spaces is a different act: it makes a commit the
-page's published version inside Lictory.
+The act of making a commit a page's published version in Lictory Spaces.
 
 ---
 
@@ -740,14 +726,14 @@ Delivery Review
    ↓
 Ready
    ↓
-Deliver natively (board, iterations)  or  Publish to an external system
+Deliver (board, iterations)
 ```
 
 Do not assume that the workflow is perfectly linear.
 
 A specification may return from review to refinement.
 
-Published work may require a new revision.
+Delivered work may require a new revision.
 
 A previously approved specification may become obsolete.
 
@@ -846,7 +832,7 @@ Potential sources include:
 
 - approved specifications
 - decisions
-- Jira issues
+- code host issues and pull requests
 - Confluence documentation
 - API specifications
 - architecture documents
@@ -893,7 +879,7 @@ Examples:
 ```text
 canReviewSpecification
 canApproveTechnicalReview
-canPublishDeliveryItems
+canLinkRepository
 canManageOrganization
 ```
 
@@ -924,37 +910,8 @@ External identity and internal authorization are separate concerns.
 
 Integrations must sit behind adapters.
 
-The domain should not understand Jira-specific field names.
-
-Prefer:
-
-```text
-DeliveryProvider
-createItem()
-updateItem()
-linkItem()
-getItem()
-publishHierarchy()
-```
-
-with Jira-specific behavior implemented in a Jira adapter.
-
-This keeps the system capable of supporting:
-
-- Jira Cloud
-- Jira Data Center
-- Linear
-- Azure DevOps
-- GitHub Issues
-- GitLab
-
-without contaminating requirement logic.
-
-Jira is likely the first and most important integration.
-
-It must not become the domain model.
-
-The same rule applies to the software factory's other boundaries:
+The domain should not understand vendor-specific field names. Each of the
+software factory's boundaries has its own adapter:
 
 ```text
 CodeHostProvider   GitHub, GitLab, Bitbucket (cloud and self-managed)
@@ -962,14 +919,19 @@ ChatProvider       Slack
 AgentHarness       Claude Code, Codex, OpenCode, Gemini CLI, built-in
 ```
 
+with GitHub-specific behavior implemented in a GitHub adapter, and so on. AI
+providers sit behind the same kind of boundary (see AI provider boundaries).
+
 The domain understands branches, pull requests, checks, messages and agent
 events, not GitHub payloads, Slack blocks or a harness's stream format.
+
+No vendor may become the domain model.
 
 ---
 
 # Data ownership and synchronization
 
-Whenever data exists both inside this platform and in an external system, define ownership explicitly.
+Whenever data exists both inside this platform and in an external system (a code host's pull requests and checks, a linked Slack channel's messages), define ownership explicitly.
 
 For every synchronized field determine whether it is:
 
@@ -977,7 +939,7 @@ For every synchronized field determine whether it is:
 - owned externally
 - synchronized one-way
 - synchronized two-way
-- immutable after publish
+- immutable once recorded
 
 Do not create ambiguous bidirectional synchronization.
 
@@ -1022,7 +984,7 @@ Useful notifications include:
 - approval invalidated
 - required review completed
 - specification ready for next stage
-- publish failed
+- agent session waiting for a person
 - user explicitly mentioned
 
 Avoid notifying users about every revision or every non-blocking comment by default.
@@ -1130,7 +1092,7 @@ The core should understand concepts such as:
 
 It should not understand:
 
-- Jira REST payloads
+- GitHub REST payloads
 - Okta response objects
 - database row shapes
 - websocket message formats
@@ -1169,7 +1131,7 @@ ApprovalGranted
 ApprovalInvalidated
 SpecificationApproved
 DeliveryPlanGenerated
-DeliveryPublished
+PullRequestMerged
 ```
 
 Avoid event-driven architecture merely because the domain contains things called events.
@@ -1211,9 +1173,9 @@ Users should be able to answer:
 
 > What changed afterward?
 
-> Why was this published?
+> Why was this merged?
 
-> Which Jira item came from this requirement?
+> Which pull request delivered this requirement?
 
 This does not mean logging every mouse click.
 
@@ -1255,7 +1217,7 @@ Examples:
 - resolve → reopen
 - approve → revoke
 - archive → restore
-- publish → inspect sync / retry
+- connect → inspect sync / disconnect
 - assign → unassign
 - mark blocking → mark non-blocking
 
@@ -1275,11 +1237,11 @@ Bad:
 
 Better:
 
-> Jira rejected Story 3 because the configured issue type no longer exists.
+> Slack rejected the message because the Lictory app is no longer in #payments.
 
 Better still:
 
-> Story 3 was not published. The other 4 items were published successfully. Update the Jira mapping and retry Story 3.
+> 3 messages were not posted to #payments. The other 4 were posted successfully. Invite the Lictory app to #payments and retry the 3 messages.
 
 For multi-step external operations, preserve partial-success state.
 
@@ -1372,8 +1334,8 @@ Examples:
 - resolving the final blocking thread updates readiness
 - accepted suggestion creates a revision
 - historical revision remains unchanged
-- Jira publish is idempotent
-- partial Jira failure can be retried safely
+- a redelivered code host webhook is applied once
+- a partial Slack posting failure can be retried safely
 
 Do not write tests that merely mirror implementation details.
 
@@ -1409,15 +1371,15 @@ Be conservative around external systems.
 
 Operations such as:
 
-- creating Jira issues
-- updating Jira issues
+- opening pull requests
+- posting Slack messages
 - sending notifications
 - provisioning users
 - invoking expensive AI analysis
 
 should be idempotent where possible.
 
-Retries must not create duplicated delivery work.
+Retries must not create duplicated work, pull requests or messages.
 
 Persist enough information to recover from partial failure.
 
@@ -1497,7 +1459,7 @@ Take particular care with:
 - SSO
 - webhook verification
 - external tokens
-- Jira credentials
+- code host and Slack credentials
 - AI provider credentials
 - file access
 - audit data
@@ -1631,7 +1593,7 @@ When uncertain about a feature, ask:
 
 If yes, it probably belongs here.
 
-If it helps teams deliver that work with the everyday essentials small and medium software teams need (types, workflows, boards, backlog, iterations, estimates, relations), it belongs in native delivery, as long as it stays simple and keeps the external-delivery mode working.
+If it helps teams deliver that work with the everyday essentials small and medium software teams need (types, workflows, boards, backlog, iterations, estimates, relations), it belongs in native delivery, as long as it stays simple.
 
 If it lets agents do the work between human decisions (talking, planning,
 implementing, reviewing, shipping) with an accountable person, evidence and
@@ -1690,7 +1652,7 @@ owns authorization, business rules, transactions and external side effects.
 - Revisions are immutable; approvals belong to revisions; local predictions
   never stand in for human decisions (reviews, merges, approvals wait for the
   server).
-- External calls (Jira, AI, email) never run inside a database transaction.
+- External calls (code hosts, Slack, AI, email) never run inside a database transaction.
   Background work is queued by rows written in the domain transaction and
   processed by the worker with leases; keep it idempotent.
 - Schema changes follow Zero's expand/contract order (database, then API, then

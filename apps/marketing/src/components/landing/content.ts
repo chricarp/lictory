@@ -83,12 +83,11 @@ export const modules: ReadonlyArray<{
   {
     id: "work",
     name: "Work",
-    summary:
-      "Specifications reviewed like code, and delivery in Lictory or Jira.",
+    summary: "Specifications reviewed like code, and the delivery they plan.",
     features: [
       "Revisions, diffs and revision-bound approvals",
       "Boards, backlog, sprints, cycles and estimates",
-      "Or publish approved work to Jira Cloud",
+      "Items that record the revision they came from",
     ],
   },
   {
@@ -211,7 +210,7 @@ export const stackRows: ReadonlyArray<{
     need: "Plan and track delivery",
     stack: "An issue tracker, linked to the documents by hand.",
     lictory:
-      "Delivery items that record their source revision, on native boards or in Jira.",
+      "Delivery items that record their source revision, on the same boards.",
   },
   {
     need: "Write and review code",
@@ -272,7 +271,7 @@ export const faqs: ReadonlyArray<{ question: string; answer: string }> = [
   {
     question: "Do we have to leave Slack, Jira or GitHub?",
     answer:
-      "No. Your code stays on GitHub, GitLab or Bitbucket. A project can publish approved work to Jira Cloud, and a channel can be linked to a Slack channel.",
+      "Slack and GitHub stay: your code stays on GitHub, GitLab or Bitbucket, and a channel can be linked to a Slack channel. Jira goes: boards, backlog and iterations run in Lictory, so one system owns the work from conversation to merged code.",
   },
   {
     question: "Do product people need to understand Git?",
@@ -393,12 +392,6 @@ export const comparisonRows: ComparisonRow[] = [
     lictory: "yes",
     jira: "yes",
     linear: "yes",
-  },
-  {
-    feature: "Publish approved work to Jira",
-    lictory: "yes",
-    jira: "n/a",
-    linear: "n/a",
   },
   {
     feature: "Set up without an admin project",

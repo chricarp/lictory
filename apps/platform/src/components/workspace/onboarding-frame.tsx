@@ -12,12 +12,7 @@ import {
 
 // The steps of setting up a new organization, counted from its first form
 // (the workspace and its project) to the last, wherever setup starts.
-export const setupLabels = [
-  "Workspace",
-  "Delivery",
-  "Lictory Intelligence",
-  "People",
-];
+export const setupLabels = ["Workspace", "Lictory Intelligence", "People"];
 
 // One easing for the whole flow: a quick start that settles softly.
 export const ease = [0.23, 1, 0.32, 1] as const;

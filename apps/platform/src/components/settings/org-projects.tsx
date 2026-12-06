@@ -1,4 +1,3 @@
-import { projectDeliveryTool } from "@lictory/platform/components/delivery/provider-name";
 import { useState } from "react";
 import {
   Collapsible,
@@ -170,14 +169,6 @@ function ProjectRow({
       <div className="min-w-0 flex-1">
         <div className="flex items-center gap-2">
           <span className="truncate font-medium">{project.name}</span>
-          <Badge
-            tone={project.deliveryMode === "external" ? "info" : "neutral"}
-          >
-            {project.deliveryMode === "external"
-              ? (projectDeliveryTool(directory, project.id).product ??
-                "External")
-              : "Lictory"}
-          </Badge>
           {archived && <Badge>Archived</Badge>}
         </div>
         <p className="truncate text-xs text-muted-foreground">

@@ -268,8 +268,9 @@ To restore, use the provider's point-in-time recovery or snapshot (into the
 same host name, or update `DATABASE_HOST`), then run `lictory install`:
 zero-cache resyncs from the restored data. If the restore changes the server,
 the replication slot is gone and zero-cache creates a new one. `lictory
-restore` refuses for an external database. Jira items exported in the lost
-window still exist in Jira.
+restore` refuses for an external database. Branches, pull requests, comments
+and Slack messages Lictory sent in the lost window still exist at the code
+host and in Slack.
 
 A `pg_dump` of the application database as `lictory_owner`, excluding the
 `zero` and `zero_*` schemas, remains possible as an extra copy.

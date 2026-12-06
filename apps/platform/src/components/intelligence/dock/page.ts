@@ -17,7 +17,6 @@ export type PageKind =
   | "team"
   | "reviews"
   | "view"
-  | "handoff"
   | "project-settings"
   // Lictory Spaces.
   | "spaces"
@@ -43,7 +42,6 @@ const labels: Record<PageKind, string> = {
   team: "Team",
   reviews: "Needs my review",
   view: "Saved view",
-  handoff: "Hand-off",
   "project-settings": "Project settings",
   spaces: "Spaces",
   space: "Space",
@@ -128,7 +126,6 @@ export function pageOf(pathname: string): {
       case "board":
       case "backlog":
       case "reviews":
-      case "handoff":
         return second;
       case "iterations":
         return "iteration";
@@ -264,13 +261,6 @@ export function pageSuggestions(
           label: "What should I review first?",
           prompt:
             "What should I review first, and what is blocking each of these?",
-        },
-      ];
-    case "handoff":
-      return [
-        {
-          label: "What is ready to hand off?",
-          prompt: `Which ready specifications${where} have not been handed off yet?`,
         },
       ];
     case "epics":

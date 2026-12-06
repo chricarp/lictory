@@ -98,7 +98,7 @@ export function IterationReportPage() {
               Goal: {iteration.goal}
             </p>
           )}
-          {iteration && project.deliveryMode === "native" && (
+          {iteration && (
             <IterationContext project={project} iteration={iteration} />
           )}
           {!report ? (

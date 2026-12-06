@@ -9,7 +9,7 @@ import { organization } from "@lictory/core/db/auth-schema";
 //
 // `key` is `${type}:${id}`. A NULL `work_item_id` marks an organization-level
 // list row (projects, work item summaries, labels, milestones, relations,
-// external links, directory, organization profile); otherwise the row belongs
+// directory, organization profile); otherwise the row belongs
 // to that work item's history, which clients load on demand.
 export const syncEntity = pgTable(
   "sync_entity",

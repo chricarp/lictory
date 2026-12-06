@@ -15,7 +15,6 @@ export function e2ePorts(offset: number) {
     docsInspector: 9301 + offset,
     zero: 4858 + offset * 10,
     zeroChangeStreamer: 4859 + offset * 10,
-    fakeJira: 3005 + offset,
     scriptedAi: 3006 + offset,
     fakeGitHub: 3007 + offset,
     fakeGitLab: 3008 + offset,

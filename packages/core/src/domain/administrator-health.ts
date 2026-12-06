@@ -29,15 +29,9 @@ import { isInstanceAdmin } from "@lictory/core/lib/instance-policy";
 
 export type AdministratorProblem = {
   key:
-    | "background_work"
-    | "email_failed"
-    | "intelligence_failed"
-    | "handoff_failed"
-    | "replication";
+    "background_work" | "email_failed" | "intelligence_failed" | "replication";
   title: string;
   detail: string;
-  // A project's hand-off view, when one project's work is concerned.
-  projectId?: string;
 };
 
 const MINUTE = 60_000;
@@ -190,40 +184,6 @@ export async function readAdministratorHealth(
       }. Check the AI provider under Lictory Intelligence settings, or ask whoever runs this server.`,
     });
   }
-
-  // Hand-offs to the delivery tool that failed and were not retried.
-  const handoffs = await db
-    .select({
-      projectId: s.workItem.projectId,
-      failed: count(),
-      latest: max(s.workItemExternalLink.lastError),
-    })
-    .from(s.workItemExternalLink)
-    .innerJoin(
-      s.workItem,
-      and(
-        eq(s.workItem.organizationId, s.workItemExternalLink.organizationId),
-        eq(s.workItem.id, s.workItemExternalLink.workItemId),
-      ),
-    )
-    .where(
-      and(
-        eq(s.workItemExternalLink.organizationId, organizationId),
-        eq(s.workItemExternalLink.status, "failed"),
-        lt(s.workItemExternalLink.updatedAt, ago(HOUR)),
-      ),
-    )
-    .groupBy(s.workItem.projectId);
-  for (const handoff of handoffs)
-    problems.push({
-      key: "handoff_failed",
-      title:
-        handoff.failed === 1
-          ? "1 item's hand-off failed and was not retried"
-          : `${handoff.failed} items' hand-offs failed and were not retried`,
-      detail: `${handoff.latest ? `The latest error: ${handoff.latest} ` : ""}Fix the cause, then retry them on the project's Hand-off view.`,
-      projectId: handoff.projectId,
-    });
 
   // Instance-wide: zero-cache's replication slot, which keeps every
   // browser current. Only for instance administrators.

@@ -67,7 +67,7 @@ const listClaimableItems = defineCapability({
   name: "listClaimableItems",
   title: "List claimable work",
   description:
-    "Work items an agent can claim now, in rank order: native delivery, not started, every blocking item done, nobody holding it, and allowed to start by the readiness policy (a specification Ready with its scope accepted; plain work covered by its parent specification's accepted scope, or selected into an unstarted status), and no pull request a person opened is linked to it (someone already does that work; a person may still start an agent on it). With `all`, also items that cannot be claimed yet, each with its `stage` (needs_agreement, blocked, claimed) and the reasons. External-delivery projects have no claimable work.",
+    "Work items an agent can claim now, in rank order: not started, every blocking item done, nobody holding it, and allowed to start by the readiness policy (a specification Ready with its scope accepted; plain work covered by its parent specification's accepted scope, or selected into an unstarted status), and no pull request a person opened is linked to it (someone already does that work; a person may still start an agent on it). With `all`, also items that cannot be claimed yet, each with its `stage` (needs_agreement, blocked, claimed) and the reasons.",
   kind: "query",
   surfaces: everywhere,
   input: z.object({
@@ -103,7 +103,7 @@ const listClaims = defineCapability({
 const claimItemCapability = defineCapability({
   name: "claimItem",
   title: "Claim work item",
-  description: `Agents: take a lease on one claimable work item (see listClaimableItems) and start it: the item moves to the project's first started status, attributed to you acting for your person. The lease lasts 15 minutes; keep it with renewClaim or reportProgress. Refused with kind \`not_claimable\` and the reasons when the item cannot be claimed, and \`external_delivery\` in projects delivered by an external tool. Exactly one live claim holds an item; claiming one you already hold returns your claim with \`alreadyHeld\`. Done follows from the Definition of Done (merged pull request, passing checks, sign-offs), never from your report.`,
+  description: `Agents: take a lease on one claimable work item (see listClaimableItems) and start it: the item moves to the project's first started status, attributed to you acting for your person. The lease lasts 15 minutes; keep it with renewClaim or reportProgress. Refused with kind \`not_claimable\` and the reasons when the item cannot be claimed. Exactly one live claim holds an item; claiming one you already hold returns your claim with \`alreadyHeld\`. Done follows from the Definition of Done (merged pull request, passing checks, sign-offs), never from your report.`,
   kind: "command",
   surfaces: everywhere,
   idempotent: true,
