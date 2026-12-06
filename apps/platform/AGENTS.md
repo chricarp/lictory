@@ -142,6 +142,6 @@ drawing your own; extend them here when a module needs more.
 - **Focus.** Interactive elements use `focus-ring` (2px, offset) or
   `focus-ring-inset` for full-bleed rows in a clipping container, with
   `outline-none`. Do not use translucent `ring-ring/60` rings.
-- **Routes.** Module pages live at `/$org/<module>`. Add the segment to the
-  reserved project keys in `packages/core/src/domain/service.ts` when you add
-  one.
+- **Routes.** Module pages live at `/$org/<module>`. Add the segment to
+  `reservedProjectKeys` in `packages/core/src/contracts/protocol.ts`
+  (enforced by `src/router.test.ts`).

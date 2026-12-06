@@ -1517,11 +1517,30 @@ export const pageSchema = z.object({
 export type SyncPage = z.infer<typeof pageSchema>;
 const itemCommand = { workItemId: id };
 const revisionCommand = { ...itemCommand, baseRevisionId: id };
+export const projectKeyPattern = /^[A-Z][A-Z0-9]{1,9}$/;
+// Organization-level page segments (`/{org}/{segment}`) a project key would
+// otherwise share with its address. Checked against `apps/platform/src/router.tsx`
+// by `apps/platform/src/router.test.ts`.
+export const reservedProjectKeys: ReadonlySet<string> = new Set([
+  "INBOX",
+  "SETTINGS",
+  "ACCOUNT",
+  "ITEMS",
+  "TEAMS",
+  "PROJECTS",
+  "INTELLIGENCE",
+  "NOTIFICATIONS",
+  "SEARCH",
+  "SPACES",
+  "CHANNELS",
+  "FACTORY",
+  "CODE",
+]);
 const projectKey = z
   .string()
   .trim()
   .toUpperCase()
-  .regex(/^[A-Z][A-Z0-9]{1,9}$/, "Use 2-10 letters or digits, e.g. PAY.");
+  .regex(projectKeyPattern, "Use 2-10 letters or digits, e.g. PAY.");
 // Project delivery settings, shared by project setup and updateProject.
 const readinessPolicyField = z
   .enum(readinessPolicies)
