@@ -2,6 +2,7 @@
 // which answers help and checks the environment before loading this module
 // and the database connection).
 import { eq } from "drizzle-orm";
+import { ZodError } from "zod";
 import { checkAiProvider, type AiCheckReport } from "@lictory/core/ai/check";
 import {
   describeAiProvider,
@@ -192,9 +193,67 @@ function checkResult(report: AiCheckReport) {
 
 type Result = { json: Record<string, unknown>; text: string; code?: number };
 
+const COMMAND_OPTIONS: Record<string, Set<string>> = {
+  status: new Set(["json"]),
+  setup: new Set([
+    "json",
+    "password-stdin",
+    "organization",
+    "organization-handle",
+    "admin-name",
+    "admin-email",
+    "name",
+    "email",
+  ]),
+  list: new Set(["json"]),
+  "list-admins": new Set(["json"]),
+  grant: new Set(["json"]),
+  revoke: new Set(["json"]),
+  "grant-admin": new Set(["json"]),
+  "revoke-admin": new Set(["json"]),
+  "create-user": new Set([
+    "json",
+    "password-stdin",
+    "admin",
+    "name",
+    "email",
+    "organization",
+    "role",
+  ]),
+  "set-password": new Set(["json", "password-stdin"]),
+  deactivate: new Set(["json"]),
+  reactivate: new Set(["json"]),
+  "ai-status": new Set(["json"]),
+  "ai-providers": new Set(["json"]),
+  "ai-check": new Set(["json"]),
+  "ai-test": new Set(["json"]),
+  "ai-save": new Set(["json"]),
+  "ai-off": new Set(["json"]),
+};
+
+function validateOptions(command: string, parsed: Parsed) {
+  const allowed = COMMAND_OPTIONS[command];
+  if (!allowed) return;
+  for (const name of [...parsed.flags, ...parsed.values.keys()])
+    if (!allowed.has(name))
+      throw new Usage(`--${name} is not valid for ${command}.`);
+}
+
+function formatZodError(error: ZodError) {
+  return error.issues
+    .map((issue) =>
+      issue.path.length
+        ? `${issue.path.join(".")}: ${issue.message}`
+        : issue.message,
+    )
+    .join("; ");
+}
+
 async function run(command: string, parsed: Parsed): Promise<Result> {
+  validateOptions(command, parsed);
   switch (command) {
     case "status": {
+      noArguments(parsed, command);
       const overview = await instanceOverview(db);
       return {
         json: {
@@ -219,6 +278,7 @@ async function run(command: string, parsed: Parsed): Promise<Result> {
       };
     }
     case "setup": {
+      noArguments(parsed, command);
       const result = await setUpInstance(db, {
         organization: {
           name: required(parsed, "organization", "The organization name"),
@@ -227,12 +287,12 @@ async function run(command: string, parsed: Parsed): Promise<Result> {
         administrator: {
           name: required(
             parsed,
-            parsed.values.has("admin-name") ? "admin-name" : "name",
+            parsed.values.has("name") ? "name" : "admin-name",
             "The administrator's name",
           ),
           email: required(
             parsed,
-            parsed.values.has("admin-email") ? "admin-email" : "email",
+            parsed.values.has("email") ? "email" : "admin-email",
             "The administrator's email",
           ),
           password: await readPassword(parsed, "LICTORY_ADMIN_PASSWORD"),
@@ -253,6 +313,7 @@ async function run(command: string, parsed: Parsed): Promise<Result> {
     }
     case "list":
     case "list-admins": {
+      noArguments(parsed, command);
       const administrators = await listAdministrators(db);
       return {
         json: { administrators },
@@ -263,7 +324,7 @@ async function run(command: string, parsed: Parsed): Promise<Result> {
                   `${a.name} <${a.email}>${a.deactivated ? " (deactivated)" : ""}`,
               )
               .join("\n")
-          : "No instance administrator yet: lictory admin setup",
+          : "No instance administrator yet: bun run admin setup (on a server: lictory admin setup)",
       };
     }
     case "grant":
@@ -287,13 +348,19 @@ async function run(command: string, parsed: Parsed): Promise<Result> {
         throw new Usage("--role is member, admin or owner.");
       if (parsed.values.has("role") && !handle)
         throw new Usage("--role needs --organization.");
-      const organization = handle ? await organizationByHandle(handle) : null;
+      if (parsed.positional.length > 1)
+        throw new Usage("Give at most one account email.");
+      if (parsed.values.has("email") && parsed.positional.length > 0)
+        throw new Usage("Give the email either as an argument or with --email, not both.");
       // `create-user <email>`, as the host command writes it, or --email.
       if (!parsed.values.has("email") && parsed.positional.length === 1)
         parsed.values.set("email", parsed.positional[0]!);
+      const name = required(parsed, "name", "The person's name");
+      const email = required(parsed, "email", "The person's email");
+      const organization = handle ? await organizationByHandle(handle) : null;
       const result = await createAccount(db, cli, {
-        name: required(parsed, "name", "The person's name"),
-        email: required(parsed, "email", "The person's email"),
+        name,
+        email,
         password: await readPassword(parsed, "LICTORY_USER_PASSWORD"),
         instanceAdmin: parsed.flags.has("admin"),
         organization: organization
@@ -442,23 +509,25 @@ export async function main(usage: string) {
     );
     code = result.code ?? 0;
   } catch (error) {
+    const usageError = error instanceof Usage || error instanceof ZodError;
     const known =
       error instanceof InstanceAdminError
         ? { code: error.code, message: error.message }
         : error instanceof Usage
           ? { code: "usage", message: error.message }
-          : null;
+          : error instanceof ZodError
+            ? { code: "usage", message: formatZodError(error) }
+            : null;
     const failure = known ?? {
       code: "failed",
       message:
         databaseProblem(error) ??
         (error instanceof Error ? error.message : String(error)),
     };
-    code =
-      error instanceof Usage ? 64 : failure.code === "already_set_up" ? 3 : 1;
+    code = usageError ? 64 : failure.code === "already_set_up" ? 3 : 1;
     if (json) process.stdout.write(`${JSON.stringify({ error: failure })}\n`);
     process.stderr.write(`${failure.message}\n`);
-    if (error instanceof Usage && !json) process.stderr.write(`\n${usage}\n`);
+    if (usageError && !json) process.stderr.write(`\n${usage}\n`);
   }
   await closeDatabase().catch(() => undefined);
   process.exit(code);

@@ -14,9 +14,9 @@ const usage = `Usage: bun run admin <command> [options] [--json]
                                --admin-name <full name> --admin-email <email>
                                (--name and --email work too); password from
                                --password-stdin or LICTORY_ADMIN_PASSWORD
-  list                         Instance administrators (also list-admins)
-  grant <email>                Make an account an instance administrator (also grant-admin)
-  revoke <email>               Remove instance administration (also revoke-admin)
+  list                         Instance administrators
+  grant <email>                Make an account an instance administrator
+  revoke <email>               Remove instance administration
   create-user <email>          Create an account: --name <name> [--admin]
                                [--organization <handle> [--role member|admin|owner]]
                                [--password-stdin or LICTORY_USER_PASSWORD]
@@ -24,13 +24,8 @@ const usage = `Usage: bun run admin <command> [options] [--json]
                                signs them out everywhere
   deactivate <email>           Block sign-in and end every session (reversible)
   reactivate <email>           Allow a deactivated account to sign in again
-  ai-status                    AI settings and where they come from
-  ai-providers                 The providers Lictory supports
-  ai-check                     Live check of the configured providers (synthetic
-                               content; exit 1 on failure)
-  ai-test < settings.json      Live check of settings before saving
-  ai-save < settings.json      Save AI settings (as the admin console does)
-  ai-off                       No AI provider; removes stored keys
+  ai-*                         AI provider commands (used by lictory ai;
+                               see lictory help ai)
 
 Passwords come from the first line of stdin (--password-stdin) or the
 variables above, never from arguments. --json writes exactly one JSON object
