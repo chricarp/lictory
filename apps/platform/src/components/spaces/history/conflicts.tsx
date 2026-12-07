@@ -173,10 +173,7 @@ export function ConflictResolution({
                 >
                   <Radio
                     value={choice}
-                    className={cn(
-                      radioClass,
-                      "focus-visible:ring-2 focus-visible:ring-ring/60",
-                    )}
+                    className={cn(radioClass, "focus-ring outline-none")}
                   >
                     <RadioDot />
                   </Radio>

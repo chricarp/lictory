@@ -209,7 +209,7 @@ function SpacePaneHeader({ onHide }: { onHide?: () => void }) {
     <div className="flex h-11 shrink-0 items-center gap-0.5 border-b px-2">
       <Link
         href={paths.space(organization.slug, space.slug)}
-        className="flex min-w-0 flex-1 items-center gap-2 rounded-md px-1.5 py-1 text-[13px] font-medium outline-none hover:bg-muted focus-visible:ring-2 focus-visible:ring-ring/60"
+        className="flex min-w-0 flex-1 items-center gap-2 rounded-md px-1.5 py-1 text-[13px] font-medium focus-ring outline-none hover:bg-muted"
       >
         <SpaceIcon space={space} />
         <span className="truncate">{space.name}</span>

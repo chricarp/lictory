@@ -492,7 +492,7 @@ function RuleSwitch({
       checked={on}
       disabled={disabled}
       onCheckedChange={() => onToggle()}
-      className="relative m-0 inline-flex h-4 w-7 shrink-0 cursor-default items-center rounded-full border-0 bg-input p-0 outline-none focus-visible:ring-2 focus-visible:ring-ring/60 data-checked:bg-primary data-disabled:opacity-60"
+      className="relative m-0 inline-flex h-4 w-7 shrink-0 cursor-default items-center rounded-full border-0 bg-input p-0 focus-ring outline-none data-checked:bg-primary data-disabled:opacity-60"
     >
       <SwitchThumb className="inline-block size-3 translate-x-0.5 rounded-full bg-white shadow-sm transition-transform duration-150 data-checked:translate-x-3.5" />
     </Switch>

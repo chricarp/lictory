@@ -765,7 +765,7 @@ function HeaderButton({
       disabled={disabled}
       aria-label={label}
       title={label}
-      className="grid size-8 place-items-center rounded-md text-muted-foreground transition-colors hover:bg-muted hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring/60 focus-visible:outline-none disabled:cursor-not-allowed disabled:opacity-50 touch:size-11"
+      className="grid size-8 place-items-center rounded-md text-muted-foreground focus-ring transition-colors outline-none hover:bg-muted hover:text-foreground disabled:cursor-not-allowed disabled:opacity-50 touch:size-11"
     >
       {children}
     </button>

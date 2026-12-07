@@ -27,7 +27,7 @@ import { TypeIcon } from "@lictory/platform/components/items/icons";
 import { IssueStatus } from "@lictory/platform/components/items/status";
 
 const trigger =
-  "inline-flex h-7 max-w-full items-center gap-1.5 truncate rounded-md px-1.5 text-[13px] outline-none hover:bg-muted focus-visible:ring-2 focus-visible:ring-ring/60 disabled:pointer-events-none";
+  "inline-flex h-7 max-w-full items-center gap-1.5 truncate rounded-md px-1.5 text-[13px] outline-none hover:bg-muted focus-ring disabled:pointer-events-none";
 
 export function TypePicker({
   item,

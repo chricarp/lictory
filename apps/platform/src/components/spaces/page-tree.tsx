@@ -474,7 +474,7 @@ export function PageTree({
           <Toggle
             pressed={showArchived}
             onPressedChange={setShowArchived}
-            className="inline-flex h-7 items-center gap-1.5 rounded-full px-2.5 text-xs text-muted-foreground outline-none hover:bg-muted hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring/60"
+            className="inline-flex h-7 items-center gap-1.5 rounded-full px-2.5 text-xs text-muted-foreground focus-ring outline-none hover:bg-muted hover:text-foreground"
           >
             <Archive className="size-3.5" aria-hidden />
             {showArchived
@@ -548,7 +548,7 @@ function PageRow({
           : {}),
       }}
       className={cn(
-        "group relative flex h-[30px] cursor-pointer items-center gap-1 rounded-md pr-1 text-[13px] text-foreground/85 outline-none select-none not-data-current:hover:bg-muted/70 focus-visible:ring-2 focus-visible:ring-ring/60 focus-visible:ring-inset data-current:bg-sidebar-accent data-current:font-medium data-current:text-foreground data-current:shadow-(--shadow-border) max-sm:text-sm touch:text-sm",
+        "group relative flex h-[30px] cursor-pointer items-center gap-1 rounded-md pr-1 text-[13px] text-foreground/85 focus-ring-inset outline-none select-none not-data-current:hover:bg-muted/70 data-current:bg-sidebar-accent data-current:font-medium data-current:text-foreground data-current:shadow-(--shadow-border) max-sm:text-sm touch:text-sm",
         touchRow,
         archived && "text-muted-foreground data-current:text-muted-foreground",
         dragging && "opacity-50",

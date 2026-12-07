@@ -91,7 +91,7 @@ export function ChatList({ onNavigate }: { onNavigate?: () => void }) {
           }}
           aria-label="New conversation"
           title="New conversation"
-          className="grid size-7 place-items-center rounded-md text-muted-foreground transition-colors hover:bg-muted hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring/60 focus-visible:outline-none"
+          className="grid size-7 place-items-center rounded-md text-muted-foreground focus-ring transition-colors outline-none hover:bg-muted hover:text-foreground"
         >
           <SquarePen className="size-4" aria-hidden />
         </button>
@@ -242,7 +242,7 @@ function ChatRow({
           aria-current={active ? "page" : undefined}
           onDoubleClick={() => setEditing(true)}
           className={cn(
-            "relative flex h-8 items-center gap-2 rounded-md pr-8 pl-2 text-[13px] outline-none focus-visible:ring-2 focus-visible:ring-ring/60 touch:h-11 touch:pr-20",
+            "relative flex h-8 items-center gap-2 rounded-md pr-8 pl-2 text-[13px] focus-ring outline-none touch:h-11 touch:pr-20",
             active
               ? "font-medium text-foreground"
               : "text-muted-foreground hover:bg-muted/60 hover:text-foreground",

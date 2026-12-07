@@ -116,7 +116,7 @@ export function Specification({
                 type="button"
                 onClick={() => setMode("edit")}
                 title="Open the editor to save them as a revision"
-                className="inline-flex h-6 items-center gap-1.5 rounded-full bg-warning/10 px-2.5 text-xs font-medium text-warning outline-none hover:bg-warning/15 focus-visible:ring-2 focus-visible:ring-ring/60"
+                className="inline-flex h-6 items-center gap-1.5 rounded-full bg-warning/10 px-2.5 text-xs font-medium text-warning focus-ring outline-none hover:bg-warning/15"
               >
                 <span
                   aria-hidden

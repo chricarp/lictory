@@ -47,7 +47,7 @@ export function QuoteBlock({
       title={title}
       className={cn(
         className,
-        "flex items-center outline-none hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring/60 touch:min-h-11",
+        "flex items-center focus-ring outline-none hover:text-foreground touch:min-h-11",
       )}
     >
       {content}
@@ -86,7 +86,7 @@ export function DiscussionCounts({
               type="button"
               onClick={onBlocking}
               title="Go to the next blocking discussion"
-              className="ml-1 inline-flex h-6 items-center gap-1 rounded-full px-1.5 font-medium text-foreground outline-none hover:bg-destructive/8 focus-visible:ring-2 focus-visible:ring-ring/60 touch:h-11"
+              className="ml-1 inline-flex h-6 items-center gap-1 rounded-full px-1.5 font-medium text-foreground focus-ring outline-none hover:bg-destructive/8 touch:h-11"
             >
               {marker}
             </button>

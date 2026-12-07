@@ -471,7 +471,7 @@ export function IssueList({
         <button
           ref={searchButtonRef}
           type="button"
-          className="inline-flex size-7 shrink-0 items-center justify-center rounded-md text-muted-foreground transition-[background-color,color] duration-100 ease-out hover:bg-muted hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring/60 focus-visible:outline-none"
+          className="inline-flex size-7 shrink-0 items-center justify-center rounded-md text-muted-foreground focus-ring transition-[background-color,color] duration-100 ease-out outline-none hover:bg-muted hover:text-foreground"
           aria-label={searchOpen ? "Close item search" : "Search items"}
           title={searchOpen ? "Close search (Esc)" : "Search items"}
           aria-expanded={searchOpen}
@@ -698,7 +698,7 @@ export function IssueList({
                   }}
                   placeholder="Search items…"
                   aria-label="Filter by title or identifier"
-                  className="h-7 w-full min-w-0 rounded-md bg-muted/70 pr-2 pl-7 text-xs outline-none placeholder:text-placeholder focus:bg-muted focus-visible:ring-2 focus-visible:ring-ring/60 focus-visible:ring-inset forced-colors:focus-visible:outline-2 forced-colors:focus-visible:-outline-offset-2 forced-colors:focus-visible:outline-solid touch:text-base"
+                  className="h-7 w-full min-w-0 rounded-md bg-muted/70 pr-2 pl-7 text-xs focus-ring-inset outline-none placeholder:text-placeholder focus:bg-muted touch:text-base"
                 />
               </div>
             )}

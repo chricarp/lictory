@@ -207,7 +207,7 @@ export function AssigneePicker({
           <button
             {...props}
             aria-label={`Assignee: ${name ?? "Unassigned"}`}
-            className="inline-flex size-7 items-center justify-center rounded-md text-[13px] transition-[background-color,color] duration-100 ease-out outline-none hover:bg-muted focus-visible:ring-2 focus-visible:ring-ring/60"
+            className="inline-flex size-7 items-center justify-center rounded-md text-[13px] focus-ring transition-[background-color,color] duration-100 ease-out outline-none hover:bg-muted"
           >
             {content}
           </button>

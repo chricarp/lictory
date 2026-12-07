@@ -251,14 +251,14 @@ export const Composer = forwardRef<
             request?.scrollIntoView({ block: "center", behavior: "smooth" });
             request?.focus({ preventScroll: true });
           }}
-          className="h-8 shrink-0 rounded-full px-3 font-medium transition-colors hover:bg-muted focus-visible:ring-2 focus-visible:ring-ring/60 focus-visible:outline-none touch:h-11"
+          className="h-8 shrink-0 rounded-full px-3 font-medium focus-ring transition-colors outline-none hover:bg-muted touch:h-11"
         >
           View request
         </button>
         <button
           type="button"
           onClick={onCancelWaiting}
-          className="h-8 shrink-0 rounded-full px-3 text-muted-foreground transition-colors hover:bg-muted hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring/60 focus-visible:outline-none touch:h-11"
+          className="h-8 shrink-0 rounded-full px-3 text-muted-foreground focus-ring transition-colors outline-none hover:bg-muted hover:text-foreground touch:h-11"
         >
           Cancel this turn
         </button>

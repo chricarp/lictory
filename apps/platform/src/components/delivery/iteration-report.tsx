@@ -400,7 +400,7 @@ function IterationItems({ iterationId }: { iterationId: string }) {
               <li key={item.id}>
                 <Link
                   href={paths.item(organization.slug, project.key, key)}
-                  className="flex items-center gap-2.5 px-4 py-2 text-[13px] outline-none hover:bg-muted/50 focus-visible:ring-2 focus-visible:ring-ring/60 focus-visible:ring-inset"
+                  className="flex items-center gap-2.5 px-4 py-2 text-[13px] focus-ring-inset outline-none hover:bg-muted/50"
                 >
                   {status && (
                     <span title={status.name} className="shrink-0">

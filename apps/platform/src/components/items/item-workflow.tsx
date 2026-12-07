@@ -193,7 +193,7 @@ export function ItemWorkflow({
   ) : stage === "ready" ? null : (
     <Link
       href={destination}
-      className="inline-flex h-8 shrink-0 items-center gap-1.5 rounded-md px-2.5 text-xs font-medium text-primary hover:bg-primary/5 focus-visible:ring-2 focus-visible:ring-ring/60 focus-visible:outline-none"
+      className="inline-flex h-8 shrink-0 items-center gap-1.5 rounded-md px-2.5 text-xs font-medium text-primary focus-ring outline-none hover:bg-primary/5"
     >
       {delivering ? "Open board" : "Open backlog"}
       <ArrowRight className="size-3.5" />
@@ -382,7 +382,7 @@ export function ItemWorkflow({
             <button
               type="button"
               onClick={onChanges}
-              className="rounded-full outline-none focus-visible:ring-2 focus-visible:ring-ring/60"
+              className="rounded-full focus-ring outline-none"
             >
               <Pill tone="info">
                 {inReview} {inReview === 1 ? "change" : "changes"} in review
@@ -496,7 +496,7 @@ export function ItemWorkflow({
               <button
                 type="button"
                 onClick={() => onCompare(mine.staleRevision!.id, current.id)}
-                className="mt-1.5 ml-4 inline-flex items-center gap-1.5 rounded-md text-[13px] font-medium text-primary outline-none hover:underline focus-visible:ring-2 focus-visible:ring-ring/60"
+                className="mt-1.5 ml-4 inline-flex items-center gap-1.5 rounded-md text-[13px] font-medium text-primary focus-ring outline-none hover:underline"
               >
                 <GitCompareArrows aria-hidden className="size-3.5" />
                 What changed since revision {mine.staleRevision.number}
@@ -562,7 +562,7 @@ export function ItemWorkflow({
             aria-expanded={decisionOpen}
             aria-controls={decisionId}
             onClick={() => setDecisionOpen((open) => !open)}
-            className="flex w-full items-center gap-2 px-4 py-2.5 text-left text-[13px] outline-none focus-visible:ring-2 focus-visible:ring-ring/60 sm:hidden"
+            className="flex w-full items-center gap-2 px-4 py-2.5 text-left text-[13px] focus-ring outline-none sm:hidden"
           >
             {amendment && (
               <TriangleAlert
@@ -634,7 +634,7 @@ function Opens({
       type="button"
       onClick={to}
       title={hint}
-      className="rounded-full outline-none hover:brightness-95 focus-visible:ring-2 focus-visible:ring-ring/60"
+      className="rounded-full focus-ring outline-none hover:brightness-95"
     >
       {children}
       <span className="sr-only">. {hint}</span>

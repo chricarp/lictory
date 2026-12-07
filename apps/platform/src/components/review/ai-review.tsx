@@ -928,7 +928,7 @@ export function ActionChecksPanel({
                     aria-current={active ? "true" : undefined}
                     onClick={() => setSelectedId(r.id)}
                     className={cn(
-                      "flex w-full items-start gap-2 px-3 py-2.5 text-left outline-none hover:bg-muted focus-visible:ring-2 focus-visible:ring-ring/60 focus-visible:ring-inset",
+                      "flex w-full items-start gap-2 px-3 py-2.5 text-left focus-ring-inset outline-none hover:bg-muted",
                       active && "bg-muted",
                     )}
                   >

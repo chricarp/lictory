@@ -808,7 +808,7 @@ function AppearanceSection() {
                 key={value}
                 value={value}
                 aria-label={themeLabels[value]}
-                className="block h-auto w-auto cursor-default rounded-xl p-1 text-left transition-shadow duration-100 outline-none focus-visible:ring-2 focus-visible:ring-ring/60 data-checked:shadow-[0_0_0_2px_var(--primary)] data-unchecked:shadow-(--shadow-border) data-unchecked:hover:shadow-(--shadow-border-hover)"
+                className="block h-auto w-auto cursor-default rounded-xl p-1 text-left focus-ring transition-shadow duration-100 outline-none data-checked:shadow-[0_0_0_2px_var(--primary)] data-unchecked:shadow-(--shadow-border) data-unchecked:hover:shadow-(--shadow-border-hover)"
               >
                 <span className="flex overflow-hidden rounded-lg">
                   <ThemePreview theme={value} />

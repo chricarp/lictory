@@ -56,7 +56,7 @@ export function DiscussionsToggle({ controls }: { controls?: string }) {
         }
         onClick={() => setPanelOpen(!panelOpen)}
         className={cn(
-          "inline-flex h-7 shrink-0 items-center gap-1.5 rounded-full px-2.5 text-xs font-medium transition-[background-color,color,box-shadow,scale] duration-150 ease-out outline-none focus-visible:ring-2 focus-visible:ring-ring/60 enabled:active:scale-[0.96] touch:h-11 touch:px-3",
+          "inline-flex h-7 shrink-0 items-center gap-1.5 rounded-full px-2.5 text-xs font-medium focus-ring transition-[background-color,color,box-shadow,scale] duration-150 ease-out outline-none enabled:active:scale-[0.96] touch:h-11 touch:px-3",
           panelOpen
             ? "bg-foreground/8 text-foreground"
             : "bg-card text-foreground/80 shadow-(--shadow-border) hover:bg-muted hover:text-foreground",
@@ -101,7 +101,7 @@ export function CommentsJump() {
           )
           ?.focus({ preventScroll: true });
       }}
-      className="inline-flex h-7 shrink-0 items-center gap-1.5 rounded-full bg-card px-2.5 text-xs font-medium text-foreground/80 shadow-(--shadow-border) transition-colors outline-none hover:bg-muted hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring/60 touch:h-11 touch:px-3"
+      className="inline-flex h-7 shrink-0 items-center gap-1.5 rounded-full bg-card px-2.5 text-xs font-medium text-foreground/80 shadow-(--shadow-border) focus-ring transition-colors outline-none hover:bg-muted hover:text-foreground touch:h-11 touch:px-3"
     >
       <MessageSquare className="size-3.5" aria-hidden />
       <span className="tabular-nums max-sm:sr-only">

@@ -394,7 +394,7 @@ export function SearchResults() {
                 <Radio
                   key={f.id}
                   value={f.id}
-                  className="inline-flex h-7 items-center rounded-full px-3 text-[13px] text-muted-foreground ring-1 ring-foreground/10 outline-none hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring/60 data-checked:bg-foreground data-checked:text-background data-checked:ring-0 data-checked:hover:text-background data-checked:focus-visible:ring-2"
+                  className="inline-flex h-7 items-center rounded-full px-3 text-[13px] text-muted-foreground ring-1 ring-foreground/10 focus-ring outline-none hover:text-foreground data-checked:bg-foreground data-checked:text-background data-checked:ring-0 data-checked:hover:text-background data-checked:focus-visible:ring-2"
                 >
                   {f.label}
                 </Radio>
@@ -554,7 +554,7 @@ function ResultRow({ result: r }: { result: KnowledgeResult }) {
             <Link
               href={r.currentHref}
               aria-label={`Open current ${r.key}`}
-              className="relative z-10 -my-1 inline-flex min-h-6 shrink-0 items-center rounded-sm underline decoration-foreground/30 underline-offset-2 outline-none hover:text-foreground hover:decoration-foreground focus-visible:ring-2 focus-visible:ring-ring/60"
+              className="relative z-10 -my-1 inline-flex min-h-6 shrink-0 items-center rounded-sm underline decoration-foreground/30 underline-offset-2 focus-ring outline-none hover:text-foreground hover:decoration-foreground"
             >
               Open current
             </Link>

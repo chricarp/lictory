@@ -260,7 +260,7 @@ export function MoreRows({
   visible,
   page,
   onChange,
-  className = "mt-1 rounded-md px-2 py-1 text-xs font-medium text-muted-foreground outline-none hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring/60",
+  className = "mt-1 rounded-md px-2 py-1 text-xs font-medium text-muted-foreground outline-none hover:text-foreground focus-ring",
 }: {
   total: number;
   visible: number;

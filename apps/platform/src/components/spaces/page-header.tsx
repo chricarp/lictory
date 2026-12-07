@@ -190,7 +190,7 @@ export function PageStatement({
             aria-label={`${published}, created by ${author}, ${relativeTime(at)}. Show details`}
             className={cn(
               row,
-              "-mx-1.5 -my-1 rounded-md px-1.5 py-1 text-left outline-none focus-visible:ring-2 focus-visible:ring-ring/60 sm:hidden",
+              "-mx-1.5 -my-1 rounded-md px-1.5 py-1 text-left focus-ring outline-none sm:hidden",
             )}
           >
             <StateDot tone={blank ? "neutral" : "published"}>

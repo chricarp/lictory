@@ -188,7 +188,7 @@ export function AddDecisionToPage({
               <Radio
                 key={page.id}
                 value={page.id}
-                className="flex h-auto w-full cursor-pointer items-center gap-2.5 rounded-lg border-0 bg-transparent px-2 py-1.5 text-left text-[13px] text-foreground outline-none not-data-checked:hover:bg-muted/60 focus-visible:ring-2 focus-visible:ring-ring/60 data-checked:bg-muted"
+                className="flex h-auto w-full cursor-pointer items-center gap-2.5 rounded-lg border-0 bg-transparent px-2 py-1.5 text-left text-[13px] text-foreground focus-ring outline-none not-data-checked:hover:bg-muted/60 data-checked:bg-muted"
               >
                 <FileText
                   className="size-3.5 shrink-0 text-muted-foreground"

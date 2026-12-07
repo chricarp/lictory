@@ -228,7 +228,7 @@ export function CommentsPanel({
           onOpenChange={setShowResolved}
           className="contents"
         >
-          <CollapsibleTrigger className="inline-flex items-center gap-1 self-start rounded-full px-1 text-xs text-muted-foreground outline-none hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring/60">
+          <CollapsibleTrigger className="inline-flex items-center gap-1 self-start rounded-full px-1 text-xs text-muted-foreground focus-ring outline-none hover:text-foreground">
             {showResolved ? (
               <ChevronDown className="size-3.5" aria-hidden />
             ) : (
@@ -288,7 +288,7 @@ function OtherLines({ lines }: { lines: readonly OtherLine[] }) {
                 };
                 selectLine(branch.isMain ? null : branch.id);
               }}
-              className="flex w-full min-w-0 items-center gap-2 rounded-lg px-2 py-1.5 text-left text-[13px] outline-none hover:bg-muted focus-visible:ring-2 focus-visible:ring-ring/60"
+              className="flex w-full min-w-0 items-center gap-2 rounded-lg px-2 py-1.5 text-left text-[13px] focus-ring outline-none hover:bg-muted"
             >
               <GitBranch
                 className="size-3.5 shrink-0 text-muted-foreground"
@@ -398,7 +398,7 @@ function ThreadCard({
     >
       <header className="flex flex-wrap items-center gap-2 px-3 pt-2.5 text-xs text-muted-foreground">
         {!isOpen ? (
-          <CollapsibleTrigger className="inline-flex items-center gap-1 rounded-full outline-none after:content-none focus-visible:ring-2 focus-visible:ring-ring/60">
+          <CollapsibleTrigger className="inline-flex items-center gap-1 rounded-full focus-ring outline-none after:content-none">
             <Badge tone="good">
               <CircleCheck className="size-3" aria-hidden /> Resolved
             </Badge>

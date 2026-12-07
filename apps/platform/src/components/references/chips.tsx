@@ -63,7 +63,7 @@ type ChipProps = {
 // The chip keeps its inline height; a transparent edge makes the pointer
 // target 24px tall (WCAG 2.5.8).
 const chip =
-  "after:absolute after:inset-x-0 after:-inset-y-px after:content-[''] relative -top-px -my-0.5 inline-flex h-[1.375rem] max-w-full items-center gap-1.5 rounded-md bg-muted/80 pr-1.5 pl-[0.3125rem] align-middle text-[0.875em] leading-none font-medium text-foreground no-underline shadow-[inset_0_0_0_1px_color-mix(in_srgb,var(--foreground)_7%,transparent)] outline-none focus-visible:ring-2 focus-visible:ring-ring/60 hover:bg-accent motion-safe:transition-[background-color] motion-safe:duration-150";
+  "after:absolute after:inset-x-0 after:-inset-y-px after:content-[''] relative -top-px -my-0.5 inline-flex h-[1.375rem] max-w-full items-center gap-1.5 rounded-md bg-muted/80 pr-1.5 pl-[0.3125rem] align-middle text-[0.875em] leading-none font-medium text-foreground no-underline shadow-[inset_0_0_0_1px_color-mix(in_srgb,var(--foreground)_7%,transparent)] outline-none focus-ring hover:bg-accent motion-safe:transition-[background-color] motion-safe:duration-150";
 const plainChip =
   "font-mono text-[0.85em] text-muted-foreground [overflow-wrap:anywhere]";
 const titleClass = "min-w-0 max-w-[28ch] truncate";

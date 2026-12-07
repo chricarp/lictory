@@ -123,7 +123,7 @@ export function ResolvedToggle({
     <CollapsibleTrigger
       data-resolved-toggle
       className={cn(
-        "inline-flex h-7 items-center gap-1 rounded-full px-2 text-xs text-muted-foreground outline-none hover:bg-muted hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring/60 touch:h-11",
+        "inline-flex h-7 items-center gap-1 rounded-full px-2 text-xs text-muted-foreground focus-ring outline-none hover:bg-muted hover:text-foreground touch:h-11",
         className,
       )}
     >
@@ -152,9 +152,9 @@ export function ResolvedPanel({
 }
 
 const iconAction =
-  "grid size-7 shrink-0 place-items-center rounded-full text-muted-foreground outline-none transition-colors hover:bg-muted hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring/60 data-open:bg-foreground/8 data-open:text-foreground touch:size-11";
+  "grid size-7 shrink-0 place-items-center rounded-full text-muted-foreground outline-none transition-colors hover:bg-muted hover:text-foreground focus-ring data-open:bg-foreground/8 data-open:text-foreground touch:size-11";
 const textAction =
-  "inline-flex h-7 shrink-0 items-center gap-1 rounded-full px-2 text-xs font-medium text-foreground/80 outline-none transition-colors hover:bg-muted hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring/60 touch:h-11 touch:px-3";
+  "inline-flex h-7 shrink-0 items-center gap-1 rounded-full px-2 text-xs font-medium text-foreground/80 outline-none transition-colors hover:bg-muted hover:text-foreground focus-ring touch:h-11 touch:px-3";
 
 // One discussion as a card: what it is about (state, section, the quoted
 // passage), its messages, and a reply field. Resolving is the one action
@@ -309,7 +309,7 @@ export function Thread({
       type="button"
       title={`${writtenOnLabel}: show it`}
       onClick={() => onShowRevision(thread.revisionId, thread.id)}
-      className="shrink-0 rounded tabular-nums underline decoration-current/30 underline-offset-2 outline-none hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring/60 touch:-my-3 touch:py-3"
+      className="shrink-0 rounded tabular-nums underline decoration-current/30 underline-offset-2 focus-ring outline-none hover:text-foreground touch:-my-3 touch:py-3"
     >
       {writtenOn}
     </button>
@@ -383,7 +383,7 @@ export function Thread({
   const statusBadges = (
     <>
       {!isOpen ? (
-        <CollapsibleTrigger className="inline-flex shrink-0 items-center gap-1 rounded-full outline-none focus-visible:ring-2 focus-visible:ring-ring/60">
+        <CollapsibleTrigger className="inline-flex shrink-0 items-center gap-1 rounded-full focus-ring outline-none">
           <Badge tone="good">
             <CircleCheck className="size-3" aria-hidden /> Resolved
           </Badge>
@@ -472,7 +472,7 @@ export function Thread({
       onMouseEnter={linked ? () => onHover(thread.id) : undefined}
       onMouseLeave={linked ? () => onHover(null) : undefined}
       className={cn(
-        "group/thread @container/thread scroll-mt-24 rounded-xl bg-card text-[13px] ring-1 ring-foreground/10 transition-[box-shadow] duration-150 ease-out outline-none focus-visible:ring-2 focus-visible:ring-ring/60",
+        "group/thread @container/thread scroll-mt-24 rounded-xl bg-card text-[13px] ring-1 ring-foreground/10 focus-ring transition-[box-shadow] duration-150 ease-out outline-none",
         isOpen && thread.blocking && "ring-destructive/30",
         hovered && !active && "ring-foreground/25",
         active && "ring-2 ring-ring/55",
@@ -537,7 +537,7 @@ export function Thread({
               conversation folds and unfolds beneath it. */}
             {foldable && (
               <li>
-                <CollapsibleTrigger className="flex min-h-6 w-full items-center gap-2 rounded-md text-xs text-muted-foreground outline-none after:content-none hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring/60 touch:min-h-11">
+                <CollapsibleTrigger className="flex min-h-6 w-full items-center gap-2 rounded-md text-xs text-muted-foreground focus-ring outline-none after:content-none hover:text-foreground touch:min-h-11">
                   <span aria-hidden className="h-px flex-1 bg-border" />
                   {unfolded ? "Hide" : "Show"} {earlier.length} earlier{" "}
                   {earlier.length === 1 ? "reply" : "replies"}
@@ -564,7 +564,7 @@ export function Thread({
           <button
             type="button"
             onClick={() => setExpanded(true)}
-            className="flex w-full min-w-0 items-baseline gap-1.5 px-3 pb-2.5 text-left text-xs text-muted-foreground outline-none hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring/60"
+            className="flex w-full min-w-0 items-baseline gap-1.5 px-3 pb-2.5 text-left text-xs text-muted-foreground focus-ring outline-none hover:text-foreground"
           >
             <span className="shrink-0 font-medium text-foreground/80">
               {author}:
@@ -771,7 +771,7 @@ function ReplyField({
             setDiscarded(undefined);
             setReplying(true);
           }}
-          className="flex h-8 min-w-0 flex-1 items-center gap-2 rounded-lg bg-muted/50 px-2 text-left text-[13px] text-muted-foreground ring-1 ring-foreground/5 outline-none focus-visible:ring-2 focus-visible:ring-ring/60 enabled:hover:bg-muted enabled:hover:text-foreground disabled:cursor-progress touch:h-11"
+          className="flex h-8 min-w-0 flex-1 items-center gap-2 rounded-lg bg-muted/50 px-2 text-left text-[13px] text-muted-foreground ring-1 ring-foreground/5 focus-ring outline-none enabled:hover:bg-muted enabled:hover:text-foreground disabled:cursor-progress touch:h-11"
         >
           <Avatar userId={userId} name={memberName(userId)} size="xs" />
           <span className="min-w-0 flex-1 truncate">
@@ -1114,7 +1114,7 @@ export function ThreadComposer({
             <Checkbox
               checked={blocking}
               onCheckedChange={(checked) => setBlocking(checked === true)}
-              className="inline-flex h-7 cursor-pointer items-center gap-1.5 rounded-full px-2 text-xs text-muted-foreground ring-1 ring-foreground/10 transition-colors outline-none select-none hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring/60 data-checked:bg-destructive/8 data-checked:text-[color-mix(in_oklab,var(--destructive)_80%,var(--foreground))] data-checked:ring-destructive/25 data-checked:focus-visible:ring-ring/60 touch:h-11 touch:px-3"
+              className="inline-flex h-7 cursor-pointer items-center gap-1.5 rounded-full px-2 text-xs text-muted-foreground ring-1 ring-foreground/10 focus-ring transition-colors outline-none select-none hover:text-foreground data-checked:bg-destructive/8 data-checked:text-[color-mix(in_oklab,var(--destructive)_80%,var(--foreground))] data-checked:ring-destructive/25 touch:h-11 touch:px-3"
             >
               <CircleAlert className="size-3.5" aria-hidden />
               {change ? "Blocks applying" : "Blocks readiness"}
