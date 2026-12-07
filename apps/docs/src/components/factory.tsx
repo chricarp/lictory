@@ -27,8 +27,8 @@ const loopStages = [
   },
   {
     name: "Checks & merge",
-    actor: "Evidence / Autopilot",
-    detail: "CI passes, reviewer checks the head commit, PR merges",
+    actor: "Person or Autopilot",
+    detail: "Required checks pass; a person merges, or Autopilot does",
   },
   {
     name: "Done",
@@ -196,23 +196,28 @@ export function AgentWorkplaces() {
 const deliveryStages = [
   {
     name: "Ready",
-    detail: "Person accepts revision N for delivery",
+    actor: "Person",
+    detail: "Accepts revision N for delivery",
   },
   {
     name: "Claim",
-    detail: "Build or Autopilot dispatches an implementer",
+    actor: "Dispatcher",
+    detail: "Build or Autopilot hands the item to an implementer agent",
   },
   {
     name: "Session",
-    detail: "Runner works in a branch and opens a PR",
+    actor: "Agent on runner",
+    detail: "Works in a branch; Lictory opens the PR",
   },
   {
     name: "Checks & merge",
-    detail: "CI + reviewer pass; person or Autopilot merges",
+    actor: "Person or Autopilot",
+    detail: "Required checks pass, then the PR merges",
   },
   {
     name: "Done",
-    detail: "Definition of Done passes; revision recorded",
+    actor: "Definition of Done",
+    detail: "Its checks pass; the revision is recorded as delivered",
   },
 ] as const;
 
@@ -243,7 +248,10 @@ export function ReadyToDone() {
                 />
                 {stage.name}
               </span>
-              <span className="text-fd-muted-foreground mt-1 block text-xs leading-snug">
+              <span className="text-fd-muted-foreground mt-1 block font-mono text-[10.5px] tracking-[0.04em]">
+                {stage.actor}
+              </span>
+              <span className="text-fd-muted-foreground mt-1.5 block text-xs leading-snug">
                 {stage.detail}
               </span>
               {index < deliveryStages.length - 1 && (
@@ -263,8 +271,10 @@ export function ReadyToDone() {
             viewBox="0 0 100 36"
             preserveAspectRatio="none"
           >
+            {/* Out of Session and back into it: the session waits, then
+                resumes. */}
             <path
-              d="M50 0 V16 Q50 22 44 22 H56 Q50 22 50 16 V4"
+              d="M46 0 V14 Q46 22 50 22 Q54 22 54 14 V4"
               fill="none"
               stroke="currentColor"
               strokeWidth="1.5"
@@ -272,7 +282,7 @@ export function ReadyToDone() {
               vectorEffect="non-scaling-stroke"
             />
           </svg>
-          <span className="bg-fd-card text-fd-muted-foreground absolute top-0 left-[50%] grid size-4 -translate-x-1/2 -translate-y-0.5 place-items-center rounded-full shadow-[0_0_0_1px_var(--color-fd-border)]">
+          <span className="bg-fd-card text-fd-muted-foreground absolute top-0 left-[54%] grid size-4 -translate-x-1/2 -translate-y-0.5 place-items-center rounded-full shadow-[0_0_0_1px_var(--color-fd-border)]">
             <ChevronUp className="size-3" />
           </span>
         </div>
@@ -286,8 +296,8 @@ export function ReadyToDone() {
               Need clarification or permission → session waits on a person
             </span>
             <span className="text-fd-muted-foreground block">
-              Questions open a blocking discussion on the spec; resolving it
-              resumes the session without dropping the claim.
+              Questions open a blocking discussion on the specification;
+              resolving it resumes the session without dropping the claim.
             </span>
           </span>
         </p>
