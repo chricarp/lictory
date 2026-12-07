@@ -76,7 +76,6 @@ export const commandEvents = {
   updateIteration: "iteration_updated",
   startIteration: "iteration_started",
   completeIteration: "iteration_completed",
-  setAiPolicy: "ai_policy_changed",
   requestAiReview: "ai_review_requested",
   rerunAiAction: "ai_action_requested",
   createAiCorrectivePr: "ai_corrective_pr_created",

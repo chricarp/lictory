@@ -864,7 +864,7 @@ export const declarations: readonly Declaration[] = [
     default: "`true`",
     value: { type: "boolean" },
     description:
-      "`false` stops instance administrators from configuring AI providers in the admin console and with `lictory ai setup`; then only these environment variables do. The console is read-only anyway whenever any AI variable is set.",
+      "`false` stops instance administrators from configuring AI providers in the admin console and with `lictory ai setup`; then only these environment variables do, and the API and worker refuse to start until they connect a model. The console is read-only anyway whenever any AI variable is set.",
   },
   {
     name: "LICTORY_AI_STRUCTURED_OUTPUT",

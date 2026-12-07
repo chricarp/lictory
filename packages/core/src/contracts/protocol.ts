@@ -953,15 +953,14 @@ export const directorySchema = z.object({
   iterations: z.array(iterationSchema),
   // The readiness checks each project currently requires (latest revision).
   readiness: z.array(readinessRevisionSchema).default([]),
-  // enabled: the organization allows sending its content to the AI provider.
-  // available: this deployment has a configured provider. provider and model
-  // say where content goes (never the endpoint or a key); dictation, its mode
-  // (live streaming or recorded clips) and provider: whether and how the
-  // composer dictates.
+  // connected: an instance administrator connected a model; until then the
+  // instance-setup gate replaces the workspace. provider and model say where
+  // content goes (never the endpoint or a key); dictation, its mode (live
+  // streaming or recorded clips) and provider: whether and how the composer
+  // dictates.
   ai: z
     .object({
-      enabled: z.boolean(),
-      available: z.boolean(),
+      connected: z.boolean(),
       provider: z.enum(aiProviderKinds).nullable().default(null),
       model: z.string().nullable().default(null),
       customEndpoint: z.boolean().default(false),
@@ -971,8 +970,7 @@ export const directorySchema = z.object({
       dictationCustomEndpoint: z.boolean().default(false),
     })
     .default({
-      enabled: false,
-      available: false,
+      connected: false,
       provider: null,
       model: null,
       customEndpoint: false,
@@ -1582,7 +1580,7 @@ export const projectSettingsSchema = z.object({
   aiActionPolicy: z
     .enum(aiActionPolicies)
     .describe(
-      "Lictory Intelligence review of pull requests: off (only when asked), advisory (automatic, findings inform) or required (merge waits for a completed run on the current head).",
+      "Lictory Intelligence review of pull requests: on_request (only when someone asks), advisory (automatic, findings inform) or required (merge waits for a completed run on the current head).",
     ),
   mergeReadyNotice: z
     .boolean()
@@ -1598,14 +1596,6 @@ export const onboardingSetupSchema = z
     iterationMode: iterationModeField,
     iterationWeeks: iterationWeeksField,
     iterationStartDay: iterationStartDayField,
-    // Older clients did not ask for Lictory Intelligence consent; preserve
-    // their existing policy.
-    aiEnabled: z
-      .boolean()
-      .optional()
-      .describe(
-        "Turn Lictory Intelligence on for the organization; omitted keeps the current policy.",
-      ),
     // Invitations are Better Auth operations sent after setup commits.
     invitations: z
       .number()
@@ -2860,17 +2850,8 @@ export const commandSchema = z.discriminatedUnion("type", [
         "true confirms the check for the current revision; false withdraws the sign-off.",
       ),
   }),
-  // Lictory Intelligence. Organization administrators decide whether content
-  // may be sent to the AI provider; runs are recorded and never change content
-  // by themselves.
-  z.object({
-    type: z.literal("setAiPolicy"),
-    enabled: z
-      .boolean()
-      .describe(
-        "true lets Lictory Intelligence send content to the configured AI provider; false stops it.",
-      ),
-  }),
+  // Lictory Intelligence: runs are recorded and never change content by
+  // themselves.
   z.object({
     type: z.literal("requestAiReview"),
     ...itemCommand,

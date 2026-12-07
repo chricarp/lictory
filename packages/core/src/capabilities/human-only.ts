@@ -357,7 +357,6 @@ export const personDecisions: Record<string, Omit<HumanOnly, "reason">> = {
     where: "Project settings → Readiness",
     alternative: "previewReadinessChecks",
   },
-  setAiPolicy: { where: "Organization settings → Intelligence" },
   mergeCodePullRequest: {
     where:
       "Code → the pull request → Merge (or Autopilot, when the project's autonomy policy merges passing agent pull requests)",

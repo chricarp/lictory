@@ -26,7 +26,7 @@ import {
   responsibilityState,
 } from "@lictory/core/contracts/state-machines";
 import { readChannelAccess } from "@lictory/core/channels/access";
-import { aiPolicy } from "@lictory/core/domain/ai";
+import { aiConfigured } from "@lictory/core/domain/ai";
 import { recordAuditEvent } from "@lictory/core/domain/audit";
 import { DomainError, requireStep } from "@lictory/core/domain/errors";
 import {
@@ -770,9 +770,8 @@ async function refusalReason(
     return null;
   }
   // Every other workplace runs in Lictory, on Lictory Intelligence.
-  const ai = await aiPolicy(db, agent.organizationId);
-  if (!ai.enabled || !ai.available)
-    return `Lictory Intelligence is off for this organization, so ${agent.name} cannot run in Lictory.`;
+  if (!aiConfigured())
+    return `Lictory Intelligence has no usable AI model, so ${agent.name} cannot run in Lictory. An instance administrator fixes it at /admin/ai.`;
   return null;
 }
 

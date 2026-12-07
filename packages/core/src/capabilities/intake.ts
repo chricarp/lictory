@@ -9,7 +9,7 @@ import {
   type IntakeKnowledge,
 } from "@lictory/core/ai/intake";
 import { capabilitiesOf } from "@lictory/core/contracts/protocol";
-import { requireAi } from "@lictory/core/domain/ai";
+import { requireModel } from "@lictory/core/domain/ai";
 import { directory } from "@lictory/core/domain/service";
 import {
   composeIntelligenceContext,
@@ -31,8 +31,7 @@ import { searchProductKnowledge } from "@lictory/core/capabilities/product-knowl
 // analyses; it never creates work. A person chooses which drafts become
 // proposals and creates them with `createWorkItem`, where the draft's
 // description carries its verbatim source excerpts. The material is sent to
-// the AI provider only when the organization enabled Lictory Intelligence,
-// and it is not stored by Lictory.
+// the instance's AI provider and is not stored by Lictory.
 
 const KNOWLEDGE_CANDIDATES = 20;
 const KNOWLEDGE_EXCERPT = 600;
@@ -77,7 +76,7 @@ const draftProposals = defineCapability({
   name: "draftProposals",
   title: "Draft proposals from rough material",
   description:
-    "Lictory Intelligence reads rough material (meeting notes, customer requests, support tickets, documents) and returns *proposed* proposals for one project: title, problem, expected outcome, open questions, suggested reviewer disciplines and related recorded decisions or approved specifications. Every draft cites verbatim excerpts of the sources and lists what was inferred rather than stated; citations, disciplines and references the server could not verify are removed and counted in `filtered`. Nothing is created. Show the drafts to the person and create only the ones they choose, with createWorkItem (a specification-backed type, the draft's title and its `description`), adjusting them as they ask. Requires Lictory Intelligence to be enabled and permission to edit specifications in the project. The material is sent to the AI provider and not stored.",
+    "Lictory Intelligence reads rough material (meeting notes, customer requests, support tickets, documents) and returns *proposed* proposals for one project: title, problem, expected outcome, open questions, suggested reviewer disciplines and related recorded decisions or approved specifications. Every draft cites verbatim excerpts of the sources and lists what was inferred rather than stated; citations, disciplines and references the server could not verify are removed and counted in `filtered`. Nothing is created. Show the drafts to the person and create only the ones they choose, with createWorkItem (a specification-backed type, the draft's title and its `description`), adjusting them as they ask. Requires permission to edit specifications in the project. The material is sent to the AI provider and not stored.",
   kind: "query",
   surfaces: everywhere,
   external: true,
@@ -107,8 +106,8 @@ const draftProposals = defineCapability({
         "forbidden",
         `Your disciplines in ${project.key} cannot create proposals. Ask a project administrator for a discipline that edits specifications.`,
       );
-    // Policy first: nothing is converted or read for a disabled organization.
-    requireAi(roster.ai);
+    // Nothing is converted or read while the instance has no usable model.
+    requireModel();
 
     const material: { label: string; text: string }[] = [];
     for (const item of input.sources)

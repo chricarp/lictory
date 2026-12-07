@@ -179,7 +179,7 @@ const setSlackIntelligenceReadsCapability = defineCapability({
   name: "setSlackIntelligenceReads",
   title: "Let Lictory Intelligence read Slack messages",
   description:
-    "Organization administrators: allow (or stop) Lictory Intelligence reading messages written in Slack, when the AI policy is on. Off by default: until then Slack messages are withheld from Litto and other AI features.",
+    "Organization administrators: allow (or stop) Lictory Intelligence reading messages written in Slack. Off by default: until then Slack messages are withheld from Litto and other AI features.",
   kind: "command",
   surfaces: webOnly,
   humanOnly: {

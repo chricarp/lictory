@@ -20,6 +20,7 @@ import {
   aiProvider,
   dictationConfig,
   isMetadataAddress,
+  requireModel,
   type AiProviderConfig,
   type EntraCredentials,
   type TranscriptionConfig,
@@ -356,11 +357,9 @@ export async function languageModel(
   }
 }
 
-/** The configured model, or an error when none is configured. */
+/** The configured model, or the `requireModel` refusal. */
 export async function configuredModel() {
-  const config = aiProvider();
-  if (!config)
-    throw new Error("Lictory Intelligence has no configured AI provider.");
+  const config = requireModel();
   return { config, model: await languageModel(config) };
 }
 

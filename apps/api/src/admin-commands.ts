@@ -158,7 +158,7 @@ type Described =
   | ReturnType<typeof describeTranscription>;
 function describeLine(name: string, d: Described) {
   if (d.state !== "configured")
-    return `${name}: ${d.state === "invalid" ? `invalid (${d.problems.join(" ")})` : "off"}`;
+    return `${name}: ${d.state === "invalid" ? `invalid (${d.problems.join(" ")})` : name === "Text" ? "not connected" : "off"}`;
   return `${name}: ${d.label}, model ${d.model || "(default)"}, ${d.endpoint}${d.authenticated ? ` (key: ${d.keySetting})` : ""}`;
 }
 
@@ -181,7 +181,7 @@ function checkResult(report: AiCheckReport) {
       ? "Lictory Intelligence can use these providers (synthetic check; quality not measured)."
       : report.text.state === "configured"
         ? "Some features will fail with these settings. See docs/operations/ai-providers.md."
-        : "No text provider is configured: Lictory Intelligence is off.",
+        : "No AI model is connected. Connect one: sudo lictory ai setup (or /admin/ai).",
   );
   return {
     json: report as unknown as Record<string, unknown>,
@@ -397,14 +397,6 @@ async function run(command: string, parsed: Parsed): Promise<Result> {
           dictation: describeTranscription(),
         },
         text: `Saved. ${describeLine("Text", describeAiProvider())}; ${describeLine("Dictation", describeTranscription())}. The API and worker pick it up within ten seconds.`,
-      };
-    }
-    case "ai-off": {
-      noArguments(parsed, command);
-      await saveAiSettings(db, cli, { text: null, transcription: null });
-      return {
-        json: { off: true },
-        text: "Lictory Intelligence is off. Stored keys were removed.",
       };
     }
     default:

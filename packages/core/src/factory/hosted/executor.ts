@@ -15,15 +15,15 @@ import type {
 } from "@lictory/core/capabilities/core";
 import { noEffects } from "@lictory/core/capabilities/core";
 import {
-  aiProvider,
+  aiConfigured,
   languageModel,
   providerOptions,
+  requireModel,
 } from "@lictory/core/ai/provider";
 import {
   describeProviderError,
   isProviderError,
 } from "@lictory/core/ai/analyzer";
-import { aiPolicy } from "@lictory/core/domain/ai";
 import { DomainError } from "@lictory/core/domain/errors";
 import type { Database } from "@lictory/core/domain/service";
 import {
@@ -54,7 +54,6 @@ import { heartbeat, type RunnerRow } from "@lictory/core/factory/runners";
 import {
   appendRunnerEvents,
   completeRun,
-  hostedUnavailable,
   parkHostedSession,
   startRun,
 } from "@lictory/core/factory/sessions";
@@ -280,10 +279,11 @@ export async function runHostedSession(
       if (session.leaseToken !== leaseToken) throw new Lost();
       if (session.status === "waiting") return await park();
       if (session.status !== "running") throw new Lost();
-      const ai = await aiPolicy(db, organizationId);
-      const problem = hostedUnavailable(agent.name, ai);
       // Before any content is sent.
-      if (problem) return await fail(problem);
+      if (!aiConfigured())
+        return await fail(
+          `${agent.name} works with Lictory Intelligence, which has no usable AI model. An instance administrator fixes it at /admin/ai.`,
+        );
       if (agent.archivedAt)
         return await fail(`${agent.name} was archived, so it stopped.`);
       const capabilities = hostedCapabilities(principalFor(state));
@@ -738,15 +738,9 @@ function principalFor(state: State): Principal {
 
 // --------------------------------------------------------------- the model
 
-// The organization's configured provider, with the agent's model when it
-// names one.
+// The instance's provider, with the agent's model when it names one.
 async function modelFor(model: string | null) {
-  const config = aiProvider();
-  if (!config)
-    throw new DomainError(
-      "unavailable",
-      "This server has no AI provider configured.",
-    );
+  const config = requireModel();
   return languageModel(model ? { ...config, model } : config);
 }
 

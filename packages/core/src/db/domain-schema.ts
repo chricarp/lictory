@@ -140,7 +140,7 @@ export const checkStatus = pgEnum("check_status", [
   "skipped",
 ]);
 export const aiActionPolicy = pgEnum("ai_action_policy", [
-  "off",
+  "on_request",
   "advisory",
   "required",
 ]);
@@ -1629,13 +1629,6 @@ export const organizationBranding = pgTable(
     ),
   ],
 );
-
-export const organizationAiPolicy = pgTable("organization_ai_policy", {
-  organizationId: organizationId().primaryKey(),
-  enabled: boolean("enabled").default(false).notNull(),
-  updatedById: actor("updated_by_id"),
-  updatedAt: updatedAt(),
-});
 
 // One Lictory Intelligence execution. Requests are queued inside the
 // organization transaction; the model runs outside it and the result is written

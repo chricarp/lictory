@@ -83,7 +83,7 @@ type Stored = {
 };
 
 const KEYS_UNREADABLE =
-  "The stored AI keys cannot be decrypted: DELIVERY_CREDENTIALS_KEY (or BETTER_AUTH_SECRET, when that is not set) changed after they were saved. Enter the keys again, restore the previous key, or turn AI off.";
+  "The stored AI keys cannot be decrypted: DELIVERY_CREDENTIALS_KEY (or BETTER_AUTH_SECRET, when that is not set) changed after they were saved. Enter the keys again, or restore the previous key.";
 
 export async function readStoredSettings(db: Database): Promise<Stored | null> {
   const [row] = await db
@@ -104,7 +104,7 @@ export async function readStoredSettings(db: Database): Promise<Stored | null> {
       secrets = decryptCredential<Secrets>(AAD, row.secrets);
     } catch {
       // Reported as a configuration problem, never fatal: administrators
-      // must still be able to enter new keys or turn AI off.
+      // must still be able to enter new keys.
       keysUnreadable = true;
     }
   const join = (part: Part, value: ProviderSettings | null | undefined) =>

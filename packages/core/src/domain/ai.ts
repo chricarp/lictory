@@ -25,6 +25,8 @@ import {
   aiConfigured,
   aiProvider,
   dictationConfig,
+  requireModel,
+  resolveAiProvider,
 } from "@lictory/core/ai/provider-settings";
 
 // Commands that ask Lictory Intelligence for something. They only record
@@ -39,16 +41,21 @@ export const aiCommands = new Set([
 const activeStatuses = ["queued", "running"] as const;
 type RunRow = typeof s.aiRun.$inferSelect;
 
-export { aiConfigured };
+export { aiConfigured, requireModel };
 
 // What this server's configuration says about Lictory Intelligence, as every
-// organization's directory records it: whether a provider is configured,
-// which one and which model (never its endpoint or key), and dictation.
+// organization's directory records it: whether an instance administrator
+// connected a model (the instance-setup gate waits for it), which provider and
+// model (never its endpoint or key), and dictation.
 export function aiServerState() {
+  const resolution = resolveAiProvider();
   const config = aiProvider();
   const dictation = config ? dictationConfig() : undefined;
   return {
-    available: Boolean(config),
+    // A chosen provider whose stored keys no longer decrypt is still
+    // connected: model requests fail with an ordinary error, the workspace
+    // stays open.
+    connected: resolution.state !== "disabled",
     provider: config?.provider ?? null,
     model: config?.model ?? null,
     // A gateway or proxy in front of the provider: members are not told the
@@ -59,16 +66,6 @@ export function aiServerState() {
     dictationProvider: dictation?.provider ?? null,
     dictationCustomEndpoint: Boolean(dictation?.customBaseUrl),
   };
-}
-export async function aiPolicy(
-  db: Database | Tx,
-  organizationId: string,
-): Promise<Directory["ai"]> {
-  const [row] = await db
-    .select({ enabled: s.organizationAiPolicy.enabled })
-    .from(s.organizationAiPolicy)
-    .where(eq(s.organizationAiPolicy.organizationId, organizationId));
-  return { enabled: row?.enabled ?? false, ...aiServerState() };
 }
 // Directories record this server's AI configuration when they are written, so
 // connecting, changing or removing a provider and restarting would leave every
@@ -84,7 +81,7 @@ export async function refreshAiAvailability(db: Database) {
     .where(
       and(
         eq(s.syncEntity.type, "directory"),
-        sql`(coalesce((${ai}->>'available')::boolean, false) <> ${state.available}
+        sql`(coalesce((${ai}->>'connected')::boolean, false) <> ${state.connected}
           or coalesce(${ai}->>'provider', '') <> ${state.provider ?? ""}
           or coalesce(${ai}->>'model', '') <> ${state.model ?? ""}
           or coalesce((${ai}->>'dictation')::boolean, false) <> ${state.dictation}
@@ -99,33 +96,6 @@ export async function refreshAiAvailability(db: Database) {
     stale.map((r) => r.organizationId),
   );
   return stale.length;
-}
-
-export async function setAiPolicy(
-  tx: Tx,
-  organizationId: string,
-  userId: string,
-  enabled: boolean,
-) {
-  await tx
-    .insert(s.organizationAiPolicy)
-    .values({ organizationId, enabled, updatedById: userId })
-    .onConflictDoUpdate({
-      target: s.organizationAiPolicy.organizationId,
-      set: { enabled, updatedById: userId, updatedAt: new Date() },
-    });
-}
-export function requireAi(ai: Directory["ai"]) {
-  if (!ai.available)
-    throw new DomainError(
-      "unavailable",
-      "Lictory Intelligence is not configured. An instance administrator can connect an AI provider in /admin.",
-    );
-  if (!ai.enabled)
-    throw new DomainError(
-      "forbidden",
-      "Lictory Intelligence is turned off for this organization. An administrator can enable it in Settings → Lictory Intelligence.",
-    );
 }
 
 export function aiRunEntity(row: RunRow): EntityOf<"aiRun"> {
@@ -291,7 +261,7 @@ export async function applyAiCommand(tx: Tx, c: Command, ctx: Context) {
     });
   switch (c.type) {
     case "requestAiReview": {
-      requireAi(roster.ai);
+      requireModel();
       if (
         !ctx.capabilities.requestReviews &&
         !ctx.capabilities.editSpecifications
@@ -328,7 +298,7 @@ export async function applyAiCommand(tx: Tx, c: Command, ctx: Context) {
       return;
     }
     case "rerunAiAction": {
-      requireAi(roster.ai);
+      requireModel();
       const [pr] = await tx
         .select()
         .from(s.specificationPullRequest)
@@ -601,12 +571,10 @@ export async function scheduleActionRuns(
     userId: string;
     before: Entity[];
     policy: AiActionPolicy;
-    ai: Directory["ai"];
   },
 ) {
   const { organizationId, workItemId, before } = input;
-  if (!input.ai.enabled || !input.ai.available || input.policy === "off")
-    return;
+  if (input.policy === "on_request") return;
   const prs = await tx
     .select()
     .from(s.specificationPullRequest)

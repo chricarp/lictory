@@ -167,7 +167,7 @@ group(
   named(intelligenceCapabilities),
   named(intakeCapabilities),
   matching(
-    /^(setAiPolicy|requestAiReview|rerunAiAction|createAiCorrectivePr|applyAiSuggestion)$/,
+    /^(requestAiReview|rerunAiAction|createAiCorrectivePr|applyAiSuggestion)$/,
   ),
 );
 group(

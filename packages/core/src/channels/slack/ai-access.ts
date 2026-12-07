@@ -8,14 +8,13 @@ import {
   type Database,
   type Tx,
 } from "@lictory/core/domain/service";
-import { aiPolicy } from "@lictory/core/domain/ai";
 
 // Slack content and AI providers (docs/internals/channels.md#ai). Messages
 // written in Slack reach Lictory Intelligence (Litto's channel reads, and
-// anything else that sends channel text to the AI provider) only when the
-// organization's AI policy is on AND an administrator allowed Lictory
-// Intelligence to read Slack messages. Otherwise their text is withheld from
-// those reads. Lictory never sends Slack data to an AI provider by itself.
+// anything else that sends channel text to the AI provider) only when an
+// administrator allowed Lictory Intelligence to read Slack messages: their
+// text is third-party content under Slack's terms. Otherwise it is withheld
+// from those reads. Lictory never sends Slack data to an AI provider by itself.
 
 export async function intelligenceMayReadSlack(
   db: Database | Tx,
@@ -25,8 +24,7 @@ export async function intelligenceMayReadSlack(
     .select({ allowed: s.slackInstallation.intelligenceReads })
     .from(s.slackInstallation)
     .where(eq(s.slackInstallation.organizationId, organizationId));
-  if (!row?.allowed) return false;
-  return (await aiPolicy(db, organizationId)).enabled;
+  return row?.allowed ?? false;
 }
 
 export async function setSlackIntelligenceReads(

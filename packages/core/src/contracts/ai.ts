@@ -23,10 +23,11 @@ export const aiRunStatuses = [
 ] as const;
 export type AiRunStatus = (typeof aiRunStatuses)[number];
 // How a team treats the Lictory Intelligence review action on its pull
-// requests. advisory: findings are informative discussions; required: merge
+// requests. on_request: it runs when someone asks; advisory: it runs on every
+// pull request and its findings are informative discussions; required: merge
 // waits for a completed run on the current head, and blocker findings open
 // blocking threads.
-export const aiActionPolicies = ["off", "advisory", "required"] as const;
+export const aiActionPolicies = ["on_request", "advisory", "required"] as const;
 export type AiActionPolicy = (typeof aiActionPolicies)[number];
 
 // What a refinement team would raise: a validation (something is wrong or

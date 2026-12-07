@@ -118,14 +118,12 @@ import {
   actionCheckProblem,
   aiCommands,
   aiServerState,
-  aiPolicy,
   aiRunEntities,
   aiRunEntity,
   applyAiCommand,
   invalidateItemReviews,
   runsById,
   scheduleActionRuns,
-  setAiPolicy,
 } from "@lictory/core/domain/ai";
 
 export type Database = PostgresJsDatabase<typeof s>;
@@ -332,7 +330,7 @@ export async function directory(
       statuses: [],
       iterations: [],
       readiness: [],
-      ai: { enabled: false, ...aiServerState() },
+      ai: aiServerState(),
     };
   requireValue(
     organizations.find((o) => o.id === organizationId),
@@ -363,7 +361,6 @@ export async function organizationDirectory(
     disciplineMembers,
     disciplineRows,
     configurationRows,
-    ai,
     readinessRows,
   ] = await Promise.all([
     db
@@ -410,7 +407,6 @@ export async function organizationDirectory(
       .where(eq(s.discipline.organizationId, organizationId))
       .orderBy(asc(s.discipline.createdAt), asc(s.discipline.id)),
     deliveryDirectoryRows(db, organizationId),
-    aiPolicy(db, organizationId),
     db
       .selectDistinctOn([s.readinessRevision.projectId])
       .from(s.readinessRevision)
@@ -470,7 +466,7 @@ export async function organizationDirectory(
     readiness: projects.map((p) =>
       readinessRevisionSummary(p.id, latestReadiness.get(p.id)),
     ),
-    ai,
+    ai: aiServerState(),
   };
 }
 
@@ -2399,8 +2395,7 @@ export async function applyMutation(
     if (
       isTypeCommand(c) ||
       isSpaceCommand(c) ||
-      isKnowledgeCommand(c) ||
-      c.type === "setAiPolicy"
+      isKnowledgeCommand(c)
     )
       assertAgentProject(agentScope, null);
     if (isTypeCommand(c)) {
@@ -2482,11 +2477,6 @@ export async function applyMutation(
         fingerprint,
         summary,
       );
-    }
-    if (c.type === "setAiPolicy") {
-      require(admin, "An organization administrator must decide whether Lictory Intelligence may be used.");
-      await setAiPolicy(tx, organizationId, userId, c.enabled);
-      return receipt(tx, organizationId, mutation.id, userId, fingerprint);
     }
     if (isProjectConfigurationCommand(c)) {
       // Configuration lives in the directory; commands that also move
@@ -3406,8 +3396,6 @@ export async function applyMutation(
         },
         log,
         actionCheck: (pullRequestId, sourceHeadId) =>
-          roster.ai.enabled &&
-          roster.ai.available &&
           project().aiActionPolicy === "required"
             ? actionCheckProblem(
                 tx,
@@ -3464,8 +3452,6 @@ export async function applyMutation(
             .limit(1);
           require(!roster.projects.length &&
             !previousSetup.length, "Initial setup has already been completed. Use settings to change configuration.", "conflict");
-          if (c.setup.aiEnabled !== undefined)
-            await setAiPolicy(tx, organizationId, userId, c.setup.aiEnabled);
         }
         await tx.insert(s.project).values({
           id: projectId,
@@ -5292,7 +5278,6 @@ export async function applyMutation(
         userId,
         before,
         policy: project().aiActionPolicy,
-        ai: roster.ai,
       });
     if (workItemId && c.type !== "createWorkItem")
       await tx
@@ -5366,10 +5351,7 @@ export async function applyMutation(
             (d) => d.projectId === projectId,
           ),
           memberIds: roster.members.map((m) => m.id),
-          actionRequired:
-            roster.ai.enabled &&
-            roster.ai.available &&
-            project().aiActionPolicy === "required",
+          actionRequired: project().aiActionPolicy === "required",
           hash: resultHash,
         }))
       log("pull_request_ready_to_merge", {

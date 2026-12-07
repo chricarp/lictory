@@ -10,7 +10,7 @@ import { toCapabilityError } from "@lictory/core/capabilities/errors";
 import { getCapability, invoke } from "@lictory/core/capabilities/registry";
 import { serverContext } from "@lictory/core/capabilities/server";
 import { directory, type Database } from "@lictory/core/domain/service";
-import { aiPolicy } from "@lictory/core/domain/ai";
+import { requireModel } from "@lictory/core/domain/ai";
 import {
   describeProviderError,
   isProviderError,
@@ -143,26 +143,15 @@ export async function processChatRuns(
       db,
     };
     // Never store a session or captured permissions in a job. Resolve current
-    // organization membership and policy again on every recovered attempt.
+    // organization membership again on every recovered attempt.
     await directory(db, run.userId, run.organizationId);
-    const policy = await aiPolicy(db, run.organizationId);
-    if (!policy.enabled || (!policy.available && !options.generate))
-      throw new CapabilityError(
-        "unavailable",
-        "Lictory Intelligence is disabled or unavailable. Ask an administrator to check its settings.",
-      );
+    if (!options.generate) requireModel();
     let steps = run.steps;
     while (true) {
       signal.throwIfAborted();
-      // Domain tools check current capabilities on each execution. Membership
-      // and policy are also checked between model steps during a long turn.
+      // Domain tools check current capabilities on each execution.
+      // Membership is also checked between model steps during a long turn.
       await directory(db, run.userId, run.organizationId);
-      const currentPolicy = await aiPolicy(db, run.organizationId);
-      if (!currentPolicy.enabled)
-        throw new CapabilityError(
-          "forbidden",
-          "Lictory Intelligence was disabled for this organization.",
-        );
       const pending = checkpoint.parts.filter(pendingTool);
       for (const part of pending) {
         signal.throwIfAborted();
@@ -184,11 +173,6 @@ export async function processChatRuns(
           "Litto reached the step limit for this turn. Review the saved progress and start a new message.",
         );
       const modelRoster = await directory(db, run.userId, run.organizationId);
-      if (!(await aiPolicy(db, run.organizationId)).enabled)
-        throw new CapabilityError(
-          "forbidden",
-          "Lictory Intelligence was disabled for this organization.",
-        );
       const found = await getChat(db, run, run.chatId);
       if (!found) throw new ChatLeaseLost();
       // Always continue the last committed step, never partial output left by
@@ -323,11 +307,6 @@ async function executeTool(
     signal.throwIfAborted();
     try {
       await directory(db, run.userId, run.organizationId);
-      if (!(await aiPolicy(db, run.organizationId)).enabled)
-        throw new CapabilityError(
-          "forbidden",
-          "Lictory Intelligence was disabled for this organization.",
-        );
       signal.throwIfAborted();
       output = { ok: true, result: await invoke(ctx, name, tool.input) };
     } catch (error) {

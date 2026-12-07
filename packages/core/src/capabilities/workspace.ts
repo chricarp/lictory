@@ -537,12 +537,6 @@ const commandDocs: Record<CommandType, CommandDoc> = {
       "Confirm (signedOff: true) or withdraw (false) a manual readiness check of an item for its current revision (`baseRevisionId`). `checkId` is the check's key in getWorkItem readiness. Only members of the check's disciplines can sign off; a new revision needs a new sign-off. On a Lictory Intelligence check (intelligence_review) signing off overrides the automated result for that revision; anyone holding a discipline in the project may do so, only on the person's explicit instruction.",
     decision: true,
   },
-  setAiPolicy: {
-    title: "Set Lictory Intelligence policy",
-    description:
-      "Administrators: allow or forbid sending this organization's content to the AI provider.",
-    decision: true,
-  },
   requestAiReview: {
     title: "Request Lictory Intelligence review",
     description:
@@ -808,7 +802,7 @@ const getWorkspace = defineCapability({
   name: "getWorkspace",
   title: "Get workspace configuration",
   description:
-    "The organization's projects (with their delivery settings, workflow statuses, enabled types, members, disciplines, teams and iterations), work item types and Lictory Intelligence policy, plus your application role and your capabilities in each project. Pass `projectId` to limit projects, statuses, teams, iterations and disciplines to that project. Organization roles are admin or member. Use it to resolve ids for other tools.",
+    "The organization's projects (with their delivery settings, workflow statuses, enabled types, members, disciplines, teams and iterations), work item types and the AI model Lictory Intelligence uses, plus your application role and your capabilities in each project. Pass `projectId` to limit projects, statuses, teams, iterations and disciplines to that project. Organization roles are admin or member. Use it to resolve ids for other tools.",
   kind: "query",
   surfaces: everywhere,
   input: z.object({

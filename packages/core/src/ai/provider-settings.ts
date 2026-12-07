@@ -1,7 +1,6 @@
 // Which model services Lictory Intelligence talks to: one provider for text
-// (reviews, proposal intake, Litto, titles) and optionally one for dictation.
-// Organizations only decide whether their content may be sent there
-// (`setAiPolicy`).
+// (reviews, proposal intake, Litto, titles, hosted agents) and optionally one
+// for dictation. Every organization of the instance uses them.
 //
 // Settings come from one of two places, never both:
 // - the server's environment (LICTORY_AI_*, LICTORY_TRANSCRIPTION_*, or the
@@ -17,6 +16,7 @@
 import { createHash } from "node:crypto";
 import { z } from "zod";
 import { env, type Environment } from "@lictory/core/lib/env";
+import { DomainError } from "@lictory/core/domain/errors";
 import {
   aiFieldLabels,
   aiProviderKinds,
@@ -792,6 +792,25 @@ export function aiProvider(source?: Environment) {
 export function aiConfigured(source?: Environment) {
   return aiProvider(source) !== undefined;
 }
+/** Why model work is refused, for clients that act on it. */
+export const AI_UNAVAILABLE = "ai_unavailable";
+/**
+ * The configured text provider, or the one refusal of work that needs the
+ * model: before an instance administrator connects one, or when the
+ * connected one cannot be used (stored keys that no longer decrypt).
+ */
+export function requireModel() {
+  const resolution = aiState().text;
+  if (resolution.state === "configured") return resolution.config;
+  throw new DomainError(
+    "unavailable",
+    resolution.state === "disabled"
+      ? "Lictory has no AI model connected. An instance administrator connects one at /admin/ai."
+      : "Lictory's AI model settings cannot be used. An instance administrator fixes them at /admin/ai.",
+    undefined,
+    AI_UNAVAILABLE,
+  );
+}
 export function resolveTranscription(
   source?: Environment,
 ): TranscriptionResolution {
@@ -958,6 +977,9 @@ export function aiProviderRule(source: Environment) {
   ];
   if (problems.length)
     return `Lictory Intelligence is misconfigured: ${problems.join(" ")} See docs/operations/ai-providers.md.`;
+  // Nobody could ever connect a model: the console is the other way.
+  if (!state.consoleAllowed && state.text.state === "disabled")
+    return "LICTORY_AI_CONSOLE=false leaves the environment as the only place to connect an AI model, and it sets none. Set LICTORY_AI_PROVIDER and its key. See docs/operations/ai-providers.md.";
   const warnings = aiWarnings(state, env("NODE_ENV", source) === "production");
   return warnings.length ? { warning: warnings.join(" ") } : undefined;
 }

@@ -30,7 +30,6 @@ const usage = `Usage: bun run admin <command> [options] [--json]
                                content; exit 1 on failure)
   ai-test < settings.json      Live check of settings before saving
   ai-save < settings.json      Save AI settings (as the admin console does)
-  ai-off                       No AI provider; removes stored keys
 
 Passwords come from the first line of stdin (--password-stdin) or the
 variables above, never from arguments. --json writes exactly one JSON object
