@@ -20,7 +20,7 @@ can read.
   its status or open Litto.
 
 To find out what the team _agreed_ rather than where a phrase appears, use
-[product knowledge](/search/product-knowledge).
+[product knowledge](#product-knowledge).
 
 ## Open the command palette
 
@@ -40,7 +40,7 @@ in groups:
 | **Decisions**                                                     | Recorded decisions that match.                                                                                                                         |
 | **Search**                                                        | **See all results for “…”** opens the [results page](#the-results-page).                                                                               |
 | **Current item**, **Create**, **Navigate**, **Spaces**, **Views** | Commands for where you are: **Assign PAY-2 to me**, **Set status: …**, **Create Story**, **Go to Inbox**, **Payments · Board**, a space, a saved view. |
-| **Litto**                                                         | **Ask Litto: “…”** sends what you typed to [Litto](/ai/litto), when Lictory Intelligence is on.                                                        |
+| **Litto**                                                         | **Ask Litto: “…”** sends what you typed to [Litto](/ai/litto).                                                                                          |
 
 Title matches appear as you type. Content matches follow a moment later,
 from two characters on; meanwhile the footer says **Searching pages,
@@ -155,21 +155,39 @@ If that check fails, for example while you are offline, the results stay and
 say they may be out of date: **Couldn’t refresh · last checked 2m ago ·
 Retry**. **Retry** checks again.
 
+## Product knowledge
+
+Content search finds where words appear; **product knowledge** finds what the
+organization settled and ranks evidence by authority (strongest first):
+
+1. **Approved or delivered specification revision** (**Approved intent** or
+   **Recorded delivered scope**)
+2. **Recorded decision** (**Recorded conclusion**)
+3. **Page published through review** (Reviewed space)
+4. **Page published directly** (Direct space)
+
+Draft specifications, live drafts, branches, open pull requests, archived
+work and discussions without a recorded decision are never product knowledge.
+
+- **On a work item:** under **Decisions**, choose **Find related agreements**
+  to search decisions and approved or delivered revisions in the project.
+- **In Litto and MCP:** [Litto](/ai/litto) and MCP agents
+  (`searchProductKnowledge`) search product knowledge before describing
+  established behavior and cite exact revisions and page versions (`?commit=`).
+  When a page disagrees with an approved specification, Litto names both.
+
 ## What to watch for
 
 - **A match is not an agreement.** A page that mentions a behavior does not
   mean the team agreed to it. Check the kind of result, or use
-  [product knowledge](/search/product-knowledge).
+  [product knowledge](#product-knowledge).
 - **Phrases, not keywords.** `capture retry` does not find "retry the
   capture". Search for the shortest distinctive phrase.
-- **Litto results need Lictory Intelligence.** Without it the palette has no
-  **Ask Litto** entry; **Litto setup** explains how to turn it on.
 
 ## Tips
 
 - Press `/` and type a key such as `PAY-2` to open an item.
-- Share a results page link in a discussion when several pages and
-  specifications cover the same topic; each reader sees only what they can
-  read.
-- When a page result looks out of date, compare it with the approved
-  revision, then [propose a page update](/knowledge/in-work) from the work.
+- Share a results page link in a discussion; each reader sees only what they
+  can read.
+- Record settled conclusions as [decisions](/specifications/decisions) so they
+  stay findable in product knowledge after discussions resolve.

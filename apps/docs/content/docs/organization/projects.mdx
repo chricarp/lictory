@@ -10,7 +10,7 @@ create and archive projects; project administrators configure them.
 ## Create a project
 
 The first project of a new organization is created in guided setup (see
-[getting started](/getting-started#create-your-first-project)). Later ones:
+[getting started](/getting-started#sign-in-create-a-project-and-invite-your-team)). Later ones:
 
 1. Go to **Organization settings → Projects** and choose **New project**.
 2. Enter a **Name** (it can change later) and a **Key**: 2 to 10 capital
@@ -37,6 +37,8 @@ organization administrators change them.
 | **Teams**                | Groups working on one part of the project, and their members ([teams](/delivery/teams))                                                            |
 | **Workflow & types**     | The project's statuses and their categories, and which of the organization's work item types it uses ([board](/delivery/board))                    |
 | **Readiness**            | The Definition of Ready for each type, and the readiness policy: what happens when work starts before it is ready ([readiness](/review/readiness)) |
+| **Autonomy**             | Autonomy level (**Assist**, **Build** or **Autopilot**), implementer and reviewer agents, and reporting channel ([autonomy](/factory/autonomy))    |
+| **Definition of Done**   | Delivery checks (merged PR, CI checks, reviewer approval, sign-offs) that move items to Done ([Definition of Done](/factory/autonomy#definition-of-done)) |
 | **Planning**             | Iterations (none, sprints or cycles), their length and start day, and the estimate scale ([iterations](/delivery/iterations))                      |
 | **Delivery**             | Pull request actions and Lictory Intelligence on pull requests ([delivery](/delivery))                                                             |
 | **Labels & milestones**  | Labels and milestones for grouping and planning; anyone whose discipline changes properties can manage them                                        |
@@ -78,7 +80,7 @@ points (0–8) or T-shirt sizes (XS–XL).
 
 **Pull request actions** (notify the author and
 collaborators when a specification pull request is ready to merge) and
-**Lictory Intelligence on pull requests** (**Off**, **Advisory** or
+**Lictory Intelligence on pull requests** (**On request**, **Advisory** or
 **Required**; see [AI reviews](/ai/reviews)).
 
 ![Delivery: pull request actions and Lictory Intelligence on pull requests](/screenshots/project-delivery.webp)
