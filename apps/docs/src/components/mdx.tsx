@@ -11,6 +11,11 @@ import type { ComponentProps } from "react";
 
 import { TrackedCodeBlock } from "@lictory/docs/components/analytics";
 import { Cli, CliNotice, CliReference } from "@lictory/docs/components/cli";
+import {
+  AgentWorkplaces,
+  FactoryLoop,
+  ReadyToDone,
+} from "@lictory/docs/components/factory";
 import { Lifecycle } from "@lictory/docs/components/lifecycle";
 import {
   DirectPublishing,
@@ -73,6 +78,9 @@ export function getMDXComponents(components?: MDXComponents) {
     Cli,
     CliNotice,
     CliReference,
+    AgentWorkplaces,
+    FactoryLoop,
+    ReadyToDone,
     Lifecycle,
     DirectPublishing,
     ReviewedChange,
