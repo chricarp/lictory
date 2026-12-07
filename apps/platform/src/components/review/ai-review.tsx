@@ -749,7 +749,7 @@ function FindingRow({
   );
 }
 
-// ─── Lictory Actions on pull requests ──────────────────────────────────────
+// ─── Checks on pull requests (Lictory Intelligence review) ──────────────────────────────────────
 // Modelled on CI checks: every head commit gets a run of each action; the
 // newest run is the check's status; older runs stay inspectable; findings are
 // annotations. The Lictory Intelligence review is the only action today.
@@ -888,8 +888,8 @@ export function ActionChecksPanel({
     </Button>
   );
   return (
-    <section aria-label="Lictory Actions" className="space-y-3">
-      <SectionLabel>Lictory Actions</SectionLabel>
+    <section aria-label="Checks" className="space-y-3">
+      <SectionLabel>Checks</SectionLabel>
       <div className="flex flex-wrap items-center gap-2">
         <div className="min-w-0 flex-1">
           <h2 className="flex items-center gap-2 text-sm font-semibold">

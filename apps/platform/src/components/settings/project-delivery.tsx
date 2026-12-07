@@ -38,7 +38,7 @@ function PullRequestActions({
     <SettingsSection
       id="pull-request-actions"
       icon={<GitPullRequestArrow />}
-      title="Pull request actions"
+      title="When a pull request is ready"
     >
       <SettingsBody>
         <Choice
@@ -56,13 +56,12 @@ function PullRequestActions({
           options={[
             {
               value: "on",
-              label: "Notify when ready to merge",
-              description:
-                "Tells the author and collaborators when every merge requirement is met.",
+              label: "Tell the author and collaborators",
+              description: "Once every merge requirement is met.",
             },
             {
               value: "off",
-              label: "Off",
+              label: "Do nothing",
             },
           ]}
         />
@@ -88,7 +87,7 @@ function ReviewActions({
     >
       <SettingsBody className="space-y-3">
         <Choice
-          label="Review action policy"
+          label="When it reviews"
           value={project.aiActionPolicy}
           disabled={!canEdit}
           onChange={(aiActionPolicy) =>

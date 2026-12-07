@@ -2635,7 +2635,7 @@ function PullRequestView({
                 ? [
                     {
                       value: "checks" as const,
-                      label: "Actions",
+                      label: "Checks",
                       icon: actionRuns.length ? (
                         <CheckIcon state={checkState} />
                       ) : (
@@ -3060,7 +3060,7 @@ function PullRequestView({
                 applied review that never ran any has nothing to show. */}
             {(p.status !== "merged" || actionRuns.length > 0) && (
               <section className="space-y-2">
-                <SectionLabel>Lictory Actions</SectionLabel>
+                <SectionLabel>Checks</SectionLabel>
                 {actionRuns.length || policy !== "on_request" ? (
                   <ActionCheckRow
                     pullRequestId={p.id}
@@ -3073,7 +3073,7 @@ function PullRequestView({
                     className="text-xs text-muted-foreground underline-offset-2 hover:underline"
                     onClick={() => setTab("checks")}
                   >
-                    No Lictory Actions have run on this review.
+                    No checks ran on this review.
                   </button>
                 )}
               </section>

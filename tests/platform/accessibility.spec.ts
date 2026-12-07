@@ -315,7 +315,7 @@ test("settings meet WCAG 2.2 AA automated checks", async ({ page }) => {
     "teams",
     "workflow",
     "planning",
-    "delivery",
+    "pull-requests",
     "readiness",
     "labels",
     "context",
