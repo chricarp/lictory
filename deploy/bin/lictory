@@ -3219,7 +3219,7 @@ cmd_ai() {
       ;;
     setup)
       parse "provider model base-url region project location structured-output tenant-id client-id timeout dictation dictation-model dictation-base-url dictation-project dictation-location dictation-tenant-id dictation-client-id" "no-test" "$@"
-      [ ${#positional[@]} -eq 0 ] || usage_error "ai setup takes no arguments; see lictory ai help."
+      [ ${#positional[@]} -eq 0 ] || usage_error "ai setup takes no arguments; see lictory help ai setup."
       select_environment
       [ "$(opt yes)" != true ] && [ -t 0 ] && interactive=true
       admin_ready
