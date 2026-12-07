@@ -5035,6 +5035,28 @@ export async function applyMutation(
           require(discipline.userIds.includes(
             c.userId,
           ), `The chosen reviewer is not a member of ${discipline.name}.`, "validation");
+        // Asking the same target twice on one revision adds no reviewer: one
+        // person would satisfy both requests. Naming another member of the
+        // discipline does add one (two reviews, two approvals).
+        const asked = before.some(
+          (r) =>
+            r.type === "review" &&
+            r.revisionId === latest!.id &&
+            r.status !== "cancelled" &&
+            r.responsibility === discipline.name &&
+            before.some(
+              (a) =>
+                a.type === "assignment" &&
+                a.reviewId === r.id &&
+                !a.withdrawnAt &&
+                (c.userId
+                  ? a.userId === c.userId
+                  : a.userId == null && a.disciplineId === c.disciplineId),
+            ),
+        );
+        require(!asked, c.userId
+          ? `${roster.members.find((m) => m.id === c.userId)?.name ?? "This person"} is already asked to review revision ${latest!.number} for ${discipline.name}.`
+          : `Anyone in ${discipline.name} is already asked to review revision ${latest!.number}. To add a reviewer, name a member of ${discipline.name}.`, "conflict");
         await tx.insert(s.review).values({
           id: c.reviewId,
           ...context,
