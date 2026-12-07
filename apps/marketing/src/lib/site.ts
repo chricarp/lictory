@@ -69,7 +69,7 @@ export const marketingImage = {
  * Date the published legal notices took effect. Shown on the pages and
  * reported to search engines, so change it only when their text changes.
  */
-export const legalVersion = { date: "2026-11-11", label: "11 November 2026" };
+export const legalVersion = { date: "2026-12-07", label: "7 December 2026" };
 
 /**
  * Who runs lictory.com and docs.lictory.com: the controller named in the
