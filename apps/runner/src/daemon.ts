@@ -30,7 +30,7 @@ export const STATE_STALE_MS = 3 * HEARTBEAT_SECONDS * 1000;
 export const REVOKED_MESSAGE = (config: RunnerConfig) =>
   `The server refused this runner's credential: ${config.name} was removed or revoked in Factory → Runners. ` +
   `Create a token there, run \`lictory-runner register --url ${config.url} --token <token> --force\`, then start again. ` +
-  `It exits with code ${EXIT.needsPerson}, which a systemd service does not restart on.`;
+  `It exits so its service does not restart it (code ${EXIT.needsPerson}; 0 under launchd).`;
 
 function stopHint(os = platform()) {
   if (os === "linux") return "Ctrl-C, or systemctl --user stop lictory-runner";

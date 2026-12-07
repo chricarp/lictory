@@ -337,6 +337,11 @@ void test("service definitions run `start` with the runner's home", () => {
     plist,
     /<key>KeepAlive<\/key>\s*<dict>\s*<key>SuccessfulExit<\/key>\s*<false\/>\s*<\/dict>/,
   );
+  // A revoked runner exits 0 under launchd, which restarts on any failure.
+  assert.match(
+    plist,
+    /<key>LICTORY_RUNNER_SUPERVISOR<\/key>\s*<string>launchd<\/string>/,
+  );
 });
 
 const config = configSchema.parse({

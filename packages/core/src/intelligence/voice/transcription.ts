@@ -78,7 +78,7 @@ export async function createDictationSession(
       "unavailable",
       config
         ? "This server dictates recorded clips, not live audio. Reload the page and try again."
-        : "Voice input is not configured on this server. An instance administrator can turn on dictation in the admin console, or with LICTORY_TRANSCRIPTION_PROVIDER.",
+        : "Voice input is not set up on this server. An instance administrator chooses a dictation provider in the admin console.",
     );
   const baseUrl = options.baseUrl ?? realtime?.baseURL ?? OPENAI_REALTIME_URL;
   const response = await (options.fetch ?? fetch)(

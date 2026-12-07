@@ -174,7 +174,7 @@ const exitCodes = () => [
   // One meaning per code for every command: status's "stopped or not
   // responding" is its failure, not a different convention.
   `  ${String(EXIT.failed).padEnd(3)} failed (status: stopped or not responding); services restart`,
-  `  ${String(EXIT.needsPerson).padEnd(3)} needs a person: not registered or credential revoked; systemd does not restart`,
+  `  ${String(EXIT.needsPerson).padEnd(3)} needs a person: not registered or credential revoked; services do not restart (launchd: start exits 0)`,
   `  ${String(EXIT.usage).padEnd(3)} wrong command line`,
 ];
 
@@ -402,7 +402,14 @@ async function start(args: string[]) {
     `lictory-runner ${RUNNER_VERSION}: ${config.name} connecting to ${config.url} (${config.isolation}, up to ${config.maxSessions} sessions).`,
   );
   const { revoked } = await startDaemon(config, { harnesses: available });
-  if (revoked) process.exitCode = EXIT.needsPerson;
+  // launchd can only skip restarts after a successful exit, so under the
+  // generated launchd agent a revoked runner exits 0 instead of retrying
+  // its refused credential every few seconds.
+  if (revoked)
+    process.exitCode =
+      process.env.LICTORY_RUNNER_SUPERVISOR === "launchd"
+        ? EXIT.ok
+        : EXIT.needsPerson;
 }
 
 async function status(args: string[]) {

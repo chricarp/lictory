@@ -84,6 +84,8 @@ ${args}
   <dict>
     <key>LICTORY_RUNNER_HOME</key>
     <string>${options.home}</string>
+    <key>LICTORY_RUNNER_SUPERVISOR</key>
+    <string>launchd</string>
   </dict>
   <key>RunAtLoad</key>
   <true/>
