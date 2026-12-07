@@ -243,8 +243,8 @@ transaction; Zero replicates the projections. Start with the
 ## Privacy
 
 Telemetry is off by default. Lictory sends prompts only to the AI provider your
-instance administrator configures (including self-hosted models that never leave
-your network). Optional integrations — analytics, outbound email, object
+instance administrator configures; with a self-hosted model they stay on your
+network. Optional integrations — analytics, outbound email, object
 storage, code hosts, Slack and external sign-in providers — contact their
 services only when configured. Self-hosted data stays under your control;
 connecting an MCP client grants that client access within your token's scope.
