@@ -417,7 +417,7 @@ export function NotificationFeed() {
             action={
               <Link
                 href={paths.notificationSettings(organization.slug)}
-                className="text-[13px] font-medium text-primary hover:underline"
+                className="rounded-sm text-[13px] font-medium text-muted-foreground underline underline-offset-2 focus-ring outline-none hover:text-foreground"
               >
                 Choose what you&apos;re notified about
               </Link>
