@@ -174,7 +174,7 @@ const exitCodes = () => [
   // One meaning per code for every command: status's "stopped or not
   // responding" is its failure, not a different convention.
   `  ${String(EXIT.failed).padEnd(3)} failed (status: stopped or not responding); services restart`,
-  `  ${String(EXIT.needsPerson).padEnd(3)} needs a person: not registered or credential revoked; no restart`,
+  `  ${String(EXIT.needsPerson).padEnd(3)} needs a person: not registered or credential revoked; systemd does not restart`,
   `  ${String(EXIT.usage).padEnd(3)} wrong command line`,
 ];
 
