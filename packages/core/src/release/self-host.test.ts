@@ -983,6 +983,9 @@ void test("every command explains itself with --help", (t) => {
     [["config", "--help"], /set <KEY=value>/],
     [["config", "set", "--help"], /unset <KEY>/],
     [["admin", "grant", "--help"], /Usage: lictory admin <command>/],
+    [["ai", "--help"], /lictory help ai setup/],
+    [["help", "ai", "setup"], /--no-test[\s\S]*LICTORY_AI_API_KEY/],
+    [["ai", "setup", "--help"], /Usage: lictory ai setup/],
     [["help"], /config <command>/],
   ] as const) {
     const result = f.lictory([...args]);
@@ -992,6 +995,8 @@ void test("every command explains itself with --help", (t) => {
     assert.doesNotMatch(result.stdout, /docs\/operations\//, args.join(" "));
     assert.deepEqual(result.calls, [], args.join(" "));
   }
+  const adminHelp = f.lictory(["admin", "--help"]);
+  assert.doesNotMatch(adminHelp.stdout, /ai-check/);
 });
 
 void test(
@@ -2133,6 +2138,8 @@ void test("lictory completion bash completes commands, subcommands, environments
   );
   assert.deepEqual(complete("lictory", "status", "--env", "st"), ["staging"]);
   assert.deepEqual(complete("lictory", "logs", "zer"), ["zero-cache"]);
+  assert.deepEqual(complete("lictory", "ai", "s"), ["status", "setup"]);
+  assert.ok(complete("lictory", "ai", "setup", "--no-t").includes("--no-test"));
   assert.ok(
     complete("lictory", "install", "--smtp-p").includes("--smtp-password"),
   );
