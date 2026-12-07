@@ -75,17 +75,21 @@ export function Discussions({
     <Collapsible open={showResolved} onOpenChange={setShowResolved}>
       <div className="mb-3 flex items-center gap-2">
         <SectionLabel>Discussions</SectionLabel>
-        <span className="text-xs text-muted-foreground tabular-nums">
-          {open.length} open
-        </span>
+        {open.length > 0 && (
+          <span className="text-xs text-muted-foreground tabular-nums">
+            {open.length} open
+          </span>
+        )}
         {resolved.length > 0 && (
           <ResolvedToggle count={resolved.length} className="ml-auto" />
         )}
       </div>
       <div className="space-y-3">
-        {open.length === 0 && !showResolved && (
+        {/* Nothing open: the comment box below says enough to someone
+            who can write; a reader is told. */}
+        {open.length === 0 && !showResolved && readOnly && (
           <p className="text-[13px] text-muted-foreground">
-            {readOnly ? "No open discussions." : "No open discussions yet."}
+            No open discussions.
           </p>
         )}
         {open.map((t) => (

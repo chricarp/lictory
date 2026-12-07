@@ -402,7 +402,19 @@ function Reader({
   }, [x, y, endX, endY, endHeight]);
   return (
     <div className="relative">
-      {isEmpty ? (
+      {isEmpty && !reviewable ? (
+        // A task or bug: one quiet line, not a specification's box.
+        <button
+          type="button"
+          data-spec-empty
+          onClick={onEdit}
+          disabled={readOnly}
+          className="flex items-center gap-2 rounded-sm py-1 text-left text-sm text-muted-foreground focus-ring outline-none hover:text-foreground disabled:pointer-events-none"
+        >
+          <PenLine className="size-3.5" aria-hidden />
+          {readOnly ? "No description" : "Add a description"}
+        </button>
+      ) : isEmpty ? (
         <button
           type="button"
           data-spec-empty

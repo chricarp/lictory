@@ -232,7 +232,7 @@ function PreviewContent({
           <PriorityIcon priority={item.priority} />
           <span>{priorityMeta[item.priority].label}</span>
         </Field>
-        <Field label="Owner">
+        <Field label="Assignee">
           {item.assigneeId ? (
             <>
               <Avatar

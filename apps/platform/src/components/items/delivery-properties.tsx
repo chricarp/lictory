@@ -361,9 +361,7 @@ export function Relations({
           </Popover>
         )}
       </div>
-      {mine.length === 0 ? (
-        <p className="text-[13px] text-muted-foreground">No relations</p>
-      ) : (
+      {mine.length === 0 ? null : (
         <div className="space-y-3">
           {[...groups.entries()].map(([label, rows]) => (
             <div key={label}>

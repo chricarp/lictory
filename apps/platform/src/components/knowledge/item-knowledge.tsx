@@ -265,6 +265,8 @@ export function ItemKnowledge({
   };
   const empty =
     !knowledge.pages.length && !knowledge.source && !knowledge.proposals.length;
+  // A preview has no actions to offer, so nothing to show without pages.
+  if (compact && empty) return null;
   return (
     <section
       ref={sectionRef}
@@ -302,13 +304,7 @@ export function ItemKnowledge({
       {knowledge.source && (
         <SourceQuote source={knowledge.source} href={pageHref} />
       )}
-      {empty ? (
-        loaded && (
-          <p className="text-[13px] text-muted-foreground">
-            No pages. Mention {key} with “#” in a page to link it.
-          </p>
-        )
-      ) : knowledge.pages.length > 0 ? (
+      {empty ? null : knowledge.pages.length > 0 ? (
         <ul
           aria-label={`Pages about ${key}`}
           className="overflow-hidden rounded-lg border"

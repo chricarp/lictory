@@ -663,7 +663,7 @@ export function ItemDetail({
           onChange={canChange ? (priority) => update({ priority }) : undefined}
         />
       </Property>
-      <Property label="Owner">
+      <Property label="Assignee">
         <OwnerField
           itemId={item.id}
           assigneeId={item.assigneeId}

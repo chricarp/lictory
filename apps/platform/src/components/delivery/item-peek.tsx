@@ -352,7 +352,7 @@ function PeekContent({
                 hint={startHint}
               />
             </Row>
-            <Row label="Owner">
+            <Row label="Assignee">
               <OwnerField
                 itemId={item.id}
                 assigneeId={item.assigneeId}
