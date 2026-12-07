@@ -935,9 +935,6 @@ html {
 .job-last[data-tone="run"]::before {
   background: var(--lane-eng);
 }
-.agent-facts {
-  margin-top: 56px;
-}
 
 /* Agents: the runners scene under its copy, then the autonomy levels beside
    theirs. */

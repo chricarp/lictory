@@ -3,7 +3,6 @@ import type { ReactNode } from "react";
 import { ArrowUpRight } from "lucide-react";
 
 import {
-  agentFacts,
   faqs,
   harnesses,
   heroLead,
@@ -198,14 +197,6 @@ function Agents() {
         responsibilities you can change, and answers to the person who hired it.
       </SectionHeading>
       <AgentJobs />
-      <dl className="review-tools agent-facts" aria-label="Every agent at work">
-        {agentFacts.map(({ title, body }) => (
-          <div key={title}>
-            <dt>{title}</dt>
-            <dd>{body}</dd>
-          </div>
-        ))}
-      </dl>
 
       <div className="factory-detail-copy runners-copy">
         <h3>Coding agents on machines you control</h3>
