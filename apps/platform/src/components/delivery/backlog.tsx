@@ -223,6 +223,9 @@ function ProjectBacklog({ project }: { project: Project }) {
   };
   const canCreate =
     capabilities.editSpecifications || capabilities.changeProperties;
+  // Some row has a specification (or a blocking discussion) to show.
+  const specified = (rows: WorkItem[]) =>
+    rows.some((r) => r.refinementState || r.blockingThreads > 0);
   const section = (
     id: string,
     rows: WorkItem[],
@@ -260,13 +263,15 @@ function ProjectBacklog({ project }: { project: Project }) {
       }}
     >
       {header}
+      {/* A group of plain work (tasks, bugs) has no specification column:
+          a column of dashes only narrows the titles. */}
       {rows.length === 0 ? (
         <p className="border-t px-4 py-4 text-[13px] text-muted-foreground">
           {empty}
         </p>
       ) : (
         <>
-          <BacklogColumns />
+          <BacklogColumns specification={specified(rows)} />
           <ul className="border-t sm:border-t-0">
             {rows.map((item, index) => (
               <li key={item.id}>
@@ -275,6 +280,7 @@ function ProjectBacklog({ project }: { project: Project }) {
                 )}
                 <BacklogRow
                   item={item}
+                  specification={specified(rows)}
                   pullRequests={pullRequests.get(item.id)}
                   label={identifier(project, item.number)}
                   href={paths.item(
@@ -818,14 +824,18 @@ function IterationHeader({
 // Names the row's state columns once per list, so refinement ("In review")
 // and delivery ("In Progress") never have to be told apart by icon alone.
 // The cells carry the same meaning in their titles for assistive technology.
-export function BacklogColumns() {
+export function BacklogColumns({
+  specification = true,
+}: {
+  specification?: boolean;
+}) {
   return (
     <div
       aria-hidden
       className="hidden h-7 items-center gap-2 border-t border-b bg-muted/30 px-4 text-xs font-medium text-muted-foreground sm:flex"
     >
       <span className="min-w-0 flex-1">Item</span>
-      <span className="w-36 shrink-0">Specification</span>
+      {specification && <span className="w-36 shrink-0">Specification</span>}
       <span className="size-3.5 shrink-0 @min-[65rem]/frame:hidden" />
       <span className="hidden w-24 shrink-0 @min-[65rem]/frame:inline">
         Delivery
@@ -852,9 +862,12 @@ export function BacklogRow({
   selected,
   onOpen,
   pullRequests,
+  specification = true,
 }: {
   item: WorkItem;
   label: string;
+  // The list shows the specification column (some row has one).
+  specification?: boolean;
   href: string;
   // Its open pull requests, newest first.
   pullRequests?: readonly CodePullRequestEntity[];
@@ -943,7 +956,10 @@ export function BacklogRow({
         </span>
       )}
       {/* Fixed slots keep the columns aligned from row to row. */}
-      <span className="inline-flex shrink-0 items-center gap-2 text-xs text-muted-foreground sm:w-36">
+      <span
+        hidden={!specification}
+        className="inline-flex shrink-0 items-center gap-2 text-xs text-muted-foreground sm:w-36"
+      >
         {/* Every row says where its specification stands: a blank cell read
             as missing data. Plain work has no specification. */}
         {item.refinementState ? (
