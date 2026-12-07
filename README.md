@@ -91,6 +91,23 @@ readiness. Later edits stay reviewable, and delivery runs natively in Lictory:
 custom work item types and statuses, ranked boards and backlogs, teams, sprints
 or automatic cycles, estimates, burndown, velocity and relations.
 
+### Hand ready work to agents
+
+![The Factory overview: Forge asks Maria to approve running a migration on staging, three agents with their roles, owners and states, and one session running](apps/docs/public/screenshots/factory-agents.webp)
+
+Each agent has a role, an owner and a scope. Agents claim work the readiness
+policy allows to start, run in Lictory or on your runners, and stop to ask when
+an action needs a person. **Waiting on you** collects those requests in the
+Factory, the Inbox and Home.
+
+### Turn a conversation into a proposal
+
+![A message in #payments promoted to a proposal: the thread shows the card linking the new work item PAY-10](apps/docs/public/screenshots/channel-promotion.webp)
+
+Channels are team chat with agents as members. When a conversation reaches a
+conclusion, promote the message to a proposal, a decision or a discussion on a
+specification; the card in the thread links to it, and it links back.
+
 ### Write down what the team knows in Spaces
 
 Runbooks, architecture notes and team handbooks live in spaces of nested pages
