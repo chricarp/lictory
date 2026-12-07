@@ -178,7 +178,7 @@ at the prompt).
 
 ## Install
 
-`sudo lictory install` is a guided installation in nine steps. On a
+`sudo lictory install` is a guided installation in ten steps. On a
 terminal it shows menus (arrow keys or `j`/`k`, Enter), checks each answer
 as you type it and runs long steps behind a progress line, keeping their
 output in `/srv/lictory/<env>/logs/install-<timestamp>.log` (the tail is shown
@@ -216,9 +216,11 @@ when a step fails). Elsewhere (`--yes`, pipes, CI) it prints plain text;
 8. **Checking** that `https://<host>/readyz` answers; the timers start.
 9. **First administrator**: the account that manages Lictory and the
    organization it owns ([below](#the-first-administrator)).
-
-It ends with a summary: the address, the administrator, the admin console
-(`https://<host>/admin`) and what remains to do.
+10. **Next steps**: prints the address, the admin console
+    (`https://<host>/admin`), and how to connect a language model
+    (`sudo lictory ai setup` or `https://<host>/admin/ai`) when no AI provider
+    is set in the environment. Until a model is connected, members see the
+    instance setup gate.
 
 | TLS mode         | Who terminates TLS              | Notes                                                                                                                       |
 | ---------------- | ------------------------------- | --------------------------------------------------------------------------------------------------------------------------- |
@@ -309,6 +311,7 @@ other setting with `lictory config set KEY=value` (or `config edit`), or edit
 | Command                                                                           | What it does                                                                                                                                                                                                                                                   |
 | --------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `lictory install`                                                                 | Installs or reconfigures an environment (root)                                                                                                                                                                                                                 |
+| `lictory ai setup\|status\|check\|providers`                                      | Configures, inspects or live-checks the installation's language model and optional dictation provider ([AI providers](ai-providers.md)); `check` exits 1 when no model is connected or a check fails                                                           |
 | `lictory admin <command>`                                                         | Instance administration from the server ([below](#instance-administration))                                                                                                                                                                                    |
 | `lictory status [--json]`                                                         | Active release, image digests and service health (`deploy.sh status`), the address, channel and access policy                                                                                                                                                  |
 | `lictory doctor [--json]`                                                         | Host requirements, `.env`, services, the public route and certificate, DNS, replication slot, WAL, queued work, last backup and timers; exits 1 on any failure                                                                                                 |
@@ -543,10 +546,6 @@ license report, and can be read from the image itself:
 docker buildx imagetools inspect "$(sed -n 's/^API_IMAGE=//p' "lictory-$version.env")" \
   --format '{{ json (index .SBOM "linux/amd64").SPDX }}'
 ```
-
-Releases published before signing was introduced (0.24.0 and earlier, and
-the nightlies of that time) have neither signatures nor SBOM files; `cosign
-verify` reports that no signatures were found.
 
 ## Troubleshooting
 
