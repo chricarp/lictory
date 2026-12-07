@@ -1,5 +1,7 @@
 import assert from "node:assert/strict";
-import { readFileSync } from "node:fs";
+import { spawnSync } from "node:child_process";
+import { existsSync, readFileSync } from "node:fs";
+import { join } from "node:path";
 import { test } from "node:test";
 import {
   currentOffset,
@@ -52,4 +54,30 @@ void test("the highest offset stays within the port range", () => {
   for (const port of Object.values(portsAt(50000))) assert.ok(port < 65536);
   assert.equal(projectName("/srv/lictory"), "lictory-2");
   assert.equal(currentOffset({}), 0);
+});
+
+void test("developer and reference scripts answer --help without side effects and reject unknown args with exit 64", () => {
+  const hadEnv = existsSync(join(repository, ".env"));
+  for (const script of [
+    "scripts/dev-env.ts",
+    "scripts/dev.ts",
+    "scripts/check.ts",
+    "scripts/mcp-reference.ts",
+    "scripts/configuration-reference.ts",
+  ]) {
+    const help = spawnSync("bun", [join(repository, script), "--help"], {
+      cwd: repository,
+      encoding: "utf8",
+    });
+    assert.equal(help.status, 0, `${script} --help: ${help.stderr}`);
+    assert.match(help.stdout, /^Usage: /m, script);
+
+    const bad = spawnSync("bun", [join(repository, script), "--unknown-flag"], {
+      cwd: repository,
+      encoding: "utf8",
+    });
+    assert.equal(bad.status, 64, `${script} --unknown-flag: ${bad.stderr}`);
+    assert.match(bad.stderr, /Unknown argument/, script);
+  }
+  assert.equal(existsSync(join(repository, ".env")), hadEnv);
 });

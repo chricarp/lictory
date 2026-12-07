@@ -12,10 +12,32 @@
 // COLLABORATION_PORT, the website SITE_URL's port, and zero-cache is
 // expected on LICTORY_DEV_ZERO_PORT. `bun run dev:env` sets them all for a
 // second checkout. See docs/operations/development.md.
-import "dotenv/config";
 import { spawn, type ChildProcess } from "node:child_process";
 import { existsSync } from "node:fs";
 import { bunMismatch } from "./bun-version";
+
+const usage = `Usage: bun run dev
+
+Starts the API, worker, collaboration server, platform SPA and marketing site
+against the Docker development services (PostgreSQL, zero-cache, Mailpit).
+Run \`bun run dev:env\` and \`docker compose up -d --wait\` first.
+
+Options:
+  -h, --help  Show this help
+
+Guide: docs/operations/development.md`;
+
+const cliArgs = process.argv.slice(2);
+if (cliArgs.includes("-h") || cliArgs.includes("--help")) {
+  console.log(usage);
+  process.exit(0);
+}
+if (cliArgs.length) {
+  console.error(`Unknown argument: ${cliArgs[0]} (see --help).`);
+  process.exit(64);
+}
+
+await import("dotenv/config");
 
 // Empty variables count as unset.
 const or = (value: string | undefined, fallback: string) =>

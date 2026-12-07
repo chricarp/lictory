@@ -164,7 +164,27 @@ async function dockerReachesHost(image: string) {
   return result.status === 0;
 }
 
+const usage = `Usage: bun run dev:env
+
+Prepares .env for this checkout: copies .env.example if missing, assigns a free
+Compose project name and port offset beside other checkouts, and enables
+compose.host-network.yaml on Linux when a firewall blocks Docker → host traffic.
+
+Options:
+  -h, --help  Show this help
+
+Guide: docs/operations/development.md`;
+
 async function main() {
+  const args = process.argv.slice(2);
+  if (args.includes("-h") || args.includes("--help")) {
+    console.log(usage);
+    return;
+  }
+  if (args.length) {
+    console.error(`Unknown argument: ${args[0]} (see --help).`);
+    process.exit(64);
+  }
   const root = resolve(dirname(fileURLToPath(import.meta.url)), "..");
   const envPath = join(root, ".env");
   let text: string;

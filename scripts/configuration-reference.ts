@@ -144,6 +144,25 @@ function render() {
   return `${lines.join("\n")}\n`;
 }
 
+const cliArgs = process.argv.slice(2);
+if (cliArgs.includes("-h") || cliArgs.includes("--help")) {
+  console.log(`Usage: bun run config:docs
+       bun scripts/configuration-reference.ts [--check]
+
+Generates docs/operations/configuration.md from
+packages/core/src/config/declarations.ts.
+
+Options:
+  --check     Exit 1 when the file is out of date (writes nothing)
+  -h, --help  Show this help`);
+  process.exit(0);
+}
+const unknownArg = cliArgs.find((arg) => arg !== "--check");
+if (unknownArg) {
+  console.error(`Unknown argument: ${unknownArg} (see --help).`);
+  process.exit(64);
+}
+
 const options = await resolveConfig(output);
 const expected = await format(render(), { ...options, filepath: output });
 
