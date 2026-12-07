@@ -75,7 +75,6 @@ import {
   TeamFilterPicker,
   useTeamFilter,
 } from "@lictory/platform/components/delivery/board";
-import { LittoLauncher } from "@lictory/platform/components/intelligence/dock/launcher";
 
 const DAY = 86_400_000;
 const isoDate = (d: Date) => d.toISOString().slice(0, 10);
@@ -410,7 +409,6 @@ function ProjectBacklog({ project }: { project: Project }) {
                 <span className="max-sm:hidden">New item</span>
               </Button>
             )}
-            <LittoLauncher className="ml-1 max-sm:hidden" />
           </>
         }
       />

@@ -71,7 +71,6 @@ import {
 import { TypeIcon } from "@lictory/platform/components/items/icons";
 import { PriorityIcon } from "@lictory/platform/components/items/properties";
 import { ColorDot } from "@lictory/platform/components/items/labels";
-import { LittoLauncher } from "@lictory/platform/components/intelligence/dock/launcher";
 import { PageHeader } from "@lictory/platform/components/shell/page-header";
 import {
   ItemPreviewCard,
@@ -643,7 +642,6 @@ export function IssueList({
           {!compact && <span>{createLabel ?? "New item"}</span>}
         </Button>
       )}
-      {!compact && <LittoLauncher className="ml-1 max-sm:hidden" />}
     </>
   );
   return (

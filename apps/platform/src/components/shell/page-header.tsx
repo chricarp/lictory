@@ -11,6 +11,7 @@ import { cn } from "@lictory/core/lib/utils";
 import { Tooltip } from "@lictory/ui/tooltip";
 import { Link, usePathname } from "@lictory/platform/lib/navigation";
 import { ScrollStrip } from "@lictory/platform/components/shell/scroll-strip";
+import { LittoLauncher } from "@lictory/platform/components/intelligence/dock/launcher";
 
 type Crumb = { label: string; href: string };
 
@@ -43,6 +44,7 @@ export function PageHeader({
   actions,
   ownSearch = false,
   ownCreate = false,
+  litto = true,
   className,
 }: {
   // The page's heading (h1).
@@ -72,6 +74,9 @@ export function PageHeader({
   // item). On phones the shell's global create gives way, so the bar never
   // shows two "+" buttons side by side.
   ownCreate?: boolean;
+  // Litto's launcher closes every header, in the same place on every page
+  // (⌘J anywhere). Litto's own page leaves it out.
+  litto?: boolean;
   className?: string;
 }) {
   const phone = useContext(PhoneChromeContext);
@@ -158,13 +163,15 @@ export function PageHeader({
           </div>
         </ScrollStrip>
       )}
-      {(actions ?? phone) && (
+      {(actions || phone || litto) && (
         <div className="ml-auto flex shrink-0 items-center gap-1.5">
           {actions}
+          {litto && <LittoLauncher />}
           {phone && (
             <div className="contents lg:hidden">
               {!ownSearch && phone.search}
               {!ownCreate && phone.trailing}
+              {litto && <LittoLauncher compact />}
             </div>
           )}
         </div>
