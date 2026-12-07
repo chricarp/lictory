@@ -3019,7 +3019,7 @@ function PullRequestView({
                 roleOptions.length > 0 && (
                   <div className="flex gap-1.5">
                     <DropdownSelect
-                      placeholder="Add a reviewing discipline…"
+                      placeholder="Discipline…"
                       aria-label="PR reviewing discipline"
                       className="min-w-0 flex-1"
                       value={roleId}

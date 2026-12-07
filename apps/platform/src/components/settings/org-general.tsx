@@ -381,7 +381,7 @@ function BrandColor() {
               spellCheck={false}
               maxLength={7}
               disabled={pending}
-              className="w-28 font-mono"
+              className="w-36 font-mono"
             />
             <Button
               type="submit"
