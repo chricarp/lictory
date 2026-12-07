@@ -260,7 +260,7 @@ function CodeBlock({ children }: { children?: ReactNode }) {
               setTimeout(() => setCopied(false), 2000);
             });
           }}
-          className="inline-flex h-6 items-center gap-1 rounded-md px-1.5 font-sans transition-colors hover:bg-background hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring/60 focus-visible:outline-none"
+          className="inline-flex h-6 items-center gap-1 rounded-md px-1.5 font-sans focus-ring transition-colors outline-none hover:bg-background hover:text-foreground"
         >
           {copied ? (
             <Check className="size-3" aria-hidden />

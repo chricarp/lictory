@@ -25,7 +25,6 @@ import { identifier, needsMyReview } from "@lictory/core/lib/work-items";
 import type { WorkItem } from "@lictory/core/contracts/protocol";
 import { lifecycleStage, readyForSelection } from "@lictory/core/lib/lifecycle";
 import { useWorkspace } from "@lictory/platform/components/workspace/provider";
-import { LittoLauncher } from "@lictory/platform/components/intelligence/dock/launcher";
 import {
   PageHeader,
   PageTabs,
@@ -516,7 +515,6 @@ export function Inbox() {
               <Settings2 className="size-3.5" aria-hidden />
               Notification settings
             </Link>
-            <LittoLauncher />
           </>
         }
       />

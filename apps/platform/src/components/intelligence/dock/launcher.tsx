@@ -22,12 +22,12 @@ function useLitto() {
 }
 
 const pill =
-  "inline-flex h-8 shrink-0 items-center gap-1.5 rounded-full text-[13px] font-medium whitespace-nowrap transition-[background-color,color,box-shadow,transform] duration-150 focus-visible:ring-2 focus-visible:ring-ring/60 focus-visible:outline-none active:scale-[0.97]";
+  "inline-flex h-8 shrink-0 items-center gap-1.5 rounded-full text-[13px] font-medium whitespace-nowrap transition-[background-color,color,box-shadow,transform] duration-150 outline-none focus-ring active:scale-[0.97]";
 
-// Opens and closes Litto's side sheet from a page header. It lives in the
-// header's trailing actions on every page that has one, so the assistant is
-// always in the same place and never floats over the work.
-// Phones and tablets reach it from the app's top bar instead (`compact`).
+// Opens and closes Litto's side sheet from a page header. `PageHeader`
+// draws it last in every header, so the assistant is always in the same
+// place and never floats over the work. Phones and tablets get the icon
+// (`compact`) in the same bar.
 export function LittoLauncher({
   className,
   compact = false,
@@ -65,7 +65,9 @@ export function LittoLauncher({
       // Keeps the page's text selection, which travels with the question.
       onMouseDown={(e) => e.preventDefault()}
       aria-keyshortcuts="Meta+J Control+J"
-      aria-label={label}
+      // The pill's visible words are its name (WCAG 2.5.3); the pressed
+      // state says it is open. The icon alone needs a label.
+      aria-label={compact ? label : undefined}
       title={`${open ? "Close" : "Open"} Litto  ${shortcut}`}
       data-litto-launcher
       className={cn(

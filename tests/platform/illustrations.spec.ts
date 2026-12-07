@@ -153,7 +153,7 @@ test("empty states show theme-aware artwork that reacts to the pointer and stays
   await page
     .getByRole("textbox", { name: "Filter by title or identifier" })
     .fill("");
-  await page.getByRole("button", { name: "Create a proposal C" }).click();
+  await page.getByRole("button", { name: "New proposal C" }).click();
   await page
     .getByRole("textbox", { name: "Title", exact: true })
     .fill("First proposal");

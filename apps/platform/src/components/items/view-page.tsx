@@ -220,7 +220,7 @@ export function ViewPage({
                 ? "Nothing ready for delivery"
                 : stage === "review"
                   ? "Nothing in review"
-                  : "Nothing in refinement yet"
+                  : "Nothing in refinement"
             : view === "needs-my-review"
               ? "No reviews waiting for you"
               : `Nothing in “${meta.label}”`
@@ -236,17 +236,10 @@ export function ViewPage({
           </Link>
         ) : overview ? (
           proposals ? (
-            noProposalNote
+            (noProposalNote ??
+            "A rough idea is enough. Reviewers and agents refine it.")
           ) : (
-            <span>
-              {noProposalNote}
-              <Link
-                className="mt-3 block text-primary hover:underline"
-                href={paths.proposals(organization.slug, project.key)}
-              >
-                Explore proposals →
-              </Link>
-            </span>
+            noProposalNote
           )
         ) : undefined
       }
@@ -296,7 +289,8 @@ export function ViewPage({
                 </Link>
               ))}
             </nav>
-            <ProjectKnowledge project={project} />
+            {/* A project with no work yet has one thing to do first. */}
+            {projectItems.length > 0 && <ProjectKnowledge project={project} />}
           </div>
         )
       }

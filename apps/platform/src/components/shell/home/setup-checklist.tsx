@@ -154,11 +154,20 @@ export function SetupChecklist({
               >
                 {step.title}
               </span>
-              {step.done && step.note && (
-                <span className="block text-xs leading-4 text-muted-foreground">
-                  {step.note}
-                </span>
-              )}
+              {step.done &&
+                step.note &&
+                (step.action ? (
+                  <Link
+                    href={step.action.href}
+                    className="block w-fit rounded-sm text-xs leading-4 text-muted-foreground underline underline-offset-2 focus-ring outline-none hover:text-foreground"
+                  >
+                    {step.note}
+                  </Link>
+                ) : (
+                  <span className="block text-xs leading-4 text-muted-foreground">
+                    {step.note}
+                  </span>
+                ))}
               {!step.done && (
                 <span className="block text-xs leading-4 text-muted-foreground">
                   {step.action

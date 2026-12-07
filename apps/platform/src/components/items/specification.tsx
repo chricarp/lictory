@@ -116,7 +116,7 @@ export function Specification({
                 type="button"
                 onClick={() => setMode("edit")}
                 title="Open the editor to save them as a revision"
-                className="inline-flex h-6 items-center gap-1.5 rounded-full bg-warning/10 px-2.5 text-xs font-medium text-warning outline-none hover:bg-warning/15 focus-visible:ring-2 focus-visible:ring-ring/60"
+                className="inline-flex h-6 items-center gap-1.5 rounded-full bg-warning/10 px-2.5 text-xs font-medium text-warning focus-ring outline-none hover:bg-warning/15"
               >
                 <span
                   aria-hidden
@@ -402,7 +402,19 @@ function Reader({
   }, [x, y, endX, endY, endHeight]);
   return (
     <div className="relative">
-      {isEmpty ? (
+      {isEmpty && !reviewable ? (
+        // A task or bug: one quiet line, not a specification's box.
+        <button
+          type="button"
+          data-spec-empty
+          onClick={onEdit}
+          disabled={readOnly}
+          className="flex items-center gap-2 rounded-sm py-1 text-left text-sm text-muted-foreground focus-ring outline-none hover:text-foreground disabled:pointer-events-none"
+        >
+          <PenLine className="size-3.5" aria-hidden />
+          {readOnly ? "No description" : "Add a description"}
+        </button>
+      ) : isEmpty ? (
         <button
           type="button"
           data-spec-empty

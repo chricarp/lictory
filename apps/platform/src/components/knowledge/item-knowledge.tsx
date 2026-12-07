@@ -154,7 +154,7 @@ export function ItemKnowledge({
   compact?: boolean;
 }) {
   const { organization, mutateConfirmed, memberName } = useWorkspace();
-  const { knowledge, loaded } = useItemKnowledge(item);
+  const { knowledge } = useItemKnowledge(item);
   const key = identifier(project, item.number);
   const requests = useMemo(
     () =>
@@ -265,6 +265,8 @@ export function ItemKnowledge({
   };
   const empty =
     !knowledge.pages.length && !knowledge.source && !knowledge.proposals.length;
+  // A preview has no actions to offer, so nothing to show without pages.
+  if (compact && empty) return null;
   return (
     <section
       ref={sectionRef}
@@ -302,13 +304,7 @@ export function ItemKnowledge({
       {knowledge.source && (
         <SourceQuote source={knowledge.source} href={pageHref} />
       )}
-      {empty ? (
-        loaded && (
-          <p className="text-[13px] text-muted-foreground">
-            No pages. Mention {key} with “#” in a page to link it.
-          </p>
-        )
-      ) : knowledge.pages.length > 0 ? (
+      {empty ? null : knowledge.pages.length > 0 ? (
         <ul
           aria-label={`Pages about ${key}`}
           className="overflow-hidden rounded-lg border"
@@ -492,7 +488,7 @@ function KnowledgeRow({
       <Link
         key={commitId}
         href={`${href}?commit=${commitId}`}
-        className="relative z-10 rounded-sm font-medium text-foreground underline decoration-foreground/30 underline-offset-2 outline-none hover:decoration-foreground focus-visible:ring-2 focus-visible:ring-ring/60"
+        className="relative z-10 rounded-sm font-medium text-foreground underline decoration-foreground/30 underline-offset-2 focus-ring outline-none hover:decoration-foreground"
       >
         {n ? `v${n}` : "pinned version"}
         <span className="sr-only">
@@ -515,7 +511,7 @@ function KnowledgeRow({
         <Link
           href={`${href}#block-${mention.blockIds[0]}`}
           title={`Opens the latest version of “${title}” where it mentions ${itemKey}`}
-          className="relative z-10 rounded-sm font-medium text-foreground underline decoration-foreground/30 underline-offset-2 outline-none hover:decoration-foreground focus-visible:ring-2 focus-visible:ring-ring/60"
+          className="relative z-10 rounded-sm font-medium text-foreground underline decoration-foreground/30 underline-offset-2 focus-ring outline-none hover:decoration-foreground"
         >
           Mentioned in latest
         </Link>
@@ -765,10 +761,7 @@ function AttachForm({
             >
               <Radio
                 value={p}
-                className={cn(
-                  radioClass,
-                  "mt-0.5 focus-visible:ring-2 focus-visible:ring-ring/60",
-                )}
+                className={cn(radioClass, "mt-0.5 focus-ring outline-none")}
                 // Focus lands on the chosen purpose when the step opens.
                 autoFocus={purpose === p}
               >
@@ -993,14 +986,14 @@ function ProposeForm({
         }}
         aria-invalid={error?.field === "title" || undefined}
         aria-describedby={describedBy("title", `${titleId}-hint`)}
-        className="h-8 w-full rounded-md border bg-background px-2 text-[13px] outline-none placeholder:text-placeholder focus-visible:ring-2 focus-visible:ring-ring/60 touch:text-base"
+        className="h-8 w-full rounded-md border bg-background px-2 text-[13px] focus-ring outline-none placeholder:text-placeholder touch:text-base"
       />
       <Collapsible
         open={advanced}
         onOpenChange={(open) => setAdvanced(open)}
         className="text-xs"
       >
-        <CollapsibleTrigger className="flex w-fit cursor-pointer items-center rounded-sm text-xs font-normal text-muted-foreground outline-none select-none hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring/60">
+        <CollapsibleTrigger className="flex w-fit cursor-pointer items-center rounded-sm text-xs font-normal text-muted-foreground focus-ring outline-none select-none hover:text-foreground">
           <ChevronRight
             className="mr-1 size-3 transition-transform duration-150 in-data-open:rotate-90"
             aria-hidden
@@ -1024,7 +1017,7 @@ function ProposeForm({
             }}
             aria-invalid={error?.field === "name" || undefined}
             aria-describedby={describedBy("name")}
-            className="h-8 w-full rounded-md border bg-background px-2 font-mono text-[13px] outline-none focus-visible:ring-2 focus-visible:ring-ring/60 touch:text-base"
+            className="h-8 w-full rounded-md border bg-background px-2 font-mono text-[13px] focus-ring outline-none touch:text-base"
           />
         </CollapsiblePanel>
       </Collapsible>

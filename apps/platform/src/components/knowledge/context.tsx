@@ -515,7 +515,7 @@ export function IterationNotesForm({
             value={title}
             maxLength={200}
             onValueChange={setTitle}
-            className="h-8 rounded-md border bg-background px-2 text-[13px] outline-none focus-visible:ring-2 focus-visible:ring-ring/60 touch:text-base"
+            className="h-8 rounded-md border bg-background px-2 text-[13px] focus-ring outline-none touch:text-base"
           />
         </>
       )}

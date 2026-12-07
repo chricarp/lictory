@@ -5,6 +5,7 @@ import {
   useReducedMotion,
 } from "motion/react";
 import {
+  Bot,
   CircleAlert,
   FileText,
   ListChecks,
@@ -60,9 +61,11 @@ export function Intelligence() {
 }
 
 function IntelligenceShell() {
-  const { activeId, newChat } = useChats();
+  const { activeId, newChat, chats, loaded } = useChats();
   const [listOpen, setListOpen] = useState(false);
   const [listHidden, setListHidden] = useState(false);
+  // No conversations yet: no empty list beside the first one.
+  const none = loaded && chats.length === 0;
 
   // ⌘⇧O / Ctrl+Shift+O starts a new conversation.
   useEffect(() => {
@@ -83,7 +86,7 @@ function IntelligenceShell() {
   return (
     <div className="flex h-full min-h-0">
       <AnimatePresence initial={false}>
-        {!listHidden && (
+        {!listHidden && !none && (
           <motion.aside
             key="list"
             initial={{ width: 0, opacity: 0 }}
@@ -129,11 +132,13 @@ function IntelligenceShell() {
           ) : (
             <NewConversation
               toolbar={
-                <ListToggles
-                  hidden={listHidden}
-                  onToggle={() => setListHidden((h) => !h)}
-                  onOpenMobile={() => setListOpen(true)}
-                />
+                !none && (
+                  <ListToggles
+                    hidden={listHidden}
+                    onToggle={() => setListHidden((h) => !h)}
+                    onOpenMobile={() => setListOpen(true)}
+                  />
+                )
               }
             />
           )}
@@ -178,12 +183,13 @@ function ListToggles({
 }
 
 // The page's header: the conversation's title (the page's h1), then the
-// conversation list's toggle and "New chat".
+// conversation list's toggle and "New conversation".
 function Header({ title, toolbar }: { title: ReactNode; toolbar: ReactNode }) {
   const { newChat } = useChats();
   return (
     <PageHeader
       title={title}
+      litto={false}
       actions={
         <>
           {toolbar}
@@ -193,7 +199,7 @@ function Header({ title, toolbar }: { title: ReactNode; toolbar: ReactNode }) {
             onClick={newChat}
             title="New conversation (⌘⇧O)"
           >
-            <SquarePen className="size-3.5" /> New chat
+            <SquarePen className="size-3.5" /> New conversation
           </Button>
         </>
       }
@@ -255,10 +261,10 @@ function NewConversation({ toolbar }: { toolbar: ReactNode }) {
       : []),
     {
       icon: <FileText className="size-4" />,
-      title: "Draft a story",
+      title: "Draft a proposal",
       prompt: project
-        ? `Draft a new story in ${project.key} for `
-        : "Draft a new story for ",
+        ? `Draft a proposal in ${project.key} for `
+        : "Draft a proposal for ",
       send: false,
     },
     {
@@ -268,18 +274,25 @@ function NewConversation({ toolbar }: { toolbar: ReactNode }) {
       send: true,
     },
     {
+      icon: <Bot className="size-4" />,
+      title: "What are agents working on?",
+      prompt:
+        "What are the agents working on, and which of them wait on a person?",
+      send: true,
+    },
+    {
+      icon: <Search className="size-4" />,
+      title: "Find gaps in a specification",
+      prompt: "Find missing acceptance criteria and failure behavior in ",
+      send: false,
+    },
+    {
       icon: <Zap className="size-4" />,
       title: team ? `How is ${team.name} doing?` : "Sprint status",
       prompt: team
         ? `Summarize the active iteration for ${team.name}: progress, risks and blocked items.`
         : "Summarize the active iteration: progress, risks and blocked items.",
       send: true,
-    },
-    {
-      icon: <Search className="size-4" />,
-      title: "Find gaps in a spec",
-      prompt: "Find missing acceptance criteria and failure behavior in ",
-      send: false,
     },
   ].slice(0, 4);
   const stagger = (i: number) =>
@@ -323,7 +336,7 @@ function NewConversation({ toolbar }: { toolbar: ReactNode }) {
               autoFocus
               onSend={start}
               organizationId={organization.id}
-              context={`${organization.name} permissions · you decide`}
+              context="Acts as you · you approve changes"
             />
           </motion.div>
           <motion.div {...stagger(1)} className="mt-4">
@@ -448,7 +461,7 @@ function ChatThread({ chat }: { chat: LittoChat }) {
                 : undefined
             }
             organizationId={organization.id}
-            context={`${organization.name} permissions · you decide`}
+            context="Acts as you · you approve changes"
           />
           <p className="mt-2 text-center text-[11px] text-muted-foreground/80">
             Litto can be wrong; people decide.

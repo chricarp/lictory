@@ -108,7 +108,7 @@ export function IssueStatus({
           {...props}
           aria-label={`Status: ${label}`}
           className={cn(
-            "inline-flex h-7 items-center gap-1.5 rounded-md text-[13px] outline-none hover:bg-muted focus-visible:ring-2 focus-visible:ring-ring/60 disabled:pointer-events-none",
+            "inline-flex h-7 items-center gap-1.5 rounded-md text-[13px] focus-ring outline-none hover:bg-muted disabled:pointer-events-none",
             compact ? "w-7 justify-center" : "px-1.5",
           )}
         >
@@ -191,7 +191,7 @@ export function RefinementStatus({
         <button
           {...props}
           aria-label={`Refinement: ${refinementMeta[state].label}`}
-          className="inline-flex h-7 items-center gap-1.5 rounded-md px-1.5 text-[13px] outline-none hover:bg-muted focus-visible:ring-2 focus-visible:ring-ring/60 disabled:pointer-events-none"
+          className="inline-flex h-7 items-center gap-1.5 rounded-md px-1.5 text-[13px] focus-ring outline-none hover:bg-muted disabled:pointer-events-none"
         >
           {content}
         </button>

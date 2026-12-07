@@ -145,34 +145,37 @@ export function ChannelBrowser() {
         />
         <div className="min-h-0 flex-1 overflow-y-auto">
           <div className="mx-auto max-w-3xl space-y-6 px-4 py-6 sm:px-6">
-            <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
-              <div className="relative min-w-48 flex-1">
-                <Search
-                  className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-muted-foreground"
-                  aria-hidden
-                />
-                <Input
-                  type="search"
-                  aria-label="Find a channel"
-                  placeholder="Find a channel"
-                  value={query}
-                  onChange={(e) => setQuery(e.target.value)}
-                  className="h-9 pl-9 text-[14px]"
-                />
-              </div>
-              {/* Only when there is something archived to show. */}
-              {archivedCount > 0 && (
-                <label className="flex min-h-6 w-fit items-center gap-2 text-[13px] text-muted-foreground">
-                  <Checkbox
-                    checked={showArchived}
-                    onCheckedChange={(checked) =>
-                      setShowArchived(checked === true)
-                    }
+            {/* Nothing to find yet: the empty state's one action. */}
+            {list.some((c) => c.kind !== "direct") && (
+              <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
+                <div className="relative min-w-48 flex-1">
+                  <Search
+                    className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-muted-foreground"
+                    aria-hidden
                   />
-                  Show {archivedCount} archived
-                </label>
-              )}
-            </div>
+                  <Input
+                    type="search"
+                    aria-label="Find a channel"
+                    placeholder="Find a channel"
+                    value={query}
+                    onChange={(e) => setQuery(e.target.value)}
+                    className="h-9 pl-9 text-[14px]"
+                  />
+                </div>
+                {/* Only when there is something archived to show. */}
+                {archivedCount > 0 && (
+                  <label className="flex min-h-6 w-fit items-center gap-2 text-[13px] text-muted-foreground">
+                    <Checkbox
+                      checked={showArchived}
+                      onCheckedChange={(checked) =>
+                        setShowArchived(checked === true)
+                      }
+                    />
+                    Show {archivedCount} archived
+                  </label>
+                )}
+              </div>
+            )}
             {!loaded && !list.length ? null : shown ? (
               <ul
                 aria-label="Channels"

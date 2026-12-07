@@ -1007,7 +1007,7 @@ function DraftEditor({
           {titleLabel}
           <Input
             aria-label={titleLabel}
-            className="h-10 w-full rounded-md border border-input bg-card px-3 text-base font-semibold outline-none focus-visible:ring-2 focus-visible:ring-ring/60"
+            className="h-10 w-full rounded-md border border-input bg-card px-3 text-base font-semibold focus-ring outline-none"
             value={title}
             disabled={!editable}
             maxLength={240}
@@ -1339,7 +1339,7 @@ function ClosedNotice({
       {snapshot.closed === "signedOut" ? (
         <a
           href={`/sign-in?returnTo=${encodeURIComponent(location.pathname + location.search)}`}
-          className="inline-flex h-7 items-center rounded-full bg-primary px-3 text-xs font-medium text-primary-foreground outline-none focus-visible:ring-2 focus-visible:ring-ring/60"
+          className="inline-flex h-7 items-center rounded-full bg-primary px-3 text-xs font-medium text-primary-foreground focus-ring outline-none"
         >
           Sign in
         </a>

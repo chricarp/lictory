@@ -75,7 +75,7 @@ export function UnlinkedLogins({
   return (
     <p className="text-xs text-muted-foreground">
       {unlinked.join(", ")}: {host} {unlinked.length === 1 ? "login" : "logins"}{" "}
-      not linked to a member. Link yours under{" "}
+      not linked to a member. Each person links their own under{" "}
       <Link
         href={paths.settings(organization.slug, "code")}
         className="underline underline-offset-2 hover:text-foreground"

@@ -54,7 +54,7 @@ export const factorySection: NavSection = {
   // Inbox's count already holds it (one number for what waits on me,
   // everywhere), so the Factory only says which part of that number is
   // here, counted as the Inbox's "Agents waiting on you" and the overview's
-  // "Agents need you" count it, one row per request.
+  // "Waiting on you" count it, one row per request.
   useBadge: () => {
     const waiting = useWaitingOnYou();
     const agents = waiting.filter(

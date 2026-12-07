@@ -163,7 +163,7 @@ export function IconField({
             key={choice.label}
             value={choice.value ?? NO_ICON}
             className={cn(
-              "grid h-9 min-w-9 cursor-pointer place-items-center rounded-full border border-transparent bg-transparent px-2 text-[17px] text-foreground shadow-(--shadow-border) transition-[background-color,box-shadow] duration-150 ease-out outline-none not-data-checked:hover:bg-muted focus-visible:ring-2 focus-visible:ring-ring/60 data-checked:bg-card data-checked:shadow-[0_0_0_2px_var(--foreground)] data-disabled:cursor-default",
+              "grid h-9 min-w-9 cursor-pointer place-items-center rounded-full border border-transparent bg-transparent px-2 text-[17px] text-foreground shadow-(--shadow-border) focus-ring transition-[background-color,box-shadow] duration-150 ease-out outline-none not-data-checked:hover:bg-muted data-checked:bg-card data-checked:shadow-[0_0_0_2px_var(--foreground)] data-disabled:cursor-default",
               choice.value === null &&
                 "px-3 text-xs text-muted-foreground data-checked:text-foreground",
             )}
@@ -200,7 +200,7 @@ export function IconPicker({
           aria-label={value ? `Icon: ${value}` : "Icon: none"}
           title="Choose an icon"
           className={cn(
-            "grid size-10 shrink-0 place-items-center rounded-xl border border-foreground/15 bg-card text-xl shadow-xs transition-[background-color,scale] duration-150 ease-out outline-none hover:bg-muted focus-visible:ring-2 focus-visible:ring-ring/60 enabled:active:scale-[0.96] disabled:cursor-not-allowed disabled:opacity-60",
+            "grid size-10 shrink-0 place-items-center rounded-xl border border-foreground/15 bg-card text-xl shadow-xs focus-ring transition-[background-color,scale] duration-150 ease-out outline-none hover:bg-muted enabled:active:scale-[0.96] disabled:cursor-not-allowed disabled:opacity-60",
             className,
           )}
         >

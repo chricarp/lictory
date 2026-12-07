@@ -24,8 +24,7 @@ export type SetupFacts = {
   invited: number;
 };
 
-export type SetupStepId =
-  "proposal" | "team" | "code" | "runner" | "agent" | "channel";
+export type SetupStepId = "agent" | "proposal" | "team" | "code" | "channel";
 
 export type SetupStep = {
   id: SetupStepId;
@@ -43,10 +42,29 @@ export function setupSteps(
   org: string,
   isAdmin: boolean,
 ): { steps: SetupStep[]; done: number; complete: boolean } {
+  const codeHost = facts.codeConnections.some((c) => c.status === "active");
+  // Connected at least once: a laptop that sleeps stays set up. Lictory's
+  // own runner for hosted agents is no machine.
+  const machine = facts.runners.some(
+    (r) => !r.hosted && !r.revokedAt && r.lastSeenAt !== null,
+  );
   const steps: SetupStep[] = [
     {
-      // The product's core loop comes first: the factory builds what a
-      // reviewed specification says.
+      // An agent that works in Lictory needs no setup, so the factory's
+      // first win comes first. Coding agents also need a runner, which the
+      // code host step points to once code is connected.
+      id: "agent",
+      title: "Hire your first agent",
+      detail: "Triager, planner, scribe… no setup",
+      done: facts.agents.some((a) => !a.archivedAt),
+      action: {
+        label: "New agent",
+        href: paths.factory(org) + "/agents?new=1",
+      },
+    },
+    {
+      // The product's core loop: the factory builds what a reviewed
+      // specification says.
       id: "proposal",
       title: "Write a first proposal",
       detail: "Agents build the approved revision",
@@ -75,28 +93,19 @@ export function setupSteps(
     {
       id: "code",
       title: "Connect a code host",
-      detail: "GitHub, GitLab or Bitbucket",
-      done: facts.codeConnections.some((c) => c.status === "active"),
-      action: isAdmin
-        ? { label: "Connect", href: paths.settings(org, "code") }
-        : null,
-    },
-    {
-      id: "runner",
-      title: "Connect a runner",
-      detail: "A server, VPS or laptop where agents work",
-      // Connected at least once: a laptop that sleeps stays set up.
-      done: facts.runners.some(
-        (r) => !r.hosted && !r.revokedAt && r.lastSeenAt !== null,
-      ),
-      action: { label: "Add runner", href: paths.factory(org) + "/runners" },
-    },
-    {
-      id: "agent",
-      title: "Create an agent",
-      detail: "People mention it in channels",
-      done: facts.agents.some((a) => !a.archivedAt),
-      action: { label: "Create agent", href: paths.factory(org) + "/agents" },
+      detail: "So agents can open pull requests",
+      done: codeHost,
+      // Optional, so it never holds the checklist open: said once code is
+      // connected, with the way to add one.
+      ...(codeHost &&
+        !machine && { note: "Add a runner so agents can change code" }),
+      action: codeHost
+        ? machine
+          ? null
+          : { label: "Add runner", href: paths.factory(org) + "/runners" }
+        : isAdmin
+          ? { label: "Connect", href: paths.settings(org, "code") }
+          : null,
     },
     {
       id: "channel",

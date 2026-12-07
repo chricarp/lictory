@@ -292,7 +292,7 @@ export function CommandPalette({
         id: `create-${type.id}`,
         label: type.hasSpecification
           ? `New ${type.name} proposal`
-          : `Create ${type.name}`,
+          : `New ${type.name}`,
         group: "Create",
         icon: <TypeIcon type={type} />,
         keywords: type.hasSpecification

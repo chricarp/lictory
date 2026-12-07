@@ -203,7 +203,7 @@ export function CreateSpaceDialog({
               onClick={() => setShowAddress(true)}
               aria-label="Customize address"
               aria-describedby={`${ids.slug}-preview`}
-              className="group/address flex max-w-full min-w-0 items-center gap-2 rounded-sm text-xs outline-none focus-visible:ring-2 focus-visible:ring-ring/60"
+              className="group/address flex max-w-full min-w-0 items-center gap-2 rounded-sm text-xs focus-ring outline-none"
             >
               <span className="shrink-0 font-medium text-muted-foreground underline decoration-muted-foreground/40 underline-offset-2 group-hover/address:text-foreground group-hover/address:decoration-foreground/60">
                 Customize address
@@ -234,7 +234,7 @@ export function CreateSpaceDialog({
           render={<section aria-labelledby={ids.access} />}
           className="overflow-hidden rounded-xl ring-1 ring-foreground/10 ring-inset"
         >
-          <CollapsibleTrigger className="flex w-full items-center gap-3 px-3.5 py-2.5 text-left outline-none after:content-none hover:bg-muted/50 focus-visible:ring-2 focus-visible:ring-ring/60 focus-visible:ring-inset">
+          <CollapsibleTrigger className="flex w-full items-center gap-3 px-3.5 py-2.5 text-left focus-ring-inset outline-none after:content-none hover:bg-muted/50">
             <span className="min-w-0 flex-1">
               <span
                 id={ids.access}

@@ -342,7 +342,7 @@ function TwoFactorRequired({ organizationName }: { organizationName: string }) {
         action={
           <Link
             href={`/account?returnTo=${encodeURIComponent(pathname)}#two-factor`}
-            className="inline-flex h-8 items-center rounded-md bg-primary px-3 text-[13px] font-medium text-primary-foreground outline-none hover:bg-primary/90 focus-visible:ring-2 focus-visible:ring-ring/60"
+            className="inline-flex h-8 items-center rounded-md bg-primary px-3 text-[13px] font-medium text-primary-foreground focus-ring outline-none hover:bg-primary/90"
           >
             Set up two-factor authentication
           </Link>

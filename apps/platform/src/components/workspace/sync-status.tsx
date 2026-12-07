@@ -158,7 +158,7 @@ export function SyncStatus() {
           data-sync-status={presentation}
           data-pending={pending.length}
           className={cn(
-            "flex h-7 shrink-0 items-center justify-center gap-1.5 rounded-md transition-[background-color,color] duration-150 ease-out hover:bg-sidebar-accent focus-visible:ring-2 focus-visible:ring-ring/60 focus-visible:outline-none",
+            "flex h-7 shrink-0 items-center justify-center gap-1.5 rounded-md focus-ring transition-[background-color,color] duration-150 ease-out outline-none hover:bg-sidebar-accent",
             word ? "px-2 text-xs font-medium" : "w-7",
             presentation === "idle" && "text-muted-foreground/70",
             recovering && "text-muted-foreground",
@@ -238,7 +238,7 @@ export function PhoneSyncNotice() {
           {...props}
           data-phone-sync-notice={presentation}
           className={cn(
-            "flex min-h-9 w-full shrink-0 items-center gap-2 border-b px-4 py-1.5 text-left text-xs font-medium focus-visible:ring-2 focus-visible:ring-ring/60 focus-visible:outline-none focus-visible:ring-inset lg:hidden",
+            "flex min-h-9 w-full shrink-0 items-center gap-2 border-b px-4 py-1.5 text-left text-xs font-medium focus-ring-inset outline-none lg:hidden",
             presentation === "offline" && "bg-warning/10 text-warning",
             presentation === "recovering" && "bg-muted text-muted-foreground",
             (presentation === "attention" || presentation === "access") &&

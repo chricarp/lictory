@@ -26,7 +26,7 @@ const codeChecks = [
   },
   {
     kind: "checks_passed",
-    hint: "Required checks on the head commit",
+    hint: "The checks the code host marks required",
   },
   {
     kind: "code_review_approved",

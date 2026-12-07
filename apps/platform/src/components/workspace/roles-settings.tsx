@@ -77,7 +77,11 @@ export function People() {
         id="members"
         icon={<Users />}
         title="Members"
-        description="Choose a project chip to change someone’s project role and disciplines."
+        description={
+          isAdmin
+            ? "Choose a project chip to change someone’s project role and disciplines."
+            : undefined
+        }
         action={
           <span className="text-xs text-muted-foreground tabular-nums">
             {directory.members.length}{" "}
