@@ -29,7 +29,6 @@ test("members see where content goes and an instance administrator checks the pr
     key: "PRV",
     users: [`Ada Operator ${run}`],
   });
-  await seeded.command({ type: "setAiPolicy", enabled: true });
   const owner = seeded.users[0]!;
   const client = postgres(process.env.DATABASE_URL!, { max: 1 });
   try {

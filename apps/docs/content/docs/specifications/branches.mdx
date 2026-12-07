@@ -13,7 +13,7 @@ The behavior is Git-inspired (a proposed change is a branch, a version a
 commit, its review a pull request, applying it a merge), but you never need
 those words.
 
-![A proposed change on PAY-7, “Add chargeback as a reason code”: applying is blocked until the QA and Engineering approvals arrive, no blocking discussions and no conflicts, the required reviewers Pending, and Apply change disabled](/screenshots/work-pull-request.webp)
+![A proposed change on PAY-7, “Add chargeback as a reason code”: the Lictory Intelligence review passed, applying waits on the QA and Engineering approvals, no blocking discussions and no conflicts, the required reviewers Pending, and Apply change disabled](/screenshots/work-pull-request.webp)
 
 ## When to use it
 
@@ -143,7 +143,7 @@ The review has four tabs:
 - **Conversation**: the description, the proposed breakdown and its
   discussions.
 - **Versions**: what it brings in.
-- **Actions**: the [Lictory Actions](/ai/reviews) that ran on it.
+- **Checks**: the [automated checks](/ai/reviews) that ran on it.
 - **Changes**: the resulting title and the changes, word by word, against the
   current specification (the same view as [comparing
   revisions](/specifications/history)), with the breakdown below.
@@ -193,7 +193,7 @@ to create the items**):
 | _This change conflicts with newer text._       | **Resolve conflicts** (see below)                           |
 | _This change has nothing left to apply._       | The specification already says it all; withdraw the review  |
 
-A project may also require a passing Lictory Actions check.
+A project may also require a passing Lictory Intelligence review.
 
 Once nothing is in the way, **Apply change** is available to people whose
 discipline can edit specifications (to the specification) or to the other
@@ -272,26 +272,10 @@ the Git names (`createBranch`, `createPullRequest`, `mergePullRequest`):
 ## What to watch for
 
 - **Specification changes and page pull requests differ.** A specification's
-  reviewers are disciplines and its contributors may approve when they are the
-  only member; pages ask named people and have no such exception. See [page
-  branches](/spaces/branches).
-- **Only saved versions are reviewed.** Edits not in a version are never part
-  of a review.
-- **One review per change and target.** Sending the same change for review
-  twice is refused.
-- **There is no close or reopen.** Convert a review to a draft to take it out
-  of review, or delete it.
-- When a change and the specification have no single common version, Lictory
-  cannot combine them. Start a new change from the current specification and
-  make the edit there.
-
-## Tips
-
-- Keep one concern per change: small changes are reviewed quickly and their
-  approvals rarely go stale.
-- Write the description for the reviewer who was not in the conversation:
-  what changes, why, and what to look at first.
-- Bring a long-lived change up to date before asking for review, so reviewers
-  approve the result that will apply.
-- When a review finds a gap in a page your specification cites, propose the
-  page update too ([knowledge in work](/knowledge/in-work)).
+  reviewers are disciplines and contributors may approve when they are the only
+  member; pages ask named people with no such exception
+  ([page branches](/spaces/branches)).
+- **Only saved versions are reviewed.** Uncommitted edits are never part of a
+  review; keep one concern per change so approvals rarely go stale.
+- **There is no close or reopen.** Convert a review to a draft to pause it, or
+  delete it.

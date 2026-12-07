@@ -15,7 +15,6 @@ import {
   type AgentEntity,
 } from "@lictory/core/factory/entities";
 import { harnessLabels } from "@lictory/core/factory/protocol";
-import { HostedIntelligenceNotice } from "@lictory/platform/components/factory/agent-workplace";
 import { Button } from "@lictory/ui/button";
 import { Menu, MenuContent, MenuItem, MenuTrigger } from "@lictory/ui/menu";
 import { EmptyState } from "@lictory/ui/primitives";
@@ -215,53 +214,69 @@ export function AgentPage() {
         }
       />
       <div className="min-h-0 flex-1 overflow-y-auto">
-        <div className="mx-auto w-full max-w-3xl space-y-6 px-4 pt-6 pb-16 sm:px-8">
-          <HostedIntelligenceNotice agent={agent} />
-          <HiredNextSteps agent={agent} />
-          <About agent={agent} />
-          {/* Steering and memory reach an agent's sessions; external
-              agents and Lictory Intelligence run none here. */}
-          {agent.kind !== "intelligence" && agent.kind !== "external" && (
-            <AgentSteering agent={agent} />
-          )}
-          {(mine || isAdmin) && agent.kind !== "intelligence" && (
-            <AgentMemory agent={agent} />
-          )}
-          {agentUsesConnectors(agent.kind) && <AgentConnectors agent={agent} />}
-          {agent.kind !== "intelligence" &&
-            (mine ? (
-              agent.kind === "external" ? (
-                <>
-                  <AgentConnection agent={agent} />
-                  <AgentWakeUps agent={agent} />
-                </>
-              ) : (
-                agent.kind === "runner" && (
-                  <AgentConnection agent={agent} optional />
+        {/* What the agent does and did, first; who is accountable and
+            what it may reach, in a rail beside it (under it on phones). */}
+        <div className="mx-auto grid w-full max-w-5xl gap-6 px-4 pt-6 pb-16 sm:px-8 lg:grid-cols-[minmax(0,1fr)_20rem] lg:items-start">
+          <div className="min-w-0 space-y-6">
+            <HiredNextSteps agent={agent} />
+            <AgentResponsibilities agent={agent} />
+            <Panel
+              title="Recent sessions"
+              icon={<History />}
+              count={own.length}
+            >
+              {own.map((session) => (
+                <SessionRow key={session.id} session={session} agent={agent} />
+              ))}
+            </Panel>
+            {agent.kind !== "intelligence" && <ClaimedWork agent={agent} />}
+            {/* An external agent's connection (its token, the MCP setup) is
+                its working surface, so it sits with the work. */}
+            {agent.kind !== "intelligence" &&
+              (mine ? (
+                agent.kind === "external" ? (
+                  <>
+                    <AgentConnection agent={agent} />
+                    <AgentWakeUps agent={agent} />
+                  </>
+                ) : (
+                  agent.kind === "runner" && (
+                    <AgentConnection agent={agent} optional />
+                  )
                 )
-              )
-            ) : (
-              agent.kind === "external" && (
-                <Panel
-                  title="Connection"
-                  empty={
-                    <>
-                      Managed by <Actor userId={agent.ownerId} size={16} />
-                    </>
-                  }
-                />
-              )
-            ))}
-          <AgentResponsibilities agent={agent} />
-          <Panel title="Recent sessions" icon={<History />} count={own.length}>
-            {own.map((session) => (
-              <SessionRow key={session.id} session={session} agent={agent} />
-            ))}
-          </Panel>
-          {agent.kind !== "intelligence" && <ClaimedWork agent={agent} />}
-          {mine && agent.kind !== "intelligence" && (
-            <RecentActivity agent={agent} />
-          )}
+              ) : (
+                agent.kind === "external" && (
+                  <Panel
+                    title="Connection"
+                    empty={
+                      <>
+                        Managed by <Actor userId={agent.ownerId} size={16} />
+                      </>
+                    }
+                  />
+                )
+              ))}
+            {/* Steering and memory reach an agent's sessions; external
+                agents and Lictory Intelligence run none here. */}
+            {agent.kind !== "intelligence" && agent.kind !== "external" && (
+              <AgentSteering agent={agent} />
+            )}
+            {(mine || isAdmin) && agent.kind !== "intelligence" && (
+              <AgentMemory agent={agent} />
+            )}
+            {mine && agent.kind !== "intelligence" && (
+              <RecentActivity agent={agent} />
+            )}
+          </div>
+          <aside
+            aria-label={`About ${agent.name}`}
+            className="min-w-0 space-y-6"
+          >
+            <About agent={agent} />
+            {agentUsesConnectors(agent.kind) && (
+              <AgentConnectors agent={agent} />
+            )}
+          </aside>
         </div>
       </div>
       {editing && (
@@ -280,6 +295,7 @@ export function AgentPage() {
 // Who is accountable for the agent and what it may reach.
 function About({ agent }: { agent: AgentEntity }) {
   const { directory } = useWorkspace();
+  const owner = directory.members.find((m) => m.id === agent.ownerId);
   const projects = agent.projectIds
     ?.map((id) => directory.projects.find((p) => p.id === id))
     .filter(Boolean);
@@ -319,8 +335,10 @@ function About({ agent }: { agent: AgentEntity }) {
             ? [["Without asking", <WithoutAsking key="asking" agent={agent} />]]
             : []),
           [
-            "Sessions",
-            agent.shared ? "Anyone in the organization" : "Owner only",
+            "Who starts",
+            agent.shared
+              ? "Anyone"
+              : `Only ${owner?.name.split(" ")[0] ?? "its owner"}`,
           ],
         ] as [string, ReactNode][])
       : []),

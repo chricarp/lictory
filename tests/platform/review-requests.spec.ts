@@ -43,6 +43,25 @@ test("one action requests every other reviewing discipline", async ({
   await expect(
     dialog.getByRole("button", { name: /^Request .* reviews$/ }),
   ).toHaveCount(0);
+  // Asking anyone in Engineering again would add no reviewer; naming a
+  // member of Engineering does.
+  const form = dialog.filter({ hasText: "Request review of revision" });
+  await form.getByRole("button", { name: "Reviewing discipline" }).click();
+  await page.getByRole("option", { name: /^Engineering/ }).click();
+  await expect(form).toContainText(
+    "Anyone in Engineering is already asked to review this revision.",
+  );
+  const submit = form.getByRole("button", {
+    name: "Request review",
+    exact: true,
+  });
+  await expect(submit).toBeDisabled();
+  await form.getByRole("button", { name: "Reviewer", exact: true }).click();
+  await page.getByRole("option", { name: /Ben Engineer/ }).click();
+  await expect(form).toContainText("this adds a reviewer");
+  await submit.click();
+  await expect(form).toBeHidden();
+  await expect(page.getByText("0 / 3 approved")).toBeVisible();
 });
 
 test("a refused request keeps the popover open and names what was requested", async ({

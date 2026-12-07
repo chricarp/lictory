@@ -5,6 +5,7 @@ import {
   useReducedMotion,
 } from "motion/react";
 import {
+  Bot,
   CircleAlert,
   FileText,
   ListChecks,
@@ -15,11 +16,9 @@ import {
   Zap,
 } from "lucide-react";
 import { IntelligenceMark } from "@lictory/ui/intelligence-mark";
-import { Link } from "@lictory/platform/lib/navigation";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { Button } from "@lictory/ui/button";
 import { useWorkspace } from "@lictory/platform/components/workspace/provider";
-import { paths } from "@lictory/core/lib/paths";
 import { cn } from "@lictory/core/lib/utils";
 import { scrimClass } from "@lictory/ui/dialog";
 import {
@@ -62,9 +61,11 @@ export function Intelligence() {
 }
 
 function IntelligenceShell() {
-  const { activeId, newChat } = useChats();
+  const { activeId, newChat, chats, loaded } = useChats();
   const [listOpen, setListOpen] = useState(false);
   const [listHidden, setListHidden] = useState(false);
+  // No conversations yet: no empty list beside the first one.
+  const none = loaded && chats.length === 0;
 
   // ⌘⇧O / Ctrl+Shift+O starts a new conversation.
   useEffect(() => {
@@ -85,7 +86,7 @@ function IntelligenceShell() {
   return (
     <div className="flex h-full min-h-0">
       <AnimatePresence initial={false}>
-        {!listHidden && (
+        {!listHidden && !none && (
           <motion.aside
             key="list"
             initial={{ width: 0, opacity: 0 }}
@@ -131,11 +132,13 @@ function IntelligenceShell() {
           ) : (
             <NewConversation
               toolbar={
-                <ListToggles
-                  hidden={listHidden}
-                  onToggle={() => setListHidden((h) => !h)}
-                  onOpenMobile={() => setListOpen(true)}
-                />
+                !none && (
+                  <ListToggles
+                    hidden={listHidden}
+                    onToggle={() => setListHidden((h) => !h)}
+                    onOpenMobile={() => setListOpen(true)}
+                  />
+                )
               }
             />
           )}
@@ -180,63 +183,28 @@ function ListToggles({
 }
 
 // The page's header: the conversation's title (the page's h1), then the
-// conversation list's toggle and "New chat".
+// conversation list's toggle and "New conversation".
 function Header({ title, toolbar }: { title: ReactNode; toolbar: ReactNode }) {
   const { newChat } = useChats();
-  // No new conversations while Litto cannot answer.
-  const ai = useAiState();
   return (
     <PageHeader
       title={title}
+      litto={false}
       actions={
         <>
           {toolbar}
-          {ai.ok && (
-            <Button
-              variant="ghost"
-              size="sm"
-              onClick={newChat}
-              title="New conversation (⌘⇧O)"
-            >
-              <SquarePen className="size-3.5" /> New chat
-            </Button>
-          )}
+          <Button
+            variant="ghost"
+            size="sm"
+            onClick={newChat}
+            title="New conversation (⌘⇧O)"
+          >
+            <SquarePen className="size-3.5" /> New conversation
+          </Button>
         </>
       }
     />
   );
-}
-
-function useAiState() {
-  const { directory, isAdmin, organization } = useWorkspace();
-  const { enabled, available } = directory.ai;
-  if (!available)
-    return {
-      ok: false as const,
-      title: "Litto isn't available yet",
-      message: "No AI provider is connected.",
-      action: isAdmin
-        ? {
-            label: "Open Lictory Intelligence settings",
-            href: `${paths.settings(organization.slug)}#ai`,
-          }
-        : null,
-    };
-  if (!enabled)
-    return {
-      ok: false as const,
-      title: "Litto is turned off",
-      message: isAdmin
-        ? "Organization content is sent to the AI provider only after you turn it on."
-        : "Ask an administrator to turn it on.",
-      action: isAdmin
-        ? {
-            label: "Open Lictory Intelligence settings",
-            href: `${paths.settings(organization.slug)}#ai`,
-          }
-        : null,
-    };
-  return { ok: true as const, title: null, message: null, action: null };
 }
 
 function greeting(name: string) {
@@ -257,7 +225,6 @@ function NewConversation({ toolbar }: { toolbar: ReactNode }) {
   const { start } = useChats();
   const { directory, userId, projects, delivery, organization, items } =
     useWorkspace();
-  const ai = useAiState();
   const reduce = useReducedMotion();
   const composer = useRef<ComposerHandle>(null);
   // The face looks down at the composer while the person writes.
@@ -294,10 +261,10 @@ function NewConversation({ toolbar }: { toolbar: ReactNode }) {
       : []),
     {
       icon: <FileText className="size-4" />,
-      title: "Draft a story",
+      title: "Draft a proposal",
       prompt: project
-        ? `Draft a new story in ${project.key} for `
-        : "Draft a new story for ",
+        ? `Draft a proposal in ${project.key} for `
+        : "Draft a proposal for ",
       send: false,
     },
     {
@@ -307,18 +274,25 @@ function NewConversation({ toolbar }: { toolbar: ReactNode }) {
       send: true,
     },
     {
+      icon: <Bot className="size-4" />,
+      title: "What are agents working on?",
+      prompt:
+        "What are the agents working on, and which of them wait on a person?",
+      send: true,
+    },
+    {
+      icon: <Search className="size-4" />,
+      title: "Find gaps in a specification",
+      prompt: "Find missing acceptance criteria and failure behavior in ",
+      send: false,
+    },
+    {
       icon: <Zap className="size-4" />,
       title: team ? `How is ${team.name} doing?` : "Sprint status",
       prompt: team
         ? `Summarize the active iteration for ${team.name}: progress, risks and blocked items.`
         : "Summarize the active iteration: progress, risks and blocked items.",
       send: true,
-    },
-    {
-      icon: <Search className="size-4" />,
-      title: "Find gaps in a spec",
-      prompt: "Find missing acceptance criteria and failure behavior in ",
-      send: false,
     },
   ].slice(0, 4);
   const stagger = (i: number) =>
@@ -341,88 +315,49 @@ function NewConversation({ toolbar }: { toolbar: ReactNode }) {
           >
             <span className="mb-4 grid size-11 place-items-center rounded-2xl border bg-card shadow-sm">
               <IntelligenceMark
-                mood={!ai.ok ? "sleeping" : typing ? "listening" : "idle"}
+                mood={typing ? "listening" : "idle"}
                 gaze={typing ? { x: 0, y: 1 } : "pointer"}
                 className="size-6 text-primary"
               />
             </span>
             <h2 className="text-2xl font-semibold tracking-tight">
-              {ai.ok ? greeting(me?.name ?? "") : ai.title}
+              {greeting(me?.name ?? "")}
             </h2>
           </motion.div>
-          {ai.ok ? (
-            <motion.div
-              layoutId="intelligence-composer"
-              transition={{ type: "spring", duration: 0.5, bounce: 0.1 }}
-              // Bubble phase: a state update in the capture phase re-renders
-              // the controlled composer before it stores the first keystroke.
-              onInput={onInput}
-            >
-              <Composer
-                ref={composer}
-                autoFocus
-                onSend={start}
-                organizationId={organization.id}
-                context={`${organization.name} permissions · you decide`}
-              />
-            </motion.div>
-          ) : (
-            <AiUnavailable message={ai.message} action={ai.action} />
-          )}
-          {ai.ok && (
-            <motion.div {...stagger(1)} className="mt-4">
-              <Suggestions wrap className="justify-center">
-                {suggestions.map((s) => (
-                  <Suggestion
-                    key={s.title}
-                    icon={s.icon}
-                    title={s.send ? s.prompt : `${s.prompt}…`}
-                    onClick={() =>
-                      s.send
-                        ? start(s.prompt)
-                        : composer.current?.fill(s.prompt)
-                    }
-                  >
-                    {s.title}
-                  </Suggestion>
-                ))}
-              </Suggestions>
-            </motion.div>
-          )}
+          <motion.div
+            layoutId="intelligence-composer"
+            transition={{ type: "spring", duration: 0.5, bounce: 0.1 }}
+            // Bubble phase: a state update in the capture phase re-renders
+            // the controlled composer before it stores the first keystroke.
+            onInput={onInput}
+          >
+            <Composer
+              ref={composer}
+              autoFocus
+              onSend={start}
+              organizationId={organization.id}
+              context="Acts as you · you approve changes"
+            />
+          </motion.div>
+          <motion.div {...stagger(1)} className="mt-4">
+            <Suggestions wrap className="justify-center">
+              {suggestions.map((s) => (
+                <Suggestion
+                  key={s.title}
+                  icon={s.icon}
+                  title={s.send ? s.prompt : `${s.prompt}…`}
+                  onClick={() =>
+                    s.send ? start(s.prompt) : composer.current?.fill(s.prompt)
+                  }
+                >
+                  {s.title}
+                </Suggestion>
+              ))}
+            </Suggestions>
+          </motion.div>
         </div>
       </div>
     </>
-  );
-}
-
-function AiUnavailable({
-  message,
-  action,
-}: {
-  message: string;
-  action: { label: string; href: string } | null;
-}) {
-  return (
-    // A quiet notice in a tray, like the product's other unavailable states.
-    <div className="mx-auto max-w-md rounded-[1.25rem] bg-tray p-1 ring-1 ring-border/70 ring-inset">
-      <div className="flex items-start gap-3 rounded-2xl bg-card px-4 py-3.5 text-left shadow-(--shadow-border)">
-        <span
-          aria-hidden
-          className="mt-1.5 size-1.5 shrink-0 rounded-full bg-muted-foreground/50"
-        />
-        <p className="text-[13px] leading-relaxed text-muted-foreground">
-          {message}
-        </p>
-      </div>
-      {action && (
-        <Link
-          href={action.href}
-          className="m-2 inline-flex h-8 items-center rounded-full bg-primary px-3.5 text-[13px] font-medium text-primary-foreground hover:bg-(--primary-hover)"
-        >
-          {action.label}
-        </Link>
-      )}
-    </div>
   );
 }
 
@@ -484,7 +419,6 @@ function Conversation({ id, toolbar }: { id: string; toolbar: ReactNode }) {
 
 function ChatThread({ chat }: { chat: LittoChat }) {
   const { organization } = useWorkspace();
-  const ai = useAiState();
   const thread = useThread(chat);
   const { sendMessage, stop, busy, pendingQuestion } = thread;
   const composer = useRef<ComposerHandle>(null);
@@ -498,7 +432,6 @@ function ChatThread({ chat }: { chat: LittoChat }) {
       <div className="relative min-h-0 flex-1">
         <Transcript
           thread={thread}
-          cancelInTranscript={!ai.ok}
           onPromptAnswered={() => composer.current?.focus()}
           onEdit={(text) => composer.current?.fill(text)}
           onFollowUp={(text) => composer.current?.append(text)}
@@ -510,30 +443,26 @@ function ChatThread({ chat }: { chat: LittoChat }) {
           transition={{ type: "spring", duration: 0.5, bounce: 0.1 }}
           className="mx-auto w-full max-w-3xl"
         >
-          {ai.ok ? (
-            <Composer
-              ref={composer}
-              autoFocus
-              busy={busy}
-              disabled={pendingQuestion}
-              placeholder={
-                pendingQuestion ? "Answer above to continue" : "Reply to Litto…"
-              }
-              onSend={(text) => void sendMessage({ text })}
-              onStop={() => {
-                void stop().catch(() => undefined);
-              }}
-              onCancelWaiting={
-                pendingQuestion && !busy
-                  ? () => void stop().catch(() => undefined)
-                  : undefined
-              }
-              organizationId={organization.id}
-              context={`${organization.name} permissions · you decide`}
-            />
-          ) : (
-            <AiUnavailable message={ai.message} action={ai.action} />
-          )}
+          <Composer
+            ref={composer}
+            autoFocus
+            busy={busy}
+            disabled={pendingQuestion}
+            placeholder={
+              pendingQuestion ? "Answer above to continue" : "Reply to Litto…"
+            }
+            onSend={(text) => void sendMessage({ text })}
+            onStop={() => {
+              void stop().catch(() => undefined);
+            }}
+            onCancelWaiting={
+              pendingQuestion && !busy
+                ? () => void stop().catch(() => undefined)
+                : undefined
+            }
+            organizationId={organization.id}
+            context="Acts as you · you approve changes"
+          />
           <p className="mt-2 text-center text-[11px] text-muted-foreground/80">
             Litto can be wrong; people decide.
           </p>

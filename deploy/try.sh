@@ -398,6 +398,7 @@ summary() {
   say "  Email inbox    http://localhost:$mail_port   (Mailpit: invitations and every other email)"
   say "                 user lictory, password $mail_password"
   say "  Admin console  $url/admin   (after your first sign-in, where you choose your handle)"
+  say "  AI model       $url/admin/ai   (connect one before anything else: a cloud key, or Ollama on this computer)"
   say ""
   write_controls
   say "  Stop           '$dir/trial' stop"

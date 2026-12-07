@@ -484,6 +484,13 @@
       "when": 1796519339034,
       "tag": "0068_agents_at_work",
       "breakpoints": true
+    },
+    {
+      "idx": 69,
+      "version": "7",
+      "when": 1796607854979,
+      "tag": "0069_ai_always_on",
+      "breakpoints": true
     }
   ]
 }

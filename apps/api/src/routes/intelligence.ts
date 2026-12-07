@@ -111,7 +111,7 @@ export function intelligenceRoutes() {
         await c.req.json(),
       );
       const { owner } = await chatOwner(c.req.raw, organizationId, {
-        requireAi: true,
+        requireModel: true,
       });
       await openChat(db, owner, id, { listed: surface === "page" });
       if (surface === "page") await updateChat(db, owner, id, { listed: true });
@@ -205,7 +205,7 @@ export function intelligenceRoutes() {
         .object({ organizationId: z.string().min(1) })
         .parse(await c.req.json());
       const { owner } = await chatOwner(c.req.raw, input.organizationId, {
-        requireAi: true,
+        requireModel: true,
       });
       return c.json(await createDictationSession(owner.userId), 200, noStore);
     } catch (error) {
@@ -224,7 +224,7 @@ export function intelligenceRoutes() {
         const { owner } = await chatOwner(
           c.req.raw,
           c.req.query("organizationId"),
-          { requireAi: true },
+          { requireModel: true },
         );
         segmentBudget(owner.userId);
         const audio = new Uint8Array(await c.req.arrayBuffer());

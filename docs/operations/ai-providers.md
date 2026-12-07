@@ -8,9 +8,11 @@ choice:
 - optionally, a **speech-to-text model** for dictation in the Litto composer.
 
 Either can be a cloud service or an open-weight model your company runs on
-its own hardware. Without a language model, Lictory Intelligence is off and
-everything else works. Each organization still decides, in Settings →
-Lictory Intelligence, whether its content may be sent.
+its own hardware. The language model is required: until one is connected,
+every organization shows a setup screen ("Connect an AI model" for instance
+administrators, "Lictory is being set up" for everyone else), and
+`lictory ai check` and `lictory doctor` fail. Every organization of the
+installation uses it.
 
 This runbook covers choosing, connecting and checking providers. How Lictory
 uses the model, and the guarantees around it, are in
@@ -43,7 +45,7 @@ Every feature needs JSON that matches a schema (reviews, intake, titles) and
 Litto needs streamed tool calls. The cloud providers above support both with
 current models. With a self-hosted server it depends on the server **and**
 the model: choose one that calls tools, and [check](#check-the-connection)
-before turning it on for organizations. DeepSeek and servers without JSON
+before saving it. DeepSeek and servers without JSON
 schema support use JSON mode: the schema is written into the instructions
 and the answer is still validated.
 
@@ -115,7 +117,7 @@ check, and nothing is retried elsewhere.
 1. Open **Admin console → AI providers**.
 2. **Language model**: choose the provider. The form shows only what it
    needs, a link to get a key, the model suggestions and notes.
-3. **Dictation**: **Automatic**, **Off**, or a provider.
+3. **Dictation**: **Automatic**, **No dictation**, or a provider.
 4. **Test before saving** sends synthetic content (never organization data)
    through every feature and shows what passed. Nothing is saved.
 5. **Save**. The API and workers use the new settings within ten seconds,
@@ -133,7 +135,6 @@ sudo lictory ai setup      # guided: providers, models, keys, test, save
 sudo lictory ai status     # what is in use and where it is set
 sudo lictory ai check      # the live check of what is saved
 sudo lictory ai providers  # every provider id
-sudo lictory ai off        # no provider; removes stored keys
 ```
 
 Without questions (for provisioning scripts), with placeholders:
@@ -258,26 +259,25 @@ a time and at most every ten seconds.
 - Keys are encrypted with `DELIVERY_CREDENTIALS_KEY` (set it before storing
   any in production), never logged, never sent to browsers and never shown
   again in the console.
-- Only instance administrators change providers; only organization
-  administrators decide whether their organization uses them.
+- Only instance administrators change providers; every organization uses them.
 - Changing a provider applies to queued reviews and later turns of existing
   conversations. Tell organization administrators before you switch.
 
 ## Troubleshooting
 
-| Message                                                                  | What to do                                                                                                               |
-| ------------------------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------ |
-| "…points at localhost, which inside a container is the container itself" | Use `host.docker.internal` with `LICTORY_HOST_MODEL_SERVER=true`, or the server's private address                        |
-| "could not reach the AI provider / endpoint"                             | Check the URL, that the server listens beyond loopback, and firewalls                                                    |
-| "rejected the configured credentials"                                    | Replace the key (console) or check the variable the message names                                                        |
-| "The configured AI model is unavailable"                                 | Check the model id (the deployment name with Azure) and the URL                                                          |
-| "does not support tool calls"                                            | Choose a model with tool support; reviews can still work                                                                 |
-| "does not accept JSON schema output"                                     | Structured output → JSON mode, or another model                                                                          |
-| "longer than the AI model accepts"                                       | Raise the model's context length (`OLLAMA_CONTEXT_LENGTH`, vLLM `--max-model-len`)                                       |
-| "did not answer in time"                                                 | Faster hardware or a smaller model, or raise the timeout                                                                 |
-| "resolves to a link-local or cloud metadata address"                     | Use the model server's own address                                                                                       |
-| The console is read-only                                                 | The environment sets AI variables; change them there or remove them                                                      |
-| "The stored AI keys cannot be decrypted"                                 | `DELIVERY_CREDENTIALS_KEY` changed after the keys were saved: enter them again, restore the previous key, or turn AI off |
+| Message                                                                  | What to do                                                                                                 |
+| ------------------------------------------------------------------------ | ---------------------------------------------------------------------------------------------------------- |
+| "…points at localhost, which inside a container is the container itself" | Use `host.docker.internal` with `LICTORY_HOST_MODEL_SERVER=true`, or the server's private address          |
+| "could not reach the AI provider / endpoint"                             | Check the URL, that the server listens beyond loopback, and firewalls                                      |
+| "rejected the configured credentials"                                    | Replace the key (console) or check the variable the message names                                          |
+| "The configured AI model is unavailable"                                 | Check the model id (the deployment name with Azure) and the URL                                            |
+| "does not support tool calls"                                            | Choose a model with tool support; reviews can still work                                                   |
+| "does not accept JSON schema output"                                     | Structured output → JSON mode, or another model                                                            |
+| "longer than the AI model accepts"                                       | Raise the model's context length (`OLLAMA_CONTEXT_LENGTH`, vLLM `--max-model-len`)                         |
+| "did not answer in time"                                                 | Faster hardware or a smaller model, or raise the timeout                                                   |
+| "resolves to a link-local or cloud metadata address"                     | Use the model server's own address                                                                         |
+| The console is read-only                                                 | The environment sets AI variables; change them there or remove them                                        |
+| "The stored AI keys cannot be decrypted"                                 | `DELIVERY_CREDENTIALS_KEY` changed after the keys were saved: enter them again or restore the previous key |
 
 ## Limitations
 

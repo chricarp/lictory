@@ -270,7 +270,7 @@ export const notificationKinds = {
     category: "agents",
     label: "An agent asks for your decision",
     description:
-      "An agent session you started, or whose agent you own, waits for your approval or answer. It always appears in To do.",
+      "An agent session you started, or whose agent you own, waits for your approval or answer. It always appears in Waiting on you.",
     inApp: true,
     email: true,
   },
@@ -349,13 +349,13 @@ export function isNotificationKind(kind: string): kind is NotificationKind {
   return kind in notificationKinds;
 }
 
-// Kinds whose live state is an entry of the Inbox's To do: an agent's
+// Kinds whose live state is an entry of the Inbox's Waiting on you: an agent's
 // question waits there, with its Approve and Deny, until someone answers it.
 // Their notifications still email and wake agents, but the Updates feed
 // neither lists nor counts them, so one ask is never two rows and never a
 // stale unread dot. Updates keeps the outcome (the session finished or
 // failed). See docs/internals/notifications.md#inbox.
-export const toDoKinds: readonly NotificationKind[] = [
+export const waitingKinds: readonly NotificationKind[] = [
   "agent_approval_requested",
 ];
 

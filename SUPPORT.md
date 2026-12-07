@@ -1,9 +1,10 @@
 # Getting help
 
-Start with the [README](README.md), [documentation index](docs/README.md) and
-[development runbook](docs/operations/development.md). For a self-hosted
-installation, also read [deployment](docs/operations/deployment.md) and
-[recovery](docs/operations/recovery.md).
+Start with the [README](README.md), [documentation](https://docs.lictory.com)
+and [development runbook](docs/operations/development.md). For a self-hosted
+installation, see the
+[self-hosting guide](https://docs.lictory.com/self-hosting) and
+[troubleshooting](https://docs.lictory.com/self-hosting/troubleshooting).
 
 Search [existing issues](https://github.com/chricarp/lictory/issues) first.
 Use the bug form for a reproducible defect, the proposal form for intentional

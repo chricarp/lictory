@@ -31,7 +31,7 @@ export function Item({
       data-variant={variant}
       data-size={size}
       className={cn(
-        "group/item flex w-full min-w-0 flex-wrap items-center rounded-xl border text-sm transition-colors duration-100 outline-none focus-visible:ring-2 focus-visible:ring-ring/50",
+        "group/item flex w-full min-w-0 flex-wrap items-center rounded-xl border text-sm focus-ring transition-colors duration-100 outline-none",
         size === "default" ? "gap-3 px-3.5 py-3" : "gap-2.5 px-3 py-2",
         itemVariant[variant],
         className,

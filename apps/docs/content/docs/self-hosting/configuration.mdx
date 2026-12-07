@@ -1,6 +1,6 @@
 ---
 title: Configuration
-description: Domain and TLS, email, file storage, single sign-on, Lictory Intelligence, legal notices and analytics. Every optional integration stays off until you configure it.
+description: Domain and TLS, language model, email, file storage, single sign-on, legal notices and analytics for self-hosted Lictory.
 ---
 
 Settings live in the environment's `.env` file, by default
@@ -200,10 +200,10 @@ Whisper servers for dictation). [AI providers](/self-hosting/ai-providers)
 covers each one, self-hosted models, dictation and the environment variables
 (`LICTORY_AI_*`), which take precedence when set.
 
-An organization administrator still decides whether Lictory Intelligence runs
-for their organization (**Organization settings → Lictory Intelligence**).
-Content people ask it to analyze is sent to the configured provider; uploaded
-documents are converted to text on your server first.
+A language model is required before members can use organizations
+([AI providers](/self-hosting/ai-providers)). Content sent to Lictory
+Intelligence goes only to the provider configured for the installation;
+uploaded documents are converted to text on your server first.
 
 ## Live editing
 

@@ -102,20 +102,11 @@ function render() {
     "`DELIVERY_CREDENTIALS_KEY` encrypts every credential Lictory stores: code",
     "host credentials (tokens, app keys and webhook secrets), the Slack app's",
     "secrets and bot token, agent event webhook secrets and the AI provider keys",
-    "set in the admin console. Without it the key is derived from",
-    "`BETTER_AUTH_SECRET`, which ties rotating one to the other. The name is",
-    "historical and stays so existing installations keep working.",
+    "set in the admin console. The name is historical.",
     "",
-    "- **New installations** must set it before storing credentials. In",
-    "  production, connecting a code host, saving a Slack app, adding an agent",
-    "  event webhook or saving AI provider keys is refused while the key is unset",
-    "  and no credentials of that kind are stored yet. The rest of Lictory works",
-    "  without it.",
-    "- **Existing installations** that already stored credentials with the derived",
-    "  key keep working unchanged. The API and the worker log a `config.warning` at",
-    "  startup. To decouple the two secrets without re-entering credentials, set",
-    "  `DELIVERY_CREDENTIALS_KEY` to the current `BETTER_AUTH_SECRET` value (it",
-    "  derives the same key); `BETTER_AUTH_SECRET` can then rotate on its own.",
+    "- Production requires it: `lictory install` and the laptop trial generate",
+    "  one, and the production Compose file refuses to start without it. Local",
+    "  development derives a key from `BETTER_AUTH_SECRET` when it is unset.",
     "- Never rotate `DELIVERY_CREDENTIALS_KEY` once credentials are stored: they",
     "  become unreadable, and every code host connection, the Slack app, agent",
     "  event webhooks and AI provider keys must be entered again.",
@@ -142,6 +133,25 @@ function render() {
     );
   }
   return `${lines.join("\n")}\n`;
+}
+
+const cliArgs = process.argv.slice(2);
+if (cliArgs.includes("-h") || cliArgs.includes("--help")) {
+  console.log(`Usage: bun run config:docs
+       bun scripts/configuration-reference.ts [--check]
+
+Generates docs/operations/configuration.md from
+packages/core/src/config/declarations.ts.
+
+Options:
+  --check     Exit 1 when the file is out of date (writes nothing)
+  -h, --help  Show this help`);
+  process.exit(0);
+}
+const unknownArg = cliArgs.find((arg) => arg !== "--check");
+if (unknownArg) {
+  console.error(`Unknown argument: ${unknownArg} (see --help).`);
+  process.exit(64);
 }
 
 const options = await resolveConfig(output);

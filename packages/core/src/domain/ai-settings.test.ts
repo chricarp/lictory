@@ -9,13 +9,18 @@ import { PROTOCOL, type Directory } from "@lictory/core/contracts/protocol";
 import { executeMutation } from "@lictory/core/domain/service";
 import { seedOrganization } from "@lictory/core/domain/organization";
 import {
+  aiSettingsInput,
   aiSettingsView,
   loadAiState,
   readStoredSettings,
   refreshAiState,
   saveAiSettings,
 } from "@lictory/core/domain/ai-settings";
-import { aiState, setAiState } from "@lictory/core/ai/provider-settings";
+import {
+  aiProviderRule,
+  aiState,
+  setAiState,
+} from "@lictory/core/ai/provider-settings";
 import type { InstanceActor } from "@lictory/core/domain/instance-admin";
 
 // Settings an instance administrator keeps in the database (the admin
@@ -118,7 +123,8 @@ async function organization() {
 
 void test("saved settings take effect at once, with keys encrypted and only flagged in the view", async () => {
   const ai = await organization();
-  assert.equal((await ai()).available, false);
+  // A fresh instance: organizations wait on the setup screen.
+  assert.equal((await ai()).connected, false);
   await saveAiSettings(db, actor, {
     text: {
       provider: "anthropic",
@@ -130,9 +136,9 @@ void test("saved settings take effect at once, with keys encrypted and only flag
   // This process uses them now; organizations see where content goes.
   assert.equal(aiState().source, "console");
   assert.equal(aiState().text.state, "configured");
+  // Every organization's setup screen lifts.
   assert.deepEqual(await ai(), {
-    enabled: false,
-    available: true,
+    connected: true,
     provider: "anthropic",
     model: "claude-sonnet-5-5",
     customEndpoint: false,
@@ -230,9 +236,17 @@ void test("when the environment configures AI, the console cannot change it", as
   process.env.LICTORY_AI_CONSOLE = "false";
   try {
     await assert.rejects(
-      saveAiSettings(db, actor, { text: null, transcription: null }),
+      saveAiSettings(db, actor, {
+        text: { provider: "ollama", model: "qwen3" },
+        transcription: null,
+      }),
       /LICTORY_AI_CONSOLE=false/,
     );
+    // Then the environment is the only way to connect a model: without one
+    // the API and worker do not start.
+    const rule = aiProviderRule(process.env);
+    assert.equal(typeof rule, "string");
+    assert.match(rule as string, /LICTORY_AI_CONSOLE=false .* sets none/);
     // Locked down: stored settings are not used either.
     assert.equal((await loadAiState(db)).text.state, "disabled");
   } finally {
@@ -240,22 +254,21 @@ void test("when the environment configures AI, the console cannot change it", as
   }
 });
 
-void test("turning AI off removes the stored keys", async () => {
-  await saveAiSettings(db, actor, {
-    text: {
-      provider: "mistral",
-      apiKey: "mistral-secret",
-      model: "mistral-large-latest",
-    },
-    transcription: "default",
-  });
-  await saveAiSettings(db, actor, { text: null, transcription: null });
-  const [row] = await db.select().from(s.instanceAiSetting);
-  assert.equal(row!.secrets, null);
-  assert.equal(aiState().text.state, "disabled");
+void test("the language model can be changed, never cleared", () => {
+  assert.equal(
+    aiSettingsInput.safeParse({ text: null, transcription: null }).success,
+    false,
+  );
+  assert.equal(
+    aiSettingsInput.safeParse({
+      text: { provider: "mistral", model: "mistral-large-latest" },
+      transcription: null,
+    }).success,
+    true,
+  );
 });
 
-void test("keys that no longer decrypt are reported, kept until replaced or removed on purpose, and AI can still be turned off", async () => {
+void test("keys that no longer decrypt are reported and kept until replaced or removed on purpose", async () => {
   const previousKey = process.env.DELIVERY_CREDENTIALS_KEY;
   const settings = (
     text: Record<string, string> = {},
@@ -324,15 +337,13 @@ void test("keys that no longer decrypt are reported, kept until replaced or remo
     assert.equal(stored.text!.apiKey, "llama-new-secret");
     assert.equal(stored.transcription!.apiKey, undefined);
 
-    // Switching a provider decides for its keys; turning AI off always works.
+    // Switching a provider decides for its keys.
     process.env.DELIVERY_CREDENTIALS_KEY = "yet-another-key-after-rotation";
     await saveAiSettings(db, actor, {
       text: { provider: "ollama", model: "qwen3" },
       transcription: null,
     });
-    process.env.DELIVERY_CREDENTIALS_KEY = "one-more-key-after-rotation";
-    await saveAiSettings(db, actor, { text: null, transcription: null });
-    assert.equal(aiState().text.state, "disabled");
+    assert.equal(aiState().text.state, "configured");
   } finally {
     if (previousKey === undefined) delete process.env.DELIVERY_CREDENTIALS_KEY;
     else process.env.DELIVERY_CREDENTIALS_KEY = previousKey;

@@ -50,7 +50,7 @@ The websites contain no social media buttons, embedded videos, maps or advertisi
 
 **What is recorded.** The page viewed, the referring page, browser, operating system, device type and screen size. The websites also record a few actions, never anything you type:
 
-- **lictory.com:** clicks on the Get started and GitHub links, with where on the page the link was.
+- **lictory.com:** clicks on the Get started, Install on a server, GitHub and Download links, with where on the page the link was, the kind of page and the link's address (for a download, which file).
 - **docs.lictory.com:** that search was opened and which result page was chosen (not the search terms); that a code block was copied and, for documented commands, which command (not the copied text); and clicks on the GitHub and Website links in the navigation.
 
 **Your choice.** The first time you visit, a banner offers **Accept All**, **Reject All** and **Customize**, with equal weight. **One choice covers both websites**: what you choose on lictory.com also applies on docs.lictory.com, and the other way round, so you are asked once.

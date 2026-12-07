@@ -149,12 +149,11 @@ export function EpicStories({ onPropose }: { onPropose?: () => void }) {
           )}
         </div>
       </div>
-      <div className="overflow-hidden rounded-md border">
-        {stories.length === 0 && !composing && (
-          <p className="px-3 py-4 text-[13px] text-muted-foreground">
-            No children yet
-          </p>
-        )}
+      {/* No children: the heading's add action is the whole section. */}
+      <div
+        className="overflow-hidden rounded-md border"
+        hidden={stories.length === 0 && !composing}
+      >
         <ul className="divide-y">
           {stories.map((story) => (
             // eslint-disable-next-line jsx-a11y/no-noninteractive-element-interactions -- mouse drag target; the row's grip button offers the same reordering with Alt+Arrow keys.

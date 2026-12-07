@@ -100,7 +100,7 @@ export function CommentsToggle({
         aria-label={label}
         onClick={onToggle}
         className={cn(
-          "inline-flex h-7 shrink-0 items-center gap-1.5 rounded-full border border-transparent px-2.5 text-xs font-medium transition-[background-color,color,box-shadow,scale] duration-150 ease-out outline-none focus-visible:ring-2 focus-visible:ring-ring/60 enabled:active:scale-[0.96] max-sm:px-3 touch:px-3",
+          "inline-flex h-7 shrink-0 items-center gap-1.5 rounded-full border border-transparent px-2.5 text-xs font-medium focus-ring transition-[background-color,color,box-shadow,scale] duration-150 ease-out outline-none enabled:active:scale-[0.96] max-sm:px-3 touch:px-3",
           touchTarget,
           open
             ? "bg-foreground/8 text-foreground"
@@ -255,7 +255,7 @@ function StartBranchForm({
         autoFocus
         value={name}
         onChange={(e) => setName(sanitizeBranchNameInput(e.target.value))}
-        className="h-8 w-full rounded-md border bg-background px-2 font-mono text-[13px] outline-none focus-visible:ring-2 focus-visible:ring-ring/60"
+        className="h-8 w-full rounded-md border bg-background px-2 font-mono text-[13px] focus-ring outline-none"
       />
       {error && (
         <p role="alert" className="text-xs text-destructive">

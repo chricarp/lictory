@@ -30,7 +30,16 @@ export const STATE_STALE_MS = 3 * HEARTBEAT_SECONDS * 1000;
 export const REVOKED_MESSAGE = (config: RunnerConfig) =>
   `The server refused this runner's credential: ${config.name} was removed or revoked in Factory → Runners. ` +
   `Create a token there, run \`lictory-runner register --url ${config.url} --token <token> --force\`, then start again. ` +
-  `It exits with code ${EXIT.needsPerson}, which the service does not restart on.`;
+  `It exits so its service does not restart it (code ${EXIT.needsPerson}; 0 under launchd).`;
+
+function stopHint(os = platform()) {
+  if (os === "linux") return "Ctrl-C, or systemctl --user stop lictory-runner";
+  if (os === "darwin")
+    return "Ctrl-C, or launchctl bootout gui/$(id -u)/com.lictory.runner";
+  if (os === "win32")
+    return "Ctrl-C, or stop the Lictory runner task in Task Scheduler";
+  return "Ctrl-C";
+}
 
 // One runner per configuration: two would share one credential and one
 // state file, and `status` could describe only one of them.
@@ -40,7 +49,7 @@ export async function refuseIfRunning(home = homeDirectory()) {
   if (state && liveness === "running" && state.pid !== process.pid)
     throw new CliError(
       `A runner already runs with this configuration (pid ${state.pid}, ${home}). ` +
-        "Stop it first (Ctrl-C, or systemctl --user stop lictory-runner). " +
+        `Stop it first (${stopHint()}). ` +
         "For a second runner, register it with its own LICTORY_RUNNER_HOME.",
     );
 }

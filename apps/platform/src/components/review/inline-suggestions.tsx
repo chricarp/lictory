@@ -472,7 +472,7 @@ export function SuggestionCard({
       aria-label={`Suggested change by ${memberName(suggestion.authorId)}`}
       onMouseEnter={() => discussions?.setActiveSuggestion(suggestion.id)}
       className={cn(
-        "space-y-2 rounded-xl border bg-card p-3 text-[13px] outline-none focus-visible:ring-2 focus-visible:ring-ring/60",
+        "space-y-2 rounded-xl border bg-card p-3 text-[13px] focus-ring outline-none",
         active && "border-primary/40 ring-1 ring-primary/20",
       )}
     >
@@ -606,7 +606,7 @@ export function SuggestionsWaiting() {
             ?.focus(),
         );
       }}
-      className="mb-3 flex w-full items-center gap-2 rounded-md border bg-card px-2.5 py-2 text-left text-[13px] outline-none hover:bg-muted/50 focus-visible:ring-2 focus-visible:ring-ring/60"
+      className="mb-3 flex w-full items-center gap-2 rounded-md border bg-card px-2.5 py-2 text-left text-[13px] focus-ring outline-none hover:bg-muted/50"
     >
       <PenLine aria-hidden className="size-4 shrink-0 text-primary" />
       <span className="min-w-0 flex-1">

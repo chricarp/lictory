@@ -673,7 +673,7 @@ function Choice({
       disabled={disabled}
       onClick={onSelect}
       className={cn(
-        "flex items-start gap-3 rounded-xl p-3 text-left ring-1 outline-none ring-inset focus-visible:ring-2 focus-visible:ring-ring/60 disabled:cursor-not-allowed disabled:opacity-50",
+        "flex items-start gap-3 rounded-xl p-3 text-left ring-1 focus-ring outline-none ring-inset disabled:cursor-not-allowed disabled:opacity-50",
         // Selected as every choice card: a 2px outline in the text colour.
         selected ? "ring-2 ring-foreground" : "ring-border hover:bg-muted/50",
       )}

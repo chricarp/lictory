@@ -170,7 +170,7 @@ export const queries = defineQueries({
       .whereExists("readers", (r) => r.where("userId", ctx.userID))
       .whereExists("members", (m) => m.where("userId", ctx.userID)),
   ),
-  // Inbox To do: page pull request metadata of the spaces I read (never page
+  // Inbox Waiting on you: page pull request metadata of the spaces I read (never page
   // content), from which my page reviews and my mergeable proposals derive.
   myPagePullRequests: defineQuery(organizationArgs, ({ args, ctx }) =>
     zql.spaceEntity
@@ -180,7 +180,7 @@ export const queries = defineQueries({
       .whereExists("members", (m) => m.where("userId", ctx.userID)),
   ),
   // Review decisions on the named pages (those with an open pull request
-  // that asks for my review), so a review I gave clears it from To do.
+  // that asks for my review), so a review I gave clears it from Waiting on you.
   pagePullRequestReviews: defineQuery(
     z.object({
       organizationId: z.string().min(1),

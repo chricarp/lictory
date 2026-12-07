@@ -1,7 +1,7 @@
 # Workspace synchronization and review invariants
 
 The authenticated workspace uses Better Auth, the existing Drizzle domain tables,
-and Markdown revisions. The application runs without Lictory Intelligence or delivery
+and Markdown revisions. The application runs without external delivery
 integrations; Lictory Intelligence runs follow the same lock and change-log rules (see [Lictory Intelligence](ai.md)).
 
 ## Work items
@@ -182,7 +182,8 @@ the projection in the same transaction.
 The directory (`directory:{organizationId}`) carries the organization's
 members (name, email, photo, handle, application role), former members (name
 only, see [account deletion](./account-deletion.md#former-members)), projects, project
-members, disciplines, teams, types, statuses, iterations, the AI policy and
+members, disciplines, teams, types, statuses, iterations, the instance's AI
+model and
 each project's current
 readiness checks. `organizationProfile:{organizationId}` carries name, slug,
 logos and brand color. `refreshDirectoryProjection` rewrites them only when they differ; it

@@ -124,7 +124,7 @@ export function LabelPicker({
                 : undefined
             }
             className={cn(
-              "inline-flex h-6 items-center gap-1 rounded-md px-1.5 text-xs text-muted-foreground outline-none hover:bg-muted hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring/60",
+              "inline-flex h-6 items-center gap-1 rounded-md px-1.5 text-xs text-muted-foreground focus-ring outline-none hover:bg-muted hover:text-foreground",
               compact && "h-7 w-7 justify-center px-0",
             )}
           >
@@ -252,7 +252,7 @@ export function MilestonePicker({
       trigger={(props) => (
         <button
           {...props}
-          className="inline-flex h-7 max-w-full items-center gap-1.5 rounded-md px-1.5 text-left text-[13px] outline-none hover:bg-muted focus-visible:ring-2 focus-visible:ring-ring/60"
+          className="inline-flex h-7 max-w-full items-center gap-1.5 rounded-md px-1.5 text-left text-[13px] focus-ring outline-none hover:bg-muted"
         >
           <Flag
             aria-hidden

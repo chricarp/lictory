@@ -93,7 +93,6 @@ export function Transcript({
   top,
   onEdit,
   onFollowUp,
-  cancelInTranscript,
   onPromptAnswered,
   className,
   contentClassName,
@@ -105,9 +104,6 @@ export function Transcript({
   // Called when a question, recommendation or approval was answered, so
   // focus can return to the composer instead of the page.
   onPromptAnswered?: () => void;
-  // Without a composer (Litto unavailable) the transcript offers to cancel a
-  // turn that waits for an answer; otherwise the composer does.
-  cancelInTranscript?: boolean;
   className?: string;
   contentClassName?: string;
 }) {
@@ -122,7 +118,6 @@ export function Transcript({
     addToolApprovalResponse,
     clearError,
     pendingQuestion,
-    stop,
   } = thread;
   const handlers = (i: number): MessageHandlers => ({
     onAnswer: (toolCallId, output) =>
@@ -197,17 +192,6 @@ export function Transcript({
                 isLast
                 handlers={handlers(-1)}
               />
-            </MessageScrollerItem>
-          )}
-          {cancelInTranscript && pendingQuestion && !busy && (
-            <MessageScrollerItem messageId="litto-cancel">
-              <Button
-                size="sm"
-                variant="ghost"
-                onClick={() => void stop().catch(() => undefined)}
-              >
-                Cancel this turn
-              </Button>
             </MessageScrollerItem>
           )}
           {error && (

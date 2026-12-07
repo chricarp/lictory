@@ -333,7 +333,15 @@ void test("service definitions run `start` with the runner's home", () => {
     logs: "/Users/ada/runner/logs",
   });
   assert.match(plist, /<string>start<\/string>/);
-  assert.match(plist, /<key>KeepAlive<\/key>\s*<true\/>/);
+  assert.match(
+    plist,
+    /<key>KeepAlive<\/key>\s*<dict>\s*<key>SuccessfulExit<\/key>\s*<false\/>\s*<\/dict>/,
+  );
+  // A revoked runner exits 0 under launchd, which restarts on any failure.
+  assert.match(
+    plist,
+    /<key>LICTORY_RUNNER_SUPERVISOR<\/key>\s*<string>launchd<\/string>/,
+  );
 });
 
 const config = configSchema.parse({
@@ -748,12 +756,70 @@ void test("status and doctor say what a person must do, with the exit code start
       encoding: "utf8",
     });
 
-  // Not registered: 2 for status and doctor alike.
+  // Not registered: 2 for status and doctor alike; doctor still preflights
+  // git and harnesses so a person knows what to install before taking a token.
   const empty = join(scratch, "unregistered");
   assert.equal(cli(empty, "status").status, EXIT.needsPerson);
   const unregistered = cli(empty, "doctor");
   assert.equal(unregistered.status, EXIT.needsPerson);
   assert.match(unregistered.stdout, /^✗ fail Not registered$/m);
+  assert.match(unregistered.stdout, /lictory built-in/);
+
+  // Corrupt configuration: reports the invalid file without also claiming
+  // the runner is "Not registered".
+  const broken = join(scratch, "broken-config");
+  await mkdir(broken, { recursive: true });
+  await writeFile(join(broken, "config.json"), "{not json");
+  const corrupt = cli(broken, "doctor");
+  assert.equal(corrupt.status, EXIT.needsPerson);
+  assert.match(corrupt.stdout, /^✗ fail The configuration in .* is invalid:/m);
+  assert.doesNotMatch(corrupt.stdout, /Not registered/);
+
+  // Help: exit-code table lives on overview only; --test-harness stays hidden
+  // from user help.
+  const topHelp = cli(empty, "--help");
+  assert.equal(topHelp.status, EXIT.ok);
+  assert.match(topHelp.stdout, /^Exit codes:/m);
+  const startHelp = spawnSync("bun", [cliPath, "start", "--help"], {
+    env: { ...process.env, LICTORY_RUNNER_HOME: empty },
+    encoding: "utf8",
+  });
+  assert.equal(startHelp.status, EXIT.ok);
+  assert.doesNotMatch(startHelp.stdout, /--test-harness/);
+  assert.doesNotMatch(startHelp.stdout, /^Exit codes:/m);
+  assert.match(startHelp.stdout, /^Configuration: /m);
+
+  // Register accepts --token-stdin or LICTORY_RUNNER_TOKEN and refuses both
+  // --token and --token-stdin together.
+  const bothTokens = spawnSync(
+    "bun",
+    [
+      cliPath,
+      "register",
+      "--url",
+      "http://127.0.0.1:9",
+      "--token",
+      "lrt_a",
+      "--token-stdin",
+    ],
+    {
+      env: { ...process.env, LICTORY_RUNNER_HOME: empty },
+      encoding: "utf8",
+    },
+  );
+  assert.equal(bothTokens.status, EXIT.usage);
+  assert.match(bothTokens.stderr, /not both/);
+  const emptyStdin = spawnSync(
+    "bun",
+    [cliPath, "register", "--url", "http://127.0.0.1:9", "--token-stdin"],
+    {
+      env: { ...process.env, LICTORY_RUNNER_HOME: empty },
+      input: "\n",
+      encoding: "utf8",
+    },
+  );
+  assert.equal(emptyStdin.status, EXIT.usage);
+  assert.match(emptyStdin.stderr, /empty registration token/);
 
   // Stopped after the server refused the credential: status says so instead
   // of suggesting start, which would be refused again.

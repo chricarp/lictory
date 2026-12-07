@@ -1336,7 +1336,7 @@ void test("a request naming no action is a question: answered in words, never ap
   assert.equal((await sessionRow(session.id)).status, "running");
 });
 
-void test("the model proxy serves only running built-in sessions with Lictory Intelligence on", async () => {
+void test("the model proxy serves only running built-in sessions once a model is connected", async () => {
   const ownerId = await user("Ada");
   const organizationId = await organization(ownerId);
   const builtIn = await createAgent(ownerId, organizationId, {
@@ -1345,7 +1345,8 @@ void test("the model proxy serves only running built-in sessions with Lictory In
   const machineRow = await runner(ownerId, organizationId, false);
   const session = await start(ownerId, organizationId, builtIn.id);
   const lease = (await claimSession(db, machineRow))!;
-  assert.equal(lease.modelProxy, false);
+  // The built-in harness always gets the proxy: the model is the instance's.
+  assert.equal(lease.modelProxy, true);
   // Not running yet.
   await refused(
     modelAccess(db, machineRow, session.id, lease.leaseToken),
@@ -1353,23 +1354,19 @@ void test("the model proxy serves only running built-in sessions with Lictory In
     "invalid_state",
   );
   await startRun(db, machineRow, session.id, lease.leaseToken);
-  // No provider on this server.
+  // No model connected on this server.
   await refused(
     modelAccess(db, machineRow, session.id, lease.leaseToken),
     "unavailable",
+    "ai_unavailable",
   );
-  // A provider, but the organization has not enabled Lictory Intelligence.
+  await refused(
+    proxyModelStream({ prompt: [] }),
+    "unavailable",
+    "ai_unavailable",
+  );
   process.env.OPENAI_API_KEY = "test-key-not-a-credential";
   try {
-    await refused(
-      modelAccess(db, machineRow, session.id, lease.leaseToken),
-      "forbidden",
-      "ai_disabled",
-    );
-    await invoke(web(ownerId), "setAiPolicy", {
-      organizationId,
-      enabled: true,
-    });
     assert.deepEqual(
       await modelAccess(db, machineRow, session.id, lease.leaseToken),
       { organizationId, sessionId: session.id },

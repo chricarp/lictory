@@ -1875,7 +1875,7 @@ void test("projections equal a rebuild from the domain", async () => {
   assert.deepEqual(drift, []);
 });
 
-void test("proposal intake drafts proposals without creating work, within AI policy and permissions", async () => {
+void test("proposal intake drafts proposals without creating work, within permissions and only with a usable model", async () => {
   const f = await fixture();
   const contexts: IntakeContext[] = [];
   const proposalDrafter: ProposalDrafter = {
@@ -1918,23 +1918,16 @@ void test("proposal intake drafts proposals without creating work, within AI pol
     ],
   };
   const previousKey = process.env.OPENAI_API_KEY;
+  // Before an instance administrator connects a model: nothing reaches a
+  // provider.
+  process.env.OPENAI_API_KEY = "";
+  await rejected(
+    invoke(as({ userId: f.ownerId, surface: "web" }), "draftProposals", input),
+    "unavailable",
+  );
+  assert.equal(contexts.length, 0);
   process.env.OPENAI_API_KEY = "test-key";
   try {
-    // Lictory Intelligence is off by default: nothing reaches the provider.
-    await rejected(
-      invoke(
-        as({ userId: f.ownerId, surface: "web" }),
-        "draftProposals",
-        input,
-      ),
-      "forbidden",
-    );
-    assert.equal(contexts.length, 0);
-    await invoke(f.web, "setAiPolicy", {
-      organizationId: f.organizationId,
-      mutationId: crypto.randomUUID(),
-      enabled: true,
-    });
     // A project member without a specification-editing discipline cannot
     // spend analysis on proposals they could not create; outsiders see nothing.
     await rejected(

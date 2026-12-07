@@ -492,6 +492,7 @@ function Queue({ project }: { project: Project }) {
             title="Left to people"
             icon={<UsersRound />}
             count={peopleOwn.length}
+            note="A person can still start an agent on any of these from the item."
           >
             {peopleOwn.map(({ item, reason }) => (
               <ListRow
@@ -539,11 +540,15 @@ function Group({
   title,
   icon,
   count,
+  note,
   children,
 }: {
   title: string;
   icon: ReactNode;
   count: number;
+  // One line under the rows that holds for all of them, said once
+  // instead of on every row.
+  note?: string;
   children: ReactNode;
 }) {
   const [all, setAll] = useState(false);
@@ -558,6 +563,9 @@ function Group({
             Show all {rows.length}
           </Button>
         </li>
+      )}
+      {note && rows.length > 0 && (
+        <li className="px-3.5 py-2 text-xs text-muted-foreground">{note}</li>
       )}
     </Panel>
   );

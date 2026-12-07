@@ -238,7 +238,7 @@ The session's context says who ran it.
 Which agents hold responsibilities: those that run sessions (every kind
 except external agents, which bring their own loop, and Lictory
 Intelligence). A firing for a runner agent is refused while no runner
-reports its harness; for other kinds, while Lictory Intelligence is off.
+reports its harness; for other kinds, while the instance has no usable model.
 
 The autonomy policy's dispatcher remains the way implementers take ready
 work: a responsibility gives an agent a duty; the policy decides how much of
@@ -264,11 +264,9 @@ An agent runs in one of two workplaces:
 
 Hosted sessions are agent sessions: the same statuses, leases, event log,
 thread, approval requests, retry and cancel, shown in the same Factory. They
-run only while Lictory Intelligence is enabled for the organization and the
-server has a provider, within a step and time budget per session and a
-concurrency limit per organization. Turning Intelligence off fails queued
-hosted sessions before any content is sent, as it does for Lictory
-Intelligence runs.
+run on the instance's model, within a step and time budget per session and a
+concurrency limit per organization. A session whose model cannot be used
+fails before any content is sent.
 
 As built, Lictory's worker acts as a per-organization **hosted runner** that
 claims only hosted sessions, and the session's event log is its checkpoint:
@@ -357,9 +355,10 @@ uncertain, as for any command without a retry key, and never repeats them.
 Before the mark, they never ran, so waiting on approvals and resuming them
 is safe.
 
-## Failure without AI
+## When the model fails
 
 Agents, roles, steering, memory and responsibilities are configuration that
-stays readable and editable without a model. Without Lictory Intelligence,
-hosted agents and their responsibilities say why they cannot run; runner
-agents keep running on their runners with their own harness credentials.
+stays readable and editable whatever the provider does. When the instance's
+model cannot be used, hosted sessions and their responsibilities fail with
+the reason; runner agents keep running on their runners with their own
+harness credentials.

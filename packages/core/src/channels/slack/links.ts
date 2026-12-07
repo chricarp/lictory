@@ -59,7 +59,7 @@ async function connected(tx: Database | Tx, organizationId: string) {
   if (installation?.status !== "connected")
     throw new DomainError(
       "unavailable",
-      "Slack is not connected. An organization administrator connects it in Organization settings → Integrations.",
+      "Slack is not connected. An organization administrator connects it in Organization settings → Slack.",
     );
   return installation;
 }

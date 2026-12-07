@@ -385,7 +385,8 @@ export function RequestReview({
   trigger: Parameters<typeof Popover>[0]["trigger"];
 }) {
   const { directory, memberName, userId } = useWorkspace();
-  const { mutate, mutateConfirmed, base, reviews, current, item } = useItem();
+  const { mutate, mutateConfirmed, base, reviews, assignments, current, item } =
+    useItem();
   // Only the project's disciplines marked as reviewers can be asked.
   const reviewerRoles = directory.disciplines.filter(
     (r) =>
@@ -403,11 +404,26 @@ export function RequestReview({
   const people = (role?.userIds ?? [])
     .map((id) => directory.members.find((m) => m.id === id))
     .filter((m): m is NonNullable<typeof m> => Boolean(m));
-  const used = new Set(
-    reviews
-      .filter((r) => r.revisionId === current?.id && r.status !== "cancelled")
-      .map((r) => r.responsibility),
+  const open = reviews.filter(
+    (r) => r.revisionId === current?.id && r.status !== "cancelled",
   );
+  const used = new Set(open.map((r) => r.responsibility));
+  // The server refuses asking the same target twice on one revision: it
+  // would add no reviewer. Another named member of the discipline does.
+  const asked =
+    role !== undefined &&
+    open.some(
+      (r) =>
+        r.responsibility === role.name &&
+        assignments.some(
+          (a) =>
+            a.reviewId === r.id &&
+            !a.withdrawnAt &&
+            (reviewer === "any"
+              ? a.userId == null && a.disciplineId === role.id
+              : a.userId === reviewer),
+        ),
+    );
   // Most specifications need every other reviewing discipline: offer that
   // as one action instead of one round trip per discipline.
   const missing = reviewerRoles.filter(
@@ -554,8 +570,8 @@ export function RequestReview({
                     />
                   )}
                 </Popover>
-                {role && used.has(role.name) && (
-                  <span className="mt-1 block text-xs text-warning">
+                {role && used.has(role.name) && !asked && (
+                  <span className="mt-1 block text-xs text-muted-foreground">
                     A {role.name} review already exists on this revision; this
                     adds a reviewer.
                   </span>
@@ -618,6 +634,13 @@ export function RequestReview({
                     />
                   )}
                 </Popover>
+                {role && asked && (
+                  <span className="mt-1 block text-xs text-warning">
+                    {reviewer === "any"
+                      ? `Anyone in ${role.name} is already asked to review this revision. Name a member to add a reviewer.`
+                      : `${memberName(reviewer)} is already asked to review this revision.`}
+                  </span>
+                )}
               </div>
             </>
           )}
@@ -640,7 +663,7 @@ export function RequestReview({
             <Button
               type="submit"
               size="sm"
-              disabled={!role || Boolean(requestingAll)}
+              disabled={!role || asked || Boolean(requestingAll)}
             >
               Request review
             </Button>

@@ -120,13 +120,6 @@ async function fixture() {
     createdAt: new Date(),
   });
   await seedOrganization(db, organizationId);
-  await db
-    .insert(s.organizationAiPolicy)
-    .values({ organizationId, enabled: true, updatedById: userId })
-    .onConflictDoUpdate({
-      target: s.organizationAiPolicy.organizationId,
-      set: { enabled: true },
-    });
   const owner = { organizationId, userId };
   await openChat(db, owner, chatId);
   const requestId = crypto.randomUUID();
@@ -543,8 +536,14 @@ void test("the real model adapter persists questions and approvals and continues
                 controller.enqueue({
                   type: "tool-call",
                   toolCallId: "real-approval",
-                  toolName: "setAiPolicy",
-                  input: JSON.stringify({ enabled: true }),
+                  // A decision: the person approves it first.
+                  toolName: "setDecisionArchived",
+                  input: JSON.stringify({
+                    organizationId: f.owner.organizationId,
+                    workItemId: crypto.randomUUID(),
+                    decisionId: crypto.randomUUID(),
+                    archived: true,
+                  }),
                 });
               else {
                 controller.enqueue({ type: "text-start", id: "answer" });

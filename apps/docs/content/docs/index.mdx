@@ -1,39 +1,47 @@
 ---
 title: Introduction
-description: Lictory is the open-source control plane of a software factory, where a small team and its agents do the work of a much larger one, with people making the decisions.
+description: "Lictory is the open-source, self-hosted system where a company's people and AI employees do all the work: talk, specify, plan, build, review and ship. People decide."
 ---
 
-Lictory is where a software team and its agents work together, so a very
-small team can take on work that used to need a much larger one. Agents do
-the work between decisions, each with an accountable owner. People make the
-decisions. It has four parts:
+Lictory is the open-source, self-hosted system where a company's people and AI
+employees do all the work: talk, specify, plan, build, review and ship. People
+decide. Agents do the work between decisions, each with an accountable owner.
+It has four parts:
 
-- **Lictory Work**: [specifications](/specifications) reviewed like code,
-  then [delivery](/delivery) on boards, backlogs and iterations.
-- **Lictory Spaces**: the written knowledge of your organization, its
-  projects and teams, in [Spaces](/spaces).
-- **Lictory Intelligence**: your models, the organization, project and team
-  [Context](/ai/context), agents' memory, and [Litto](/ai/litto), the
-  assistant.
-- **Lictory Factory**: [agents at work](/factory/agents-at-work), each with a
-  role, steering, standing responsibilities and an owner, in Lictory itself or
-  on [runners you control](/factory/runners).
+- **Lictory Factory**: [agents](/factory/agents) with a role, steering,
+  standing [responsibilities](/factory/responsibilities) and an owner, running
+  in Lictory itself or on [runners you control](/factory/runners).
+- **Lictory Work**: [specifications](/specifications) reviewed like code, then
+  [delivery](/delivery) on boards, backlogs and iterations.
+- **Lictory Intelligence**: the connected language model, organization, project
+  and team [Context](/ai/context), agents' memory, and [Litto](/ai/litto).
+- **Lictory Spaces**: the written knowledge of your organization, its projects
+  and teams, in [Spaces](/spaces).
 
 [Channels](/channels) (team chat with agents as members) and
-[Code](/integrations/code-hosts) (GitHub, GitLab or Bitbucket) connect them,
-in one self-hosted product.
+[Code](/integrations/code-hosts) (GitHub, GitLab or Bitbucket) connect them in
+one self-hosted product.
 
-Every piece of work follows one loop. A conversation in a
-[channel](/channels) is promoted into a proposal. The proposal becomes a
-specification, drafted, reviewed and approved the way code changes are: from
-“_Product wants to build this_” to “_Engineering can safely commit to building
-this_” without a meeting for every requirement. Agents on
-[runners you control](/factory/runners) claim the agreed work, open pull
-requests on your [code host](/integrations/code-hosts) and answer review. An
-item is done when the evidence says so: merged code, passing checks and the
-project's Definition of Done.
+<FactoryLoop />
 
-<Lifecycle />
+## Agents that do the work, people who decide
+
+The [Factory](/factory) is where agents work. Hire an agent from a role or
+create one from scratch, set its steering and give it
+[responsibilities](/factory/responsibilities) that run on a schedule or when
+something happens: an analyst summarizing yesterday every morning, a triager
+on new issues, an on-call engineer on failing checks, or developers building
+ready work. Agents work **in Lictory** with nothing to install, or **on a
+runner** with Claude Code, Codex or Lictory's built-in agent.
+
+Each agent has a name, an owner and a scope, acts with its owner's permissions
+and is shown as acting via that person. A project's
+[autonomy policy](/factory/autonomy) decides how much runs by itself: agents
+help when asked (**Assist**), claim ready work and open pull requests that
+people merge (**Build**), or Lictory merges an agent's pull request once every
+required check passes (**Autopilot**). Specification approvals, accepted scope
+and resolved discussions always remain a person's act. Text is never
+permission: a message, issue or model output authorizes nothing.
 
 ## Requirements, reviewed like code
 
@@ -42,132 +50,45 @@ A specification in Lictory is not a document with comments. It has
 people edit together, reviewers, [discussions](/specifications/discussions)
 anchored to the text, proposed changes on [branches](/specifications/branches),
 [approvals that belong to the revision they reviewed](/review/approvals), and
-[readiness checks](/review/readiness) that work like CI for requirements:
-what changed, who changed it, who approved which revision and what is still
-unresolved.
+[readiness checks](/review/readiness) that work like CI for requirements.
 
 Product, Engineering, QA and any other discipline a project configures take
 part as equals, each reviewing the concerns it owns.
 
-## Agents that do the work, people who decide
+## Delivery, intelligence and knowledge in one place
 
-The [Factory](/factory) is where agents work. Give an agent a role, steering
-and [responsibilities](/factory/responsibilities) it runs on a schedule or
-when something happens: an analyst summarizing yesterday every morning, a
-triager on new issues, an on-call engineer on failing checks
-([agents at work](/factory/agents-at-work)). Agents work in Lictory with
-nothing to install, or as coding agents (Claude Code, Codex, OpenCode, Gemini
-CLI or Lictory's built-in agent) on runners you control.
-
-Each agent has a name, an owner and a scope, acts with its owner's
-permissions and is shown as acting via that person. A project's [autonomy policy](/factory/autonomy) sets
-how much happens by itself: agents help when asked (Assist), take ready work
-and open pull requests that people merge (Build), or Lictory also merges an
-agent's pull request when every required check passes (Autopilot).
-Specification approvals, accepted scope and resolved discussions always stay a
-person's act. Text is never permission: a message, issue or model output
-authorizes nothing.
-
-## Delivery in the same place
-
-Every project delivers in Lictory: work item types, workflows, a board, a
-ranked backlog, sprints or cycles, estimates and reports, next to the
-specifications. One system owns the work, so nothing is tracked twice. See
-[delivery](/delivery).
-
-## Intelligence for people and agents
-
-[Lictory Intelligence](/ai) uses the AI provider your organization chooses,
-in the cloud or on your own servers. It points out gaps, contradictions and
-missing scenarios in specifications and proposes changes; people decide what
-becomes part of the specification. Administrators write the
-[Context](/ai/context) the organization, each project and each team should
-know; reviews, Litto's proposals and every agent's session work from it.
-Lictory works fully without AI.
-
-## Knowledge next to the work
-
-[Spaces](/spaces) hold the pages a team writes together: runbooks,
-architecture notes, decision records, how the team works. Pages and work link
-both ways: a specification cites the page version it relies on, a page
-mentions and lists live work, a work item can start from a passage of a page,
-and delivered work can propose the page update it needs. Each item's
-[Knowledge](/knowledge) shows the pages about it; [search](/search) finds
-both.
-
-## Work from your terminal or editor
-
-Connect a coding agent through [MCP](/integrations/agents) to read
-specifications, inspect discussions and propose changes on branches with your
-permissions. People still decide what is approved or merged. To
-install and operate a server, use the guided
-[lictory CLI](/self-hosting/terminal).
+- **Native delivery.** Every project delivers in Lictory: work item types,
+  workflows, a board, a ranked backlog, sprints or cycles, estimates and
+  reports next to the specifications. See [Deliver](/delivery).
+- **Lictory Intelligence.** Uses the cloud or self-hosted AI provider your
+  instance connects ([AI providers](/self-hosting/ai-providers)). It reviews
+  specifications for gaps and contradictions, powers [Litto](/ai/litto) and
+  hosted agents, and briefs every session with your [Context](/ai/context).
+  Everything it produces is a proposal; people decide.
+- **Spaces and knowledge.** [Spaces](/spaces) hold runbooks, architecture notes
+  and decision records edited live and published through reviewed versions.
+  Pages and work link both ways ([knowledge](/knowledge)); [search](/search)
+  finds both.
+- **Terminal and MCP.** Connect external coding agents through
+  [MCP](/integrations/agents) (`POST /api/mcp`), and install or operate a
+  server with the [lictory CLI](/self-hosting/terminal).
 
 ## Where to go next
 
 <Cards>
+  <Card title="Try Lictory in 5 minutes" href="/self-hosting/try">
+    Run Lictory locally with one Docker command before installing on a server.
+  </Card>
   <Card title="Getting started" href="/getting-started">
-    Install, create a project, invite your team, connect a code host and an
-    agent, and take a specification from proposal to delivery.
+    Install, connect a model, hire your first agent, agree on a specification
+    and ship a pull request to Done.
   </Card>
-  <Card title="Agents at work" href="/factory/agents-at-work">
-    Agents with a role, steering, responsibilities and a memory, and the people
-    they answer to.
-  </Card>
-  <Card title="Factory" href="/factory">
-    Runners, agents, sessions, autonomy and the Definition of Done.
-  </Card>
-  <Card title="Channels" href="/channels">
-    Team chat with agents as members, and promotion of what matters.
-  </Card>
-  <Card title="First steps" href="/basics/navigation">
-    Navigation, your account, shortcuts and the words Lictory uses.
-  </Card>
-  <Card title="Refine" href="/specifications">
-    Proposals, the specification editor, live drafts, history, discussions,
-    branches and decisions.
-  </Card>
-  <Card title="Review and readiness" href="/review/requests">
-    Request reviews, approve revisions and see what still blocks readiness.
-  </Card>
-  <Card title="Deliver" href="/delivery">
-    Breakdown, board, backlog, sprints and cycles, reports, relations and teams.
-  </Card>
-  <Card title="Spaces" href="/spaces">
-    Pages your team writes together, edited live, changed through reviewed
-    versions.
-  </Card>
-  <Card title="Knowledge" href="/knowledge">
-    How pages and work items link, and how to keep them in step.
-  </Card>
-  <Card title="Search" href="/search">
-    Find items, pages and decisions, and the agreements that answer a question.
-  </Card>
-  <Card title="Lictory Intelligence" href="/ai">
-    AI reviews, Litto and the context they use, under your organization's
-    policy.
-  </Card>
-  <Card title="Inbox" href="/inbox">
-    What needs you, and the notifications you choose to receive.
-  </Card>
-  <Card title="Organization and access" href="/organization">
-    Members, projects, disciplines, security, audit and data.
-  </Card>
-  <Card title="Concepts" href="/concepts/specifications">
-    Short overviews of specifications, reviews, readiness, delivery,
-    organizations and spaces.
+  <Card title="The Factory" href="/factory">
+    Agents, responsibilities, runners, autonomy levels and the Definition of
+    Done.
   </Card>
   <Card title="Self-hosting" href="/self-hosting">
-    Run Lictory on your own server.
-  </Card>
-  <Card title="AI agents and MCP" href="/integrations/agents">
-    Connect your terminal or editor agent and propose changes for review.
-  </Card>
-  <Card title="Code hosts" href="/integrations/code-hosts">
-    Connect GitHub, GitLab or Bitbucket for pull requests, checks and issues.
-  </Card>
-  <Card title="Develop Lictory" href="/develop">
-    Run it from a checkout, prove a change and contribute.
+    Server requirements, installation, AI providers, backups and upgrades.
   </Card>
 </Cards>
 

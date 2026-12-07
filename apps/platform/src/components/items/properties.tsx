@@ -46,7 +46,7 @@ export function IssuePriority({
 
           aria-label={`Priority: ${priorityMeta[priority].label}`}
           className={cn(
-            "inline-flex h-7 items-center gap-1.5 rounded-md text-[13px] outline-none hover:bg-muted focus-visible:ring-2 focus-visible:ring-ring/60",
+            "inline-flex h-7 items-center gap-1.5 rounded-md text-[13px] focus-ring outline-none hover:bg-muted",
             compact ? "w-7 justify-center" : "px-1.5",
           )}
         >
@@ -109,7 +109,7 @@ export function ParentPicker({
           : undefined
       }
       onChange={onChange}
-      className="h-7 border-transparent bg-transparent px-1.5 focus-within:bg-muted focus-within:ring-ring/60 hover:border-transparent hover:bg-muted"
+      className="h-7 border-transparent bg-transparent px-1.5 focus-within:bg-muted focus-within:ring-ring hover:border-transparent hover:bg-muted"
     />
   );
 }

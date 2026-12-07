@@ -209,5 +209,5 @@ visibility rule.
   [the delivery model](delivery.md#context-pages)); the project's
   Refinement home shows its spaces and teams' spaces and recently published
   pages in one line.
-- **Inbox To do** includes page pull requests waiting on me (see
+- **Inbox Waiting on you** includes page pull requests waiting on me (see
   [notifications](notifications.md#inbox)).

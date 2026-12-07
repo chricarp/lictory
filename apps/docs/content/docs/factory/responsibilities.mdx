@@ -10,7 +10,7 @@ cause". Each run is an ordinary agent session, attributed to the
 responsibility and the person who set it (**Morning digest (set by Ada)**).
 
 Agents that run sessions hold responsibilities: agents on a runner and
-agents run by Lictory. External MCP clients run their own loop and use
+agents run by Lictory. Agents in their own MCP client run their own loop and use
 [wake-ups](/factory/agents) instead.
 
 ## Add one
@@ -41,16 +41,16 @@ missed run.
 
 ## Events
 
-| Event                         | Runs when                                                                    |
-| ----------------------------- | ---------------------------------------------------------------------------- |
-| An issue is opened            | the code host reports a new issue (in one repository, or any)                |
-| A pull request is opened      | a pull request is opened, other than by a Lictory session                    |
-| Checks fail                   | required checks fail on an open pull request or the default branch           |
-| A work item is created        | a work item is created                                                       |
-| A specification becomes Ready | a specification's refinement becomes Ready                                   |
-| A delivery scope is accepted  | a person accepts a specification's revision for delivery                     |
-| Someone posts in a channel    | a person posts a new message in the chosen channel (not a reply in a thread) |
-| Another agent's session fails | a session of another agent fails                                             |
+| Event                                    | Runs when                                                                    |
+| ---------------------------------------- | ---------------------------------------------------------------------------- |
+| An issue is opened                       | the code host reports a new issue (in one repository, or any)                |
+| A pull request is opened                 | a pull request is opened, other than by a Lictory session                    |
+| Checks fail                              | required checks fail on an open pull request or the default branch           |
+| A work item is created                   | a work item is created                                                       |
+| A specification becomes Ready            | a specification's refinement becomes Ready                                   |
+| A specification is accepted for delivery | a person accepts a specification's revision for delivery                     |
+| Someone posts in a channel               | a person posts a new message in the chosen channel (not a reply in a thread) |
+| Another agent's session fails            | a session of another agent fails                                             |
 
 The agent is told what happened as identifiers (the repository, the issue
 number, the item, the channel) and reads the rest with Lictory's tools: the

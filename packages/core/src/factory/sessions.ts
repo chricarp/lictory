@@ -16,7 +16,7 @@ import {
   agentApproval,
   agentSession,
 } from "@lictory/core/contracts/state-machines";
-import { aiPolicy } from "@lictory/core/domain/ai";
+import { requireModel } from "@lictory/core/domain/ai";
 import { DomainError, requireStep } from "@lictory/core/domain/errors";
 import {
   authorize,
@@ -360,26 +360,7 @@ async function assertCanStart(
     );
   // A hosted agent's model is Lictory Intelligence's: without it the
   // session could only fail, so it does not start.
-  if (agent.kind === "hosted") {
-    const problem = hostedUnavailable(
-      agent.name,
-      await aiPolicy(tx, agent.organizationId),
-    );
-    if (problem)
-      throw new DomainError("unavailable", problem, undefined, "ai_disabled");
-  }
-}
-
-// Why a hosted agent cannot work now, or null when it can.
-export function hostedUnavailable(
-  name: string,
-  ai: { enabled: boolean; available: boolean },
-) {
-  if (!ai.available)
-    return `${name} works in Lictory with Lictory Intelligence, and this server has no AI provider configured. An instance administrator can set one up.`;
-  if (!ai.enabled)
-    return `${name} works in Lictory with Lictory Intelligence, which is turned off for this organization. An administrator can turn it on in Settings → Intelligence.`;
-  return null;
+  if (agent.kind === "hosted") requireModel();
 }
 
 export async function startSession(
@@ -1357,7 +1338,7 @@ export async function claimSession(
         });
         await projectSession(tx, row);
         publish(threadEvent(row, "status"));
-        const [requester, item, ai, organization] = await Promise.all([
+        const [requester, item, organization] = await Promise.all([
           memberName(tx, session.requestedById),
           session.workItemId
             ? tx
@@ -1372,7 +1353,6 @@ export async function claimSession(
                 .where(eq(s.workItem.id, session.workItemId))
                 .then((r) => r[0])
             : undefined,
-          aiPolicy(tx, session.organizationId),
           tx
             .select({ slug: s.organization.slug })
             .from(s.organization)
@@ -1427,7 +1407,7 @@ export async function claimSession(
               }
             : {}),
           inputCursor: row.inputCursor,
-          modelProxy: agent.harness === "lictory" && ai.enabled && ai.available,
+          modelProxy: agent.harness === "lictory",
         };
         return { done: true as const, assignment };
       },
@@ -2055,19 +2035,7 @@ export async function modelAccess(
         "forbidden",
         "Only the built-in harness uses Lictory's model proxy.",
       );
-    const ai = await aiPolicy(tx, session.organizationId);
-    if (!ai.available)
-      throw new DomainError(
-        "unavailable",
-        "This server has no AI provider configured, so the built-in harness cannot run.",
-      );
-    if (!ai.enabled)
-      throw new DomainError(
-        "forbidden",
-        "Lictory Intelligence is turned off for this organization. An administrator can turn it on in Settings → Intelligence.",
-        undefined,
-        "ai_disabled",
-      );
+    requireModel();
     return { organizationId: session.organizationId, sessionId: session.id };
   });
 }

@@ -8,7 +8,8 @@ import {
   applyAiEdit,
   type AiFinding,
 } from "@lictory/core/contracts/ai";
-import { aiPolicy, aiRunEntity } from "@lictory/core/domain/ai";
+import { aiRunEntity } from "@lictory/core/domain/ai";
+import { DomainError } from "@lictory/core/domain/errors";
 import { resultHash } from "@lictory/core/domain/branches";
 import { becameMergeable } from "@lictory/core/contracts/merge-readiness";
 import { notifyItemActivity } from "@lictory/core/notifications/server";
@@ -100,11 +101,13 @@ export async function processAiRuns(
         outcome.interrupted++;
         break;
       }
-      const message =
-        error instanceof AnalyzerError
-          ? error.message
-          : "Lictory Intelligence could not finish this run. Run it again.";
-      if (!(error instanceof AnalyzerError))
+      // No model connected (requireModel) reads like a provider failure.
+      const explained =
+        error instanceof AnalyzerError || error instanceof DomainError;
+      const message = explained
+        ? error.message
+        : "Lictory Intelligence could not finish this run. Run it again.";
+      if (!explained)
         console.error(
           JSON.stringify({
             event: "ai.run.error",
@@ -297,10 +300,7 @@ async function notifyMergeable(
       (d) => d.projectId === scope.projectId,
     ),
     memberIds: roster.members.map((m) => m.id),
-    actionRequired:
-      roster.ai.enabled &&
-      roster.ai.available &&
-      project?.aiActionPolicy === "required",
+    actionRequired: project?.aiActionPolicy === "required",
     hash: resultHash,
   });
   if (!ready.length || !project) return false;
@@ -444,11 +444,6 @@ async function execute(
   analyzer: Analyzer,
   bound: Bound,
 ): Promise<"completed" | "superseded"> {
-  const policy = await aiPolicy(db, run.organizationId);
-  if (!policy.enabled || !policy.available)
-    throw new AnalyzerError(
-      "Lictory Intelligence was turned off for this organization before the run started.",
-    );
   if (run.kind === "item_review") {
     const prepared = await db.transaction((tx) =>
       itemReviewContext(tx, run.organizationId, run.workItemId),
@@ -741,7 +736,7 @@ function renderFinding(f: AiFinding) {
           ...f.edit.replace.split("\n").map((l) => `+ ${l}`),
           "```",
           "",
-          `_Commit it from the ${INTELLIGENCE_REVIEW_ACTION} in the Actions tab. Nothing changes until someone does._`,
+          `_Commit it from the ${INTELLIGENCE_REVIEW_ACTION} in the Checks tab. Nothing changes until someone does._`,
         ]
       : []),
   ].join("\n");

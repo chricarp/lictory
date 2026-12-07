@@ -1019,17 +1019,11 @@ void test("Slack messages are withheld from Lictory Intelligence unless an admin
     mcp.messages.find((m) => m.author.kind === "external")!.body,
     "Confidential customer detail",
   );
-  // Allowed, but the AI policy is off: still withheld.
+  // An administrator allows it: the data scope, not an AI switch.
   await setSlackIntelligenceReads(db, f.owner.id, {
     organizationId: f.organizationId,
     allowed: true,
   });
-  assert.match(
-    (await read("agent")).messages.find((m) => m.author.kind === "external")!
-      .body,
-    /withheld/,
-  );
-  await f.run(f.owner.id, { type: "setAiPolicy", enabled: true });
   assert.equal(
     (await read("agent")).messages.find((m) => m.author.kind === "external")!
       .body,

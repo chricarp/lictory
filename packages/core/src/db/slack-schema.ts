@@ -65,9 +65,9 @@ export const slackInstallation = pgTable(
     botId: text("bot_id"),
     scopes: text("scopes").default("").notNull(),
     // Whether Lictory Intelligence (Litto, AI analysis) may read messages
-    // written in Slack, when the organization's AI policy enables it at
-    // all. Off by default: Slack content reaches an AI provider only when
-    // an administrator allows it.
+    // written in Slack (third-party content under Slack's terms). Off by
+    // default: Slack content reaches an AI provider only when an
+    // administrator allows it.
     intelligenceReads: boolean("intelligence_reads").default(false).notNull(),
     status: slackInstallationStatus("status").default("pending").notNull(),
     lastError: text("last_error"),

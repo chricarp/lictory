@@ -188,7 +188,6 @@ export function CommandPalette({
   const dock = pathname.startsWith(paths.intelligence(organization.slug))
     ? null
     : dockStore;
-  const aiOn = directory.ai.available && directory.ai.enabled;
   const agents = useAgents();
   const canStartAgent = startableAgents(agents.values(), userId).length > 0;
   const [query, setQuery] = useState(initialQuery);
@@ -293,7 +292,7 @@ export function CommandPalette({
         id: `create-${type.id}`,
         label: type.hasSpecification
           ? `New ${type.name} proposal`
-          : `Create ${type.name}`,
+          : `New ${type.name}`,
         group: "Create",
         icon: <TypeIcon type={type} />,
         keywords: type.hasSpecification
@@ -316,13 +315,12 @@ export function CommandPalette({
     list.push(
       {
         id: "intelligence",
-        // Truthful while Litto is unavailable: the page explains the setup.
-        label: aiOn ? "Ask Litto" : "Litto setup",
+        label: "Ask Litto",
         group: "Navigate",
         icon: <IntelligenceMark className="size-4" />,
         keywords: "ai assistant chat lictory intelligence",
         run: () => {
-          if (!aiOn || !dock) return go(paths.intelligence(org));
+          if (!dock) return go(paths.intelligence(org));
           onClose();
           dock.open();
         },
@@ -590,7 +588,6 @@ export function CommandPalette({
     org,
     go,
     delivery,
-    aiOn,
     dock,
     spaces,
     openCreateSpace,
@@ -727,7 +724,7 @@ export function CommandPalette({
         : [];
     // Anything typed can also be a question for Litto.
     const ask: Item[] =
-      q && !parsed && aiOn && dock
+      q && !parsed && dock
         ? [
             {
               id: "ask-intelligence",
@@ -762,7 +759,6 @@ export function CommandPalette({
     go,
     org,
     delivery,
-    aiOn,
     dock,
     onClose,
     spaceIndex,

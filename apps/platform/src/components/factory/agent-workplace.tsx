@@ -1,84 +1,63 @@
-import { Link } from "@lictory/platform/lib/navigation";
-import { paths } from "@lictory/core/lib/paths";
 import { Sparkles } from "lucide-react";
 import {
   takesSlot,
-  type AgentEntity,
   type RunnerEntity,
   type SessionEntity,
 } from "@lictory/core/factory/entities";
 import { ListRow } from "@lictory/platform/components/shell/list-row";
 import { Panel } from "@lictory/platform/components/shell/panel";
-import { useWorkspace } from "@lictory/platform/components/workspace/provider";
-import { Segmented, SegmentedItem } from "@lictory/ui/segmented";
+import { RadioCards } from "@lictory/platform/components/spaces/dialog";
 
 // Where an agent works (docs/internals/agents-at-work.md#workplaces): in
 // Lictory itself, run by Lictory's worker with the organization's model and
 // nothing to install, or on a runner the team connects, where a coding
 // harness can change code. A hosted agent has no repository.
 
-export type Workplace = "hosted" | "runner";
+export type Workplace = "hosted" | "runner" | "external";
 
-export const WORKS_IN_LICTORY = "Works in Lictory";
+export const WORKS_IN_LICTORY = "In Lictory";
 
+const workplaces: { value: Workplace; label: string; description: string }[] = [
+  {
+    value: "hosted",
+    label: WORKS_IN_LICTORY,
+    description: "Items, specifications, pages, channels. No setup.",
+  },
+  {
+    value: "runner",
+    label: "On a runner",
+    description: "Changes code and opens pull requests.",
+  },
+  {
+    value: "external",
+    label: "Own client (MCP)",
+    description: "Claude Desktop, Cursor… connected with a token.",
+  },
+];
+
+// One choice for where a new agent works. An existing agent moves between
+// Lictory and a runner; an external client stays one.
 export function WorkplaceChoice({
   value,
   onValueChange,
+  external = true,
 }: {
   value: Workplace;
   onValueChange: (value: Workplace) => void;
+  external?: boolean;
 }) {
+  const options = external
+    ? workplaces
+    : workplaces.filter((w) => w.value !== "external");
   return (
-    <fieldset className="space-y-1.5">
-      <legend className="text-[13px] font-medium">Where it works</legend>
-      <Segmented
-        value={value}
-        onValueChange={onValueChange}
-        aria-label="Where it works"
-      >
-        <SegmentedItem value="hosted">In Lictory</SegmentedItem>
-        <SegmentedItem value="runner">On a runner</SegmentedItem>
-      </Segmented>
-      <p className="text-xs text-muted-foreground">
-        {value === "hosted"
-          ? "No setup: Lictory runs it with Lictory Intelligence. It works with work items, specifications, pages and channels, not code."
-          : "A coding harness on a machine you connect. It can change code and open pull requests."}
-      </p>
-      {value === "hosted" && <IntelligenceOff />}
-    </fieldset>
-  );
-}
-
-// Said where a hosted agent and its sessions are shown: without Lictory
-// Intelligence nothing runs it. Administrators get the way to turn it on.
-export function HostedIntelligenceNotice({ agent }: { agent: AgentEntity }) {
-  if (agent.kind !== "hosted") return null;
-  return <IntelligenceOff />;
-}
-
-function IntelligenceOff() {
-  const { directory, isAdmin, organization } = useWorkspace();
-  if (directory.ai.enabled && directory.ai.available) return null;
-  return (
-    <p
-      role="status"
-      className="rounded-lg bg-muted px-3 py-2 text-[13px] text-muted-foreground"
-    >
-      {directory.ai.available
-        ? "Lictory Intelligence is off for this organization, so agents that work in Lictory cannot run."
-        : "This server has no AI provider, so agents that work in Lictory cannot run. An instance administrator can set one up."}
-      {isAdmin && directory.ai.available && (
-        <>
-          {" "}
-          <Link
-            href={paths.settings(organization.slug, "intelligence")}
-            className="underline underline-offset-2 hover:text-foreground"
-          >
-            Intelligence settings
-          </Link>
-        </>
-      )}
-    </p>
+    <RadioCards
+      legend="Where it works"
+      name="agent-workplace"
+      value={value}
+      onChange={onValueChange}
+      columns={external ? 3 : 2}
+      options={options}
+    />
   );
 }
 
@@ -93,7 +72,6 @@ export function HostedRunnerPanel({
   runners: readonly RunnerEntity[];
   sessions: readonly SessionEntity[];
 }) {
-  const { directory } = useWorkspace();
   const hosted = runners.find((r) => r.hosted);
   if (!hosted) return null;
   const busy = sessions.filter(
@@ -113,11 +91,6 @@ export function HostedRunnerPanel({
           </span>
         }
       />
-      {!(directory.ai.enabled && directory.ai.available) && (
-        <li className="px-3.5 py-3">
-          <IntelligenceOff />
-        </li>
-      )}
     </Panel>
   );
 }

@@ -168,6 +168,13 @@ export async function writePathFixture(
     );
     return pool[sample % pool.length]!;
   };
+  const cancelReview = async (sample: number, reviewId: unknown) => {
+    await run({
+      type: "cancelReview",
+      workItemId: pick("review", sample),
+      reviewId: reviewId as string,
+    });
+  };
   const latestRevision = async (workItemId: string) =>
     (
       await db
@@ -431,45 +438,56 @@ export async function writePathFixture(
     },
     {
       name: "requestReview",
-      command: async (sample) => {
+      setup: () => Promise.resolve(crypto.randomUUID()),
+      command: async (sample, reviewId) => {
         const workItemId = pick("review", sample);
         return {
           type: "requestReview",
           workItemId,
           baseRevisionId: await latestRevision(workItemId),
-          reviewId: crypto.randomUUID(),
+          reviewId: reviewId as string,
           disciplineId: engineering,
           userId: null,
           required: true,
         };
       },
+      // The same request twice on one revision is refused.
+      cleanup: (sample, reviewId) => cancelReview(sample, reviewId),
     },
     {
       name: "decideReview",
       actor: "reviewer",
+      // The approved review and a pending one from anyone in Engineering,
+      // which keeps the approval from making the item ready.
       setup: async (sample) => {
         const workItemId = pick("review", sample);
-        const reviewId = crypto.randomUUID();
-        await run({
-          type: "requestReview",
-          workItemId,
-          baseRevisionId: await latestRevision(workItemId),
-          reviewId,
-          disciplineId: engineering,
-          userId: reviewerId,
-          required: true,
-        });
-        return reviewId;
+        const baseRevisionId = await latestRevision(workItemId);
+        const reviewIds = [crypto.randomUUID(), crypto.randomUUID()];
+        for (const [index, reviewId] of reviewIds.entries())
+          await run({
+            type: "requestReview",
+            workItemId,
+            baseRevisionId,
+            reviewId,
+            disciplineId: engineering,
+            userId: index === 0 ? reviewerId : null,
+            required: true,
+          });
+        return reviewIds;
       },
-      command: async (sample, reviewId) => {
+      command: async (sample, reviewIds) => {
         const workItemId = pick("review", sample);
         return {
           type: "decideReview",
           workItemId,
           baseRevisionId: await latestRevision(workItemId),
-          reviewId: reviewId as string,
+          reviewId: (reviewIds as string[])[0]!,
           decision: "approve",
         };
+      },
+      cleanup: async (sample, reviewIds) => {
+        for (const reviewId of reviewIds as string[])
+          await cancelReview(sample, reviewId);
       },
     },
     {

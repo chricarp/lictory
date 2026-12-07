@@ -400,7 +400,7 @@ function MovePageDialog({
   ) => (
     <label
       key={value ?? TOP_LEVEL}
-      className="flex cursor-pointer items-center gap-2 rounded-md py-1.5 pr-2 text-[13px] not-has-[[data-checked]]:hover:bg-muted has-focus-visible:ring-2 has-focus-visible:ring-ring/60 has-[[data-checked]]:bg-primary/8"
+      className="flex cursor-pointer items-center gap-2 rounded-md py-1.5 pr-2 text-[13px] not-has-[[data-checked]]:hover:bg-muted has-focus-visible:outline-2 has-focus-visible:outline-offset-2 has-focus-visible:outline-ring has-[[data-checked]]:bg-primary/8"
       style={{ paddingLeft: 8 + depth * 16 }}
     >
       <Radio value={value ?? TOP_LEVEL} className={radioClass}>

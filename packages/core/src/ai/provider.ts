@@ -8,8 +8,9 @@
 // Provider SDKs are loaded on first use, never when this module loads: each
 // one builds a default client as it is evaluated (`openai = createOpenAI()`)
 // from its own variables, and @ai-sdk/openai and @ai-sdk/anthropic refuse a
-// blank base URL, which compose forwards when the operator sets none. A server
-// without AI therefore never evaluates a provider SDK, and before one is
+// blank base URL, which compose forwards when the operator sets none. Before
+// a model is connected, the server therefore never evaluates a provider SDK,
+// and before one is
 // loaded the blank variables the SDKs and their credential chains read are
 // removed, so they are unset for them as they are for Lictory (lib/env.ts).
 import { createHash } from "node:crypto";
@@ -17,9 +18,9 @@ import { lookup as lookupAddress, type LookupAddress } from "node:dns";
 import { Agent } from "undici";
 import type { LanguageModel, TranscriptionModel } from "ai";
 import {
-  aiProvider,
   dictationConfig,
   isMetadataAddress,
+  requireModel,
   type AiProviderConfig,
   type EntraCredentials,
   type TranscriptionConfig,
@@ -356,11 +357,9 @@ export async function languageModel(
   }
 }
 
-/** The configured model, or an error when none is configured. */
+/** The configured model, or the `requireModel` refusal. */
 export async function configuredModel() {
-  const config = aiProvider();
-  if (!config)
-    throw new Error("Lictory Intelligence has no configured AI provider.");
+  const config = requireModel();
   return { config, model: await languageModel(config) };
 }
 

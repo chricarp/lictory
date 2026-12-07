@@ -230,7 +230,7 @@ Acceptance criteria are the most important input to a [Definition of Ready](/gui
     description:
       "How to run backlog refinement asynchronously so product, engineering and QA resolve ambiguity before sprint planning, with fewer and shorter meetings.",
     published: "2026-10-15",
-    updated: "2026-10-15",
+    updated: "2026-12-07",
     body: `**Backlog refinement** (or grooming) is where a team turns ideas into work it can commit to: clarifying behavior, splitting large items, estimating and surfacing risks. In many teams it is a recurring meeting where a product manager shares a screen and everyone reads a ticket for the first time.
 
 The loudest concern wins, quieter disciplines stay silent, decisions live in someone’s notes, and most of the hour is spent reading. Asynchronous refinement fixes most of this, if the tooling keeps context.
@@ -270,7 +270,7 @@ You need four things:
 
 ## How Lictory supports async refinement
 
-Lictory was designed for this cycle: rough proposals, discipline-based review requests, anchored threads, suggestions accepted as revisions, revision-bound approvals, decisions and readiness checks that update as answers arrive. Litto, the optional assistant, points out missing failure behavior or contradictions; it only proposes, people decide.
+Lictory was designed for this cycle: rough proposals, discipline-based review requests, anchored threads, suggestions accepted as revisions, revision-bound approvals, decisions and readiness checks that update as answers arrive. Litto, the assistant, points out missing failure behavior or contradictions; it only proposes, people decide.
 
 Not zero meetings: meetings only for the questions that need one.`,
   },
@@ -279,9 +279,9 @@ Not zero meetings: meetings only for the questions that need one.`,
     title: "Running coding agents on your own runners: a practical guide",
     headline: "Running coding agents on your own runners",
     description:
-      "How to run coding agents such as Claude Code, Codex or Gemini CLI on machines your team controls: isolation, credentials, accountable owners, approvals and proof that the work is done.",
+      "How to run coding agents such as Claude Code or Codex on machines your team controls: isolation, credentials, accountable owners, approvals and proof that the work is done.",
     published: "2026-11-24",
-    updated: "2026-11-24",
+    updated: "2026-12-07",
     body: `Coding agents (Claude Code, Codex, OpenCode, Gemini CLI and others) can now implement a well-described task, run the tests and open a pull request. Most teams start on one developer’s laptop, with that developer’s credentials. That stops working when several agents run at once, on shared work, for a team that answers for what they changed.
 
 A **runner** is a machine your team controls that executes agent sessions for the team: a build server, a VPS, a spare laptop, a Mac mini. Here is what to get right before you leave agents running on one.
@@ -354,7 +354,7 @@ When every check passes, the item moves to done and records which version of the
 
 ## How Lictory runs agents
 
-Lictory’s Factory module works this way. \`lictory-runner\` is one binary for Linux, macOS and Windows (x64 and arm64). An organization admin creates a one-time registration token for an organization runner, or any member registers a personal runner for their own agents. The runner connects out over HTTPS, runs Claude Code, Codex, OpenCode, Gemini CLI or Lictory’s built-in agent in a separate git worktree per session, with a short-lived, repository-scoped code host token for each; the built-in agent’s model calls go through the server.
+Lictory’s Factory module works this way. \`lictory-runner\` is one binary for Linux, macOS and Windows (x64 and arm64). An organization admin creates a one-time registration token for an organization runner, or any member registers a personal runner for their own agents. The runner connects out over HTTPS, runs Claude Code, Codex or Lictory’s built-in agent in a separate git worktree per session, with a short-lived, repository-scoped code host token for each; the built-in agent’s model calls go through the server.
 
 Each session has a thread where people answer its questions and approve its requests; the Factory view shows its event log and diff, with controls to interrupt, cancel or retry. Agents claim only items the readiness policy allows to start, and items reach done through the Definition of Done. Each project chooses Assist, Build or Autopilot; specification approvals always stay with people.`,
   },

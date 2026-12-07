@@ -34,7 +34,7 @@ export const responsibilityEventMeta: Record<
   "item.created": { label: "A work item is created", filter: "project" },
   "item.ready": { label: "A specification becomes Ready", filter: "project" },
   "specification.approved": {
-    label: "A delivery scope is accepted",
+    label: "A specification is accepted for delivery",
     filter: "project",
   },
   "message.posted": {
@@ -187,7 +187,7 @@ export function describeTrigger(
     case "item.ready":
       return `When a specification becomes Ready${where(names.project, "")}`;
     case "specification.approved":
-      return `When a delivery scope is accepted${where(names.project, "")}`;
+      return `When a specification is accepted for delivery${where(names.project, "")}`;
     case "message.posted":
       return `When someone posts${where(names.channel, " in a channel")}`;
     case "session.failed":

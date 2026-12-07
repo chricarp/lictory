@@ -99,8 +99,9 @@ export function AdminConsoleLayout({ children }: { children: ReactNode }) {
     group: "Installation",
     href: paths.admin(s.id === "overview" ? undefined : s.id),
   }));
+  // Outside the workspace shell, so the console is its own main landmark.
   return (
-    <div className="h-dvh">
+    <main className="h-dvh">
       <SettingsLayout
         title="Admin console"
         subtitle={window.location.host}
@@ -115,7 +116,7 @@ export function AdminConsoleLayout({ children }: { children: ReactNode }) {
         </Link>
         {children}
       </SettingsLayout>
-    </div>
+    </main>
   );
 }
 
@@ -324,12 +325,12 @@ function AdminOverview() {
 
 // A summary; the settings are in the AI providers section.
 function AiProviderSection({ ai }: { ai: Overview["ai"] }) {
-  const line = (d: Overview["ai"]["text"]) =>
+  const line = (d: Overview["ai"]["text"], none: string) =>
     d.state === "configured"
       ? `${d.label}${d.hosting === "self-hosted" ? " (self-hosted)" : ""} · ${d.model || "default model"}`
       : d.state === "invalid"
         ? "Misconfigured"
-        : "Off";
+        : none;
   return (
     <SettingsSection
       id="ai-provider"
@@ -346,8 +347,14 @@ function AiProviderSection({ ai }: { ai: Overview["ai"] }) {
       }
     >
       <div className="divide-y divide-border">
-        <PolicyRow label="Language model" value={line(ai.text)} />
-        <PolicyRow label="Dictation" value={line(ai.dictation)} />
+        <PolicyRow
+          label="Language model"
+          value={line(ai.text, "Not connected")}
+        />
+        <PolicyRow
+          label="Dictation"
+          value={line(ai.dictation, "No dictation")}
+        />
       </div>
     </SettingsSection>
   );

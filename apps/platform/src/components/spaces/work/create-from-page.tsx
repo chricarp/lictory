@@ -98,22 +98,15 @@ export function CreateFromPageDialog({
   onInsert: (items: CreatedItem[], anchor: DraftAnchor) => void;
   onClose: () => void;
 }) {
-  const {
-    organization,
-    projects,
-    delivery,
-    directory,
-    capabilitiesIn,
-    applyConfirmed,
-  } = useWorkspace();
-  const aiAvailable = directory.ai.available && directory.ai.enabled;
+  const { organization, projects, delivery, capabilitiesIn, applyConfirmed } =
+    useWorkspace();
   const creatable = projects.filter((p) => {
     if (p.archivedAt) return false;
     const c = capabilitiesIn(p.id);
     return c.editSpecifications || c.changeProperties;
   });
   const [mode, setMode] = useState<"write" | "draft">(
-    request.mode === "draft" && aiAvailable ? "draft" : "write",
+    request.mode === "draft" ? "draft" : "write",
   );
   const drafting = mode === "draft";
   const projectsHere = drafting
@@ -480,29 +473,27 @@ export function CreateFromPageDialog({
       }
     >
       <div className="space-y-4">
-        {aiAvailable && (
-          <SegmentedChoice
-            label="How"
-            name="create-from-page-mode"
-            value={mode}
-            options={[
-              { value: "write", label: "Write it" },
-              { value: "draft", label: "Draft with Litto" },
-            ]}
-            onChange={(value) => {
-              setMode(value);
-              setError(undefined);
-              if (
-                value === "draft" &&
-                !projectsHere.some((p) => p.id === projectId)
-              )
-                setProjectId(
-                  creatable.find((p) => capabilitiesIn(p.id).editSpecifications)
-                    ?.id ?? "",
-                );
-            }}
-          />
-        )}
+        <SegmentedChoice
+          label="How"
+          name="create-from-page-mode"
+          value={mode}
+          options={[
+            { value: "write", label: "Write it" },
+            { value: "draft", label: "Draft with Litto" },
+          ]}
+          onChange={(value) => {
+            setMode(value);
+            setError(undefined);
+            if (
+              value === "draft" &&
+              !projectsHere.some((p) => p.id === projectId)
+            )
+              setProjectId(
+                creatable.find((p) => capabilitiesIn(p.id).editSpecifications)
+                  ?.id ?? "",
+              );
+          }}
+        />
         {/* Written by hand, the quote is in the description below (what
             is saved); Litto reads it as shown here. */}
         {(drafting || !projectsHere.length) && (

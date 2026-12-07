@@ -50,7 +50,7 @@ const saveSlackAppCapability = defineCapability({
   surfaces: webOnly,
   humanOnly: {
     reason: "credentials",
-    where: "Organization settings → Integrations → Slack",
+    where: "Organization settings → Slack",
   },
   input: z.object({
     organizationId,
@@ -71,7 +71,7 @@ const startSlackInstallCapability = defineCapability({
   surfaces: webOnly,
   humanOnly: {
     reason: "credentials",
-    where: "Organization settings → Integrations → Slack",
+    where: "Organization settings → Slack",
   },
   input: z.object({ organizationId }),
   run: (ctx, input) =>
@@ -89,7 +89,7 @@ const disconnectSlackCapability = defineCapability({
   external: true,
   humanOnly: {
     reason: "credentials",
-    where: "Organization settings → Integrations → Slack",
+    where: "Organization settings → Slack",
   },
   input: z.object({ organizationId }),
   run: (ctx, input) =>
@@ -179,12 +179,12 @@ const setSlackIntelligenceReadsCapability = defineCapability({
   name: "setSlackIntelligenceReads",
   title: "Let Lictory Intelligence read Slack messages",
   description:
-    "Organization administrators: allow (or stop) Lictory Intelligence reading messages written in Slack, when the AI policy is on. Off by default: until then Slack messages are withheld from Litto and other AI features.",
+    "Organization administrators: allow (or stop) Lictory Intelligence reading messages written in Slack. Off by default: until then Slack messages are withheld from Litto and other AI features.",
   kind: "command",
   surfaces: webOnly,
   humanOnly: {
     reason: "sharing",
-    where: "Organization settings → Integrations → Slack",
+    where: "Organization settings → Slack",
   },
   input: z.object({ organizationId, allowed: z.boolean() }),
   run: (ctx, input) =>

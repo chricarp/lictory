@@ -272,7 +272,7 @@ function startBuiltIn(ctx: HarnessContext): HarnessRun {
     const model = ctx.languageModel;
     if (!model)
       throw new Error(
-        "Lictory Intelligence is not available to this session. An administrator can turn it on in Settings → Intelligence.",
+        "The server gave this session no AI model. An instance administrator connects or fixes one at /admin/ai.",
       );
     messages.push({ role: "user", content: prompt });
     turn = new AbortController();

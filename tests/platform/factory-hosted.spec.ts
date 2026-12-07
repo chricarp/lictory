@@ -24,7 +24,6 @@ test("an agent that works in Lictory answers a mention in its thread, with no ru
     key: "HST",
     users: ["Ada"],
   });
-  await seeded.command({ type: "setAiPolicy", enabled: true });
   const channelId = crypto.randomUUID();
   await seeded.command({
     type: "createChannel",
@@ -40,16 +39,15 @@ test("an agent that works in Lictory answers a mention in its thread, with no ru
   await page.getByRole("button", { name: "New agent" }).first().click();
   const dialog = page.getByRole("dialog", { name: "New agent" });
   await dialog.getByRole("button", { name: "Start from scratch" }).click();
-  const where = dialog.getByRole("group", { name: "Where it works" });
-  await expect(where).toBeVisible();
-  await expect(dialog.getByText(/No setup: Lictory runs it/)).toBeVisible();
+  const where = dialog.getByRole("radiogroup", { name: "Where it works" });
+  await expect(where.getByRole("radio", { name: /In Lictory/ })).toBeChecked();
   await expect(dialog.getByLabel("Harness")).toHaveCount(0);
   await expect(dialog.getByLabel("Runner", { exact: true })).toHaveCount(0);
   await dialog.getByLabel("Name", { exact: true }).fill("Scribe");
   await dialog.getByRole("button", { name: "Create agent" }).click();
   await expect(dialog).toBeHidden();
   await expect(page.getByText("@scribe")).toBeVisible();
-  await expect(page.getByText("Works in Lictory").first()).toBeVisible();
+  await expect(page.getByText("In Lictory").first()).toBeVisible();
 
   // Asked in a channel, like any agent.
   await page.goto(`/${seeded.slug}/channels/${channelId}`);
@@ -106,7 +104,7 @@ test("an agent that works in Lictory answers a mention in its thread, with no ru
       .where(eq(s.agentSession.organizationId, seeded.organizationId)),
   );
   await page.goto(`/${seeded.slug}/factory/sessions/${session!.id}`);
-  await expect(page.getByText("Works in Lictory")).toBeVisible();
+  await expect(page.getByText("In Lictory", { exact: true })).toBeVisible();
   const transcript = page.getByRole("list", { name: "Session transcript" });
   await expect(transcript.getByText("getWorkspace").first()).toBeVisible();
   await expect(page.getByText(summary).first()).toBeVisible();

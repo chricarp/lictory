@@ -3,7 +3,7 @@ import { paths, safeCallbackPath } from "@lictory/core/lib/paths";
 import {
   notificationKindList,
   notificationKinds,
-  toDoKinds,
+  waitingKinds,
   type NotificationKind,
 } from "@lictory/core/notifications/catalog";
 import {
@@ -34,7 +34,7 @@ import { useRouter } from "@lictory/platform/lib/navigation";
 // server events. The badge is a sum of sources, so other kinds of unread
 // activity add their own count with useDesktopBadgeSource: the shell adds
 // its sidebar's strong counts of the organization open in the window (the
-// Inbox's To do, mentions and direct messages; components/shell/nav-badges),
+// Inbox's Waiting on you, mentions and direct messages; components/shell/nav-badges),
 // so the badge is the number the sidebar shows. Notifications add only the
 // asks of the person's other organizations, which no sidebar shows.
 // This module is the only caller of `setBadge`.
@@ -55,13 +55,13 @@ const channelKinds = new Set<string>(
     (kind) => notificationKinds[kind].category === "channels",
   ),
 );
-// An agent's question (`toDoKinds`) waits in the Inbox's To do, where
+// An agent's question (`waitingKinds`) waits in the Inbox's Waiting on you, where
 // nothing marks its notification read; counting it would keep the badge
 // after it is answered. The Factory's sidebar badge (sessions waiting on me,
 // cleared by answering) counts it instead. It is still forwarded as a
 // native notification.
-const liveKinds = new Set<string>(toDoKinds);
-// The organization open in this window counts through its sidebar (To do,
+const liveKinds = new Set<string>(waitingKinds);
+// The organization open in this window counts through its sidebar (Waiting on you,
 // mentions, direct messages: what waits on the person, by the rule Home and
 // the Inbox use), so its notifications would count twice; they are still
 // forwarded as native notifications. Other organizations have no sidebar

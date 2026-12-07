@@ -71,7 +71,7 @@ export function HistoryNav({
           aria-current={current === key ? "page" : undefined}
           onClick={go}
           className={cn(
-            "min-h-8 border-b-2 px-1 py-1.5 text-sm transition-colors duration-150 outline-none hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring/60",
+            "min-h-8 border-b-2 px-1 py-1.5 text-sm focus-ring transition-colors duration-150 outline-none hover:text-foreground",
             current === key
               ? "border-foreground font-medium text-foreground"
               : "border-transparent text-muted-foreground",
@@ -301,7 +301,7 @@ export function SpecVersions({
               <li key={r.id}>
                 <Toggle
                   value={r.id}
-                  className="w-full rounded-xl border border-transparent p-3 text-left text-[13px] transition-[background-color,border-color] duration-150 outline-none hover:bg-muted focus-visible:ring-2 focus-visible:ring-ring/60 data-pressed:border-border data-pressed:bg-muted"
+                  className="w-full rounded-xl border border-transparent p-3 text-left text-[13px] focus-ring transition-[background-color,border-color] duration-150 outline-none hover:bg-muted data-pressed:border-border data-pressed:bg-muted"
                 >
                   <span className="flex items-start gap-2">
                     <span className="mt-0.5 shrink-0 font-mono text-xs font-semibold">

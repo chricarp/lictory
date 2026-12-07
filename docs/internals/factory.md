@@ -85,7 +85,7 @@ for the owner. The agent's scope then narrows that authority:
 - **Projects.** With a project allowlist, a call must be provably inside it:
   the registry resolves `projectId`, `workItemId` or a work item key; every
   workspace command is checked again in `applyMutation` after its project is
-  resolved; organization-wide commands (types, spaces, the AI policy, new
+  resolved; organization-wide commands (types, spaces, new
   projects) and organization-wide queries are refused. Refusing rather than
   filtering keeps the rule simple and safe; a project-limited agent that
   needs organization-wide reads is a wider agent.
@@ -102,7 +102,7 @@ sessions of the organization, newest started first, every row the same
 shape (agent, who started it, how long it ran, its outcome), narrowed by
 where they stand (active, failed, completed, canceled), by agent and by who
 started it. The overview shows what needs attention now, each session in
-one block: what needs me (the agents' rows of my To do, answered in place),
+one block: what needs me (the agents' rows of my Waiting on you, answered in place),
 what waits on a teammate and on whom (the team's view), what runs, what
 finished. A session's duration is its running time (`startedAt` to
 `completedAt`), never its time in the queue. The Runners page opens each
@@ -206,7 +206,7 @@ agent asked something in its own words, or a person interrupted it)
 reports `awaiting_message` (running → waiting), and `working` once it goes
 on (waiting → running, unless an approval request is still pending). Either
 way the session waits on the person who started it or the agent's owner,
-and counts in their "Agents need you" and To do. The session keeps its lease (the
+and counts in their "Waiting on you" on the Factory, Home and the Inbox. The session keeps its lease (the
 harness is alive, waiting) but does not take one of the runner's session
 slots.
 
@@ -231,7 +231,7 @@ claim and the project's queue say "No runner" instead, by the claim's own
 rule (`waitsForRunner` in `factory/entities.ts`).
 
 A failed session waits on the person who started it (a policy's session is
-requested by the agent's owner): it is in their To do and on Home for a
+requested by the agent's owner): it is in their Waiting on you and on Home for a
 week, until they retry it or a later session works on its item.
 
 "Completed" is the agent's claim. It moves nothing in delivery: items reach
@@ -385,9 +385,9 @@ Model keys and code host credentials never live on a runner.
 - **Models.** The built-in harness runs the AI SDK's tool loop on the runner
   against a model whose calls the server executes
   (`sessions/:id/model`, `factory/model-proxy.ts`) with the organization's
-  configured provider, only while the session is running, its agent uses the
-  built-in harness and Lictory Intelligence is enabled for the organization
-  and available on the server. Only an allowlist of call options passes
+  configured provider, only while the session is running and its agent uses
+  the built-in harness; without a usable model it refuses with
+  `ai_unavailable`. Only an allowlist of call options passes
   (prompt, tools, sampling settings), never headers or provider options.
 
 ## Isolation
@@ -458,11 +458,10 @@ same for both workplaces. Code: `packages/core/src/factory/hosted/`.
   has. Starting a hosted session with a repository, branch or runner is
   refused ("… works in Lictory and has no repository; use a runner agent to
   change code").
-- **Model access.** A hosted session runs only while Lictory Intelligence
-  is enabled for the organization and the server has a provider; otherwise
-  starting is refused and a session taken anyway fails before anything is
-  sent, saying which of the two is missing. The agent's model overrides the
-  organization's.
+- **Model access.** A hosted session runs on the instance's model; without a
+  usable one, starting is refused (`ai_unavailable`) and a session taken
+  anyway fails before anything is sent. The agent's model overrides the
+  instance's.
 - **Tools.** The capabilities its principal may call: the session's agent
   as over MCP with the session's token (owner ∩ scope, never a decision,
   never a browser-only operation), the organization filled in, plus

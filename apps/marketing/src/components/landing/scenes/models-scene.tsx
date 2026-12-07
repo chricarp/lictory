@@ -1,6 +1,7 @@
 "use client";
 
 import { ChevronDown, Server } from "lucide-react";
+import { IntelligenceMark } from "@lictory/ui/intelligence-mark";
 
 import { Stage } from "@lictory/marketing/vendor/stageshow/stage";
 import type { Act } from "@lictory/marketing/vendor/stageshow/act";
@@ -17,18 +18,18 @@ import {
 import "./models-scene.css";
 
 /*
- * Your models: the AI provider is the company's choice.
+ * Your model: the instance connects one, and everything uses it.
  *
  * Story (how it feels to configure): an instance administrator opens the
  * provider list in the admin console, where cloud providers and self-hosted
  * servers sit side by side, and picks Ollama. The endpoint fills in for a
  * server on the same machine, the model is typed, a self-hosted Whisper
  * server takes dictation, and Test before saving checks every feature with
- * synthetic content. Saved, organizations see that their content goes to a
- * model server the company runs. Plays once and rests on the saved result.
+ * synthetic content. Saved, Litto reads a specification with that model and
+ * finds a gap. Plays once and rests on Litto's finding.
  *
- * Real strings: the provider names, the self-hosted endpoint, the model, the
- * four checks (ai/check.ts) and the organization's "Sent to" line.
+ * Real strings: the provider names, the self-hosted endpoint, the model and
+ * the four checks (ai/check.ts).
  */
 
 type S = {
@@ -257,42 +258,37 @@ function ConsoleWindow({ s, layout }: { s: S; layout: Layout }) {
   );
 }
 
-function SentTo({ s }: { s: S }) {
+/** A specification, where Litto uses the model the moment it is saved. */
+function LittoFinding({ s }: { s: S }) {
+  const found = s.beat >= DONE;
   return (
     <Window
-      title="Northwind · Lictory Intelligence"
+      title="PAY-142 · Refunds over the API"
       className="md-win md-win--org"
     >
       <div className="md-org">
-        <span className="md-label">Sent to</span>
-        <States
-          align="start"
-          value={s.beat >= DONE ? "local" : "cloud"}
-          states={{
-            cloud: <span className="md-placeholder">No AI provider yet</span>,
-            local: (
-              <span className="md-sent">
-                <Server aria-hidden /> A model server run by your company
-                (Ollama)
+        <span className="md-spec-heading">Failure behavior</span>
+        <span className="md-filler" style={{ width: 280 }} />
+        <span className="md-filler" style={{ width: 220 }} />
+        <span className="md-spec-text">
+          A failed refund is retried three times.
+        </span>
+        <Collapse open={found} reveal="drop">
+          <div className="md-finding">
+            <span className="md-mark">
+              <IntelligenceMark />
+            </span>
+            <span className="md-finding-body">
+              <span className="md-strong">Litto</span>
+              <span>Retries do not define a timeout.</span>
+              <span className="md-finding-meta">
+                <Server aria-hidden /> {MODEL} · on your server
               </span>
-            ),
-          }}
-        />
-        <span className="md-label">Model</span>
-        <States
-          align="start"
-          value={s.beat >= DONE ? "model" : "none"}
-          states={{
-            none: <span className="md-placeholder">—</span>,
-            model: <span className="md-mono md-strong">{MODEL}</span>,
-          }}
-        />
-        <span className="md-filler" style={{ width: 52 }} />
-        <span className="md-filler" style={{ width: 180 }} />
-        <span className="md-filler" style={{ width: 40 }} />
-        <span className="md-filler" style={{ width: 210 }} />
-        <span className="md-filler" style={{ width: 58 }} />
-        <span className="md-filler" style={{ width: 150 }} />
+            </span>
+          </div>
+        </Collapse>
+        <span className="md-filler" style={{ width: 240 }} />
+        <span className="md-filler" style={{ width: 160 }} />
       </div>
     </Window>
   );
@@ -302,7 +298,7 @@ function Scene({ s, layout }: { s: S; layout: Layout }) {
   return (
     <>
       <ConsoleWindow s={s} layout={layout} />
-      {layout === "wide" ? <SentTo s={s} /> : null}
+      {layout === "wide" ? <LittoFinding s={s} /> : null}
       <span className="md-rest" data-target="rest" />
     </>
   );
@@ -313,7 +309,7 @@ export function ModelsScene() {
   return (
     <SceneFrame
       className="models-scene"
-      label="In the admin console, an administrator opens the provider list, where OpenAI, Anthropic, Google Gemini, Azure OpenAI, Amazon Bedrock and Mistral sit beside self-hosted Ollama, vLLM and LM Studio, and picks Ollama. The endpoint fills in for a server on the same machine, the model qwen3:32b is typed, a self-hosted Whisper server takes dictation, and Test before saving passes four checks. Saved, the organization sees that its content goes to a model server the company runs."
+      label="In the admin console, an administrator opens the provider list, where OpenAI, Anthropic, Google Gemini, Azure OpenAI, Amazon Bedrock and Mistral sit beside self-hosted Ollama, vLLM and LM Studio, and picks Ollama. The endpoint fills in for a server on the same machine, the model qwen3:32b is typed, a self-hosted Whisper server takes dictation, and Test before saving passes four checks. Saved, Litto reads the specification PAY-142 with that model and points out that its retries do not define a timeout."
     >
       {(run) => (
         <Stage<S>

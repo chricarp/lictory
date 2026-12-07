@@ -133,7 +133,7 @@ export function DiffViewToggle({
         <Toggle
           key={id}
           value={id}
-          className="rounded-full px-2.5 py-0.5 text-muted-foreground transition-[background-color,color] duration-150 ease-out outline-none focus-visible:ring-2 focus-visible:ring-ring/60 data-pressed:bg-card data-pressed:font-medium data-pressed:text-foreground data-pressed:shadow-(--shadow-border)"
+          className="rounded-full px-2.5 py-0.5 text-muted-foreground focus-ring transition-[background-color,color] duration-150 ease-out outline-none data-pressed:bg-card data-pressed:font-medium data-pressed:text-foreground data-pressed:shadow-(--shadow-border)"
         >
           {label}
         </Toggle>
@@ -177,7 +177,7 @@ function Change({
           <Context key={`h${i}`} block={block} />
         ))}
         <Collapsible className="rounded-lg border border-dashed text-sm">
-          <CollapsibleTrigger className="group/fold flex min-h-9 w-full cursor-pointer items-center gap-1.5 rounded-lg px-4 py-2 text-left text-muted-foreground outline-none focus-visible:ring-2 focus-visible:ring-ring/60">
+          <CollapsibleTrigger className="group/fold flex min-h-9 w-full cursor-pointer items-center gap-1.5 rounded-lg px-4 py-2 text-left text-muted-foreground focus-ring outline-none">
             <ChevronRight
               aria-hidden
               className="size-3.5 transition-transform group-data-open/fold:rotate-90"

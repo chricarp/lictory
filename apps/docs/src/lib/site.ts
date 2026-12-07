@@ -10,7 +10,7 @@ function origin(value: string | undefined) {
 export const site = {
   name: "Lictory Docs",
   description:
-    "Documentation for Lictory: collaborative, review-driven requirements refinement, native delivery and agents on your own runners. Concepts, a team guide and self-hosting.",
+    "Documentation for Lictory, the open-source, self-hosted system where a company’s people and AI employees talk, specify, plan, build, review and ship. People decide.",
   /** Canonical origin, fixed at build time (the pages are prerendered). */
   url: origin(process.env.SITE_URL),
   website: "https://lictory.com",
@@ -31,7 +31,7 @@ export const socialImage = {
   url: `${site.website}/og/marketing`,
   width: 1200,
   height: 630,
-  alt: "Lictory: requirements, reviewed like code",
+  alt: "Lictory: Agents do the work. People decide.",
 } as const;
 
 /** Search snippet policy for every documentation page. */

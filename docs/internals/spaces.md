@@ -28,9 +28,9 @@ Organization
   its subtree and is reversible; there is no hard delete. Pages move only
   within their space.
 - Pages are not work items. They have no key, status, estimate, iteration or
-  readiness. Work item specifications stay exactly as they are (Markdown,
-  single-author drafts, branches and pull requests on the item); pages and work
-  items link to each other.
+  readiness. Work item specifications keep their own workflow and history
+  (with shared [live drafts](specification-drafts.md), branches and pull
+  requests on the item); pages and work items link to each other.
 
 ## History: commits, branches and pull requests
 
@@ -690,8 +690,8 @@ reader's own access.
   the text with a pinned link to the page version, lets the person choose
   project and type, and says before anything is created that the quote is
   copied into the item, whose readers may differ from the page's (warning
-  when the space is restricted). With Lictory Intelligence available, "Draft
-  with Litto" sends the text to `draftProposals` and creates only the drafts
+  when the space is restricted). "Draft with Litto" sends the text to
+  `draftProposals` and creates only the drafts
   the person ticks. Every item created records `source` (page, commit,
   top-level block, quote); each item has a stable mutation id, so a retry
   after a lost answer cannot create a second one, and a partial failure keeps

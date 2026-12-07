@@ -7,8 +7,8 @@ The name covers every AI-assisted activity in Lictory: item reviews, the
 Lictory Intelligence review action on pull requests, chat, dictation and the
 context that grounds them. Its mark is the Lictory logomark with a spark, not
 a generic AI icon. Code keeps the shorter `ai` prefix (`ai_run`,
-`setAiPolicy`, the `lictory-ai` actor id) because those names are stored in
-history and in the protocol.
+`requestAiReview`, the `lictory-ai` actor id) because those names are stored
+in history and in the protocol.
 
 **Litto** is the conversational assistant, powered by Lictory Intelligence
 and its shared organization, project and team context. The assistant's page,
@@ -24,10 +24,10 @@ assistant name does not change stored identifiers, routes or authorization.
 - Lictory Intelligence is a non-human actor (`lictory-ai`) with no credentials
   and no organization membership. It authors the commits, pull requests and
   discussions it creates. Every run records who requested it.
-- An organization administrator must enable Lictory Intelligence
-  (`setAiPolicy`). It is off by default and unavailable when the server has no
-  AI provider (see [providers](#providers)). Turning it off fails queued runs
-  before any content is sent.
+- Every organization uses the instance's model; nothing turns Lictory
+  Intelligence off. Before an instance administrator connects a model, the
+  instance shows its setup screen instead of any workspace (see
+  [the instance-setup gate](#the-instance-setup-gate)).
 
 ## What an AI approval means
 
@@ -62,8 +62,8 @@ Guarantees of the automated check:
 - **Humans stay authoritative.** Anyone holding a discipline in the project can
   override the check for one revision (recorded like a sign-off, with activity
   saying "overrode"), and withdraw the override. False positives and a
-  disabled or unconfigured Lictory Intelligence therefore never trap work, and
-  turning Lictory Intelligence off never passes the check silently.
+  failing provider therefore never trap work, and a failed run never passes
+  the check.
 - **Moves readiness when it completes.** The worker writes the run and
   re-evaluates the item's readiness in the same transaction, so a clean review
   can make the item Ready and a later review with a blocker takes Ready away.
@@ -143,7 +143,7 @@ worker and has no execution deadline: the question remains until answered or
 canceled. This applies to dock conversations as well as the full page.
 
 Workers claim turns with a renewable lease, check current organization access
-and AI policy, and recheck domain permissions on every tool execution. A lost
+between model steps, and recheck domain permissions on every tool execution. A lost
 worker's lease expires after one minute; available workers recover it on their
 next poll. Ownership tokens fence checkpoint writes from replaced workers.
 Provider calls and attempts have deadlines even if an adapter ignores abort.
@@ -219,7 +219,6 @@ list.
 - **Unlisted conversations.** Dock conversations are saved like any chat but
   stay out of the history (`intelligence_chat.listed = false`) until the person
   opens them on the Litto page, which lists them.
-- The dock is absent when Lictory Intelligence is off or unavailable.
 
 ## Evidence and citations
 
@@ -270,9 +269,9 @@ drafts become proposals, and they are created with the ordinary
   knowledge, quoted source excerpts with their labels and the inferences under
   their own heading. It never fabricates sections a readiness policy
   checks, such as acceptance criteria.
-- **Same gate as reviews.** The organization must enable Lictory Intelligence,
-  and the person must be able to edit specifications in the project. Both are
-  checked before any document is converted or anything is sent.
+- **Checked first.** The person must be able to edit specifications in the
+  project, and the instance must have a usable model. Both are checked before
+  any document is converted or anything is sent.
 - **Not stored.** The material is sent to the provider for one synchronous
   request (outside any transaction) and not kept by Lictory; only what the
   person turns into a proposal is saved. Documents are converted locally as
@@ -285,13 +284,14 @@ drafts become proposals, and they are created with the ordinary
   for reviews. To draft from a page, Litto reads it and passes its text as a
   source labelled with the page and version.
 
-## Lictory Actions
+## Pull request actions
 
-Lictory Actions are what happens automatically on a pull request, like CI on
-code. They only produce checks, discussions and notifications: they never
+Pull request actions are what happens automatically on a pull request, like CI
+on code; people see them on the pull request's **Checks** tab and the project's
+**Pull requests** settings. They only produce checks, discussions and notifications: they never
 approve, merge, accept scope or publish. Two exist:
 
-- **Ready to merge** (deterministic, works without AI). When a change clears
+- **Ready to merge** (deterministic, no model involved). When a change clears
   the last merge requirement of an open pull request (required approvals of
   the exact merge result, no changes requested, no blocking discussions, no
   conflicts, and the required review action on the current head), Lictory
@@ -308,7 +308,7 @@ approve, merge, accept scope or publish. Two exist:
   that the worker sends under a lease with a stable idempotency key. The rules are
   `mergeBlockers` in `src/contracts/merge-readiness.ts` and match the merge
   command.
-- The **Lictory Intelligence review**, shown in the Actions tab like a CI
+- The **Lictory Intelligence review**, shown in the Checks tab like a CI
   check, with its own runs and project policy:
 
 The Lictory Intelligence review runs when a pull request is ready for review
@@ -323,14 +323,11 @@ per finding.
 
 Each project chooses a policy for it:
 
-| Policy   | Behaviour                                                                                                                                                      |
-| -------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| off      | Runs only when someone asks.                                                                                                                                   |
-| advisory | Runs automatically; findings inform.                                                                                                                           |
-| required | Merge waits for a completed run on the current head. Blocker findings open blocking discussions, which people can resolve or mark non-blocking like any other. |
-
-The required gate applies only while Lictory Intelligence is enabled and
-configured, so turning it off never traps a pull request.
+| Policy     | Behaviour                                                                                                                                                      |
+| ---------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| on_request | Runs only when someone asks.                                                                                                                                   |
+| advisory   | Runs automatically; findings inform.                                                                                                                           |
+| required   | Merge waits for a completed run on the current head. Blocker findings open blocking discussions, which people can resolve or mark non-blocking like any other. |
 
 ## Lictory Intelligence Context
 
@@ -378,17 +375,47 @@ they can still read it), and the tool results the assistant reads with their
 permissions, such as published pages it opens with `getPage`.
 
 Hosted agents' sessions ([hosted sessions](factory.md#hosted-sessions)) are
-another consumer of the organization's provider, under the same switch: the
+another consumer of the instance's provider: the
 session's task, the messages and answers of the people steering it, the
 agent's owner instructions, the session's context (where it was asked, the
 briefing), the names of the agent, its owner and the organization, and the
 results of the tools the agent calls with its owner's permissions narrowed
-by its scope (each cut at 10,000 characters). Nothing is sent while
-Intelligence is off or the server has no provider.
+by its scope (each cut at 10,000 characters).
 
 Requests to OpenAI and Azure OpenAI use `store: false`. Other providers have
 no such request parameter; their retention is the operator's agreement with
 that provider (or their own policy, for a self-hosted endpoint).
+
+## The instance-setup gate
+
+Lictory needs a language model. A fresh installation has none until an
+instance administrator connects one (admin console at `/admin/ai`,
+`lictory ai setup`, or the environment). That is a setup step, not a mode the
+product handles:
+
+- **One screen.** Each organization's directory records whether a model is
+  connected (`ai.connected`: the text provider resolves to anything but
+  _disabled_). Until it is, the organization route shows one screen instead
+  of setup and the workspace: "Connect an AI model" with a link to the
+  console for instance administrators, "Lictory is being set up" for everyone
+  else. No component below it checks for a model.
+- **It lifts live.** Saving settings refreshes every directory
+  (`refreshAiAvailability`), and synchronization opens every waiting page
+  without a reload.
+- **One refusal.** Server work that needs the model calls `requireModel()`,
+  which refuses with kind `ai_unavailable` and says what an instance
+  administrator does. It fires only before setup, or when the connected
+  settings cannot be used (stored keys that no longer decrypt after the
+  credentials key changed): then the workspace stays open and AI requests
+  fail with that ordinary, retryable error; the console says how to fix it.
+- **No way back to "off".** The language model can be changed, never
+  cleared (no "None" in the console, no `lictory ai off`); `lictory ai check`
+  and `lictory doctor` fail without one.
+- **Failures are failures.** A provider that is down, rate limited, slow or
+  returns invalid output fails that request with an actionable message and a
+  retry. People's work is kept, nothing passes a check because the model
+  failed, and human decisions (approvals, merges, resolutions, overrides)
+  never wait on a model.
 
 ## Providers
 
@@ -401,8 +428,8 @@ Deepgram, ElevenLabs, AssemblyAI) and self-hosted servers (Ollama, vLLM,
 LM Studio, llama.cpp, Whisper servers, any OpenAI-compatible endpoint). The
 catalog states each provider's fields, defaults and protocol; the server, the
 admin console and `lictory ai` all read it. Setup is in
-[AI providers](../operations/ai-providers.md). Organizations only decide
-whether their content may be sent.
+[AI providers](../operations/ai-providers.md). Every organization of the
+instance uses them.
 
 Invariants:
 
@@ -412,7 +439,8 @@ Invariants:
   console, `lictory ai setup`), stored in `instance_ai_setting` with keys
   encrypted like delivery credentials. The environment wins and makes the
   console read-only; `LICTORY_AI_CONSOLE=false` turns console configuration
-  off. Without `LICTORY_AI_PROVIDER`, `OPENAI_API_KEY` selects OpenAI as
+  off, and then the API and worker refuse to start until the environment
+  connects a model. Without `LICTORY_AI_PROVIDER`, `OPENAI_API_KEY` selects OpenAI as
   before, and setting a new variable without a provider is an error rather
   than a guess.
 - **Who chooses endpoints.** Only the operator (environment) and instance
@@ -479,9 +507,9 @@ dictation started, and the person can keep editing while they talk.
 Dictation only fills the draft: nothing is sent until the person sends it.
 
 - **Same gate as the chat, plus its own.** The server serves dictation only
-  to a member of the organization, only while Lictory Intelligence is
-  configured and enabled for that organization, and only when a dictation
-  provider is configured. The composer shows the microphone only when the
+  to a member of the organization, and only when a dictation provider is
+  configured: a text provider without speech is a fact of the installation,
+  not a setting of the organization. The composer shows the microphone only when the
   directory says so, and the server refuses otherwise.
 - **Live (OpenAI Realtime).** The server mints a short-lived (60 s),
   transcription-only credential; the browser streams the microphone straight

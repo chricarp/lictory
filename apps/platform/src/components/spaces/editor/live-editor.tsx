@@ -597,7 +597,7 @@ function DraftEditor({
                 <Link
                   href={versionLink}
                   title={`Read ${line.isMain ? "published " : ""}version ${baseVersion}`}
-                  className="rounded-sm font-medium text-foreground underline decoration-foreground/30 underline-offset-2 outline-none hover:decoration-foreground focus-visible:ring-2 focus-visible:ring-ring/60"
+                  className="rounded-sm font-medium text-foreground underline decoration-foreground/30 underline-offset-2 focus-ring outline-none hover:decoration-foreground"
                 >
                   v{baseVersion}
                 </Link>
@@ -1052,7 +1052,7 @@ function ClosedNotice({
       {snapshot.closed === "signedOut" ? (
         <a
           href={`/sign-in?returnTo=${encodeURIComponent(location.pathname + location.search)}`}
-          className="inline-flex h-7 items-center rounded-full bg-primary px-3 text-xs font-medium text-primary-foreground outline-none focus-visible:ring-2 focus-visible:ring-ring/60"
+          className="inline-flex h-7 items-center rounded-full bg-primary px-3 text-xs font-medium text-primary-foreground focus-ring outline-none"
         >
           Sign in
         </a>

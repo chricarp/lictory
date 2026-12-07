@@ -262,7 +262,7 @@ type Review = SpaceEntityOf<"pagePullRequestReview">;
 const current = (r: Review) => !r.staleAt && !r.withdrawnAt;
 
 // Pages whose open pull requests ask for my review: their review rows are
-// what the To do needs to know whether I already answered.
+// what Waiting on you needs to know whether I already answered.
 export function pagesAwaitingMyReview(
   pullRequests: readonly PullRequest[],
   userId: string,

@@ -63,7 +63,6 @@ import {
   ItemPeek,
   useItemPeek,
 } from "@lictory/platform/components/delivery/item-peek";
-import { LittoLauncher } from "@lictory/platform/components/intelligence/dock/launcher";
 import {
   useAgents,
   useLiveClaims,
@@ -661,8 +660,6 @@ function ProjectBoard({ project }: { project: Project }) {
                   <Settings2 className="size-3.5" />
                 </Button>
               )}
-              <span aria-hidden className="mx-1 h-4 w-px bg-border" />
-              <LittoLauncher />
             </div>
           </>
         }

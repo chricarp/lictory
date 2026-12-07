@@ -13,19 +13,12 @@ import { cn } from "@lictory/core/lib/utils";
 //   listening  wide-eyed and breathing while the person talks or types
 //   happy      ^ ^ after something finished well
 //   concerned  > < after a failure
-//   sleeping   eyes closed while Lictory Intelligence is off or unavailable
 //
 // Without a mood the face is still, which suits lists, avatars and menus.
 // Each mood holds for a moment before the next one shows, so quick changes
 // in what drives it never make the face flicker.
 export type IntelligenceMood =
-  | "idle"
-  | "working"
-  | "asking"
-  | "listening"
-  | "happy"
-  | "concerned"
-  | "sleeping";
+  "idle" | "working" | "asking" | "listening" | "happy" | "concerned";
 
 // Where the eyes look: x and y from -1 to 1, or toward the pointer.
 export type IntelligenceGaze = { x: number; y: number } | "pointer";
@@ -113,14 +106,6 @@ export function IntelligenceMark({
                   strokeWidth="2"
                   strokeLinecap="round"
                   strokeLinejoin="round"
-                />
-                <path
-                  className="im-closed"
-                  d="M6 12.6Q7.7 14.4 9.4 12.6M14.6 12.6Q16.3 14.4 18 12.6"
-                  fill="none"
-                  stroke="#000"
-                  strokeWidth="1.8"
-                  strokeLinecap="round"
                 />
               </g>
             </g>

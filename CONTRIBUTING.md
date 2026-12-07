@@ -51,11 +51,12 @@ ask for a smaller scope, defer it, or solve the problem differently.
   explicit maintainer agreement on direction and scope. Link that agreement in
   your pull request. Calling a behavior change a bug fix does not exempt it.
 
-The test for new behavior is the central question in `AGENTS.md`: does it help a
-team turn incomplete product intent into an agreed, implementation-ready
-specification with less coordination overhead, or deliver that work with
-everyday essentials? Changes that add process, configuration or screens without
-improving clarity, traceability or readiness are unlikely to be accepted.
+The test for new behavior is the central question in `AGENTS.md`: does it help
+people and agents turn incomplete intent into an agreed, implementation-ready
+specification, deliver that work with everyday essentials, or let agents do work
+between human decisions with an accountable owner, evidence and history? Changes
+that add process, configuration or screens without improving clarity,
+traceability or readiness are unlikely to be accepted.
 
 ## One problem per pull request
 
@@ -83,7 +84,10 @@ call them out in the pull request:
 - authentication, Better Auth configuration, SSO, sessions and invitations
 - authorization, capabilities and organization (tenant) isolation
 - revisions, approvals, readiness checks and their semantics
-- the synchronization protocol: change log, checkpoints, receipts, locks
+- Zero synchronization: `lictory_zero` publication, projections, mutators and
+  locks
+- agent authority: scopes, credential brokering, claims, runners, autonomy
+  policy and Autopilot merges
 - database schema and migrations (`drizzle/`)
 - external side effects: code hosts, Slack, email, AI providers
 - dependencies, CI, deployment workflows, and agent or contributor instructions
@@ -141,7 +145,3 @@ work you have the right to contribute, including any required employer approval.
 Preserve third-party license notices and identify copied code, assets or
 generated material that needs attribution. A human contributor remains
 responsible for AI-assisted work, its correctness and the right to submit it.
-
-The owner must complete the rights and artifact checks in the
-[publication runbook](docs/operations/open-source.md#public-distribution)
-before soliciting or merging outside contributions.

@@ -29,6 +29,7 @@ import {
   pageSchema,
   type Command,
   type Entity,
+  type EntityOf,
 } from "@lictory/core/contracts/protocol";
 import { reconcile, optimistic } from "@lictory/core/contracts/optimistic";
 import { seedOrganization } from "@lictory/core/domain/organization";
@@ -1128,6 +1129,69 @@ void test("every current required review must complete, even when responsibiliti
   );
   const ready = (await f.entities()).find((e) => e.type === "readiness");
   assert.ok(ready?.type === "readiness" && ready.checks.every((c) => c.passed));
+});
+
+void test("asking the same reviewer twice on one revision is refused; a carried review counts as asked", async () => {
+  const f = await fixture();
+  const first = await f.current();
+  const base = { workItemId: f.proposalId, baseRevisionId: first.id };
+  const ask = (userId: string | null, at = base) =>
+    f.command({
+      type: "requestReview",
+      ...at,
+      reviewId: crypto.randomUUID(),
+      disciplineId: f.roles.Engineering,
+      userId,
+      required: true,
+    });
+  const active = async (revisionId: string) =>
+    (await f.entities()).filter(
+      (e): e is EntityOf<"review"> =>
+        e.type === "review" &&
+        e.revisionId === revisionId &&
+        e.status !== "cancelled",
+    );
+  await ask(null);
+  await assert.rejects(
+    ask(null),
+    /Anyone in Engineering is already asked to review revision 1/,
+  );
+  await ask(f.reviewerId);
+  await assert.rejects(ask(f.reviewerId), /already asked to review revision 1/);
+  // Discipline-wide and named reviewers: two reviews, never four.
+  assert.equal((await active(first.id)).length, 2);
+  // Cancelling a request lets it be asked again.
+  const all = await f.entities();
+  const named = (await active(first.id)).find((r) =>
+    all.some(
+      (a) =>
+        a.type === "assignment" &&
+        a.reviewId === r.id &&
+        a.userId === f.reviewerId,
+    ),
+  )!;
+  await f.command({
+    type: "cancelReview",
+    workItemId: f.proposalId,
+    reviewId: named.id,
+  });
+  await ask(f.reviewerId);
+  assert.equal((await active(first.id)).length, 2);
+  await f.command({
+    type: "updateSpecification",
+    ...base,
+    title: "Safe retries",
+    content: "# Intent\n\nRetries without duplicate charges.",
+  });
+  // The new revision carries both requests: asking again adds nothing.
+  const second = await f.current();
+  const base2 = { workItemId: f.proposalId, baseRevisionId: second.id };
+  assert.equal((await active(second.id)).length, 2);
+  await assert.rejects(
+    ask(null, base2),
+    /Anyone in Engineering is already asked to review revision 2/,
+  );
+  assert.equal((await active(second.id)).length, 2);
 });
 
 void test("metadata updates never stale approvals; revisions carry reviews forward and gate ready", async () => {

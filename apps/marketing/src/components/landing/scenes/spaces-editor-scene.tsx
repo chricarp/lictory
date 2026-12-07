@@ -251,8 +251,8 @@ function Doc({ s, layout }: { s: S; layout: Layout }) {
             The decision is tracked in{" "}
             <span className="se-chip">
               <span className="se-chip-status" />
-              <span className="se-chip-key">PAY-1</span>
-              Retry failed card captures
+              <span className="se-chip-key">PAY-136</span>
+              Retry failed payments
             </span>
             .
           </>

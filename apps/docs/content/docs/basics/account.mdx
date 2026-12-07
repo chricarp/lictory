@@ -8,7 +8,7 @@ methods and appearance apply in every organization you belong to. Open it
 from your name at the bottom of the sidebar → **Account settings**; **Back**
 returns you to where you were.
 
-![Account settings: Profile, Handle, Email, Appearance, Password, Two-factor, Passkeys, Connected accounts, Sessions, Access tokens, Event webhooks and Delete account in the list on the left, and the profile, handle and email on the right](/screenshots/account-settings.webp)
+![Account settings: Profile, Handle, Email, Appearance, Keyboard, Password, Two-factor, Passkeys, Connected accounts, Sessions, Access tokens, Event webhooks and Delete account in the list on the left, and the profile, handle and email on the right](/screenshots/account-settings.webp)
 
 Five groups: **Identity** (profile, handle, email), **Preferences**
 (appearance and keyboard), **Sign-in & security** (password, two-factor,
@@ -35,7 +35,7 @@ Choose a **Mode** (**System**, **Light** or **Dark**) and a **Theme**
 a light and a dark variant; **System** follows your device. The choice
 follows your account to every device.
 
-![The PAY-2 specification in the dark variant of the Lictory theme, with the Discussions panel and the review rail beside the text](/screenshots/work-discussions-panel-dark.webp)
+![The PAY-2 specification in the dark variant of the Lictory theme, with the workflow card above the text and the Discussions panel beside it](/screenshots/work-discussions-panel-dark.webp)
 
 ## Keyboard
 
@@ -128,6 +128,5 @@ and if you were its only owner nobody can cancel that any more.
   something, and a mention puts the question in your Inbox.
 - Turn on two-factor before your organization requires it; an organization
   that requires it holds you out until you do.
-- Create one agent token per agent and tool, named for what it does
-  ("Claude spec reviewer"): the audit log then says which agent did what,
-  and revoking one leaves the others working.
+- Create AI agents in **Factory → Agents** rather than sharing a personal
+  access token: each agent gets its own scope, audit trail and revocable token.

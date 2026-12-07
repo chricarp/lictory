@@ -1,7 +1,4 @@
-import { useState } from "react";
-import { IntelligenceMark, useAfterglow } from "@lictory/ui/intelligence-mark";
-import { cn } from "@lictory/core/lib/utils";
-import { Switch } from "@lictory/ui/switch";
+import { IntelligenceMark } from "@lictory/ui/intelligence-mark";
 import {
   textProviders,
   transcriptionProviderOf,
@@ -9,7 +6,6 @@ import {
 } from "@lictory/core/contracts/ai-provider";
 import { useWorkspace } from "@lictory/platform/components/workspace/provider";
 import {
-  InlineError,
   SettingsBody,
   SettingsSection,
 } from "@lictory/platform/components/workspace/settings-section";
@@ -56,13 +52,11 @@ export function OrganizationIntelligence() {
   );
 }
 
-// Organization content is sent to the AI provider only after an administrator
-// opts in. Turning it off stops queued runs before anything is sent.
+// Where the organization's content goes. Instance administrators connect the
+// model; every organization of the instance uses it.
 function AiPolicySection() {
-  const { isAdmin, directory, mutate } = useWorkspace();
+  const { directory } = useWorkspace();
   const {
-    enabled,
-    available,
     provider,
     model,
     customEndpoint,
@@ -71,73 +65,24 @@ function AiPolicySection() {
     dictationCustomEndpoint,
   } = directory.ai;
   const sentTo = provider ? destination(provider, customEndpoint) : null;
-  const [error, setError] = useState("");
-  const woke = useAfterglow(!enabled);
   return (
     <SettingsSection
       id="ai"
-      icon={
-        <IntelligenceMark
-          mood={!enabled ? "sleeping" : woke ? "happy" : undefined}
-        />
-      }
+      icon={<IntelligenceMark />}
       title="Lictory Intelligence"
-      description="Litto and AI reviews of work items and pull requests."
-      action={
-        <Switch
-          aria-label="Allow Lictory Intelligence"
-          checked={enabled}
-          disabled={!isAdmin || (!available && !enabled)}
-          onCheckedChange={async (next) => {
-            setError("");
-            try {
-              await mutate({ type: "setAiPolicy", enabled: next });
-            } catch (e) {
-              setError(e instanceof Error ? e.message : "Not saved.");
-            }
-          }}
-          className="data-checked:bg-foreground"
-        />
-      }
-      footer={
-        available
-          ? "Instance administrators choose the provider and model."
-          : "No AI provider connected. An instance administrator can connect one in the admin console (/admin)."
-      }
+      description="Where Litto, AI reviews and hosted agents send your content."
+      footer="Instance administrators choose the provider and model."
     >
-      <SettingsBody className="space-y-3 text-[13px]">
-        <p className="flex items-center gap-2">
-          <span
-            className={cn(
-              "inline-flex h-6 items-center gap-1.5 rounded-full px-2.5 text-xs font-medium ring-1 ring-inset",
-              enabled
-                ? "bg-success/8 text-success ring-success/20"
-                : "bg-muted text-muted-foreground ring-foreground/8",
-            )}
-          >
-            <span
-              aria-hidden
-              className={cn(
-                "size-1.5 rounded-full",
-                enabled ? "bg-success" : "bg-muted-foreground/60",
-              )}
-            />
-            {enabled ? "On" : "Off"}
-          </span>
-          {!enabled && "No content is sent to an AI provider."}
-        </p>
-        {/* The decisions, as rows instead of prose. */}
+      <SettingsBody className="text-[13px]">
+        {/* The facts, as rows instead of prose. */}
         <dl className="grid gap-x-4 gap-y-2 sm:grid-cols-[10rem_1fr]">
-          <dt className="text-xs font-semibold text-muted-foreground sm:pt-0.5">
-            Who can use it
-          </dt>
-          <dd>Members who can request reviews in a project.</dd>
           <dt className="text-xs font-semibold text-muted-foreground sm:pt-0.5">
             Data sent
           </dt>
           <dd>
-            Reviewed items (specifications, open discussions, pull request
-            changes) and the context that applies to them.
+            What a request needs: reviewed items (specifications, open
+            discussions, pull request changes), Litto conversations and the
+            context that applies to them.
           </dd>
           {sentTo && (
             <>
@@ -153,27 +98,19 @@ function AiPolicySection() {
                   </>
                 )}
               </dd>
-              <dt className="text-xs font-semibold text-muted-foreground sm:pt-0.5">
-                Voice input
-              </dt>
-              <dd>
-                {dictationDestination(
-                  dictationProvider,
-                  dictationMode,
-                  dictationCustomEndpoint,
-                )}
-              </dd>
             </>
           )}
           <dt className="text-xs font-semibold text-muted-foreground sm:pt-0.5">
-            Who can change this
+            Voice input
           </dt>
           <dd>
-            Organization administrators
-            {!isAdmin && " (not you)"}.
+            {dictationDestination(
+              dictationProvider,
+              dictationMode,
+              dictationCustomEndpoint,
+            )}
           </dd>
         </dl>
-        <InlineError>{error}</InlineError>
       </SettingsBody>
     </SettingsSection>
   );

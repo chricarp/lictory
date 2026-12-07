@@ -84,11 +84,16 @@ ${args}
   <dict>
     <key>LICTORY_RUNNER_HOME</key>
     <string>${options.home}</string>
+    <key>LICTORY_RUNNER_SUPERVISOR</key>
+    <string>launchd</string>
   </dict>
   <key>RunAtLoad</key>
   <true/>
   <key>KeepAlive</key>
-  <true/>
+  <dict>
+    <key>SuccessfulExit</key>
+    <false/>
+  </dict>
   <key>StandardOutPath</key>
   <string>${options.logs}/runner.log</string>
   <key>StandardErrorPath</key>
@@ -236,13 +241,18 @@ export async function installService(options: ServiceOptions) {
       await mkdir(dirname(path), { recursive: true });
       await writeFile(path, launchdPlist({ home, logs }));
       log(`Wrote ${path}. Log: ${logs}/runner.log (\`lictory-runner logs\`).`);
-      const load = ["launchctl", "load", "-w", path];
+      const domain = options.system ? "system" : `gui/${userInfo().uid}`;
+      const bootstrap = ["launchctl", "bootstrap", domain, path];
       if (options.enable) {
-        const result = await run(load[0]!, load.slice(1));
+        // Unload any earlier definition first so re-running install-service succeeds.
+        await run("launchctl", ["bootout", `${domain}/com.lictory.runner`]);
+        const result = await run(bootstrap[0]!, bootstrap.slice(1));
         if (result.code !== 0)
-          throw new Error(`${load.join(" ")} failed: ${result.stderr.trim()}`);
+          throw new Error(
+            `${bootstrap.join(" ")} failed: ${result.stderr.trim()}`,
+          );
         log("The runner service is loaded and running.");
-      } else log(`Start it with:\n  ${load.join(" ")}`);
+      } else log(`Start it with:\n  ${bootstrap.join(" ")}`);
       return;
     }
     case "win32": {

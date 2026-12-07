@@ -167,7 +167,7 @@ export function StaleNotice({
       <button
         type="button"
         onClick={onRetry}
-        className="rounded-sm text-foreground underline decoration-foreground/30 underline-offset-2 outline-none hover:decoration-foreground focus-visible:ring-2 focus-visible:ring-ring/60"
+        className="rounded-sm text-foreground underline decoration-foreground/30 underline-offset-2 focus-ring outline-none hover:decoration-foreground"
       >
         Retry
       </button>

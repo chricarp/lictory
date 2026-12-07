@@ -1,17 +1,12 @@
 import { z } from "zod";
 
 // Browser-only setup progress, partitioned by user and organization. Setup
-// asks only what a team must decide before its first day (whether content
-// may reach an AI provider, who joins); planning and readiness start from
-// the project defaults and are changed in the project's settings once the
-// team has met them.
+// asks only what a team must decide before its first day (its first project,
+// who joins); planning and readiness start from the project defaults and are
+// changed in the project's settings once the team has met them.
 export const steps = {
   project: 0,
-  // Retired: a draft saved on either step resumes at Lictory Intelligence.
-  delivery: 1,
-  planning: 2,
-  people: 3,
-  intelligence: 4,
+  people: 1,
 } as const;
 // A new project starts with these disciplines (see the domain's
 // `defaultDisciplines`); an invitation can place someone in one of them.
@@ -21,14 +16,10 @@ export type InviteDiscipline = (typeof inviteDisciplineNames)[number] | "";
 // writes; the choice is shown on every invitation and can be changed.
 export const defaultInviteDiscipline: InviteDiscipline = "Engineering";
 export const draftSchema = z.object({
-  step: z.number().int().min(0).max(4),
+  step: z.number().int().min(0).max(1),
   name: z.string().max(120),
   key: z.string().max(10),
   keyTouched: z.boolean(),
-  aiEnabled: z.boolean().default(true),
-  // Until the person picks, the choice follows whether this server has an
-  // AI provider configured.
-  aiChosen: z.boolean().default(false),
   invites: z.array(z.string().max(320)).max(50),
   // The discipline each invited person starts with in the new project, by
   // its default name ("" for none); setup resolves names to the project's
@@ -43,8 +34,6 @@ export const emptyDraft: Draft = {
   name: "",
   key: "",
   keyTouched: false,
-  aiEnabled: true,
-  aiChosen: false,
   invites: [],
   inviteDisciplines: {},
 };
@@ -64,7 +53,7 @@ export function seedSetupDraft(
         ...emptyDraft,
         ...project,
         keyTouched: true,
-        step: steps.intelligence,
+        step: steps.people,
       } satisfies Draft),
     );
   } catch {

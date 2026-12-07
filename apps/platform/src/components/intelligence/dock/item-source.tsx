@@ -1,10 +1,7 @@
 import { useCallback, useMemo } from "react";
 import { identifier } from "@lictory/core/lib/work-items";
 import { useItem } from "@lictory/platform/components/items/item-context";
-import {
-  useAiBlocker,
-  useAiRuns,
-} from "@lictory/platform/components/review/ai-review";
+import { useAiRuns } from "@lictory/platform/components/review/ai-review";
 import {
   usePublishDockItem,
   type DockItem,
@@ -30,16 +27,13 @@ export function DockItemSource({
     revisions,
   } = useItem();
   const runs = useAiRuns("item_review");
-  const aiBlocker = useAiBlocker();
   const allowed =
     capabilities.requestReviews || capabilities.editSpecifications;
-  const blocked =
-    aiBlocker ??
-    (readOnly
-      ? "This item is read-only."
-      : !allowed
-        ? "Your disciplines in this project cannot request reviews."
-        : null);
+  const blocked = readOnly
+    ? "This item is read-only."
+    : !allowed
+      ? "Your disciplines in this project cannot request reviews."
+      : null;
   const request = useCallback(
     () =>
       mutateConfirmed({

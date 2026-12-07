@@ -8,9 +8,8 @@ body:
   - type: markdown
     attributes:
       value: |
-        Lictory exists to turn incomplete product intent into an agreed,
-        implementation-ready specification with less coordination overhead,
-        and to deliver that work simply. Describe the problem first; the
+        Lictory is where a software team and its agents agree on work, build
+        it and ship it, with people deciding. Describe the problem first; the
         solution can change during discussion. Do not open a pull request for
         a proposal until a maintainer agrees on direction and scope.
 
@@ -42,9 +41,13 @@ body:
       label: Likely affected
       options:
         - label: Permissions or organization boundaries
+        - label: Factory (agents, responsibilities, runners, autonomy)
+        - label: Channels
         - label: Revisions, approvals or readiness
         - label: Native delivery
-        - label: Lictory AI
+        - label: Spaces
+        - label: Code hosts or Slack
+        - label: Lictory Intelligence
         - label: Notifications
 
   - type: textarea

@@ -4,9 +4,7 @@ import { Checkbox } from "@lictory/ui/checkbox";
 import { DropdownItem, dropdownItemClass } from "@lictory/ui/dropdown";
 import { useItemPageCounts } from "@lictory/platform/components/knowledge/store";
 import { LoadingState } from "@lictory/ui/spinner";
-import { Link } from "@lictory/platform/lib/navigation";
 import { useSingleKeyShortcuts } from "@lictory/platform/lib/session";
-import { paths } from "@lictory/core/lib/paths";
 import {
   usePathname,
   useRouter,
@@ -71,7 +69,6 @@ import {
 import { TypeIcon } from "@lictory/platform/components/items/icons";
 import { PriorityIcon } from "@lictory/platform/components/items/properties";
 import { ColorDot } from "@lictory/platform/components/items/labels";
-import { LittoLauncher } from "@lictory/platform/components/intelligence/dock/launcher";
 import { PageHeader } from "@lictory/platform/components/shell/page-header";
 import {
   ItemPreviewCard,
@@ -136,10 +133,7 @@ export function IssueList({
     labels: allLabels,
     milestones: allMilestones,
     capabilitiesIn,
-    canManage,
     delivery,
-    isAdmin,
-    directory,
   } = useWorkspace();
   const { openCreate } = useShell();
   // Phones list a row as the title over one line of key and signals, like
@@ -472,7 +466,7 @@ export function IssueList({
         <button
           ref={searchButtonRef}
           type="button"
-          className="inline-flex size-7 shrink-0 items-center justify-center rounded-md text-muted-foreground transition-[background-color,color] duration-100 ease-out hover:bg-muted hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring/60 focus-visible:outline-none"
+          className="inline-flex size-7 shrink-0 items-center justify-center rounded-md text-muted-foreground focus-ring transition-[background-color,color] duration-100 ease-out outline-none hover:bg-muted hover:text-foreground"
           aria-label={searchOpen ? "Close item search" : "Search items"}
           title={searchOpen ? "Close search (Esc)" : "Search items"}
           aria-expanded={searchOpen}
@@ -643,7 +637,6 @@ export function IssueList({
           {!compact && <span>{createLabel ?? "New item"}</span>}
         </Button>
       )}
-      {!compact && <LittoLauncher className="ml-1 max-sm:hidden" />}
     </>
   );
   return (
@@ -700,7 +693,7 @@ export function IssueList({
                   }}
                   placeholder="Search items…"
                   aria-label="Filter by title or identifier"
-                  className="h-7 w-full min-w-0 rounded-md bg-muted/70 pr-2 pl-7 text-xs outline-none placeholder:text-placeholder focus:bg-muted focus-visible:ring-2 focus-visible:ring-ring/60 focus-visible:ring-inset forced-colors:focus-visible:outline-2 forced-colors:focus-visible:-outline-offset-2 forced-colors:focus-visible:outline-solid touch:text-base"
+                  className="h-7 w-full min-w-0 rounded-md bg-muted/70 pr-2 pl-7 text-xs focus-ring-inset outline-none placeholder:text-placeholder focus:bg-muted touch:text-base"
                 />
               </div>
             )}
@@ -922,56 +915,13 @@ export function IssueList({
                   }
                 >
                   <Plus className="size-3.5" />{" "}
-                  {createIntent === "proposal"
-                    ? "Create a proposal"
-                    : "Create an item"}{" "}
+                  {createIntent === "proposal" ? "New proposal" : "New item"}{" "}
                   {singleKey && <Kbd>C</Kbd>}
                 </Button>
               ) : undefined
             }
           >
             {activeFilterCount || filters.search ? null : emptyBody}
-            {!activeFilterCount &&
-              !filters.search &&
-              !compact &&
-              createIntent === "proposal" &&
-              project &&
-              !allItems.some((i) => i.projectId === project.id) &&
-              isAdmin && (
-                // Centred like the title and text above it: one empty state,
-                // not two components stacked.
-                <span className="mt-5 block border-t pt-4 text-xs leading-relaxed">
-                  <span className="block font-medium text-foreground">
-                    Your next steps
-                  </span>
-                  {canManage(project.id) &&
-                    directory.projectMembers.filter(
-                      (m) => m.projectId === project.id,
-                    ).length <= 1 && (
-                      <Link
-                        href={paths.projectSettings(
-                          organization.slug,
-                          project.key,
-                          "members",
-                        )}
-                        className="mt-3 block text-primary hover:underline"
-                      >
-                        Add people →
-                      </Link>
-                    )}
-                  {canManage(project.id) && (
-                    <Link
-                      href={paths.projectSettings(
-                        organization.slug,
-                        project.key,
-                      )}
-                      className="mt-3 block text-primary hover:underline"
-                    >
-                      Project settings →
-                    </Link>
-                  )}
-                </span>
-              )}
           </EmptyState>
         ) : (
           <ul ref={listRef}>

@@ -71,7 +71,7 @@ export function BreakdownProposal({
       </section>
     );
   const field =
-    "w-full rounded-md border border-input bg-card px-3 py-2 text-[13px] outline-none focus-visible:ring-2 focus-visible:ring-ring/60";
+    "w-full rounded-md border border-input bg-card px-3 py-2 text-[13px] outline-none focus-ring";
   return (
     <section
       className="space-y-3 rounded-lg border bg-card p-4"
@@ -343,7 +343,7 @@ function ChangeExisting({
       .map((row) => row.id),
   ];
   const field =
-    "w-full rounded-md border border-input bg-card px-3 py-2 text-[13px] outline-none focus-visible:ring-2 focus-visible:ring-ring/60";
+    "w-full rounded-md border border-input bg-card px-3 py-2 text-[13px] outline-none focus-ring";
   const ready =
     child &&
     !changing.has(child.id) &&

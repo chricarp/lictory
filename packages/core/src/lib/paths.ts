@@ -16,9 +16,9 @@ export const paths = {
     `/${org}/intelligence/${chat}`,
   // Resolves any work item identifier (PAY-142) to its project route.
   itemByKey: (org: string, key: string) => `/${org}/items/${key}`,
-  // The Inbox opens on To do when something waits on me, else on Updates;
+  // The Inbox opens on Waiting on you when something waits on me, else on Updates;
   // `view` names one.
-  inbox: (org: string, view?: "todo" | "updates") =>
+  inbox: (org: string, view?: "waiting" | "updates") =>
     `/${org}/inbox${view ? `?view=${view}` : ""}`,
   // Content search results: `q`, and optionally `kind` and `project`.
   search: (org: string, params: Record<string, string>) =>

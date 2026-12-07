@@ -1,8 +1,5 @@
-import { Link } from "@lictory/platform/lib/navigation";
 import { GitPullRequestArrow, Sparkles } from "lucide-react";
-import { paths } from "@lictory/core/lib/paths";
 import type { Project } from "@lictory/core/lib/work-items";
-import { useWorkspace } from "@lictory/platform/components/workspace/provider";
 import {
   InlineError,
   SettingsBody,
@@ -28,7 +25,7 @@ export function ProjectDelivery({
   );
 }
 
-// Deterministic Lictory Actions on pull requests; they work without AI.
+// Deterministic pull request actions (no model involved).
 function PullRequestActions({
   project,
   canEdit,
@@ -41,7 +38,7 @@ function PullRequestActions({
     <SettingsSection
       id="pull-request-actions"
       icon={<GitPullRequestArrow />}
-      title="Pull request actions"
+      title="When a pull request is ready"
     >
       <SettingsBody>
         <Choice
@@ -59,13 +56,12 @@ function PullRequestActions({
           options={[
             {
               value: "on",
-              label: "Notify when ready to merge",
-              description:
-                "Tells the author and collaborators when every merge requirement is met.",
+              label: "Tell the author and collaborators",
+              description: "Once every merge requirement is met.",
             },
             {
               value: "off",
-              label: "Off",
+              label: "Do nothing",
             },
           ]}
         />
@@ -82,7 +78,6 @@ function ReviewActions({
   project: Project;
   canEdit: boolean;
 }) {
-  const { directory, isAdmin, organization } = useWorkspace();
   const { run, error } = useCommand();
   return (
     <SettingsSection
@@ -91,28 +86,10 @@ function ReviewActions({
       title="Lictory Intelligence on pull requests"
     >
       <SettingsBody className="space-y-3">
-        {/* A choice that cannot take effect is not offered as one: it is
-            shown, kept and explained until Intelligence is on. */}
-        {!directory.ai.enabled && (
-          <p className="rounded-lg bg-muted px-3 py-2 text-[13px] text-muted-foreground">
-            Lictory Intelligence is off for this organization.
-            {isAdmin && (
-              <>
-                {" "}
-                <Link
-                  href={paths.settings(organization.slug, "intelligence")}
-                  className="underline underline-offset-2 hover:text-foreground"
-                >
-                  Intelligence settings
-                </Link>
-              </>
-            )}
-          </p>
-        )}
         <Choice
-          label="Review action policy"
+          label="When it reviews"
           value={project.aiActionPolicy}
-          disabled={!canEdit || !directory.ai.enabled}
+          disabled={!canEdit}
           onChange={(aiActionPolicy) =>
             void run({
               type: "updateProject",
@@ -122,9 +99,9 @@ function ReviewActions({
           }
           options={[
             {
-              value: "off",
-              label: "Off",
-              description: "Runs only when someone asks.",
+              value: "on_request",
+              label: "On request",
+              description: "Runs when someone asks.",
             },
             {
               value: "advisory",

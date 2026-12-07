@@ -315,7 +315,7 @@ test("settings meet WCAG 2.2 AA automated checks", async ({ page }) => {
     "teams",
     "workflow",
     "planning",
-    "delivery",
+    "pull-requests",
     "readiness",
     "labels",
     "context",
@@ -369,13 +369,15 @@ test("channels and the factory meet WCAG 2.2 AA automated checks", async ({
   await settled(page);
   await expectNoAccessibilityViolations(page, "channel");
 
-  // No runner yet: the Factory is one setup path; its agents and runners.
+  // No runner yet: the Factory lists its agents and says which one waits
+  // for a runner; then its agents and runners.
   await page.goto(paths.factory(seeded.slug));
-  await expect(page.getByText("Set up the factory")).toBeVisible();
-  // An empty state under the page header is not a second page title.
+  await expect(
+    page.getByRole("region", { name: "Agents" }).getByText("No runner online"),
+  ).toBeVisible();
   await expect(page.getByRole("heading", { level: 1 })).toHaveCount(1);
   await settled(page);
-  await expectNoAccessibilityViolations(page, "factory setup");
+  await expectNoAccessibilityViolations(page, "factory without a runner");
   for (const [tab, text] of [
     ["agents", "Forge"],
     ["runners", "No runners yet"],
@@ -529,7 +531,7 @@ test("the shell, a conversation with an agent session, the Factory and the perso
     await expect(page.getByText("Write CHANGES.md").first()).toBeVisible();
     await scan(`${scheme}: home`);
 
-    await page.goto(`/${seeded.slug}/inbox?view=todo`);
+    await page.goto(`/${seeded.slug}/inbox?view=waiting`);
     await expect(page.getByRole("heading", { level: 1 })).toBeVisible();
     await scan(`${scheme}: inbox`);
     // The request opened in place, with its context.
@@ -543,13 +545,13 @@ test("the shell, a conversation with an agent session, the Factory and the perso
 
     // The factory lists the same requests as the Inbox, answered in place.
     await page.goto(paths.factory(seeded.slug));
-    const needs = page.getByRole("region", { name: "Agents need you" });
+    const needs = page.getByRole("region", { name: "Waiting on you" });
     await expect(
       needs.getByRole("button", { name: /^Review/ }).first(),
     ).toBeVisible();
     await expect(needs.getByRole("link", { name: /Inbox/ })).toHaveAttribute(
       "href",
-      paths.inbox(seeded.slug, "todo"),
+      paths.inbox(seeded.slug, "waiting"),
     );
     await scan(`${scheme}: factory overview`);
 

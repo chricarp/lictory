@@ -1,6 +1,6 @@
 import { Link } from "@lictory/platform/lib/navigation";
 import { useRouter, useSearchParams } from "@lictory/platform/lib/navigation";
-import { useMemo, useState } from "react";
+import { useMemo, useState, useSyncExternalStore } from "react";
 import { Tabs, TabsPanel } from "@ui-sdk/react/tabs";
 import { Button } from "@lictory/ui/button";
 import { toast } from "@lictory/ui/toast";
@@ -25,7 +25,6 @@ import { identifier, needsMyReview } from "@lictory/core/lib/work-items";
 import type { WorkItem } from "@lictory/core/contracts/protocol";
 import { lifecycleStage, readyForSelection } from "@lictory/core/lib/lifecycle";
 import { useWorkspace } from "@lictory/platform/components/workspace/provider";
-import { LittoLauncher } from "@lictory/platform/components/intelligence/dock/launcher";
 import {
   PageHeader,
   PageTabs,
@@ -227,8 +226,8 @@ type AgentRequest = {
   failed?: boolean;
 };
 
-// Everything waiting on me, as one queue (see `waitingOnYou`): Home's
-// "Waiting on you" and the Inbox's To do read this, so they never disagree.
+// Everything waiting on me, as one queue (see `waitingOnYou`): Home and the
+// Inbox's "Waiting on you" read this, so they never disagree.
 export function useWaitingOnYou() {
   const { userId } = useWorkspace();
   const items = useAttention();
@@ -463,35 +462,53 @@ export function AttentionList({ rows }: { rows: readonly WaitingRow[] }) {
   );
 }
 
-type InboxView = "updates" | "todo";
+type InboxView = "updates" | "waiting";
 
-// One place for everything addressed to me. "To do" is current work derived
+// One place for everything addressed to me. "Waiting on you" is current work derived
 // from live state; "Updates" is the notification history (events, with read
 // state). They answer different questions ("what is waiting on me?" vs
+// Phones (under Tailwind's `sm`): the header keeps the title and the tabs
+// take a row of their own, as on Code and the Factory. One tab list, placed
+// by width.
+const phoneQuery = "(max-width: 639px)";
+function usePhone() {
+  return useSyncExternalStore(
+    (change) => {
+      const query = window.matchMedia(phoneQuery);
+      query.addEventListener("change", change);
+      return () => query.removeEventListener("change", change);
+    },
+    () => window.matchMedia(phoneQuery).matches,
+    () => false,
+  );
+}
+
 // "what happened?") but people look for both in the same place. The Inbox
-// opens on To do when something waits on me, else on Updates; `?view=`
+// opens on Waiting on you when something waits on me, else on Updates; `?view=`
 // names one, and choosing a tab writes it.
 export function Inbox() {
   const { organization } = useWorkspace();
   const router = useRouter();
   const searchParams = useSearchParams();
+  const phone = usePhone();
   const waiting = useWaitingOnYou();
-  // Once To do has opened by default it stays, even when its last entry
+  // Once Waiting on you has opened by default it stays, even when its last entry
   // resolves while I look at it.
-  const [todoOpened, setTodoOpened] = useState(false);
-  if (waiting.length > 0 && !todoOpened) setTodoOpened(true);
+  const [waitingOpened, setWaitingOpened] = useState(false);
+  if (waiting.length > 0 && !waitingOpened) setWaitingOpened(true);
   const asked = searchParams.get("view");
   const view: InboxView =
-    asked === "todo" || asked === "updates"
+    asked === "waiting" || asked === "updates"
       ? asked
-      : todoOpened
-        ? "todo"
+      : waitingOpened
+        ? "waiting"
         : "updates";
   const unread = useUnreadNotifications(organization.id)[organization.id] ?? 0;
   const tabs: { value: InboxView; label: string; count: number }[] = [
-    { value: "todo", label: "To do", count: waiting.length },
+    { value: "waiting", label: "Waiting on you", count: waiting.length },
     { value: "updates", label: "Updates", count: unread },
   ];
+  const tabBar = <PageTabs label="Inbox view" tabs={tabs} />;
   return (
     <Tabs
       value={view}
@@ -504,10 +521,10 @@ export function Inbox() {
       <PageHeader
         title="Inbox"
         icon={<InboxIcon />}
-        tabs={<PageTabs label="Inbox view" tabs={tabs} />}
+        tabs={phone ? undefined : tabBar}
         actions={
           <>
-            {/* On phones the bar keeps its room for the tabs; the Updates
+            {/* On phones the bar keeps its room for the title; the Updates
                 toolbar links the settings there. */}
             <Link
               href={paths.notificationSettings(organization.slug)}
@@ -516,11 +533,15 @@ export function Inbox() {
               <Settings2 className="size-3.5" aria-hidden />
               Notification settings
             </Link>
-            <LittoLauncher />
           </>
         }
       />
-      <TabsPanel value="todo" className="min-h-0 flex-1">
+      {phone && (
+        <div className="flex h-10 shrink-0 items-center border-b px-2">
+          {tabBar}
+        </div>
+      )}
+      <TabsPanel value="waiting" className="min-h-0 flex-1">
         <AttentionList rows={waiting} />
       </TabsPanel>
       <TabsPanel value="updates" className="min-h-0 flex-1">

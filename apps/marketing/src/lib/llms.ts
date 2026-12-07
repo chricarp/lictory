@@ -11,6 +11,7 @@ import {
   faqs,
   harnesses,
   loopStages,
+  roleTemplates,
   modules,
   stackRows,
   trustPrinciples,
@@ -35,7 +36,6 @@ import {
   publicPages,
   siteName,
   siteSummary,
-  siteTagline,
 } from "@lictory/marketing/lib/site";
 
 // Markdown overviews for AI assistants, following https://llmstxt.org. Built from
@@ -56,7 +56,7 @@ const overview = `# ${siteName}
 
 > ${siteSummary}
 
-${siteName}: ${siteTagline} Four parts (Lictory Work, Lictory Spaces, Lictory Intelligence and Lictory Factory) connected by Channels and Code, in one product. An approved specification is the contract agents and people work against.`;
+Four parts (Lictory Work, Lictory Spaces, Lictory Intelligence and Lictory Factory) connected by Channels and Code, in one product. An approved specification is the contract agents and people work against.`;
 
 function moduleLines(group: "part" | "connects") {
   return modules
@@ -89,7 +89,7 @@ ${moduleLines("connects")}
 
 ## Agents at work
 
-An agent at work holds a job, not just a prompt, and has an owner: the person accountable for it. It has:
+An agent at work holds a job, not just a prompt, and has an owner: the person accountable for it. It starts from a role (${roleTemplates.join(", ")}), works in Lictory or on a runner, and has:
 
 ${agentFacts.map((fact) => `- **${fact.title}.** ${fact.body}`).join("\n")}
 
@@ -135,7 +135,7 @@ Each run of a responsibility is an ordinary agent session, attributed to the res
 
 ## The factory
 
-A runner is a Linux, macOS or Windows machine (x64 or arm64) running lictory-runner. It connects out over HTTPS and needs no open port. It executes ${harnesses.slice(0, -1).join(", ")} or ${harnesses.at(-1)}, each session in its own git worktree with short-lived, repository-scoped credentials. Agents claim only items the readiness policy allows to start, and ask a person in the session's thread when they need an answer or a permission.
+A runner is a Linux, macOS or Windows machine (x64 or arm64) running lictory-runner. It connects out over HTTPS and needs no open port. It executes ${harnesses.slice(0, -1).join(", ")} or ${harnesses.at(-1)}, each session in its own git worktree with short-lived, repository-scoped credentials. Other agents connect over MCP with their own agent token. Agents claim only items the readiness policy allows to start, and ask a person in the session's thread when they need an answer or a permission.
 
 Each project chooses an autonomy policy:
 
@@ -155,7 +155,7 @@ Lictory Spaces keeps runbooks, architecture notes and handbooks in spaces of nes
 
 ## Lictory Intelligence
 
-Lictory Intelligence is the models, the organization, project and team context, agents' memory and Litto, the conversational assistant. Each organization chooses its AI provider, cloud or self-hosted. Litto finds missing information, contradictions, ambiguity and edge cases, and proposes acceptance criteria, rewrites and delivery decomposition. Its output is always a proposal: people decide, and it never silently rewrites, resolves, approves or publishes. Core collaboration works with it disabled.`;
+Lictory Intelligence is the models, the organization, project and team context, agents' memory and Litto, the conversational assistant. An instance administrator connects one AI provider, cloud or self-hosted, when Lictory is set up; every organization uses it. Litto finds missing information, contradictions, ambiguity and edge cases, and proposes acceptance criteria, rewrites and delivery decomposition. Its output is always a proposal: people decide, and it never silently rewrites, resolves, approves or publishes.`;
 
 function comparison() {
   const header = `| Capability | ${comparisonProducts.map((p) => p.label).join(" | ")} |`;
@@ -203,7 +203,7 @@ const projectLinks = `## Project
 
 - [Source code on GitHub](${repositoryUrl}): the MIT-licensed repository, releases and issues.
 - [Documentation](https://docs.lictory.com): using, self-hosting and connecting agents.
-- [Try Lictory in 5 minutes](${tryUrl}): one command and Docker on your own computer.
+- [Try Lictory in 5 minutes](${tryUrl}): one command and Docker on your own computer, then connect a model (an API key, or Ollama).
 - [Installation guide](${installUrl}): install Lictory on a Linux server.
 - [Download](${absoluteUrl(downloadPath)}): the desktop app and lictory-runner, newest stable release.`;
 

@@ -216,7 +216,13 @@ void test(
       )?.name,
       "Renamed",
     );
-    await command(member.id, { type: "setAiPolicy", enabled: false });
+    // The promotion counts at once: an administrator's command succeeds.
+    await command(member.id, {
+      type: "createProject",
+      projectId: crypto.randomUUID(),
+      name: "Promoted",
+      key: "PRM",
+    });
 
     await m.auth.api.removeMember({
       headers: owner.headers,
@@ -228,7 +234,12 @@ void test(
       ),
     );
     await assert.rejects(
-      command(member.id, { type: "setAiPolicy", enabled: true }),
+      command(member.id, {
+        type: "createProject",
+        projectId: crypto.randomUUID(),
+        name: "Removed",
+        key: "RMV",
+      }),
       /You are not a member of this organization/,
     );
     // The member row Zero authorizes subscriptions with is gone.

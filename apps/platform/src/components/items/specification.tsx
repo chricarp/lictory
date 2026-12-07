@@ -15,7 +15,6 @@ import { occurrenceIn } from "@lictory/core/editor/markdown-text";
 import { CONTEXT_QUOTE_LIMIT } from "@lictory/core/intelligence/chat/shared";
 import { IntelligenceMark } from "@lictory/ui/intelligence-mark";
 import { useDock } from "@lictory/platform/components/intelligence/dock/store";
-import { useWorkspace } from "@lictory/platform/components/workspace/provider";
 import { Button, buttonClass } from "@lictory/ui/button";
 import { MarkdownEditor } from "@lictory/platform/components/editor/markdown-editor";
 import { Kbd, SectionLabel } from "@lictory/ui/primitives";
@@ -117,7 +116,7 @@ export function Specification({
                 type="button"
                 onClick={() => setMode("edit")}
                 title="Open the editor to save them as a revision"
-                className="inline-flex h-6 items-center gap-1.5 rounded-full bg-warning/10 px-2.5 text-xs font-medium text-warning outline-none hover:bg-warning/15 focus-visible:ring-2 focus-visible:ring-ring/60"
+                className="inline-flex h-6 items-center gap-1.5 rounded-full bg-warning/10 px-2.5 text-xs font-medium text-warning focus-ring outline-none hover:bg-warning/15"
               >
                 <span
                   aria-hidden
@@ -238,6 +237,7 @@ export type QuoteDraft = { quote: string; section: string; occurrence: number };
 
 // The thread under a pointer event, from the marks of discussed passages.
 const selectionAction = buttonClass({ variant: "ghost", size: "sm" });
+const selectionAskAction = buttonClass({ variant: "ghost", size: "icon" });
 
 const threadAt = (target: EventTarget | null) =>
   (target as HTMLElement | null)
@@ -264,8 +264,7 @@ function Reader({
   const suggestions = useOpenSuggestions();
   const discussions = useSpecDiscussions();
   const dock = useDock();
-  const { directory } = useWorkspace();
-  const canAsk = !!dock && directory.ai.available && directory.ai.enabled;
+  const canAsk = !!dock;
   const canComment = !readOnly && reviewable;
   const rootRef = useRef<HTMLDivElement>(null);
   const hintId = useId();
@@ -404,7 +403,19 @@ function Reader({
   }, [x, y, endX, endY, endHeight]);
   return (
     <div className="relative">
-      {isEmpty ? (
+      {isEmpty && !reviewable ? (
+        // A task or bug: one quiet line, not a specification's box.
+        <button
+          type="button"
+          data-spec-empty
+          onClick={onEdit}
+          disabled={readOnly}
+          className="flex items-center gap-2 rounded-sm py-1 text-left text-sm text-muted-foreground focus-ring outline-none hover:text-foreground disabled:pointer-events-none"
+        >
+          <PenLine className="size-3.5" aria-hidden />
+          {readOnly ? "No description" : "Add a description"}
+        </button>
+      ) : isEmpty ? (
         <button
           type="button"
           data-spec-empty
@@ -539,14 +550,18 @@ function Reader({
                   <PenLine aria-hidden className="size-3.5" /> Suggest
                 </ToolbarButton>
               )}
+              {/* The mark alone, as in the page header on phones: with
+                  three worded actions the bar no longer fits after a
+                  selected line and drops onto the next line's words. */}
               {canAsk && (
                 <ToolbarButton
-                  className={selectionAction}
+                  aria-label="Ask Litto"
+                  title="Ask Litto"
+                  className={selectionAskAction}
                   onMouseDown={(e) => e.preventDefault()}
                   onClick={() => dock.open()}
                 >
-                  <IntelligenceMark className="size-3.5 text-primary" /> Ask
-                  Litto
+                  <IntelligenceMark className="size-3.5 text-primary" />
                 </ToolbarButton>
               )}
             </Toolbar>

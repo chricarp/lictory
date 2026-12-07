@@ -383,9 +383,10 @@ which the header shows.
 
 ### Slack data, AI providers and Slack's terms
 
-Lictory Intelligence reads messages written in Slack only when the
-organization's AI policy is on **and** an administrator allowed it
-(`setSlackIntelligenceReads`, web-only, `humanOnly: sharing`). Otherwise
+Lictory Intelligence reads messages written in Slack only when an
+administrator allowed it (`setSlackIntelligenceReads`, web-only, `humanOnly:
+sharing`): Slack messages are third-party content under Slack's terms, so
+this is a data scope, off by default, not an AI switch. Otherwise
 `readChannel`, `readChannelThread` and `searchChannelMessages` on the
 embedded agent's surface withhold their text and files (`ai-access.ts`), so
 Slack content never reaches the AI provider. A person's own MCP client reads

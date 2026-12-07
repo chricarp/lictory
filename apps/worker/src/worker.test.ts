@@ -253,7 +253,6 @@ async function organization() {
     title: "Safe payments",
     description: "Customers are never charged twice.",
   });
-  await command({ type: "setAiPolicy", enabled: true });
   const review = async () => {
     const runId = crypto.randomUUID();
     await command({ type: "requestAiReview", workItemId, runId });

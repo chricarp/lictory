@@ -34,6 +34,7 @@ import {
 import {
   aiScoreBand,
   INTELLIGENCE_REVIEW_ACTION,
+  type AiActionPolicy,
   type AiFinding,
   type AiSeverity,
 } from "@lictory/core/contracts/ai";
@@ -99,19 +100,6 @@ function useCommand() {
     }
   };
   return { run, pending, error };
-}
-
-// Why Lictory Intelligence cannot be used right now, in words the user can act
-// on.
-export function useAiBlocker() {
-  const { directory, isAdmin } = useWorkspace();
-  if (!directory.ai.available)
-    return "Lictory Intelligence is not configured on this server.";
-  if (!directory.ai.enabled)
-    return isAdmin
-      ? "Lictory Intelligence is off for this organization. Turn it on in Settings → Lictory Intelligence."
-      : "Lictory Intelligence is off for this organization. Ask an administrator to turn it on.";
-  return undefined;
 }
 
 const bandTone = {
@@ -216,7 +204,6 @@ export function AiReviewView({
   const workspace = useWorkspace();
   const runs = useAiRuns("item_review");
   const run = runs.find((r) => r.id === runId);
-  const blocker = useAiBlocker();
   const request = useCommand();
   const [filter, setFilter] = useState<AiFinding["kind"] | "all">("all");
   const [selected, setSelected] = useState<Set<string>>(new Set());
@@ -420,8 +407,7 @@ export function AiReviewView({
           <Button
             size="sm"
             variant="secondary"
-            disabled={request.pending || Boolean(blocker) || ctx.readOnly}
-            title={blocker}
+            disabled={request.pending || ctx.readOnly}
             onClick={() =>
               void request.run(ctx.mutateConfirmed, {
                 type: "requestAiReview",
@@ -763,13 +749,13 @@ function FindingRow({
   );
 }
 
-// ─── Lictory Actions on pull requests ──────────────────────────────────────
+// ─── Checks on pull requests (Lictory Intelligence review) ──────────────────────────────────────
 // Modelled on CI checks: every head commit gets a run of each action; the
 // newest run is the check's status; older runs stay inspectable; findings are
 // annotations. The Lictory Intelligence review is the only action today.
 
 const policyCopy = {
-  off: "Off: runs only when someone starts it.",
+  on_request: "On request: runs when someone asks.",
   advisory: "Advisory: reviews every new version; doesn't block applying.",
   required:
     "Required: applying waits for a review of the latest version. Blockers open blocking discussions.",
@@ -786,13 +772,13 @@ function useActionPolicy() {
 export function actionCheck(
   latest: Run | undefined,
   sourceHeadId: string | undefined,
-  policy: "off" | "advisory" | "required",
+  policy: AiActionPolicy,
 ): { state: CheckState; summary: string } {
   if (!latest)
     return {
       state: "neutral",
       summary:
-        policy === "off"
+        policy === "on_request"
           ? "Not run"
           : "Starts when the change is ready for review.",
     };
@@ -837,11 +823,8 @@ export function ActionCheckRow({
   const runs = useAiRuns("pr_action", pullRequestId).filter(
     (r) => r.status !== "superseded",
   );
-  const blocker = useAiBlocker();
   const policy = useActionPolicy();
-  const { directory } = useWorkspace();
   const [latest] = runs;
-  if (!latest && blocker) return null;
   const check = actionCheck(latest, sourceHeadId, policy);
   return (
     <div className="flex items-center gap-2.5 text-[13px]">
@@ -851,9 +834,7 @@ export function ActionCheckRow({
         <span className="font-medium">{INTELLIGENCE_REVIEW_ACTION}</span>{" "}
         <span className="text-muted-foreground">— {check.summary}</span>
       </p>
-      {policy === "required" && directory.ai.enabled && (
-        <Badge tone="info">Required</Badge>
-      )}
+      {policy === "required" && <Badge tone="info">Required</Badge>}
       <Button size="sm" variant="ghost" onClick={onDetails}>
         Details
       </Button>
@@ -874,13 +855,11 @@ export function ActionChecksPanel({
   sourceName: string;
 }) {
   const { item, mutateConfirmed, readOnly, memberName } = useItem();
-  const { directory } = useWorkspace();
   const runs = useAiRuns("pr_action", pullRequest.id);
   const ordinal = useMemo(
     () => new Map([...runs].reverse().map((r, i) => [r.id, i + 1] as const)),
     [runs],
   );
-  const blocker = useAiBlocker();
   const policy = useActionPolicy();
   const { run, pending, error } = useCommand();
   const [selectedId, setSelectedId] = useState<string>();
@@ -900,8 +879,8 @@ export function ActionChecksPanel({
     <Button
       size="sm"
       variant="secondary"
-      disabled={pending || Boolean(blocker) || busy}
-      title={blocker ?? (busy ? "A run is already in progress." : undefined)}
+      disabled={pending || busy}
+      title={busy ? "A run is already in progress." : undefined}
       onClick={rerun}
     >
       <RotateCcw className="size-3.5" />
@@ -909,19 +888,17 @@ export function ActionChecksPanel({
     </Button>
   );
   return (
-    <section aria-label="Lictory Actions" className="space-y-3">
-      <SectionLabel>Lictory Actions</SectionLabel>
+    <section aria-label="Checks" className="space-y-3">
+      <SectionLabel>Checks</SectionLabel>
       <div className="flex flex-wrap items-center gap-2">
         <div className="min-w-0 flex-1">
           <h2 className="flex items-center gap-2 text-sm font-semibold">
             <IntelligenceMark className="size-4 text-primary" />{" "}
             {INTELLIGENCE_REVIEW_ACTION}
-            {policy === "required" && directory.ai.enabled && (
-              <Badge tone="info">Required</Badge>
-            )}
+            {policy === "required" && <Badge tone="info">Required</Badge>}
           </h2>
           <p className="mt-0.5 text-xs text-muted-foreground">
-            {blocker ?? policyCopy[policy]}
+            {policyCopy[policy]}
           </p>
         </div>
         {rerunButton}
@@ -951,7 +928,7 @@ export function ActionChecksPanel({
                     aria-current={active ? "true" : undefined}
                     onClick={() => setSelectedId(r.id)}
                     className={cn(
-                      "flex w-full items-start gap-2 px-3 py-2.5 text-left outline-none hover:bg-muted focus-visible:ring-2 focus-visible:ring-ring/60 focus-visible:ring-inset",
+                      "flex w-full items-start gap-2 px-3 py-2.5 text-left focus-ring-inset outline-none hover:bg-muted",
                       active && "bg-muted",
                     )}
                   >
@@ -1170,13 +1147,12 @@ export function useActionGate(
   sourceHeadId: string | undefined,
 ) {
   const { item } = useItem();
-  const { directory, projects } = useWorkspace();
+  const { projects } = useWorkspace();
   const runs = useAiRuns("pr_action", pullRequestId).filter(
     (r) => r.status !== "superseded",
   );
   const policy = projects.find((p) => p.id === item.projectId)?.aiActionPolicy;
-  if (policy !== "required" || !directory.ai.enabled || !directory.ai.available)
-    return undefined;
+  if (policy !== "required") return undefined;
   const [latest] = runs;
   if (!latest)
     return `The ${INTELLIGENCE_REVIEW_ACTION} has not reviewed this change.`;

@@ -164,7 +164,7 @@ test("organization settings keep their header and sidebar while switching sectio
   for (const [section, label, heading] of [
     ["projects", "Projects", "Projects"],
     ["types", "Work item types", "Work item types"],
-    ["integrations", "Integrations", "Slack"],
+    ["integrations", "Slack", "Slack"],
     ["intelligence", "Lictory Intelligence", "Lictory Intelligence"],
     ["general", "General", "General"],
   ] as const) {
@@ -348,17 +348,17 @@ test("project administrators configure teams, disciplines and delivery; capabili
       .click();
     await expect(engineer).toHaveURL(/\/atls\/board\?team=/);
 
-    // Delivery settings: the lead turns off the ready-to-merge notice; the
+    // Pull request settings: the lead turns off the ready-to-merge notice; the
     // engineer, who does not administer the project, reads it only.
-    await lead.goto(paths.projectSettings(slug, "ATLS", "delivery"));
+    await lead.goto(paths.projectSettings(slug, "ATLS", "pull-requests"));
     await lead
       .getByRole("radiogroup", { name: "Ready to merge notice" })
-      .getByRole("radio", { name: /^Off/ })
+      .getByRole("radio", { name: /^Do nothing/ })
       .click();
     await expect(
       lead
         .getByRole("radiogroup", { name: "Ready to merge notice" })
-        .getByRole("radio", { name: /^Off/ }),
+        .getByRole("radio", { name: /^Do nothing/ }),
     ).toHaveAttribute("aria-checked", "true");
     await reloadWhenSaved(lead);
     await lead.screenshot({ path: "/tmp/lictory-project-delivery.png" });
@@ -375,11 +375,11 @@ test("project administrators configure teams, disciplines and delivery; capabili
     }
 
     // The engineer is not a project administrator.
-    await engineer.goto(paths.projectSettings(slug, "ATLS", "delivery"));
+    await engineer.goto(paths.projectSettings(slug, "ATLS", "pull-requests"));
     await expect(
       engineer
         .getByRole("radiogroup", { name: "Ready to merge notice" })
-        .getByRole("radio", { name: /^Notify when ready to merge/ }),
+        .getByRole("radio", { name: /^Tell the author and collaborators/ }),
     ).toBeDisabled();
   } finally {
     await engineerContext.close();

@@ -75,7 +75,7 @@ Every fact about another product comes from its own website, documentation or re
     entries: [
       {
         product: "lictory",
-        summary: `Lictory is an open-source control plane for software teams and their agents, built around one idea: **requirements are reviewed like code**. Specifications change through immutable revisions; reviewers discuss the exact text, accept or reject suggested wording and approve a specific revision; readiness checks show when work can start.
+        summary: `Lictory is the open-source, self-hosted system where a software team and its AI agents do the work, built around one idea: **requirements are reviewed like code**. Specifications change through immutable revisions; reviewers discuss the exact text, accept or reject suggested wording and approve a specific revision; readiness checks show when work can start.
 
 Delivery runs in Lictory too (board, ranked backlog, sprints or automatic cycles, estimates, burndown, velocity and relations), so one system owns the work. The same product has team chat with agents as members, GitHub, GitLab and Bitbucket links, and coding agents on runners you control.`,
         bestFor:
@@ -153,7 +153,7 @@ Also check what the open-source edition contains. Plane and OpenProject sell edi
           "Not for the same work. Lictory runs delivery itself and does not connect to Jira, so one system owns the work.",
       },
     ],
-    updated: "2026-11-28",
+    updated: "2026-12-07",
   },
   {
     path: "/self-hosted-jira-alternative",
@@ -233,7 +233,7 @@ Atlassian's path forward is Jira Cloud. If your data has to stay on servers you 
 - **Network:** ports 80 and 443 and a DNS name for the server; certificates are issued automatically, or you put Lictory behind your own reverse proxy.
 - **Install:** \`curl -fsSL https://raw.githubusercontent.com/chricarp/lictory/main/deploy/get.sh | sudo sh\`, then \`sudo lictory install\`.
 
-Releases are checked against their published digests before anything runs. Backups, restores, upgrades and rollbacks are commands of the same tool. Data stays on the server unless you configure a service that needs it, such as an AI provider or email. See the [installation guide](https://docs.lictory.com/self-hosting/install).`,
+Releases are checked against their published digests before anything runs. Backups, restores, upgrades and rollbacks are commands of the same tool. Data leaves the server only for the services you connect: your AI provider (none, if the model runs on your own servers) and email. See the [installation guide](https://docs.lictory.com/self-hosting/install).`,
       },
       {
         id: "moving",
@@ -264,7 +264,7 @@ Releases are checked against their published digests before anything runs. Backu
           "No. An installation is one Linux server with Docker Compose. Any compatible PostgreSQL, including managed services, can replace the bundled database.",
       },
     ],
-    updated: "2026-11-28",
+    updated: "2026-12-07",
   },
   {
     path: "/best-requirements-management-tools",

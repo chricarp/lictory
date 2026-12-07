@@ -422,7 +422,7 @@ USAGE
       ;;
     config) config_usage ;;
     admin) admin_usage ;;
-    ai) ai_usage ;;
+    ai) if [ "${2:-}" = setup ]; then ai_setup_usage; else ai_usage; fi ;;
     *) usage ;;
   esac
 }
@@ -469,7 +469,6 @@ Usage: lictory admin <command> [options]
                            (prompt, or LICTORY_USER_PASSWORD)
   deactivate <email>       Block sign-in and end every session (reversible)
   reactivate <email>       Allow a deactivated account to sign in again
-  ai-check [--json]        Same as lictory ai check
 
 These commands work even when nobody can sign in. The admin console is at
 <your address>/admin.
@@ -570,6 +569,7 @@ parse() { # parse <value options> <flag options> <arguments...>
   if [ "$(opt help)" = true ]; then
     case "$command" in
       "admin "*) admin_usage ;;
+      "ai setup") ai_setup_usage ;;
       "ai "*) ai_usage ;;
       "config "*) config_usage ;;
       *) command_usage "$command" ;;
@@ -2304,7 +2304,13 @@ summary() {
   else
     say "${ind}1. Sign in at $url with an instance administrator account (lictory admin list)."
   fi
-  say "${ind}2. Open the admin console at $url/admin to invite people, create accounts and"
+  local next=2
+  if [ -z "$(setting LICTORY_AI_PROVIDER)$(setting OPENAI_API_KEY)" ]; then
+    say "${ind}2. Connect an AI model: sudo lictory ai setup (or $url/admin/ai)."
+    say "${ind}   Lictory opens for its members once it is connected."
+    next=3
+  fi
+  say "${ind}${next}. Open the admin console at $url/admin to invite people, create accounts and"
   say "${ind}   organizations, and choose who administers Lictory."
   say "${ind}   Accounts: $(signup_words "$mode"); $(organization_words "$(setting LICTORY_ORGANIZATION_CREATION)")."
   say "${ind}   Change it with: sudo lictory install --signup-mode invite|closed|open"
@@ -2373,6 +2379,8 @@ cmd_admin() {
       first_administrator setup
       [ -z "$admin_email_created" ] || {
         note "Next: sign in at $(platform_url) as $admin_email_created, then open $(platform_url)/admin."
+        [ -n "$(setting LICTORY_AI_PROVIDER)$(setting OPENAI_API_KEY)" ] ||
+          note "Connect an AI model: sudo lictory ai setup (or $(platform_url)/admin/ai)."
       }
       ;;
     status)
@@ -2412,7 +2420,6 @@ cmd_admin() {
         check_ok "$(user_label) is no longer an instance administrator."
       fi
       ;;
-    ai-check) cmd_ai check "$@" ;;
     deactivate | reactivate)
       parse "" "" "$@"
       email=$(need_email "$sub")
@@ -2571,9 +2578,17 @@ _lictory() {
     install) COMPREPLY=(\$(compgen -W "$install_flags" -- "\$cur")) ;;
     admin)
       if [ "\$COMP_CWORD" -eq 2 ]; then
-        COMPREPLY=(\$(compgen -W "setup status list grant revoke create-user set-password deactivate reactivate ai-check help" -- "\$cur"))
+        COMPREPLY=(\$(compgen -W "setup status list grant revoke create-user set-password deactivate reactivate help" -- "\$cur"))
       else
         COMPREPLY=(\$(compgen -W "--env --yes --help --json --name --admin --organization --role --organization-handle --admin-name --admin-email" -- "\$cur"))
+      fi ;;
+    ai)
+      if [ "\$COMP_CWORD" -eq 2 ]; then
+        COMPREPLY=(\$(compgen -W "status providers setup check help" -- "\$cur"))
+      elif [ "\$sub" = setup ]; then
+        COMPREPLY=(\$(compgen -W "--provider --model --base-url --region --project --location --structured-output --tenant-id --client-id --timeout --dictation --dictation-model --dictation-base-url --dictation-project --dictation-location --dictation-tenant-id --dictation-client-id --no-test --yes --env --help" -- "\$cur"))
+      else
+        COMPREPLY=(\$(compgen -W "--json --env --help" -- "\$cur"))
       fi ;;
     config)
       if [ "\$COMP_CWORD" -eq 2 ]; then
@@ -2987,22 +3002,10 @@ Usage: lictory ai <command> [options]
   status [--json]   Language model and dictation providers in use, and
                     where their settings come from
   providers         Every supported provider (cloud and self-hosted)
-  setup             Choose providers, models and keys, test them, save them
-                    (guided; or with --yes: --provider, --model, --base-url,
-                    --region, --project, --location, --structured-output,
-                    --tenant-id, --client-id, --timeout, --dictation,
-                    --dictation-model, --dictation-base-url,
-                    --dictation-project, --dictation-location,
-                    --dictation-tenant-id, --dictation-client-id. Secrets come
-                    from a hidden prompt or LICTORY_AI_API_KEY,
-                    LICTORY_AI_AWS_ACCESS_KEY_ID,
-                    LICTORY_AI_AWS_SECRET_ACCESS_KEY,
-                    LICTORY_AI_AZURE_CLIENT_SECRET,
-                    LICTORY_TRANSCRIPTION_API_KEY,
-                    LICTORY_TRANSCRIPTION_AZURE_CLIENT_SECRET; never from
-                    arguments)
+  setup             Choose a provider and model, test them, save
+                    (guided; --yes flags: lictory help ai setup)
   check [--json]    Test every configured feature with synthetic content
-  off               No AI provider (removes stored keys)
+                    (exit 1 without a connected model)
 
 The admin console (<your address>/admin/ai) edits the same settings. When
 .env sets LICTORY_AI_* or OPENAI_API_KEY, those win and setup refuses:
@@ -3011,9 +3014,47 @@ Guide: https://docs.lictory.com/self-hosting/ai-providers
 USAGE
 }
 
+ai_setup_usage() {
+  cat <<'USAGE'
+Usage: lictory ai setup [--yes] [options]
+
+Choose a language model (and optional dictation provider), test them with
+synthetic content and save them. Interactive without --yes.
+
+Options (with --yes):
+  --provider <id>           Language model provider (lictory ai providers)
+  --model <id>              Model id or deployment name
+  --base-url <url>          Provider API base URL (azure, ollama, openai-compatible)
+  --region <region>         AWS region (bedrock)
+  --project <id>            Google Cloud project (vertex)
+  --location <region>       Google Cloud region (vertex)
+  --structured-output <m>   auto, json-schema, or tool
+  --tenant-id <id>          Microsoft Entra tenant id (azure)
+  --client-id <id>          Microsoft Entra client id (azure)
+  --timeout <seconds>       Model request timeout (30 to 480)
+  --dictation <id|default|none>
+                            Dictation provider, default, or none
+  --dictation-model <id>    Dictation model id
+  --dictation-base-url <u>  Dictation base URL
+  --dictation-project <id>  Google Cloud project for dictation
+  --dictation-location <r>  Google Cloud region for dictation
+  --dictation-tenant-id <i> Entra tenant id for dictation
+  --dictation-client-id <i> Entra client id for dictation
+  --no-test                 Save without running the live provider check
+
+Secrets come from a hidden prompt or environment variables (never arguments):
+  LICTORY_AI_API_KEY
+  LICTORY_AI_AWS_ACCESS_KEY_ID, LICTORY_AI_AWS_SECRET_ACCESS_KEY
+  LICTORY_AI_AZURE_CLIENT_SECRET
+  LICTORY_TRANSCRIPTION_API_KEY, LICTORY_TRANSCRIPTION_AZURE_CLIENT_SECRET
+
+Guide: https://docs.lictory.com/self-hosting/ai-providers
+USAGE
+}
+
 # ai_describe <json path>: one line for a described provider.
 ai_describe() {
-  admin_value "$1 | if .state == \"configured\" then \"\\(.label) (\\(.hosting)\\(if .mode then \", \" + (if .mode == \"realtime\" then \"live\" else \"recorded clips\" end) else \"\" end)) · model \\(if .model == \"\" then \"default\" else .model end) · \\(.endpoint)\\(if .authenticated then \" · key: \" + .keySetting else \"\" end)\" elif .state == \"invalid\" then \"misconfigured: \" + (.problems | join(\" \")) else \"off\" end"
+  admin_value "$1 | if .state == \"configured\" then \"\\(.label) (\\(.hosting)\\(if .mode then \", \" + (if .mode == \"realtime\" then \"live\" else \"recorded clips\" end) else \"\" end)) · model \\(if .model == \"\" then \"default\" else .model end) · \\(.endpoint)\\(if .authenticated then \" · key: \" + .keySetting else \"\" end)\" elif .state == \"invalid\" then \"misconfigured: \" + (.problems | join(\" \")) elif \"$1\" == \".text\" then \"not connected\" else \"off\" end"
 }
 
 # ai_report: prints a check report held in admin_out.
@@ -3026,7 +3067,7 @@ ai_report() {
     esac
     admin_value ".$part.checks[] | \"\\(if .ok then \"ok\" else \"FAIL\" end)\\t\\(.id): \\(.detail)\"" |
       while IFS=$'\t' read -r mark line; do
-        if [ "$mark" = ok ]; then check_ok "$line"; else check_warn "$line"; fi
+        if [ "$mark" = ok ]; then check_ok "$line"; else check_fail "$line"; fi
       done
   done
 }
@@ -3125,7 +3166,9 @@ cmd_ai() {
   [ $# -eq 0 ] || shift
   command="ai $sub"
   case "$sub" in
-    help | -h | --help) ai_usage ;;
+    help | -h | --help)
+      if [ "${1:-}" = setup ]; then ai_setup_usage; else ai_usage; fi
+      ;;
     status)
       parse "" "json" "$@"
       [ ${#positional[@]} -eq 0 ] || usage_error "ai status takes no arguments."
@@ -3159,32 +3202,19 @@ cmd_ai() {
       admin_call ai-check </dev/null || ai_status=$?
       if [ "$(opt json)" = true ]; then
         printf '%s\n' "$admin_out"
-        # AI intentionally off is not a failure, as in text mode.
-        [ "$(admin_value '.text.state')" != disabled ] || return 0
         return "$ai_status"
       fi
       case "$(admin_value '.text.state')" in
-        disabled)
-          say "No AI provider is configured, so Lictory Intelligence is off. Set one up: sudo lictory ai setup"
-          return 0
-          ;;
+        disabled) die "No AI model is connected, so Lictory shows its setup screen. Connect one: sudo lictory ai setup" 1 ;;
         "") die "$(admin_message)" ;;
       esac
       ai_report
       [ "$ai_status" -eq 0 ] || die "Some Lictory Intelligence features will fail with these settings. See https://docs.lictory.com/self-hosting/ai-providers" 1
       check_ok "Lictory Intelligence can use these providers (synthetic content; this does not measure quality)."
       ;;
-    off)
-      parse "" "" "$@"
-      select_environment
-      admin_ready
-      confirm "Turn off Lictory Intelligence on $environment and remove the stored AI keys?" || die "Nothing changed."
-      admin_call ai-off </dev/null || die "$(admin_message)"
-      check_ok "No AI provider is configured; organizations see Lictory Intelligence as unavailable."
-      ;;
     setup)
       parse "provider model base-url region project location structured-output tenant-id client-id timeout dictation dictation-model dictation-base-url dictation-project dictation-location dictation-tenant-id dictation-client-id" "no-test" "$@"
-      [ ${#positional[@]} -eq 0 ] || usage_error "ai setup takes no arguments; see lictory ai help."
+      [ ${#positional[@]} -eq 0 ] || usage_error "ai setup takes no arguments; see lictory help ai setup."
       select_environment
       [ "$(opt yes)" != true ] && [ -t 0 ] && interactive=true
       admin_ready
@@ -3276,7 +3306,7 @@ cmd_ai() {
       check_ok "Saved. The API and worker use the new settings within seconds."
       say "$(row "Language model" "$(ai_describe .text)")"
       say "$(row "Dictation" "$(ai_describe .dictation)")"
-      note "Organizations turn Lictory Intelligence on in their settings. Check any time: sudo lictory ai check"
+      note "Every organization uses it. Check any time: sudo lictory ai check"
       ;;
     *) usage_error "Unknown command: ai $sub (lictory ai help)" ;;
   esac
@@ -4381,6 +4411,16 @@ cmd_doctor() {
       done
       [ "$(printf '%s' "$status_json" | jq -r .healthy)" = true ] ||
         check_warn "Not every service runs the release's images: sudo lictory config apply re-activates $version."
+      # Lictory opens for its members only once a model is connected.
+      if admin_call ai-status </dev/null; then
+        case "$(admin_value '.text.state')" in
+          configured) check_ok "AI model: $(ai_describe .text)" ;;
+          invalid) check_fail "The AI model settings cannot be used: $(admin_value '.text.problems | join(" ")') (sudo lictory ai setup)" ;;
+          *) check_fail "No AI model is connected, so Lictory shows its setup screen: sudo lictory ai setup" ;;
+        esac
+      else
+        check_warn "Could not read the AI settings ($(admin_message)): sudo lictory ai status"
+      fi
     fi
   fi
 
@@ -4524,7 +4564,7 @@ case "$command" in
   version | --version | -V) cmd_version "$@" ;;
   completion) cmd_completion "$@" ;;
   help | -h | --help)
-    if [ $# -gt 0 ]; then command_usage "$1"; else usage; fi
+    if [ $# -gt 0 ]; then command_usage "$@"; else usage; fi
     ;;
   *) usage_error "Unknown command: $command" ;;
 esac

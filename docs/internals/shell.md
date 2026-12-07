@@ -53,13 +53,15 @@ to the last project; a factory needs one page that answers "what waits on me
 and what is the factory doing?" before any module.
 
 - **Set up {organization}** leads Home while the factory is incomplete: a
-  checklist derived from data (a first work item, a second member or an
-  invitation, a code host connected, a runner that has connected, an agent,
-  a channel), the refinement loop before the factory, each step done when its
-  data exists and the next one the single primary action. It leaves Home by
+  checklist derived from data (an agent, a first work item, a second member
+  or an invitation, a code host connected, a channel), hiring first because
+  agents in Lictory need no setup, each step done when its data exists and
+  the next one the single primary action. A code host connected while no
+  runner has ever connected carries the note "Add a runner so agents can
+  change code"; an organization with only agents in Lictory still finishes. It leaves Home by
   itself once everything exists, and while it shows, Home shows no empty
   sections beside it (`components/shell/home/setup.ts`).
-- **Waiting on you** is the Inbox's To do derivation (questions agents ask
+- **Waiting on you** is the Inbox's queue (questions agents ask
   me, reviews requested, pull requests to approve, page changes to review or
   merge, changes requested, blocked items): the same entries, the first few,
   then one row naming the rest by kind ("2 blocked items · 1 failed agent
@@ -117,11 +119,11 @@ hooks the shell calls for each entry run in a stable order.
   and whether it counts toward the desktop dock. `strong` is addressed to the
   person (mentions, direct messages, requests); `quiet` is activity worth a
   glance. What waits on the person counts toward the dock or taskbar badge
-  (the Inbox's To do, mentions, direct messages), so the dock shows the
+  (the Inbox's Waiting on you, mentions, direct messages), so the dock shows the
   sidebar's numbers: the shell sums them into one source of the desktop
   bridge (see [Desktop app](#desktop-app)). A count another badge already
   holds never docks and is shown as a dot (the Factory's agents, which are
-  in To do).
+  in Waiting on you).
 - **Palette providers** (`paletteProviders`) return candidates for the typed
   query; the palette matches, ranks, caps and groups them, and every section
   automatically gets a "Go to" command.
@@ -130,13 +132,13 @@ hooks the shell calls for each entry run in a stable order.
 
 Registered today:
 
-| Module          | Section, badge                                                                | Palette                                    | Home             |
-| --------------- | ----------------------------------------------------------------------------- | ------------------------------------------ | ---------------- |
-| Channels        | joined channels, unread bold; mentions in channels (strong, dock)             | conversations, unread first                | none             |
-| Direct messages | recent conversations; everything unread in them (strong, dock)                | (with conversations)                       | none             |
-| Factory         | overview, agents, runners; a dot while sessions wait on me (in To do)         | sessions (active first), agents            | Agents at work   |
-| Work            | the project in context with its queues (and its Factory queue in native mode) | projects, items, views (the palette's own) | Home's own lists |
-| Code            | pull requests; open ones requesting my review (strong, not dock)              | none                                       | none             |
+| Module          | Section, badge                                                                 | Palette                                    | Home             |
+| --------------- | ------------------------------------------------------------------------------ | ------------------------------------------ | ---------------- |
+| Channels        | joined channels, unread bold; mentions in channels (strong, dock)              | conversations, unread first                | none             |
+| Direct messages | recent conversations; everything unread in them (strong, dock)                 | (with conversations)                       | none             |
+| Factory         | overview, agents, runners; a dot while sessions wait on me (in Waiting on you) | sessions (active first), agents            | Agents at work   |
+| Work            | the project in context with its queues (and its Factory queue in native mode)  | projects, items, views (the palette's own) | Home's own lists |
+| Code            | pull requests; open ones requesting my review (strong, not dock)               | none                                       | none             |
 
 The modules live in their own folders (`components/channels/nav.tsx`, `components/code/code-nav.tsx`,
 `components/factory/nav.tsx`); the registry only lists them. Code's
@@ -160,7 +162,7 @@ owner, `lib/desktop-bridge.ts` (mounted once in the signed-in layout; see
 
 - **The badge is a sum of sources**, and the bridge alone calls
   `setBadge`. The shell's `dock` badges of the open organization (the
-  Inbox's To do, channel mentions and direct messages, from live state) are
+  Inbox's Waiting on you, channel mentions and direct messages, from live state) are
   one source (`useDesktopBadgeSource("sidebar", …)`), and the shell names
   that organization (`useDesktopOpenOrganization`). Unread notifications
   that ask something of the person are the other source, for the person's

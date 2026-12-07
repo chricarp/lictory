@@ -1108,7 +1108,7 @@ void test("dispatcher: work with a person's linked pull request is not dispatche
   );
   assert.match(
     open?.reasons[0]?.message ?? "",
-    /^A person's pull request is linked: #12 by Ada \(open\)\./,
+    /^A person's pull request is linked: #12 by Ada \(open\), so agents leave it to people\./,
   );
   // The queue says what the board shows (the item has not moved to a
   // started status), not that someone works on it.
@@ -1124,7 +1124,7 @@ void test("dispatcher: work with a person's linked pull request is not dispatche
   );
   assert.match(
     done?.reasons[0]?.message ?? "",
-    /#14 by octo-bo \(merged\)\. octo-bo is a code host login no member has linked\./,
+    /#14 by octo-bo \(merged\), so agents leave it to people\. octo-bo is a code host login no member has linked\./,
   );
   assert.equal((await stageOf(f, retried))?.stage, "claimable");
   // An agent acting on its own is refused too.

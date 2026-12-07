@@ -27,7 +27,7 @@ import {
   SettingsSection,
 } from "@lictory/platform/components/workspace/settings-section";
 
-// Organization settings → Integrations → Slack. Each organization installs
+// Organization settings → Slack. Each organization installs
 // its own Slack app (an internal app of its workspace) created from the
 // manifest below, saves the app's credentials once (stored encrypted, never
 // shown again) and installs it through Slack's OAuth page. Linking channels

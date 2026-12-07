@@ -5,12 +5,12 @@ of them or changed in work they are part of. They are not an activity feed.
 
 ## Inbox
 
-The Inbox has two views of what is addressed to a person. It opens on To do
+The Inbox has two views of what is addressed to a person. It opens on Waiting on you
 when something waits on the person, else on Updates.
 
-- **To do**: current work derived from live state (questions agents ask me
+- **Waiting on you**: current work derived from live state (questions agents ask me
   and agent sessions waiting for my next message, the same rows as the
-  Factory's "Agents need you", sessions I started that failed,
+  Factory's "Waiting on you", sessions I started that failed,
   reviews waiting on me, with the blocking discussions on what I review, my
   items blocked or with changes requested, my items ready). An entry leaves
   when the state resolves; nothing needs marking as read. Home's "Waiting on
@@ -25,7 +25,7 @@ when something waits on the person, else on Updates.
   dot, not a second count of the same requests.
 - **Updates**: notifications, a history of events with read and archived
   state. An agent's question is not listed or counted there
-  (`toDoKinds` in `src/notifications/catalog.ts`): it waits in To do, with
+  (`waitingKinds` in `src/notifications/catalog.ts`): it waits in Waiting on you, with
   its Approve and Deny, until someone answers it, and its notification only
   emails, wakes agents and raises the desktop app's native notification.
   Updates keeps the outcome (the session finished or failed).
@@ -44,7 +44,7 @@ when something waits on the person, else on Updates.
   floods Updates; a finished session stays its own row
   (`src/notifications/digest.ts`).
 
-To do covers pages as well as work items, marked "Page": page pull requests
+Waiting on you covers pages as well as work items, marked "Page": page pull requests
 that ask for my review and that I have not decided on (again after my
 decision went stale), changes requested on my page pull requests, and mine
 that are approved with nothing blocking the merge. It derives them from page
@@ -67,7 +67,7 @@ kinds, their category and their default channels. Defaults follow one rule:
   app and by email.
   A pull request becoming ready to merge also asks something of its author:
   it is derived from the merge requirements, not from one person's action
-  (see Lictory Actions in [Lictory Intelligence](ai.md)).
+  (see [pull request actions](ai.md#pull-request-actions)).
 - **Informs you** (status changed, reply, discussion resolved, iteration
   started…): in the app only.
 - **Noisy** (every specification revision): off until someone opts in.
@@ -151,7 +151,7 @@ Always:
 - "Ready" is said once per person and revision (`item_ready` carries a
   dedupe key of the item and revision): a revision that leaves ready (a
   review requested after an approval) and returns does not announce itself
-  twice. To do shows the live state.
+  twice. Waiting on you shows the live state.
 
 Mentions are stored in message Markdown as `@[Name](mention:USER_ID)`. The
 label is display text; the server trusts only the ID after checking membership.

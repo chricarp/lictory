@@ -246,7 +246,6 @@ function ConnectorRow({
               ? `Checked ${relativeTime(connector.lastCheckedAt)}`
               : "Not checked yet"}
             {` · ${connector.agentCount} ${connector.agentCount === 1 ? "agent" : "agents"}`}
-            {` · tools as ${connector.key}__…`}
           </p>
           {failure && (
             <p role="status" className="text-xs text-destructive">

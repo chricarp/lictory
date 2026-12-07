@@ -207,7 +207,7 @@ export function AssigneePicker({
           <button
             {...props}
             aria-label={`Assignee: ${name ?? "Unassigned"}`}
-            className="inline-flex size-7 items-center justify-center rounded-md text-[13px] transition-[background-color,color] duration-100 ease-out outline-none hover:bg-muted focus-visible:ring-2 focus-visible:ring-ring/60"
+            className="inline-flex size-7 items-center justify-center rounded-md text-[13px] focus-ring transition-[background-color,color] duration-100 ease-out outline-none hover:bg-muted"
           >
             {content}
           </button>
@@ -305,7 +305,7 @@ function PersonCombobox({
       <div
         ref={setField}
         data-state={open ? "open" : "closed"}
-        className="flex h-7 w-full min-w-0 cursor-text items-center gap-1.5 rounded-md px-1.5 transition-[background-color,box-shadow] duration-100 ease-out focus-within:bg-muted focus-within:ring-2 focus-within:ring-ring/60 hover:bg-muted"
+        className="flex h-7 w-full min-w-0 cursor-text items-center gap-1.5 rounded-md px-1.5 transition-[background-color,box-shadow] duration-100 ease-out focus-within:bg-muted focus-within:ring-2 focus-within:ring-ring hover:bg-muted"
         onMouseDown={(event) => {
           if (event.target === inputRef.current) return;
           event.preventDefault();

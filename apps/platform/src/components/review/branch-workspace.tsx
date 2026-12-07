@@ -141,7 +141,7 @@ export type BranchScreen =
   | { kind: "branch"; id: string }
   | { kind: "pr"; id: string };
 const field =
-  "w-full rounded-md border border-input bg-card px-3 text-[13px] outline-none focus-visible:ring-2 focus-visible:ring-ring/60 touch:text-base";
+  "w-full rounded-md border border-input bg-card px-3 text-[13px] outline-none focus-ring touch:text-base";
 const decisionLabel = {
   approved: "Approved",
   changes_requested: "Changes requested",
@@ -335,7 +335,7 @@ export function BranchEntry({
               <button
                 type="button"
                 onClick={() => onNavigate({ kind: "pr", id: p.id })}
-                className="flex w-full items-center gap-2 px-3 py-2 text-left hover:bg-muted/50 focus-visible:ring-2 focus-visible:ring-ring/60 focus-visible:outline-none focus-visible:ring-inset"
+                className="flex w-full items-center gap-2 px-3 py-2 text-left focus-ring-inset outline-none hover:bg-muted/50"
               >
                 <PrStatusIcon status={p.status} />
                 <span className="min-w-0 flex-1 truncate">{p.title}</span>
@@ -351,7 +351,7 @@ export function BranchEntry({
               <button
                 type="button"
                 onClick={() => onNavigate({ kind: "branch", id: b.id })}
-                className="flex w-full items-center gap-2 px-3 py-2 text-left hover:bg-muted/50 focus-visible:ring-2 focus-visible:ring-ring/60 focus-visible:outline-none focus-visible:ring-inset"
+                className="flex w-full items-center gap-2 px-3 py-2 text-left focus-ring-inset outline-none hover:bg-muted/50"
               >
                 <GitBranch className="size-4 text-muted-foreground" />
                 <span className="min-w-0 flex-1 truncate font-mono text-[12px]">
@@ -608,7 +608,7 @@ function BranchOverview({
               <button
                 key={p.id}
                 type="button"
-                className="flex w-full items-center gap-3 px-4 py-3 text-left hover:bg-muted/50 focus-visible:ring-2 focus-visible:ring-ring/60 focus-visible:outline-none focus-visible:ring-inset"
+                className="flex w-full items-center gap-3 px-4 py-3 text-left focus-ring-inset outline-none hover:bg-muted/50"
                 onClick={() => onNavigate({ kind: "pr", id: p.id })}
               >
                 <PrStatusIcon status={p.status} />
@@ -664,7 +664,7 @@ function BranchOverview({
                 <button
                   key={b.id}
                   type="button"
-                  className="flex w-full items-center gap-2 px-4 py-3 text-left text-sm hover:bg-muted/50 focus-visible:ring-2 focus-visible:ring-ring/60 focus-visible:outline-none focus-visible:ring-inset"
+                  className="flex w-full items-center gap-2 px-4 py-3 text-left text-sm focus-ring-inset outline-none hover:bg-muted/50"
                   onClick={() => onNavigate({ kind: "branch", id: b.id })}
                 >
                   <GitBranch className="size-4 text-muted-foreground" />
@@ -2635,7 +2635,7 @@ function PullRequestView({
                 ? [
                     {
                       value: "checks" as const,
-                      label: "Actions",
+                      label: "Checks",
                       icon: actionRuns.length ? (
                         <CheckIcon state={checkState} />
                       ) : (
@@ -3019,7 +3019,7 @@ function PullRequestView({
                 roleOptions.length > 0 && (
                   <div className="flex gap-1.5">
                     <DropdownSelect
-                      placeholder="Add a reviewing discipline…"
+                      placeholder="Discipline…"
                       aria-label="PR reviewing discipline"
                       className="min-w-0 flex-1"
                       value={roleId}
@@ -3060,8 +3060,8 @@ function PullRequestView({
                 applied review that never ran any has nothing to show. */}
             {(p.status !== "merged" || actionRuns.length > 0) && (
               <section className="space-y-2">
-                <SectionLabel>Lictory Actions</SectionLabel>
-                {actionRuns.length || policy !== "off" ? (
+                <SectionLabel>Checks</SectionLabel>
+                {actionRuns.length || policy !== "on_request" ? (
                   <ActionCheckRow
                     pullRequestId={p.id}
                     sourceHeadId={source?.headId}
@@ -3073,7 +3073,7 @@ function PullRequestView({
                     className="text-xs text-muted-foreground underline-offset-2 hover:underline"
                     onClick={() => setTab("checks")}
                   >
-                    No Lictory Actions have run on this review.
+                    No checks ran on this review.
                   </button>
                 )}
               </section>

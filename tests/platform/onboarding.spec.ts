@@ -12,7 +12,6 @@ import {
   configureFirstProject,
   createWorkspace,
 } from "../helpers/onboarding-helpers";
-import { reloadWhenSaved } from "../helpers/sync-helpers";
 import { controlZeroConnection } from "../helpers/zero-socket";
 import { consentStatePath } from "../consent-setup";
 import { clientAddress } from "../helpers/client-address";
@@ -51,13 +50,10 @@ test.beforeEach(async ({ page, context }) => {
   ).toBeVisible();
 });
 
-// On a phone the person enables Lictory Intelligence; on a laptop they keep
-// it off.
 for (const mode of ["phone", "laptop"] as const)
   test(`onboarding on a ${mode} resumes, invites reviewers, and saves the complete setup @smoke`, async ({
     page,
   }) => {
-    const aiEnabled = mode === "phone";
     if (mode === "phone")
       await page.setViewportSize({ width: 390, height: 844 });
     // Settled frames for the accessibility checks below (WCAG 2.2 AA), on
@@ -68,7 +64,7 @@ for (const mode of ["phone", "laptop"] as const)
       .getByRole("button", { name: "Create an organization", exact: false })
       .click();
     // Creating the workspace is the first counted step of setup.
-    await expect(page.getByText("1 of 3")).toBeVisible();
+    await expect(page.getByText("1 of 2")).toBeVisible();
     await expectNoAccessibilityViolations(page, `organization step (${mode})`);
     await page
       .getByLabel("Organization", { exact: true })
@@ -78,10 +74,8 @@ for (const mode of ["phone", "laptop"] as const)
     await page.getByLabel("Key", { exact: true }).fill("PAY");
     await page.getByRole("button", { name: "Continue", exact: true }).click();
     // The project chosen with the organization carries into setup and survives reload.
-    await expect(
-      page.getByRole("heading", { name: "Lictory Intelligence", exact: true }),
-    ).toBeVisible();
-    await expectNoAccessibilityViolations(page, `intelligence step (${mode})`);
+    await configureFirstProject(page);
+    await expectNoAccessibilityViolations(page, `people step (${mode})`);
     const zero = await controlZeroConnection(page);
     await page.reload();
     await page.getByRole("button", { name: "Back", exact: true }).click();
@@ -89,18 +83,7 @@ for (const mode of ["phone", "laptop"] as const)
       "Payments",
     );
     await page.getByRole("button", { name: "Continue", exact: true }).click();
-    await configureFirstProject(page, aiEnabled);
-    await page.getByRole("button", { name: "Back", exact: true }).click();
-    await reloadWhenSaved(page);
-    await expect(
-      page.getByRole("radio", {
-        name: aiEnabled
-          ? "Enable Lictory Intelligence"
-          : "Keep Lictory Intelligence off",
-        exact: true,
-      }),
-    ).toBeChecked();
-    await page.getByRole("button", { name: "Continue", exact: true }).click();
+    await configureFirstProject(page);
     const invitee = `${crypto.randomUUID()}@example.test`;
     await page
       .getByLabel("Emails or usernames")
@@ -132,7 +115,7 @@ for (const mode of ["phone", "laptop"] as const)
       .getByRole("button", { name: "Invite 1 and finish", exact: true })
       .click();
     // Setup ends on Home: its checklist names what setup did not ask
-    // (code host, runner, agent), and counts the invitation just sent.
+    // (an agent, a code host), and counts the invitation just sent.
     await expect(
       page.getByRole("heading", { name: "Home", level: 1 }),
     ).toBeVisible();
@@ -140,7 +123,7 @@ for (const mode of ["phone", "laptop"] as const)
     await expect(
       page.locator('[data-setup-step="team"][data-done]'),
     ).toContainText("1 invited");
-    await expect(page.locator('[data-setup-step="runner"]')).toBeVisible();
+    await expect(page.locator('[data-setup-step="agent"]')).toBeVisible();
     expect(interrupted).toBe(true);
     const client = postgres(process.env.DATABASE_URL!, { max: 1 });
     const db = drizzle(client);
@@ -180,12 +163,6 @@ for (const mode of ["phone", "laptop"] as const)
     expect(teams).toHaveLength(0);
     expect(decisions).toHaveLength(1);
     expect(decisions[0]!.decisions.invitations).toBe(1);
-    expect(decisions[0]!.decisions.aiEnabled).toBe(aiEnabled);
-    const [aiPolicy] = await db
-      .select()
-      .from(s.organizationAiPolicy)
-      .where(eq(s.organizationAiPolicy.organizationId, org.id));
-    expect(aiPolicy!.enabled).toBe(aiEnabled);
     expect(invitations.map((i) => i.email)).toEqual([invitee]);
     // The invitee joins the first project, not only the organization.
     const placements = await db

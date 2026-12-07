@@ -212,7 +212,7 @@ function LinkedItem({ item, project }: { item: WorkItem; project: Project }) {
           ) : category === "canceled" ? (
             <span className={muted}>Canceled</span>
           ) : (
-            <span className={muted}>Not started yet</span>
+            <span className={muted}>Not yet</span>
           )}
         </Fact>
       </dl>

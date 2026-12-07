@@ -30,7 +30,7 @@ const sections = [
   { id: "readiness", label: "Definition of Ready", group: "Work" },
   { id: "done", label: "Definition of Done", group: "Work" },
   { id: "planning", label: "Planning", group: "Work" },
-  { id: "delivery", label: "Delivery", group: "Work" },
+  { id: "pull-requests", label: "Pull requests", group: "Work" },
   { id: "labels", label: "Labels & milestones", group: "Work" },
   { id: "autonomy", label: "Autonomy", group: "Factory" },
   {
@@ -114,7 +114,7 @@ export function ProjectSettingsSection({ section }: { section: string }) {
       {active === "planning" && (
         <ProjectPlanning project={project} canEdit={canEdit} />
       )}
-      {active === "delivery" && (
+      {active === "pull-requests" && (
         <ProjectDelivery project={project} canEdit={canEdit} />
       )}
       {active === "labels" && (

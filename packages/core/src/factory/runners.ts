@@ -391,7 +391,7 @@ export async function revokeRunner(
     if (current.hosted)
       throw new DomainError(
         "validation",
-        `${current.name} is Lictory itself: it runs hosted agents and cannot be revoked. Archive a hosted agent to stop it, or have an administrator turn Lictory Intelligence off.`,
+        `${current.name} is Lictory itself: it runs hosted agents and cannot be revoked. Archive a hosted agent to stop it.`,
       );
     const allowed = current.ownerId
       ? current.ownerId === userId || isAdmin(membership)

@@ -13,7 +13,7 @@ worktree, optionally inside a Docker container.
 - A **personal runner** runs only your own agents, for example on your
   laptop. Any member can add one.
 
-Agents that [work in Lictory](/factory/agents#works-in-lictory) need no
+Agents that [work in Lictory](/factory/agents#in-lictory) need no
 runner: Lictory runs their sessions itself. The Runners page lists it as
 **Lictory (hosted)**, apart from your machines; there is nothing to install
 or revoke.
@@ -47,26 +47,11 @@ On Windows, in PowerShell:
   -Version <server release> -Url https://lictory.example.com -Token lrt_… -Service
 ```
 
-The dialog fills in your server's release, address and token.
-
-### When the download answers 404
-
-Releases published before runner downloads existed carry none of these files,
-and `curl` reports `(22) … 404`. Build the runner from your server's release
-tag instead, with [Bun](https://bun.sh) and git. The Add runner dialog shows
-these commands, filled in, under **The download answers 404?**:
-
-```sh
-git clone --depth 1 --branch v<server release> https://github.com/chricarp/lictory.git && cd lictory
-bun install --frozen-lockfile
-bun run --cwd apps/runner build linux-x64   # linux-arm64, darwin-arm64, darwin-x64, windows-x64…
-mkdir -p ~/.local/bin && cp apps/runner/dist/lictory-runner-linux-x64 ~/.local/bin/lictory-runner
-~/.local/bin/lictory-runner register --url https://lictory.example.com --token lrt_…
-~/.local/bin/lictory-runner install-service --enable
-```
-
-A server built from source has no release tag: leave out `--branch` to build
-the default branch.
+The dialog fills in your server's release, address and token. To keep tokens
+out of process lists in scripts, set `LICTORY_RUNNER_TOKEN` before running the
+installer (or pass `--token-stdin` / `LICTORY_RUNNER_TOKEN` to
+`lictory-runner register`). When run as root on Linux with `--service`, the
+installer installs a system service (`--system`) automatically.
 
 The installer puts `lictory-runner` in `/usr/local/bin` when it can write
 there, otherwise in `~/.local/bin` (`--dir` chooses another directory); on
@@ -105,8 +90,8 @@ another machine, see [lictory.com/download](https://lictory.com/download#runner)
 
 Install the harnesses its agents use on the same machine: Claude Code
 (`claude`) or Codex (`codex`), signed in with your own subscription or API
-key. The built-in harness needs nothing on the machine: it uses the
-organization's Lictory Intelligence model through the server.
+key. The built-in agent needs nothing on the machine: it uses the server's
+configured language model.
 
 ## Commands
 
@@ -120,10 +105,10 @@ organization's Lictory Intelligence model through the server.
 | `lictory-runner logs`            | Shows the service's log (`--follow` keeps watching, `--lines <n>` how many recent lines, default 100)                |
 | `lictory-runner version`         | Prints the runner's version (also `--version`)                                                                       |
 
-`lictory-runner <command> --help` (or `-h`, or
-`lictory-runner help <command>`) lists a command's options. `register` accepts `--name`,
-`--max-sessions <n>` (default 2), `--isolation host|container`,
-`--container-image <image@sha256:…>` (needed for container isolation),
+`lictory-runner <command> --help` (or `-h`, or `lictory-runner help <command>`)
+lists a command's options. `register` accepts `--token` (or `--token-stdin` /
+`LICTORY_RUNNER_TOKEN`), `--name`, `--max-sessions <n>` (default 2),
+`--isolation host|container`, `--container-image <image@sha256:…>`,
 `--label <label>` and `--force` (replace this machine's registration).
 
 On Linux a user service stops when you log out unless lingering is on
@@ -144,67 +129,34 @@ one machine, register each with its own `LICTORY_RUNNER_HOME`.
 | 2    | A person must act first: the machine is not registered, or its credential was revoked           |
 | 64   | Wrong command line (unknown command or option)                                                  |
 
-`start`, `status` and `doctor` agree on these codes: an unregistered machine
-is 2 for each, and after the server refused the credential, `status` and
-`doctor` say so (and exit 2) instead of suggesting `start`. `doctor` marks
-each line `ok`, `fail`, `warn` or `info` and with ✓, ✗, ! and ·.
+`start`, `status` and `doctor` agree on these codes. `doctor` runs git and
+harness preflight checks even before registration, and checks `claude auth
+status` / `codex login status` for installed harnesses on the host (sign in as
+the service account, or pass API keys in the service environment; skipped in
+container isolation). It finishes with what agents may do without asking
+(`claudePermissionMode`, `codexSandbox`, isolation).
 
-`doctor` also asks each installed harness whether it is signed in, without
-running a session: `claude auth status` for Claude Code, `codex login status`
-for Codex. An installed harness that is not signed in fails the check,
-because the runner reports it to the server and its sessions would fail. Sign
-in as the account the runner runs as (a service does not read your shell
-profile, so an API key belongs in the service's environment). In container
-isolation the harnesses sign in inside the image, so `doctor` does not check
-them on the machine. It ends with what agents may do there without asking:
-the isolation, Claude Code's permission mode and Codex's sandbox from
-`config.json`.
+Neither service restarts a revoked runner. On Linux, systemd restarts after
+failures except codes 2 and 64 (`RestartPreventExitStatus`). On macOS, launchd
+restarts only after a failure (`KeepAlive`, `SuccessfulExit: false`), so under
+the launchd agent a revoked `start` exits 0 instead of 2. After a revocation,
+create a new token in **Factory → Runners**, run `lictory-runner register
+--url <server> --token <token> --force` and restart the service.
 
-The systemd unit restarts the runner five seconds after it fails, but not on
-codes 2 and 64 (`RestartPreventExitStatus`). After a revocation, create a
-token in **Factory → Runners**, run `lictory-runner register --url <server>
---token <token> --force` and start the service again. (launchd on macOS
-cannot skip a code: it retries a revoked runner every ten seconds until you
-register it again or unload the agent.)
+`start` logs one line per lifecycle event (session start, worktree setup,
+waiting, answered/steered, completed/failed/canceled/returned) with the
+session URL. Services log to the systemd journal on Linux and `runner.log` in
+the configuration directory on macOS (`lictory-runner logs` reads either).
+When the server is unreachable, the runner names what to check; for a custom
+CA, set `NODE_EXTRA_CA_CERTS=<ca.pem>`.
 
-`start` writes one line per event, prefixed with the time (full ISO time when
-the output is not a terminal, as in a service's log). Each session logs when
-it starts, prepares its worktree, waits for a person (an approval or the next
-message), is answered, steered or interrupted, and ends, with how it ended:
-
-- completed, with the branch it pushed (Lictory opens or updates its pull
-  request)
-- failed, and why
-- canceled in Lictory
-- stopped because the runner no longer held it
-- returned to the queue when the runner stopped
-
-The start line and each waiting line end with the session's address in
-Lictory. A repeating failure, such as an unreachable server, is logged once
-in full, then as a reminder every five minutes, and its recovery is logged.
-
-A runner started with `start` logs to its terminal. A service logs to the
-systemd journal on Linux and to `runner.log` in the configuration directory
-on macOS; `lictory-runner logs` shows either (it runs `journalctl --user -u
-lictory-runner`, or `tail` on the file, and prints the command first). Errors
-are plain text, never colored. When the server cannot be reached, the runner
-names the address and what to check: address and port, DNS, a proxy or
-firewall, or a certificate the machine does not trust (add its authority with
-`NODE_EXTRA_CA_CERTS=<ca.pem>`).
-
-The configuration and credential are in `~/.config/lictory-runner` on Linux,
-`~/Library/Application Support/lictory-runner` on macOS and
-`%APPDATA%\lictory-runner` on Windows (`LICTORY_RUNNER_HOME` overrides it),
-readable only by your account. `config.json` also holds
-`claudePermissionMode` (what Claude Code may do without asking, default
-`acceptEdits`), `codexSandbox` (default `workspace-write`), `containerImage`
-and `keepWorktrees`.
-
-The runner reports the first two, and each agent's page says under **Without
-asking** what its harness does before a person is asked (for example, Claude
-Code in `acceptEdits` edits files without asking and asks before commands its
-settings do not allow). For a runner older than this version, the page says
-it does not report them.
+Configuration and credentials live in `~/.config/lictory-runner` (Linux),
+`~/Library/Application Support/lictory-runner` (macOS) or
+`%APPDATA%\lictory-runner` (Windows), overridable with `LICTORY_RUNNER_HOME`.
+`config.json` stores `claudePermissionMode` (default `acceptEdits`),
+`codexSandbox` (default `workspace-write`), `containerImage` and
+`keepWorktrees`. Each agent's page displays the reported permission defaults
+under **Without asking**.
 
 ### Container isolation
 
@@ -259,5 +211,5 @@ Choose the trash icon on the runner's row, or **Remove runner…** in its
 details; the audit log records who removed it. Its credential stops working
 at once and its running sessions return to the queue. A personal runner also
 stops working when its owner leaves the organization. A running runner
-notices within a heartbeat, says so and exits with code 2, which its service
-does not restart on; register it again to bring it back.
+notices within a heartbeat, says so and exits with code 2 (0 under launchd),
+so neither service restarts it. Register it again to bring it back.

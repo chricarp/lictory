@@ -98,6 +98,8 @@ export function ChannelBrowser() {
   const archivedCount = list.filter(
     (c) => c.kind !== "direct" && c.archivedAt,
   ).length;
+  const hasChannels = list.some((c) => c.kind !== "direct");
+  const hasConversations = list.length > 0;
   const shown = channels.length;
   return (
     <div className="flex h-full min-h-0">
@@ -105,10 +107,11 @@ export function ChannelBrowser() {
         <PageHeader
           title="Channels"
           icon={<Hash />}
-          ownSearch
+          ownSearch={hasConversations}
           ownCreate
           meta={
-            loaded && (
+            loaded &&
+            hasChannels && (
               <span>
                 {list.filter((c) => c.kind !== "direct" && c.member).length}{" "}
                 joined · {list.filter((c) => c.kind !== "direct").length} in all
@@ -117,14 +120,16 @@ export function ChannelBrowser() {
           }
           actions={
             <>
-              <Button
-                variant="secondary"
-                aria-label="Search messages"
-                onClick={() => setSearching(true)}
-              >
-                <Search className="size-3.5" aria-hidden />
-                <span className="max-md:hidden">Search messages</span>
-              </Button>
+              {hasConversations && (
+                <Button
+                  variant="secondary"
+                  aria-label="Search messages"
+                  onClick={() => setSearching(true)}
+                >
+                  <Search className="size-3.5" aria-hidden />
+                  <span className="max-md:hidden">Search messages</span>
+                </Button>
+              )}
               <Button
                 variant="secondary"
                 aria-label="New message"
@@ -133,46 +138,51 @@ export function ChannelBrowser() {
                 <MessageSquarePlus className="size-3.5" aria-hidden />
                 <span className="max-md:hidden">New message</span>
               </Button>
-              <Button
-                aria-label="New channel"
-                onClick={() => setCreating(true)}
-              >
-                <Plus className="size-3.5" aria-hidden />
-                <span className="max-sm:hidden">New channel</span>
-              </Button>
+              {hasChannels && (
+                <Button
+                  aria-label="New channel"
+                  onClick={() => setCreating(true)}
+                >
+                  <Plus className="size-3.5" aria-hidden />
+                  <span className="max-sm:hidden">New channel</span>
+                </Button>
+              )}
             </>
           }
         />
         <div className="min-h-0 flex-1 overflow-y-auto">
           <div className="mx-auto max-w-3xl space-y-6 px-4 py-6 sm:px-6">
-            <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
-              <div className="relative min-w-48 flex-1">
-                <Search
-                  className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-muted-foreground"
-                  aria-hidden
-                />
-                <Input
-                  type="search"
-                  aria-label="Find a channel"
-                  placeholder="Find a channel"
-                  value={query}
-                  onChange={(e) => setQuery(e.target.value)}
-                  className="h-9 pl-9 text-[14px]"
-                />
-              </div>
-              {/* Only when there is something archived to show. */}
-              {archivedCount > 0 && (
-                <label className="flex min-h-6 w-fit items-center gap-2 text-[13px] text-muted-foreground">
-                  <Checkbox
-                    checked={showArchived}
-                    onCheckedChange={(checked) =>
-                      setShowArchived(checked === true)
-                    }
+            {/* Nothing to find yet: the empty state's one action. */}
+            {hasChannels && (
+              <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
+                <div className="relative min-w-48 flex-1">
+                  <Search
+                    className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-muted-foreground"
+                    aria-hidden
                   />
-                  Show {archivedCount} archived
-                </label>
-              )}
-            </div>
+                  <Input
+                    type="search"
+                    aria-label="Find a channel"
+                    placeholder="Find a channel"
+                    value={query}
+                    onChange={(e) => setQuery(e.target.value)}
+                    className="h-9 pl-9 text-[14px]"
+                  />
+                </div>
+                {/* Only when there is something archived to show. */}
+                {archivedCount > 0 && (
+                  <label className="flex min-h-6 w-fit items-center gap-2 text-[13px] text-muted-foreground">
+                    <Checkbox
+                      checked={showArchived}
+                      onCheckedChange={(checked) =>
+                        setShowArchived(checked === true)
+                      }
+                    />
+                    Show {archivedCount} archived
+                  </label>
+                )}
+              </div>
+            )}
             {!loaded && !list.length ? null : shown ? (
               <ul
                 aria-label="Channels"

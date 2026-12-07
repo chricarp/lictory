@@ -55,7 +55,7 @@ Project administrators edit the Definition of Ready per work item type in
 **Project settings → Readiness** (_A Story is ready when…_), grouped by what
 the checks look at.
 
-![The Readiness settings: the Definition of Ready per type (Epic and Story) with its built-in checks switched on, options to require a section, a discipline’s approval, a Lictory Intelligence review or a sign-off, and When work starts before it’s ready set to Warn](/screenshots/project-readiness.webp)
+![The Definition of Ready settings: the Definition of Ready per type (Epic and Story) with its built-in checks switched on, options to require a section, a discipline’s approval, a Lictory Intelligence review or a sign-off, and When work starts before it’s ready set to Warn](/screenshots/project-readiness.webp)
 
 | Group                               | Checks you can add                                                             |
 | ----------------------------------- | ------------------------------------------------------------------------------ |
@@ -97,8 +97,8 @@ never a discipline's approval.
 - Anyone holding a discipline in the project can choose **Override for this
   revision** when the check is wrong, and **Withdraw override** later. The
   override is recorded like a sign-off.
-- With Lictory Intelligence off or unavailable the check does not pass by
-  itself; override it, or remove it from the Definition of Ready.
+- If the AI provider fails to run a review, the check does not pass by itself;
+  retry once the provider recovers, or override it for this revision.
 
 See [Lictory Intelligence reviews](/ai/reviews).
 
@@ -148,7 +148,7 @@ See [delivery](/delivery).
 
 - **Refinement → Ready** lists specifications whose checks pass and that are
   not yet accepted for delivery.
-- **Inbox → To do** shows _Ready for delivery_ for items you created or are
+- **Inbox → Waiting on you** shows _Ready for delivery_ for items you created or are
   assigned.
 - People involved in an item are notified when it becomes ready (_Ready for
   delivery_, in the app and by email) and when it stops being ready (_No

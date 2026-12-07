@@ -1,6 +1,6 @@
 ---
 title: Instance administration
-description: Manage your installation's accounts, instance administrators and organizations from the admin console, and understand the access policy.
+description: Manage your installation's AI providers, accounts, instance administrators and organizations from the admin console, and understand the access policy.
 ---
 
 One Lictory installation serves one company. **Instance administrators**
@@ -22,14 +22,27 @@ Open it from your name at the bottom of the sidebar → **Admin console** (or
 `https://<your host>/admin`). Agents cannot use it; installation
 administration happens only in the browser or on the server.
 
-![The admin console: Overview with counts of accounts, administrators, organizations and pending invitations, and the access policy](/screenshots/admin-console.webp)
+![The admin console: Overview with counts of accounts, administrators, organizations and pending invitations, warnings about open sign-up and a single instance administrator, and the access policy](/screenshots/admin-console.webp)
 
 ### Overview
 
 Counts of **Accounts**, **Instance administrators**, **Organizations** and
-**Pending invitations**, warnings when something needs attention (anyone can
-sign up on an open installation, no outbound email is configured, only one
-person administers the installation), and the **Access policy** below.
+**Pending invitations**, the connected AI provider status (**Not connected**
+until configured), warnings when something needs attention (no language model
+connected, anyone can sign up on an open installation, no outbound email is
+configured, only one person administers the installation), and the **Access
+policy** below.
+
+### AI providers
+
+Connect a language model before your team starts. Until an instance
+administrator configures a provider here (or with `sudo lictory ai setup` or
+`LICTORY_AI_*`), members see **Lictory is being set up** when opening an
+organization. Choose a cloud or self-hosted language model (required) and an
+optional speech-to-text model for dictation (**No dictation** when unset), run
+**Test before saving**, and choose **Save**
+([AI providers](/self-hosting/ai-providers)). When environment variables set
+the provider, this page is read-only.
 
 ### People
 

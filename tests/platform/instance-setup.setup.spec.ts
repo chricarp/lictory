@@ -3,15 +3,18 @@ import { eq } from "drizzle-orm";
 import { drizzle } from "drizzle-orm/postgres-js";
 import postgres from "postgres";
 import * as s from "@lictory/core/db/schema";
+import { consentStatePath } from "../consent-setup";
 import { clientAddress } from "../helpers/client-address";
 import { seedWorkspace, signIn } from "../helpers/seed";
 
-// An instance administrator connects an AI provider in the admin console, on
-// a server whose environment configures none (scripts/test-e2e.ts runs
-// *.ai-console.spec.ts that way). The provider is the browser suite's
-// scripted one (scripts/e2e-fakes/openai.ts) behind a custom base URL, for
-// text and for dictation by recorded clips; Chromium's fake microphone
-// speaks into the composer. See docs/operations/ai-providers.md.
+// Instance setup: a server whose environment configures no AI model
+// (scripts/test-e2e.ts runs *.setup.spec.ts that way) shows every
+// organization its setup screen until an instance administrator connects one
+// in the admin console; then the workspace opens by itself. The provider is
+// the browser suite's scripted one (scripts/e2e-fakes/openai.ts) behind a
+// custom base URL, for text and for dictation by recorded clips; Chromium's
+// fake microphone speaks into the composer. See
+// docs/operations/ai-providers.md.
 
 test.use({
   launchOptions: {
@@ -41,17 +44,19 @@ async function sentToProvider() {
   return (await response.json()) as { at: string; body: string }[];
 }
 
-test("an instance administrator connects a provider in the console, tests it, saves it, and members dictate", async ({
+test("before a model is connected members wait on the setup screen; an instance administrator connects one, and Lictory opens for everyone", async ({
   page,
+  browser,
 }) => {
-  test.setTimeout(120_000);
+  test.setTimeout(150_000);
   const run = crypto.randomUUID().slice(0, 6);
   const seeded = await seedWorkspace({
     name: `Console AI ${run}`,
     key: "CAI",
-    users: [`Ines Operator ${run}`],
+    users: [`Ines Operator ${run}`, `Milo Member ${run}`],
   });
   const owner = seeded.users[0]!;
+  const member = seeded.users[1]!;
   const client = postgres(process.env.DATABASE_URL!, { max: 1 });
   try {
     await drizzle(client, { schema: s })
@@ -61,12 +66,35 @@ test("an instance administrator connects a provider in the console, tests it, sa
   } finally {
     await client.end();
   }
-  await signIn(page, owner.email);
+  // A member sees one screen, not a workspace of disabled controls.
+  const memberContext = await browser.newContext({
+    storageState: consentStatePath,
+    extraHTTPHeaders: { "x-forwarded-for": clientAddress() },
+  });
+  const memberPage = await memberContext.newPage();
+  await signIn(memberPage, member.email);
+  await memberPage.goto(`/${seeded.slug}`);
+  await expect(
+    memberPage.getByRole("heading", { name: "Lictory is being set up" }),
+  ).toBeVisible();
+  await expect(memberPage.getByRole("navigation")).toHaveCount(0);
 
-  await page.goto("/admin/ai");
+  // The instance administrator is sent to the console.
+  await signIn(page, owner.email);
+  await page.goto(`/${seeded.slug}`);
+  await expect(
+    page.getByRole("heading", { name: "Connect an AI model" }),
+  ).toBeVisible();
+  await page.getByRole("link", { name: "Connect a model" }).click();
+  await expect(page).toHaveURL(/\/admin\/ai$/);
   await expect(
     page.getByRole("heading", { name: "Language model" }),
   ).toBeVisible();
+  // Lictory needs a language model: there is no "none", and nothing to save
+  // until one is chosen.
+  await expect(
+    page.getByRole("button", { name: "Save", exact: true }),
+  ).toBeDisabled();
 
   // Text: OpenAI's protocol through a custom endpoint (a gateway).
   await choose(page, "Language model provider", "OpenAI");
@@ -108,12 +136,17 @@ test("an instance administrator connects a provider in the console, tests it, sa
   await expect(text.getByLabel("API key", { exact: true })).toHaveValue("");
   await expect(page.getByText("e2e-console-key")).toHaveCount(0);
 
-  // The organization turns it on and sees where content goes.
+  // The member's open page lifts by itself.
+  await expect(
+    memberPage.getByRole("heading", { name: "Lictory is being set up" }),
+  ).toBeHidden({ timeout: 30_000 });
+  await expect(memberPage.getByRole("navigation").first()).toBeVisible();
+  await memberContext.close();
+
+  // Organization settings say where content goes; nothing to switch on.
   await page.goto(`/${seeded.slug}/settings/intelligence`);
   const settings = page.locator("#ai");
-  await settings
-    .getByRole("switch", { name: "Allow Lictory Intelligence" })
-    .click();
+  await expect(settings.getByRole("switch")).toHaveCount(0);
   await expect(
     settings.getByText(/OpenAI models through the operator's gateway/),
   ).toBeVisible();

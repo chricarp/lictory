@@ -494,7 +494,6 @@ void test("Lictory Intelligence reviews receive the context, cite it, and record
     "Team conventions",
     "Stories need a timeout acceptance criterion.",
   );
-  await f.command({ type: "setAiPolicy", enabled: true });
   await f.command({
     type: "requestAiReview",
     workItemId: f.storyId,

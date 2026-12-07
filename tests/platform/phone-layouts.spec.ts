@@ -164,7 +164,9 @@ test("at 320px the item page fits the screen with its header actions", async ({
   await expect(
     page.getByRole("heading", { name: "Partial refunds", level: 1 }),
   ).toBeVisible();
-  await expectWhole(page.locator("header[data-page-header]").first());
+  const header = page.locator("header[data-page-header]").first();
+  await expect(header.getByRole("button", { name: /Ask Litto/ })).toBeVisible();
+  await expectWhole(header);
   await fits(page, 320);
 });
 
@@ -226,8 +228,15 @@ test("on a phone a row's key and title wrap as one line, the Inbox filters fold 
   expect(lines.at(-1)!).toBeLessThanOrEqual(keyLeft + 1);
   await fits(page, 390);
 
-  // Inbox: one Filters button on the first row; the filters open under it.
+  // Inbox: both tabs fit on their own row under the header; one Filters
+  // button on the first row; the filters open under it.
   await page.goto(paths.inbox(seeded.slug, "updates"));
+  await expectWhole(page.locator("header[data-page-header]").first());
+  await expectWhole(page.getByRole("tablist", { name: "Inbox view" }));
+  await expect(
+    page.getByRole("tab", { name: /^Waiting on you/ }),
+  ).toBeVisible();
+  await expect(page.getByRole("tab", { name: /^Updates/ })).toBeVisible();
   const filters = page.getByRole("button", { name: "Filters" });
   await expect(filters).toHaveAttribute("aria-expanded", "false");
   await expect(page.getByRole("button", { name: /^Type: / })).toBeHidden();

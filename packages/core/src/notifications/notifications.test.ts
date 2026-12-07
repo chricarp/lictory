@@ -842,7 +842,7 @@ void test("projections equal a rebuild from the domain", async () => {
   assert.deepEqual(drift, []);
 });
 
-void test("an agent's question waits in To do; Updates lists and counts only its outcome", async () => {
+void test("an agent's question waits in Waiting on you; Updates lists and counts only its outcome", async () => {
   const f = await fixture();
   const sessionId = crypto.randomUUID();
   await db.transaction((tx) =>

@@ -47,6 +47,7 @@ import {
   useConnectionBlocked,
 } from "@lictory/platform/components/workspace/connection-notice";
 import { RecoveryWatcher } from "@lictory/platform/components/workspace/recovery";
+import { InstanceSetupGate } from "@lictory/platform/components/workspace/instance-setup-gate";
 import { SpacesProvider } from "@lictory/platform/components/spaces/store";
 import { ReferencesProvider } from "@lictory/platform/components/references/data";
 import {
@@ -200,7 +201,8 @@ function OrganizationWorkspace({
   const connection: ConnectionName = useConnectionState().name;
   const isAdmin = applicationRoleOf(organization.role) === "admin";
   const hasProjects = hasProjectRows(rows);
-  const ready = complete || rows.some((r) => r.type === "directory");
+  const hasDirectory = rows.some((r) => r.type === "directory");
+  const ready = complete || hasDirectory;
   // Archived projects still prove that the organization was configured.
   const needsSetup = complete && !hasProjects;
   const [inSetup, setInSetup] = useState(false);
@@ -240,7 +242,13 @@ function OrganizationWorkspace({
     >
       <SpacesProvider>
         <ReferencesProvider>
-          {content}
+          {/* Before an instance administrator connects a model, neither
+              setup nor the workspace opens. */}
+          {hasDirectory ? (
+            <InstanceSetupGate>{content}</InstanceSetupGate>
+          ) : (
+            content
+          )}
           {ready && <ConnectionNotice />}
           <RecoveryWatcher />
         </ReferencesProvider>
@@ -334,7 +342,7 @@ function TwoFactorRequired({ organizationName }: { organizationName: string }) {
         action={
           <Link
             href={`/account?returnTo=${encodeURIComponent(pathname)}#two-factor`}
-            className="inline-flex h-8 items-center rounded-md bg-primary px-3 text-[13px] font-medium text-primary-foreground outline-none hover:bg-primary/90 focus-visible:ring-2 focus-visible:ring-ring/60"
+            className="inline-flex h-8 items-center rounded-md bg-primary px-3 text-[13px] font-medium text-primary-foreground focus-ring outline-none hover:bg-primary/90"
           >
             Set up two-factor authentication
           </Link>

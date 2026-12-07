@@ -91,15 +91,14 @@ void test("connecting or changing an AI provider reaches existing directories at
       );
     return (row!.data as unknown as Directory).ai;
   };
-  const available = async () => (await ai()).available;
-  assert.equal(await available(), false);
+  const connected = async () => (await ai()).connected;
+  assert.equal(await connected(), false);
   // The provider is connected and the server restarts.
   process.env.OPENAI_API_KEY = "test-key-not-a-credential";
   assert.equal(await refreshAiAvailability(db), 1);
-  assert.equal(await available(), true);
+  assert.equal(await connected(), true);
   assert.deepEqual(await ai(), {
-    enabled: false,
-    available: true,
+    connected: true,
     provider: "openai",
     model: "gpt-6-luna",
     customEndpoint: false,
@@ -117,8 +116,7 @@ void test("connecting or changing an AI provider reaches existing directories at
   process.env.LICTORY_AI_MODEL = "qwen3:32b";
   assert.equal(await refreshAiAvailability(db), 1);
   assert.deepEqual(await ai(), {
-    enabled: false,
-    available: true,
+    connected: true,
     provider: "openai-compatible",
     model: "qwen3:32b",
     customEndpoint: true,
@@ -134,5 +132,5 @@ void test("connecting or changing an AI provider reaches existing directories at
   // Removing the provider is reflected the same way.
   delete process.env.OPENAI_API_KEY;
   assert.equal(await refreshAiAvailability(db), 1);
-  assert.equal(await available(), false);
+  assert.equal(await connected(), false);
 });

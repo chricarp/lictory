@@ -14,6 +14,8 @@ export const frameGroundClass =
   "flex min-h-dvh flex-col items-center bg-shell [background-image:var(--hatch)] px-4 pt-10 pb-10 sm:pt-16";
 export const frameMarkClass =
   "mx-auto mb-7 grid size-10 shrink-0 place-items-center rounded-lg text-foreground";
+export const frameCardClass =
+  "rounded-[1.75rem] bg-card px-6 py-8 shadow-(--shadow-panel) sm:px-8";
 
 export function AuthLayout({ children }: { children: ReactNode }) {
   return (
@@ -29,9 +31,7 @@ export function AuthLayout({ children }: { children: ReactNode }) {
         >
           <LogoMark className="size-9" />
         </a>
-        <div className="rounded-[1.75rem] bg-card px-6 py-8 shadow-(--shadow-panel) sm:px-8">
-          {children}
-        </div>
+        <div className={frameCardClass}>{children}</div>
       </div>
       <PrivacyPreferencesButton className="mt-10 rounded text-xs text-muted-foreground outline-none hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring">
         Privacy preferences
@@ -53,7 +53,7 @@ export function AuthHeading({
         {title}
       </h1>
       {description ? (
-        <p className="mt-2 text-sm leading-6 text-muted-foreground">
+        <p className="mt-2 text-sm leading-6 text-pretty text-muted-foreground">
           {description}
         </p>
       ) : null}

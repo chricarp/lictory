@@ -186,14 +186,14 @@ in the signed-in layout by `components/app/desktop-connector.tsx`):
 - The badge is a **sum of sources**, and this module is the only caller of
   `setBadge`. Another feature adds its own count with
   `useDesktopBadgeSource(source, count)`. The shell adds its sidebar's
-  `dock` badges of the open organization (the Inbox's To do, channel
+  `dock` badges of the open organization (the Inbox's Waiting on you, channel
   mentions and direct messages, from live state; see
   [the shell](shell.md#desktop-app)), so the badge shows the sidebar's
   numbers. Notifications are the other source, for the person's other
   organizations only (`useDesktopOpenOrganization` names the open one):
   the open organization's would count twice and outlive what they announced
   (an answered review, a read conversation). Channel notifications and
-  agents' questions never count as notifications (read state and To do
+  agents' questions never count as notifications (read state and Waiting on you
   count them). Everything is still forwarded as native notifications.
 - `onNavigate` paths go through the router only when they are pages of the
   app: other origins and the account flows are refused.

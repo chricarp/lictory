@@ -54,29 +54,8 @@ export async function createWorkspace(
   }
 }
 
-/** From the Intelligence step to the people step. */
-export async function configureFirstProject(page: Page, aiEnabled?: boolean) {
-  await expect(
-    page.getByRole("heading", { name: "Lictory Intelligence", exact: true }),
-  ).toBeVisible();
-  // The browser suite's default servers have no AI provider, so the choice
-  // starts off.
-  await expect(
-    page.getByRole("radio", {
-      name: "Keep Lictory Intelligence off",
-      exact: true,
-    }),
-  ).toBeChecked();
-  if (aiEnabled !== undefined) {
-    const choice = aiEnabled
-      ? "Enable Lictory Intelligence"
-      : "Keep Lictory Intelligence off";
-    await page.getByRole("radio", { name: choice, exact: true }).click();
-    await expect(
-      page.getByRole("radio", { name: choice, exact: true }),
-    ).toBeChecked();
-  }
-  await page.getByRole("button", { name: "Continue", exact: true }).click();
+/** Setup continues with the people step. */
+export async function configureFirstProject(page: Page) {
   await expect(
     page.getByRole("heading", { name: /^Invite people to / }),
   ).toBeVisible();

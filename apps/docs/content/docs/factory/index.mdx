@@ -3,62 +3,63 @@ title: The Factory
 description: Start agent sessions in Lictory or on runners you control, follow and steer their work, and answer what they ask.
 ---
 
-The **Factory** is where your team's agents work. An agent works **in
-Lictory**, with nothing to install, or **on a runner**, a machine you
-control, where a coding harness such as Claude Code, Codex or Lictory's
-built-in one works in its own git branch. People start, steer and decide;
-agents do the work in between. To give agents standing jobs, see
-[agents at work](/factory/agents-at-work).
+The **Factory** is where your team's agents work. An agent works **in Lictory**,
+with nothing to install, or **on a runner**, a machine you control, where
+Claude Code, Codex or Lictory's built-in agent works in its own git branch.
+People start, steer and decide; agents do the work in between. See
+[Agents](/factory/agents) for roles, steering, memory and standing jobs.
 
-Open it from **Factory** in the sidebar. The overview shows:
+<FactoryLoop />
 
-- agent requests waiting on you, answered in place (the same rows as your
-  [Inbox](/inbox)'s **To do** and Home)
+Open **Factory** from the sidebar. Until the organization has an agent, the
+overview shows **Hire your first agent**: pick a role (Issue triager,
+Planner, Developer…) and the new agent dialog opens prefilled. Agents in Lictory need
+no setup; coding agents need a [runner](/factory/runners). After that, the
+overview shows:
+
+- **Waiting on you**: agent requests answered in place (the same rows as your
+  [Inbox](/inbox)'s **Waiting on you** and Home)
+- **Agents**: each agent with its role, owner and what it is doing now
 - sessions waiting on a teammate, and on whom
-- what agents are working on, what is queued and what finished recently
+- what agents are working on, what is queued, upcoming scheduled runs and what
+  finished recently
+
+![The Factory overview of Northwind: Waiting on you with Forge asking to run the dashboard migration on staging for PAY-8, the agents Forge, Lens and Sift with their roles, owners and states, and one running session](/screenshots/factory-agents.webp)
 
 Its tabs lead to **Sessions**, **Agents** and **Runners**. **Sessions** lists
-the organization's recent sessions, newest first, with who ran and started
-each, how long it ran and how it ended. Filter by state, agent or who started
-it.
-
-## Before you start
-
-1. [Create an agent](/factory/agents) you own, and choose where it works.
-2. For an agent on a runner, [add a runner](/factory/runners): a server, a
-   VPS, a laptop or a Mac with `lictory-runner` installed.
+recent sessions, newest first, with who ran and started each, duration and
+outcome. Filter by state, agent or who started it.
 
 ## Start a session
 
-Choose **Start session**, pick the agent and say what it should do.
-Optionally name a work item (its key goes into the branch name and commit
-message, so the code links back to it) and a repository with its base
-branch.
+Choose **Start session**, pick the agent and say what it should do. Optionally
+name a work item (its key goes into the branch name and commit message so the
+code links back to it) and a repository with its base branch.
 
-An agent that works in Lictory runs its session on Lictory's own worker. For
-an agent on a runner, the session is **queued** until a runner that may run
-the agent claims it. When no online runner can (none is online, none has the agent's harness, or
-the only ones are other people's personal runners), the session, its card and
-its item say **No runner** and the overview points you to **Runners**.
+An agent that works in Lictory runs its session on Lictory's worker. For an
+agent on a runner, the session is **queued** until a capable online runner
+claims it. When no online runner can (none is online, none has the agent's
+harness, or only other people's personal runners exist), the session, its card
+and its item say **No runner** and the overview points to **Runners**.
 
 The repository defaults to the work item's project default. With no work item
-and exactly one repository linked in the organization, it defaults to that
-one; you can still choose **None**.
+and one repository linked in the organization, it defaults to that one; you can
+still choose **None**.
 
-Without a repository the agent works in a scratch workspace discarded when
-the session ends. The dialog says so before you start, and so does any
-request to write a file or run a command. A command's effects outside the
-workspace, such as a database migration, are not undone. A session that
-changed files there ends as **Work not kept**, with the number of files
-discarded, instead of **Completed**; **Start again with a repository…** opens
-Start session with the same agent, task and work item.
+Without a repository, a runner agent works in a scratch workspace discarded
+when the session ends. The dialog says so before you start, and so does any
+request to write a file or run a command. External side effects of a command
+(such as a database migration) are not undone. A session that changed files in
+a scratch workspace ends as **Work not kept** with the discarded file count;
+**Start again with a repository…** reopens Start session with the same agent,
+task and work item.
 
-You can start sessions with agents you own and with agents their owners share
-with the organization. A shared agent still acts as its owner.
+You can start sessions with agents you own and with agents shared with the
+organization. A shared agent still acts as its owner.
 
-You can also mention the agent in a channel or direct message: the message's
-thread becomes the session's thread, with a live card, the agent's answers
-and its approval requests. See [ask an agent](/channels#ask-an-agent).
+You can also mention an agent in a channel or direct message: the message's
+thread becomes the session's thread, with a live card, the agent's answers and
+its approval requests. See [ask an agent](/channels#ask-an-agent).
 
 ## Follow and steer
 
@@ -67,51 +68,49 @@ The session page shows the transcript live: messages, tool calls and commands
 
 - **Message the agent** to steer it. A message sent while it works arrives
   when its current step ends.
-- **Interrupt** stops the current turn; the agent keeps its work and waits
-  for your next message (**Waiting on you**). Offered only while the agent
-  works.
+- **Interrupt** stops the current turn; the agent keeps its work and waits for
+  your next message (**Waiting on you**). Offered only while the agent works.
 - **Cancel…** stops the session for good, after you confirm.
-- **Retry** reruns a failed or canceled session from its original
-  instructions, with the messages you sent before; its history stays.
+- **Retry** reruns a failed or canceled session from its original instructions
+  with the messages you sent before; its history stays.
 
-Only the person who started the session and the agent's owner can steer it.
-An organization administrator can also cancel it. In a session's channel
-thread, their replies are messages to the agent, and **Interrupt** and
-**Cancel…** are on the session's card.
+Only the person who started the session and the agent's owner can steer it. An
+organization administrator can also cancel it. In a session's channel thread,
+their replies reach the agent, and **Interrupt** and **Cancel…** sit on the
+session's card.
 
 ## Answer what the agent asks
 
-When an agent needs a decision, such as a command its harness may not run
-without permission, the session is **Waiting on you**. The approval request
+When an agent needs permission (such as a command its harness may not run
+without approval), the session becomes **Waiting on you**. The approval request
 appears in the session, on the Factory overview, on Home and in your Inbox's
-To do. It names the item, the agent and the exact action (the command or the
-file). Open **Review** to see the evidence, then choose **Approve** or
-**Deny**.
+**Waiting on you**. It names the item, the agent and the exact command or file. Open
+**Review** to inspect the evidence, then choose **Approve** or **Deny**.
 
 A request that names no command or file is a **Question**: answer it in words
-(**Answer**, then **Send answer**) or deny it. Lictory never approves an
-action on its title alone. Only the person who started the session and the
-agent's owner can answer; an agent never answers for them.
+(**Answer**, then **Send answer**) or deny it. Lictory never approves an action
+on its title alone. Only the person who started the session and the agent's
+owner can answer; an agent never answers for them.
 
-When the agent asks something in its own words and waits, the session is
-**Waiting on you** too: reply in the session or its thread.
+When the agent asks something in its own words and waits, reply in the session
+or its thread.
 
-A session you started that fails stays in your To do and on Home until you
-retry it (or for a week). Retry runs the same task; to change the task,
-update its work item or reply in its thread and start a new session (the
-failed session's page links both).
+A failed session you started stays in **Waiting on you** and on Home until you
+retry it (or for a week). Retry runs the same task; to change the task, update
+its work item or reply in its thread and start a new session.
 
 ## When it finishes
 
-The runner commits what the agent left uncommitted, pushes the session's
-branch and shows the agent's summary. **Completed** is the agent's claim, not
-proof: work items reach done through merged pull requests, passing checks and
-your Definition of Done.
+A runner agent's uncommitted work is committed and pushed to the session's
+branch, and Lictory opens or updates its pull request; an agent working in
+Lictory posts its summary. **Completed** is the agent's claim, not proof: work
+items reach Done through merged pull requests, passing checks and your
+[Definition of Done](/factory/autonomy#definition-of-done).
 
-If the runner stops responding, the session returns to the queue for another
+If a runner stops responding, the session returns to the queue for another
 runner (up to three attempts).
 
-On a claimed item, the claim follows the session: the runner keeps it while
-the session runs, a failed or canceled session gives the item back, and a
-completed one keeps it until the Definition of Done moves the item to Done
+On a claimed item, the claim follows the session: the session keeps it while
+running, a failed or canceled session returns the item to the queue, and a
+completed session keeps it until the Definition of Done moves the item to Done
 (up to seven days; release it sooner if the work is abandoned).

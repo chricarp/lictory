@@ -99,7 +99,7 @@ test("the server refuses to start a not-ready specification even from an outdate
   ).toContainText("Complete the required reviews and readiness checks first.");
 });
 
-test("without an AI provider or file storage, refinement works and those features explain why they are unavailable", async ({
+test("without file storage, refinement works and attachments explain why they are unavailable", async ({
   page,
 }) => {
   const seeded = await seedWorkspace({
@@ -113,10 +113,6 @@ test("without an AI provider or file storage, refinement works and those feature
     description: "# Behavior\n\nStatements close at midnight.",
   });
   await signIn(page, seeded.owner.email);
-  await page.goto(`/${seeded.slug}/intelligence`);
-  await expect(page.getByText("No AI provider is connected.")).toBeVisible();
-
-  // Core refinement does not depend on AI.
   await page.goto(seeded.itemPath(1));
   await page.getByRole("button", { name: "Edit", exact: true }).click();
   await fillMarkdown(

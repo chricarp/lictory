@@ -37,10 +37,7 @@ import { popupContainer } from "@lictory/ui/popup";
 import { useRouter } from "@lictory/platform/lib/navigation";
 import { useWorkspace } from "@lictory/platform/components/workspace/provider";
 import { harnessLabel } from "@lictory/platform/components/factory/labels";
-import {
-  HostedIntelligenceNotice,
-  WORKS_IN_LICTORY,
-} from "@lictory/platform/components/factory/agent-workplace";
+import { WORKS_IN_LICTORY } from "@lictory/platform/components/factory/agent-workplace";
 import { factoryPaths } from "@lictory/platform/components/factory/paths";
 import { useFactory } from "@lictory/platform/components/factory/store";
 import { useCodeHosts } from "@lictory/platform/components/code/store";
@@ -261,7 +258,6 @@ export function StartSessionDialog({
         {item && (
           <WorksFrom item={item} agentName={chosen?.name ?? "The agent"} />
         )}
-        {chosen && <HostedIntelligenceNotice agent={chosen} />}
         {/* A long repository name truncates; it never pushes the base
             branch past the dialog's edge. */}
         {!hosted && (

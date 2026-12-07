@@ -137,8 +137,8 @@ function DeliveryStill({
     <div role="img" aria-label={label} className="delivery-still">
       <Stage
         width={560}
-        height={250}
-        compact={{ below: 520, width: 358, height: 230 }}
+        height={286}
+        compact={{ below: 520, width: 358, height: 274 }}
         theme={theme}
         className="lx dl"
       >

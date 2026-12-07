@@ -175,7 +175,7 @@ function UserMessage({
             aria-label="Message actions"
             aria-expanded={actions}
             onClick={() => setActions((open) => !open)}
-            className="absolute top-1/2 right-full mr-1 hidden size-11 -translate-y-1/2 place-items-center rounded-md text-muted-foreground focus-visible:ring-2 focus-visible:ring-ring/60 focus-visible:outline-none touch:grid"
+            className="absolute top-1/2 right-full mr-1 hidden size-11 -translate-y-1/2 place-items-center rounded-md text-muted-foreground focus-ring outline-none touch:grid"
           >
             <MoreHorizontal className="size-4" aria-hidden />
           </button>
@@ -674,7 +674,7 @@ function Action({
       aria-label={label}
       title={label}
       onClick={onClick}
-      className="grid size-7 place-items-center rounded-md text-muted-foreground transition-colors hover:bg-muted hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring/60 focus-visible:outline-none touch:size-11"
+      className="grid size-7 place-items-center rounded-md text-muted-foreground focus-ring transition-colors outline-none hover:bg-muted hover:text-foreground touch:size-11"
     >
       {children}
     </button>
@@ -743,7 +743,7 @@ function SentQuote({ quote }: { quote: string }) {
       type="button"
       onClick={() => setOpen((o) => !o)}
       aria-expanded={open}
-      className="cursor-pointer rounded-sm text-right outline-none focus-visible:ring-2 focus-visible:ring-ring/50"
+      className="cursor-pointer rounded-sm text-right focus-ring outline-none"
     >
       <blockquote
         className={cn(

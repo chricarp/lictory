@@ -15,6 +15,25 @@ export const commands = {
     summary:
       "Install Lictory, step by step: checks the host, asks for the address, services and access policy (or takes flags with --yes), starts the first release and creates the first administrator. Re-running it changes only what you change.",
   },
+  "ai-setup": {
+    usage: "sudo lictory ai setup",
+    summary:
+      "Connect a language model (and optional dictation provider) interactively or with --yes flags, test it and save it encrypted.",
+  },
+  "ai-status": {
+    usage: "sudo lictory ai status [--json]",
+    summary:
+      "Show the configured language and dictation providers and where they are set (admin console or environment).",
+  },
+  "ai-check": {
+    usage: "sudo lictory ai check [--json]",
+    summary:
+      "Send synthetic requests through structured output, tool calls and dictation; exits 1 when no model is connected or a check fails.",
+  },
+  "ai-providers": {
+    usage: "lictory ai providers",
+    summary: "List every supported language and dictation provider identifier.",
+  },
   "admin-setup": {
     usage: "sudo lictory admin setup",
     summary:
@@ -48,7 +67,7 @@ export const commands = {
   doctor: {
     usage: "lictory doctor [--json]",
     summary:
-      "Check the host, configuration, DNS, certificates, backups and replication, with what to fix. Sends no alerts.",
+      "Check the host, configuration, AI model, DNS, certificates, backups and replication, with what to fix. Sends no alerts.",
   },
   "database-check": {
     usage: "sudo lictory database check [--json]",

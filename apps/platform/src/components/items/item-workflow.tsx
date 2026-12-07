@@ -30,6 +30,7 @@ import { useItem } from "@lictory/platform/components/items/item-context";
 import { useWorkspace } from "@lictory/platform/components/workspace/provider";
 import { StatusIcon } from "@lictory/platform/components/items/status";
 import { useMyReview } from "@lictory/platform/components/review/review-panel";
+import { useLiveClaims } from "@lictory/platform/components/claims/claims";
 
 const labels: Record<LifecycleStage, string> = {
   proposal: "Shape the proposal",
@@ -81,7 +82,13 @@ export function ItemWorkflow({
   // A requested reviewer sees their own step first: the decision, and
   // whether an approval they gave earlier stopped applying.
   const mine = useMyReview();
-  const { organization, delivery, items } = useWorkspace();
+  const { organization, delivery, items, userId } = useWorkspace();
+  // An agent holding the item that waits on a person's answer or approval:
+  // when that person is me, it is my next step on this item.
+  const claim = useLiveClaims().get(item.id);
+  const agentWait =
+    claim?.sessionWaitingSince && claim.agentSessionId ? claim : null;
+  const agentWaitsOnMe = !mine.review && agentWait?.ownerId === userId;
   const stage = lifecycleStage(item, delivery);
   const delivering = [
     "committed",
@@ -186,7 +193,7 @@ export function ItemWorkflow({
   ) : stage === "ready" ? null : (
     <Link
       href={destination}
-      className="inline-flex h-8 shrink-0 items-center gap-1.5 rounded-md px-2.5 text-xs font-medium text-primary hover:bg-primary/5 focus-visible:ring-2 focus-visible:ring-ring/60 focus-visible:outline-none"
+      className="inline-flex h-8 shrink-0 items-center gap-1.5 rounded-md px-2.5 text-xs font-medium text-primary focus-ring outline-none hover:bg-primary/5"
     >
       {delivering ? "Open board" : "Open backlog"}
       <ArrowRight className="size-3.5" />
@@ -264,19 +271,25 @@ export function ItemWorkflow({
   // delivery still uses.
   const statement = mine.review
     ? `Your ${mine.review.responsibility} review is requested`
-    : amendment && current
-      ? `Revision ${current.number} is ${refinement ? refinementMeta[refinement].label.toLowerCase() : "in refinement"}`
-      : label;
+    : agentWaitsOnMe
+      ? `${agentWait.agentName} is waiting on you`
+      : amendment && current
+        ? `Revision ${current.number} is ${refinement ? refinementMeta[refinement].label.toLowerCase() : "in refinement"}`
+        : label;
   // When a NEXT line names the step, the general guidance would repeat it.
   const subline = mine.review
     ? mine.staleRevision && current
       ? `You approved revision ${mine.staleRevision.number}. Revision ${current.number} needs your review again.`
       : null
-    : amendment && agreed != null
-      ? `Delivery continues with revision ${agreed}${status ? ` · ${status.name}` : ""}.`
-      : next
-        ? null
-        : description;
+    : agentWaitsOnMe
+      ? "It needs your answer or approval to go on."
+      : agentWait
+        ? `${agentWait.agentName} is waiting on ${memberName(agentWait.ownerId).split(" ")[0]}.`
+        : amendment && agreed != null
+          ? `Delivery continues with revision ${agreed}${status ? ` · ${status.name}` : ""}.`
+          : next
+            ? null
+            : description;
   // The reviews of the current revision, so approval state reads here
   // even while the review rail steps aside for discussions.
   const requested = reviews.filter(
@@ -296,7 +309,9 @@ export function ItemWorkflow({
   // Approvals a later revision made outdated, for reviews of the current
   // revision nobody has approved yet: "Engineering approved revision 12;
   // revision 14 needs review" reads on the card, not only in the rail.
-  const outdated = requested.flatMap((r) => {
+  // Two reviews of one discipline can point at the same outdated approval;
+  // it is listed and counted once.
+  const outdatedByApproval = requested.flatMap((r) => {
     if (approvals.some((a) => a.reviewId === r.id && a.status === "granted"))
       return [];
     const latest = approvals
@@ -312,6 +327,9 @@ export function ItemWorkflow({
       ? [{ responsibility: r.responsibility, approval: latest }]
       : [];
   });
+  const outdated = [
+    ...new Map(outdatedByApproval.map((o) => [o.approval.id, o])).values(),
+  ];
   // Evidence, grouped by what it is about: the specification's refinement
   // (always the current revision) and, once a revision is accepted, delivery.
   // The statement names the stage (the refinement state's sentence), so
@@ -369,7 +387,7 @@ export function ItemWorkflow({
             <button
               type="button"
               onClick={onChanges}
-              className="rounded-full outline-none focus-visible:ring-2 focus-visible:ring-ring/60"
+              className="rounded-full focus-ring outline-none"
             >
               <Pill tone="info">
                 {inReview} {inReview === 1 ? "change" : "changes"} in review
@@ -458,7 +476,7 @@ export function ItemWorkflow({
                 aria-hidden
                 className={cn(
                   "size-2 shrink-0 rounded-full",
-                  amendment || mine.review
+                  amendment || mine.review || agentWaitsOnMe
                     ? "bg-warning"
                     : stage === "ready" || stage === "completed"
                       ? "bg-success"
@@ -483,15 +501,34 @@ export function ItemWorkflow({
               <button
                 type="button"
                 onClick={() => onCompare(mine.staleRevision!.id, current.id)}
-                className="mt-1.5 ml-4 inline-flex items-center gap-1.5 rounded-md text-[13px] font-medium text-primary outline-none hover:underline focus-visible:ring-2 focus-visible:ring-ring/60"
+                className="mt-1.5 ml-4 inline-flex items-center gap-1.5 rounded-md text-[13px] font-medium text-primary focus-ring outline-none hover:underline"
               >
                 <GitCompareArrows aria-hidden className="size-3.5" />
                 What changed since revision {mine.staleRevision.number}
               </button>
             )}
           </div>
-          {action && (
-            <div className="max-w-full shrink-0 max-sm:pl-4">{action}</div>
+          {agentWaitsOnMe ? (
+            <div className="max-w-full shrink-0 max-sm:pl-4">
+              <Button
+                size="sm"
+                render={
+                  <Link
+                    href={paths.factorySession(
+                      organization.slug,
+                      agentWait.agentSessionId!,
+                    )}
+                  />
+                }
+              >
+                Open the session
+                <ArrowRight className="size-3.5" aria-hidden />
+              </Button>
+            </div>
+          ) : (
+            action && (
+              <div className="max-w-full shrink-0 max-sm:pl-4">{action}</div>
+            )
           )}
         </div>
         <div className="mt-3 pl-4 max-sm:pl-0 sm:mt-3.5">{evidence}</div>
@@ -530,7 +567,7 @@ export function ItemWorkflow({
             aria-expanded={decisionOpen}
             aria-controls={decisionId}
             onClick={() => setDecisionOpen((open) => !open)}
-            className="flex w-full items-center gap-2 px-4 py-2.5 text-left text-[13px] outline-none focus-visible:ring-2 focus-visible:ring-ring/60 sm:hidden"
+            className="flex w-full items-center gap-2 px-4 py-2.5 text-left text-[13px] focus-ring outline-none sm:hidden"
           >
             {amendment && (
               <TriangleAlert
@@ -602,7 +639,7 @@ function Opens({
       type="button"
       onClick={to}
       title={hint}
-      className="rounded-full outline-none hover:brightness-95 focus-visible:ring-2 focus-visible:ring-ring/60"
+      className="rounded-full focus-ring outline-none hover:brightness-95"
     >
       {children}
       <span className="sr-only">. {hint}</span>

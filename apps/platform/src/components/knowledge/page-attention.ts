@@ -14,7 +14,7 @@ import {
 import { useWorkspace } from "@lictory/platform/components/workspace/provider";
 import { usePageLookup } from "@lictory/platform/components/knowledge/store";
 
-// Inbox To do for pages: page pull requests waiting on me, derived from the
+// Inbox Waiting on you for pages: page pull requests waiting on me, derived from the
 // synchronized pull requests of spaces I read and, for those that ask for
 // my review, the review decisions on their pages. An entry disappears as
 // soon as its state resolves (I review, changes are addressed, it merges)

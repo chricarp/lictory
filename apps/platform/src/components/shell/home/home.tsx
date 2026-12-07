@@ -37,7 +37,6 @@ import {
   SyncIssue,
   isSyncBlocked,
 } from "@lictory/platform/components/workspace/sync-issue";
-import { LittoLauncher } from "@lictory/platform/components/intelligence/dock/launcher";
 import { PageHeader } from "@lictory/platform/components/shell/page-header";
 import { homeCards } from "@lictory/platform/components/shell/nav-registry";
 import { HomeCardBoundary } from "@lictory/platform/components/shell/home/panel";
@@ -66,7 +65,7 @@ import {
 } from "@lictory/platform/components/factory/parts";
 
 const SHOWN = 6;
-// Home summarizes the queue; the Inbox's To do is the whole list. What it
+// Home summarizes the queue; the Inbox's Waiting on you is the whole list. What it
 // does not show is named by kind in a last row, so the count reconciles.
 const WAITING_SHOWN = 5;
 
@@ -197,7 +196,6 @@ function Home() {
         icon={<House />}
         // Creating work is the sidebar's (and C, anywhere); Home repeats
         // no second entry point.
-        actions={<LittoLauncher />}
       />
       <div className="min-h-0 flex-1 overflow-y-auto">
         <div className="mx-auto w-full max-w-[1120px] px-4 pt-6 pb-12 sm:px-6 lg:px-8 lg:pt-8">
@@ -297,22 +295,17 @@ function Home() {
                 count={waiting.length}
                 more={{
                   label: "Open Inbox",
-                  href: paths.inbox(org, "todo"),
+                  href: paths.inbox(org, "waiting"),
                 }}
-                // A new organization's Home is its setup, not empty boxes; a
-                // new teammate's says where they are instead.
-                empty={
-                  showSetup || places.length > 0
-                    ? undefined
-                    : "Nothing waits on you"
-                }
+                // Nothing waiting, no box: the line under the greeting
+                // already says so.
               >
                 {waiting.slice(0, WAITING_SHOWN).map((row) => (
                   <WaitingRowView key={row.key} row={row} />
                 ))}
                 {waiting.length > WAITING_SHOWN && (
                   <ListRow
-                    href={paths.inbox(org, "todo")}
+                    href={paths.inbox(org, "waiting")}
                     leading={
                       <Inbox aria-hidden className="text-muted-foreground" />
                     }

@@ -12,7 +12,7 @@ import {
 
 // The steps of setting up a new organization, counted from its first form
 // (the workspace and its project) to the last, wherever setup starts.
-export const setupLabels = ["Workspace", "Lictory Intelligence", "People"];
+export const setupLabels = ["Workspace", "People"];
 
 // One easing for the whole flow: a quick start that settles softly.
 export const ease = [0.23, 1, 0.32, 1] as const;
@@ -202,57 +202,6 @@ export function Choice({
         className="size-4 shrink-0 text-muted-foreground transition-transform duration-150 group-hover:translate-x-0.5"
       />
     </button>
-  );
-}
-
-/** A single-select group of large cards with a sliding selection outline. */
-export function CardOptions<T extends string>({
-  label,
-  value,
-  onChange,
-  options,
-}: {
-  label: string;
-  value: T | "";
-  onChange: (value: T) => void;
-  options: { value: T; title: string; description: string; icon: ReactNode }[];
-}) {
-  const group = useId();
-  return (
-    <RadioGroup
-      aria-label={label}
-      value={value || null}
-      onValueChange={(next) => {
-        if (next !== null) onChange(next);
-      }}
-      className="grid gap-3 sm:grid-cols-2"
-    >
-      {options.map((o) => (
-        <Radio
-          key={o.value}
-          value={o.value}
-          aria-label={o.title}
-          className="group relative flex flex-col items-start gap-3 rounded-xl border bg-card p-4 text-left outline-none focus-visible:ring-2 focus-visible:ring-ring active:scale-[0.99] data-unchecked:hover:border-foreground/20"
-        >
-          {value === o.value && (
-            <motion.span
-              layoutId={`${group}-selected`}
-              aria-hidden
-              className="absolute -inset-px rounded-xl border-2 border-foreground"
-            />
-          )}
-          <span className="grid size-9 place-items-center rounded-lg bg-muted text-foreground transition-colors duration-200 group-data-checked:bg-foreground group-data-checked:text-background [&_svg]:size-4">
-            {o.icon}
-          </span>
-          <span>
-            <span className="block text-sm font-medium">{o.title}</span>
-            <span className="mt-1 block text-xs leading-relaxed text-muted-foreground">
-              {o.description}
-            </span>
-          </span>
-        </Radio>
-      ))}
-    </RadioGroup>
   );
 }
 

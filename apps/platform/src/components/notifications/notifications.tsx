@@ -38,7 +38,7 @@ import {
   notificationCategories,
   notificationKindList,
   notificationKinds,
-  toDoKinds,
+  waitingKinds,
   type NotificationCategory,
 } from "@lictory/core/notifications/catalog";
 import {
@@ -127,11 +127,11 @@ export function NotificationFeed() {
         : {}),
       ...(filters.category
         ? {
-            // To do kinds stay in To do (`toDoKinds`).
+            // Waiting kinds stay in Waiting on you (`waitingKinds`).
             kinds: notificationKindList.filter(
               (k) =>
                 notificationKinds[k].category === filters.category &&
-                !toDoKinds.includes(k),
+                !waitingKinds.includes(k),
             ),
           }
         : {}),
@@ -417,7 +417,7 @@ export function NotificationFeed() {
             action={
               <Link
                 href={paths.notificationSettings(organization.slug)}
-                className="text-[13px] font-medium text-primary hover:underline"
+                className="rounded-sm text-[13px] font-medium text-muted-foreground underline underline-offset-2 focus-ring outline-none hover:text-foreground"
               >
                 Choose what you&apos;re notified about
               </Link>
@@ -541,7 +541,7 @@ function Row({
           !unread && "text-muted-foreground",
         )}
       >
-        {/* One leading mark, as in To do: who did it, or what happened when
+        {/* One leading mark, as in Waiting on you: who did it, or what happened when
             nobody did (readiness is evidence, not someone's act). */}
         <span
           className={cn(

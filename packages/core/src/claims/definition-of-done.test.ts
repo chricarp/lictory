@@ -52,6 +52,18 @@ void test("without a code host, code checks explain why they cannot pass", () =>
   );
 });
 
+void test("without a linked pull request, only the first code check says so", () => {
+  const results = evaluate({ connected: true, pullRequests: [pr("closed")] });
+  assert.equal(definitionPasses(results), false);
+  assert.deepEqual(
+    results.map((r) => r.detail),
+    [
+      "No code pull request is linked. Name the item key in one to link it.",
+      undefined,
+    ],
+  );
+});
+
 void test("merged and green passes; an abandoned pull request does not count", () => {
   assert.equal(
     definitionPasses(

@@ -2,8 +2,7 @@ import { LoadingState } from "@lictory/ui/spinner";
 import { useEffect, useRef, useState, type KeyboardEvent } from "react";
 import { useRouter as useTanStackRouter } from "@tanstack/react-router";
 import { AnimatePresence, motion } from "motion/react";
-import { ArrowLeft, ArrowRight, Users, X } from "lucide-react";
-import { IntelligenceMark } from "@lictory/ui/intelligence-mark";
+import { ArrowLeft, ArrowRight, X } from "lucide-react";
 import { z } from "zod";
 import { Button } from "@lictory/ui/button";
 import { Input } from "@lictory/ui/input";
@@ -24,7 +23,6 @@ import { useWorkspace } from "@lictory/platform/components/workspace/provider";
 import { MutationRejected } from "@lictory/platform/data/mutations";
 import { useFinishSetup } from "@lictory/platform/routes/organization";
 import {
-  CardOptions,
   OnboardingFrame,
   OnboardingHeading,
   Steps,
@@ -79,25 +77,8 @@ export function OnboardingSetup({ canCreate = true }: { canCreate?: boolean }) {
     try {
       const saved = sessionStorage.getItem(storageKey);
       if (saved) {
-        const raw: unknown = JSON.parse(saved);
-        const parsed = draftSchema.safeParse(raw);
-        if (parsed.success) {
-          // A draft from before this choice must show it before enabling
-          // Lictory Intelligence.
-          const legacy = !z.object({ aiEnabled: z.boolean() }).safeParse(raw)
-            .success;
-          // Delivery and planning are no longer asked; a draft saved
-          // there resumes at the next question.
-          setDraft({
-            ...parsed.data,
-            step:
-              (legacy && parsed.data.step === steps.people) ||
-              parsed.data.step === steps.delivery ||
-              parsed.data.step === steps.planning
-                ? steps.intelligence
-                : parsed.data.step,
-          });
-        }
+        const parsed = draftSchema.safeParse(JSON.parse(saved));
+        if (parsed.success) setDraft(parsed.data);
       }
       const submitted = sessionStorage.getItem(`${storageKey}:attempt`);
       if (submitted) {
@@ -135,10 +116,7 @@ export function OnboardingSetup({ canCreate = true }: { canCreate?: boolean }) {
   }, [draft.step]);
   const update = (patch: Partial<Draft>) =>
     setDraft((d) => ({ ...d, ...patch }));
-  const flow = [steps.project, steps.intelligence, steps.people];
-  // Until the person chooses, Lictory Intelligence follows the server: on
-  // an installation without an AI provider it starts off.
-  const aiEnabled = draft.aiChosen ? draft.aiEnabled : directory.ai.available;
+  const flow = [steps.project, steps.people];
   const position = Math.max(0, flow.indexOf(draft.step as never));
   const go = (offset: number) => {
     const next = flow[position + offset];
@@ -153,7 +131,6 @@ export function OnboardingSetup({ canCreate = true }: { canCreate?: boolean }) {
       draft.name.trim() && /^[A-Z][A-Z0-9]{1,9}$/.test(effectiveKey),
     ),
     [steps.people]: true,
-    [steps.intelligence]: true,
   };
   const setupValid = flow.every((s) => valid[s]);
 
@@ -262,7 +239,6 @@ export function OnboardingSetup({ canCreate = true }: { canCreate?: boolean }) {
           readinessPolicy: "warn",
           iterationMode: "off",
           estimateScale: "fibonacci",
-          aiEnabled,
           iterationWeeks: 2,
           iterationStartDay: 1,
           invitations: draft.invites.length,
@@ -406,48 +382,6 @@ export function OnboardingSetup({ canCreate = true }: { canCreate?: boolean }) {
                   onName={(name) => update({ name })}
                   onKey={(key) => update({ key, keyTouched: true })}
                 />
-              </>
-            )}
-            {draft.step === steps.intelligence && (
-              <>
-                <OnboardingHeading title="Lictory Intelligence" />
-                <CardOptions
-                  label="Lictory Intelligence"
-                  value={aiEnabled ? "enabled" : "disabled"}
-                  onChange={(value) =>
-                    update({ aiEnabled: value === "enabled", aiChosen: true })
-                  }
-                  options={[
-                    {
-                      value: "enabled",
-                      title: "Enable Lictory Intelligence",
-                      description: "Litto, AI reviews and suggested fixes.",
-                      icon: <IntelligenceMark />,
-                    },
-                    {
-                      value: "disabled",
-                      title: "Keep Lictory Intelligence off",
-                      description: "No Litto, AI reviews or suggested fixes.",
-                      icon: <Users />,
-                    },
-                  ]}
-                />
-                {/* The choice is the two cards; one line under them, and
-                    what is sent behind a question for whoever asks it. */}
-                <div className="mt-5 space-y-2 text-xs leading-relaxed text-muted-foreground">
-                  {!directory.ai.available && (
-                    <p>No AI provider is configured on this server yet.</p>
-                  )}
-                  <details className="group">
-                    <summary className="w-fit cursor-default rounded-sm font-medium text-foreground focus-ring outline-none hover:underline">
-                      What is sent?
-                    </summary>
-                    <p className="mt-1">
-                      Relevant specs, discussions and organization context go to
-                      the configured AI provider. Off, nothing is sent.
-                    </p>
-                  </details>
-                </div>
               </>
             )}
             {draft.step === steps.people && (

@@ -118,14 +118,12 @@ import {
   actionCheckProblem,
   aiCommands,
   aiServerState,
-  aiPolicy,
   aiRunEntities,
   aiRunEntity,
   applyAiCommand,
   invalidateItemReviews,
   runsById,
   scheduleActionRuns,
-  setAiPolicy,
 } from "@lictory/core/domain/ai";
 
 export type Database = PostgresJsDatabase<typeof s>;
@@ -332,7 +330,7 @@ export async function directory(
       statuses: [],
       iterations: [],
       readiness: [],
-      ai: { enabled: false, ...aiServerState() },
+      ai: aiServerState(),
     };
   requireValue(
     organizations.find((o) => o.id === organizationId),
@@ -363,7 +361,6 @@ export async function organizationDirectory(
     disciplineMembers,
     disciplineRows,
     configurationRows,
-    ai,
     readinessRows,
   ] = await Promise.all([
     db
@@ -410,7 +407,6 @@ export async function organizationDirectory(
       .where(eq(s.discipline.organizationId, organizationId))
       .orderBy(asc(s.discipline.createdAt), asc(s.discipline.id)),
     deliveryDirectoryRows(db, organizationId),
-    aiPolicy(db, organizationId),
     db
       .selectDistinctOn([s.readinessRevision.projectId])
       .from(s.readinessRevision)
@@ -470,7 +466,7 @@ export async function organizationDirectory(
     readiness: projects.map((p) =>
       readinessRevisionSummary(p.id, latestReadiness.get(p.id)),
     ),
-    ai,
+    ai: aiServerState(),
   };
 }
 
@@ -2396,12 +2392,7 @@ export async function applyMutation(
     }
     const admin = isAdmin(membership);
     // Organization-wide commands are outside a project-limited agent's scope.
-    if (
-      isTypeCommand(c) ||
-      isSpaceCommand(c) ||
-      isKnowledgeCommand(c) ||
-      c.type === "setAiPolicy"
-    )
+    if (isTypeCommand(c) || isSpaceCommand(c) || isKnowledgeCommand(c))
       assertAgentProject(agentScope, null);
     if (isTypeCommand(c)) {
       await applyTypeCommand(tx, { organizationId, userId, admin, roster }, c);
@@ -2482,11 +2473,6 @@ export async function applyMutation(
         fingerprint,
         summary,
       );
-    }
-    if (c.type === "setAiPolicy") {
-      require(admin, "An organization administrator must decide whether Lictory Intelligence may be used.");
-      await setAiPolicy(tx, organizationId, userId, c.enabled);
-      return receipt(tx, organizationId, mutation.id, userId, fingerprint);
     }
     if (isProjectConfigurationCommand(c)) {
       // Configuration lives in the directory; commands that also move
@@ -3406,8 +3392,6 @@ export async function applyMutation(
         },
         log,
         actionCheck: (pullRequestId, sourceHeadId) =>
-          roster.ai.enabled &&
-          roster.ai.available &&
           project().aiActionPolicy === "required"
             ? actionCheckProblem(
                 tx,
@@ -3464,8 +3448,6 @@ export async function applyMutation(
             .limit(1);
           require(!roster.projects.length &&
             !previousSetup.length, "Initial setup has already been completed. Use settings to change configuration.", "conflict");
-          if (c.setup.aiEnabled !== undefined)
-            await setAiPolicy(tx, organizationId, userId, c.setup.aiEnabled);
         }
         await tx.insert(s.project).values({
           id: projectId,
@@ -5053,6 +5035,28 @@ export async function applyMutation(
           require(discipline.userIds.includes(
             c.userId,
           ), `The chosen reviewer is not a member of ${discipline.name}.`, "validation");
+        // Asking the same target twice on one revision adds no reviewer: one
+        // person would satisfy both requests. Naming another member of the
+        // discipline does add one (two reviews, two approvals).
+        const asked = before.some(
+          (r) =>
+            r.type === "review" &&
+            r.revisionId === latest!.id &&
+            r.status !== "cancelled" &&
+            r.responsibility === discipline.name &&
+            before.some(
+              (a) =>
+                a.type === "assignment" &&
+                a.reviewId === r.id &&
+                !a.withdrawnAt &&
+                (c.userId
+                  ? a.userId === c.userId
+                  : a.userId == null && a.disciplineId === c.disciplineId),
+            ),
+        );
+        require(!asked, c.userId
+          ? `${roster.members.find((m) => m.id === c.userId)?.name ?? "This person"} is already asked to review revision ${latest!.number} for ${discipline.name}.`
+          : `Anyone in ${discipline.name} is already asked to review revision ${latest!.number}. To add a reviewer, name a member of ${discipline.name}.`, "conflict");
         await tx.insert(s.review).values({
           id: c.reviewId,
           ...context,
@@ -5292,7 +5296,6 @@ export async function applyMutation(
         userId,
         before,
         policy: project().aiActionPolicy,
-        ai: roster.ai,
       });
     if (workItemId && c.type !== "createWorkItem")
       await tx
@@ -5366,10 +5369,7 @@ export async function applyMutation(
             (d) => d.projectId === projectId,
           ),
           memberIds: roster.members.map((m) => m.id),
-          actionRequired:
-            roster.ai.enabled &&
-            roster.ai.available &&
-            project().aiActionPolicy === "required",
+          actionRequired: project().aiActionPolicy === "required",
           hash: resultHash,
         }))
       log("pull_request_ready_to_merge", {
