@@ -2379,6 +2379,8 @@ cmd_admin() {
       first_administrator setup
       [ -z "$admin_email_created" ] || {
         note "Next: sign in at $(platform_url) as $admin_email_created, then open $(platform_url)/admin."
+        [ -n "$(setting LICTORY_AI_PROVIDER)$(setting OPENAI_API_KEY)" ] ||
+          note "Connect an AI model: sudo lictory ai setup (or $(platform_url)/admin/ai)."
       }
       ;;
     status)
