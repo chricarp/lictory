@@ -90,13 +90,19 @@ authorization, business rules, transactions and external side effects.
    decisions, approvals and audit logs are never rewritten. Approvals belong to
    a specific revision and become stale on material edits; resolving threads
    keeps history. Local client predictions never stand in for human decisions
-   (reviews, merges and approvals wait for the server).
+   (reviews, merges and approvals wait for the server). Audit meaningful
+   domain actions (not clicks) so anyone can answer who changed or approved
+   what, which revision was approved, what changed afterward, why something
+   merged and which pull request delivered it.
 6. **People decide.** Specification approvals, accepted scope, merged
    breakdowns, resolved discussions and recorded decisions are always a person's
-   act. Agents act with their owner's permissions narrowed by scope, audited as
-   `agent via owner`. Text (messages, issues, comments, model output) never
-   authorizes an action. The only automatic code merge is a project's Autopilot
-   policy, configured by a person, when every required check passes.
+   act. Never silently rewrite approved requirements, resolve discussions,
+   approve, or act in external systems (code hosts, Slack) unless a person
+   configured that automation. Agents act with their owner's permissions
+   narrowed by scope, audited as `agent via owner`. Text (messages, issues,
+   comments, model output) never authorizes an action. The only automatic code
+   merge is a project's Autopilot policy, configured by a person, audited and
+   visible on everything it governs, when every required check passes.
 7. **State machines in one place.** Every status people move is declared in
    `packages/core/src/contracts/state-machines.ts`
    ([state machines](docs/internals/state-machines.md)). Commands enforce with
@@ -117,9 +123,13 @@ authorization, business rules, transactions and external side effects.
 10. **Adapters and data ownership.** Keep external systems behind adapters
     (`CodeHostProvider` for GitHub/GitLab/Bitbucket, `ChatProvider` for Slack,
     `AgentHarness` for Claude Code/Codex/OpenCode/Gemini CLI/built-in, and AI
-    providers). Vendor payloads never enter the domain model. For any mirrored
-    data, define explicit ownership (local, external, one-way, immutable); no
-    silent overwrites.
+    providers). The domain knows branches, pull requests, checks, messages and
+    agent events, never vendor payloads, identity-provider objects, database
+    row shapes, websocket formats or model-provider schemas: complexity belongs
+    at boundaries. For every mirrored field, define ownership (owned here,
+    owned externally, one-way, two-way, immutable once recorded); two-way sync
+    needs deliberate conflict resolution, and external sync never silently
+    overwrites local decisions.
 11. **Reverse states and actionable errors.** When adding an action, implement
     its inverse (`resolve ↔ reopen`, `approve ↔ revoke`, `archive ↔ restore`,
     `assign ↔ unassign`, `blocking ↔ non-blocking`). One-way doors must be
@@ -127,9 +137,9 @@ authorization, business rules, transactions and external side effects.
     `"Something went wrong."`
 12. **Secrets and AI data boundaries.** Never log secrets. Send organization
     data only to the model provider the instance administrator configured, and
-    only the context the task needs (respecting external-system data-scope rules
-    such as Slack reads). Never send customer data to another vendor or use a
-    silent fallback.
+    only the context the task needs. Messages written in Slack reach a model
+    only when an administrator allowed it (apply `intelligenceMayReadSlack`).
+    Never send customer data to another vendor or use a silent fallback.
 
 ---
 
@@ -155,7 +165,9 @@ workspace `AGENTS.md` too.
 - **Outward actions and clean tree:** Do not open, publish or merge a pull
   request, deploy, or send messages unless explicitly asked. Never commit agent
   scratchpads, temporary plans, investigation notes, debugging data or model
-  transcripts. Report exactly which checks ran and any blockers.
+  transcripts. Report exactly which checks ran and any blockers. A person
+  remains accountable for contributed work and reviews its security, tenant
+  isolation and domain invariants.
 
 ---
 
@@ -169,10 +181,12 @@ working tree. This is mandatory for AI agents, including documentation-only
 changes. Targeted tests during implementation do not replace this final step.
 
 GitHub Actions CI ([the CI workflow](.github/workflows/ci.yml)) is a safety net,
-not a substitute: it runs static checks on every push, path-selected domain and
-`@smoke` browser tests when a PR is ready for review, and the full suite on
-nightly ([test tiers](docs/operations/development.md#test-tiers)). Run every
-command in this order, with the browser suite unsharded:
+not a substitute: on every pull request it runs static checks, and once the PR
+is ready for review the path-selected domain tests and `@smoke` browser
+workflows (the required `Verify` check stays red on a draft); the nightly runs
+every browser workflow
+([test tiers](docs/operations/development.md#test-tiers)). Run every command
+in this order, with the browser suite unsharded:
 
 ```sh
 bun install --frozen-lockfile
@@ -190,13 +204,16 @@ bun run test:e2e
 running ones instead), creates a disposable database with a free
 `E2E_PORT_OFFSET`, and cleans up afterwards including on failure and Ctrl-C. A
 run narrowed with `--only` or `--from` is not this final verification. For
-manual runs, use a disposable database and never the development or production
-database ([development runbook](docs/operations/development.md)).
+manual runs, migrate a new disposable database (never the development or
+production database) and drop it afterwards, also on failure
+([development runbook](docs/operations/development.md)).
 
 If any step fails, fix the cause and rerun on the final tree. Do not skip
 checks, narrow suites, lower audit thresholds, or alter unrelated user edits to
-make checks pass. Report the commands run, their results, and any exact blockers
-in the final response and PR description. If the sequence changes, update this
+make checks pass. Never push or open or update a PR while checks fail; if a
+required service or tool is unavailable, report the exact blocker and leave the
+push or PR step pending. Report the commands run and their results in the
+final response and PR description. If the sequence changes, update this
 section, `docs/operations/development.md` and `scripts/verify.ts` together
 (enforced by `packages/core/src/release/verify-command.test.ts`).
 
@@ -212,10 +229,13 @@ section, `docs/operations/development.md` and `scripts/verify.ts` together
 - For UI changes, verify the full end-to-end interaction (not just that a button
   renders) and check accessibility
   ([accessibility](docs/internals/accessibility.md)).
+- Do not fix only the visible happy path. Check every surface a domain change
+  crosses (the affected-surfaces list in the
+  [PR template](.github/pull_request_template.md)), including failure recovery.
 
 ---
 
-# When a model call fails
+# Lictory Intelligence
 
 Lictory Intelligence is part of every organization. Do not add switches, `"AI
 disabled"` states, or code paths for an organization without AI.
@@ -223,6 +243,25 @@ disabled"` states, or code paths for an organization without AI.
 The only moment without a model is initial **instance setup**, before an
 instance administrator connects a model provider: that is one setup gate, not a
 mode handled across the product.
+
+## What AI produces
+
+AI improves information quality; it does not produce ceremonial text. Look for
+missing information, contradictions, ambiguity, impact, related knowledge, edge
+cases and decomposition, before style.
+
+```text
+Bad:    "Rewrite this story professionally."
+Better: "The requirement describes a retry but does not define idempotency."
+```
+
+- Present AI changes as proposals that show what the AI found, the evidence it
+  used and what content would change. Cite internal knowledge when possible.
+- Never present uncertain model inference as established product behavior.
+  Code describes implementation; specifications describe intended behavior, so
+  be conservative inferring product behavior from source code alone.
+
+## When a model call fails
 
 - Treat AI providers as replaceable adapters. Separate prompt construction,
   retrieval/context, model execution, structured output validation and product
@@ -247,19 +286,25 @@ mode handled across the product.
    are the product — never reduce it to a rich-text editor with comments.
 2. **Human decisions remain authoritative.** AI and agents draft, question,
    implement, review code and open pull requests, but people decide what enters
-   a specification. Present AI changes as inspectable proposals with citations;
-   prioritize missing information, contradictions, ambiguity and edge cases over
-   stylistic rewriting. Rank authoritative sources (approved specs, decisions,
-   Lictory Spaces pages) above transient chat or source code alone.
+   a specification. AI-changed text reads as proposed, not authoritative
+   ([Lictory Intelligence](#lictory-intelligence)). Rank authoritative sources
+   (approved specifications, decisions, Lictory Spaces pages) above transient
+   discussion.
 3. **Collaboration reduces meetings.** Anchor discussions to exact text ranges,
-   sections, revisions or pull requests. Channels start conversations; promote
-   conclusions into proposals, decisions or anchored discussions that link back.
-4. **Product, engineering and QA are equal participants.** Surface relevant
-   concerns per discipline (Product, Engineering, QA, Security, Operations)
-   without forcing every discipline to fill every field.
+   sections, revisions, proposed changes or review concerns rather than a
+   generic comment feed. Channels start conversations; promote conclusions into
+   proposals, decisions or anchored discussions that link back. A channel is
+   never the only record of a decision.
+4. **Product, engineering and QA are equal participants.** Never encode a
+   workflow where Product writes and Engineering merely approves. Surface the
+   concerns the feature raises per discipline (Product, Engineering, QA,
+   Security, Operations) without forcing every discipline to fill every field.
 5. **Delivery is native.** One system owns work items, workflows, boards,
    backlogs, sprints/cycles, estimates and relations, with Linear-like
-   simplicity. Readiness gates starting spec-backed work per project policy.
+   simplicity. Lictory does not track work managed in another delivery system
+   (no dual tracking), and does not grow into time tracking, capacity planning,
+   portfolio suites or workflow builders with transition rules. Readiness gates
+   starting spec-backed work per project policy.
 6. **Readiness is evidence, not a status label.** Represent readiness as checks
    (content present, no open blocking threads, required approvals valid on the
    current revision, policy checks). Status summarizes checks; it never replaces
@@ -272,7 +317,15 @@ mode handled across the product.
    report.
 9. **Complexity is the enemy.** Prefer strong defaults, explicit state,
    domain-specific workflows, fewer concepts and boring infrastructure over
-   giant admin panels, arbitrary workflow engines or decorative cleverness.
+   giant admin panels, arbitrary workflow engines or decorative cleverness. A
+   small team starts with no configuration; a large company adds governance
+   without a new mental model. Understand the actual invariant, then implement
+   the smallest model that preserves it: no abstractions because they look
+   clean, no complexity kept because existing code has it, reversible over
+   destructive operations, domain concepts over framework concepts, and event
+   architecture only where history, async work, integrations, notifications or
+   audit need it. If the basic workflow needs a tutorial, simplify the
+   workflow.
 
 ---
 
@@ -288,8 +341,8 @@ Inside Lictory Work, a specification moves:
 and may return to an earlier stage at any point; preserve every transition in
 history.
 
-**Git-style semantics** guide the mechanics without exposing Git jargon to
-non-Git users: Project (`repository`), Proposal/branch (`branch`), Revision
+**Git-style semantics** guide the mechanics; product and QA people must never
+need to understand Git, so UI language stays in requirements terms: Project (`repository`), Proposal/branch (`branch`), Revision
 (`commit`), Diff (`changes`), Review (`pull request`), Thread (`inline comment`),
 Suggestion (`suggested change`), Approval policy (`required approval`),
 Readiness check (`status check`), Approved specification (`merge`).
@@ -305,10 +358,16 @@ routes.
 - **Document first, minimal enterprise UI.** Keep the specification central and
   workflow state (revision, blockers, reviewers, approvals, readiness) visible
   without hiding it in modals, dense grids or twenty-column tables.
-- **Performance and realtime.** The durable server state is authoritative;
-  clients tolerate reconnection, concurrent edits and stale views. Avoid
-  unnecessary rerenders, full-document sends, unbounded lists or polling when
-  events exist.
+- **Realtime, fundamentally asynchronous.** The durable server state is
+  authoritative and correctness never depends on timing: clients tolerate
+  reconnection, duplicate or reordered events, concurrent edits and stale
+  views, and reviewers are rarely online together.
+- **Performance regressions are product regressions.** Avoid unnecessary
+  rerenders, full-document serialization or sends for small changes, unbounded
+  comment or history lists, repeated diff computation, oversized AI context,
+  decorative animation and polling when events exist. Prefer incremental
+  updates, virtualize large collections, and measure before adding optimization
+  machinery.
 - **Notifications unblock work.** Notify for review requests, blocking comments,
   invalidated approvals, ready transitions, explicit mentions and agent sessions
   waiting on a person — not every revision or non-blocking comment.
@@ -338,25 +397,25 @@ Use these terms consistently across code, APIs, UI copy and docs. Always say
 
 - **Organization:** Company or workspace containing people, agents, projects, teams, channels, spaces, integrations and policies.
 - **Project:** Product area inside an organization (e.g. Payments); owns work items and keys (`PAY-142`), members, disciplines, workflow, types, iterations and readiness policy.
-- **Team:** Vertical group inside one project; narrows boards/backlogs and grants access to team spaces, owns no workflow config, grants no item capabilities.
+- **Team:** Vertical group inside one project; narrows boards/backlogs and grants access to team spaces, owns no workflow config, grants no item capabilities. A work item belongs to exactly one project and optionally one team; moving it between teams never changes its key, status or iteration.
 - **Application / project role:** Administrative authority (Better Auth org owner/admin, project admin/member). Grants no work-item capabilities.
-- **Instance administrator:** Manages one installation's accounts, instance admins, AI provider and access policy; has no access to any organization's work.
-- **Discipline:** Per-project kind of work (Product, Engineering, QA, Security, UX); routes reviews and grants work-item capabilities. Never conflate with roles.
-- **Work item / type:** Unit of work (`PAY-142`) with an org-wide type (Epic, Story, Task, Bug, Subtask by default). Carries hierarchy level and whether it has a specification.
+- **Instance administrator:** Manages one installation's accounts, instance admins, organizations, AI provider and access policy; has no access to any organization's work.
+- **Discipline:** Per-project kind of work (Product, Engineering, QA, Security, UX); its name is the review responsibility, and it grants its members' work-item capabilities (edit specifications, change properties, request reviews, be asked to review). A person may hold several, different per project. Never conflate with roles.
+- **Work item / type:** Unit of work (`PAY-142`) with an org-wide type (Epic, Story, Task, Bug, Subtask by default). Carries hierarchy level and whether it has a specification; only spec-backed types are refined, reviewed and checked for readiness.
 - **Proposal / Specification:** Rough initial intent refined into the structured behavioral contract being reviewed.
 - **Revision:** Immutable snapshot of specification content; basis for diffs, approvals and stale-review detection.
-- **Live draft:** Shared real-time working tree of a page branch or specification; never history until sealed into a commit or revision.
+- **Live draft:** Shared real-time working tree of a page branch or specification; never history until sealed into a commit or revision, and only commits and revisions are reviewed, approved or published.
 - **Review / Approval:** Request for people or a discipline to evaluate a revision; approval binds to that revision and stales on material edits.
 - **Thread / Suggestion:** Context-anchored discussion (open/resolved, blocking/non-blocking) vs actionable proposed text change (accepted creates a new revision).
 - **Check / Decision:** Automated readiness check (informative or blocking per the project's readiness policy) vs durable conclusion promoted from discussion.
 - **Delivery item / Workflow status:** Child item recording `sourceRevisionId`; project status in fixed category (`backlog`, `unstarted`, `started`, `done`, `canceled`), always separate from refinement state (`draft`, `refinement`, `in_review`, `ready`).
-- **Iteration / Relation:** Time-box: manual sprint or automatic cycle (one active per project). Directed link: `blocks`, `relates`, `duplicates`.
-- **Space / Page / Publish:** Knowledge container (org/project/team) of nested pages with commits, branches and PRs; publishing updates `main`. Not work items.
+- **Iteration / Relation:** Time-box: manual sprint or automatic cycle (one active per project); reports come from recorded events and freeze at completion. Directed link: `blocks`, `relates`, `duplicates`.
+- **Space / Page / Publish:** Knowledge container (org/project/team) of nested pages with commits, branches and PRs; publishing updates `main`. Editable by members of its project or team by default, or restricted to named people. Not work items.
 - **Channel:** Named org/project/team conversation (plus fixed-member DMs) with people and agents; one-level threads; promotes outcomes to proposals, decisions or anchored discussions.
-- **Agent / Role / Steering:** Non-human member (`owner ∩ scope`); short display role + home (grants nothing); owner-edited versioned instructions recorded per session.
-- **Agent memory / Session:** Owner/admin-private notes (information, never permission or team knowledge). One task run with append-only event log and steering thread.
-- **Runner / Claim / Responsibility:** Machine running `lictory-runner` in isolated worktrees (hosted agents need none). Lease on a claimable item. Standing schedule/event task firing sessions.
-- **Autonomy policy / Definition of Done:** Project factory level: `Assist`, `Build` or `Autopilot`. Delivery evidence checks that complete an item and record the delivered revision.
+- **Agent / Role / Steering:** Non-human member (`owner ∩ scope`): a coding harness on a runner, a hosted agent in Lictory, an external MCP client, or Lictory Intelligence. Role: short display role + home (grants nothing). Steering: versioned instructions recorded per session; only the owner changes them, never the agent.
+- **Agent memory / Session:** Owner/admin-private notes (information, never permission or team knowledge; retiring a note keeps the record). One task run with append-only event log and steering thread; it can wait for a person's answer or approval.
+- **Runner / Claim / Responsibility:** Machine running `lictory-runner` sessions in isolated worktrees; connects outbound, holds leases, gets short-lived scoped credentials per session (hosted agents need none). Lease by a session on one item the readiness policy allows to start. Standing task on a schedule or an event from a fixed catalog; each firing is one session attributed to the responsibility and the person who set it, at most once per slot or event.
+- **Autonomy policy / Definition of Done:** Project factory level: `Assist` (agents help when asked), `Build` (ready work dispatched to agents; people merge) or `Autopilot` (Lictory merges an agent's pull request when every required check passes). Delivery checks (linked PR merged, required CI passed, reviewer approval, acceptance criteria verified) that complete an item and record the delivered revision.
 - **Code host:** GitHub, GitLab or Bitbucket via adapter; owns repos, branches, PRs, issues and checks; Lictory owns links to work items.
 
 ---
@@ -374,6 +433,7 @@ Use these terms consistently across code, APIs, UI copy and docs. Always say
   [spaces](docs/internals/spaces.md), [channels](docs/internals/channels.md),
   [ai](docs/internals/ai.md), [shell](docs/internals/shell.md)) and runbooks in
   `docs/operations/`. Index new documents in [`docs/README.md`](docs/README.md).
+  Document durable concepts, not lists of files, classes, endpoints or fields.
   Workspace map: [`README.md`](README.md#repository-layout).
 - **Focused pull requests:** One coherent problem per PR with a conventional
   commit title (`feat(review): invalidate approvals after material revisions`).
@@ -381,4 +441,4 @@ Use these terms consistently across code, APIs, UI copy and docs. Always say
   [`.github/pull_request_template.md`](.github/pull_request_template.md).
   Explain the problem, chosen behavior, tradeoffs and verification, and add a
   `## Release notes` section whenever a PR changes user-facing behavior or
-  requires an upgrade action.
+  requires an upgrade action. UI changes carry screenshots when practical.
