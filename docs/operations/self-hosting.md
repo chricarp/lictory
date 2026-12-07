@@ -216,6 +216,7 @@ when a step fails). Elsewhere (`--yes`, pipes, CI) it prints plain text;
 8. **Checking** that `https://<host>/readyz` answers; the timers start.
 9. **First administrator**: the account that manages Lictory and the
    organization it owns ([below](#the-first-administrator)).
+
 It ends with **Next steps**: the address, the admin console
 (`https://<host>/admin`) and, when no AI provider is set in the environment,
 how to connect a language model (`sudo lictory ai setup` or
