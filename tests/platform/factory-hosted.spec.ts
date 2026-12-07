@@ -24,7 +24,6 @@ test("an agent that works in Lictory answers a mention in its thread, with no ru
     key: "HST",
     users: ["Ada"],
   });
-  await seeded.command({ type: "setAiPolicy", enabled: true });
   const channelId = crypto.randomUUID();
   await seeded.command({
     type: "createChannel",

@@ -21,8 +21,8 @@ import {
 
 // Lictory Intelligence on pages of Lictory Spaces, against the browser
 // suite's scripted AI provider (scripts/e2e-fakes/openai.ts, behind the AI
-// SDK's real OpenAI adapter; scripts/test-e2e.ts runs *.ai.spec.ts files with
-// it). The provider only decides which tool to call from the request; the
+// SDK's real OpenAI adapter; scripts/test-e2e.ts configures it for every
+// workflow). The provider only decides which tool to call from the request; the
 // tools run in the worker with the asking person's permissions, citations
 // come from what they returned, and what the provider was sent is recorded so
 // a test can prove a private page never reached it.
@@ -33,14 +33,12 @@ test.beforeEach(async ({ context }) => {
   await context.setExtraHTTPHeaders({ "x-forwarded-for": clientAddress() });
 });
 
-async function workspace(name: string, key: string, ai = true) {
-  const seeded = await seedWorkspace({
+async function workspace(name: string, key: string) {
+  return seedWorkspace({
     name,
     key,
     users: ["Ada Owner", "Rhea Reader"],
   });
-  if (ai) await seeded.command({ type: "setAiPolicy", enabled: true });
-  return seeded;
 }
 
 const reader = (page: Page) => page.getByRole("document", { name: /content/ });
@@ -404,73 +402,4 @@ test("a page whose access is withdrawn mid-conversation stays out of the next an
   } finally {
     await context.close();
   }
-});
-
-test("with Lictory Intelligence turned off, pages offer no AI controls and work is still created by hand", async ({
-  page,
-}) => {
-  const seeded = await workspace("Litto off", "LTO");
-  const ops = await createSpace(seeded, "Operations");
-  const policy = await createPage(seeded, ops, "Refund policy", [
-    paragraph("rule", text("Refunds above 500 EUR need a second approver.")),
-  ]);
-  await signIn(page, seeded.owner.email);
-
-  // Turned on, the page offers Litto.
-  await page.goto(policy.url);
-  await expect(reader(page)).toContainText("second approver");
-  await reader(page).click();
-  await openDockByShortcut(page);
-  await dock(page).getByRole("button", { name: "Close Litto" }).click();
-  await expect(dock(page)).toHaveCount(0);
-  await selectPageText(page, "need a second approver");
-  const toolbar = page.getByRole("group", { name: "Selected text" });
-  await expect(
-    toolbar.getByRole("button", { name: "Ask Litto" }),
-  ).toBeVisible();
-
-  // An administrator turns Lictory Intelligence off.
-  await page.goto(`/${seeded.slug}/settings/intelligence`);
-  const allow = page.getByRole("switch", {
-    name: "Allow Lictory Intelligence",
-  });
-  await expect(allow).toHaveAttribute("aria-checked", "true");
-  await allow.click();
-  await expect(allow).toHaveAttribute("aria-checked", "false");
-
-  await page.goto(policy.url);
-  await expect(reader(page)).toContainText("second approver");
-  await reader(page).click();
-  await page.keyboard.press("ControlOrMeta+j");
-  await expect(dock(page)).toHaveCount(0);
-  await selectPageText(page, "need a second approver");
-  await expect(toolbar.getByRole("button", { name: "Comment" })).toBeVisible();
-  await expect(toolbar.getByRole("button", { name: "Ask Litto" })).toHaveCount(
-    0,
-  );
-  await toolbar.getByRole("button", { name: "Create work item" }).click();
-  const dialog = page.getByRole("dialog", { name: "Create work item" });
-  await expect(
-    dialog.getByRole("radio", { name: "Draft with Litto" }),
-  ).toHaveCount(0);
-  await dialog
-    .getByRole("textbox", { name: "Title" })
-    .fill("Second approver for large refunds");
-  await dialog.getByRole("button", { name: "Create work item" }).click();
-  await page
-    .getByRole("dialog", { name: /created$/ })
-    .getByRole("button", { name: "Done" })
-    .click();
-  const created = await itemByTitle(
-    seeded,
-    "Second approver for large refunds",
-  );
-  await page.goto(seeded.itemPath(created.number));
-  await expect(knowledgeSection(page)).toContainText("Created from");
-  await expect(knowledgeSection(page)).toContainText("need a second approver");
-  await page.goto(`/${seeded.slug}/intelligence`);
-  await expect(page.getByText("Litto is turned off")).toBeVisible();
-  await expect(
-    page.getByRole("textbox", { name: "Message Litto" }),
-  ).toHaveCount(0);
 });

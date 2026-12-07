@@ -13,10 +13,10 @@
 // documentation is built and served only when the selected tests include it.
 //
 // External services are local stand-ins (scripts/e2e-fakes): code hosts, a
-// Slack workspace and, for the workflows of Lictory Intelligence
-// (*.ai.spec.ts), a scripted AI provider. Those workflows run last, against the API and worker
-// restarted with the provider configured: every other workflow keeps a
-// server without AI, as a default installation has.
+// Slack workspace and a scripted AI provider, configured for every workflow
+// as a set-up installation has it. The instance-setup workflows
+// (*.setup.spec.ts) run last, against the API and worker restarted with no AI
+// settings at all: they connect the scripted provider in the admin console.
 import { spawn, type ChildProcess } from "node:child_process";
 import { cpSync, existsSync, mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -112,8 +112,7 @@ const appEnv = {
   // Connectors reach the spec's local MCP server
   // (tests/platform/connectors.spec.ts).
   CONNECTORS_ALLOW_PRIVATE_NETWORKS: "true",
-  // No AI provider, except for the workflows of Lictory Intelligence (the
-  // scripted provider below).
+  // The scripted provider below, or none for the instance-setup workflows.
   OPENAI_API_KEY: "",
   // No file storage: the suite checks that attachments explain they are
   // unavailable, even when a developer's .env points S3_* at MinIO.
@@ -322,20 +321,14 @@ if (shard) {
   if (!files.length) process.exit(0);
 }
 if (!files.length) throw new Error("No browser tests match these arguments.");
-// Workflows of Lictory Intelligence run after the others, against the API and
-// worker restarted with the scripted AI provider: configured in their
-// environment (*.ai.spec.ts, as existing installations do), or by an instance
-// administrator in the admin console (*.ai-console.spec.ts, which starts
-// with no AI settings at all and stores its own).
-const needsAi = (file: string) => file.endsWith(".ai.spec.ts");
-const configuresAi = (file: string) => file.endsWith(".ai-console.spec.ts");
+// Every workflow runs against the scripted AI provider configured in the
+// environment, except the instance-setup ones (*.setup.spec.ts): they run
+// last, against the API and worker restarted with no AI settings at all, and
+// an instance administrator connects the provider in the admin console.
+const setsUp = (file: string) => file.endsWith(".setup.spec.ts");
 const phases = [
-  {
-    ai: false,
-    files: files.filter((file) => !needsAi(file) && !configuresAi(file)),
-  },
-  { ai: false, console: true, files: files.filter(configuresAi) },
-  { ai: true, files: files.filter(needsAi) },
+  { ai: true, files: files.filter((file) => !setsUp(file)) },
+  { ai: false, setup: true, files: files.filter(setsUp) },
 ].filter((phase) => phase.files.length);
 const projects = new Set(
   files.flatMap((file) => [...(listed.get(file)?.projects ?? [])]),
@@ -561,7 +554,7 @@ try {
   for (const [index, phase] of phases.entries()) {
     if (index > 0) {
       console.log(
-        `Restarting the API and worker ${phase.ai ? "with" : "without"} the scripted AI provider${"console" in phase ? " (configured in the admin console)" : ""} for ${phase.files.join(", ")}.`,
+        `Restarting the API and worker ${phase.ai ? "with" : "without"} the scripted AI provider${"setup" in phase ? " (connected in the admin console)" : ""} for ${phase.files.join(", ")}.`,
       );
       await startBackend(phase.ai);
       await waitFor("api", `http://localhost:${ports.api}/readyz`);
@@ -584,9 +577,7 @@ try {
         E2E_FAKE_GITLAB_URL: fakeCodeHosts[1]!.url,
         E2E_FAKE_BITBUCKET_URL: fakeCodeHosts[2]!.url,
         E2E_FAKE_SLACK_URL: fakeSlack.url,
-        ...((phase.ai || "console" in phase) && {
-          E2E_SCRIPTED_AI_URL: scriptedAi.url,
-        }),
+        E2E_SCRIPTED_AI_URL: scriptedAi.url,
         // Tests seed through the domain writer, which records in each
         // organization's directory whether the server has an AI provider
         // (and which): the same answer as the API and worker of this phase.

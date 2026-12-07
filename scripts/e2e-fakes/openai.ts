@@ -1,7 +1,8 @@
-// A scripted model behind OpenAI's Responses API, for browser workflows of
-// Lictory Intelligence (tests/platform/*.ai.spec.ts). The API and worker reach
-// it through the AI SDK's own OPENAI_BASE_URL setting, which scripts/test-e2e.ts
-// sets only for those workflows; nothing in the application knows it exists.
+// A scripted model behind OpenAI's Responses API: the AI provider of every
+// browser workflow except the instance-setup ones (tests/**/*.setup.spec.ts).
+// The API and worker reach it through the AI SDK's own OPENAI_BASE_URL
+// setting, which scripts/test-e2e.ts sets; nothing in the application knows
+// it exists.
 //
 // It is deliberately small and honest. It decides what a model would do from
 // the request alone (the person's words, the page context the server wrote and
@@ -9,8 +10,10 @@
 // server sends: tools still run in the worker with the person's permissions,
 // citations are rendered from those real tool results, and a source the
 // person cannot read never reaches it. It records every request so a test can
-// prove what was (not) sent to the provider. A request it has no script for
-// fails with a provider error instead of inventing an answer.
+// prove what was (not) sent to the provider. Reviews and conversation titles
+// nobody scripted get a neutral answer (no findings; the first words); any
+// other request it has no script for fails with a provider error instead of
+// inventing an answer.
 //
 // Scripts:
 // - "Which work items does this page mention?" reads the page in the context
@@ -286,6 +289,10 @@ function structured(body: Body) {
       strengths: [],
       findings: [],
     };
+  // Every browser workflow runs with this provider, and projects review pull
+  // requests automatically: reviews a test did not script find nothing.
+  if (name === "item_review" || name === "pull_request_review")
+    return { summary: "No findings.", strengths: [], findings: [] };
   return null;
 }
 
