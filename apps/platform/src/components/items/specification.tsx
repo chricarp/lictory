@@ -237,6 +237,7 @@ export type QuoteDraft = { quote: string; section: string; occurrence: number };
 
 // The thread under a pointer event, from the marks of discussed passages.
 const selectionAction = buttonClass({ variant: "ghost", size: "sm" });
+const selectionAskAction = buttonClass({ variant: "ghost", size: "icon" });
 
 const threadAt = (target: EventTarget | null) =>
   (target as HTMLElement | null)
@@ -549,14 +550,18 @@ function Reader({
                   <PenLine aria-hidden className="size-3.5" /> Suggest
                 </ToolbarButton>
               )}
+              {/* The mark alone, as in the page header on phones: with
+                  three worded actions the bar no longer fits after a
+                  selected line and drops onto the next line's words. */}
               {canAsk && (
                 <ToolbarButton
-                  className={selectionAction}
+                  aria-label="Ask Litto"
+                  title="Ask Litto"
+                  className={selectionAskAction}
                   onMouseDown={(e) => e.preventDefault()}
                   onClick={() => dock.open()}
                 >
-                  <IntelligenceMark className="size-3.5 text-primary" /> Ask
-                  Litto
+                  <IntelligenceMark className="size-3.5 text-primary" />
                 </ToolbarButton>
               )}
             </Toolbar>
