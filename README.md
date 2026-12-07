@@ -67,7 +67,7 @@ every readiness check passes.
 
 ### Refine the specification together
 
-![A specification at revision 2 with one open blocking discussion, two of four readiness checks passing, and Engineering and QA reviews requested](apps/docs/public/screenshots/specification-review.webp)
+![PAY-2 at revision 2 with one open blocking discussion, two of four readiness checks passing, Engineering's approval of revision 1 outdated, and Engineering and QA reviews requested again](apps/docs/public/screenshots/specification-review.webp)
 
 The specification stays in the center. The right panel shows who reviewed which
 revision and the evidence behind readiness. Editing the text makes earlier
@@ -76,7 +76,7 @@ check passes.
 
 ### Review changes and the delivery breakdown
 
-![A specification pull request with a proposed breakdown of three subtasks and discussions below](apps/docs/public/screenshots/reviewed-breakdown.webp)
+![A pull request on PAY-4 proposing three new tasks, waiting on the required QA and Engineering approvals, with the Lictory Intelligence review passed](apps/docs/public/screenshots/reviewed-breakdown.webp)
 
 Branches let teammates and agents propose text changes and child delivery items
 without overwriting the agreed specification. Approvals and unresolved blockers
@@ -84,7 +84,7 @@ gate merging.
 
 ### Keep the agreement visible during delivery
 
-![An accepted specification at revision 1 with Engineering and QA approvals and four passing readiness checks](apps/docs/public/screenshots/accepted-scope.webp)
+![PAY-7 accepted for delivery: revision 1 with Engineering and QA approvals, four of four readiness checks and Accepted revision 1 under Delivery](apps/docs/public/screenshots/accepted-scope.webp)
 
 Accepting a revision records what the team agreed to build, separate from
 readiness. Later edits stay reviewable, and delivery runs natively in Lictory:
