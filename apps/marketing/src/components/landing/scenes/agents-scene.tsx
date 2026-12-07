@@ -148,7 +148,7 @@ const LINES = [
     Lictory · connected over MCP
   </span>,
   <span key="1" className="dim">
-    → tools/call getWorkItem PAY-142
+    → tools/call getWorkItem PAY-136
   </span>,
   <span key="2" className="dim">
     ← Retry failed payments, revision 12
@@ -238,7 +238,7 @@ function History({ s }: { s: S }) {
     <div className="ag-history">
       <div className="ag-history-head">
         <span>History</span>
-        <span className="ag-history-key">PAY-142</span>
+        <span className="ag-history-key">PAY-136</span>
       </div>
       <div className="ag-track" data-crop>
         {HISTORY.map((row) => (

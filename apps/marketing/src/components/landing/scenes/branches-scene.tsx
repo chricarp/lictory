@@ -507,7 +507,7 @@ function Scene({ s, layout }: { s: S; layout: Layout }) {
   const wide = layout === "wide";
   const lead = (
     <div className="hs-lead">
-      <span className="hs-key">PAY-142</span>
+      <span className="hs-key">PAY-136</span>
       <span className="hs-item">Retry failed payments</span>
       {wide ? (
         <span className="hs-tabs">
