@@ -587,6 +587,7 @@ export async function scheduleActionRuns(
       ),
     );
   if (!prs.length) return;
+  // Only the source branches of open pull requests, not the item's history.
   const branches = await tx
     .select()
     .from(s.specificationBranch)
@@ -594,6 +595,10 @@ export async function scheduleActionRuns(
       and(
         eq(s.specificationBranch.organizationId, organizationId),
         eq(s.specificationBranch.workItemId, workItemId),
+        inArray(
+          s.specificationBranch.id,
+          prs.map((pr) => pr.sourceId),
+        ),
         isNull(s.specificationBranch.deletedAt),
       ),
     );

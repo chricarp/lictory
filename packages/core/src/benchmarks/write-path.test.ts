@@ -48,9 +48,12 @@ const budget: Record<
   decideReview: { statements: 70, rows: 131, growth: 21 },
   addRelation: { statements: 67, rows: 94, growth: 2 },
   archiveWorkItem: { statements: 66, rows: 93, growth: 2 },
-  createBranch: { statements: 71, rows: 130, growth: 31 },
-  commitBranch: { statements: 76, rows: 151, growth: 42 },
-  createPullRequest: { statements: 74, rows: 150, growth: 28 },
+  // A new pull request or head queues the Lictory Intelligence review action
+  // (the default advisory policy): the open pull requests, their source
+  // branches and the item's runs are read, and a run is written and signalled.
+  createBranch: { statements: 71, rows: 133, growth: 34 },
+  commitBranch: { statements: 76, rows: 154, growth: 45 },
+  createPullRequest: { statements: 80, rows: 163, growth: 34 },
   createLabel: { statements: 35, rows: 52, growth: 4 },
   updateStatus: { statements: 83, rows: 362, growth: 119 },
   createChannel: { statements: 31, rows: 41, growth: 0 },
