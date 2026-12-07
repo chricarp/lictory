@@ -6,7 +6,7 @@ import { expectNoAccessibilityViolations } from "../helpers/accessibility";
 const pages = [
   "/",
   "/getting-started",
-  "/factory/agents-at-work",
+  "/factory/agents",
   "/factory/runners",
   "/basics/account",
   "/basics/accessibility",
@@ -36,7 +36,7 @@ test("deep pages keep the sidebar's labels whole and commands readable beside th
   await page.waitForLoadState("networkidle");
   const sidebar = page.locator("#nd-sidebar");
   await expect(
-    sidebar.getByRole("link", { name: "Agents, autonomy and Done" }),
+    sidebar.getByRole("link", { name: "Autonomy and Done" }),
   ).toHaveAttribute("data-active", "true");
   expect(await sidebar.evaluate((element) => element.scrollLeft)).toBe(0);
   // The pages are navigation: each group a heading over a list of links.
@@ -49,7 +49,7 @@ test("deep pages keep the sidebar's labels whole and commands readable beside th
       .getByRole("listitem")
       .filter({ has: page.getByRole("heading", { name: "Factory" }) })
       .getByRole("list")
-      .getByRole("link", { name: "Agents, autonomy and Done" }),
+      .getByRole("link", { name: "Autonomy and Done" }),
   ).toBeVisible();
   await expect(sidebar.locator("p", { hasText: "Concepts" })).toHaveCount(0);
 
