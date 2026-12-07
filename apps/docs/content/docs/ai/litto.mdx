@@ -18,7 +18,7 @@ that is a decision or hard to undo.
 - **Catch up.** "Where does PAY-2 stand?", "Summarize the discussion",
   "What needs my review?"
 - **Check an agreement.** "What did we decide about capture retries?" Litto
-  searches [product knowledge](/search/product-knowledge) and cites what it
+  searches [product knowledge](/search#product-knowledge) and cites what it
   found.
 - **Find gaps.** "What is missing here?" on a passage of a specification.
 - **Turn material into work.** Paste meeting notes or a customer request and
@@ -36,12 +36,8 @@ that is a decision or hard to undo.
   and choose **Ask Litto** in the toolbar.
 - **From the command palette**: type a question and choose **Ask Litto:
   “…”**, which sends it right away ([search](/search)).
-- **On its own page**: choose **Litto** in the sidebar for your
-  conversations. With Lictory Intelligence on, it is also your
-  organization's home page.
-
-Litto needs Lictory Intelligence on for your organization
-([turn it on](/ai#turn-it-on-for-your-organization)).
+- **On its own page**: choose **Litto** in the sidebar for your saved
+  conversations.
 
 ## Ask about what you are looking at
 
@@ -76,7 +72,7 @@ access, so it never shows Litto anything you cannot read.
 
 Litto answers from what it reads, not from memory:
 
-- It searches [product knowledge](/search/product-knowledge) before
+- It searches [product knowledge](/search#product-knowledge) before
   describing how the product behaves, weighing approved and delivered
   revisions above decisions, and decisions above pages. When a page disagrees
   with an agreement, it names both.
@@ -242,34 +238,20 @@ needed for your answer to a question or approval.
 
 ## Dictate
 
-Choose **Dictate** in the composer, or press `Ctrl Shift Space` (`⌘ ⇧ Space`
-on a Mac), and speak. Words appear at your cursor, and you can keep editing
-while you talk. Nothing is sent until you send it. `Esc` cancels and removes
-dictated words you have not edited.
+When your installation has a speech-to-text model configured
+([AI providers](/self-hosting/ai-providers#dictation)), choose **Dictate** in
+the composer or press `Ctrl Shift Space` (`⌘ ⇧ Space` on a Mac) and speak.
+Words appear at your cursor, and you can edit while talking. `Esc` cancels and
+removes unedited dictated words.
 
-Your audio goes straight from your browser to the AI provider; Lictory
-neither records nor stores it.
+Live dictation streams straight from your browser to the provider; recorded
+clips go through your server without being stored or logged.
 
 ## What to watch for
 
 - **Litto acts as you.** A pull request Litto opens is yours, and you cannot
-  approve a change you contributed to. Several agents using your identity do
-  not count as independent reviewers.
-- **Approve with care.** The approval card shows exactly what will run.
-  Decline anything you did not intend.
-- **Answers are proposals.** Check cited versions before you rely on an
-  answer, especially for behavior nobody recorded.
-- **Live drafts are invisible to Litto.** Commit or publish the text first,
-  or paste it into the conversation.
-
-## Tips
-
-- Select the exact passage before asking "What is missing here?": answers
-  about a selection are short and specific.
-- Ask "Does this match what was agreed?" on a page passage to compare it with
-  the approved specification it cites.
-- Pin conversations you return to, such as a weekly "What needs me first?" in
-  the Inbox.
-- When Litto finds a gap, ask it to open a pull request with the fix rather
-  than editing the specification yourself, so reviewers see exactly what
-  changed.
+  approve a change you contributed to.
+- **Live drafts are invisible to Litto.** Commit or publish the text first, or
+  paste it into the conversation.
+- **Select a passage for tighter answers.** Selecting text before pressing
+  `Ctrl J` / `⌘ J` focuses Litto on that exact passage.

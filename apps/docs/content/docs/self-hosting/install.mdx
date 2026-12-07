@@ -14,8 +14,8 @@ description: Install Lictory on a server with the guided lictory command, create
    Let's Encrypt, a `CAA` record must allow `letsencrypt.org`. Lower the TTL
    to 300 seconds a day before moving existing traffic.
 3. Have ready: the host name, an email address for certificate notices,
-   your email service and any optional integration
-   ([configuration](/self-hosting/configuration)).
+   a language model (API key or self-hosted endpoint), your email service and
+   any optional integration ([configuration](/self-hosting/configuration)).
 
 ## Install
 
@@ -23,14 +23,15 @@ Install the `lictory` command, then run the installer as root:
 
 <Cli command={["bootstrap", "install"]} />
 
-`lictory install` has nine steps: it checks the server (Docker and Compose
-versions, memory, disk), asks for the address and checks DNS and ports, asks
-where PostgreSQL runs (on the server, or an
-[external database](/self-hosting/database)), asks for email, attachment
-storage, single sign-on and backups, then for the [access policy](/self-hosting/configuration#access-policy):
-who may create accounts and organizations. It reviews every answer, secrets
-masked, before changing anything. Choices are menus (arrow keys and Enter);
-long steps show progress and log their output under
+`lictory install` walks through nine steps: checking the server (Docker and
+Compose versions, memory, disk), address and certificates (with DNS and port
+checks), database (bundled PostgreSQL or an
+[external database](/self-hosting/database)), email, attachment storage, single
+sign-on and backups, the [access policy](/self-hosting/configuration#access-policy),
+reviewing every answer (secrets masked) before applying, installing, checking
+`/readyz`, and creating the first administrator. It ends with the next steps,
+including connecting a language model when none is set. Choices are menus
+(arrow keys and Enter); long steps show progress and log their output under
 `/srv/lictory/production/logs`.
 
 For an unattended install, pass the settings as flags with `--yes`, or as
@@ -86,9 +87,26 @@ administrator, use `lictory admin` on the server:
 
 <Cli command={["admin-create-user", "admin-set-password"]} />
 
+## Connect a language model
+
+Until a language model is connected, members see **Lictory is being set up**
+and cannot open organizations yet. Connect a cloud or self-hosted provider in
+one of two ways:
+
+- **In the browser:** sign in as the first administrator, open **Admin console
+  → AI providers** (`https://<your host>/admin/ai`), choose a provider and
+  model, run **Test before saving** and choose **Save**.
+- **On the server:** run `sudo lictory ai setup`, or configure `LICTORY_AI_*`
+  environment variables.
+
+<Cli command={["ai-setup", "ai-check"]} />
+
+See [AI providers](/self-hosting/ai-providers) for supported cloud and
+self-hosted providers and optional dictation setup.
+
 ## Check the installation
 
-<Cli command={["status", "doctor"]} />
+<Cli command={["status", "doctor", "ai-check"]} />
 
 Then, in a browser:
 

@@ -58,7 +58,7 @@ test("terminal guides are discoverable and product screenshots load", async ({
   ).toBeVisible();
 
   for (const path of [
-    "/concepts/specifications",
+    "/specifications",
     "/knowledge/in-work",
     "/delivery/board",
   ]) {
@@ -74,17 +74,20 @@ test("terminal guides are discoverable and product screenshots load", async ({
   }
 });
 
-// Addresses published before the product guide was reorganized (README,
-// the website, earlier links people saved) keep working.
+// Core addresses referenced from the product, README, website and CLIs keep working.
 const publishedAddresses = [
   "/getting-started",
   "/develop",
-  "/concepts/specifications",
-  "/concepts/reviews",
-  "/concepts/readiness",
-  "/concepts/delivery",
-  "/concepts/organizations",
-  "/concepts/spaces",
+  "/factory",
+  "/factory/agents",
+  "/factory/responsibilities",
+  "/factory/runners",
+  "/factory/autonomy",
+  "/ai",
+  "/channels",
+  "/specifications",
+  "/review/readiness",
+  "/delivery",
   "/spaces",
   "/spaces/create",
   "/spaces/pages",
@@ -94,12 +97,13 @@ const publishedAddresses = [
   "/spaces/branches",
   "/spaces/comments",
   "/spaces/access",
-  "/spaces/agents",
-  "/spaces/faq",
+  "/integrations/code-hosts",
+  "/integrations/slack",
   "/integrations/agents",
   "/self-hosting",
   "/self-hosting/try",
   "/self-hosting/install",
+  "/self-hosting/ai-providers",
   "/self-hosting/configuration",
   "/self-hosting/terminal",
   "/self-hosting/commands",

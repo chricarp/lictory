@@ -11,11 +11,11 @@ Organization   a company, or a very large department of one
    └─ Team     a group working on one part of the project
 ```
 
-| Scope        | Owns                                                                                                                                                                                                                          | Managed by                                             |
-| ------------ | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------ |
-| Organization | Name, handle and branding, members and invitations, application roles, two-factor requirement, work item types, code host and Slack connections, whether Lictory Intelligence may run, organization context, the project list | Organization administrators                            |
-| Project      | Key, members and project roles, disciplines, teams, workflow, enabled types, labels and milestones, iterations, estimates, Definition of Ready, project context                                                               | Project administrators and organization administrators |
-| Team         | Name, description, members                                                                                                                                                                                                    | Project administrators                                 |
+| Scope        | Owns                                                                                                                                                                                                 | Managed by                                             |
+| ------------ | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------ |
+| Organization | Name, handle and branding, members and invitations, application roles, two-factor requirement, work item types, code host, Slack and connector connections, organization context, the project list   | Organization administrators                            |
+| Project      | Key, members and project roles, disciplines, teams, workflow, enabled types, labels and milestones, iterations, estimates, Definition of Ready, Definition of Done, autonomy policy, project context | Project administrators and organization administrators |
+| Team         | Name, description, members                                                                                                                                                                           | Project administrators                                 |
 
 A work item belongs to exactly one project, which gives it its key
 (`PAY-142`), and optionally to one of its teams. Moving it between teams
@@ -71,19 +71,21 @@ to named people. This covers pages only, never work item capabilities.
 
 ## Where to change things
 
-| To                                                    | Go to                                                                           |
-| ----------------------------------------------------- | ------------------------------------------------------------------------------- |
-| Invite people, make someone an administrator          | **Organization settings → Members** ([members](/organization/members))          |
-| Create or archive a project                           | **Organization settings → Projects** ([projects](/organization/projects))       |
-| Add people to a project and its disciplines           | **Project settings → Members**, **Disciplines**                                 |
-| Require two-factor authentication                     | **Organization settings → Security** ([security](/organization/security))       |
-| See who changed what                                  | **Organization settings → Audit log** ([audit](/organization/audit))            |
-| Take a copy of everything, or delete the organization | **Data export**, **Delete organization** ([data](/organization/data))           |
-| Shared work item types                                | **Organization settings → Work item types**                                     |
-| Connect GitHub, GitLab or Bitbucket                   | **Organization settings → Code hosts** ([code hosts](/integrations/code-hosts)) |
-| Connect Slack                                         | **Organization settings → Integrations** ([Slack](/integrations/slack))         |
-| Allow Lictory Intelligence                            | **Organization settings → Lictory Intelligence** ([AI](/ai))                    |
-| Manage the installation's accounts                    | **Admin console** ([instance administration](/organization/instance))           |
+| To                                                    | Go to                                                                                   |
+| ----------------------------------------------------- | --------------------------------------------------------------------------------------- |
+| Invite people, make someone an administrator          | **Organization settings → Members** ([members](/organization/members))                  |
+| Create or archive a project                           | **Organization settings → Projects** ([projects](/organization/projects))               |
+| Add people to a project and its disciplines           | **Project settings → Members**, **Disciplines**                                         |
+| Require two-factor authentication                     | **Organization settings → Security** ([security](/organization/security))               |
+| See who changed what                                  | **Organization settings → Audit log** ([audit](/organization/audit))                    |
+| Take a copy of everything, or delete the organization | **Data export**, **Delete organization** ([data](/organization/data))                   |
+| Shared work item types                                | **Organization settings → Work item types**                                             |
+| Connect GitHub, GitLab or Bitbucket                   | **Organization settings → Code hosts** ([code hosts](/integrations/code-hosts))         |
+| Connect Slack                                         | **Organization settings → Integrations** ([Slack](/integrations/slack))                 |
+| Connect MCP tools for hosted agents                   | **Organization settings → Connectors** ([connectors](/factory/agents#connectors))       |
+| View connected AI model and manage Context            | **Organization settings → Lictory Intelligence** ([AI](/ai))                            |
+| Set project autonomy and Definition of Done           | **Project settings → Autonomy**, **Definition of Done** ([autonomy](/factory/autonomy)) |
+| Manage the installation's accounts and AI providers   | **Admin console** ([instance administration](/organization/instance))                   |
 
 Everyone else can read **Organization settings** and project settings; the
 header says "only administrators can change these settings".

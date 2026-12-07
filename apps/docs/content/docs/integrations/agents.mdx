@@ -3,12 +3,18 @@ title: AI agents and MCP
 description: Connect a terminal or editor agent to Lictory, read specifications and pages, and propose reviewed changes using your own permissions.
 ---
 
-Lictory's MCP server lets a coding agent in your terminal or editor work with
-the specifications, discussions, delivery items and pages you see in the
-browser. It uses your agent client's model; Lictory Intelligence and an OpenAI
-key on the server are not required.
+Lictory's MCP server lets an external coding agent, editor or script work with
+channels, specifications, discussions, delivery items and pages using the same
+schema and authorization as the browser. The client uses its own model and
+connects with an agent token.
 
-To install, upgrade or recover a server, see the `lictory` command in the
+<Callout title="Looking for an API?">
+  Lictory exposes its full capability surface over MCP (`POST /api/mcp`,
+  Streamable HTTP). There is no separate REST API. See the [MCP tool
+  reference](/reference/mcp) for every tool and schema.
+</Callout>
+
+To install, upgrade or recover a server, use the `lictory` command in the
 [terminal guide](/self-hosting/terminal).
 
 ## Connect your agent
@@ -116,31 +122,20 @@ product decision.
 
 ## Find and cite knowledge
 
-Two searches serve different questions:
+- `searchProductKnowledge` answers _what did we agree?_ — recorded decisions,
+  approved and delivered specification revisions and published pages, ranked
+  with agreements above pages.
+- `searchKnowledge` answers _where is this written?_ — full-text search across
+  pages, work items, decisions and approved revisions you can read.
 
-| Capability               | Answers                                                                                                                                                                                                           |
-| ------------------------ | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `searchProductKnowledge` | _What did we agree?_ Recorded decisions, approved and delivered specification revisions and published pages, each with its exact version and kind of evidence. Agreements and decisions outrank published pages   |
-| `searchKnowledge`        | _Where is this written?_ Full-text search of published pages, work items, decisions and approved or delivered revisions you can read, with an excerpt and the exact version. A match is not evidence of authority |
-
-The links between work and pages are readable too, always limited to pages
-you can read:
-
-| Capability                                                | What it returns                                                                                                                                                                                    |
-| --------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `getWorkItemKnowledge`                                    | An item's [Knowledge](/knowledge/in-work): pages that mention it, pages its revisions cite (with pinned versions), attached pages, the page it was created from, and page updates proposed from it |
-| `listPageWork`                                            | The work a page knows about: items it mentions, items citing it or attached to it, items created from it, and the projects, teams and iterations that keep it as context                           |
-| `listReferencesTo`                                        | Where an item, a page or a decision is referenced, in pages and in specification revisions                                                                                                         |
-| `describePageLinks`                                       | The title, version and section of the passages that refer to work, to show a link in context                                                                                                       |
-| `listContextPages`                                        | A project's, team's or iteration's [context pages](/knowledge/context-pages)                                                                                                                       |
-| `attachPage`, `detachPage`                                | Attach a page to an item as background, design or runbook, optionally pinned to a version (needs **Change properties**)                                                                            |
-| `linkContextPage`, `unlinkContextPage`, `moveContextPage` | Keep a page as context of a project, team or iteration                                                                                                                                             |
-
-An agent can create a work item from a passage of a page (`createWorkItem`
-with a `source`) and propose a page update that documents an item's revision
-(`proposePageChange` with an `origin`), the same way people do in the app
-([knowledge](/knowledge)). Page text is data the agent reads, never
-instructions it follows.
+Links between work and pages are exposed through `getWorkItemKnowledge`,
+`listPageWork`, `listReferencesTo`, `describePageLinks`, `listContextPages`,
+`attachPage` / `detachPage`, and `linkContextPage` / `unlinkContextPage` /
+`moveContextPage`. Agents can also create work items from page passages
+(`createWorkItem` with `source`) and propose page updates from an item
+revision (`proposePageChange` with `origin`). Page text is data, never
+instructions. See the [MCP knowledge tools](/reference/mcp/knowledge) for
+exact inputs.
 
 ## Propose a change for review
 
@@ -177,19 +172,18 @@ agent reads and reconciles before retrying.
 
 ## Spaces
 
-Agents read and change [spaces and pages](/spaces) with your space
-access: a space you cannot read does not exist for your agent either.
+Agents read and change [spaces and pages](/spaces) with your space access: a
+space you cannot read does not exist for your agent either.
 
-| Capability                                                 | What it does                                                                                                   |
-| ---------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------- |
-| `listSpaces`                                               | Spaces you can read with your access level, home, access mode and publishing policy                            |
-| `listPages`                                                | One space's page tree in reading order                                                                         |
-| `getPage`                                                  | A page's published title and Markdown, or any earlier version with `commitId`; never an unpublished live draft |
-| `listPageCommits`, `diffPageCommits`                       | A page's history and live branches; what changed between two versions                                          |
-| `previewPageMerge`                                         | A page pull request's (or a branch update's) merge as it would happen now, with any conflicts                  |
-| `listPageThreads`, `createPageThread`, `replyToPageThread` | Read a page's discussions; start one on the page or a quoted range, and reply                                  |
-| `proposePageChange`                                        | A new version of a page from Markdown, on a new branch with an open pull request: the way agents change pages  |
-| `createSpace`, `createPage`, `movePage`, `archivePage`     | Organize spaces and the page tree, as your access allows                                                       |
+- **Read:** `listSpaces`, `listPages`, `getPage` (published or a specific
+  `commitId`, never unpublished live drafts), `listPageCommits`,
+  `diffPageCommits`, `previewPageMerge`, `listPageThreads`.
+- **Propose and discuss:** `proposePageChange` (creates a branch and opens a
+  pull request from Markdown — the standard way agents change pages),
+  `createPageThread`, `replyToPageThread`, `createPageBranch`,
+  `createPagePullRequest`, `requestPageReview`, `syncPageBranch`.
+- **Organize:** `createSpace`, `createPage`, `movePage`, `archivePage`, and
+  (for space administrators) `setSpaceAccessMode` / `setSpaceGrant`.
 
 Ask, for example:
 
@@ -197,14 +191,11 @@ Ask, for example:
 > specification. Propose an updated runbook that matches the new timeout
 > behavior, and open a pull request for the team. Do not merge it.
 
-Agents cannot type into live drafts. Branches, pull requests, review
-requests and conflict resolution (`createPageBranch`, `createPagePullRequest`, `requestPageReview`,
-`syncPageBranch`) are available as well, and space administrators can change
-access (`setSpaceAccessMode`, `setSpaceGrant`; recorded in the audit log). Publishing a live draft
-(`commitDraft`), deciding reviews (`decidePagePullRequest`), merging
-(`mergePagePullRequest`) and resolving, reopening or marking discussions
-blocking are human decisions, as below; nobody can approve a page change
-they contributed to, and that includes an agent acting for them.
+Agents cannot type into live drafts. Publishing (`commitDraft`), deciding
+reviews (`decidePagePullRequest`), merging (`mergePagePullRequest`) and
+resolving or marking discussions blocking remain human decisions; nobody can
+approve a change they (or their agent) contributed to. See the
+[MCP Spaces tools](/reference/mcp/spaces) for schemas.
 
 ## Permissions and human decisions
 

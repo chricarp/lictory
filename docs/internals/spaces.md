@@ -28,9 +28,9 @@ Organization
   its subtree and is reversible; there is no hard delete. Pages move only
   within their space.
 - Pages are not work items. They have no key, status, estimate, iteration or
-  readiness. Work item specifications stay exactly as they are (Markdown,
-  single-author drafts, branches and pull requests on the item); pages and work
-  items link to each other.
+  readiness. Work item specifications keep their own workflow and history
+  (with shared [live drafts](specification-drafts.md), branches and pull
+  requests on the item); pages and work items link to each other.
 
 ## History: commits, branches and pull requests
 

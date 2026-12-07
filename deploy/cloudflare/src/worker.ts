@@ -59,6 +59,18 @@ const movedDocsPages: Record<string, string> = {
   "/delivery/factory": "/factory/autonomy",
   // Lictory no longer connects to Jira; every project delivers in Lictory.
   "/integrations/jira": "/delivery",
+  // 0.27.0 folded the Concepts pages into each area's own pages, and merged
+  // pages that repeated another one.
+  "/concepts/specifications": "/specifications",
+  "/concepts/reviews": "/review/requests",
+  "/concepts/readiness": "/review/readiness",
+  "/concepts/delivery": "/delivery",
+  "/concepts/organizations": "/organization",
+  "/concepts/spaces": "/spaces",
+  "/factory/agents-at-work": "/factory/agents",
+  "/spaces/agents": "/integrations/agents",
+  "/spaces/faq": "/spaces",
+  "/search/product-knowledge": "/search",
 };
 
 // Next.js exports its not-found page twice as ordinary files (/404.html,

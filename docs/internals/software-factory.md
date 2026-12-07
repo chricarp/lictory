@@ -133,14 +133,17 @@ Details are in [Lictory Channels](channels.md).
 
 An **agent** is a named, non-human member of an organization: a handle, an
 avatar, an **owner** (the accountable person) and a **scope** (read or write,
-optional project allowlist). It is one of three kinds:
+optional project allowlist). It is one of four kinds:
 
-- **runner agent:** a coding harness (Claude Code, Codex, OpenCode, Gemini
-  CLI or Lictory's built-in harness) executed on a runner;
+- **hosted agent:** runs in Lictory's own worker on the instance's configured
+  language model, using Lictory tools and enabled MCP connectors (no shell or
+  repository);
+- **runner agent:** a coding harness (Claude Code, Codex or Lictory's built-in
+  agent) executed on a runner;
 - **external agent:** an MCP client using an access token bound to this
   agent identity, connected and woken from the agent's page;
 - **Lictory Intelligence:** the built-in, organization-level reviewer and
-  planner (`lictory-ai`), as today.
+  planner (`lictory-ai`).
 
 ## Agent sessions
 
@@ -185,8 +188,8 @@ single self-contained binary for Linux, macOS and Windows (x64 and arm64).
   built-in harness go through the server's configured AI provider, so model
   keys never reach the runner.
 - **Isolation.** Each session works in its own git worktree. A runner may run
-  harnesses directly or inside a container; the runner reports which, and a
-  project may require containers.
+  harnesses directly on the host or inside a Docker container, and reports
+  which mode it uses.
 
 ## Claims and the factory loop
 
@@ -250,8 +253,9 @@ review decision, checks), issues and the commits that mention work items.
 The desktop app (Electron) is a shell around the web app for one or more
 Lictory servers, with native notifications, a dock or taskbar badge for
 mentions and direct messages, `lictory://` deep links, a tray, keyboard
-shortcuts and auto-update. It can also run a **personal runner** on the same
-machine, so a person's agents can work on their own computer. The shell
+shortcuts and auto-update. When enabled with `LICTORY_DESKTOP_RUNNER=1`, it
+can also run a **personal runner** on the same machine, so a person's agents
+can work on their own computer. The shell
 loads only its configured servers' origins with context isolation and no
 Node access in pages; everything else opens in the browser.
 

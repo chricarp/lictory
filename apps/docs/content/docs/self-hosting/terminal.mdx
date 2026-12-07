@@ -1,6 +1,6 @@
 ---
-title: Terminal guide
-description: Use the guided installer, automate setup, reconfigure a server, inspect health and recover accounts with the lictory CLI.
+title: lictory CLI guide
+description: Install, connect an AI model, automate setup, reconfigure, inspect health and recover accounts on a self-hosted server with the lictory CLI.
 ---
 
 The `lictory` command installs and operates a self-hosted server. Run it on
@@ -15,12 +15,16 @@ The bootstrap installs the command; `install` starts the guided setup:
 
 1. Check Docker, Compose, required tools, memory and disk.
 2. Choose the address and certificate mode; check DNS and ports.
-3. Configure email, optional attachments and single sign-on, and backups.
-4. Choose who can sign up and create organizations.
-5. Review the configuration, with secrets masked and changed keys identified.
-6. Confirm, write the settings and install the release.
-7. Check that the application is ready and start the scheduled jobs.
-8. Create the first instance administrator and their organization.
+3. Choose bundled PostgreSQL or an external database.
+4. Configure email, optional attachments and single sign-on, and backups.
+5. Choose who can sign up and create organizations.
+6. Review the configuration, with secrets masked and changed keys identified.
+7. Confirm, write the settings and install the release.
+8. Check that the application is ready and start the scheduled jobs.
+9. Create the first instance administrator and their organization.
+
+The summary ends with the next steps, including connecting a language model
+(`sudo lictory ai setup` or **Admin console → AI providers**) when none is set.
 
 In bash, **Tab** completes commands, options, environment names, services and
 setting names (the bootstrap installs `/etc/bash_completion.d/lictory`; for
@@ -38,6 +42,15 @@ application address, administrator, admin console and remaining tasks.
 `NO_COLOR=1` disables styling and uses text prompts. Redirected output and
 pipes are plain text. `--yes` disables questions for automation; input from a
 pipe is also unattended. CI needs no terminal UI.
+
+## Connect and check the AI model
+
+<Cli command={["ai-setup", "ai-status", "ai-check"]} />
+
+`lictory ai setup` walks through choosing a language model (and optional
+dictation), testing it and saving credentials encrypted. Run `lictory help ai
+setup` for unattended flags and secret environment variables. `lictory ai
+check` exits `1` if no model is connected or a live check fails.
 
 ## Inspect health and logs
 
