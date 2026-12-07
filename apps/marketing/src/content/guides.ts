@@ -230,7 +230,7 @@ Acceptance criteria are the most important input to a [Definition of Ready](/gui
     description:
       "How to run backlog refinement asynchronously so product, engineering and QA resolve ambiguity before sprint planning, with fewer and shorter meetings.",
     published: "2026-10-15",
-    updated: "2026-10-15",
+    updated: "2026-12-07",
     body: `**Backlog refinement** (or grooming) is where a team turns ideas into work it can commit to: clarifying behavior, splitting large items, estimating and surfacing risks. In many teams it is a recurring meeting where a product manager shares a screen and everyone reads a ticket for the first time.
 
 The loudest concern wins, quieter disciplines stay silent, decisions live in someone’s notes, and most of the hour is spent reading. Asynchronous refinement fixes most of this, if the tooling keeps context.
@@ -281,7 +281,7 @@ Not zero meetings: meetings only for the questions that need one.`,
     description:
       "How to run coding agents such as Claude Code or Codex on machines your team controls: isolation, credentials, accountable owners, approvals and proof that the work is done.",
     published: "2026-11-24",
-    updated: "2026-11-24",
+    updated: "2026-12-07",
     body: `Coding agents (Claude Code, Codex, OpenCode, Gemini CLI and others) can now implement a well-described task, run the tests and open a pull request. Most teams start on one developer’s laptop, with that developer’s credentials. That stops working when several agents run at once, on shared work, for a team that answers for what they changed.
 
 A **runner** is a machine your team controls that executes agent sessions for the team: a build server, a VPS, a spare laptop, a Mac mini. Here is what to get right before you leave agents running on one.

@@ -200,7 +200,7 @@ Fewer products means fewer integrations to maintain and fewer places to revoke a
           "Lictory runs only on your own server; there is no Lictory cloud. Slack stores each workspace’s data in one region of its own service, the United States unless the workspace uses data residency.",
       },
     ],
-    updated: "2026-11-28",
+    updated: "2026-12-07",
   },
   {
     slug: "jira",
@@ -272,7 +272,7 @@ Lictory is not a time tracker, a capacity planner, a portfolio suite or a workfl
           "No. The workflow is inspired by pull requests, but the language is about proposals, revisions, reviews and approvals.",
       },
     ],
-    updated: "2026-11-28",
+    updated: "2026-12-07",
   },
   {
     slug: "linear",
@@ -339,7 +339,7 @@ Delivery items record the revision they came from, agents claim only items the r
           "Yes. The specification is the document, with its own revisions, discussions, approvals and readiness. No separate PRD to keep in sync.",
       },
     ],
-    updated: "2026-11-28",
+    updated: "2026-12-07",
   },
   {
     slug: "lictory-vs-plane",
@@ -479,7 +479,7 @@ Lictory has **no Jira importer** and does not connect to Jira. A team moving to 
           "Into Plane, yes: its Jira importer is available on Plane Cloud and the Commercial Edition. Lictory has no Jira importer; teams start new work in Lictory.",
       },
     ],
-    updated: "2026-11-28",
+    updated: "2026-12-07",
   },
   {
     slug: "lictory-vs-openproject",
@@ -617,7 +617,7 @@ Lictory is **MIT licensed** with a single edition. It is only self-hosted, on on
           "OpenProject has a beta migrator for Jira Data Center. Lictory has no Jira importer; teams start new work in Lictory.",
       },
     ],
-    updated: "2026-11-28",
+    updated: "2026-12-07",
   },
   {
     slug: "lictory-vs-taiga",
@@ -744,7 +744,7 @@ Lictory is **MIT licensed**, only self-hosted on one Linux server with Docker Co
           "Taiga's importer supports Jira up to release 8.5. Lictory has no Jira importer; teams start new work in Lictory.",
       },
     ],
-    updated: "2026-11-28",
+    updated: "2026-12-07",
   },
 ];
 

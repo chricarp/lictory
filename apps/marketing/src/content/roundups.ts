@@ -153,7 +153,7 @@ Also check what the open-source edition contains. Plane and OpenProject sell edi
           "Not for the same work. Lictory runs delivery itself and does not connect to Jira, so one system owns the work.",
       },
     ],
-    updated: "2026-11-28",
+    updated: "2026-12-07",
   },
   {
     path: "/self-hosted-jira-alternative",
@@ -264,7 +264,7 @@ Releases are checked against their published digests before anything runs. Backu
           "No. An installation is one Linux server with Docker Compose. Any compatible PostgreSQL, including managed services, can replace the bundled database.",
       },
     ],
-    updated: "2026-11-28",
+    updated: "2026-12-07",
   },
   {
     path: "/best-requirements-management-tools",
