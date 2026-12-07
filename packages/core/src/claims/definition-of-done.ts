@@ -74,8 +74,7 @@ function evaluateCode(
   if (!prs.length)
     return {
       passed: false,
-      detail:
-        "No code pull request is linked. Name the item key in one to link it.",
+      detail: noPullRequest,
     };
   const relevant = relevantPullRequests(prs);
   switch (check.kind) {
@@ -139,9 +138,15 @@ function evaluateCode(
   }
 }
 
+// Without a linked pull request every code check fails for the same
+// reason: the first one says it, the others stay quiet.
+const noPullRequest =
+  "No code pull request is linked. Name the item key in one to link it.";
+
 export function evaluateDefinitionOfDone(
   input: DoneEvaluationInput,
 ): DoneCheckResult[] {
+  let saidNoPullRequest = false;
   return input.checks.map((check) => {
     const record = input.signOffs.get(check.id);
     const override =
@@ -170,12 +175,14 @@ export function evaluateDefinitionOfDone(
       };
     }
     const result = evaluateCode(check, input.code, input.reviewerAgent);
+    const repeated = result.detail === noPullRequest && saidNoPullRequest;
+    if (result.detail === noPullRequest) saidNoPullRequest = true;
     return {
       key: check.id,
       kind: check.kind,
       label,
       passed: result.passed || Boolean(override),
-      detail: result.detail,
+      detail: repeated ? undefined : result.detail,
       override,
     };
   });

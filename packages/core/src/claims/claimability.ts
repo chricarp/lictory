@@ -287,7 +287,7 @@ export function claimability(
     );
     refuse(
       "pull_request_linked",
-      `A person's pull request is linked: ${human.number === null ? "one" : `#${human.number}`}${human.author ? ` by ${human.author}` : ""} (${human.state}).${human.unlinkedLogin ? ` ${human.author} is a code host login no member has linked.` : ""} Agents leave it to people; a person can still start an agent on it.${status && unstarted ? ` It is still in ${status}: move it when that work starts.` : ""}`,
+      `A person's pull request is linked: ${human.number === null ? "one" : `#${human.number}`}${human.author ? ` by ${human.author}` : ""} (${human.state}), so agents leave it to people.${human.unlinkedLogin ? ` ${human.author} is a code host login no member has linked.` : ""}${status && unstarted ? ` It is still in ${status}: move it when that work starts.` : ""}`,
     );
   }
   if (!facts.hasStartedStatus)
