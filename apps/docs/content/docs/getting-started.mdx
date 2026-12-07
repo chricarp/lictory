@@ -1,230 +1,152 @@
 ---
 title: Getting started
-description: Set up a team in Lictory, give a first agent a job, connect your code host, and take a specification from proposal through review and approval to delivery.
+description: Install Lictory, connect a language model, hire your first agent, agree on a specification and take a feature all the way to a merged pull request and Done.
 ---
 
-Lictory has four parts: **Work** (specifications and delivery), **Spaces**
-(what the team knows), **Intelligence** (models, context and memory) and the
-**Factory** (agents at work). This guide sets up a team and walks through each.
+This guide takes a team from an empty server to its first feature agreed,
+built by an agent and shipped to Done: **Add CSV export to Payments**.
 
-**Joining a team that already uses Lictory?** [Sign in](#sign-in), then skip
-to [Write a first proposal](#write-a-first-proposal). The steps in between are
-for whoever sets the team up.
-
-**Setting it up?** Lictory runs on your own server: the first step installs
-it, the rest happen at your installation's address (for example
-`https://lictory.example.com`).
-
-## From an empty server to delivered work
+**Joining a team that already uses Lictory?** [Sign in](#sign-in-create-a-project-and-invite-your-team),
+then skip to [Write and approve a specification](#write-and-approve-a-specification).
 
 <Steps>
 <Step>
 
-### Install Lictory (administrators)
+### Install Lictory and connect a language model
 
-Follow [Install](/self-hosting/install) to set up a server with the `lictory`
-command, then open its address in your browser. The
-[overview](/self-hosting) lists what the server needs. To look around first,
-[try Lictory on your computer](/self-hosting/try) with one command.
+Follow [Install](/self-hosting/install) to set up a server with `lictory`, or
+[try Lictory on your computer](/self-hosting/try) with one Docker command.
 
-</Step>
-<Step>
-
-### Sign in
-
-Open your installation's address and sign in the way you were invited: the
-invitation email, your company's single sign-on, or an account you already
-have. Then choose a handle, which teammates use to mention you (changeable
-later in account settings).
-
-<Callout title="For administrators">
-  Sign in first with the administrator the installer created (`sudo lictory
-  admin setup` adds one later), then invite people as the [access
-  policy](/self-hosting/configuration#access-policy) allows.
-</Callout>
+Until an instance administrator connects a language model, members see
+**Lictory is being set up**. Sign in as the administrator the installer
+created, open **Admin console → AI providers**, choose a cloud or self-hosted
+model, run **Check connection** and choose **Save** (or on the server run
+`sudo lictory ai setup`). See [AI providers](/self-hosting/ai-providers).
 
 </Step>
 <Step>
 
-### Create your first project
+### Sign in, create a project and invite your team
 
-Open your organization and name its first project. The project **key**
-becomes part of every identifier (`PAY-142`) and never changes; the name can.
+Open your organization and choose a handle (`@ada`). Guided setup asks for two
+things:
 
-Guided setup asks only what a team must decide before its first day:
+- **Your first project**: name it (`Payments`) and choose its lasting key
+  (`PAY`). Every work item gets an identifier from this key (`PAY-1`).
+- **People to invite** (optional): invitees join the project in the discipline
+  you choose for each (Engineering by default), so you can ask them for review
+  on day one.
 
-- **Lictory Intelligence**: whether AI may review specifications, chat and
-  propose fixes. Everything works without it; on a server without an AI
-  provider it starts off.
-- **Invite people** (optional): invitees join the new project in the
-  discipline you choose for each (Engineering by default), so reviews can be
-  asked of them on day one.
-
-Everything else starts from defaults. Work item types, the workflow and the
-Product, Engineering and QA disciplines are created for you, and you become a
-project administrator in Product. A new project plans continuously (a board
-and a ranked backlog) with story points, and work may start before its
-specification is ready while Lictory records what was missing ([readiness
-policy](/concepts/readiness#readiness-policy)). Change any of it in **Project
-settings** (**Planning**, **Definition of Ready**).
-
-Setup ends on **Home**, where a checklist (visible to administrators) carries
-on: write a first proposal and invite your team, then connect a code host, a
-runner and an agent and start a channel ([the Factory](/factory)).
-
-<Callout title="More than one organization">
-  Where the access policy lets everyone create organizations, people without one
-  can create their own from the welcome page.
-</Callout>
+Work item types, the workflow, and Product, Engineering and QA disciplines are
+created for you, and you start as a project administrator in Product. Add more
+people later in **Organization settings → Members**, and assign disciplines in
+**Project settings → Disciplines**.
 
 </Step>
 <Step>
 
-### Invite your team
+### Connect your code host
 
-1. In **Organization settings → Members**, invite people by email or Lictory
-   username. They join the organization when they accept.
-2. In **Project settings → Members** and **Disciplines**, add them to the
-   project and the disciplines they work in: an engineer to Engineering, a
-   tester to QA. Disciplines decide who can be asked to review and what each
-   person may do with work items ([disciplines](/organization/disciplines)).
-
-The invitation can also set the project and disciplines
-([members](/organization/members)). People invited during setup are already in
-the first project, in their chosen discipline. Someone who joins without a
-discipline sees on Home that an administrator still has to give them one.
+In **Organization settings → Code hosts**, connect GitHub, GitLab or Bitbucket,
+add the webhook shown and link your `acme/payments` repository to **Payments**
+as its default repository ([code hosts](/integrations/code-hosts)).
 
 </Step>
 <Step>
 
-### Connect your code and a first agent (optional)
+### Hire a Developer agent
 
-Each step stands alone; specifications, reviews and delivery work without
-any of them.
+Open **Factory → Agents** and choose **New agent**. Pick the **Developer**
+role, name it `Forge`, keep **Where it works** set to **On a runner**, choose
+Claude Code, Codex or Lictory's built-in agent, and create it.
 
-1. **Connect a code host** (organization administrators): in **Organization
-   settings → Code hosts**, connect GitHub, GitLab or Bitbucket, add the
-   webhook it shows and link repositories to the project
-   ([code hosts](/integrations/code-hosts)).
-2. **Create an agent**: in **Factory → Agents**, name it and give it a role,
-   a home and a scope. Under **Where it works**, choose **In Lictory**
-   (nothing to install; it needs Lictory Intelligence on) or **On a runner**
-   for coding work. You are its owner and it acts with your permissions
-   ([agents](/factory/agents)). Start a first session from **Factory → Start
-   session**, or mention it in a channel.
-3. **Give it a job** (optional): on the agent's page, add a
-   [responsibility](/factory/responsibilities) that runs on a schedule or
-   when something happens, such as "every weekday at 09:00, summarize
-   yesterday in #product" ([agents at work](/factory/agents-at-work)).
-4. **Add a runner** for coding agents: in **Factory → Runners**, create a
-   registration token and run the command it shows on a machine you control
-   ([runners](/factory/runners)).
-
-How much agents do with ready work by themselves is the project's
-[autonomy policy](/factory/autonomy), **Assist** by default.
+You own Forge: it acts with your permissions, narrowed to its scope, and every
+action shows as **Forge via Ada** ([agents](/factory/agents)).
 
 </Step>
 <Step>
 
-### Write a first proposal
+### Add a runner
 
-Open the project's **Proposals** and choose **New proposal**. Describe the
-problem and the intended behavior; rough is fine. Add the sections reviewers
-look for, such as _Acceptance criteria_ and _Failure behavior_. Type `#` to
-mention another work item and `[[` to cite a page.
+Open **Factory → Runners**, choose **Add runner**, create a registration token
+and run the command shown on a Linux, macOS or Windows machine that has your
+chosen coding harness signed in (the built-in agent needs nothing installed):
 
-The text is a shared [live draft](/specifications/live-drafts): teammates edit
-with you, and it saves as you type. **Save revision N** turns it into a
-[revision](/specifications/history), the version people review.
+```sh
+curl -fsSLO https://github.com/chricarp/lictory/releases/latest/download/lictory-runner-install.sh &&
+  sh lictory-runner-install.sh --version <server release> --url https://lictory.example.com --token lrt_… --service
+```
 
-</Step>
-<Step>
-
-### Request reviews
-
-From the item's review rail (**Review & details** on a narrow screen),
-**Request review** from the disciplines that need to agree, for example
-Engineering and QA. Reviewers comment on the exact text, mark a discussion
-**blocking** when it must be settled first, and **Approve** or **Request
-changes** ([reviews](/review/requests)).
-
-Revise until the open questions are settled, and record what you agreed as a
-[decision](/specifications/decisions). Each material revision makes earlier
-approvals stale and asks the same reviewers again, so an approval always
-refers to the text actually reviewed ([approvals](/review/approvals)).
+Wait until the runner shows **Online** in **Factory → Runners**
+([runners](/factory/runners)).
 
 </Step>
 <Step>
 
-### Reach ready
+### Write and approve a specification
 
-When every [readiness check](/review/readiness) passes (by default: the
-specification is written, no blocking discussion is open, and every required
-review approved the current revision), the item becomes **ready**. Its main
-text is then protected: further changes are
-[proposed changes](/specifications/branches), drafted apart, reviewed and
-applied as a new revision. A proposed change can also carry the
-[breakdown](/delivery/breakdown) into Stories and Tasks.
+Open **Payments → Proposals** (or promote a message from a [channel](/channels))
+and choose **New proposal**: `Add CSV export to Payments`. Write the problem,
+expected behavior, _Acceptance criteria_ and _Failure behavior_. Teammates edit
+the [live draft](/specifications/live-drafts) with you; choose **Save revision
+1** when it is ready to review.
+
+1. In the review rail, **Request review** from **Engineering** and **QA**.
+2. Reviewers discuss exact passages, mark blockers as **blocking**, and choose
+   **Approve** or **Request changes**. Each material revision makes earlier
+   approvals stale so approvals always match the text reviewed
+   ([approvals](/review/approvals)).
+3. Record settled conclusions as [decisions](/specifications/decisions).
+
+When every [readiness check](/review/readiness) passes, `PAY-1` becomes
+**Ready** and its main text is protected.
 
 </Step>
 <Step>
 
-### Deliver
+### Let Forge build it and ship to Done
 
-Choose **Accept revision N for delivery** to record what the team agreed to
-build, plan it into a sprint or cycle and move it across the **Board**.
-Moving it to Done records the delivered revision. See [Deliver](/delivery).
-With the autonomy policy at **Build** or **Autopilot**, agents claim ready
-items themselves, open the pull request and report progress on the item
-([autonomy](/factory/autonomy)).
+1. In **Project settings → Autonomy**, set the level to **Build**, choose
+   **Forge** under **Implementer agents**, and optionally pick a channel under
+   **Report to channel** ([autonomy and Done](/factory/autonomy)).
+2. On `PAY-1`, choose **Accept revision 1 for delivery**.
+3. The dispatcher claims `PAY-1` for Forge. Forge works in a fresh git worktree
+   on a branch named for `PAY-1`, asks in a blocking discussion if anything in
+   the specification is unclear, and opens a pull request on your code host.
+4. Review and merge the pull request (or switch the project to **Autopilot**
+   later so Lictory merges once CI and a reviewer agent approve).
+5. When the pull request merges and required checks pass, the project's
+   [Definition of Done](/factory/autonomy#definition-of-done) moves `PAY-1` to
+   **Done** and records revision 1 as delivered.
+
+</Step>
+<Step>
+
+### Optional: give a hosted agent a standing job
+
+Create a second agent from the **Analyst** or **Issue triager** role with
+**Where it works** set to **In Lictory**. It needs no runner: Lictory runs its
+sessions on the server's language model. On its page, enable a
+[responsibility](/factory/responsibilities) such as *"When an issue is opened
+in acme/payments, triage it"* or *"Every weekday at 09:00, summarize yesterday
+in #product"*.
 
 </Step>
 </Steps>
 
-## Write it down in Spaces
-
-Knowledge that is not a work item (a runbook, how the team works, an
-architecture note) belongs in a **space**.
-
-1. Choose **New space** under **Spaces** in the sidebar and pick its location:
-   the organization, a project or a team, whose members can then edit it.
-2. Add a first page with **New page**. Teammates can edit it with you at the
-   same time.
-3. **Publish** makes it the version everyone reads; every version stays in the
-   page's history.
-
-Type `#` to mention a work item: the item then lists the page in its
-**Knowledge**, and a specification can cite the page in turn
-([knowledge](/knowledge)). The [Spaces guide](/spaces) covers the rest, from
-comments to reviewed publishing.
-
 ## Where to go next
 
 <Cards>
+  <Card title="Agents" href="/factory/agents">
+    Roles, workplaces, steering, memory, connectors and what stays with people.
+  </Card>
+  <Card title="Roll out to a team" href="/organization/rollout">
+    A step-by-step adoption path from first project to Autonomy and Spaces.
+  </Card>
+  <Card title="Spaces" href="/spaces">
+    Write runbooks and architecture notes together, linked directly to work.
+  </Card>
   <Card title="Find your way around" href="/basics/navigation">
-    The sidebar, the parts of a work item page, previews and the command
-    palette.
-  </Card>
-  <Card title="Refine a specification" href="/specifications">
-    Proposals, live drafts, discussions, branches and decisions.
-  </Card>
-  <Card title="Review and readiness" href="/review/requests">
-    Request reviews, approve revisions and read the readiness checks.
-  </Card>
-  <Card title="Deliver" href="/delivery">
-    Board, backlog, sprints and cycles.
-  </Card>
-  <Card title="Agents at work" href="/factory/agents-at-work">
-    Give agents a role, steering and responsibilities, with a person accountable
-    for each.
-  </Card>
-  <Card title="Factory" href="/factory">
-    Runners, agents and sessions, and how much they may do alone.
-  </Card>
-  <Card title="Organization and access" href="/organization">
-    Members, projects, disciplines and security.
-  </Card>
-  <Card title="Keyboard shortcuts" href="/basics/shortcuts">
-    Everything you can do without the mouse.
+    The sidebar, work item pages, keyboard shortcuts and Lictory terms.
   </Card>
 </Cards>
