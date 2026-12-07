@@ -112,7 +112,7 @@ export function MessageScrollerViewport({
       role="region"
       aria-label="Conversation"
       className={cn(
-        "size-full min-h-0 min-w-0 scroll-fade-b [scrollbar-width:thin] [scrollbar-gutter:stable] overflow-y-auto overscroll-contain rounded-none contain-content focus-ring-inset outline-none",
+        "size-full min-h-0 min-w-0 scroll-fade-b [scrollbar-width:thin] [scrollbar-gutter:stable] overflow-y-auto overscroll-contain rounded-none focus-ring-inset contain-content outline-none",
         className,
       )}
       {...props}

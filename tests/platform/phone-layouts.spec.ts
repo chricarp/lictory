@@ -165,9 +165,7 @@ test("at 320px the item page fits the screen with its header actions", async ({
     page.getByRole("heading", { name: "Partial refunds", level: 1 }),
   ).toBeVisible();
   const header = page.locator("header[data-page-header]").first();
-  await expect(
-    header.getByRole("button", { name: /Ask Litto/ }),
-  ).toBeVisible();
+  await expect(header.getByRole("button", { name: /Ask Litto/ })).toBeVisible();
   await expectWhole(header);
   await fits(page, 320);
 });
