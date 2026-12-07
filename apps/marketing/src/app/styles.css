@@ -360,6 +360,9 @@ html {
 .hero-scene {
   margin-top: 56px;
 }
+.hero-copy .marker {
+  margin-bottom: 20px;
+}
 
 /* Sections */
 .section {
@@ -575,7 +578,7 @@ html {
    Each card has a small product vignette. */
 .module-grid {
   display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
+  grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 16px;
   margin-top: 56px;
 }
@@ -623,31 +626,6 @@ html {
   font-size: 14px;
   line-height: 21px;
 }
-.module-link {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  align-self: flex-start;
-  min-height: 44px;
-  margin: 8px 16px -12px;
-  color: var(--foreground);
-  font-size: 14px;
-  font-weight: 500;
-  text-decoration: underline;
-  text-decoration-color: color-mix(
-    in oklab,
-    var(--foreground) 25%,
-    transparent
-  );
-  text-underline-offset: 4px;
-}
-.module-link:hover {
-  text-decoration-color: var(--foreground);
-}
-.module-link svg {
-  width: 16px;
-  height: 16px;
-}
 .module-features li {
   display: grid;
   grid-template-columns: 12px minmax(0, 1fr);
@@ -680,8 +658,7 @@ html {
   -webkit-mask-image: linear-gradient(to bottom, #000 75%, transparent);
   mask-image: linear-gradient(to bottom, #000 75%, transparent);
 }
-.module-vignette > *,
-.mv-desktop {
+.module-vignette > * {
   display: flex;
   align-items: center;
   gap: 8px;
@@ -816,59 +793,6 @@ html {
 }
 .mv-caret[data-tone="a"] {
   margin-left: auto;
-}
-.module-vignette > .mv-desktop {
-  align-items: stretch;
-  height: 132px;
-  padding: 8px;
-}
-.mv-rail {
-  display: grid;
-  align-content: start;
-  gap: 6px;
-}
-.mv-rail > span {
-  position: relative;
-  width: 24px;
-  height: 24px;
-  border-radius: 7px;
-  background: var(--muted);
-  box-shadow: inset 0 0 0 1px var(--hairline);
-}
-.mv-rail > span[data-active] {
-  background: var(--foreground);
-}
-.mv-badge {
-  position: absolute;
-  top: -6px;
-  right: -8px;
-  display: grid;
-  place-items: center;
-  width: 18px;
-  height: 18px;
-  border-radius: 999px;
-  background: var(--negative);
-  box-shadow: 0 0 0 2px var(--card);
-  color: #fff;
-  font-size: 10px;
-  font-weight: 600;
-}
-.mv-toast {
-  display: grid;
-  align-self: start;
-  align-content: start;
-  gap: 2px;
-  margin-left: auto;
-  padding: 8px 10px;
-  border-radius: 10px;
-  background: var(--card);
-  box-shadow:
-    0 0 0 1px var(--border),
-    0 12px 24px -12px rgb(17 18 20 / 0.3);
-}
-.mv-toast span {
-  color: var(--muted-foreground);
-  font-size: 11.5px;
 }
 .mv-litto {
   display: grid;
@@ -1015,11 +939,23 @@ html {
   margin-top: 56px;
 }
 
-/* Factory: the runners scene, the autonomy levels beside their copy, then
-   three facts. */
+/* Agents: the runners scene under its copy, then the autonomy levels beside
+   theirs. */
 .runners-scene,
 .branches-scene {
   margin-top: 56px;
+}
+.runners-copy {
+  margin-top: 96px;
+}
+.runners-copy p {
+  max-width: 40rem;
+}
+.runners-copy + .runners-scene {
+  margin-top: 32px;
+}
+.review-stage + .delivery-options {
+  margin-top: 96px;
 }
 .factory-detail {
   display: grid;
@@ -1085,19 +1021,16 @@ html {
   line-height: 20px;
   text-transform: uppercase;
 }
-.factory-facts,
 .hosting-facts {
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));
   gap: 48px;
   margin-top: 80px;
 }
-.factory-facts > div,
 .hosting-facts > div {
   padding-top: 20px;
   border-top: 1px solid var(--border);
 }
-.factory-facts p,
 .hosting-facts dd {
   margin-top: 8px;
   color: var(--secondary-text);
@@ -1117,10 +1050,10 @@ html {
   font-size: 0.92em;
 }
 
-/* Agents you can trust: five rules on the ink band */
+/* Trust: six rules on the ink band */
 .trust-list {
   display: grid;
-  grid-template-columns: repeat(5, minmax(0, 1fr));
+  grid-template-columns: repeat(3, minmax(0, 1fr));
   gap: 32px;
   margin-top: 80px;
 }
@@ -1202,10 +1135,7 @@ html {
   margin-top: 56px;
 }
 
-/* Your models: the AI provider section after the agents band */
-.models {
-  margin-top: 128px;
-}
+/* Your model: the admin console connects it, then Litto uses it */
 .models-scene {
   margin-top: 56px;
 }
@@ -1272,30 +1202,6 @@ html {
    copy, then what every space has. */
 .spaces-editor-scene {
   margin-top: 56px;
-}
-
-.spaces-facts {
-  grid-template-columns: repeat(4, minmax(0, 1fr));
-}
-
-/* Comparison */
-.compare-links {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 24px;
-  margin-top: 24px;
-  font-size: 14px;
-}
-.compare-links a {
-  display: inline-flex;
-  align-items: center;
-  gap: 8px;
-  min-height: 44px;
-  color: var(--secondary-text);
-  transition: color 150ms var(--ease);
-}
-.compare-links a:hover {
-  color: var(--foreground);
 }
 
 /* Open source */
@@ -1454,7 +1360,6 @@ html {
   .desktop-nav a {
     padding-inline: 8px;
   }
-  .spaces-facts,
   .hosting-facts {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
@@ -1469,7 +1374,7 @@ html {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
   .trust-list {
-    grid-template-columns: repeat(3, minmax(0, 1fr));
+    grid-template-columns: repeat(2, minmax(0, 1fr));
   }
 }
 
@@ -1610,7 +1515,13 @@ html {
     width: calc(100% - 32px);
   }
   .hero {
-    padding-top: 32px;
+    padding-top: 24px;
+  }
+  .hero-copy {
+    gap: 20px;
+  }
+  .hero-copy .marker {
+    margin-bottom: 12px;
   }
   .hero-copy h1 {
     font-size: clamp(38px, 11vw, 48px);
@@ -1666,9 +1577,7 @@ html {
   }
 
   .review-tools,
-  .spaces-facts,
   .model-facts,
-  .factory-facts,
   .hosting-facts,
   .trust-list,
   .loop,
@@ -1680,6 +1589,13 @@ html {
   }
   .module-subhead + .module-grid {
     margin-top: 16px;
+  }
+  /* Phones read the cards' text; the vignettes only decorate */
+  .module-vignette {
+    display: none;
+  }
+  .module-card {
+    padding-top: 4px;
   }
 
   .review-stage {
@@ -1716,7 +1632,8 @@ html {
     margin-top: 72px;
     padding: 24px;
   }
-  .factory-detail {
+  .factory-detail,
+  .runners-copy {
     margin-top: 64px;
   }
   .factory-detail-copy h3 {
@@ -1748,14 +1665,14 @@ html {
     gap: 8px;
     margin-top: 10px;
   }
-  .stack-cards dl > div {
-    padding: 10px 12px;
-    border-radius: 10px;
-    background: var(--muted);
-  }
+  /* Lictory's line first; the separate tools follow, quieter */
   .stack-cards dl > [data-lictory] {
-    background: color-mix(in srgb, var(--primary) 6%, var(--card));
-    box-shadow: inset 0 0 0 1px var(--border);
+    order: -1;
+  }
+  .stack-cards dl > div:not([data-lictory]) dd {
+    color: var(--muted-foreground);
+    font-size: 13px;
+    line-height: 19px;
   }
   .stack-cards dt {
     color: var(--muted-foreground);

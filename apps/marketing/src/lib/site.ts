@@ -26,20 +26,23 @@ export function absoluteUrl(path: string) {
 }
 
 export const siteName = "Lictory";
-export const siteTitle = "Lictory: the control plane of your software factory";
+export const siteTitle = "Lictory: one system for people and AI employees";
+
+/** What Lictory is, in one sentence. The README and the docs home reuse it. */
 export const siteTagline =
-  "A small team and its agents do the work of a much larger one, with people making the decisions.";
+  "Lictory is the open-source, self-hosted system where a company’s people and AI employees do all the work: talk, specify, plan, build, review and ship. People decide.";
 
 /** The short line in the footer of every generated social card. */
-export const siteCardTagline = "Do the work of a much larger team.";
+export const siteCardTagline = "One system for people and AI employees.";
 
 export const siteDescription =
-  "One self-hosted product where a small team and its agents agree on specifications, deliver them and keep what they know. People decide. MIT licensed.";
+  "Open-source, self-hosted system where a company’s people and AI agents talk, specify, plan, build, review and ship. Agents do the work; people decide. MIT licensed.";
 
 /** A self-contained summary that still makes sense when quoted on its own. */
 export const siteSummary =
-  "Lictory is the control plane of a software factory: one self-hosted product where a small software team and its agents do the work of a much larger team. It has four parts. Lictory Work: specifications reviewed like code, then delivery on boards, backlogs and iterations. Lictory Spaces: the written knowledge of the organization, its projects and teams. Lictory Intelligence: models, organization, project and team context, agents' memory, and Litto, the assistant. Lictory Factory: agents at work, each with a role, steering, standing responsibilities and an accountable owner, running in Lictory itself or as coding agents (Claude Code, Codex, OpenCode, Gemini CLI or a built-in agent) on runners the team controls. Channels and Code (GitHub, GitLab or Bitbucket) connect them. People make the decisions: specification approvals stay human, and an agent's code merges automatically only when the project's autonomy policy allows it and every required check passes. " +
-  openSource.summary;
+  siteTagline +
+  " It has four parts. Lictory Work: specifications reviewed like code, then delivery on boards, backlogs and iterations. Lictory Spaces: the written knowledge of the organization, its projects and teams. Lictory Intelligence: the model an instance administrator connects, organization, project and team context, agents' memory, and Litto, the assistant. Lictory Factory: agents at work, each with a role, steering, standing responsibilities and an accountable owner, running in Lictory itself or as coding agents (Claude Code, Codex or Lictory's built-in agent) on runners the team controls. Channels and Code (GitHub, GitLab or Bitbucket) connect them. People make the decisions: specification approvals stay human, and an agent's code merges automatically only when the project's autonomy policy allows it and every required check passes. " +
+  `${openSource.summary} ${openSource.detail}`;
 
 /** Browser chrome colors: the page's paper and ink backgrounds. */
 export const siteThemeColors = { light: "#f4f5f7", dark: "#0c0d0f" } as const;
@@ -69,7 +72,7 @@ export const marketingImage = {
  * Date the published legal notices took effect. Shown on the pages and
  * reported to search engines, so change it only when their text changes.
  */
-export const legalVersion = { date: "2026-11-11", label: "11 November 2026" };
+export const legalVersion = { date: "2026-12-07", label: "7 December 2026" };
 
 /**
  * Who runs lictory.com and docs.lictory.com: the controller named in the

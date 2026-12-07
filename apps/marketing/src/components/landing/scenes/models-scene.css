@@ -1,6 +1,6 @@
-/* Your models: the admin console's AI providers form, with the organization
-   settings beside it as a satellite once the provider is saved. Compact
-   shows the form alone. */
+/* Your model: the admin console's AI providers form, with a specification
+   beside it as a satellite where Litto uses the saved model. Compact shows
+   the form alone. */
 
 .md .ss-stage {
   overflow: hidden;
@@ -10,8 +10,8 @@
   position: absolute;
 }
 
-/* The console runs off the bottom edge; the organization's view straddles
-   its right edge, the payoff where the eye ends. */
+/* The console runs off the bottom edge; the specification straddles its
+   right edge, the payoff where the eye ends. */
 .md-win--console {
   top: 28px;
   left: 28px;
@@ -352,27 +352,57 @@
 /* The organization's view: where its content goes. */
 .md-org {
   display: grid;
-  grid-template-columns: 64px minmax(0, 1fr);
-  align-items: center;
-  gap: 12px;
+  align-content: start;
+  gap: 10px;
+  height: 100%;
   padding: 16px 18px;
   background: var(--ss-surface);
   font-size: 12.5px;
 }
 
-.md-sent {
-  display: inline-flex;
-  align-items: flex-start;
+.md-spec-heading {
+  color: var(--ss-text-strong);
+  font-size: 13.5px;
+  font-weight: 600;
+}
+
+.md-spec-text {
+  color: var(--ss-text-strong);
+  line-height: 1.45;
+}
+
+.md-finding {
+  display: grid;
+  grid-template-columns: 22px minmax(0, 1fr);
   gap: 8px;
+  padding: 10px 12px;
+  border-radius: var(--ss-radius-lg);
+  background: color-mix(in srgb, var(--lx-litto) 8%, var(--ss-surface));
+  box-shadow: inset 0 0 0 1px
+    color-mix(in srgb, var(--lx-litto) 24%, transparent);
+}
+
+.md-finding-body {
+  display: grid;
+  gap: 2px;
   color: var(--ss-text-strong);
   line-height: 1.45;
   white-space: normal;
 }
 
-.md-sent svg {
-  width: 15px;
-  height: 15px;
-  margin-top: 1px;
+.md-finding-meta {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  margin-top: 4px;
+  color: var(--ss-text);
+  font-family: var(--ss-mono);
+  font-size: 11.5px;
+}
+
+.md-finding-meta svg {
+  width: 13px;
+  height: 13px;
   color: var(--ss-success);
 }
 

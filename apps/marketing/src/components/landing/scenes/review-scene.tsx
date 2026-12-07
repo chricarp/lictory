@@ -160,7 +160,7 @@ function Scene({ s, layout }: { s: S; layout: Layout }) {
   const revised = s.beat >= 2;
   const lead = (
     <div className="rs-lead">
-      <span className="rs-key">PAY-142</span>
+      <span className="rs-key">PAY-136</span>
       <span className="rs-item">Retry failed payments</span>
     </div>
   );

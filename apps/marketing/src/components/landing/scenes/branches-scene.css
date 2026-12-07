@@ -37,7 +37,7 @@
   align-items: center;
   gap: 10px;
   min-width: 0;
-  /* PAY-142 starts on the lane names' edge below it */
+  /* PAY-136 starts on the lane names' edge below it */
   margin-left: 4.6px;
   font-size: 13px;
 }

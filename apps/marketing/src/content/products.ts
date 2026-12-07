@@ -59,7 +59,8 @@ export const products: Record<ProductId, ProductProfile> = {
     hosting:
       "Self-hosted only: one Linux server with Docker Compose and PostgreSQL (bundled or your own). There is no Lictory cloud.",
     hostingShort: "Self-hosted",
-    pricing: "Free. You pay only for the server you run it on.",
+    pricing:
+      "Free. You pay for your server and your model provider, or run the model on your own hardware.",
     selfHosting: "Docker Compose on one Linux server",
     jiraImport: "No importer",
     sources: [
@@ -72,7 +73,7 @@ export const products: Record<ProductId, ProductProfile> = {
         url: "https://docs.lictory.com/self-hosting",
       },
     ],
-    reviewed: "2026-11-08",
+    reviewed: "2026-12-07",
   },
   jira: {
     id: "jira",

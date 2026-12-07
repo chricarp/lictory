@@ -88,7 +88,10 @@ export function RepositoryCta({
   );
 }
 
-/** The step after a trial: the server installation guide, as a text link. */
+/**
+ * Under the trial button: what the trial needs (Lictory always runs with a
+ * model), then the step after it, the server installation guide.
+ */
 export function InstallServerLink({
   placement,
   page,
@@ -100,6 +103,8 @@ export function InstallServerLink({
 }) {
   return (
     <p className={className}>
+      Needs Docker and a model: an API key, or Ollama.
+      <br />
       Ready for your team?{" "}
       <TrackedLink
         href={installUrl}
