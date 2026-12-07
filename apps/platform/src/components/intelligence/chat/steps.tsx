@@ -606,7 +606,7 @@ export function Confirmation({
       {ids.length > 0 && (
         // References with no readable name stay exact, one click away.
         <Collapsible className="basis-full text-[12px] text-muted-foreground">
-          <CollapsibleTrigger className="group/details flex w-full cursor-pointer items-center gap-1 rounded-sm text-left text-[12px] font-normal text-muted-foreground outline-none select-none hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring/50">
+          <CollapsibleTrigger className="group/details flex w-full cursor-pointer items-center gap-1 rounded-sm text-left text-[12px] font-normal text-muted-foreground focus-ring outline-none select-none hover:text-foreground">
             <ChevronRight
               className="size-3 transition-transform duration-150 group-data-open/details:rotate-90"
               aria-hidden

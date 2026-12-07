@@ -60,8 +60,9 @@ import { roleTemplate, type RoleTemplate } from "@lictory/core/factory/roles";
 // create agents they own; the owner changes them; the owner or an
 // administrator archives them.
 export function FactoryAgents() {
-  const { userId, isAdmin } = useWorkspace();
+  const { organization, userId, isAdmin } = useWorkspace();
   const { agents } = useFactory();
+  const router = useRouter();
   // `?new=1` (the command palette's "New agent") opens the form.
   const search = useSearchParams();
   const [editing, setEditing] = useState<AgentEntity | "new" | null>(() =>
@@ -149,9 +150,11 @@ export function FactoryAgents() {
         <AgentDialog
           agent={editing === "new" ? null : editing}
           role={editing === "new" ? startRole : null}
-          onClose={() => {
+          onClose={(created) => {
             setEditing(null);
             setStartRole(null);
+            if (!created && search.get("new") === "1")
+              router.replace(factoryPaths.agents(organization.slug));
           }}
         />
       )}
@@ -362,7 +365,7 @@ export function AgentDialog({
   // A role picked before the dialog opened (the Factory's first run):
   // a template id, or "scratch" for a blank form.
   role?: string | null;
-  onClose: () => void;
+  onClose: (submitted?: boolean) => void;
 }) {
   const { organization, directory } = useWorkspace();
   const { runners } = useFactory();
@@ -424,25 +427,22 @@ export function AgentDialog({
   const [drafts, setDrafts] = useState<ResponsibilityDraft[]>(() =>
     seed ? draftsFor(seed) : [],
   );
-  // Copies the role into the form once; the person changes it from there.
+  // Copies the role into the form once; picking "Start from scratch" clears
+  // any earlier role pick back to the blank hosted defaults.
   const pick = (chosen: RoleTemplate | null) => {
     setTemplate(chosen);
     setStep("form");
     setError(null);
-    if (!chosen) {
-      setDrafts([]);
-      return;
-    }
-    setKind(chosen.workplace);
-    setName(chosen.name);
-    setHandle(freeHandle(chosen.handle));
+    setKind(chosen?.workplace ?? "hosted");
+    setName(chosen?.name ?? "");
+    setHandle(chosen ? freeHandle(chosen.handle) : "");
     setHandleEdited(false);
-    setAvatar(chosen.avatar);
-    setDescription(chosen.description);
-    setRole(chosen.title);
-    setAccess(chosen.access);
-    setInstructions(chosen.steering);
-    setDrafts(draftsFor(chosen));
+    setAvatar(chosen?.avatar ?? "");
+    setDescription(chosen?.description ?? "");
+    setRole(chosen?.title ?? "");
+    setAccess(chosen?.access ?? "write");
+    setInstructions(chosen?.steering ?? "");
+    setDrafts(chosen ? draftsFor(chosen) : []);
   };
   const [pending, setPending] = useState(false);
   const [agentId] = useState(() => crypto.randomUUID());
@@ -531,7 +531,7 @@ export function AgentDialog({
             `${factoryPaths.agent(organization.slug, agentId)}${template?.needs.length ? `?hired=${template.id}` : ""}`,
           );
       }
-      onClose();
+      onClose(true);
     } catch (e) {
       setError((e as Error).message);
       setPending(false);
@@ -546,10 +546,10 @@ export function AgentDialog({
     return (
       <Dialog
         title="New agent"
-        onClose={onClose}
+        onClose={() => onClose()}
         width="max-w-xl"
         footer={
-          <Button variant="ghost" onClick={onClose}>
+          <Button variant="ghost" onClick={() => onClose()}>
             Cancel
           </Button>
         }
@@ -566,7 +566,7 @@ export function AgentDialog({
             ? `New agent · ${template.title}`
             : "New agent"
       }
-      onClose={onClose}
+      onClose={() => onClose()}
       onSubmit={() => void submit()}
       width="max-w-xl"
       footer={
@@ -580,7 +580,7 @@ export function AgentDialog({
               All roles
             </Button>
           )}
-          <Button variant="ghost" onClick={onClose}>
+          <Button variant="ghost" onClick={() => onClose()}>
             Cancel
           </Button>
           <Button

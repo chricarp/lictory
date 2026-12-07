@@ -109,7 +109,7 @@ export function ParentPicker({
           : undefined
       }
       onChange={onChange}
-      className="h-7 border-transparent bg-transparent px-1.5 focus-within:bg-muted focus-within:ring-ring/60 hover:border-transparent hover:bg-muted"
+      className="h-7 border-transparent bg-transparent px-1.5 focus-within:bg-muted focus-within:ring-ring hover:border-transparent hover:bg-muted"
     />
   );
 }

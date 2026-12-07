@@ -523,7 +523,7 @@ export function QuestionnaireChoice({
       data-invalid={invalid ? "" : undefined}
       aria-keyshortcuts={letter}
       className={cn(
-        "group/choice relative m-0 flex min-h-10 w-full cursor-pointer items-start gap-2.5 rounded-xl border bg-card px-3 py-2.5 text-start text-[13px] text-foreground transition-[background-color,border-color,scale] duration-150 outline-none select-none hover:border-foreground/15 hover:bg-muted/50 focus-visible:ring-2 focus-visible:ring-ring/50 active:scale-[0.995] data-checked:border-primary/50 data-checked:bg-primary/5 data-invalid:border-destructive/60",
+        "group/choice relative m-0 flex min-h-10 w-full cursor-pointer items-start gap-2.5 rounded-xl border bg-card px-3 py-2.5 text-start text-[13px] text-foreground focus-ring transition-[background-color,border-color,scale] duration-150 outline-none select-none hover:border-foreground/15 hover:bg-muted/50 active:scale-[0.995] data-checked:border-primary/50 data-checked:bg-primary/5 data-invalid:border-destructive/60",
         className,
       )}
     >
