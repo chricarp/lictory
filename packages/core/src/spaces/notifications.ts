@@ -171,7 +171,7 @@ export async function notifyPageApprovalInvalidated(
 
 // A reviewer approved or requested changes on a page pull request: its
 // author and contributors' agents are told (an agent event; the inbox shows
-// it in To do).
+// it in Waiting on you).
 export async function notifyPagePullRequestDecided(
   tx: Tx,
   input: {

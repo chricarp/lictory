@@ -207,7 +207,7 @@ export async function notifyItemActivity(tx: Tx, ctx: ItemContext) {
       case "refinement_changed":
         // "PAY-1 is ready" once per person and revision: a revision that
         // dips out of ready (a review requested after an approval) and
-        // back tells nobody twice; To do shows the live state.
+        // back tells nobody twice; Waiting on you shows the live state.
         if (detail.to === "ready")
           add(
             involved(),

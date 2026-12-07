@@ -159,7 +159,7 @@ export function FactoryOverview() {
           </Button>
         </div>
       )}
-      {/* One queue: the agents' rows of the Inbox's To do and Home's
+      {/* One queue: the agents' rows of the Inbox's Waiting on you and Home's
           "Waiting on you", answered the same way here, so the Factory,
           Home and the Inbox never disagree. Nothing waiting, no box. */}
       <Panel
@@ -171,7 +171,7 @@ export function FactoryOverview() {
             waiting.length > asks.length
               ? `All ${waiting.length} in Inbox`
               : "Inbox",
-          href: paths.inbox(org, "todo"),
+          href: paths.inbox(org, "waiting"),
         }}
       >
         {asks.map((row) => (

@@ -226,8 +226,8 @@ type AgentRequest = {
   failed?: boolean;
 };
 
-// Everything waiting on me, as one queue (see `waitingOnYou`): Home's
-// "Waiting on you" and the Inbox's To do read this, so they never disagree.
+// Everything waiting on me, as one queue (see `waitingOnYou`): Home and the
+// Inbox's "Waiting on you" read this, so they never disagree.
 export function useWaitingOnYou() {
   const { userId } = useWorkspace();
   const items = useAttention();
@@ -462,33 +462,33 @@ export function AttentionList({ rows }: { rows: readonly WaitingRow[] }) {
   );
 }
 
-type InboxView = "updates" | "todo";
+type InboxView = "updates" | "waiting";
 
-// One place for everything addressed to me. "To do" is current work derived
+// One place for everything addressed to me. "Waiting on you" is current work derived
 // from live state; "Updates" is the notification history (events, with read
 // state). They answer different questions ("what is waiting on me?" vs
 // "what happened?") but people look for both in the same place. The Inbox
-// opens on To do when something waits on me, else on Updates; `?view=`
+// opens on Waiting on you when something waits on me, else on Updates; `?view=`
 // names one, and choosing a tab writes it.
 export function Inbox() {
   const { organization } = useWorkspace();
   const router = useRouter();
   const searchParams = useSearchParams();
   const waiting = useWaitingOnYou();
-  // Once To do has opened by default it stays, even when its last entry
+  // Once Waiting on you has opened by default it stays, even when its last entry
   // resolves while I look at it.
-  const [todoOpened, setTodoOpened] = useState(false);
-  if (waiting.length > 0 && !todoOpened) setTodoOpened(true);
+  const [waitingOpened, setWaitingOpened] = useState(false);
+  if (waiting.length > 0 && !waitingOpened) setWaitingOpened(true);
   const asked = searchParams.get("view");
   const view: InboxView =
-    asked === "todo" || asked === "updates"
+    asked === "waiting" || asked === "updates"
       ? asked
-      : todoOpened
-        ? "todo"
+      : waitingOpened
+        ? "waiting"
         : "updates";
   const unread = useUnreadNotifications(organization.id)[organization.id] ?? 0;
   const tabs: { value: InboxView; label: string; count: number }[] = [
-    { value: "todo", label: "To do", count: waiting.length },
+    { value: "waiting", label: "Waiting on you", count: waiting.length },
     { value: "updates", label: "Updates", count: unread },
   ];
   return (
@@ -518,7 +518,7 @@ export function Inbox() {
           </>
         }
       />
-      <TabsPanel value="todo" className="min-h-0 flex-1">
+      <TabsPanel value="waiting" className="min-h-0 flex-1">
         <AttentionList rows={waiting} />
       </TabsPanel>
       <TabsPanel value="updates" className="min-h-0 flex-1">

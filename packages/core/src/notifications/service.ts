@@ -18,7 +18,7 @@ import type { Database } from "@lictory/core/domain/service";
 import {
   isNotificationKind,
   notificationKindList,
-  toDoKinds,
+  waitingKinds,
 } from "@lictory/core/notifications/catalog";
 
 const kind = z
@@ -205,10 +205,10 @@ export function createNotificationService(db: Database) {
         where.push(eq(s.notification.organizationId, q.organizationId));
       if (q.projectId) where.push(eq(s.notification.projectId, q.projectId));
       if (q.teamId) where.push(eq(s.notification.teamId, q.teamId));
-      // Asked-for kinds are listed as asked; otherwise the To do kinds stay
-      // in To do (`toDoKinds`).
+      // Asked-for kinds are listed as asked; otherwise the Waiting-on-you kinds stay
+      // in Waiting on you (`waitingKinds`).
       if (q.kinds?.length) where.push(inArray(s.notification.kind, q.kinds));
-      else where.push(notInArray(s.notification.kind, [...toDoKinds]));
+      else where.push(notInArray(s.notification.kind, [...waitingKinds]));
       if (q.status === "archived")
         where.push(sql`${s.notification.archivedAt} is not null`);
       else where.push(isNull(s.notification.archivedAt));
@@ -273,8 +273,8 @@ export function createNotificationService(db: Database) {
         unread: await this.unread(userId),
       };
     },
-    // Unread counts per organization, for badges. To do kinds are counted
-    // by To do, from live state, not here.
+    // Unread counts per organization, for badges. Waiting-on-you kinds are counted
+    // by Waiting on you, from live state, not here.
     async unread(userId: string) {
       const rows = await db
         .select({
@@ -288,7 +288,7 @@ export function createNotificationService(db: Database) {
             eq(s.notification.userId, userId),
             isNull(s.notification.readAt),
             isNull(s.notification.archivedAt),
-            notInArray(s.notification.kind, [...toDoKinds]),
+            notInArray(s.notification.kind, [...waitingKinds]),
             notificationReadable,
           ),
         )

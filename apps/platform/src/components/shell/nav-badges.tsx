@@ -39,7 +39,7 @@ export function NavBadgesProvider({ children }: { children: ReactNode }) {
     // The key captures every badge's content.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [key]);
-  // What waits on me in this organization (the Inbox's To do, mentions and
+  // What waits on me in this organization (the Inbox's Waiting on you, mentions and
   // direct messages), one source of the desktop badge: the dock shows the
   // numbers the sidebar shows (the bridge sums sources and alone calls
   // `setBadge`; it leaves this organization's notifications out).

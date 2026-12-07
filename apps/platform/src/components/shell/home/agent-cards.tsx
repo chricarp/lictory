@@ -22,7 +22,7 @@ import type { HomeCard } from "@lictory/platform/components/shell/nav-registry";
 
 // The factory floor on Home: the sessions at work that do not already wait
 // on me. What agents ask me is part of Home's "Waiting on you" (one queue
-// with reviews and page changes, the same as the Inbox's To do), so a
+// with reviews and page changes, the same as the Inbox's Waiting on you), so a
 // session appears in one place only.
 
 const SHOWN = 5;

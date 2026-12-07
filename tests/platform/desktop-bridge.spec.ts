@@ -6,7 +6,7 @@ import { currentRevision, seedWorkspace, signIn } from "../helpers/seed";
 // replaced by a recorder: a notification that asks for the person's
 // attention reaches the native notification, the shell can navigate the
 // page, and the badge counts what waits on the person in the organization
-// open in the window (the Inbox's To do, as the sidebar shows it), so it
+// open in the window (the Inbox's Waiting on you, as the sidebar shows it), so it
 // rises with a review request and clears when the request is gone. The
 // shell's side is covered by apps/desktop/tests/smoke.spec.ts.
 

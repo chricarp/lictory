@@ -623,7 +623,7 @@ test("delivery surfaces keep context pages and an iteration gets notes", async (
   ).toBeVisible();
 });
 
-test("Inbox To do asks for a page review until it is given", async ({
+test("Inbox Waiting on you asks for a page review until it is given", async ({
   page,
   browser,
 }) => {
@@ -652,7 +652,7 @@ test("Inbox To do asks for a page review until it is given", async ({
 
   const reader = await newPerson(browser);
   await signIn(reader.page, seeded.users[1]!.email);
-  await reader.page.goto(`/${seeded.slug}/inbox?view=todo`);
+  await reader.page.goto(`/${seeded.slug}/inbox?view=waiting`);
   const entry = reader.page.getByRole("link", { name: /Review requested/ });
   await expect(entry).toContainText("Chargebacks");
   await expect(entry).toContainText("Page");
@@ -665,13 +665,13 @@ test("Inbox To do asks for a page review until it is given", async ({
       .getByRole("complementary", { name: "Reviewers" })
       .getByText("Approved", { exact: true }),
   ).toBeVisible();
-  await reader.page.goto(`/${seeded.slug}/inbox?view=todo`);
+  await reader.page.goto(`/${seeded.slug}/inbox?view=waiting`);
   await expect(
     reader.page.getByRole("link", { name: /Chargebacks/ }),
   ).toHaveCount(0);
 
   // The author is told the approved change can be merged.
-  await page.goto(`/${seeded.slug}/inbox?view=todo`);
+  await page.goto(`/${seeded.slug}/inbox?view=waiting`);
   await expect(
     page.getByRole("link", { name: /Ready to merge/ }),
   ).toContainText("Chargebacks");

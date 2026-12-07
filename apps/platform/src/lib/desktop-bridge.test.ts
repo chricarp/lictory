@@ -67,13 +67,13 @@ void test("channel mentions reach the badge from read state, not as notification
   assert.ok(!badgeCounts({ kind: "channel_mentioned", ...other }));
   assert.ok(!badgeCounts({ kind: "direct_message", ...other }));
   assert.ok(badgeCounts({ kind: "assigned", ...other }));
-  // An agent's question is answered in To do, never read in Updates.
+  // An agent's question is answered in Waiting on you, never read in Updates.
   assert.ok(attentionKinds.includes("agent_approval_requested"));
   assert.ok(!badgeCounts({ kind: "agent_approval_requested", ...other }));
 });
 
 void test("the open organization counts through its sidebar, the others through their notifications", async () => {
-  // The window shows org-1: its To do, mentions and direct messages are the
+  // The window shows org-1: its Waiting on you, mentions and direct messages are the
   // sidebar's source, so its notifications would count twice. A request in
   // org-2, which no sidebar shows here, still raises the badge.
   assert.ok(

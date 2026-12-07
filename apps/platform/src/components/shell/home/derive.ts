@@ -200,7 +200,7 @@ export function recentPages<P extends PageLike>(
 
 // Everything waiting on me, in one queue: work items (reviews, requested
 // changes, blocking discussions), page changes, and the questions agents
-// ask me. Home's "Waiting on you" and the Inbox's To do show this same list,
+// ask me. Home's and the Inbox's "Waiting on you" show this same list,
 // so the greeting, the card and the tab always count the same things. It
 // is grouped by what I do about it: agents stopped on my answer first, then
 // reviews others wait on, then my own work (a failed session to retry,
@@ -289,7 +289,7 @@ const groupOrder: Record<WaitingGroup, number> = {
   reviews: 1,
   yours: 2,
 };
-// The To do's headings, in the queue's order.
+// Waiting on you's headings, in the queue's order.
 export const waitingGroupLabels: Record<WaitingGroup, string> = {
   agents: "Agents waiting on you",
   reviews: "Reviews",

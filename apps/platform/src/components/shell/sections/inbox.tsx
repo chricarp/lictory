@@ -14,7 +14,7 @@ import type {
   NavSectionProps,
 } from "@lictory/platform/components/shell/nav-registry";
 
-// The Inbox's badge counts what waits on me (To do: the same queue as
+// The Inbox's badge counts what waits on me (Waiting on you: the same queue as
 // Home's "Waiting on you"), strongly; unread updates are news, not asks, and
 // show as a quiet dot beside it.
 function useInboxBadge(): NavBadge | null {

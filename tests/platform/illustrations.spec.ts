@@ -138,7 +138,7 @@ test("empty states show theme-aware artwork that reacts to the pointer and stays
   await expect(
     page.getByRole("heading", { name: "You're all caught up" }),
   ).toBeVisible();
-  await page.getByRole("tab", { name: "To do", exact: true }).click();
+  await page.getByRole("tab", { name: "Waiting on you", exact: true }).click();
   await expect(
     page.getByRole("heading", { name: "Nothing needs your attention" }),
   ).toBeVisible();

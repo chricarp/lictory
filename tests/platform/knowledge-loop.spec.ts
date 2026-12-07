@@ -201,8 +201,8 @@ test("a page becomes reviewed, delivered work that proposes the page update back
       required: true,
     });
 
-    // 6. The reviewer finds it in Inbox To do and approves it.
-    await ben.page.goto(`/${seeded.slug}/inbox?view=todo`);
+    // 6. The reviewer finds it in Inbox Waiting on you and approves it.
+    await ben.page.goto(`/${seeded.slug}/inbox?view=waiting`);
     const request = ben.page.getByRole("link", { name: /Review requested/ });
     await expect(request).toContainText("Missing refund runbook");
     await request.click();

@@ -39,7 +39,7 @@ export function waitsOnMe(
   );
 }
 
-// How long a failed session stays on the To do of the person who started
+// How long a failed session stays in Waiting on you for the person who started
 // it, unless it is retried or later work on its item replaces it.
 export const FAILED_TODO_DAYS = 7;
 

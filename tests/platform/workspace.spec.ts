@@ -765,8 +765,8 @@ test("epic and story refinement: create, review, block, branch, PR, approve, sta
   await expect(
     reviewerInbox.getByRole("link", { name: /^Inbox/ }),
   ).toHaveAccessibleDescription("1 to do, unread updates");
-  // The same review request is also current work in "To do".
-  await reviewerInbox.getByRole("tab", { name: /^To do/ }).click();
+  // The same review request is also current work in "Waiting on you".
+  await reviewerInbox.getByRole("tab", { name: /^Waiting on you/ }).click();
   await expect(
     reviewerInbox.getByText("Review requested", { exact: true }),
   ).toBeVisible();

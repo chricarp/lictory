@@ -102,7 +102,7 @@ sessions of the organization, newest started first, every row the same
 shape (agent, who started it, how long it ran, its outcome), narrowed by
 where they stand (active, failed, completed, canceled), by agent and by who
 started it. The overview shows what needs attention now, each session in
-one block: what needs me (the agents' rows of my To do, answered in place),
+one block: what needs me (the agents' rows of my Waiting on you, answered in place),
 what waits on a teammate and on whom (the team's view), what runs, what
 finished. A session's duration is its running time (`startedAt` to
 `completedAt`), never its time in the queue. The Runners page opens each
@@ -206,7 +206,7 @@ agent asked something in its own words, or a person interrupted it)
 reports `awaiting_message` (running → waiting), and `working` once it goes
 on (waiting → running, unless an approval request is still pending). Either
 way the session waits on the person who started it or the agent's owner,
-and counts in their "Agents need you" and To do. The session keeps its lease (the
+and counts in their "Waiting on you" on the Factory, Home and the Inbox. The session keeps its lease (the
 harness is alive, waiting) but does not take one of the runner's session
 slots.
 
@@ -231,7 +231,7 @@ claim and the project's queue say "No runner" instead, by the claim's own
 rule (`waitsForRunner` in `factory/entities.ts`).
 
 A failed session waits on the person who started it (a policy's session is
-requested by the agent's owner): it is in their To do and on Home for a
+requested by the agent's owner): it is in their Waiting on you and on Home for a
 week, until they retry it or a later session works on its item.
 
 "Completed" is the agent's claim. It moves nothing in delivery: items reach

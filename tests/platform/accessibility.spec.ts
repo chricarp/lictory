@@ -531,7 +531,7 @@ test("the shell, a conversation with an agent session, the Factory and the perso
     await expect(page.getByText("Write CHANGES.md").first()).toBeVisible();
     await scan(`${scheme}: home`);
 
-    await page.goto(`/${seeded.slug}/inbox?view=todo`);
+    await page.goto(`/${seeded.slug}/inbox?view=waiting`);
     await expect(page.getByRole("heading", { level: 1 })).toBeVisible();
     await scan(`${scheme}: inbox`);
     // The request opened in place, with its context.
@@ -551,7 +551,7 @@ test("the shell, a conversation with an agent session, the Factory and the perso
     ).toBeVisible();
     await expect(needs.getByRole("link", { name: /Inbox/ })).toHaveAttribute(
       "href",
-      paths.inbox(seeded.slug, "todo"),
+      paths.inbox(seeded.slug, "waiting"),
     );
     await scan(`${scheme}: factory overview`);
 

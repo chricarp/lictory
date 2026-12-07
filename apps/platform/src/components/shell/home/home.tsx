@@ -65,7 +65,7 @@ import {
 } from "@lictory/platform/components/factory/parts";
 
 const SHOWN = 6;
-// Home summarizes the queue; the Inbox's To do is the whole list. What it
+// Home summarizes the queue; the Inbox's Waiting on you is the whole list. What it
 // does not show is named by kind in a last row, so the count reconciles.
 const WAITING_SHOWN = 5;
 
@@ -295,7 +295,7 @@ function Home() {
                 count={waiting.length}
                 more={{
                   label: "Open Inbox",
-                  href: paths.inbox(org, "todo"),
+                  href: paths.inbox(org, "waiting"),
                 }}
                 // Nothing waiting, no box: the line under the greeting
                 // already says so.
@@ -305,7 +305,7 @@ function Home() {
                 ))}
                 {waiting.length > WAITING_SHOWN && (
                   <ListRow
-                    href={paths.inbox(org, "todo")}
+                    href={paths.inbox(org, "waiting")}
                     leading={
                       <Inbox aria-hidden className="text-muted-foreground" />
                     }
