@@ -42,7 +42,7 @@ const commands = {
   register: {
     summary: "Register this machine with a Lictory server",
     usage:
-      "lictory-runner register --url <server> --token <registration token> [options]",
+      "lictory-runner register --url <server> (--token <token> | --token-stdin) [options]",
     about: [
       "Exchanges a one-time token (Factory → Runners → Add runner, valid for an hour)",
       "for a credential, kept in the configuration file below, readable only by you.",
@@ -50,6 +50,7 @@ const commands = {
     options: {
       url: { type: "string" },
       token: { type: "string" },
+      "token-stdin": { type: "boolean" },
       name: { type: "string" },
       "max-sessions": { type: "string" },
       isolation: { type: "string" },
@@ -59,7 +60,14 @@ const commands = {
     },
     help: [
       ["--url <server>", "Server address, e.g. https://lictory.example.com"],
-      ["--token <token>", "Registration token (lrt_…)"],
+      [
+        "--token <token>",
+        "Registration token (lrt_…), or LICTORY_RUNNER_TOKEN",
+      ],
+      [
+        "--token-stdin",
+        "Read the registration token from the first line of stdin",
+      ],
       ["--name <name>", "Runner name (default: host name)"],
       ["--max-sessions <n>", "Concurrent sessions, 1 to 64 (default 2)"],
       [
@@ -76,18 +84,13 @@ const commands = {
   },
   start: {
     summary: "Connect and run agent sessions until stopped",
-    usage: "lictory-runner start [--test-harness <script.json|default>]",
+    usage: "lictory-runner start",
     about: [
       "Connects out over HTTPS. Ctrl-C or SIGTERM hands running sessions back to",
       "the queue. One runner per configuration directory.",
     ],
     options: { "test-harness": { type: "string" } },
-    help: [
-      [
-        "--test-harness <script.json|default>",
-        "Replace every agent with a scripted one (tests only)",
-      ],
-    ],
+    help: [],
   },
   status: {
     summary: "Show the runner's state and sessions",
@@ -116,8 +119,8 @@ const commands = {
     usage: "lictory-runner install-service [--system] [--enable]",
     about: [
       "Writes a systemd unit (Linux) or launchd agent (macOS) that starts at boot",
-      `and restarts on failure, except on exit code ${EXIT.needsPerson}. On Windows, prints Task`,
-      "Scheduler commands.",
+      `and restarts on failure (on Linux, exit code ${EXIT.needsPerson} stops restarts). On Windows,`,
+      "prints Task Scheduler commands.",
     ],
     options: { system: { type: "boolean" }, enable: { type: "boolean" } },
     help: [
@@ -162,15 +165,16 @@ type Command = keyof typeof commands;
 const isCommand = (name: string | undefined): name is Command =>
   Boolean(name && Object.hasOwn(commands, name));
 
-const footer = () => [
-  `Configuration and credential: ${homeDirectory()} (LICTORY_RUNNER_HOME)`,
-  "",
+const configLine = () =>
+  `Configuration: ${homeDirectory()} (LICTORY_RUNNER_HOME)`;
+
+const exitCodes = () => [
   "Exit codes:",
   `  ${String(EXIT.ok).padEnd(3)} done`,
   // One meaning per code for every command: status's "stopped or not
   // responding" is its failure, not a different convention.
   `  ${String(EXIT.failed).padEnd(3)} failed (status: stopped or not responding); services restart`,
-  `  ${String(EXIT.needsPerson).padEnd(3)} needs a person: not registered or credential revoked; no restart`,
+  `  ${String(EXIT.needsPerson).padEnd(3)} needs a person: not registered or credential revoked; systemd does not restart`,
   `  ${String(EXIT.usage).padEnd(3)} wrong command line`,
 ];
 
@@ -187,7 +191,9 @@ function overview() {
     "",
     "`lictory-runner <command> --help` for a command's options",
     "",
-    ...footer(),
+    configLine(),
+    "",
+    ...exitCodes(),
   ].join("\n");
 }
 
@@ -212,7 +218,7 @@ function commandHelp(name: Command) {
         : `  ${flag.padEnd(width)}  ${text}`,
     ),
     "",
-    ...footer(),
+    configLine(),
   ].join("\n");
 }
 
@@ -260,14 +266,38 @@ function serverUrl(value: string) {
   return url.origin + url.pathname.replace(/\/$/, "");
 }
 
+async function readTokenStdin() {
+  const chunks: Buffer[] = [];
+  for await (const chunk of process.stdin) chunks.push(chunk as Buffer);
+  const line = Buffer.concat(chunks)
+    .toString("utf8")
+    .split(/\r?\n/, 1)[0]
+    ?.trim();
+  if (!line)
+    throw new CliError(
+      "--token-stdin read an empty registration token.",
+      EXIT.usage,
+    );
+  return line;
+}
+
 async function register(args: string[]) {
   const values = options("register", args);
   if (!values) return;
   const url = text(values.url);
-  const token = text(values.token);
+  const tokenArg = text(values.token);
+  const tokenStdin = Boolean(values["token-stdin"]);
+  if (tokenArg && tokenStdin)
+    throw new CliError(
+      "Pass either --token or --token-stdin, not both.",
+      EXIT.usage,
+    );
+  const token = tokenStdin
+    ? await readTokenStdin()
+    : (tokenArg ?? process.env.LICTORY_RUNNER_TOKEN?.trim() ?? "");
   if (!url || !token)
     throw new CliError(
-      "Usage: lictory-runner register --url <server> --token <token>. Create the token in Factory → Runners → Add runner.",
+      "Usage: lictory-runner register --url <server> --token <token> (or --token-stdin, or LICTORY_RUNNER_TOKEN). Create the token in Factory → Runners → Add runner.",
       EXIT.usage,
     );
   const maxSessions = text(values["max-sessions"]);
@@ -461,7 +491,9 @@ async function doctor(args: string[]) {
       if (fix) say(`  → ${fix}`);
     }
   };
+  let invalidConfig = false;
   const config = await readConfig().catch((error: unknown) => {
+    invalidConfig = true;
     check(
       false,
       `The configuration in ${configPath()} is invalid: ${error instanceof Error ? error.message : String(error)}`,
@@ -469,21 +501,65 @@ async function doctor(args: string[]) {
     );
     return null;
   });
-  check(
-    Boolean(config),
-    config ? `Registered as ${config.name}` : "Not registered",
-    "lictory-runner register --url <server> --token <token>",
-  );
+  if (!invalidConfig)
+    check(
+      Boolean(config),
+      config ? `Registered as ${config.name}` : "Not registered",
+      "lictory-runner register --url <server> --token <token>",
+    );
   const gitVersion = await run("git", ["--version"]);
   check(
     gitVersion.code === 0,
     gitVersion.code === 0 ? gitVersion.stdout.trim() : "git is not installed",
     "Install git 2.30 or newer.",
   );
-  // Not registered: a person must act first, the same code status and
-  // start use.
-  if (!config) return void (process.exitCode = EXIT.needsPerson);
-  const detected = await detectHarnesses(harnesses, config);
+  const probeConfig =
+    config ??
+    configSchema.parse({
+      url: "http://localhost",
+      runnerId: "pending",
+      organizationId: "pending",
+      name: "pending",
+      personal: false,
+      credential: "pending",
+    });
+  const detected = await detectHarnesses(harnesses, probeConfig);
+  const reportHarnesses = async () => {
+    for (const id of ["claude-code", "codex", "lictory"]) {
+      const found = detected.find((d) => d.id === id);
+      if (!found) {
+        say(`· info ${id} not found`);
+        continue;
+      }
+      const name = `${id} ${found.version ?? ""}`.trim();
+      // In a container the harness signs in inside the image, not here.
+      if (!found.harness.ready || probeConfig.isolation === "container") {
+        say(
+          `✓ ok   ${name}${found.harness.ready ? " (sign-in not checked: sessions run in the container image)" : ""}`,
+        );
+        continue;
+      }
+      const readiness = await found.harness.ready(probeConfig);
+      if (readiness.state === "ready")
+        check(true, `${name}, ${readiness.detail}`);
+      else if (readiness.state === "not-ready")
+        check(false, `${name} ${readiness.detail}`, readiness.fix);
+      else {
+        say(`! warn ${name} ${readiness.detail}`);
+        say(`  → ${readiness.fix}`);
+      }
+    }
+    if (!detected.some((d) => d.id !== "lictory"))
+      say(
+        "· info Only the built-in agent can run here. For coding agents, install Claude Code or Codex.",
+      );
+  };
+  // Not registered: still preflight harnesses, then exit with the same code
+  // status and start use so a person knows what to install before taking a token.
+  if (!config) {
+    await reportHarnesses();
+    return void (process.exitCode = EXIT.needsPerson);
+  }
   try {
     const client = new RunnerClient(config.url, config.credential);
     const beat = await client.heartbeat({
@@ -522,34 +598,7 @@ async function doctor(args: string[]) {
         );
     }
   }
-  for (const id of ["claude-code", "codex", "lictory"]) {
-    const found = detected.find((d) => d.id === id);
-    if (!found) {
-      say(`· info ${id} not found`);
-      continue;
-    }
-    const name = `${id} ${found.version ?? ""}`.trim();
-    // In a container the harness signs in inside the image, not here.
-    if (!found.harness.ready || config.isolation === "container") {
-      say(
-        `✓ ok   ${name}${found.harness.ready ? " (sign-in not checked: sessions run in the container image)" : ""}`,
-      );
-      continue;
-    }
-    const readiness = await found.harness.ready(config);
-    if (readiness.state === "ready")
-      check(true, `${name}, ${readiness.detail}`);
-    else if (readiness.state === "not-ready")
-      check(false, `${name} ${readiness.detail}`, readiness.fix);
-    else {
-      say(`! warn ${name} ${readiness.detail}`);
-      say(`  → ${readiness.fix}`);
-    }
-  }
-  if (!detected.some((d) => d.id !== "lictory"))
-    say(
-      "  → Install Claude Code or Codex for those agents; the built-in harness needs Lictory Intelligence.",
-    );
+  await reportHarnesses();
   for (const line of posture(config)) say(`· info ${line}`);
   const work = workDirectory(config);
   await mkdir(work, { recursive: true }).catch(() => undefined);

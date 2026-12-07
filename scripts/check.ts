@@ -8,6 +8,24 @@
 // time. CI runs the same steps as separate jobs (.github/workflows/ci.yml).
 import { spawn } from "node:child_process";
 
+const usage = `Usage: bun run check
+
+Runs every static check: toolchain, typecheck, ESLint, Prettier, knip, PR assets
+and generated references (configuration and MCP).
+
+Options:
+  -h, --help  Show this help`;
+
+const cliArgs = process.argv.slice(2);
+if (cliArgs.includes("-h") || cliArgs.includes("--help")) {
+  console.log(usage);
+  process.exit(0);
+}
+if (cliArgs.length) {
+  console.error(`Unknown argument: ${cliArgs[0]} (see --help).`);
+  process.exit(64);
+}
+
 type Result = { name: string; code: number; seconds: number; output: string };
 
 function run(name: string, command: string[], live = false) {

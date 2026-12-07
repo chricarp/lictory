@@ -492,7 +492,7 @@ export const declarations: readonly Declaration[] = [
     default: "off",
     secret: "issued",
     description:
-      "An http(s) URL that receives a POST when an account (`user.created`) or an organization (`workspace.created`) is created: identifiers only, best effort, never delaying or failing the sign-up. Logs name its host only. See apps/docs/content/docs/self-hosting/signup-webhook.mdx.",
+      "An http(s) URL that receives a POST when an account (`user.created`) or an organization (`workspace.created`) is created: identifiers only, best effort, never delaying or failing the sign-up. Logs name its host only. See https://docs.lictory.com/self-hosting/signup-webhook.",
   },
   {
     name: "LICTORY_SIGNUP_WEBHOOK_SECRET",
@@ -525,15 +525,15 @@ export const declarations: readonly Declaration[] = [
   },
 
   // ----------------------------------------------------------------- email
-  // Production needs a transport (RESEND_API_KEY, or SMTP_HOST) and an
-  // explicit sender: lib/mailer.ts's rule, checked at startup.
+  // Partial or invalid mail settings stop startup; without Resend or SMTP_HOST,
+  // services start with a warning and send no email (lib/mailer.ts).
   {
     name: "RESEND_API_KEY",
     group: "Email",
     services: server,
     secret: "issued",
     description:
-      "Sends email through Resend. When unset, email goes to the SMTP server below. Production needs Resend or SMTP_HOST. See docs/operations/deployment.md#email.",
+      "Sends email through Resend. When unset, email goes to the SMTP server below. Without Resend or SMTP_HOST, services start with a warning and send no email. See docs/operations/deployment.md#email.",
   },
   {
     name: "RESEND_FROM_EMAIL",
@@ -549,7 +549,7 @@ export const declarations: readonly Declaration[] = [
     services: server,
     default: "`localhost` (Mailpit) outside production",
     description:
-      "SMTP server used when RESEND_API_KEY is unset; required in production without Resend.",
+      "SMTP server used when RESEND_API_KEY is unset. Without either, services start with a warning and send no email.",
   },
   {
     name: "SMTP_PORT",
@@ -605,10 +605,10 @@ export const declarations: readonly Declaration[] = [
     name: "DELIVERY_CREDENTIALS_KEY",
     group: "Integrations",
     services: server,
-    default: "Derived from BETTER_AUTH_SECRET (see below)",
+    default: "Derived from BETTER_AUTH_SECRET (see Credentials key above)",
     secret: "generated",
     description:
-      "Encrypts stored credentials: code host credentials, the Slack app's secrets, agent event webhook secrets, connector secrets and AI provider keys. Never rotate it once credentials are stored. Required in production before the first of them is stored; see the note below.",
+      "Encrypts stored credentials: code host credentials, the Slack app's secrets, agent event webhook secrets, connector secrets and AI provider keys. Never rotate it once credentials are stored. Required in production before the first of them is stored; see Credentials key above.",
   },
 
   // ---------------------------------------------------------- agent events
@@ -748,7 +748,7 @@ export const declarations: readonly Declaration[] = [
       ],
     },
     description:
-      "The text provider of Lictory Intelligence (reviews, proposal intake, Litto). Setting any AI variable makes the environment the source and the admin console read-only. There is no fallback to another provider. `lictory ai providers` lists them; see docs/operations/ai-providers.md.",
+      "The text provider of Lictory Intelligence (reviews, proposal intake, Litto and hosted agents). Setting any AI variable makes the environment the source and the admin console read-only. There is no fallback to another provider. `lictory ai providers` lists them; see docs/operations/ai-providers.md.",
   },
   {
     name: "LICTORY_AI_MODEL",
@@ -756,7 +756,7 @@ export const declarations: readonly Declaration[] = [
     services: server,
     default: "`gpt-6-luna` with OpenAI; required for other providers",
     description:
-      "Model for review analysis, proposal intake and the assistant: a model id, or the deployment name with `azure`.",
+      "Model for review analysis, proposal intake, Litto and hosted agents: a model id, or the deployment name with `azure`.",
   },
   {
     name: "LICTORY_AI_BASE_URL",

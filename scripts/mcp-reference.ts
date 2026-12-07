@@ -623,6 +623,25 @@ function eventsPage() {
 
 // ------------------------------------------------------------------- run
 
+const cliArgs = process.argv.slice(2);
+if (cliArgs.includes("-h") || cliArgs.includes("--help")) {
+  console.log(`Usage: bun run mcp:docs
+       bun scripts/mcp-reference.ts [--check]
+
+Generates the MCP tool and agent event reference in
+apps/docs/content/docs/reference from the capability registry.
+
+Options:
+  --check     Exit 1 when the generated files are out of date (writes nothing)
+  -h, --help  Show this help`);
+  process.exit(0);
+}
+const unknownArg = cliArgs.find((arg) => arg !== "--check");
+if (unknownArg) {
+  console.error(`Unknown argument: ${unknownArg} (see --help).`);
+  process.exit(64);
+}
+
 const files = new Map<string, string>([
   ...toolPages(),
   ["agent-events.mdx", eventsPage()],

@@ -349,3 +349,13 @@ void test("an administrator URL creates the roles before the check", (t) => {
   // Passed by name: the URL never appears in a command line.
   assert.ok(!result.calls.some((call) => call.join(" ").includes("synthetic")));
 });
+
+void test("deploy.sh explains itself on --help and exits 64 on missing arguments", () => {
+  const script = join(repository, "deploy/deploy.sh");
+  const help = spawnSync("bash", [script, "--help"], { encoding: "utf8" });
+  assert.equal(help.status, 0, help.stderr);
+  assert.match(help.stdout, /operators use the lictory command/);
+  const missing = spawnSync("bash", [script], { encoding: "utf8" });
+  assert.equal(missing.status, 64);
+  assert.match(missing.stderr, /Usage: deploy\.sh <environment> <command>/);
+});

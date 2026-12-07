@@ -28,8 +28,26 @@
 # databases are created first.
 set -euo pipefail
 
-environment="${1:?Usage: deploy.sh <environment> <command> [args]}"
-command="${2:?Usage: deploy.sh <environment> <command> [args]}"
+usage() {
+  cat <<'USAGE'
+Usage: deploy.sh <environment> <command> [args]
+
+deploy.sh is used by lictory upgrade, rollback and release automation;
+operators use the lictory command (lictory help).
+USAGE
+}
+case "${1:-}" in
+  -h | --help | help)
+    usage
+    exit 0
+    ;;
+esac
+if [ $# -lt 2 ]; then
+  usage >&2
+  exit 64
+fi
+environment="$1"
+command="$2"
 shift 2
 # Environment names become paths, Compose project names and migration
 # targets: lowercase letters, digits and hyphens. local, test and preview are
