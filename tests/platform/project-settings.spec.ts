@@ -164,7 +164,7 @@ test("organization settings keep their header and sidebar while switching sectio
   for (const [section, label, heading] of [
     ["projects", "Projects", "Projects"],
     ["types", "Work item types", "Work item types"],
-    ["integrations", "Integrations", "Slack"],
+    ["integrations", "Slack", "Slack"],
     ["intelligence", "Lictory Intelligence", "Lictory Intelligence"],
     ["general", "General", "General"],
   ] as const) {

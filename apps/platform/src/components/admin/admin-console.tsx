@@ -99,8 +99,9 @@ export function AdminConsoleLayout({ children }: { children: ReactNode }) {
     group: "Installation",
     href: paths.admin(s.id === "overview" ? undefined : s.id),
   }));
+  // Outside the workspace shell, so the console is its own main landmark.
   return (
-    <div className="h-dvh">
+    <main className="h-dvh">
       <SettingsLayout
         title="Admin console"
         subtitle={window.location.host}
@@ -115,7 +116,7 @@ export function AdminConsoleLayout({ children }: { children: ReactNode }) {
         </Link>
         {children}
       </SettingsLayout>
-    </div>
+    </main>
   );
 }
 

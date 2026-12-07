@@ -121,19 +121,22 @@ function ChangeOrganizationHandle() {
         status={status}
         disabled={pending}
       />
-      <div
-        role="note"
-        aria-label="Organization handle warning"
-        className="flex gap-2 rounded-lg border border-warning/25 bg-warning/5 p-3"
-      >
-        <TriangleAlert
-          aria-hidden
-          className="mt-0.5 size-4 shrink-0 text-warning"
-        />
-        <p className="text-xs leading-5 font-medium">
-          Existing links will stop working
-        </p>
-      </div>
+      {/* Said once there is a new handle to save, not before. */}
+      {status.handle !== organization.slug && (
+        <div
+          role="note"
+          aria-label="Organization handle warning"
+          className="flex gap-2 rounded-lg border border-warning/25 bg-warning/5 p-3"
+        >
+          <TriangleAlert
+            aria-hidden
+            className="mt-0.5 size-4 shrink-0 text-warning"
+          />
+          <p className="text-xs leading-5 font-medium">
+            Existing links will stop working
+          </p>
+        </div>
+      )}
       <InlineError>{error}</InlineError>
       <Button
         type="submit"
@@ -378,7 +381,7 @@ function BrandColor() {
               spellCheck={false}
               maxLength={7}
               disabled={pending}
-              className="w-24 font-mono"
+              className="w-28 font-mono"
             />
             <Button
               type="submit"
