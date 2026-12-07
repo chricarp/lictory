@@ -22,7 +22,7 @@
   },
   "devDependencies": {
     "@types/mdx": "2.0.14",
-    "wrangler": "4.169.0"
+    "wrangler": "4.169.1"
   },
   "license": "MIT"
 }
