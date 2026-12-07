@@ -28,36 +28,33 @@ Conversation → Specification → Agents → Code → Shipped
                 (people only)    when unsure   every check passes) (evidence)
 ```
 
-- **Agents at work:** agents with a role, steering, a memory and standing
-  responsibilities ("every weekday at 09:00, summarize yesterday in
-  #product", "when an issue is opened, triage it"). Each one has an
-  accountable owner. They run in Lictory with nothing to install, or as
-  coding agents on your own machines.
-- **Channels:** team chat with channels, threads and direct messages, and
-  agents as members. What matters is promoted into a proposal, a decision or a
-  discussion on the specification.
+- **Factory:** agents with a role, versioned steering, memory and standing
+  responsibilities ("every weekday at 09:00, summarize yesterday in #product",
+  "when an issue is opened, triage it"). Each has an accountable owner, running
+  hosted in Lictory or as a coding harness (Claude Code, Codex, OpenCode, Gemini
+  CLI, built-in) on `lictory-runner` machines under a per-project autonomy
+  policy: Assist, Build or Autopilot.
 - **Work:** specifications reviewed like code (revisions, diffs, anchored
-  discussions, approvals that belong to a revision, readiness checks), then
-  delivery on native boards, backlogs and sprints.
-- **Factory:** coding agents (Claude Code, Codex, OpenCode, Gemini CLI or a
-  built-in agent) run on runners you control, each with an accountable owner,
-  under a per-project autonomy policy: Assist, Build or Autopilot.
-- **Code:** branches, pull requests, issues and checks from GitHub, GitLab or
-  Bitbucket, linked to the work items they deliver.
-- **Spaces:** knowledge pages written together and changed through reviewed
-  history.
-- **Intelligence:** Litto and every agent work from the context of your
-  organization, projects and teams, with any AI provider you configure,
-  including local models.
-- **Desktop:** an app for macOS, Windows and Linux with native notifications
-  and links.
+  discussions, approvals tied to revisions, readiness checks), then delivery on
+  native boards, backlogs and sprints or cycles.
+- **Intelligence:** always-on models, organization/project/team context, agents'
+  memory, and Litto — backed by any cloud or self-hosted AI provider you
+  configure.
+- **Spaces:** nested knowledge pages written together in real time and changed
+  through reviewed commit history.
+- **Channels and Code:** team chat with agents as members (promoting conclusions
+  into proposals, decisions or anchored discussions) and branches, pull
+  requests, issues and checks from GitHub, GitLab or Bitbucket linked to the
+  work they deliver.
+- **Desktop:** native app for macOS, Windows and Linux with notifications and
+  deep links.
 
 Text is never permission: a message, issue or model output cannot authorize an
 action, specification approvals always stay human, and an item is done when the
 evidence says so, not when an agent reports it.
 
-Self-hosted. MIT licensed. Chat, specifications, delivery and Spaces work
-without AI, agents or a code host connected.
+Self-hosted. MIT licensed. Connect any cloud or self-hosted AI provider during
+setup; add runners and code hosts when you want agents to write code.
 
 ## See how it works
 
@@ -70,73 +67,73 @@ every readiness check passes.
 
 ### Refine the specification together
 
-![A specification with Engineering's approval of revision 4 and four passing readiness checks](apps/docs/public/screenshots/specification-review.webp)
+![A specification at revision 2 with one open blocking discussion, two of four readiness checks passing, and Engineering and QA reviews requested](apps/docs/public/screenshots/specification-review.webp)
 
 The specification stays in the center. The right panel shows who reviewed which
-revision and the evidence behind readiness. **Ready for delivery** is separate
-from **Accept revision 4 for delivery**: agreeing that the behavior is clear does
-not commit the team to building it. Material edits make earlier approvals stale.
+revision and the evidence behind readiness. Editing the text makes earlier
+approvals stale, and the specification becomes Ready only when every required
+check passes.
 
 ### Review changes and the delivery breakdown
 
-![A specification pull request ready to merge after its required QA approval, with the proposed breakdown below](apps/docs/public/screenshots/reviewed-breakdown.webp)
+![A specification pull request with a proposed breakdown of three subtasks and discussions below](apps/docs/public/screenshots/reviewed-breakdown.webp)
 
-Branches let teammates and agents propose changes without overwriting the agreed
-specification. Review the resulting text and proposed child work together;
-approvals and unresolved blockers gate merging. Discussions and history stay
-attached to the revision or change they describe.
+Branches let teammates and agents propose text changes and child delivery items
+without overwriting the agreed specification. Approvals and unresolved blockers
+gate merging.
 
 ### Keep the agreement visible during delivery
 
-![An accepted specification showing the current and accepted revisions alongside review evidence](apps/docs/public/screenshots/accepted-scope.webp)
+![An accepted specification at revision 1 with Engineering and QA approvals and four passing readiness checks](apps/docs/public/screenshots/accepted-scope.webp)
 
-Accepting a revision records what the team agreed to build. Later edits remain
-reviewable, and completing work records the delivered revision. Delivery runs in
-Lictory: custom work item types and statuses, ranked boards and backlogs, teams,
-sprints or automatic cycles, estimates, burndown, velocity and relations.
+Accepting a revision records what the team agreed to build, separate from
+readiness. Later edits stay reviewable, and delivery runs natively in Lictory:
+custom work item types and statuses, ranked boards and backlogs, teams, sprints
+or automatic cycles, estimates, burndown, velocity and relations.
 
 ### Write down what the team knows in Spaces
 
-Runbooks, architecture notes and team handbooks live in spaces of nested pages,
-owned by the organization, a project or a team. Several people edit a page at
-once, and every published version stays in its history. A space can publish
-directly or require reviewed pull requests, with approvals that go stale when
-the result changes. Pages mention work items with their live status, and agents
-propose page changes for people to review.
+Runbooks, architecture notes and team handbooks live in spaces of nested pages
+edited together in real time, published directly or through reviewed pull
+requests. Pages reference work items with their live status, and agents propose
+page changes for people to review.
 
 Screenshots show the application with fictional data. See the
 [team guide](https://docs.lictory.com/getting-started) for the complete workflow.
 
 ## Try it on your computer
 
-With Docker, one command starts the newest release on http://localhost with
-an inbox for its email and a first administrator (evaluation only: plain HTTP,
+With Docker, one command starts the newest release on http://localhost with an
+inbox for its email and a first administrator (evaluation only: plain HTTP,
 local secrets, no backups):
 
 ```sh
 curl -fsSL https://raw.githubusercontent.com/chricarp/lictory/main/deploy/try.sh | sh
 ```
 
-It prints where to sign in and the `trial stop` and `trial remove` commands.
-See [try Lictory](https://docs.lictory.com/self-hosting/try).
+It prints where to sign in and the `trial stop` and `trial remove` commands. See
+[try Lictory](https://docs.lictory.com/self-hosting/try).
 
 ## Install on your server
 
-Use a Linux server (amd64 or arm64) with Docker Engine 25+ and Compose 2.24+,
-a host name and at least 2 GB RAM (4 GB recommended). For automatic HTTPS,
-point DNS at the server and open ports 80 and 443.
+Use a Linux server (amd64 or arm64) with Docker Engine 25+ and Compose 2.24+, a
+host name and at least 2 GB RAM (4 GB recommended). For automatic HTTPS, point
+DNS at the server and open ports 80 and 443.
 
 ```sh
 curl -fsSL https://raw.githubusercontent.com/chricarp/lictory/main/deploy/get.sh | sudo sh
 sudo lictory install
 ```
 
-The terminal guides you through server checks, the address and certificates,
-email, attachments, SSO, backups, access policy and the first administrator.
-Use **↑/↓** or **j/k** to choose and **Enter** to confirm. Before applying
-configuration, the installer shows a summary with secrets masked; progress and
-failure logs keep long steps understandable. Re-running it preserves settings
-and secrets you do not change.
+The installer guides you through server checks, the address and certificates,
+email, attachments, SSO, backups, access policy and the first administrator;
+re-running it preserves settings you do not change.
+
+During initial setup, connect a language model provider in the admin console
+(`/admin/ai`), with `sudo lictory ai setup`, or via environment variables:
+OpenAI, Anthropic, Google Gemini, or a self-hosted model through Ollama, vLLM or
+any OpenAI-compatible server. See
+[AI providers](https://docs.lictory.com/self-hosting/ai-providers).
 
 SMTP or Resend enables invitations and password recovery. Attachments use an
 optional S3-compatible bucket. Single sign-on supports OpenID Connect. See
@@ -147,44 +144,33 @@ optional S3-compatible bucket. Single sign-on supports OpenID Connect. See
 
 ```sh
 lictory status                        # address, release, services, backups, access
-lictory doctor                        # every check, with the fix for each problem
-sudo lictory config set SMTP_PORT=587  # change a setting; undone if services reject it
-lictory logs worker -f --tail 100     # follow a service's logs
-sudo lictory backup list              # stored backups and the keys restore takes
-lictory upgrade --check               # exit 10 when a newer release exists
-sudo lictory upgrade                  # newest release of your configured channel
-sudo lictory support-bundle           # redacted archive for a bug report
+lictory doctor                        # checks with the fix for each problem
+sudo lictory ai setup                 # configure or test the AI model provider
+sudo lictory upgrade                  # upgrade to the newest release
+sudo lictory support-bundle           # redacted archive for bug reports
 ```
 
-Every command supports `--env <name>` for multiple environments and `--help`
-for its options; in bash, Tab completes them. `--yes` runs without questions;
-flags or `LICTORY_<FLAG>` environment variables supply install settings. Pipes
-receive plain output, `NO_COLOR=1` disables styling, and `status`, `doctor`,
-`config show`, `backup list`, `upgrade --check` and `version` take `--json`.
-
-The [terminal guide](https://docs.lictory.com/self-hosting/terminal) covers
-unattended installation, reconfiguration, account recovery, rollback and restore
-drills. The [command reference](https://docs.lictory.com/self-hosting/commands)
-lists every option, variable and exit code, and
-[troubleshooting](https://docs.lictory.com/self-hosting/troubleshooting) the
-common problems.
+See the [terminal guide](https://docs.lictory.com/self-hosting/terminal),
+[command reference](https://docs.lictory.com/self-hosting/commands) and
+[troubleshooting](https://docs.lictory.com/self-hosting/troubleshooting) for
+unattended installs, `--json`, backups, rollbacks and recovery drills.
 
 ## Run agents on your own machines
 
-Agents that write code (Claude Code, Codex, OpenCode, Gemini CLI or the
-built-in agent) run on **runners**: `lictory-runner` on a server, VPS or
-laptop you control, which connects out to Lictory and runs each session in
-its own worktree. **Factory → Runners → Add runner** shows the install and
-register commands with a one-time token. See
+Agents that write code (Claude Code, Codex, OpenCode, Gemini CLI or the built-in
+agent) run on **runners**: `lictory-runner` on a server, VPS or laptop you
+control, which connects out to Lictory and runs each session in its own
+worktree. **Factory → Runners → Add runner** shows the install and register
+commands with a one-time token. See
 [runners](https://docs.lictory.com/factory/runners).
 
 ## Work with your coding agent
 
-Create an external agent in **Factory → Agents**: it gets a name, a scope
-and, on its page, a token for your MCP client (`https://<host>/api/mcp`) and
-webhooks that wake it. The agent works with your current permissions, narrowed
-to its scope, and its actions read as the agent via you. For a script acting
-as you, use a personal access token from **Account settings**.
+Create an external agent in **Factory → Agents**: it gets a name, a scope and,
+on its page, a token for your MCP client (`https://<host>/api/mcp`) and webhooks
+that wake it. The agent works with your current permissions, narrowed to its
+scope, and its actions read as the agent via you. For a script acting as you,
+use a personal access token from **Account settings**.
 
 For example, ask your terminal's coding agent:
 
@@ -198,21 +184,16 @@ and require your explicit instruction. Account security, membership and secrets
 stay in the browser.
 
 See [connecting agents](https://docs.lictory.com/integrations/agents) for setup,
-example prompts and troubleshooting. This uses your MCP client's model;
-Lictory's built-in **Litto** assistant and automated Intelligence checks are
-optional and require a configured language model provider and organization
-enablement. Choose a cloud provider such as OpenAI, Anthropic or Google Gemini,
-or a self-hosted model through Ollama, vLLM or another OpenAI-compatible server.
-Instance administrators configure providers in the admin console, with
-`lictory ai setup` or through environment variables. See
-[AI providers](docs/operations/ai-providers.md) for all supported providers and
-setup instructions.
+example prompts and troubleshooting. External MCP clients use their own model;
+Litto, Intelligence checks and hosted agents use the AI provider connected for
+your installation
+([AI providers](https://docs.lictory.com/self-hosting/ai-providers)).
 
 ## Develop locally
 
 Install the Bun version in `packageManager`, Node.js 24 LTS, Docker, Git and
-Bash 4+ (including on macOS for the release-tooling tests).
-On Windows, use WSL2. A dev container is also included.
+Bash 4+ (including on macOS for the release-tooling tests). On Windows, use
+WSL2. A dev container is also included.
 
 ```sh
 git clone https://github.com/chricarp/lictory.git
@@ -235,22 +216,25 @@ own Compose project and moves every port by the same offset (the defaults plus
 `compose.host-network.yaml` when a firewall keeps Docker from reaching the
 host. It prints what it changed. The
 [development runbook](docs/operations/development.md) covers environment
-settings, troubleshooting, OAuth callbacks, database migrations, daily commands and the complete
-required verification sequence.
+settings, troubleshooting, OAuth callbacks, database migrations, daily commands
+and the complete required verification sequence.
 
 ### Repository layout
 
-| Workspace        | Purpose                                                                |
-| ---------------- | ---------------------------------------------------------------------- |
-| `apps/platform`  | React + Vite application with TanStack Router and Zero synchronization |
-| `apps/api`       | Hono on Node.js: authentication, capabilities, MCP, files and delivery |
-| `apps/worker`    | Background email, AI, code host and Slack sync, agent events, cycles   |
-| `apps/marketing` | Static Next.js website at lictory.com                                  |
-| `apps/docs`      | Static Fumadocs site at docs.lictory.com                               |
-| `apps/desktop`   | Electron desktop app for macOS, Windows and Linux (any Lictory server) |
-| `packages/core`  | Domain rules, contracts, Drizzle/PostgreSQL access and adapters        |
-| `packages/zero`  | Synchronized projections, queries and mutations                        |
-| `packages/ui`    | Shared UI, theme and assets                                            |
+| Path                 | Purpose                                                                 |
+| -------------------- | ----------------------------------------------------------------------- |
+| `apps/platform`      | React + Vite application with TanStack Router and Zero synchronization  |
+| `apps/api`           | Hono on Node.js: authentication, capabilities, MCP, files and delivery  |
+| `apps/worker`        | Background email, AI, code host and Slack sync, agent events, cycles    |
+| `apps/collaboration` | Hocuspocus server for realtime live drafts in Spaces and specifications |
+| `apps/runner`        | `lictory-runner` CLI executing coding-agent sessions in worktrees       |
+| `apps/desktop`       | Electron desktop app for macOS, Windows and Linux (any Lictory server)  |
+| `apps/marketing`     | Static Next.js website at lictory.com                                   |
+| `apps/docs`          | Static Fumadocs site at docs.lictory.com                                |
+| `packages/core`      | Domain rules, contracts, Drizzle/PostgreSQL access and adapters         |
+| `packages/zero`      | Synchronized projections, queries and mutations                         |
+| `packages/ui`        | Shared UI, theme and assets                                             |
+| `deploy`             | `lictory` operator CLI, Compose files, installer and laptop trial       |
 
 PostgreSQL is authoritative. Domain writes and browser projections update in one
 transaction; Zero replicates the projections. Start with the
@@ -258,10 +242,12 @@ transaction; Zero replicates the projections. Start with the
 
 ## Privacy
 
-Telemetry is off by default. AI analysis, analytics, outbound email, object
-storage, code hosts, Slack and external sign-in providers contact their configured services
-only when enabled. Self-hosted data stays under your control; connecting an MCP
-client also gives that client's agent access to the data your token permits.
+Telemetry is off by default. Lictory sends prompts only to the AI provider your
+instance administrator configures; with a self-hosted model they stay on your
+network. Optional integrations — analytics, outbound email, object
+storage, code hosts, Slack and external sign-in providers — contact their
+services only when configured. Self-hosted data stays under your control;
+connecting an MCP client grants that client access within your token's scope.
 See [privacy and telemetry](https://docs.lictory.com/self-hosting/privacy).
 
 ## Contributing and support

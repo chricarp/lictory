@@ -1,8 +1,8 @@
 # Security policy
 
 Lictory is self-hosted software. Installations store sensitive organizational
-knowledge: unreleased plans, architecture, security reviews and delivery
-credentials. We take reports seriously.
+knowledge: unreleased plans, architecture, security reviews and code host,
+runner, Slack and AI credentials. We take reports seriously.
 
 ## Supported versions
 
@@ -29,9 +29,9 @@ for this repository. Do not open a public issue, pull request or discussion.
 
 Include what is affected, the version, how to reproduce it, and the impact you
 observed. Cross-organization data access, authorization bypasses,
-authentication flaws and exposure of delivery or AI credentials are the most
-valuable reports. Never include real credentials or other people's data in a
-report.
+authentication flaws and exposure of code host, runner, Slack or AI credentials
+are the most valuable reports. Never include real credentials or other people's
+data in a report.
 
 Test against your own installation, for example a local development setup or
 a server you operate. Do not test against installations run by others without

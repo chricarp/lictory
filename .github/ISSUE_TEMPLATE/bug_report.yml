@@ -27,15 +27,19 @@ body:
     attributes:
       label: Area
       options:
-        - Proposals and specifications (editing, revisions, diffs)
-        - Review (threads, suggestions, approvals)
-        - Readiness checks and decisions
-        - Native delivery (board, backlog, iterations, estimates)
-        - Synchronization and realtime
-        - Lictory AI
+        - Factory (agents, responsibilities, sessions, runners, autonomy)
+        - Channels and direct messages
+        - Specifications and review (revisions, discussions, approvals, readiness)
+        - Delivery (board, backlog, iterations, estimates)
+        - Spaces (pages, live drafts, publishing)
+        - Code hosts (GitHub, GitLab, Bitbucket) and Slack
+        - Lictory Intelligence and Litto
         - Notifications and email
         - Accounts, organizations, invitations and permissions
         - Files and storage
+        - Self-hosting and the lictory command
+        - Desktop app
+        - Synchronization and realtime
         - Build, CI, migrations or deployment
         - Docs
         - Not sure

@@ -1,3 +1,23 @@
+# Marketing website (`lictory.com`)
+
+Static Next.js export deployed to Cloudflare (`MARKETING_STATIC_EXPORT=true`,
+see `docs/operations/websites.md`). Follow root `AGENTS.md` for product rules,
+glossary and writing style.
+
+- **Positioning and AI:** Lictory is the control plane of a software factory
+  where a team and its agents talk, agree, build, review and ship, with people
+  making the decisions. AI is always on: never claim Lictory `"works without AI"`
+  or describe AI as an optional add-on.
+- **Writing style:** Dry and direct; short sentences; concrete examples and
+  illustrations over abstract paragraphs; canonical domain terms from root
+  `AGENTS.md`. No marketing filler (`simply`, `seamlessly`, `powerful`,
+  `unlock`) or exclamation marks.
+- **Shared assets and build:** Brand assets come from `packages/ui` via
+  `scripts/copy-shared-assets.mjs` (`bun run --cwd apps/marketing assets`).
+  Verify static export and canonicals with
+  `bun run --cwd apps/marketing build:cloudflare`
+  (`scripts/check-site-indexing.ts --exact-canonicals out`).
+
 <!-- BEGIN:nextjs-agent-rules -->
 
 ## This is NOT the Next.js you know
