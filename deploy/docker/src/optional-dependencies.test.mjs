@@ -114,4 +114,31 @@ describe("optional dependency misses", () => {
     ).toBeUndefined();
     expect(optionalMiss("utf-8-validate", importer, read, exists)).toBe("ws");
   });
+
+  test("optional peers of code a package bundles are optional for that package only", () => {
+    const read = files({
+      "/src/node_modules/@hocuspocus/server/package.json": {
+        name: "@hocuspocus/server",
+        dependencies: { "@hocuspocus/common": "^4.7.1" },
+      },
+      "/src/node_modules/other/package.json": { name: "other" },
+    });
+    const bundle =
+      "/src/node_modules/@hocuspocus/server/dist/hocuspocus-server.cjs";
+    expect(optionalMiss("bufferutil", bundle, read)).toBe("@hocuspocus/server");
+    expect(optionalMiss("utf-8-validate", bundle, read)).toBe(
+      "@hocuspocus/server",
+    );
+    // Its real dependencies, and other packages' imports, stay required.
+    expect(optionalMiss("@hocuspocus/common", bundle, read)).toBeUndefined();
+    expect(
+      optionalMiss("bufferutil", "/src/node_modules/other/index.js", read),
+    ).toBeUndefined();
+    // Installed but missing a file is still a failure.
+    const exists = (path) =>
+      path === "/src/node_modules/bufferutil/package.json";
+    expect(
+      optionalMiss("bufferutil/missing.node", bundle, read, exists),
+    ).toBeUndefined();
+  });
 });
