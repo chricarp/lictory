@@ -135,7 +135,8 @@ authorization, business rules, transactions and external side effects.
     `assign ↔ unassign`, `blocking ↔ non-blocking`). One-way doors must be
     deliberate. Errors state what failed and how to fix or retry — never
     `"Something went wrong."`
-12. **Secrets and AI data boundaries.** Never log secrets. Send organization
+12. **Secrets and AI data boundaries.** Never log secrets; verify every
+    inbound webhook's signature before acting on it. Send organization
     data only to the model provider the instance administrator configured, and
     only the context the task needs. Messages written in Slack reach a model
     only when an administrator allowed it (apply `intelligenceMayReadSlack`).
@@ -370,7 +371,8 @@ routes.
   machinery.
 - **Notifications unblock work.** Notify for review requests, blocking comments,
   invalidated approvals, ready transitions, explicit mentions and agent sessions
-  waiting on a person — not every revision or non-blocking comment.
+  waiting on a person — not every revision or non-blocking comment. Digest
+  low-priority activity.
 
 ## Writing
 
