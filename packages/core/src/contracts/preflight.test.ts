@@ -45,8 +45,7 @@ const item: WorkItem = {
 };
 const directory: Directory = {
   ai: {
-    enabled: false,
-    available: false,
+    connected: false,
     provider: null,
     model: null,
     customEndpoint: false,
