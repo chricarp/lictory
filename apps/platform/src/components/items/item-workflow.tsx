@@ -309,7 +309,9 @@ export function ItemWorkflow({
   // Approvals a later revision made outdated, for reviews of the current
   // revision nobody has approved yet: "Engineering approved revision 12;
   // revision 14 needs review" reads on the card, not only in the rail.
-  const outdated = requested.flatMap((r) => {
+  // Two reviews of one discipline can point at the same outdated approval;
+  // it is listed and counted once.
+  const outdatedByApproval = requested.flatMap((r) => {
     if (approvals.some((a) => a.reviewId === r.id && a.status === "granted"))
       return [];
     const latest = approvals
@@ -325,6 +327,9 @@ export function ItemWorkflow({
       ? [{ responsibility: r.responsibility, approval: latest }]
       : [];
   });
+  const outdated = [
+    ...new Map(outdatedByApproval.map((o) => [o.approval.id, o])).values(),
+  ];
   // Evidence, grouped by what it is about: the specification's refinement
   // (always the current revision) and, once a revision is accepted, delivery.
   // The statement names the stage (the refinement state's sentence), so
