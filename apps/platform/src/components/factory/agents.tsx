@@ -1,14 +1,6 @@
 import { useId, useMemo, useState, type ReactNode } from "react";
 import { useSearchParams } from "@lictory/platform/lib/navigation";
-import {
-  Archive,
-  Bot,
-  Check,
-  Pencil,
-  Play,
-  Plus,
-  RotateCcw,
-} from "lucide-react";
+import { Archive, Check, Pencil, Play, Plus, RotateCcw } from "lucide-react";
 import { Textarea } from "@ui-sdk/react/textarea";
 import { callCapability } from "@lictory/core/capabilities/client";
 import type { AgentEntity } from "@lictory/core/factory/entities";
@@ -29,13 +21,13 @@ import { harnessLabel } from "@lictory/platform/components/factory/labels";
 import {
   WORKS_IN_LICTORY,
   WorkplaceChoice,
+  type Workplace,
 } from "@lictory/platform/components/factory/agent-workplace";
 import { FactoryPage } from "@lictory/platform/components/factory/parts";
 import { agentActivity } from "@lictory/platform/components/factory/overview-blocks";
 import { AgentStateChip } from "@lictory/platform/components/factory/agent-directory";
 import { factoryPaths } from "@lictory/platform/components/factory/paths";
 import { absoluteTime, relativeTime } from "@lictory/core/lib/work-items";
-import { MissingState } from "@lictory/ui/status-page";
 import { Tooltip } from "@lictory/ui/tooltip";
 import { Panel } from "@lictory/platform/components/shell/panel";
 import { ListRow } from "@lictory/platform/components/shell/list-row";
@@ -57,11 +49,12 @@ import {
   draftsToInput,
   HireResponsibilities,
   needSentence,
+  HireFirstAgent,
   RolePicker,
   useFreeHandle,
   type ResponsibilityDraft,
 } from "@lictory/platform/components/factory/agent-hire";
-import type { RoleTemplate } from "@lictory/core/factory/roles";
+import { roleTemplate, type RoleTemplate } from "@lictory/core/factory/roles";
 
 // Agents: named members with an accountable owner and a scope. Anyone can
 // create agents they own; the owner changes them; the owner or an
@@ -74,6 +67,9 @@ export function FactoryAgents() {
   const [editing, setEditing] = useState<AgentEntity | "new" | null>(() =>
     search.get("new") === "1" ? "new" : null,
   );
+  // `&role=<template>` comes from the Factory's first run, a role already
+  // picked.
+  const [startRole, setStartRole] = useState(search.get("role"));
   const [starting, setStarting] = useState<AgentEntity | null>(null);
   const [showArchived, setShowArchived] = useState(false);
   const active = agents.filter((a) => !a.archivedAt);
@@ -114,17 +110,11 @@ export function FactoryAgents() {
       actions={create}
     >
       {!agents.length ? (
-        <MissingState
-          headingLevel={2}
-          icon={Bot}
-          // The Factory's empty tabs share the Overview's art.
-          illustration="planning"
-          title="No agents yet"
-          action={
-            <Button onClick={() => setEditing("new")}>
-              <Plus className="size-3.5" aria-hidden /> New agent
-            </Button>
-          }
+        <HireFirstAgent
+          onPick={(template) => {
+            setStartRole(template?.id ?? "scratch");
+            setEditing("new");
+          }}
         />
       ) : (
         <>
@@ -158,7 +148,11 @@ export function FactoryAgents() {
       {editing && (
         <AgentDialog
           agent={editing === "new" ? null : editing}
-          onClose={() => setEditing(null)}
+          role={editing === "new" ? startRole : null}
+          onClose={() => {
+            setEditing(null);
+            setStartRole(null);
+          }}
         />
       )}
       {starting && (
@@ -219,12 +213,12 @@ export async function toggleArchived(
 // What kind of agent, in a word or two.
 export function agentKindLabel(agent: AgentEntity) {
   return agent.kind === "runner"
-    ? harnessLabel(agent.harness)
+    ? `On a runner · ${harnessLabel(agent.harness)}`
     : agent.kind === "hosted"
       ? WORKS_IN_LICTORY
       : agent.kind === "intelligence"
         ? "Lictory Intelligence"
-        : "External (MCP)";
+        : "Own client (MCP)";
 }
 
 function AgentRow({
@@ -361,30 +355,45 @@ const handleOf = (name: string) =>
 // at once, shown there once with the setup.
 export function AgentDialog({
   agent,
+  role: startRole,
   onClose,
 }: {
   agent: AgentEntity | null;
+  // A role picked before the dialog opened (the Factory's first run):
+  // a template id, or "scratch" for a blank form.
+  role?: string | null;
   onClose: () => void;
 }) {
   const { organization, directory } = useWorkspace();
   const { runners } = useFactory();
   const router = useRouter();
   const machines = runners.filter((r) => !r.hosted && !r.revokedAt);
-  // A new agent works in Lictory unless the team has connected a runner:
-  // the choice that needs no setup comes first.
-  const [kind, setKind] = useState<"runner" | "hosted" | "external">(
+  const freeHandle = useFreeHandle();
+  // The role the form starts from, copied once like a pick in the dialog.
+  const [seed] = useState(() => {
+    if (agent || !startRole) return undefined;
+    const chosen = startRole === "scratch" ? null : roleTemplate(startRole);
+    return chosen === undefined ? undefined : chosen;
+  });
+  // A new agent works in Lictory, the choice that needs no setup, unless
+  // the person picks otherwise.
+  const [kind, setKind] = useState<Workplace>(
     agent?.kind === "external" || agent?.kind === "hosted"
       ? agent.kind
-      : agent || machines.length
+      : agent
         ? "runner"
-        : "hosted",
+        : (seed?.workplace ?? "hosted"),
   );
-  const [name, setName] = useState(agent?.name ?? "");
-  const [handle, setHandle] = useState(agent?.handle ?? "");
+  const [name, setName] = useState(agent?.name ?? seed?.name ?? "");
+  const [handle, setHandle] = useState(
+    agent?.handle ?? (seed ? freeHandle(seed.handle) : ""),
+  );
   const [handleEdited, setHandleEdited] = useState(Boolean(agent));
-  const [avatar, setAvatar] = useState(agent?.avatar ?? "");
-  const [description, setDescription] = useState(agent?.description ?? "");
-  const [role, setRole] = useState(agent?.role ?? "");
+  const [avatar, setAvatar] = useState(agent?.avatar ?? seed?.avatar ?? "");
+  const [description, setDescription] = useState(
+    agent?.description ?? seed?.description ?? "",
+  );
+  const [role, setRole] = useState(agent?.role ?? seed?.title ?? "");
   const [home, setHome] = useState({
     projectId: agent?.homeProjectId ?? null,
     teamId: agent?.homeTeamId ?? null,
@@ -393,9 +402,11 @@ export function AgentDialog({
     agent?.harness ?? "claude-code",
   );
   const [model, setModel] = useState(agent?.model ?? "");
-  const [instructions, setInstructions] = useState(agent?.instructions ?? "");
+  const [instructions, setInstructions] = useState(
+    agent?.instructions ?? seed?.steering ?? "",
+  );
   const [access, setAccess] = useState<"read" | "write">(
-    agent?.access ?? "write",
+    agent?.access ?? seed?.access ?? "write",
   );
   const [projectIds, setProjectIds] = useState<string[]>(
     agent?.projectIds ?? [],
@@ -406,10 +417,13 @@ export function AgentDialog({
   );
   const [error, setError] = useState<string | null>(null);
   // A new agent starts on the roles; editing goes straight to the form.
-  const [step, setStep] = useState<"role" | "form">(agent ? "form" : "role");
-  const [template, setTemplate] = useState<RoleTemplate | null>(null);
-  const [drafts, setDrafts] = useState<ResponsibilityDraft[]>([]);
-  const freeHandle = useFreeHandle();
+  const [step, setStep] = useState<"role" | "form">(
+    agent || seed !== undefined ? "form" : "role",
+  );
+  const [template, setTemplate] = useState<RoleTemplate | null>(seed ?? null);
+  const [drafts, setDrafts] = useState<ResponsibilityDraft[]>(() =>
+    seed ? draftsFor(seed) : [],
+  );
   // Copies the role into the form once; the person changes it from there.
   const pick = (chosen: RoleTemplate | null) => {
     setTemplate(chosen);
@@ -584,26 +598,12 @@ export function AgentDialog({
       }
     >
       <div className="space-y-4">
-        {!agent && (
-          <Segmented
-            value={kind === "external" ? "external" : "lictory"}
-            onValueChange={(v) =>
-              setKind(
-                v === "external"
-                  ? "external"
-                  : machines.length
-                    ? "runner"
-                    : "hosted",
-              )
-            }
-            aria-label="Kind of agent"
-          >
-            <SegmentedItem value="lictory">Lictory runs it</SegmentedItem>
-            <SegmentedItem value="external">External MCP client</SegmentedItem>
-          </Segmented>
-        )}
-        {kind !== "external" && (
-          <WorkplaceChoice value={kind} onValueChange={setKind} />
+        {(!agent || kind !== "external") && (
+          <WorkplaceChoice
+            value={kind}
+            onValueChange={setKind}
+            external={!agent}
+          />
         )}
         <div className="grid grid-cols-[4rem_1fr] gap-3">
           <div className="space-y-1.5">
@@ -655,9 +655,6 @@ export function AgentDialog({
               }}
             />
           </div>
-          <p className="text-xs text-muted-foreground">
-            Mention as @{handle || "handle"}
-          </p>
         </div>
         <div className="space-y-1.5">
           <label htmlFor={ids.description} className={label}>
@@ -741,10 +738,9 @@ export function AgentDialog({
                   disabled={kind === "runner" && harness === "lictory"}
                   placeholder={
                     kind === "hosted" || harness === "lictory"
-                      ? "The organization’s model"
-                      : "The harness’s default"
+                      ? "Organization default"
+                      : "Harness default"
                   }
-                  className="font-mono"
                   onChange={(e) => setModel(e.target.value)}
                 />
               </div>

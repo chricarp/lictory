@@ -42,6 +42,7 @@ import { useChannels } from "@lictory/platform/components/channels/store";
 import { useFactory } from "@lictory/platform/components/factory/store";
 import { Panel } from "@lictory/platform/components/shell/panel";
 import { WORKS_IN_LICTORY } from "@lictory/platform/components/factory/agent-workplace";
+import { factoryPaths } from "@lictory/platform/components/factory/paths";
 
 // Hiring an agent from a role (docs/internals/agents-at-work.md#roles-you-can-hire).
 // A role template prefills the "New agent" form, including the
@@ -80,22 +81,30 @@ export function useFreeHandle() {
 // The roles to start from, and a blank form.
 export function RolePicker({
   onPick,
+  labelledBy,
 }: {
   onPick: (template: RoleTemplate | null) => void;
+  // A heading of the page that names the roles; the dialog says its own.
+  labelledBy?: string;
 }) {
-  const headingId = useId();
+  const ownId = useId();
+  const headingId = labelledBy ?? ownId;
   return (
     <div className="space-y-3">
-      <p id={headingId} className="text-[13px] text-muted-foreground">
-        Start from a role. You can change everything before you create it.
-      </p>
+      {!labelledBy && (
+        <p id={headingId} className="text-[13px] text-muted-foreground">
+          Start from a role. You can change everything before you create it.
+        </p>
+      )}
       <ul aria-labelledby={headingId} className="grid gap-2 sm:grid-cols-2">
         {roleTemplates.map((template, index) => (
           <li key={template.id}>
             <button
               type="button"
               // The first role takes the dialog's first focus.
-              {...(index === 0 ? { "data-autofocus": true } : {})}
+              {...(index === 0 && !labelledBy
+                ? { "data-autofocus": true }
+                : {})}
               onClick={() => onPick(template)}
               className="group flex h-full w-full items-start gap-3 rounded-lg px-3 py-2.5 text-left inset-ring inset-ring-border focus-ring transition-colors duration-100 outline-none hover:bg-muted"
             >
@@ -137,6 +146,54 @@ export function RolePicker({
         </li>
       </ul>
     </div>
+  );
+}
+
+// The Factory's first run: the roles themselves, since an agent that works
+// in Lictory needs nothing else. Picking one opens the prefilled form on the
+// Agents page; a runner is only for agents that change code.
+export function HireFirstAgent({
+  onPick,
+}: {
+  // On the Agents page the dialog opens in place.
+  onPick?: (template: RoleTemplate | null) => void;
+} = {}) {
+  const { organization } = useWorkspace();
+  const router = useRouter();
+  const org = organization.slug;
+  const headingId = useId();
+  return (
+    <section
+      aria-labelledby={headingId}
+      data-hire-first-agent
+      className="mx-auto w-full max-w-2xl space-y-4 py-6"
+    >
+      <div className="space-y-1">
+        <h2 id={headingId} className="text-sm font-medium">
+          Hire your first agent
+        </h2>
+        <p className="text-[13px] text-muted-foreground">
+          Agents in Lictory need no setup. Coding agents need a{" "}
+          <Link
+            href={factoryPaths.runners(org)}
+            className="rounded-sm font-medium text-foreground underline underline-offset-2 focus-ring outline-none"
+          >
+            runner
+          </Link>
+          .
+        </p>
+      </div>
+      <RolePicker
+        labelledBy={headingId}
+        onPick={
+          onPick ??
+          ((template) =>
+            router.push(
+              `${factoryPaths.agents(org)}?new=1&role=${template?.id ?? "scratch"}`,
+            ))
+        }
+      />
+    </section>
   );
 }
 

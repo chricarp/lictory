@@ -1,21 +1,10 @@
-import { useMemo, useState, type ReactNode } from "react";
-import {
-  Bot,
-  Check,
-  Factory,
-  Hand,
-  History,
-  Play,
-  Server,
-  Users,
-  Zap,
-} from "lucide-react";
-import { cn } from "@lictory/core/lib/utils";
+import { useMemo, useState } from "react";
+import { Bot, Hand, History, Play, Server, Users, Zap } from "lucide-react";
 import { paths } from "@lictory/core/lib/paths";
 import { runnerOnline, waitsForRunner } from "@lictory/core/factory/entities";
 import { Button } from "@lictory/ui/button";
 import { LoadingState } from "@lictory/ui/spinner";
-import { MissingState } from "@lictory/ui/status-page";
+import { StatusChip } from "@lictory/ui/status-chip";
 import {
   Link,
   useRouter,
@@ -23,6 +12,11 @@ import {
 } from "@lictory/platform/lib/navigation";
 import { useWorkspace } from "@lictory/platform/components/workspace/provider";
 import { Panel } from "@lictory/platform/components/shell/panel";
+import { ListRow } from "@lictory/platform/components/shell/list-row";
+import {
+  Actor,
+  AgentAvatar,
+} from "@lictory/platform/components/identity/actor";
 import { waitingGroup } from "@lictory/platform/components/shell/home/derive";
 import { factoryPaths } from "@lictory/platform/components/factory/paths";
 import {
@@ -33,10 +27,9 @@ import { StartSessionDialog } from "@lictory/platform/components/factory/start-s
 import { harnessLabel } from "@lictory/platform/components/factory/labels";
 import { useFactory } from "@lictory/platform/components/factory/store";
 import { ComingUp } from "@lictory/platform/components/factory/agent-responsibilities";
-import {
-  agentsWaitingLabel,
-  overviewBlocks,
-} from "@lictory/platform/components/factory/overview-blocks";
+import { AgentStateChip } from "@lictory/platform/components/factory/agent-directory";
+import { HireFirstAgent } from "@lictory/platform/components/factory/agent-hire";
+import { overviewBlocks } from "@lictory/platform/components/factory/overview-blocks";
 import {
   WaitingRowView,
   useWaitingOnYou,
@@ -44,9 +37,10 @@ import {
 
 // What the factory is doing, in blocks, each session in exactly one: what
 // needs me (an agent's request, reviewed with its context), what waits on a
-// teammate, what is running, and what finished recently with what it
-// changed. The counts sit
-// in the header; a new organization sees one setup path instead.
+// teammate, the agents and what each is doing, what is running, and what
+// finished recently with what it changed. A block with nothing in it is not
+// drawn. The counts sit in the header; a new organization sees the roles to
+// hire from instead.
 
 const RECENT = 20;
 
@@ -99,18 +93,20 @@ export function FactoryOverview() {
         <LoadingState label="Loading the factory" />
       </FactoryPage>
     );
-  // A factory needs a runner and an agent before anything can happen.
-  if (!sessions.length && !hostedAgents && (!runnable.length || !active))
+  // The first run: hire an agent. An agent in Lictory needs nothing else.
+  if (!sessions.length && !agents.some((a) => !a.archivedAt))
     return (
       <FactoryPage>
-        <Setup hasAgents={runnable.length > 0} hasRunners={active > 0} />
+        <HireFirstAgent />
       </FactoryPage>
     );
 
+  const staff = agents.filter((a) => !a.archivedAt).length;
   const counts = [
-    // Only the agents' part of the queue Home and the Inbox count, said as
-    // a part of that total so the numbers reconcile.
-    agentsWaitingLabel(asks.length, waiting.length),
+    `${staff} ${staff === 1 ? "agent" : "agents"}`,
+    // The agents' part of the queue Home and the Inbox count: the same rows
+    // as the panel below.
+    asks.length > 0 && `${asks.length} waiting on you`,
     blocks.waitingOnOthers.length > 0 &&
       `${blocks.waitingOnOthers.length} waiting on teammates`,
     `${blocks.running.filter((s) => s.status !== "queued").length} running`,
@@ -163,11 +159,11 @@ export function FactoryOverview() {
           </Button>
         </div>
       )}
-      {/* One queue: the agents' rows of the Inbox's To do (and Home's
-          "Waiting on you"), the same rows answered the same way here, so
-          the Factory, Home and the Inbox never disagree. */}
+      {/* One queue: the agents' rows of the Inbox's To do and Home's
+          "Waiting on you", answered the same way here, so the Factory,
+          Home and the Inbox never disagree. Nothing waiting, no box. */}
       <Panel
-        title="Agents need you"
+        title="Waiting on you"
         icon={<Hand />}
         count={asks.length}
         more={{
@@ -177,7 +173,6 @@ export function FactoryOverview() {
               : "Inbox",
           href: paths.inbox(org, "todo"),
         }}
-        empty="Nothing waits on you"
       >
         {asks.map((row) => (
           <WaitingRowView key={row.key} row={row} />
@@ -197,18 +192,8 @@ export function FactoryOverview() {
           />
         ))}
       </Panel>
-      <Panel
-        title="Running"
-        icon={<Zap />}
-        count={blocks.running.length}
-        empty={
-          blocks.queued
-            ? online
-              ? "Queued"
-              : "Queued, no runner online"
-            : "Nothing running"
-        }
-      >
+      <AgentRoster online={online} />
+      <Panel title="Running" icon={<Zap />} count={blocks.running.length}>
         {blocks.running.map((session) => (
           <SessionRow
             key={session.id}
@@ -245,76 +230,53 @@ export function FactoryOverview() {
   );
 }
 
-// First use: one path, in order (a runner, then an agent).
-function Setup({
-  hasAgents,
-  hasRunners,
-}: {
-  hasAgents: boolean;
-  hasRunners: boolean;
-}) {
+// The AI employees at a glance: who they are, who is accountable for each,
+// and what each is doing now. A coding agent with no runner online says so.
+function AgentRoster({ online }: { online: number }) {
   const { organization } = useWorkspace();
-  const org = organization.slug;
+  const { agents } = useFactory();
+  const active = agents.filter((a) => !a.archivedAt);
   return (
-    <MissingState
-      headingLevel={2}
-      icon={Factory}
-      illustration="planning"
-      title="Set up the factory"
-      action={
-        !hasRunners ? (
-          <Button render={<Link href={factoryPaths.runners(org)} />}>
-            <Server className="size-3.5" aria-hidden /> Add a runner
-          </Button>
-        ) : (
-          <Button render={<Link href={factoryPaths.agents(org)} />}>
-            <Bot className="size-3.5" aria-hidden /> Create an agent
-          </Button>
-        )
-      }
+    <Panel
+      title="Agents"
+      icon={<Bot />}
+      count={active.length}
+      more={{
+        label: "All agents",
+        href: factoryPaths.agents(organization.slug),
+      }}
     >
-      <ol className="mt-2 space-y-2 text-left">
-        <SetupStep n={1} done={hasRunners}>
-          Add a runner, a machine that runs coding agents (an agent that works
-          in Lictory needs none)
-        </SetupStep>
-        <SetupStep n={2} done={hasAgents}>
-          Create an agent
-        </SetupStep>
-        <SetupStep n={3} done={false}>
-          Start a session or mention the agent in a channel
-        </SetupStep>
-      </ol>
-    </MissingState>
-  );
-}
-
-function SetupStep({
-  n,
-  done,
-  children,
-}: {
-  n: number;
-  done: boolean;
-  children: ReactNode;
-}) {
-  return (
-    <li className="flex gap-2.5">
-      <span
-        aria-hidden
-        className={cn(
-          "mt-px grid size-5 shrink-0 place-items-center rounded-full text-[11px] font-semibold tabular-nums",
-          done
-            ? "bg-success/12 text-success"
-            : "bg-muted text-muted-foreground",
-        )}
-      >
-        {done ? <Check className="size-3" /> : n}
-      </span>
-      <span className={done ? "text-muted-foreground" : "text-foreground"}>
-        {done && <span className="sr-only">Done: </span>}
-        {children}
-      </span>
-    </li>
+      {active.map((agent) => (
+        <ListRow
+          key={agent.id}
+          href={factoryPaths.agent(organization.slug, agent.id)}
+          leading={<AgentAvatar agent={agent} size={20} />}
+          title={<span className="font-medium">{agent.name}</span>}
+          meta={
+            <>
+              {agent.role && <span className="shrink-0">{agent.role}</span>}
+              <span className="flex min-w-0 items-center gap-1">
+                via
+                <Actor
+                  userId={agent.ownerId}
+                  size={16}
+                  label="first"
+                  className="shrink-0"
+                />
+              </span>
+            </>
+          }
+          chips={
+            agent.kind === "runner" && !online ? (
+              <StatusChip tone="attention" icon={<Server />}>
+                No runner online
+              </StatusChip>
+            ) : (
+              <AgentStateChip agent={agent} />
+            )
+          }
+        />
+      ))}
+    </Panel>
   );
 }

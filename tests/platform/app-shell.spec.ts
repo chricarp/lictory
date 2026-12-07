@@ -133,10 +133,11 @@ test("Home, the rail, the sections and the palette form one shell @smoke", async
   // setup, derived from its data: two people already belong to it and its
   // work has started.
   const setup = page.getByRole("region", { name: "Set up Factory floor" });
-  await expect(setup).toContainText("2 of 6 done");
-  await expect(setup.getByRole("link", { name: "Add runner" })).toHaveAttribute(
+  await expect(setup).toContainText("2 of 5 done");
+  // The first step is an agent: one in Lictory needs no runner.
+  await expect(setup.getByRole("link", { name: "New agent" })).toHaveAttribute(
     "href",
-    `/${seeded.slug}/factory/runners`,
+    `/${seeded.slug}/factory/agents?new=1`,
   );
   await expect(
     page

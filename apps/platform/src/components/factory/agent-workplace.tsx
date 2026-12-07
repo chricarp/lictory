@@ -6,41 +6,58 @@ import {
 } from "@lictory/core/factory/entities";
 import { ListRow } from "@lictory/platform/components/shell/list-row";
 import { Panel } from "@lictory/platform/components/shell/panel";
-import { Segmented, SegmentedItem } from "@lictory/ui/segmented";
+import { RadioCards } from "@lictory/platform/components/spaces/dialog";
 
 // Where an agent works (docs/internals/agents-at-work.md#workplaces): in
 // Lictory itself, run by Lictory's worker with the organization's model and
 // nothing to install, or on a runner the team connects, where a coding
 // harness can change code. A hosted agent has no repository.
 
-export type Workplace = "hosted" | "runner";
+export type Workplace = "hosted" | "runner" | "external";
 
-export const WORKS_IN_LICTORY = "Works in Lictory";
+export const WORKS_IN_LICTORY = "In Lictory";
 
+const workplaces: { value: Workplace; label: string; description: string }[] = [
+  {
+    value: "hosted",
+    label: WORKS_IN_LICTORY,
+    description: "Items, specifications, pages, channels. No setup.",
+  },
+  {
+    value: "runner",
+    label: "On a runner",
+    description: "Changes code and opens pull requests.",
+  },
+  {
+    value: "external",
+    label: "Own client (MCP)",
+    description: "Claude Desktop, Cursor… connected with a token.",
+  },
+];
+
+// One choice for where a new agent works. An existing agent moves between
+// Lictory and a runner; an external client stays one.
 export function WorkplaceChoice({
   value,
   onValueChange,
+  external = true,
 }: {
   value: Workplace;
   onValueChange: (value: Workplace) => void;
+  external?: boolean;
 }) {
+  const options = external
+    ? workplaces
+    : workplaces.filter((w) => w.value !== "external");
   return (
-    <fieldset className="space-y-1.5">
-      <legend className="text-[13px] font-medium">Where it works</legend>
-      <Segmented
-        value={value}
-        onValueChange={onValueChange}
-        aria-label="Where it works"
-      >
-        <SegmentedItem value="hosted">In Lictory</SegmentedItem>
-        <SegmentedItem value="runner">On a runner</SegmentedItem>
-      </Segmented>
-      <p className="text-xs text-muted-foreground">
-        {value === "hosted"
-          ? "No setup: Lictory runs it with Lictory Intelligence. It works with work items, specifications, pages and channels, not code."
-          : "A coding harness on a machine you connect. It can change code and open pull requests."}
-      </p>
-    </fieldset>
+    <RadioCards
+      legend="Where it works"
+      name="agent-workplace"
+      value={value}
+      onChange={onValueChange}
+      columns={external ? 3 : 2}
+      options={options}
+    />
   );
 }
 

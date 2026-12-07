@@ -115,7 +115,7 @@ for (const mode of ["phone", "laptop"] as const)
       .getByRole("button", { name: "Invite 1 and finish", exact: true })
       .click();
     // Setup ends on Home: its checklist names what setup did not ask
-    // (code host, runner, agent), and counts the invitation just sent.
+    // (an agent, a code host), and counts the invitation just sent.
     await expect(
       page.getByRole("heading", { name: "Home", level: 1 }),
     ).toBeVisible();
@@ -123,7 +123,7 @@ for (const mode of ["phone", "laptop"] as const)
     await expect(
       page.locator('[data-setup-step="team"][data-done]'),
     ).toContainText("1 invited");
-    await expect(page.locator('[data-setup-step="runner"]')).toBeVisible();
+    await expect(page.locator('[data-setup-step="agent"]')).toBeVisible();
     expect(interrupted).toBe(true);
     const client = postgres(process.env.DATABASE_URL!, { max: 1 });
     const db = drizzle(client);
