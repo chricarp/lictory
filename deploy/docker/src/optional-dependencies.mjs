@@ -1,5 +1,6 @@
 // Decides whether a package the runtime tracer cannot find may be left out of
-// an image: only when the package that imports it declares it optional. Such
+// an image: only when the package that imports it declares it optional, or
+// bundles code that does (bundledOptional below). Such
 // imports sit in try/catch (ws loads bufferutil and utf-8-validate this way),
 // so the code runs without them; any other missing package fails the build,
 // and so does a missing file inside an optional package that is installed.
@@ -7,12 +8,14 @@ import { existsSync, readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 
 /** Optional dependencies of code a package bundles into its own files, which
- * its manifest cannot declare. @hocuspocus/server bundles ws into
- * dist/hocuspocus-server.cjs, with ws's try/catch loads of its optional peers
- * bufferutil and utf-8-validate; @vercel/nft 1.11.16 and later follow that
- * file's createRequire, so the tracer now sees them. */
+ * its manifest does not declare. crossws bundles ws
+ * (dist/_chunks/libs/ws.mjs), and @hocuspocus/server bundles crossws into
+ * dist/hocuspocus-server.cjs; both copies keep ws's try/catch loads of its
+ * optional peers bufferutil and utf-8-validate through createRequire, which
+ * @vercel/nft 1.11.16 and later follow. */
 export const bundledOptional = {
   "@hocuspocus/server": ["bufferutil", "utf-8-validate"],
+  crossws: ["bufferutil", "utf-8-validate"],
 };
 
 /** The package a bare specifier names, or undefined for relative, absolute
