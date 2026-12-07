@@ -4,9 +4,10 @@ Static Next.js export deployed to Cloudflare (`MARKETING_STATIC_EXPORT=true`,
 see `docs/operations/websites.md`). Follow root `AGENTS.md` for product rules,
 glossary and writing style.
 
-- **Positioning and AI:** Lictory is the control plane of a software factory
-  where a team and its agents talk, agree, build, review and ship, with people
-  making the decisions. AI is always on: never claim Lictory `"works without AI"`
+- **Positioning and AI:** "One system for people and AI employees. People
+  decide." (`siteTitle`, `siteTagline` in `src/lib/site.ts`; README and the
+  docs home reuse the words). "AI employees" appears only in the hero, title,
+  tagline and one-liner; everywhere else say "agent". AI is always on: never claim Lictory `"works without AI"`
   or describe AI as an optional add-on.
 - **Writing style:** Dry and direct; short sentences; concrete examples and
   illustrations over abstract paragraphs; canonical domain terms from root

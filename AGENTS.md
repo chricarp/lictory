@@ -1,8 +1,8 @@
 # Lictory
 
-Lictory is the control plane of a software factory: one self-hosted product
-where a software team and its AI agents talk, agree on what to build, plan it,
-write and review the code, and ship it, with people making the decisions.
+Lictory is the open-source, self-hosted system where a company's people and AI
+employees do all the work: talk, specify, plan, build, review and ship. People
+decide. Its loop is a software factory:
 
 ```text
 Conversation → Specification → Agents → Code → Shipped

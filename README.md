@@ -2,10 +2,10 @@
   <img src="packages/ui/public/brand/lictory-logo.svg" alt="Lictory" width="240" />
 </p>
 
-<h1 align="center">Do the work of a much larger team. People decide.</h1>
+<h1 align="center">One system for people and AI employees. People decide.</h1>
 
 <p align="center">
-  The open-source control plane of a software factory: your team and its agents in one self-hosted product.
+  Talk, agree on what to build, plan it, write and review the code, and ship it: your team and its agents, in one product on your own server.
 </p>
 
 <p align="center">
@@ -17,9 +17,9 @@
   <a href="https://github.com/chricarp/lictory/discussions">Discussions</a>
 </p>
 
-Lictory is where a software team and its agents talk, agree on what to build,
-plan it, write and review the code, and ship it, with people making the
-decisions. Every piece of work follows one loop:
+Lictory is the open-source, self-hosted system where a company's people and AI
+employees do all the work: talk, specify, plan, build, review and ship. People
+decide. Every piece of work follows one loop:
 
 ```text
 Conversation → Specification → Agents → Code → Shipped

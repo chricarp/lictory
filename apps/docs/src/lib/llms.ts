@@ -22,7 +22,7 @@ export function llmsIndex() {
 
 > ${site.description}
 
-Lictory is the open-source, self-hosted control plane of a software factory: your team and its agents talk in channels, refine and review specifications like code, deliver work natively, write durable knowledge in Spaces, and ship code through runners and code hosts while people make the decisions. Every page below is also available as Markdown at its URL with \`.md\` appended; all of them together are in [llms-full.txt](${absoluteUrl("/llms-full.txt")}).
+Lictory is the open-source, self-hosted system where a company’s people and AI employees do all the work: talk, specify, plan, build, review and ship. People decide. Teams and agents talk in channels, review specifications like code, deliver work natively, write knowledge in Spaces, and ship code through runners and code hosts. Every page below is also available as Markdown at its URL with \`.md\` appended; all of them together are in [llms-full.txt](${absoluteUrl("/llms-full.txt")}).
 
 ${index}
 
