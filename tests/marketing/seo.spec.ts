@@ -44,7 +44,7 @@ test("search engines and AI assistants can discover the public website", async (
   expect(full).toContain("### Do we have to leave Slack, Jira or GitHub?");
   expect(full).toContain("### Lictory vs Jira");
   expect(full).toContain("### Lictory vs Slack + Jira");
-  expect(full).toContain("| Run coding agents |");
+  expect(full).toContain("| Run agents |");
   expect(full).toContain("- **Autopilot**:");
   expect(full).toContain("## Agents at work");
   expect(full).toContain("- **Lictory Factory**:");

@@ -105,7 +105,7 @@ for (const width of [320, 390]) {
     const comparison = page.getByRole("list", {
       name: "What a team needs, in a typical tool stack and in Lictory",
     });
-    await expect(comparison.getByText("Run coding agents")).toBeVisible();
+    await expect(comparison.getByText("Run agents")).toBeVisible();
     await expect(page.getByRole("table")).toBeHidden();
     expect(
       await page.evaluate(() => document.documentElement.scrollWidth),
@@ -126,7 +126,7 @@ test("desktop landing shows the stack comparison and plays the hero story", asyn
   });
   await expect(table).toBeVisible();
   await expect(
-    table.getByRole("rowheader", { name: "Run coding agents" }),
+    table.getByRole("rowheader", { name: "Run agents" }),
   ).toBeVisible();
 
   // The hero plays its story once, ends on the merge, and Replay tells it again.

@@ -1515,7 +1515,13 @@ html {
     width: calc(100% - 32px);
   }
   .hero {
-    padding-top: 32px;
+    padding-top: 24px;
+  }
+  .hero-copy {
+    gap: 20px;
+  }
+  .hero-copy .marker {
+    margin-bottom: 12px;
   }
   .hero-copy h1 {
     font-size: clamp(38px, 11vw, 48px);
@@ -1583,6 +1589,13 @@ html {
   }
   .module-subhead + .module-grid {
     margin-top: 16px;
+  }
+  /* Phones read the cards' text; the vignettes only decorate */
+  .module-vignette {
+    display: none;
+  }
+  .module-card {
+    padding-top: 4px;
   }
 
   .review-stage {

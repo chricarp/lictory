@@ -1,4 +1,3 @@
-
 // Landing copy that is also published as structured data and in llms.txt, so the
 // visible page, search-result rich snippets and AI assistants never disagree.
 
@@ -6,7 +5,7 @@
 export const heroTitle =
   "One system for people and AI employees. People decide.";
 export const heroLead =
-  "Your team and its agents talk, agree on what to build, plan it, write and review the code, and ship it, in one product on your own server. No chat app, tracker, wiki and agent scripts to stitch together.";
+  "Talk, agree on what to build, plan it, write and review the code, and ship it: your team and its agents, in one product on your own server.";
 
 /** The roles a new agent starts from (packages/core/src/factory/roles.ts). */
 export const roleTemplates = [
@@ -317,23 +316,11 @@ export const stackRows: ReadonlyArray<{
       "Delivery items that record their source revision, on the same boards.",
   },
   {
-    need: "Write and review code",
-    stack: "A code host, wired to the tracker with apps and webhooks.",
-    lictory:
-      "Your code host stays. Pull requests and checks link to work items.",
-  },
-  {
-    need: "Run coding agents",
+    need: "Run agents",
     stack:
-      "Agent tools per developer, with personal credentials and no record.",
+      "Agent tools per developer and scheduled scripts, with personal or shared keys and no record.",
     lictory:
-      "Agents with an owner and a scope, on your runners, with per-session credentials.",
-  },
-  {
-    need: "Give agents standing work",
-    stack: "Scripts and scheduled jobs with a shared API key.",
-    lictory:
-      "Responsibilities on a schedule or an event. Each run is a session with an owner.",
+      "Agents with an owner, a scope and standing responsibilities, in Lictory or on your runners, with per-session credentials.",
   },
   {
     need: "Keep what the team knows",
