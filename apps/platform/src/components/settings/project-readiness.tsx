@@ -428,13 +428,6 @@ function TypeRules({
                 onUndo={() => add(check)}
               />
             ))}
-            {group.id === "intelligence" &&
-              custom.length > 0 &&
-              !(directory.ai.enabled && directory.ai.available) && (
-                <p className="py-1 text-xs text-muted-foreground">
-                  Lictory Intelligence is off; items pass only by override.
-                </p>
-              )}
             {canEdit &&
               group.id !== "decomposed" &&
               !(group.id === "intelligence" && custom.length > 0) && (

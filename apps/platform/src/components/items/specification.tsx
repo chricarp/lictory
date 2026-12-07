@@ -15,7 +15,6 @@ import { occurrenceIn } from "@lictory/core/editor/markdown-text";
 import { CONTEXT_QUOTE_LIMIT } from "@lictory/core/intelligence/chat/shared";
 import { IntelligenceMark } from "@lictory/ui/intelligence-mark";
 import { useDock } from "@lictory/platform/components/intelligence/dock/store";
-import { useWorkspace } from "@lictory/platform/components/workspace/provider";
 import { Button, buttonClass } from "@lictory/ui/button";
 import { MarkdownEditor } from "@lictory/platform/components/editor/markdown-editor";
 import { Kbd, SectionLabel } from "@lictory/ui/primitives";
@@ -264,8 +263,7 @@ function Reader({
   const suggestions = useOpenSuggestions();
   const discussions = useSpecDiscussions();
   const dock = useDock();
-  const { directory } = useWorkspace();
-  const canAsk = !!dock && directory.ai.available && directory.ai.enabled;
+  const canAsk = !!dock;
   const canComment = !readOnly && reviewable;
   const rootRef = useRef<HTMLDivElement>(null);
   const hintId = useId();

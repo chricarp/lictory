@@ -1049,7 +1049,6 @@
     .im-eye,
     .im-happy,
     .im-oops,
-    .im-closed,
     .im-prop,
     .im-prop-motion
   ) {
@@ -1072,7 +1071,7 @@
     transform 240ms cubic-bezier(0.2, 0, 0, 1),
     opacity 140ms ease-out;
 }
-.intelligence-mark :is(.im-happy, .im-oops, .im-closed) {
+.intelligence-mark :is(.im-happy, .im-oops) {
   opacity: 0;
   transform: scale(0.4);
   transition:
@@ -1145,18 +1144,12 @@
 .intelligence-mark[data-mood="listening"] .im-body {
   animation: im-breathe 1.6s ease-in-out infinite;
 }
-.intelligence-mark:is(
-    [data-mood="happy"],
-    [data-mood="concerned"],
-    [data-mood="sleeping"]
-  )
-  .im-eyes {
+.intelligence-mark:is([data-mood="happy"], [data-mood="concerned"]) .im-eyes {
   opacity: 0;
   transform: scaleY(0.2);
 }
 .intelligence-mark[data-mood="happy"] .im-happy,
-.intelligence-mark[data-mood="concerned"] .im-oops,
-.intelligence-mark[data-mood="sleeping"] .im-closed {
+.intelligence-mark[data-mood="concerned"] .im-oops {
   opacity: 1;
   transform: none;
 }
@@ -1165,9 +1158,6 @@
 }
 .intelligence-mark[data-mood="concerned"] .im-body {
   animation: im-shake 460ms ease-out;
-}
-.intelligence-mark[data-mood="sleeping"] .im-body {
-  animation: im-doze 4s ease-in-out infinite;
 }
 @keyframes im-blink {
   0%,
@@ -1221,15 +1211,6 @@
   }
   50% {
     transform: scale(1.045);
-  }
-}
-@keyframes im-doze {
-  0%,
-  100% {
-    transform: scale(1);
-  }
-  50% {
-    transform: scale(1.02, 0.97);
   }
 }
 @keyframes im-hop {

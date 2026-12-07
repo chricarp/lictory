@@ -3,7 +3,6 @@ import { Loader2 } from "lucide-react";
 import { Toggle } from "@ui-sdk/react/toggle";
 import { IntelligenceMark } from "@lictory/ui/intelligence-mark";
 import { cn } from "@lictory/core/lib/utils";
-import { useWorkspace } from "@lictory/platform/components/workspace/provider";
 import {
   reviewState,
   useDock,
@@ -18,8 +17,7 @@ const isMac = () =>
 function useLitto() {
   const store = useDock();
   const state = useDockState();
-  const { directory } = useWorkspace();
-  const available = !!store && directory.ai.available && directory.ai.enabled;
+  const available = !!store;
   return { store, state, available };
 }
 

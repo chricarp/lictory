@@ -45,7 +45,6 @@ const CreateFromPageDialog = lazy(() =>
 
 type PageWorkActions = {
   start: (request: CreateFromPageRequest) => void;
-  aiAvailable: boolean;
 };
 const PageWorkContext = createContext<PageWorkActions | null>(null);
 
@@ -76,7 +75,7 @@ export function PageWorkProvider({
   onEdit: () => void;
   children: ReactNode;
 }) {
-  const { projects, capabilitiesIn, directory } = useWorkspace();
+  const { projects, capabilitiesIn } = useWorkspace();
   const commit = line.viewed ?? line.head;
   const canCreate = projects.some((p) => {
     if (p.archivedAt) return false;
@@ -168,14 +167,8 @@ export function PageWorkProvider({
     [],
   );
   const value = useMemo<PageWorkActions | null>(
-    () =>
-      available
-        ? {
-            start,
-            aiAvailable: directory.ai.available && directory.ai.enabled,
-          }
-        : null,
-    [available, start, directory.ai.available, directory.ai.enabled],
+    () => (available ? { start } : null),
+    [available, start],
   );
   return (
     <PageWorkContext.Provider value={value}>

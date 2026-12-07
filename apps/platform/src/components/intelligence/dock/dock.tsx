@@ -181,7 +181,7 @@ function useWide() {
 }
 
 export function IntelligenceDock() {
-  const { directory, organization, projects } = useWorkspace();
+  const { organization, projects } = useWorkspace();
   const store = useDock();
   const { item, page: dockPage, selection, request } = useDockState();
   const { spaces, index: spaceIndex } = useSpaces();
@@ -191,8 +191,7 @@ export function IntelligenceDock() {
   const reduce = useReducedMotion();
   const page = pageOf(pathname);
   const project = projects.find((p) => p.key === params.project?.toUpperCase());
-  const available = directory.ai.available && directory.ai.enabled;
-  const hidden = !store || !available || page.kind === "intelligence";
+  const hidden = !store || page.kind === "intelligence";
   const openItem = page.kind === "item" ? item : null;
   // A page of Lictory Spaces: what the reader publishes (exact version,
   // mentioned items), or on its history the page the address names.

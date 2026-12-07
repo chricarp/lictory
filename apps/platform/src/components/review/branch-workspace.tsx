@@ -3061,7 +3061,7 @@ function PullRequestView({
             {(p.status !== "merged" || actionRuns.length > 0) && (
               <section className="space-y-2">
                 <SectionLabel>Lictory Actions</SectionLabel>
-                {actionRuns.length || policy !== "off" ? (
+                {actionRuns.length || policy !== "on_request" ? (
                   <ActionCheckRow
                     pullRequestId={p.id}
                     sourceHeadId={source?.headId}

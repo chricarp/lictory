@@ -15,7 +15,6 @@ import {
   type AgentEntity,
 } from "@lictory/core/factory/entities";
 import { harnessLabels } from "@lictory/core/factory/protocol";
-import { HostedIntelligenceNotice } from "@lictory/platform/components/factory/agent-workplace";
 import { Button } from "@lictory/ui/button";
 import { Menu, MenuContent, MenuItem, MenuTrigger } from "@lictory/ui/menu";
 import { EmptyState } from "@lictory/ui/primitives";
@@ -216,7 +215,6 @@ export function AgentPage() {
       />
       <div className="min-h-0 flex-1 overflow-y-auto">
         <div className="mx-auto w-full max-w-3xl space-y-6 px-4 pt-6 pb-16 sm:px-8">
-          <HostedIntelligenceNotice agent={agent} />
           <HiredNextSteps agent={agent} />
           <About agent={agent} />
           {/* Steering and memory reach an agent's sessions; external

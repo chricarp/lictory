@@ -136,15 +136,8 @@ export function DockPageSource({
 
 // Whether "Ask Litto" applies to text selected in this reader.
 export function useSelectionAskAvailable(editor: Editor | null) {
-  const { directory } = useWorkspace();
   const dock = useDock();
-  return Boolean(
-    dock &&
-    directory.ai.available &&
-    directory.ai.enabled &&
-    editor &&
-    !editor.isEditable,
-  );
+  return Boolean(dock && editor && !editor.isEditable);
 }
 
 // "Ask Litto" in the page's selection toolbar: opens the dock, which has

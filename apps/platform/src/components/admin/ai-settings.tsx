@@ -210,7 +210,11 @@ function Current({
             </div>
           ) : (
             <p className="font-medium">
-              {d.state === "invalid" ? "Misconfigured" : "Off"}
+              {d.state === "invalid"
+                ? "Misconfigured"
+                : d === text
+                  ? "Not connected"
+                  : "No dictation"}
               {d.state === "invalid" && (
                 <span className="mt-0.5 block leading-5 font-normal text-muted-foreground">
                   {d.problems.join(" ")}
@@ -382,7 +386,7 @@ function Report({ report }: { report: AiCheckReport }) {
           ? "These providers work with Lictory Intelligence."
           : report.text.state === "configured"
             ? "Some Lictory Intelligence features will fail with these settings."
-            : "No language model is configured: Lictory Intelligence is off."}
+            : "No language model is connected: Lictory stays on its setup screen."}
       </p>
     </>
   );
@@ -475,7 +479,6 @@ function AiSettingsForm({
         description="For reviews, proposal intake and Litto. No fallback provider."
       >
         <ProviderEditor
-          part="text"
           values={form.text}
           onChange={(v) => update("text", v)}
           storedSet={(f) => storedSet("text", f)}
@@ -525,7 +528,10 @@ function AiSettingsForm({
           </p>
         )}
         <div className="flex flex-wrap items-center gap-2">
-          <Button onClick={() => void run("save")} disabled={busy !== null}>
+          <Button
+            onClick={() => void run("save")}
+            disabled={busy !== null || !form.text}
+          >
             {busy === "save" ? "Saving…" : "Save"}
           </Button>
           <Button
@@ -563,11 +569,13 @@ function ProviderSelect({
   value,
   onChange,
   extra,
+  placeholder,
 }: {
   part: Part;
   value: string;
   onChange: (provider: string) => void;
   extra?: ReactNode;
+  placeholder?: string;
 }) {
   const ids =
     part === "text"
@@ -585,6 +593,7 @@ function ProviderSelect({
       className="mt-1.5 w-full max-w-sm"
       value={value}
       onValueChange={onChange}
+      placeholder={placeholder}
     >
       {extra}
       {groups.map((g) =>
@@ -599,16 +608,16 @@ function ProviderSelect({
   );
 }
 
+// The language model: required, so there is no "none". A fresh instance
+// starts with nothing chosen.
 function ProviderEditor({
-  part,
   values,
   onChange,
   storedSet,
   onRemove,
 }: {
-  part: Part;
   values: Values | null;
-  onChange: (values: Values | null) => void;
+  onChange: (values: Values) => void;
   storedSet: (field: AiField) => boolean;
   onRemove: (field: AiField) => void;
 }) {
@@ -617,21 +626,15 @@ function ProviderEditor({
       <div>
         <span className="block font-medium">Provider</span>
         <ProviderSelect
-          part={part}
-          value={values?.provider ?? "none"}
-          onChange={(provider) =>
-            onChange(provider === "none" ? null : { provider })
-          }
-          extra={
-            <DropdownSelectOption value="none">
-              None (Lictory Intelligence off)
-            </DropdownSelectOption>
-          }
+          part="text"
+          value={values?.provider ?? ""}
+          placeholder="Choose a provider"
+          onChange={(provider) => onChange({ provider })}
         />
       </div>
       {values && (
         <Fields
-          part={part}
+          part="text"
           values={values}
           onChange={onChange}
           storedSet={storedSet}
@@ -688,7 +691,9 @@ function DictationEditor({
               <DropdownSelectOption value="default">
                 Automatic (live OpenAI when text uses OpenAI)
               </DropdownSelectOption>
-              <DropdownSelectOption value="none">Off</DropdownSelectOption>
+              <DropdownSelectOption value="none">
+                No dictation
+              </DropdownSelectOption>
             </>
           }
         />
