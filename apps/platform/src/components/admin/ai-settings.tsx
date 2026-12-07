@@ -478,7 +478,7 @@ function AiSettingsForm({
         id="ai-provider"
         icon={<Sparkles />}
         title="Language model"
-        description="For reviews, proposal intake and Litto. No fallback provider."
+        description="Litto, hosted agents, reviews and proposal intake use it. No fallback provider."
       >
         <ProviderEditor
           values={form.text}
