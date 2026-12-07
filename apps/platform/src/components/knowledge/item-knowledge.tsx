@@ -154,7 +154,7 @@ export function ItemKnowledge({
   compact?: boolean;
 }) {
   const { organization, mutateConfirmed, memberName } = useWorkspace();
-  const { knowledge, loaded } = useItemKnowledge(item);
+  const { knowledge } = useItemKnowledge(item);
   const key = identifier(project, item.number);
   const requests = useMemo(
     () =>

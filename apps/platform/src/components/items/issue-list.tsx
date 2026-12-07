@@ -4,9 +4,7 @@ import { Checkbox } from "@lictory/ui/checkbox";
 import { DropdownItem, dropdownItemClass } from "@lictory/ui/dropdown";
 import { useItemPageCounts } from "@lictory/platform/components/knowledge/store";
 import { LoadingState } from "@lictory/ui/spinner";
-import { Link } from "@lictory/platform/lib/navigation";
 import { useSingleKeyShortcuts } from "@lictory/platform/lib/session";
-import { paths } from "@lictory/core/lib/paths";
 import {
   usePathname,
   useRouter,
@@ -135,10 +133,7 @@ export function IssueList({
     labels: allLabels,
     milestones: allMilestones,
     capabilitiesIn,
-    canManage,
     delivery,
-    isAdmin,
-    directory,
   } = useWorkspace();
   const { openCreate } = useShell();
   // Phones list a row as the title over one line of key and signals, like

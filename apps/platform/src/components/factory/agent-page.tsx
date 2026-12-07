@@ -338,7 +338,7 @@ function About({ agent }: { agent: AgentEntity }) {
             "Who starts",
             agent.shared
               ? "Anyone"
-              : `Only ${owner?.name.split(" ")[0] || "its owner"}`,
+              : `Only ${owner?.name.split(" ")[0] ?? "its owner"}`,
           ],
         ] as [string, ReactNode][])
       : []),

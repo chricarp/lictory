@@ -163,7 +163,7 @@ export function PageHeader({
           </div>
         </ScrollStrip>
       )}
-      {(actions || phone || litto) && (
+      {(Boolean(actions) || phone !== null || litto) && (
         <div className="ml-auto flex shrink-0 items-center gap-1.5">
           {actions}
           {litto && <LittoLauncher />}

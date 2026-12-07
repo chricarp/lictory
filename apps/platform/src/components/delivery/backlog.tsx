@@ -225,7 +225,7 @@ function ProjectBacklog({ project }: { project: Project }) {
     capabilities.editSpecifications || capabilities.changeProperties;
   // Some row has a specification (or a blocking discussion) to show.
   const specified = (rows: WorkItem[]) =>
-    rows.some((r) => r.refinementState || r.blockingThreads > 0);
+    rows.some((r) => r.refinementState != null || r.blockingThreads > 0);
   const section = (
     id: string,
     rows: WorkItem[],

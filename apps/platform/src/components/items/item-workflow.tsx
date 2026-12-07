@@ -272,7 +272,7 @@ export function ItemWorkflow({
   const statement = mine.review
     ? `Your ${mine.review.responsibility} review is requested`
     : agentWaitsOnMe
-      ? `${agentWait!.agentName} is waiting on you`
+      ? `${agentWait.agentName} is waiting on you`
       : amendment && current
         ? `Revision ${current.number} is ${refinement ? refinementMeta[refinement].label.toLowerCase() : "in refinement"}`
         : label;
@@ -511,7 +511,7 @@ export function ItemWorkflow({
                   <Link
                     href={paths.factorySession(
                       organization.slug,
-                      agentWait!.agentSessionId!,
+                      agentWait.agentSessionId!,
                     )}
                   />
                 }
