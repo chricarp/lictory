@@ -24,11 +24,11 @@ const adminSteps = [
   },
   {
     title: "Add credentials or an endpoint",
-    detail: "Keys are stored write-only on this server.",
+    detail: "Keys are stored encrypted and never shown again.",
   },
   {
     title: "Test and save",
-    detail: "Every organization opens within seconds.",
+    detail: "Every organization on this server opens.",
   },
 ] as const;
 
