@@ -299,6 +299,7 @@ if (command === "set-password") answer({ user: user(rest[0]) });
 const off = { state: "disabled" };
 if (command === "ai-status")
   answer({ source: "console", editable: true, consoleAllowed: true, stored: null, problems: [], warnings: [], hostModelServer: false, text: off, dictation: off });
+if (command === "ai-check") answer({ ok: false, text: { ...off, checks: [] }, dictation: { ...off, checks: [] } }, 1);
 if (command === "ai-providers") {
   const catalog = await import(${JSON.stringify(join(import.meta.dirname, "../contracts/ai-provider.ts"))});
   answer({ text: catalog.textProviders, transcription: catalog.transcriptionProviders, fieldLabels: catalog.aiFieldLabels });
@@ -526,6 +527,11 @@ void test(
     // Nine counted steps, then an uncounted "Next steps" (not "[10/9]").
     assert.match(first.stdout, /== \[9\/9\] First administrator/);
     assert.match(first.stdout, /^== Next steps$/m);
+    // No model in the environment: connecting one comes before inviting people.
+    assert.match(
+      first.stdout,
+      /2\. Connect an AI model: sudo lictory ai setup .*\n.*\n\s*3\. Open the admin console/,
+    );
 
     const secret = /^BETTER_AUTH_SECRET=.*$/m.exec(created)![0];
     const second = f.lictory([
@@ -915,6 +921,13 @@ void test("lictory ai setup saves the settings and reports what the server saved
   });
   // The summary is the save's answer, not an earlier command's output.
   assert.match(setup.stdout, /Mistral \(cloud\) · model mistral-small-latest/);
+
+  // Without a connected model the check fails: Lictory is not set up yet.
+  const check = f.lictory(["ai", "check"], { FAKE_ADMINS: "1" });
+  assert.equal(check.status, 1);
+  assert.match(check.stderr, /No AI model is connected.*sudo lictory ai setup/);
+  const json = f.lictory(["ai", "check", "--json"], { FAKE_ADMINS: "1" });
+  assert.equal(json.status, 1);
 });
 
 void test("lictory admin passes commands to the api container", (t) => {

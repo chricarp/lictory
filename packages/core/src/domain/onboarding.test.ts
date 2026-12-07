@@ -73,7 +73,6 @@ async function fixture() {
     iterationWeeks: 2,
     iterationStartDay: 1,
     invitations: 2,
-    aiEnabled: true,
   };
   const mutation = (patch: Partial<OnboardingSetup> = {}) => ({
     protocol: PROTOCOL,
@@ -103,7 +102,6 @@ void test("setup configures the first project from explicit choices and records 
   assert.equal(project.readinessPolicy, "block");
   assert.equal(project.iterationMode, "manual");
   assert.equal(project.estimateScale, "tshirt");
-  assert.equal(roster.ai.enabled, true);
   // No team is needed to start: the project carries the workflow, and its
   // creator administers it in the Product discipline.
   assert.equal(roster.teams.length, 0);
@@ -143,12 +141,9 @@ void test("initial setup requires an organization administrator", async () => {
     0,
   );
   assert.equal(
-    (await directory(db, f.userId, f.organizationId)).ai.enabled,
-    false,
-  );
-  assert.equal(
-    (await directory(db, foreign.userId, foreign.organizationId)).ai.enabled,
-    false,
+    (await directory(db, foreign.userId, foreign.organizationId)).projects
+      .length,
+    0,
   );
 });
 void test("a failed projection write rolls back the project, setup decisions, disciplines and automatic cycles", async () => {
@@ -168,7 +163,6 @@ void test("a failed projection write rolls back the project, setup decisions, di
   assert.equal(roster.disciplines.length, 0);
   assert.equal(roster.statuses.length, 0);
   assert.equal(roster.iterations.length, 0);
-  assert.equal(roster.ai.enabled, false);
   assert.equal(
     (
       await db
@@ -193,7 +187,6 @@ void test("concurrent first setups have one authoritative winner", async () => {
   const second = f.mutation({
     iterationMode: "off",
     estimateScale: "none",
-    aiEnabled: false,
   });
   second.command.key = "OTHER";
   const results = await Promise.allSettled([
@@ -212,46 +205,4 @@ void test("concurrent first setups have one authoritative winner", async () => {
     record!.decisions.iterationMode,
   );
   assert.equal(roster.projects[0]!.id, record!.projectId);
-  assert.equal(roster.ai.enabled, record!.decisions.aiEnabled);
-});
-void test("opting out applies organization-wide and administrators can change Lictory Intelligence later without rewriting the onboarding decision", async () => {
-  const f = await fixture();
-  await service.mutate(f.userId, f.mutation({ aiEnabled: false }));
-  assert.equal(
-    (await directory(db, f.memberId, f.organizationId)).ai.enabled,
-    false,
-  );
-  await service.mutate(f.userId, {
-    protocol: PROTOCOL,
-    id: crypto.randomUUID(),
-    organizationId: f.organizationId,
-    command: { type: "setAiPolicy", enabled: true },
-  });
-  assert.equal(
-    (await directory(db, f.memberId, f.organizationId)).ai.enabled,
-    true,
-  );
-  const [record] = await db
-    .select()
-    .from(s.organizationOnboarding)
-    .where(eq(s.organizationOnboarding.organizationId, f.organizationId));
-  assert.equal(record!.decisions.aiEnabled, false);
-});
-void test("legacy setup without a Lictory Intelligence choice preserves the existing organization policy", async () => {
-  for (const enabled of [false, true]) {
-    const f = await fixture();
-    await service.mutate(f.userId, {
-      protocol: PROTOCOL,
-      id: crypto.randomUUID(),
-      organizationId: f.organizationId,
-      command: { type: "setAiPolicy", enabled },
-    });
-    const mutation = f.mutation();
-    delete mutation.command.setup.aiEnabled;
-    await service.mutate(f.userId, mutation);
-    assert.equal(
-      (await directory(db, f.userId, f.organizationId)).ai.enabled,
-      enabled,
-    );
-  }
 });

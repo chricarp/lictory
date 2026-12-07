@@ -257,7 +257,6 @@ async function fixture(
     organizationId,
   })) as { types: { id: string; name: string }[] };
   const story = workspace.types.find((t) => t.name === "Story")!.id;
-  await invoke(web(ada), "setAiPolicy", { organizationId, enabled: true });
   const { agent } = (await invoke(web(ada), "createAgent", {
     organizationId,
     kind: "hosted",
@@ -805,21 +804,22 @@ void test("a connector tool that asks first waits for a person; approved it runs
   }
 });
 
-void test("without Lictory Intelligence a hosted session fails before anything is sent", async () => {
+void test("without a usable model a hosted session fails before anything is sent", async () => {
   const f = await fixture();
   const session = await f.start();
-  await invoke(web(f.ada), "setAiPolicy", {
-    organizationId: f.organizationId,
-    enabled: false,
-  });
-  const { model, prompts } = scripted([{ text: "never" }]);
-  assert.deepEqual(await work(model), { claimed: 1, failed: 1 });
-  assert.equal(prompts.length, 0);
-  const row = await f.session(session.id);
-  assert.equal(row.status, "failed");
-  assert.match(row.error ?? "", /turned off for this organization/);
-  // And none can be started until it is on again.
-  await assert.rejects(f.start(), /turned off for this organization/);
+  delete process.env.OPENAI_API_KEY;
+  try {
+    const { model, prompts } = scripted([{ text: "never" }]);
+    assert.deepEqual(await work(model), { claimed: 1, failed: 1 });
+    assert.equal(prompts.length, 0);
+    const row = await f.session(session.id);
+    assert.equal(row.status, "failed");
+    assert.match(row.error ?? "", /no usable AI model/);
+    // And none can be started until an instance administrator connects one.
+    await assert.rejects(f.start(), /no AI model connected/);
+  } finally {
+    process.env.OPENAI_API_KEY = "test-key-not-a-credential";
+  }
 });
 
 void test("real runners never take hosted sessions, and Lictory never takes a runner's", async () => {

@@ -2392,11 +2392,7 @@ export async function applyMutation(
     }
     const admin = isAdmin(membership);
     // Organization-wide commands are outside a project-limited agent's scope.
-    if (
-      isTypeCommand(c) ||
-      isSpaceCommand(c) ||
-      isKnowledgeCommand(c)
-    )
+    if (isTypeCommand(c) || isSpaceCommand(c) || isKnowledgeCommand(c))
       assertAgentProject(agentScope, null);
     if (isTypeCommand(c)) {
       await applyTypeCommand(tx, { organizationId, userId, admin, roster }, c);

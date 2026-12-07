@@ -209,7 +209,7 @@ async function fixture() {
   };
 }
 
-void test("Lictory Intelligence review is opt-in, analyses the tree and scores validated findings", async () => {
+void test("Lictory Intelligence review needs no organization setting, analyses the tree and scores validated findings", async () => {
   const f = await fixture();
   const request = () =>
     f.command({
@@ -217,14 +217,23 @@ void test("Lictory Intelligence review is opt-in, analyses the tree and scores v
       workItemId: f.epicId,
       runId: crypto.randomUUID(),
     });
-  await assert.rejects(request(), /turned off/);
-  await assert.rejects(
-    f.command({ type: "setAiPolicy", enabled: true }, f.reviewerId),
-    /administrator/,
-  );
-  await f.command({ type: "setAiPolicy", enabled: true });
+  // Before an instance administrator connects a model: one refusal.
+  process.env.OPENAI_API_KEY = "";
+  try {
+    await assert.rejects(request(), (error: Error & { kind?: string }) => {
+      assert.match(error.message, /no AI model connected/);
+      return true;
+    });
+    assert.equal(
+      (await directory(db, f.userId, f.organizationId)).ai.connected,
+      false,
+    );
+  } finally {
+    process.env.OPENAI_API_KEY = "test-key";
+  }
+  // Every organization of a set-up instance uses it.
   assert.equal(
-    (await directory(db, f.userId, f.organizationId)).ai.enabled,
+    (await directory(db, f.userId, f.organizationId)).ai.connected,
     true,
   );
   await request();
@@ -272,7 +281,6 @@ void test("Lictory Intelligence review is opt-in, analyses the tree and scores v
 
 void test("corrective PRs are authored by Lictory Intelligence, owned by the requester, and outdated reviews cannot produce them", async () => {
   const f = await fixture();
-  await f.command({ type: "setAiPolicy", enabled: true });
   await f.command({
     type: "requestAiReview",
     workItemId: f.epicId,
@@ -346,7 +354,6 @@ void test("corrective PRs are authored by Lictory Intelligence, owned by the req
 
 void test("the Lictory Intelligence review action re-runs per commit, comments without resolving, and gates merge when required", async () => {
   const f = await fixture();
-  await f.command({ type: "setAiPolicy", enabled: true });
   await f.command({
     type: "updateProject",
     projectId: f.projectId,
@@ -534,7 +541,6 @@ void test("the Lictory Intelligence review action re-runs per commit, comments w
 
 void test("provider failures are recorded as actionable errors and never block human review", async () => {
   const f = await fixture();
-  await f.command({ type: "setAiPolicy", enabled: true });
   await f.command({
     type: "requestAiReview",
     workItemId: f.storyId,
@@ -566,14 +572,18 @@ void test("provider failures are recorded as actionable errors and never block h
     userId: null,
     required: true,
   });
-  // Turning Lictory Intelligence off stops queued runs instead of sending
-  // content.
-  await f.command({ type: "setAiPolicy", enabled: false });
+  // Without a usable model, a queued run fails with the reason instead of
+  // sending content.
   const before = analyzer.calls;
-  await processAiRuns(db, { analyzer: fakeAnalyzer() });
+  process.env.OPENAI_API_KEY = "";
+  try {
+    await processAiRuns(db);
+  } finally {
+    process.env.OPENAI_API_KEY = "test-key";
+  }
   const [stopped] = await f.runs(f.storyId);
   assert.equal(stopped!.status, "failed");
-  assert.match(stopped!.error!, /turned off/);
+  assert.match(stopped!.error!, /no AI model connected/);
   assert.equal(analyzer.calls, before);
   const rows = await db
     .select()
@@ -587,7 +597,6 @@ function branchHead(branches: EntityOf<"specBranch">[], id: string) {
 }
 
 async function queuedReview(f: Awaited<ReturnType<typeof fixture>>) {
-  await f.command({ type: "setAiPolicy", enabled: true });
   const runId = crypto.randomUUID();
   await f.command({ type: "requestAiReview", workItemId: f.storyId, runId });
   const row = async () =>
@@ -703,7 +712,6 @@ void test("a run interrupted by shutdown goes back to the queue and completes on
 
 void test("a Lictory Intelligence readiness check is an automated check that people can override", async () => {
   const f = await fixture();
-  await f.command({ type: "setAiPolicy", enabled: true });
   const storyType = (
     await directory(db, f.userId, f.organizationId)
   ).types.find((t) => t.name === "Story")!.id;
@@ -828,7 +836,6 @@ void test("projections equal a rebuild from the domain", async () => {
 
 void test("a required review action that passes last makes the pull request ready to merge", async () => {
   const f = await fixture();
-  await f.command({ type: "setAiPolicy", enabled: true });
   await f.command({
     type: "updateProject",
     projectId: f.projectId,

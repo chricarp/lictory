@@ -168,7 +168,8 @@ function checkResult(report: AiCheckReport) {
     ["Text", report.text],
     ["Dictation", report.dictation],
   ] as const) {
-    if (part.state === "disabled") lines.push(`${name}: off`);
+    if (part.state === "disabled")
+      lines.push(`${name}: ${name === "Text" ? "not connected" : "off"}`);
     else if (part.state === "invalid")
       lines.push(`${name}: invalid settings: ${part.problems.join(" ")}`);
     for (const c of part.checks)

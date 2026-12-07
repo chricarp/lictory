@@ -17,7 +17,6 @@ import { lookup as lookupAddress, type LookupAddress } from "node:dns";
 import { Agent } from "undici";
 import type { LanguageModel, TranscriptionModel } from "ai";
 import {
-  aiProvider,
   dictationConfig,
   isMetadataAddress,
   requireModel,
