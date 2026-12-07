@@ -23,13 +23,14 @@ Install the `lictory` command, then run the installer as root:
 
 <Cli command={["bootstrap", "install"]} />
 
-`lictory install` walks through ten steps: checking the server (Docker and
+`lictory install` walks through nine steps: checking the server (Docker and
 Compose versions, memory, disk), address and certificates (with DNS and port
 checks), database (bundled PostgreSQL or an
 [external database](/self-hosting/database)), email, attachment storage, single
-sign-on, backups, the [access policy](/self-hosting/configuration#access-policy),
-reviewing every answer (secrets masked) before applying, installing and
-checking `/readyz`, and creating the first administrator. Choices are menus
+sign-on and backups, the [access policy](/self-hosting/configuration#access-policy),
+reviewing every answer (secrets masked) before applying, installing, checking
+`/readyz`, and creating the first administrator. It ends with the next steps,
+including connecting a language model when none is set. Choices are menus
 (arrow keys and Enter); long steps show progress and log their output under
 `/srv/lictory/production/logs`.
 
@@ -94,7 +95,7 @@ one of two ways:
 
 - **In the browser:** sign in as the first administrator, open **Admin console
   → AI providers** (`https://<your host>/admin/ai`), choose a provider and
-  model, run **Check connection** and choose **Save**.
+  model, run **Test before saving** and choose **Save**.
 - **On the server:** run `sudo lictory ai setup`, or configure `LICTORY_AI_*`
   environment variables.
 

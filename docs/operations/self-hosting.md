@@ -178,7 +178,7 @@ at the prompt).
 
 ## Install
 
-`sudo lictory install` is a guided installation in ten steps. On a
+`sudo lictory install` is a guided installation in nine steps. On a
 terminal it shows menus (arrow keys or `j`/`k`, Enter), checks each answer
 as you type it and runs long steps behind a progress line, keeping their
 output in `/srv/lictory/<env>/logs/install-<timestamp>.log` (the tail is shown
@@ -216,11 +216,11 @@ when a step fails). Elsewhere (`--yes`, pipes, CI) it prints plain text;
 8. **Checking** that `https://<host>/readyz` answers; the timers start.
 9. **First administrator**: the account that manages Lictory and the
    organization it owns ([below](#the-first-administrator)).
-10. **Next steps**: prints the address, the admin console
-    (`https://<host>/admin`), and how to connect a language model
-    (`sudo lictory ai setup` or `https://<host>/admin/ai`) when no AI provider
-    is set in the environment. Until a model is connected, members see the
-    instance setup gate.
+It ends with **Next steps**: the address, the admin console
+(`https://<host>/admin`) and, when no AI provider is set in the environment,
+how to connect a language model (`sudo lictory ai setup` or
+`https://<host>/admin/ai`). Until a model is connected, members see the
+instance-setup gate.
 
 | TLS mode         | Who terminates TLS              | Notes                                                                                                                       |
 | ---------------- | ------------------------------- | --------------------------------------------------------------------------------------------------------------------------- |

@@ -136,12 +136,12 @@ the service account, or pass API keys in the service environment; skipped in
 container isolation). It finishes with what agents may do without asking
 (`claudePermissionMode`, `codexSandbox`, isolation).
 
-On Linux, systemd restarts after failures except codes 2 and 64
-(`RestartPreventExitStatus`). On macOS, launchd uses `KeepAlive`
-(`SuccessfulExit: false`), which retries a revoked runner every ten seconds
-until you re-register or unload the agent. After a revocation, create a new
-token in **Factory → Runners**, run `lictory-runner register --url <server>
---token <token> --force` and restart the service.
+Neither service restarts a revoked runner. On Linux, systemd restarts after
+failures except codes 2 and 64 (`RestartPreventExitStatus`). On macOS, launchd
+restarts only after a failure (`KeepAlive`, `SuccessfulExit: false`), so under
+the launchd agent a revoked `start` exits 0 instead of 2. After a revocation,
+create a new token in **Factory → Runners**, run `lictory-runner register
+--url <server> --token <token> --force` and restart the service.
 
 `start` logs one line per lifecycle event (session start, worktree setup,
 waiting, answered/steered, completed/failed/canceled/returned) with the
@@ -211,6 +211,5 @@ Choose the trash icon on the runner's row, or **Remove runner…** in its
 details; the audit log records who removed it. Its credential stops working
 at once and its running sessions return to the queue. A personal runner also
 stops working when its owner leaves the organization. A running runner
-notices within a heartbeat, says so and exits with code 2 (systemd does not
-restart on code 2; launchd retries until you re-register or unload the agent).
-Register it again to bring it back.
+notices within a heartbeat, says so and exits with code 2 (0 under launchd),
+so neither service restarts it. Register it again to bring it back.

@@ -53,7 +53,7 @@ Lictory 0.27.0 is running: http://localhost
   Email inbox    http://localhost:8025   (Mailpit: invitations and every other email)
                  user lictory, password 5d0a…
   Admin console  http://localhost/admin
-  AI model       http://localhost/admin/ai
+  AI model       http://localhost/admin/ai   (connect one before anything else: a cloud key, or Ollama on this computer)
 ```
 
 The inbox has its own user and password (`LICTORY_TRY_MAIL_PASSWORD` in
@@ -70,7 +70,7 @@ Sign in with the printed email and password.
 1. **Connect a language model:** until a model is connected, Lictory shows the
    instance setup screen. Open **Admin console → AI providers**
    (`http://localhost/admin/ai`), choose a cloud provider or a local model such
-   as Ollama, run **Check connection**, then **Save**
+   as Ollama, run **Test before saving**, then **Save**
    ([AI providers](/self-hosting/ai-providers)).
 2. **Create your first project:** choose your handle and let guided setup
    create your first project. [Getting started](/getting-started) walks from a
