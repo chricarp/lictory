@@ -182,7 +182,8 @@ the projection in the same transaction.
 The directory (`directory:{organizationId}`) carries the organization's
 members (name, email, photo, handle, application role), former members (name
 only, see [account deletion](./account-deletion.md#former-members)), projects, project
-members, disciplines, teams, types, statuses, iterations, the AI policy and
+members, disciplines, teams, types, statuses, iterations, the instance's AI
+model and
 each project's current
 readiness checks. `organizationProfile:{organizationId}` carries name, slug,
 logos and brand color. `refreshDirectoryProjection` rewrites them only when they differ; it

@@ -74,15 +74,14 @@ there, together with its delivery configuration, in one command. An invited memb
 an unfinished organization waits for an administrator instead of being asked to
 make administrator decisions.
 
-| Decision                            | Why it is needed                                 | Default / later changes                                           |
-| ----------------------------------- | ------------------------------------------------ | ----------------------------------------------------------------- |
-| Organization name                   | Names the shared workspace                       | Organization settings                                             |
-| Project name and key                | Gives work a home and stable identifiers         | The name can change; the key is lasting identity                  |
-| Readiness policy                    | Makes the starting-work gate explicit            | Warn. Project settings                                            |
-| Cadence and estimates               | Defines delivery behavior                        | No default. Project settings                                      |
-| Automatic cycle schedule            | Establishes cadence before cycles start          | 2 weeks from Monday. Project settings; needs the server scheduler |
-| Lictory Intelligence                | Allows Litto chat, AI reviews and proposed fixes | Enabled. Organization settings → Lictory Intelligence             |
-| People to invite, with a discipline | Refinement needs engineering and QA in the loop  | Optional; Engineering. Organization settings → Members            |
+| Decision                            | Why it is needed                                | Default / later changes                                           |
+| ----------------------------------- | ----------------------------------------------- | ----------------------------------------------------------------- |
+| Organization name                   | Names the shared workspace                      | Organization settings                                             |
+| Project name and key                | Gives work a home and stable identifiers        | The name can change; the key is lasting identity                  |
+| Readiness policy                    | Makes the starting-work gate explicit           | Warn. Project settings                                            |
+| Cadence and estimates               | Defines delivery behavior                       | No default. Project settings                                      |
+| Automatic cycle schedule            | Establishes cadence before cycles start         | 2 weeks from Monday. Project settings; needs the server scheduler |
+| People to invite, with a discipline | Refinement needs engineering and QA in the loop | Optional; Engineering. Organization settings → Members            |
 
 Starter types are seeded by Better Auth's organization creation hook; the
 project's workflow, enabled types and Product, Engineering and QA disciplines are
@@ -102,29 +101,22 @@ member can read and discuss but cannot be asked to review; Home tells them so
 until a project administrator gives them one.
 Reviewers are chosen for individual specifications when requesting review;
 onboarding does not grant approvals or preassign every discipline to every item.
-Setup includes an organization-wide Lictory Intelligence choice.
-Enabling it permits relevant organization content to be sent to the configured
-AI provider when Lictory Intelligence runs. Lictory Intelligence proposes changes;
-people accept changes and grant approvals. Disabling it removes Lictory
-Intelligence chat, automated reviews and proposed fixes; manual refinement, review
-and delivery remain available. If the server has no AI provider, setup saves the
-preference and explains that Lictory Intelligence is unavailable until one is
-configured. SSO administration and providers that are not implemented are not
-presented as available configuration. Collaboration requires neither Lictory
-Intelligence nor a code host.
+Setup asks nothing about Lictory Intelligence: every organization uses the
+instance's model, and before an instance administrator connects one the
+instance-setup screen comes before organization setup (see
+[the instance-setup gate](ai.md#the-instance-setup-gate)). SSO administration and providers that are not implemented are not
+presented as available configuration. Collaboration does not require a code
+host.
 
 ## Completion and recovery
 
 The first project's `createProject` command carries a validated `setup` decision.
 The shared organization transaction lock protects current Better Auth membership,
 administrator authorization, the first-project guard, the project's delivery
-configuration and seeded workflow and disciplines, the organization Lictory
-Intelligence policy, automatic cycle creation when selected, and the `organization_onboarding` decision snapshot. These commit with
+configuration and seeded workflow and disciplines, automatic cycle creation when selected, and the `organization_onboarding` decision snapshot. These commit with
 the normal projections and idempotent receipt, or all roll back. Concurrent initial
 setups cannot overwrite the winner's configuration. The decision snapshot records
 who completed setup and when; it is historical evidence, not current settings.
-Legacy setup commands without a Lictory Intelligence choice preserve the
-organization's existing Lictory Intelligence policy; they do not grant consent implicitly.
 
 Setup is submitted online through the existing authenticated, same-origin sync
 mutation endpoint. Its mutation ID and complete payload are retained for retries.

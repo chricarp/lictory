@@ -8,9 +8,11 @@ choice:
 - optionally, a **speech-to-text model** for dictation in the Litto composer.
 
 Either can be a cloud service or an open-weight model your company runs on
-its own hardware. Without a language model, Lictory Intelligence is off and
-everything else works. Each organization still decides, in Settings →
-Lictory Intelligence, whether its content may be sent.
+its own hardware. The language model is required: until one is connected,
+every organization shows a setup screen ("Connect an AI model" for instance
+administrators, "Lictory is being set up" for everyone else), and
+`lictory ai check` and `lictory doctor` fail. Every organization of the
+installation uses it.
 
 This runbook covers choosing, connecting and checking providers. How Lictory
 uses the model, and the guarantees around it, are in
@@ -133,7 +135,6 @@ sudo lictory ai setup      # guided: providers, models, keys, test, save
 sudo lictory ai status     # what is in use and where it is set
 sudo lictory ai check      # the live check of what is saved
 sudo lictory ai providers  # every provider id
-sudo lictory ai off        # no provider; removes stored keys
 ```
 
 Without questions (for provisioning scripts), with placeholders:

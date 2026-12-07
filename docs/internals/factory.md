@@ -85,7 +85,7 @@ for the owner. The agent's scope then narrows that authority:
 - **Projects.** With a project allowlist, a call must be provably inside it:
   the registry resolves `projectId`, `workItemId` or a work item key; every
   workspace command is checked again in `applyMutation` after its project is
-  resolved; organization-wide commands (types, spaces, the AI policy, new
+  resolved; organization-wide commands (types, spaces, new
   projects) and organization-wide queries are refused. Refusing rather than
   filtering keeps the rule simple and safe; a project-limited agent that
   needs organization-wide reads is a wider agent.
@@ -385,9 +385,9 @@ Model keys and code host credentials never live on a runner.
 - **Models.** The built-in harness runs the AI SDK's tool loop on the runner
   against a model whose calls the server executes
   (`sessions/:id/model`, `factory/model-proxy.ts`) with the organization's
-  configured provider, only while the session is running, its agent uses the
-  built-in harness and Lictory Intelligence is enabled for the organization
-  and available on the server. Only an allowlist of call options passes
+  configured provider, only while the session is running and its agent uses
+  the built-in harness; without a usable model it refuses with
+  `ai_unavailable`. Only an allowlist of call options passes
   (prompt, tools, sampling settings), never headers or provider options.
 
 ## Isolation
@@ -458,11 +458,10 @@ same for both workplaces. Code: `packages/core/src/factory/hosted/`.
   has. Starting a hosted session with a repository, branch or runner is
   refused ("… works in Lictory and has no repository; use a runner agent to
   change code").
-- **Model access.** A hosted session runs only while Lictory Intelligence
-  is enabled for the organization and the server has a provider; otherwise
-  starting is refused and a session taken anyway fails before anything is
-  sent, saying which of the two is missing. The agent's model overrides the
-  organization's.
+- **Model access.** A hosted session runs on the instance's model; without a
+  usable one, starting is refused (`ai_unavailable`) and a session taken
+  anyway fails before anything is sent. The agent's model overrides the
+  instance's.
 - **Tools.** The capabilities its principal may call: the session's agent
   as over MCP with the session's token (owner ∩ scope, never a decision,
   never a browser-only operation), the organization filled in, plus

@@ -82,10 +82,13 @@ instance administrators); then create the first instance administrator with
 and open the admin console at http://localhost:3000/admin. See
 [instance administration](../internals/instance-administration.md).
 
-Every optional integration (OAuth, Resend, OpenAI, PostHog) stays
-disabled until its variables are set in `.env`. Core refinement works without any
-of them. Attachments use the MinIO service: `.env.example` already points
-`S3_*` at it; clear those values to run without file storage.
+Lictory needs an AI model: until one is connected, every organization shows
+the instance-setup screen. Set one in `.env` (`.env.example` shows an OpenAI
+key, or Ollama for a free local model) or, as the instance administrator,
+connect it at http://localhost:3000/admin/ai. Every optional integration
+(OAuth, Resend, PostHog) stays disabled until its variables are set in `.env`.
+Attachments use the MinIO service: `.env.example` already points `S3_*` at
+it; clear those values to run without file storage.
 
 `compose.yaml` holds every service the applications depend on, started in
 order:
@@ -373,7 +376,9 @@ process, for the length of the run:
 - **A scripted AI provider** (`openai.ts`, port 3006 + offset), behind
   OpenAI's Responses API. It decides what a model would do from the request
   alone (the person's words, the page context and the tool results the server
-  sent) and fails with a provider error when it has no script. Tools still run
+  sent). Reviews and conversation titles nobody scripted get a neutral answer
+  (no findings; the first words); any other request without a script fails
+  with a provider error. Tools still run
   in the worker with the asking person's permissions, and citations come from
   what they returned, so it exercises authorization, tool calls and rendering
   instead of faking them. It records every request (`E2E_SCRIPTED_AI_URL`
@@ -387,20 +392,15 @@ which routes exactly the origins in `E2E_FAKE_ROUTES` to them, like an
 `/etc/hosts` entry. Every production check of the adapters stays in place; only
 the transport is swapped.
 
-Only the AI files get the AI provider, because a server with AI changes what
-every other workflow sees (Litto as the home page, AI controls, onboarding).
-The runner runs the browser files in three phases, restarting the API and
-worker between them:
+A set-up installation always has a model, so the runner runs the browser files
+in two phases, restarting the API and worker between them:
 
-1. Every other file, against a server without AI, as a default installation
-   has.
-2. The `*.ai-console.spec.ts` files, against a server whose environment sets
-   no AI variable at all. An instance administrator connects the scripted
-   provider in the admin console, as an installation without environment
-   settings does.
-3. The `*.ai.spec.ts` files, with the scripted provider configured in the
-   environment (`OPENAI_API_KEY`, `OPENAI_BASE_URL`), as existing
-   installations do.
+1. Every file but the instance-setup ones, with the scripted provider
+   configured in the environment (`OPENAI_API_KEY`, `OPENAI_BASE_URL`).
+2. The `*.setup.spec.ts` files, against a server whose environment sets no AI
+   variable at all: they prove the setup screen, then an instance
+   administrator connects the scripted provider in the admin console and the
+   workspace opens.
 
 Sharded runs keep each file in its shard and phase.
 

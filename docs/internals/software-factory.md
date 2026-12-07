@@ -255,10 +255,11 @@ machine, so a person's agents can work on their own computer. The shell
 loads only its configured servers' origins with context isolation and no
 Node access in pages; everything else opens in the browser.
 
-## Failure without AI or code hosts
+## Failure without agents or code hosts
 
-Channels, Work and Spaces work with no agent, runner, model or code host
-configured. The Factory and Code modules explain what to connect instead of
+Channels, Work and Spaces work with no agent, runner or code host configured
+(a model is part of instance setup: see
+[the instance-setup gate](ai.md#the-instance-setup-gate)). The Factory and Code modules explain what to connect instead of
 failing. Turning a level of autonomy down never strands work and releases
 nothing: the dispatcher stops starting sessions (and, below Autopilot,
 Lictory stops merging), while sessions in flight finish or can be canceled
