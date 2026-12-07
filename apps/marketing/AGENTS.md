@@ -1,24 +1,8 @@
 # Marketing website (`lictory.com`)
 
-Static Next.js export deployed to Cloudflare (`MARKETING_STATIC_EXPORT=true`,
-see `docs/operations/websites.md`). Follow root `AGENTS.md` for product rules,
-glossary and writing style.
-
-- **Positioning and AI:** Hero "Agents do the work. People decide."
-  (`heroTitle`; `siteTitle` and `siteCardTagline` in `src/lib/site.ts`; the
-  README heading and the social card reuse it). The one-liner `siteTagline`
-  (README, docs home, llms.txt) is the only place that says "AI employees";
-  everywhere else say "agent". AI is always on: never claim Lictory `"works without AI"`
-  or describe AI as an optional add-on.
-- **Writing style:** Dry and direct; short sentences; concrete examples and
-  illustrations over abstract paragraphs; canonical domain terms from root
-  `AGENTS.md`. No marketing filler (`simply`, `seamlessly`, `powerful`,
-  `unlock`) or exclamation marks.
-- **Shared assets and build:** Brand assets come from `packages/ui` via
-  `scripts/copy-shared-assets.mjs` (`bun run --cwd apps/marketing assets`).
-  Verify static export and canonicals with
-  `bun run --cwd apps/marketing build:cloudflare`
-  (`scripts/check-site-indexing.ts --exact-canonicals out`).
+Follow root `AGENTS.md`. Positioning strings live in `src/lib/site.ts`;
+`src/lib/writing.test.ts` checks the copy rules. Brand assets come from
+`packages/ui` (`bun run --cwd apps/marketing assets`).
 
 <!-- BEGIN:nextjs-agent-rules -->
 

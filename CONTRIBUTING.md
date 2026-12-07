@@ -36,8 +36,9 @@ ask for a smaller scope, defer it, or solve the problem differently.
 
 ## Before you start
 
-1. Read [`AGENTS.md`](AGENTS.md). Its product principles and glossary apply to
-   code, UI copy and docs from every contributor, human or agent.
+1. Read [`AGENTS.md`](AGENTS.md), the [product principles](.agents/skills/lictory-product/SKILL.md) and the
+   [glossary](docs/internals/glossary.md). They apply to code, UI copy and docs
+   from every contributor, human or agent.
 2. Set up your machine with the [development runbook](docs/operations/development.md).
 3. Search existing issues before filing or starting work.
 
@@ -51,7 +52,8 @@ ask for a smaller scope, defer it, or solve the problem differently.
   explicit maintainer agreement on direction and scope. Link that agreement in
   your pull request. Calling a behavior change a bug fix does not exempt it.
 
-The test for new behavior is the central question in `AGENTS.md`: does it help
+The test for new behavior is the central question of the
+[product principles](.agents/skills/lictory-product/SKILL.md): does it help
 people and agents turn incomplete intent into an agreed, implementation-ready
 specification, deliver that work with everyday essentials, or let agents do work
 between human decisions with an accountable owner, evidence and history? Changes
@@ -97,8 +99,8 @@ call them out in the pull request:
 Explain how you established the problem, how you checked the change, and what
 you observed. "Tests pass" alone is not evidence.
 
-- Add or update tests for domain behavior and invariants (see "Behavior
-  verification" in `AGENTS.md`). Test behavior, not implementation details.
+- Add or update tests for domain behavior and invariants (see "Verification"
+  in `AGENTS.md`). Test behavior, not implementation details.
 - For UI changes, include before/after screenshots, and a short recording when
   timing or interaction matters. Upload them to the pull request; never commit
   them.

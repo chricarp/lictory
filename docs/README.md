@@ -23,6 +23,8 @@ and [coding agent / MCP guide](https://docs.lictory.com/integrations/agents).
 
 Durable concepts that are easy to misunderstand.
 
+- [Glossary](./internals/glossary.md): the terms code, UI copy and docs use
+
 ### Before adding domain writes or synchronized entities
 
 Read these three first:

@@ -1,5 +1,5 @@
-// `bun run verify`: the complete local verification sequence of AGENTS.md
-// ("Required final CI verification") against this checkout, with the
+// `bun run verify`: the complete local verification sequence of
+// docs/operations/development.md against this checkout, with the
 // infrastructure it needs set up and torn down for you.
 //
 // It runs exactly the commands of the manual sequence, in order, with the
@@ -33,7 +33,8 @@ const composeFile = fileURLToPath(
   new URL("verify.compose.yaml", import.meta.url),
 );
 
-// The sequence of AGENTS.md, word for word (a test compares them).
+// The sequence of docs/operations/development.md, word for word (a test
+// compares them).
 const playwrightInstall = [
   "bunx",
   "playwright",
@@ -56,8 +57,8 @@ type Step = (typeof steps)[number];
 
 const usage = `Usage: bun run verify [options]
 
-Runs the complete local verification sequence (AGENTS.md, "Required final CI
-verification") against this checkout, with a private PostgreSQL and Mailpit
+Runs the complete local verification sequence (docs/operations/development.md,
+"Full verification before a pull request") against this checkout, with a private PostgreSQL and Mailpit
 that are removed afterwards.
 
 Options:

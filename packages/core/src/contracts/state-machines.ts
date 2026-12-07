@@ -291,7 +291,7 @@ export const review = stateMachine({
 });
 
 // The refinement states a person can choose. `ready` is never chosen: it
-// follows from readiness evidence (AGENTS.md, "Readiness is evidence").
+// follows from readiness evidence (the lictory-product skill, "Readiness is evidence").
 export const chosenRefinementStates = [
   "draft",
   "refinement",

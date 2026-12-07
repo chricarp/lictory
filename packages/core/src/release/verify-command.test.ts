@@ -24,7 +24,7 @@ import postgres from "postgres";
 const repository = new URL("../../../../", import.meta.url).pathname;
 const script = join(repository, "scripts/verify.ts");
 
-// The commands of the manual sequence, as AGENTS.md and the runbook list them.
+// The commands of the manual sequence, as the runbook lists them.
 function documentedSequence(file: string) {
   const text = readFileSync(join(repository, file), "utf8");
   const block = [...text.matchAll(/```sh\n([\s\S]*?)```/g)]
@@ -190,12 +190,10 @@ void test("runs the documented sequence in order against private services, then 
   assert.equal(code, 0, output);
   const calls = machine.read();
 
-  const documented = documentedSequence("AGENTS.md");
   assert.deepEqual(
+    steps(calls).map(commandLine),
     documentedSequence("docs/operations/development.md"),
-    documented,
   );
-  assert.deepEqual(steps(calls).map(commandLine), documented);
 
   // Every step sees the disposable database and the private services.
   for (const call of steps(calls)) {
