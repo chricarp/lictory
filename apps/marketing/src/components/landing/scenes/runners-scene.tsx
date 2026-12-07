@@ -258,7 +258,17 @@ function Sessions({ s, layout }: { s: S; layout: Layout }) {
               </span>
               <span>
                 {session.agent}
-                <span className="rn-via"> via {session.owner}</span>
+                <span className="rn-via">
+                  {" "}
+                  via {session.owner}
+                  {!wide && session.runner(s.beat) !== "No runner yet" ? (
+                    <>
+                      {" "}
+                      ·{" "}
+                      <span className="rn-mono">{session.runner(s.beat)}</span>
+                    </>
+                  ) : null}
+                </span>
               </span>
             </span>
             {wide ? (
