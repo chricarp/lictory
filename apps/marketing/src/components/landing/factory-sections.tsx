@@ -1,7 +1,5 @@
-import Link from "next/link";
 import type { ReactNode } from "react";
 import {
-  ArrowRight,
   BadgeCheck,
   Bot,
   CalendarClock,
@@ -151,7 +149,7 @@ function Vignette({ id }: { id: ModuleId }) {
           <span className="mv-avatar mv-agent">
             <Bot />
           </span>
-          <strong>Lens</strong> <em>Analyst</em>
+          <strong>Ledger</strong> <em>Analyst</em>
           <span className="mv-status" data-tone="ok">
             09:00
           </span>
@@ -198,21 +196,6 @@ function Vignette({ id }: { id: ModuleId }) {
         <div className="mv-tree">Team handbook</div>
       </>
     ),
-    desktop: (
-      <div className="mv-desktop">
-        <div className="mv-rail">
-          <span data-active />
-          <span>
-            <span className="mv-badge">3</span>
-          </span>
-          <span />
-        </div>
-        <div className="mv-toast">
-          <strong>Forge needs your approval</strong>
-          <span>PAY-149 · mac-mini</span>
-        </div>
-      </div>
-    ),
   };
   return (
     <div className="module-vignette" aria-hidden>
@@ -252,7 +235,7 @@ function ModuleList({
     <ul className={className} aria-label={label}>
       {modules
         .filter((module) => module.group === group)
-        .map(({ id, name, summary, features, link }) => (
+        .map(({ id, name, summary, features }) => (
           <li key={id} className="module-card">
             <Vignette id={id} />
             <h3>{name}</h3>
@@ -262,12 +245,6 @@ function ModuleList({
                 <li key={feature}>{feature}</li>
               ))}
             </ul>
-            {link ? (
-              <Link href={link.href} className="module-link">
-                {link.label}
-                <ArrowRight aria-hidden />
-              </Link>
-            ) : null}
           </li>
         ))}
     </ul>

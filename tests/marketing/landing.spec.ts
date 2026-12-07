@@ -5,7 +5,7 @@ import { test, expect } from "@playwright/test";
 const tryUrl = "https://docs.lictory.com/self-hosting/try";
 const installUrl = "https://docs.lictory.com/self-hosting/install";
 const repositoryUrl = "https://github.com/chricarp/lictory";
-const heroTitle = "Do the work of a much larger team. People decide.";
+const heroTitle = "One system for people and AI employees. People decide.";
 
 for (const width of [320, 390]) {
   test(`mobile landing makes getting started visible and tells the factory story at ${width}px`, async ({
@@ -56,15 +56,15 @@ for (const width of [320, 390]) {
       page
         .getByRole("list", { name: "Connected by" })
         .getByRole("heading", { level: 3 }),
-    ).toHaveText(["Channels", "Code", "Desktop"]);
+    ).toHaveText(["Channels", "Code"]);
 
     // Agents with a job: each card names its role, its owner, what starts
     // its work and how its last run went.
     const jobs = page.getByRole("list", { name: "Agents at work" });
     await expect(jobs.getByRole("heading", { level: 3 })).toHaveText([
       "Analyst",
-      "Triager",
-      "On-call engineer",
+      "Issue triager",
+      "On-call",
       "Developer",
     ]);
     const analyst = jobs.getByRole("listitem").filter({ hasText: "Analyst" });
@@ -95,9 +95,10 @@ for (const width of [320, 390]) {
     ).toBeVisible();
     await expect(page.getByRole("img", { name: /same history/ })).toBeVisible();
 
-    // The review tools are listed, not hidden behind a disclosure.
+    // The rules agents work under are listed once, not hidden behind a
+    // disclosure.
     await expect(
-      page.getByRole("term").filter({ hasText: "Revision-bound approvals" }),
+      page.getByRole("term").filter({ hasText: "Text is never permission" }),
     ).toBeVisible();
 
     // Phones compare with the tool stack as cards, not a wide table.
@@ -209,7 +210,7 @@ for (const width of [320, 390, 768, 1280]) {
         .getByRole("navigation", { name: "Mobile sections" })
         .getByRole("link", { name: "Agents", exact: true })
         .click();
-      await expect(page).toHaveURL(/#agents-at-work$/);
+      await expect(page).toHaveURL(/#agents$/);
       await expect(toggle).toHaveAttribute("aria-expanded", "false");
     } else {
       await page
@@ -217,9 +218,9 @@ for (const width of [320, 390, 768, 1280]) {
         .getByRole("link", { name: "Agents", exact: true })
         .click();
     }
-    await expect(page.locator("#agents-at-work h2")).toBeInViewport();
+    await expect(page.locator("#agents h2")).toBeInViewport();
     await expect(async () => {
-      const heading = await page.locator("#agents-at-work h2").boundingBox();
+      const heading = await page.locator("#agents h2").boundingBox();
       const dock = await page.locator(".header-inner").boundingBox();
       expect(heading!.y).toBeGreaterThan(dock!.y + dock!.height);
       expect(dock!.y).toBeGreaterThanOrEqual(0);
@@ -241,12 +242,12 @@ test("persistent navigation tracks reading position and works from a guide", asy
     .locator("main")
     .evaluate((node) => node.getBoundingClientRect().top + window.scrollY);
   await page
-    .locator("#factory")
+    .locator("#self-hosted")
     .evaluate((node) =>
       node.scrollIntoView({ block: "start", behavior: "instant" }),
     );
   await expect(
-    nav.getByRole("link", { name: "Factory", exact: true }),
+    nav.getByRole("link", { name: "Self-hosted", exact: true }),
   ).toHaveAttribute("aria-current", "location");
   await expect(page.getByRole("banner")).toHaveAttribute("data-scrolled");
   await expect(
@@ -322,22 +323,28 @@ test("mobile navigation dismisses outside, stays closed after resizing and respe
   await expect(page.locator("html")).toHaveCSS("scroll-behavior", "auto");
 });
 
-test("the open-source link describes the project directly and leads to its code", async ({
+test("the page says it is open source and self-hosted, and leads to its code", async ({
   page,
 }) => {
   await page.setViewportSize({ width: 390, height: 844 });
   await page.goto("/");
+  // Above the headline, before any scrolling.
+  await expect(
+    page
+      .getByRole("region", { name: heroTitle })
+      .getByText("Open source (MIT) · Self-hosted"),
+  ).toBeInViewport();
   await page.getByRole("button", { name: "Open navigation" }).click();
   await page
     .getByRole("navigation", { name: "Mobile sections" })
-    .getByRole("link", { name: "Open source", exact: true })
+    .getByRole("link", { name: "Self-hosted", exact: true })
     .click();
-  await expect(page).toHaveURL(/#open-source$/);
+  await expect(page).toHaveURL(/#self-hosted$/);
   const section = page.getByRole("region", {
     name: "Open source. Yours to shape.",
   });
   await expect(section).toContainText(
-    "Lictory is an open-source control plane for software teams and their agents.",
+    "Lictory is open source. MIT licensed, every feature included, on your own server.",
   );
   await expect(
     section.getByRole("link", { name: "View on GitHub" }),

@@ -1,7 +1,23 @@
-import { openSource } from "@lictory/marketing/lib/open-source";
 
 // Landing copy that is also published as structured data and in llms.txt, so the
 // visible page, search-result rich snippets and AI assistants never disagree.
+
+/** The hero: what Lictory is, in the words the README and docs home reuse. */
+export const heroTitle =
+  "One system for people and AI employees. People decide.";
+export const heroLead =
+  "Your team and its agents talk, agree on what to build, plan it, write and review the code, and ship it, in one product on your own server. No chat app, tracker, wiki and agent scripts to stitch together.";
+
+/** The roles a new agent starts from (packages/core/src/factory/roles.ts). */
+export const roleTemplates = [
+  "Developer",
+  "Reviewer",
+  "Issue triager",
+  "Planner",
+  "On-call",
+  "Analyst",
+  "Scribe",
+] as const;
 
 /** The loop every piece of work follows, and the gate that ends each stage. */
 export const loopStages: ReadonlyArray<{
@@ -59,13 +75,7 @@ export const loopStages: ReadonlyArray<{
 ];
 
 export type ModuleId =
-  | "work"
-  | "spaces"
-  | "intelligence"
-  | "factory"
-  | "channels"
-  | "code"
-  | "desktop";
+  "work" | "spaces" | "intelligence" | "factory" | "channels" | "code";
 
 /**
  * The product: four parts people and agents work in, and what connects them.
@@ -78,8 +88,6 @@ export const modules: ReadonlyArray<{
   group: "part" | "connects";
   summary: string;
   features: readonly string[];
-  /** Where to get the module, when it is installed apart from the server. */
-  link?: { label: string; href: string };
 }> = [
   {
     id: "work",
@@ -111,7 +119,7 @@ export const modules: ReadonlyArray<{
     group: "part",
     summary: "Your models, your context, agents’ memory and Litto.",
     features: [
-      "Any provider you configure, or models on your own servers",
+      "A cloud provider, or a model on your own servers",
       "Context for the organization, each project and each team",
       "Litto finds gaps and proposes changes; people decide",
     ],
@@ -150,19 +158,6 @@ export const modules: ReadonlyArray<{
       "The code host owns every mirrored field",
     ],
   },
-  {
-    id: "desktop",
-    name: "Desktop",
-    group: "connects",
-    summary:
-      "Every Lictory server you use, in one window. macOS, Windows and Linux.",
-    features: [
-      "Notifications and a badge for mentions",
-      "lictory:// links, tray icon, keyboard shortcuts",
-      "Coming: a personal runner on the same machine",
-    ],
-    link: { label: "Download the desktop app", href: "/download" },
-  },
 ];
 
 /**
@@ -186,7 +181,7 @@ export const agentJobs: ReadonlyArray<{
 }> = [
   {
     role: "Analyst",
-    agent: "Lens",
+    agent: "Ledger",
     owner: "Maya Chen",
     workplace: "In Lictory",
     trigger: { kind: "schedule", text: "Weekdays at 09:00" },
@@ -195,7 +190,7 @@ export const agentJobs: ReadonlyArray<{
     last: { tone: "ok", text: "Posted in #product at 09:04" },
   },
   {
-    role: "Triager",
+    role: "Issue triager",
     agent: "Sift",
     owner: "Jonas Weber",
     workplace: "In Lictory",
@@ -204,7 +199,7 @@ export const agentJobs: ReadonlyArray<{
     last: { tone: "ok", text: "Imported issue #87 as PAY-151" },
   },
   {
-    role: "On-call engineer",
+    role: "On-call",
     agent: "Beacon",
     owner: "Theo Martin",
     workplace: "In Lictory",
@@ -225,40 +220,26 @@ export const agentJobs: ReadonlyArray<{
   },
 ];
 
-/** What an agent at work has, and who decides each part of it. */
+/** What every agent at work has beyond its job, set by its owner or an admin. */
 export const agentFacts: ReadonlyArray<{ title: string; body: string }> = [
   {
-    title: "A role and a home",
-    body: "What it is for, and the organization, project or team it belongs to. Neither grants access.",
+    title: "Steering",
+    body: "Its owner’s instructions for every session, versioned. Each session records the version it got.",
   },
   {
-    title: "Steering from its owner",
-    body: "Instructions for every session, versioned. Each session records the version it got.",
-  },
-  {
-    title: "Responsibilities",
-    body: "Work it does unasked, on a schedule or when an issue opens, checks fail or someone posts. Set by a person.",
-  },
-  {
-    title: "A memory",
+    title: "Memory",
     body: "Notes it keeps for its next sessions, private to its owner and admins. Information, never instructions.",
   },
   {
-    title: "In Lictory or on your runners",
-    body: "Agents in Lictory need nothing installed. Coding agents run on machines you control.",
-  },
-  {
     title: "Connectors",
-    body: "Agents in Lictory read your analytics, error tracking or support desk through MCP servers an admin turns on, tool by tool.",
+    body: "Analytics, error tracking or a support desk, through MCP servers an admin turns on tool by tool.",
   },
 ];
 
-/** Coding harnesses a runner can execute. */
+/** Coding harnesses a runner can execute (apps/runner/src/harness). */
 export const harnesses = [
   "Claude Code",
   "Codex",
-  "OpenCode",
-  "Gemini CLI",
   "Lictory’s built-in agent",
 ] as const;
 
@@ -300,6 +281,10 @@ export const trustPrinciples: ReadonlyArray<{ title: string; body: string }> = [
   {
     title: "Done is evidence",
     body: "Merged pull requests and green checks move items to done, not an agent’s report.",
+  },
+  {
+    title: "Credentials are issued, not stored",
+    body: "Each session gets short-lived tokens scoped to its repository. Lictory’s model key stays on the server.",
   },
   {
     title: "Every action on the record",
@@ -372,36 +357,27 @@ export const faqs: ReadonlyArray<{ question: string; answer: string }> = [
   {
     question: "What is Lictory?",
     answer:
-      "One self-hosted product where a small team and its agents do the work of a much larger one. It has four parts: Lictory Work (specifications reviewed like code, and their delivery), Lictory Spaces (what the team knows), Lictory Intelligence (models, context and memory) and Lictory Factory (agents with roles and responsibilities). Agents do the work between decisions. People make the decisions.",
+      "The open-source, self-hosted system where a company’s people and AI agents do all the work: talk, specify, plan, build, review and ship. It has four parts: Lictory Work (specifications reviewed like code, and their delivery), Lictory Spaces (what the team knows), Lictory Intelligence (models, context and memory) and Lictory Factory (agents with roles and responsibilities). Agents do the work between decisions. People make the decisions.",
   },
   {
-    question: "Is Lictory open source?",
-    answer: `${openSource.summary} ${openSource.detail}`,
-  },
-  {
-    question: "What can agents do without being asked?",
+    question: "Do we need an AI provider?",
     answer:
-      "What their owner gives them as responsibilities: a task that runs on a schedule (every weekday at 09:00) or when something happens (an issue is opened, checks fail, someone posts in a channel). Each run is a session attributed to the person who set it. An agent never gives itself work.",
+      "Yes. Litto and every agent run on the model an instance administrator connects at setup: a cloud provider, or a model server you run. Requests go only there.",
+  },
+  {
+    question: "Which AI models can we use? Can they run on our own servers?",
+    answer:
+      "Cloud: OpenAI, Anthropic, Google Gemini and Vertex AI, Azure OpenAI, Amazon Bedrock, Mistral, xAI, Groq, DeepSeek or OpenRouter. Self-hosted: Ollama, vLLM, LM Studio, llama.cpp or any OpenAI-compatible server, plus Whisper servers such as Speaches or whisper.cpp for dictation.",
   },
   {
     question: "Do agents need a runner?",
     answer:
-      "Only to write code. Agents that work in Lictory need nothing installed: Lictory runs them with your organization’s AI provider, and they work with items, pages, channels and the connectors an admin gives them. Coding agents run on runners you control.",
-  },
-  {
-    question: "Which coding agents can run in Lictory?",
-    answer:
-      "Claude Code, Codex, OpenCode, Gemini CLI or Lictory’s built-in agent, on runners you control. Other agents connect over MCP with their own agent token.",
+      "Only to write code. Agents that work in Lictory need nothing installed: they use the model your administrator connected and work with items, pages, channels and the connectors an admin gives them. Coding agents (Claude Code, Codex or Lictory’s built-in agent) run on Linux, macOS or Windows machines you control; other agents connect over MCP with their own agent token.",
   },
   {
     question: "Can an agent approve a specification or merge code?",
     answer:
       "Never a specification: approvals, accepted scope, resolved discussions and decisions are always a person’s act. Code can be: under Autopilot, which a project admin turns on, Lictory merges an agent’s pull request when every required check passes.",
-  },
-  {
-    question: "What does a runner need?",
-    answer:
-      "A Linux, macOS or Windows machine (x64 or arm64) running lictory-runner. It connects out over HTTPS and needs no open port. Each session gets its own git worktree and a short-lived, repository-scoped token.",
   },
   {
     question: "Do we have to leave Slack, Jira or GitHub?",
@@ -414,31 +390,17 @@ export const faqs: ReadonlyArray<{ question: string; answer: string }> = [
       "No. You work with requirements, discussions and approvals. A branch is a proposed change; a pull request brings it back for review.",
   },
   {
-    question: "What happens to approvals when the spec changes?",
-    answer:
-      "Approvals name the revision that was reviewed. A material change makes them stale, and reviewers see what changed since.",
-  },
-  {
-    question: "Can we use Lictory without AI or agents?",
-    answer:
-      "Yes. Channels, specifications, reviews, delivery and Spaces work with no agent, runner, model or code host configured. Agents that work in Lictory need an AI provider.",
-  },
-  {
-    question: "Which AI models can we use? Can they run on our own servers?",
-    answer:
-      "Cloud: OpenAI, Anthropic, Google Gemini and Vertex AI, Azure OpenAI, Amazon Bedrock, Mistral, xAI, Groq, DeepSeek or OpenRouter. Self-hosted: Ollama, vLLM, LM Studio, llama.cpp or any OpenAI-compatible server, plus Whisper servers such as Speaches or whisper.cpp for dictation. Requests go only to the provider you chose.",
-  },
-  {
     question: "How long does setup take?",
     answer:
-      "Install on your server with the lictory command, create an organization and a project, and start with the defaults. Connect a code host and register a runner when you want agents to write code.",
+      "Install on your server with the lictory command and connect a model. Then create an organization and a project, and start with the defaults. Connect a code host and register a runner when agents should write code.",
   },
 ];
 
 // Lictory and Jira or Linear, capability by capability: the tables of
 // /compare/jira and /compare/linear and of llms-full.txt.
 
-export type ComparisonCell = "yes" | "no" | "partial" | "n/a";
+/** "undocumented": we could not find it in the product's own documentation. */
+export type ComparisonCell = "yes" | "no" | "partial" | "n/a" | "undocumented";
 
 export type ComparisonRow = {
   feature: string;
@@ -460,9 +422,24 @@ export const comparisonCellText: Record<ComparisonCell, string> = {
   no: "No",
   partial: "Partial",
   "n/a": "Not applicable",
+  undocumented: "Not documented",
 };
 
 export const comparisonRows: ComparisonRow[] = [
+  {
+    feature: "Coding agents on runners you register, each with an owner",
+    lictory: "yes",
+    jira: "undocumented",
+    linear: "undocumented",
+    differentiator: true,
+  },
+  {
+    feature: "Team chat with agents as members",
+    lictory: "yes",
+    jira: "no",
+    linear: "no",
+    differentiator: true,
+  },
   {
     feature: "Approvals bound to a specific revision",
     lictory: "yes",
@@ -527,6 +504,20 @@ export const comparisonRows: ComparisonRow[] = [
     lictory: "yes",
     jira: "yes",
     linear: "yes",
+  },
+  {
+    feature: "Open source",
+    lictory: "yes",
+    jira: "no",
+    linear: "no",
+    differentiator: true,
+  },
+  {
+    feature: "Run it on your own server",
+    lictory: "yes",
+    jira: "partial",
+    linear: "no",
+    differentiator: true,
   },
   {
     feature: "Set up without an admin project",

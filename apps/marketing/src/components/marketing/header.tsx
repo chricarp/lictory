@@ -25,11 +25,10 @@ export function MarketingHeader({
   const links = useMemo(
     () =>
       [
-        ["Product", `${sections}#modules`],
+        ["Product", `${sections}#product`],
         ["How it works", `${sections}#how-it-works`],
-        ["Agents", `${sections}#agents-at-work`],
-        ["Factory", `${sections}#factory`],
-        ["Open source", `${sections}#open-source`],
+        ["Agents", `${sections}#agents`],
+        ["Self-hosted", `${sections}#self-hosted`],
         ["Guides", "/guides"],
         [downloadLabel, downloadPath],
       ] as const,
@@ -56,8 +55,7 @@ export function MarketingHeader({
           : pathname === downloadPath
             ? downloadPath
             : null;
-      // Read only the navigation targets, once per frame. Nested sections
-      // (Open source inside Self-hosted) win once their heading clears the dock.
+      // Read only the navigation targets, once per frame.
       for (const { href, element } of targets) {
         if (element.getBoundingClientRect().top <= 160) nextHref = href;
       }

@@ -1,6 +1,6 @@
 import { ogCard } from "@lictory/marketing/lib/og-card";
 import { previewLabels } from "@lictory/marketing/lib/social-preview";
-import { siteCardTagline } from "@lictory/marketing/lib/site";
+import { siteCardTagline, siteUrl } from "@lictory/marketing/lib/site";
 
 export const dynamic = "force-static";
 export function generateStaticParams() {
@@ -18,17 +18,17 @@ export async function GET(
   const marketing = kind === "marketing";
   return ogCard({
     eyebrow: marketing
-      ? "The software factory"
+      ? "Open source (MIT) · Self-hosted"
       : "Shared work · Private details",
     title: marketing
-      ? "Do the work of a much larger team. People decide."
+      ? "One system for people and AI employees. People decide."
       : `${previewLabels[kind as keyof typeof previewLabels]} in Lictory`,
     titleSize: marketing ? 64 : 72,
     subtitle: marketing
-      ? "Work, Spaces, Intelligence and Factory: your team and its agents, in one self-hosted product."
+      ? "Talk, specify, plan, build, review and ship: your team and its agents in one product, on your own server."
       : "Sign in with an account that has access to see the details.",
     footer: marketing
-      ? ["Talk → Agree → Build → Ship", "Open source · Self-hosted"]
+      ? ["Talk → Agree → Build → Ship", new URL(siteUrl).host]
       : [siteCardTagline, "Access stays with your team."],
     headers: {
       "Cache-Control": "public, max-age=86400",

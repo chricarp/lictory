@@ -1,16 +1,14 @@
 import Link from "next/link";
 import type { ReactNode } from "react";
-import { ArrowRight, ArrowUpRight } from "lucide-react";
+import { ArrowUpRight } from "lucide-react";
 
-import {
-  comparisonPath,
-  comparisons,
-} from "@lictory/marketing/content/comparisons";
-import { roundups } from "@lictory/marketing/content/roundups";
 import {
   agentFacts,
   faqs,
   harnesses,
+  heroLead,
+  heroTitle,
+  roleTemplates,
   trustPrinciples,
 } from "@lictory/marketing/components/landing/content";
 import {
@@ -49,16 +47,14 @@ export function Landing() {
       <MarketingHeader page="home" />
       <main id="main-content">
         <Hero />
-        <Modules />
-        <Loop />
-        <AgentsAtWork />
-        <Specifications />
-        <Factory />
-        <Agents />
-        <Delivery />
-        <Spaces />
-        <SelfHosted />
         <Comparison />
+        <Product />
+        <Loop />
+        <Agents />
+        <Specifications />
+        <Spaces />
+        <Trust />
+        <SelfHosted />
         <Faq />
         <FinalCta />
       </main>
@@ -72,15 +68,12 @@ function Hero() {
   return (
     <section aria-labelledby="hero-title" className="hero site-width">
       <div className="hero-copy">
-        <h1 id="hero-title">
-          Do the work of a much larger team. People decide.
-        </h1>
+        <div>
+          <Marker>{openSource.eyebrow}</Marker>
+          <h1 id="hero-title">{heroTitle}</h1>
+        </div>
         <div className="hero-side">
-          <p className="hero-lead">
-            Your team and its agents agree on what to build, plan it, write the
-            code and ship it, in one product. Agents do the work between
-            decisions. People make them.
-          </p>
+          <p className="hero-lead">{heroLead}</p>
           <div className="hero-actions">
             <GetStartedCta placement="hero" page="home" />
             <RepositoryCta placement="hero" page="home" />
@@ -125,6 +118,48 @@ function SectionHeading({
   );
 }
 
+/** Why one system: each need, in a stack of separate tools and in Lictory. */
+function Comparison() {
+  return (
+    <section
+      id="compare"
+      aria-labelledby="compare-title"
+      className="section site-width"
+    >
+      <SectionHeading
+        id="compare"
+        label="Why one system"
+        title="One system instead of five tools and the glue between them"
+      >
+        Your code stays on GitHub, GitLab or Bitbucket. Everything else your
+        team and its agents do happens in Lictory, under one permission check
+        and one history.
+      </SectionHeading>
+      <StackComparison />
+    </section>
+  );
+}
+
+function Product() {
+  return (
+    <section
+      id="product"
+      aria-labelledby="product-title"
+      className="section site-width"
+    >
+      <SectionHeading
+        id="product"
+        label="Product"
+        title="Four parts, one product"
+      >
+        People and agents work in all four. Channels and your code host connect
+        them.
+      </SectionHeading>
+      <ModuleGrid />
+    </section>
+  );
+}
+
 function Loop() {
   return (
     <section
@@ -134,54 +169,33 @@ function Loop() {
     >
       <SectionHeading
         id="how-it-works"
-        label="How it works"
+        label="The software factory"
         title="One loop, with a person at every gate"
       >
-        Agents do the work. A person, or evidence, moves it past each gate.
+        Agents do the work inside each stage. A person, or evidence, moves it to
+        the next.
       </SectionHeading>
       <LoopDiagram />
     </section>
   );
 }
 
-function Modules() {
+/** Agents with a job, the runners coding agents work on, and autonomy. */
+function Agents() {
   return (
     <section
-      id="modules"
-      aria-labelledby="modules-title"
+      id="agents"
+      aria-labelledby="agents-title"
       className="section site-width"
     >
       <SectionHeading
-        id="modules"
-        label="Product"
-        title="Four parts, one product"
+        id="agents"
+        label="Agents"
+        title="Hire agents for real jobs"
       >
-        People and agents work in the same four parts, with one permission check
-        and one history. Channels and Code connect them, so there are no five
-        tools to stitch together.
-      </SectionHeading>
-      <ModuleGrid />
-    </section>
-  );
-}
-
-/** Agents with a job: roles, steering, responsibilities, memory, workplaces. */
-function AgentsAtWork() {
-  return (
-    <section
-      id="agents-at-work"
-      aria-labelledby="agents-at-work-title"
-      className="section site-width"
-    >
-      <SectionHeading
-        id="agents-at-work"
-        label="Agents at work"
-        title="Give agents a job, and a person they answer to"
-      >
-        An agent has a role, steering from its owner, responsibilities it runs
-        on a schedule or when something happens, and a memory. It works in
-        Lictory or on your runners. It never approves, accepts scope or settles
-        a discussion: those stay with people.
+        Start from a role: {roleTemplates.slice(0, -1).join(", ")} or{" "}
+        {roleTemplates.at(-1)}. Each comes with steering and standing
+        responsibilities you can change, and answers to the person who hired it.
       </SectionHeading>
       <AgentJobs />
       <dl className="review-tools agent-facts" aria-label="Every agent at work">
@@ -192,18 +206,31 @@ function AgentsAtWork() {
           </div>
         ))}
       </dl>
+
+      <div className="factory-detail-copy runners-copy">
+        <h3>Coding agents on machines you control</h3>
+        <p>
+          Install <code>lictory-runner</code> on a server, a laptop or a Mac
+          mini. It connects out, needs no open port, and runs{" "}
+          {harnesses.slice(0, -1).join(", ")} or {harnesses.at(-1)} in a
+          separate worktree per session. Other agents connect over MCP.{" "}
+          <Link href={`${downloadPath}#runner`} className="section-intro-link">
+            Download lictory-runner
+          </Link>
+        </p>
+      </div>
+      <RunnersScene />
+
+      <div className="factory-detail">
+        <div className="factory-detail-copy">
+          <h3>Choose how much runs by itself</h3>
+          <p>Per project. Turning it down never strands work.</p>
+        </div>
+        <AutonomyLevels />
+      </div>
     </section>
   );
 }
-
-const reviewTools = [
-  ["Immutable revisions", "Return to the exact text that was reviewed."],
-  ["Readable diffs", "See what changed before deciding."],
-  ["Anchored threads", "Discussions stay on the text they are about."],
-  ["Actionable suggestions", "Inspect a change before accepting it."],
-  ["Revision-bound approvals", "Know which revision each reviewer approved."],
-  ["Readiness checks", "Ready means the checks passed, not a status."],
-] as const;
 
 function Specifications() {
   return (
@@ -215,7 +242,7 @@ function Specifications() {
       <SectionHeading
         id="specifications"
         label="Specifications"
-        title="Agents build what the team agreed, not what someone typed"
+        title="Agents build what people approved"
       >
         The approved specification is the contract agents and people work
         against. Changes happen on branches and merge only after review.
@@ -230,131 +257,20 @@ function Specifications() {
             Know what you’re approving.
           </h3>
           <p>
-            Approvals name the revision they cover. A later change makes them
-            stale.
+            Every change is a revision. Approvals name the revision they cover,
+            and a later change makes them stale.
           </p>
         </div>
         <ReviewScene />
       </div>
 
-      <dl className="review-tools" aria-label="Built into every specification">
-        {reviewTools.map(([title, body]) => (
-          <div key={title}>
-            <dt>{title}</dt>
-            <dd>{body}</dd>
-          </div>
-        ))}
-      </dl>
-    </section>
-  );
-}
-
-function Factory() {
-  return (
-    <section
-      id="factory"
-      aria-labelledby="factory-title"
-      className="section site-width"
-    >
-      <SectionHeading
-        id="factory"
-        label="Factory"
-        title="Coding agents on machines you control"
-      >
-        Install <code>lictory-runner</code> on a server, a laptop or a Mac mini.
-        It connects out, needs no open port, and runs{" "}
-        {harnesses.slice(0, -1).join(", ")} or {harnesses.at(-1)} in a separate
-        worktree per session.{" "}
-        <Link href={`${downloadPath}#runner`} className="section-intro-link">
-          Download lictory-runner
-        </Link>
-      </SectionHeading>
-      <RunnersScene />
-
-      <div className="factory-detail">
-        <div className="factory-detail-copy">
-          <h3>Choose how much runs by itself</h3>
-          <p>Per project. Turning it down never strands work.</p>
-        </div>
-        <AutonomyLevels />
-      </div>
-
-      <div className="factory-facts">
-        <div>
-          <h3>Credentials are issued, not stored</h3>
-          <p>
-            Each session gets short-lived, scoped tokens. Model keys never reach
-            the runner.
-          </p>
-        </div>
-        <div>
-          <h3>Steer every session from its thread</h3>
-          <p>
-            Answer, approve and message in the thread. Interrupt, cancel or
-            retry from the Factory view.
-          </p>
-        </div>
-        <div>
-          <h3>Your code host stays the source</h3>
-          <p>
-            GitHub, GitLab or Bitbucket, cloud or self-managed. Lictory writes
-            to it only through explicit commands.
-          </p>
-        </div>
-      </div>
-    </section>
-  );
-}
-
-function Agents() {
-  return (
-    <section id="agents" aria-labelledby="agents-title" className="agents ink">
-      <div className="site-width">
-        <SectionHeading
-          id="agents"
-          label="Agents you can trust"
-          title="Agents are members of the team, with an accountable person"
-        >
-          Every action has one permission check, whether you click it, ask Litto
-          or call it over MCP. Nothing moves because text said so.
-        </SectionHeading>
-        <AgentsScene />
-        <dl className="trust-list">
-          {trustPrinciples.map(({ title, body }) => (
-            <div key={title}>
-              <dt>{title}</dt>
-              <dd>{body}</dd>
-            </div>
-          ))}
-        </dl>
-      </div>
-    </section>
-  );
-}
-
-function Delivery() {
-  return (
-    <section
-      id="delivery"
-      aria-labelledby="delivery-title"
-      className="section site-width"
-    >
-      <SectionHeading
-        id="delivery"
-        compact
-        label="Delivery"
-        title="One system owns the work"
-      >
-        Stories and tasks remember the revision they came from, and the same
-        place that agreed on them tracks them to done.
-      </SectionHeading>
       <div className="delivery-options">
         <article>
           <BoardStill />
-          <h3>Deliver in Lictory</h3>
+          <h3>Delivered in the same place</h3>
           <p>
-            Boards, backlog, sprints or cycles, estimates, subtasks and
-            relations. Agents claim only ready items.
+            Stories and tasks remember the revision they came from. Boards,
+            backlog, sprints or cycles, estimates and relations.
           </p>
         </article>
         <article>
@@ -362,26 +278,13 @@ function Delivery() {
           <h3>Done on evidence</h3>
           <p>
             An item is done when its Definition of Done passes: pull request
-            merged, required checks green. An agent’s report changes nothing.
+            merged, required checks green.
           </p>
         </article>
       </div>
     </section>
   );
 }
-
-const spaceFacts = [
-  [
-    "Direct or Reviewed",
-    "Publish the live draft, or review every change as a pull request.",
-  ],
-  ["Every version kept", "Compare any two versions word by word."],
-  ["Work items in the text", "Type # to mention PAY-142 with its live status."],
-  [
-    "Agents propose, people publish",
-    "Agents propose changes as pull requests, never in a live draft.",
-  ],
-] as const;
 
 /** Lictory Spaces: pages written together live and changed through reviewed history. */
 function Spaces() {
@@ -398,20 +301,35 @@ function Spaces() {
         title="Write down what the team and its agents know"
       >
         Runbooks, architecture notes and handbooks. Edit together live, publish
-        through reviewed history.
+        directly or through review. Agents propose changes, people publish them.
       </SectionHeading>
       <SpacesEditorScene />
-      <dl
-        className="review-tools spaces-facts"
-        aria-label="Built into every space"
-      >
-        {spaceFacts.map(([title, body]) => (
-          <div key={title}>
-            <dt>{title}</dt>
-            <dd>{body}</dd>
-          </div>
-        ))}
-      </dl>
+    </section>
+  );
+}
+
+function Trust() {
+  return (
+    <section id="trust" aria-labelledby="trust-title" className="agents ink">
+      <div className="site-width">
+        <SectionHeading
+          id="trust"
+          label="Trust"
+          title="Every agent answers to a person"
+        >
+          Every action has one permission check, whether you click it, ask Litto
+          or call it over MCP. Nothing moves because text said so.
+        </SectionHeading>
+        <AgentsScene />
+        <dl className="trust-list">
+          {trustPrinciples.map(({ title, body }) => (
+            <div key={title}>
+              <dt>{title}</dt>
+              <dd>{body}</dd>
+            </div>
+          ))}
+        </dl>
+      </div>
     </section>
   );
 }
@@ -445,12 +363,11 @@ function SelfHosted() {
       <SectionHeading
         id="self-hosted"
         label="Self-hosted"
-        title="Your server, your runners, your models"
+        title="Your server, your runners, your model"
       >
         Connect OpenAI, Anthropic, Google Gemini or Vertex AI, Azure OpenAI,
         Amazon Bedrock, Mistral, xAI, Groq, DeepSeek or OpenRouter, or run
-        open-weight models with Ollama, vLLM, LM Studio or llama.cpp. Or no AI
-        at all.
+        open-weight models with Ollama, vLLM, LM Studio or llama.cpp.
       </SectionHeading>
       <dl className="hosting-facts">
         {hostingFacts.map(([title, body]) => (
@@ -463,10 +380,10 @@ function SelfHosted() {
       <ModelsScene />
       <div className="model-facts">
         <div>
-          <h3>Set up in the admin console</h3>
+          <h3>One model for the instance</h3>
           <p>
-            Pick a provider, paste a key, test, save. Or run{" "}
-            <code>lictory ai setup</code>.
+            An administrator connects it once, at setup, in the admin console or
+            with <code>lictory ai setup</code>. Every organization uses it.
           </p>
         </div>
         <div>
@@ -474,8 +391,14 @@ function SelfHosted() {
           <p>Content goes to your model server and nowhere else.</p>
         </div>
         <div>
-          <h3>Every organization decides</h3>
-          <p>Each organization chooses whether its content may be sent.</p>
+          <h3>Desktop app</h3>
+          <p>
+            Every Lictory server you use in one window, on macOS, Windows and
+            Linux.{" "}
+            <Link href={downloadPath} className="section-intro-link">
+              Download
+            </Link>
+          </p>
         </div>
       </div>
       <OpenSource />
@@ -505,41 +428,6 @@ function OpenSource() {
         View on GitHub <ArrowUpRight aria-hidden />
       </TrackedLink>
     </div>
-  );
-}
-
-function Comparison() {
-  return (
-    <section
-      id="compare"
-      aria-labelledby="compare-title"
-      className="section site-width"
-    >
-      <SectionHeading
-        id="compare"
-        compact
-        label="Compared"
-        title="One workspace instead of five tools and the glue between them"
-      >
-        Keep your code host. Replace the chat app, wiki, tracker and agent glue:
-        fewer seats, fewer integrations, one record of who decided what.
-      </SectionHeading>
-      <StackComparison />
-      <div className="compare-links">
-        {comparisons.map((item) => (
-          <Link key={item.slug} href={comparisonPath(item)}>
-            {item.headline}
-            <ArrowRight aria-hidden />
-          </Link>
-        ))}
-        {roundups.map((item) => (
-          <Link key={item.path} href={item.path}>
-            {item.headline}
-            <ArrowRight aria-hidden />
-          </Link>
-        ))}
-      </div>
-    </section>
   );
 }
 
@@ -576,7 +464,7 @@ function FinalCta() {
     <section aria-labelledby="start-title" className="final-cta site-width">
       <div>
         <h2 id="start-title">Start with one rough idea</h2>
-        <p>Invite the people who need to agree. Give an agent its first job.</p>
+        <p>Invite the people who need to agree. Hire your first agent.</p>
       </div>
       <div>
         <div className="final-cta-actions">
