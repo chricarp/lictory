@@ -26,8 +26,8 @@ import { describeProviderError } from "@lictory/core/ai/analyzer";
 //   it to the provider and returns the text. Audio is held in memory for one
 //   request and never stored or logged.
 //
-// Both check the person's membership and the organization's Lictory
-// Intelligence opt-in first (routes/intelligence.ts).
+// Both check the person's membership and that the instance has a usable
+// model first (routes/intelligence.ts).
 export const DEFAULT_TRANSCRIPTION_MODEL = "gpt-live-transcribe";
 // Only long enough to open the WebRTC connection; the session lives on after.
 const CREDENTIAL_TTL_SECONDS = 60;

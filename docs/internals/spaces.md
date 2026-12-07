@@ -690,8 +690,8 @@ reader's own access.
   the text with a pinned link to the page version, lets the person choose
   project and type, and says before anything is created that the quote is
   copied into the item, whose readers may differ from the page's (warning
-  when the space is restricted). With Lictory Intelligence available, "Draft
-  with Litto" sends the text to `draftProposals` and creates only the drafts
+  when the space is restricted). "Draft with Litto" sends the text to
+  `draftProposals` and creates only the drafts
   the person ticks. Every item created records `source` (page, commit,
   top-level block, quote); each item has a stable mutation id, so a retry
   after a lost answer cannot create a second one, and a partial failure keeps

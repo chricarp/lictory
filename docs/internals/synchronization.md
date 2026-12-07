@@ -1,7 +1,7 @@
 # Workspace synchronization and review invariants
 
 The authenticated workspace uses Better Auth, the existing Drizzle domain tables,
-and Markdown revisions. The application runs without Lictory Intelligence or delivery
+and Markdown revisions. The application runs without external delivery
 integrations; Lictory Intelligence runs follow the same lock and change-log rules (see [Lictory Intelligence](ai.md)).
 
 ## Work items

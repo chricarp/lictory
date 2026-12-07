@@ -289,7 +289,7 @@ export type AiProviderConfig = {
 };
 
 export type AiResolution =
-  /** No provider selected: Lictory Intelligence is unavailable, not broken. */
+  /** No provider selected yet (instance setup). */
   | { state: "disabled" }
   | { state: "configured"; config: AiProviderConfig }
   /** A selection that cannot work. From the environment, the API and worker do not start. */

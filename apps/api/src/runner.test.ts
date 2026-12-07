@@ -252,7 +252,7 @@ void test("a runner registers, claims a session on a lease, streams fenced event
     [["message", "Use the v2 API."]],
   );
 
-  // The built-in model proxy is not for this harness (and AI is off).
+  // The built-in model proxy is not for this harness.
   const model = await post(
     path("model"),
     { leaseToken: assignment.leaseToken, call: { prompt: [] } },
