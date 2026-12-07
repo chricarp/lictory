@@ -351,7 +351,9 @@ async function run(command: string, parsed: Parsed): Promise<Result> {
       if (parsed.positional.length > 1)
         throw new Usage("Give at most one account email.");
       if (parsed.values.has("email") && parsed.positional.length > 0)
-        throw new Usage("Give the email either as an argument or with --email, not both.");
+        throw new Usage(
+          "Give the email either as an argument or with --email, not both.",
+        );
       // `create-user <email>`, as the host command writes it, or --email.
       if (!parsed.values.has("email") && parsed.positional.length === 1)
         parsed.values.set("email", parsed.positional[0]!);

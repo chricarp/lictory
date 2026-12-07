@@ -60,8 +60,14 @@ const commands = {
     },
     help: [
       ["--url <server>", "Server address, e.g. https://lictory.example.com"],
-      ["--token <token>", "Registration token (lrt_…), or LICTORY_RUNNER_TOKEN"],
-      ["--token-stdin", "Read the registration token from the first line of stdin"],
+      [
+        "--token <token>",
+        "Registration token (lrt_…), or LICTORY_RUNNER_TOKEN",
+      ],
+      [
+        "--token-stdin",
+        "Read the registration token from the first line of stdin",
+      ],
       ["--name <name>", "Runner name (default: host name)"],
       ["--max-sessions <n>", "Concurrent sessions, 1 to 64 (default 2)"],
       [
