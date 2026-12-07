@@ -920,56 +920,13 @@ export function IssueList({
                   }
                 >
                   <Plus className="size-3.5" />{" "}
-                  {createIntent === "proposal"
-                    ? "Create a proposal"
-                    : "Create an item"}{" "}
+                  {createIntent === "proposal" ? "New proposal" : "New item"}{" "}
                   {singleKey && <Kbd>C</Kbd>}
                 </Button>
               ) : undefined
             }
           >
             {activeFilterCount || filters.search ? null : emptyBody}
-            {!activeFilterCount &&
-              !filters.search &&
-              !compact &&
-              createIntent === "proposal" &&
-              project &&
-              !allItems.some((i) => i.projectId === project.id) &&
-              isAdmin && (
-                // Centred like the title and text above it: one empty state,
-                // not two components stacked.
-                <span className="mt-5 block border-t pt-4 text-xs leading-relaxed">
-                  <span className="block font-medium text-foreground">
-                    Your next steps
-                  </span>
-                  {canManage(project.id) &&
-                    directory.projectMembers.filter(
-                      (m) => m.projectId === project.id,
-                    ).length <= 1 && (
-                      <Link
-                        href={paths.projectSettings(
-                          organization.slug,
-                          project.key,
-                          "members",
-                        )}
-                        className="mt-3 block text-primary hover:underline"
-                      >
-                        Add people →
-                      </Link>
-                    )}
-                  {canManage(project.id) && (
-                    <Link
-                      href={paths.projectSettings(
-                        organization.slug,
-                        project.key,
-                      )}
-                      className="mt-3 block text-primary hover:underline"
-                    >
-                      Project settings →
-                    </Link>
-                  )}
-                </span>
-              )}
           </EmptyState>
         ) : (
           <ul ref={listRef}>
