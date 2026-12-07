@@ -114,4 +114,58 @@ describe("optional dependency misses", () => {
     ).toBeUndefined();
     expect(optionalMiss("utf-8-validate", importer, read, exists)).toBe("ws");
   });
+
+  test("optional peers of code a package bundles are optional for that package only", () => {
+    const read = files({
+      "/src/node_modules/@hocuspocus/server/package.json": {
+        name: "@hocuspocus/server",
+        dependencies: { "@hocuspocus/common": "^4.7.1", crossws: "^0.4.4" },
+      },
+      "/src/node_modules/crossws/package.json": { name: "crossws" },
+      "/src/node_modules/other/package.json": { name: "other" },
+      "/src/node_modules/constructor/package.json": { name: "constructor" },
+    });
+    const nothingInstalled = () => false;
+    const bundle =
+      "/src/node_modules/@hocuspocus/server/dist/hocuspocus-server.cjs";
+    const crossws = "/src/node_modules/crossws/dist/_chunks/libs/ws.mjs";
+    for (const [file, importer] of [
+      [bundle, "@hocuspocus/server"],
+      [crossws, "crossws"],
+    ]) {
+      expect(optionalMiss("bufferutil", file, read, nothingInstalled)).toBe(
+        importer,
+      );
+      expect(optionalMiss("utf-8-validate", file, read, nothingInstalled)).toBe(
+        importer,
+      );
+    }
+    // Their real dependencies, and other packages' imports, stay required.
+    expect(
+      optionalMiss("@hocuspocus/common", bundle, read, nothingInstalled),
+    ).toBeUndefined();
+    expect(
+      optionalMiss(
+        "bufferutil",
+        "/src/node_modules/other/index.js",
+        read,
+        nothingInstalled,
+      ),
+    ).toBeUndefined();
+    // A package named like an Object.prototype key gets no list.
+    expect(
+      optionalMiss(
+        "bufferutil",
+        "/src/node_modules/constructor/index.js",
+        read,
+        nothingInstalled,
+      ),
+    ).toBeUndefined();
+    // Installed but missing a file is still a failure.
+    const exists = (path) =>
+      path === "/src/node_modules/bufferutil/package.json";
+    expect(
+      optionalMiss("bufferutil/missing.node", bundle, read, exists),
+    ).toBeUndefined();
+  });
 });

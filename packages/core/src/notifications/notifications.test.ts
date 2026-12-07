@@ -770,7 +770,10 @@ void test("an event that cannot be fanned out is retried, then set aside, withou
       },
     ]),
   );
-  let at = new Date();
+  // The queued event is due at the database's now(), in microseconds; a
+  // millisecond Date taken in the same millisecond would fall before it, so
+  // the test clock starts at the next millisecond.
+  let at = new Date(Date.now() + 1);
   const run = () => processNotificationEvents(db, { now: () => at });
   const first = await run();
   assert.equal(first.retrying, 1);

@@ -1,10 +1,22 @@
 // Decides whether a package the runtime tracer cannot find may be left out of
-// an image: only when the package that imports it declares it optional. Such
+// an image: only when the package that imports it declares it optional, or
+// bundles code that does (bundledOptional below). Such
 // imports sit in try/catch (ws loads bufferutil and utf-8-validate this way),
 // so the code runs without them; any other missing package fails the build,
 // and so does a missing file inside an optional package that is installed.
 import { existsSync, readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
+
+/** Optional dependencies of code a package bundles into its own files, which
+ * its manifest does not declare. crossws bundles ws
+ * (dist/_chunks/libs/ws.mjs), and @hocuspocus/server bundles crossws into
+ * dist/hocuspocus-server.cjs; both copies keep ws's try/catch loads of its
+ * optional peers bufferutil and utf-8-validate through createRequire, which
+ * @vercel/nft 1.11.16 and later follow. */
+export const bundledOptional = {
+  "@hocuspocus/server": ["bufferutil", "utf-8-validate"],
+  crossws: ["bufferutil", "utf-8-validate"],
+};
 
 /** The package a bare specifier names, or undefined for relative, absolute
  * and builtin specifiers. */
@@ -52,7 +64,8 @@ export function isInstalled(name, file, exists = existsSync) {
 }
 
 /** The importing package's name when it declares the missing `specifier`
- * optional and that package is not installed at all, otherwise undefined. */
+ * optional (or bundles code that does, see bundledOptional) and that package
+ * is not installed at all, otherwise undefined. */
 export function optionalMiss(
   specifier,
   parent,
@@ -62,7 +75,11 @@ export function optionalMiss(
   const name = packageName(specifier);
   if (!name || isInstalled(name, parent, exists)) return undefined;
   const manifest = owningManifest(parent, readJson);
-  return manifest && declaresOptional(manifest, name)
+  if (!manifest) return undefined;
+  const bundled = Object.hasOwn(bundledOptional, manifest.name)
+    ? bundledOptional[manifest.name]
+    : [];
+  return declaresOptional(manifest, name) || bundled.includes(name)
     ? manifest.name
     : undefined;
 }
