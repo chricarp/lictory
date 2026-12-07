@@ -743,7 +743,7 @@ function SentQuote({ quote }: { quote: string }) {
       type="button"
       onClick={() => setOpen((o) => !o)}
       aria-expanded={open}
-      className="cursor-pointer rounded-sm text-right outline-none focus-visible:ring-2 focus-visible:ring-ring/50"
+      className="cursor-pointer rounded-sm text-right focus-ring outline-none"
     >
       <blockquote
         className={cn(

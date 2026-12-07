@@ -18,7 +18,7 @@ export function Trace({ className, ...props }: ComponentProps<"div">) {
     <div
       data-slot="trace"
       className={cn(
-        "flex w-full min-w-0 flex-col gap-1.5 *:has-[>[data-slot=trace-line]]:flex *:has-[>[data-slot=trace-line]]:w-fit *:has-[>[data-slot=trace-line]]:max-w-full *:has-[>[data-slot=trace-line]]:min-w-0 *:has-[>[data-slot=trace-line]]:rounded-md *:has-[>[data-slot=trace-line]]:text-left *:has-[>[data-slot=trace-line]]:outline-none *:has-[>[data-slot=trace-line]]:focus-visible:ring-2 *:has-[>[data-slot=trace-line]]:focus-visible:ring-ring/50",
+        "flex w-full min-w-0 flex-col gap-1.5 *:has-[>[data-slot=trace-line]]:flex *:has-[>[data-slot=trace-line]]:w-fit *:has-[>[data-slot=trace-line]]:max-w-full *:has-[>[data-slot=trace-line]]:min-w-0 *:has-[>[data-slot=trace-line]]:rounded-md *:has-[>[data-slot=trace-line]]:text-left *:has-[>[data-slot=trace-line]]:focus-ring *:has-[>[data-slot=trace-line]]:outline-none",
         className,
       )}
       {...props}
@@ -126,7 +126,7 @@ export function TraceCollapsibleTrigger({
       className={cn(
         // The hit area reaches past the compact line (28 px tall) without
         // spacing the lines further apart.
-        "group/trace-trigger relative flex w-fit max-w-full min-w-0 cursor-pointer items-center gap-1 rounded-md text-left text-muted-foreground transition-colors outline-none after:absolute after:-inset-x-1 after:-inset-y-0.5 after:content-[''] hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring/50 has-[[data-status=error]]:text-destructive touch:after:-inset-y-2",
+        "group/trace-trigger relative flex w-fit max-w-full min-w-0 cursor-pointer items-center gap-1 rounded-md text-left text-muted-foreground focus-ring transition-colors outline-none after:absolute after:-inset-x-1 after:-inset-y-0.5 after:content-[''] hover:text-foreground has-[[data-status=error]]:text-destructive touch:after:-inset-y-2",
         className,
       )}
       {...props}

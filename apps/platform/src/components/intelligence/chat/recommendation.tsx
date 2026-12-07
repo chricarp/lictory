@@ -117,7 +117,7 @@ export function RecommendationCard({
                 <Radio
                   key={o.i}
                   value={String(o.i)}
-                  className="group/option m-0 flex h-auto w-full min-w-0 cursor-pointer items-start gap-2.5 rounded-lg border-0 bg-transparent px-2 py-2 text-left text-foreground transition-colors duration-100 outline-none hover:bg-muted focus-visible:ring-2 focus-visible:ring-ring/50 data-checked:bg-muted"
+                  className="group/option m-0 flex h-auto w-full min-w-0 cursor-pointer items-start gap-2.5 rounded-lg border-0 bg-transparent px-2 py-2 text-left text-foreground focus-ring transition-colors duration-100 outline-none hover:bg-muted data-checked:bg-muted"
                 >
                   <span className="mt-1">
                     <Meter level={o.confidence} />
