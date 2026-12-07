@@ -2,7 +2,7 @@
   <img src="packages/ui/public/brand/lictory-logo.svg" alt="Lictory" width="240" />
 </p>
 
-<h1 align="center">One system for people and AI employees. People decide.</h1>
+<h1 align="center">Agents do the work. People decide.</h1>
 
 <p align="center">
   Talk, agree on what to build, plan it, write and review the code, and ship it: your team and its agents, in one product on your own server.

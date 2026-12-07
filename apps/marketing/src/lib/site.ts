@@ -26,14 +26,14 @@ export function absoluteUrl(path: string) {
 }
 
 export const siteName = "Lictory";
-export const siteTitle = "Lictory: one system for people and AI employees";
+export const siteTitle = "Lictory: Agents do the work. People decide.";
 
 /** What Lictory is, in one sentence. The README and the docs home reuse it. */
 export const siteTagline =
   "Lictory is the open-source, self-hosted system where a company’s people and AI employees do all the work: talk, specify, plan, build, review and ship. People decide.";
 
 /** The short line in the footer of every generated social card. */
-export const siteCardTagline = "One system for people and AI employees.";
+export const siteCardTagline = "Agents do the work. People decide.";
 
 export const siteDescription =
   "Open-source, self-hosted system where a company’s people and AI agents talk, specify, plan, build, review and ship. Agents do the work; people decide. MIT licensed.";

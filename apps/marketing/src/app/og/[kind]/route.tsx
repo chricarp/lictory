@@ -1,4 +1,5 @@
 import { ogCard } from "@lictory/marketing/lib/og-card";
+import { heroTitle } from "@lictory/marketing/components/landing/content";
 import { previewLabels } from "@lictory/marketing/lib/social-preview";
 import { siteCardTagline, siteUrl } from "@lictory/marketing/lib/site";
 
@@ -21,9 +22,10 @@ export async function GET(
       ? "Open source (MIT) · Self-hosted"
       : "Shared work · Private details",
     title: marketing
-      ? "One system for people and AI employees. People decide."
+      ? heroTitle
       : `${previewLabels[kind as keyof typeof previewLabels]} in Lictory`,
-    titleSize: marketing ? 64 : 72,
+    // 84 px puts "People decide." on its own line.
+    titleSize: marketing ? 84 : 72,
     subtitle: marketing
       ? "Talk, specify, plan, build, review and ship: your team and its agents in one product, on your own server."
       : "Sign in with an account that has access to see the details.",

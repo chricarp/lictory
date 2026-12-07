@@ -5,7 +5,7 @@ import { test, expect } from "@playwright/test";
 const tryUrl = "https://docs.lictory.com/self-hosting/try";
 const installUrl = "https://docs.lictory.com/self-hosting/install";
 const repositoryUrl = "https://github.com/chricarp/lictory";
-const heroTitle = "One system for people and AI employees. People decide.";
+const heroTitle = "Agents do the work. People decide.";
 
 for (const width of [320, 390]) {
   test(`mobile landing makes getting started visible and tells the factory story at ${width}px`, async ({

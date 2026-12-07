@@ -2,8 +2,7 @@
 // visible page, search-result rich snippets and AI assistants never disagree.
 
 /** The hero: what Lictory is, in the words the README and docs home reuse. */
-export const heroTitle =
-  "One system for people and AI employees. People decide.";
+export const heroTitle = "Agents do the work. People decide.";
 export const heroLead =
   "Talk, agree on what to build, plan it, write and review the code, and ship it: your team and its agents, in one product on your own server.";
 
