@@ -256,7 +256,7 @@ and the complete required verification sequence.
 
 PostgreSQL is authoritative. Domain writes and browser projections update in one
 transaction; Zero replicates the projections. Start with the
-[documentation index](docs/README.md) and [product principles](AGENTS.md).
+[documentation index](docs/README.md) and [product principles](.agents/skills/lictory-product/SKILL.md).
 
 ## Privacy
 

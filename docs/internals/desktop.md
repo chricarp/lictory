@@ -92,7 +92,7 @@ workspace (`.dockerignore`), so they do not grow.
 
 ## Security model
 
-The pages are a server's web app, which may be compromised or simply buggy.
+The pages are a server's web app, which may be compromised or buggy.
 Nothing a page does may reach the computer beyond what a browser tab can,
 plus the bridge.
 

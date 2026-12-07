@@ -27,7 +27,7 @@
     "format:check": "prettier --check --cache --cache-strategy content .",
     "knip": "knip --no-progress",
     "check": "bun scripts/check.ts",
-    "check:rest": "bun run format:check && bun run knip && bun scripts/check-pr-assets.ts && bun scripts/configuration-reference.ts --check && bun scripts/mcp-reference.ts --check",
+    "check:rest": "bun run format:check && bun run knip && bun test apps/marketing/src/lib/writing.test.ts && bun scripts/check-pr-assets.ts && bun scripts/configuration-reference.ts --check && bun scripts/mcp-reference.ts --check",
     "config:docs": "bun scripts/configuration-reference.ts",
     "mcp:docs": "bun scripts/mcp-reference.ts",
     "auth:generate": "bunx auth@1.7.7 generate --config better-auth.config.ts --adapter drizzle --dialect postgresql --output packages/core/src/db/auth-schema.ts --yes",

@@ -175,7 +175,7 @@ change properties there. Optimistic concurrency (`expectedVersion`) refuses
 a save over a newer policy.
 
 **Lowering autonomy releases nothing.** Claims in flight continue; people
-release them from the Factory queue or the item. The dispatcher simply stops
+release them from the Factory queue or the item. The dispatcher stops
 starting new sessions.
 
 ## Definition of Done

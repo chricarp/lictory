@@ -31,7 +31,7 @@ import {
   type SuggestionDraft,
 } from "@lictory/platform/components/review/spec-discussions";
 
-// Suggested changes beside the specification (AGENTS.md "Suggestion"): a
+// Suggested changes beside the specification (docs/internals/glossary.md, "Suggestion"): a
 // proposed text change someone allowed to accept it accepts or rejects;
 // accepting creates the next revision. A small change on selected text is
 // written right here; a larger one goes to the editor. Suggestions made

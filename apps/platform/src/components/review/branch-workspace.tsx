@@ -270,7 +270,7 @@ const isMain = (b: Branch | undefined) => b?.name === "main";
 // Specification people read a line of work in requirements words, not Git
 // ones: main is the specification itself, any other branch a proposed
 // change (by its name), a commit a saved version, a pull request a review,
-// and a merge applies it (AGENTS.md, "Git-style semantics"). Agent
+// and a merge applies it (the lictory-product skill). Agent
 // tools keep the Git names.
 const lineName = (b: Branch | undefined) =>
   !b ? "a deleted change" : isMain(b) ? "the specification" : b.name;

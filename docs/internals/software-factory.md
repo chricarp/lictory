@@ -33,7 +33,7 @@ Code install the ports Claims defines (`installFactoryLoop`,
 `installCodeLoop`); see [the factory loop](factory.md#the-factory-loop) and
 [the code loop](code-hosts.md#the-code-loop).
 
-This document holds the durable concepts. The glossary in `AGENTS.md` names
+This document holds the durable concepts. The [glossary](glossary.md) names
 them; each module's internals document owns its details.
 
 ## Modules
