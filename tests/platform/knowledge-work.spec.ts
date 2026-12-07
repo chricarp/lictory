@@ -270,7 +270,8 @@ test("proposing a page update opens a branch in the editor and the item follows 
   );
 
   await page.goto(seeded.itemPath(number));
-  await expect(knowledge(page)).toContainText("No pages.");
+  // No pages yet: the section is its heading and its actions.
+  await expect(knowledge(page).getByRole("list")).toHaveCount(0);
   await knowledge(page)
     .getByRole("button", { name: "Propose page update" })
     .click();

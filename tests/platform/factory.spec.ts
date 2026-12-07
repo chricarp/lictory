@@ -126,6 +126,8 @@ test("a person runs an agent on their own runner, steers it and approves what it
   await page.getByRole("button", { name: "New agent" }).first().click();
   const agentDialog = page.getByRole("dialog", { name: "New agent" });
   await agentDialog.getByRole("button", { name: "Start from scratch" }).click();
+  // A new agent works in Lictory unless the person picks a runner.
+  await agentDialog.getByText("On a runner", { exact: true }).click();
   await agentDialog.getByLabel("Name", { exact: true }).fill("Forge");
   await expect(agentDialog.getByLabel("Handle", { exact: true })).toHaveValue(
     "forge",
