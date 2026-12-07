@@ -11,10 +11,15 @@ People start, steer and decide; agents do the work in between. See
 
 <FactoryLoop />
 
-Open **Factory** from the sidebar. The overview shows:
+Open **Factory** from the sidebar. Until the organization has an agent, the
+overview shows **Hire your first agent**: pick a role (Issue triager,
+Planner, Developer…) and the new agent dialog opens prefilled. Agents in Lictory need
+no setup; coding agents need a [runner](/factory/runners). After that, the
+overview shows:
 
-- agent requests waiting on you, answered in place (the same rows as your
-  [Inbox](/inbox)'s **To do** and Home)
+- **Waiting on you**: agent requests answered in place (the same rows as your
+  [Inbox](/inbox)'s **Waiting on you** and Home)
+- **Agents**: each agent with its role, owner and what it is doing now
 - sessions waiting on a teammate, and on whom
 - what agents are working on, what is queued, upcoming scheduled runs and what
   finished recently
@@ -77,7 +82,7 @@ session's card.
 When an agent needs permission (such as a command its harness may not run
 without approval), the session becomes **Waiting on you**. The approval request
 appears in the session, on the Factory overview, on Home and in your Inbox's
-**To do**. It names the item, the agent and the exact command or file. Open
+**Waiting on you**. It names the item, the agent and the exact command or file. Open
 **Review** to inspect the evidence, then choose **Approve** or **Deny**.
 
 A request that names no command or file is a **Question**: answer it in words
@@ -88,7 +93,7 @@ owner can answer; an agent never answers for them.
 When the agent asks something in its own words and waits, reply in the session
 or its thread.
 
-A failed session you started stays in your **To do** and on Home until you
+A failed session you started stays in **Waiting on you** and on Home until you
 retry it (or for a week). Retry runs the same task; to change the task, update
 its work item or reply in its thread and start a new session.
 

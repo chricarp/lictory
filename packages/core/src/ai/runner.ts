@@ -736,7 +736,7 @@ function renderFinding(f: AiFinding) {
           ...f.edit.replace.split("\n").map((l) => `+ ${l}`),
           "```",
           "",
-          `_Commit it from the ${INTELLIGENCE_REVIEW_ACTION} in the Actions tab. Nothing changes until someone does._`,
+          `_Commit it from the ${INTELLIGENCE_REVIEW_ACTION} in the Checks tab. Nothing changes until someone does._`,
         ]
       : []),
   ].join("\n");

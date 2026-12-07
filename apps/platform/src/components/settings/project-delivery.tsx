@@ -25,7 +25,7 @@ export function ProjectDelivery({
   );
 }
 
-// Deterministic Lictory Actions on pull requests; they work without AI.
+// Deterministic pull request actions (no model involved).
 function PullRequestActions({
   project,
   canEdit,

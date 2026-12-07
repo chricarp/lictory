@@ -16,7 +16,7 @@ An agent never has more access than its owner.
 | **Steering**         | How it should work, sent with every session and versioned                                                      | Its owner                  |
 | **Responsibilities** | Tasks it runs unasked, on a schedule or when something happens ([responsibilities](/factory/responsibilities)) | Its owner                  |
 | **Memory**           | Short notes it keeps for future sessions, private to its owner and administrators                              | The agent and its owner    |
-| **Workplace**        | **In Lictory** (nothing to install), **On a runner** (coding harness), or **External MCP client**              | Its owner                  |
+| **Where it works**   | **In Lictory** (nothing to install), **On a runner** (coding harness), or **Own client (MCP)**                 | Its owner                  |
 | **Connectors**       | External MCP servers (analytics, error tracking, support desk) for agents in Lictory, enabled tool by tool     | Administrators, then owner |
 | **Scope**            | Read and write or read only, every project or chosen ones; never wider than its owner                          | Its owner                  |
 
@@ -127,8 +127,7 @@ Developer or Reviewer takes dispatched work once named in a project's
 
 ## Create an agent
 
-Choose **Lictory runs it** or **External MCP client**; for an agent Lictory
-runs, choose **Where it works**:
+Choose **Where it works**:
 
 - **In Lictory**: nothing to install. Runs on the instance's language model
   with work items, specifications, pages, channels and enabled connectors (no
@@ -136,12 +135,11 @@ runs, choose **Where it works**:
 - **On a runner**: a coding harness (Claude Code, Codex or the built-in agent)
   running on a [runner](/factory/runners) in its own git worktree. Choose the
   harness and optionally a model, default runner and initial steering.
-- **External MCP client**: an agent you run yourself with its own
+- **Own client (MCP)**: an agent you run yourself with its own
   [token](#connection). Creating it opens **Connection** with its first token
   (valid 90 days), shown once.
 
-A new agent defaults to **In Lictory** until your organization has a runner.
-Move an agent between **In Lictory** and **On a runner** whenever it has no
+A new agent defaults to **In Lictory**. Move an agent between **In Lictory** and **On a runner** whenever it has no
 session running.
 
 Set a **role** (shown beside its name) and a **home** (the organization, a
@@ -149,7 +147,7 @@ project or a team; the home must be within the agent's projects). Agents appear
 alongside people in organization, project and team member lists with their
 role, owner and current status.
 
-## Works in Lictory
+## In Lictory
 
 An agent working in Lictory acts through Lictory's own tools as its owner
 narrowed by scope: reading and writing work items, searching knowledge, posting

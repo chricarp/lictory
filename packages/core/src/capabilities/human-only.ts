@@ -354,7 +354,7 @@ export const personDecisions: Record<string, Omit<HumanOnly, "reason">> = {
     where: "The work item → Readiness → Sign off",
   },
   publishReadinessChecks: {
-    where: "Project settings → Readiness",
+    where: "Project settings → Definition of Ready",
     alternative: "previewReadinessChecks",
   },
   mergeCodePullRequest: {

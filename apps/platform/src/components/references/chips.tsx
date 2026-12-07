@@ -224,7 +224,7 @@ function ItemCard({ item, mode }: { item: ItemReference; mode: ChipMode }) {
         {item.readiness && (
           <ReadinessField id={item.id} readiness={item.readiness} />
         )}
-        <Field label="Owner">
+        <Field label="Assignee">
           <span
             className={cn("truncate", !item.owner && "text-muted-foreground")}
           >

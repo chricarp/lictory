@@ -116,7 +116,7 @@ The **Lictory Intelligence review** reads a pull request's change against the
 specification it changes and reports gaps, contradictions and ambiguity. It
 never changes the branch on its own.
 
-Each project chooses its policy in **Project settings → Delivery → Lictory
+Each project chooses its policy in **Project settings → Pull requests → Lictory
 Intelligence on pull requests**:
 
 | Policy         | What happens                                                                               |
@@ -131,7 +131,7 @@ an unfinished run.
 
 ### Read the results
 
-Open the pull request's **Actions** tab. Under **Lictory Actions**, the
+Open the pull request's **Checks** tab. Under **Checks**, the
 **Lictory Intelligence review** shows its state for the latest commit
 (queued, reviewing, failed, or **Out of date: reviewed an earlier commit**)
 and its runs. Each run shows the commit, who triggered it, when it started,
@@ -157,7 +157,7 @@ re-run the review on the latest commit.
 ### Run it again
 
 Choose **Run Lictory Intelligence review** (or **Re-run**) on the
-**Actions** tab, for example after a failure or when the policy is **On
+**Checks** tab, for example after a failure or when the policy is **On
 request**. A run in progress must finish first.
 
 ## As a readiness check

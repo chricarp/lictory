@@ -50,7 +50,7 @@ const saveSlackAppCapability = defineCapability({
   surfaces: webOnly,
   humanOnly: {
     reason: "credentials",
-    where: "Organization settings → Integrations → Slack",
+    where: "Organization settings → Slack",
   },
   input: z.object({
     organizationId,
@@ -71,7 +71,7 @@ const startSlackInstallCapability = defineCapability({
   surfaces: webOnly,
   humanOnly: {
     reason: "credentials",
-    where: "Organization settings → Integrations → Slack",
+    where: "Organization settings → Slack",
   },
   input: z.object({ organizationId }),
   run: (ctx, input) =>
@@ -89,7 +89,7 @@ const disconnectSlackCapability = defineCapability({
   external: true,
   humanOnly: {
     reason: "credentials",
-    where: "Organization settings → Integrations → Slack",
+    where: "Organization settings → Slack",
   },
   input: z.object({ organizationId }),
   run: (ctx, input) =>
@@ -184,7 +184,7 @@ const setSlackIntelligenceReadsCapability = defineCapability({
   surfaces: webOnly,
   humanOnly: {
     reason: "sharing",
-    where: "Organization settings → Integrations → Slack",
+    where: "Organization settings → Slack",
   },
   input: z.object({ organizationId, allowed: z.boolean() }),
   run: (ctx, input) =>

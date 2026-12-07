@@ -166,7 +166,8 @@ commands with a one-time token. See
 
 ## Work with your coding agent
 
-Create an external agent in **Factory → Agents**: it gets a name, a scope and,
+Create an agent in **Factory → Agents** with **Where it works** set to **Own
+client (MCP)**: it gets a name, a scope and,
 on its page, a token for your MCP client (`https://<host>/api/mcp`) and webhooks
 that wake it. The agent works with your current permissions, narrowed to its
 scope, and its actions read as the agent via you. For a script acting as you,
@@ -184,7 +185,7 @@ and require your explicit instruction. Account security, membership and secrets
 stay in the browser.
 
 See [connecting agents](https://docs.lictory.com/integrations/agents) for setup,
-example prompts and troubleshooting. External MCP clients use their own model;
+example prompts and troubleshooting. Agents in their own MCP client use their own model;
 Litto, Intelligence checks and hosted agents use the AI provider connected for
 your installation
 ([AI providers](https://docs.lictory.com/self-hosting/ai-providers)).

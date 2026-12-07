@@ -284,10 +284,11 @@ drafts become proposals, and they are created with the ordinary
   for reviews. To draft from a page, Litto reads it and passes its text as a
   source labelled with the page and version.
 
-## Lictory Actions
+## Pull request actions
 
-Lictory Actions are what happens automatically on a pull request, like CI on
-code. They only produce checks, discussions and notifications: they never
+Pull request actions are what happens automatically on a pull request, like CI
+on code; people see them on the pull request's **Checks** tab and the project's
+**Pull requests** settings. They only produce checks, discussions and notifications: they never
 approve, merge, accept scope or publish. Two exist:
 
 - **Ready to merge** (deterministic, no model involved). When a change clears
@@ -307,7 +308,7 @@ approve, merge, accept scope or publish. Two exist:
   that the worker sends under a lease with a stable idempotency key. The rules are
   `mergeBlockers` in `src/contracts/merge-readiness.ts` and match the merge
   command.
-- The **Lictory Intelligence review**, shown in the Actions tab like a CI
+- The **Lictory Intelligence review**, shown in the Checks tab like a CI
   check, with its own runs and project policy:
 
 The Lictory Intelligence review runs when a pull request is ready for review

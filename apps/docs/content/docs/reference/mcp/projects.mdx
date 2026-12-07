@@ -179,7 +179,7 @@ Project administrators: rename or describe the project and change its delivery s
 
 ### `publishReadinessChecks`
 
-**Publish Definition of Ready.** Command · retry key `mutationId` · **a person's decision**: refused to agents (the person decides in Project settings → Readiness)
+**Publish Definition of Ready.** Command · retry key `mutationId` · **a person's decision**: refused to agents (the person decides in Project settings → Definition of Ready)
 
 Project administrators: publish the next version of the project's Definition of Ready. `rules` maps a work item type id to its complete list of checks; types left out use Lictory's defaults. Check kinds: specification, no_blocking_threads, reviews_requested, reviews_approved, children_ready (each at most once per type), section (`heading` must exist and not be empty), discipline_approval (`disciplineIds` approved the current revision), intelligence_review (an automated check, never an approval: the latest Lictory Intelligence review of the item analysed its current revision and found no finding at or above `severity`, `blocker` or `major`; at most once per type and only beside reviews_approved, discipline_approval or manual; a person can override it per revision with [signOffReadinessCheck](/reference/mcp/work-items#signoffreadinesscheck)) and manual (a named sign-off by someone in `disciplineIds`, or anyone holding a discipline when empty). `baseRevisionId` is the current version id from [getWorkspace](/reference/mcp/organization#getworkspace) (null while the project uses the defaults). Use [previewReadinessChecks](/reference/mcp/projects#previewreadinesschecks) first. Items that are ready or done keep the checks they met; every other item moves to the new checks and becomes ready when they pass.
 
