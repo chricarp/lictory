@@ -432,13 +432,17 @@ export function AgentMemory({ agent }: { agent: AgentEntity }) {
         notes.map((note) => (
           <li
             key={note.id}
-            className={cn(
-              "group flex items-start gap-3 px-3.5 py-2.5 text-[13px]",
-              note.retiredAt && "opacity-70",
-            )}
+            className="group flex items-start gap-3 px-3.5 py-2.5 text-[13px]"
           >
             <div className="min-w-0 flex-1">
-              <p className="leading-5 break-words whitespace-pre-wrap">
+              {/* A retired note reads muted, at full contrast for its
+                  size, not faded. */}
+              <p
+                className={cn(
+                  "leading-5 break-words whitespace-pre-wrap",
+                  note.retiredAt && "text-muted-foreground",
+                )}
+              >
                 {note.content}
               </p>
               <p className="mt-0.5 text-xs text-muted-foreground">
