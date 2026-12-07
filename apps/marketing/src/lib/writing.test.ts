@@ -29,14 +29,18 @@ const prose = [
   ...files("apps/marketing/src", /\.(tsx?|mdx?)$/),
 ].map((file) => ({
   file: file.replaceAll("\\", "/"),
-  lines: readFileSync(join(repository, file), "utf8").split("\n"),
+  text: readFileSync(join(repository, file), "utf8"),
 }));
 
+// Words are separated by `\s+` in the patterns, so a phrase wrapped across
+// lines still matches.
 function find(pattern: RegExp) {
-  return prose.flatMap(({ file, lines }) =>
-    lines.flatMap((line, index) =>
-      pattern.test(line) ? [`${file}:${index + 1}: ${line.trim()}`] : [],
-    ),
+  const global = new RegExp(pattern.source, `${pattern.flags}g`);
+  return prose.flatMap(({ file, text }) =>
+    [...text.matchAll(global)].map((match) => {
+      const line = text.slice(0, match.index).split("\n").length;
+      return `${file}:${line}: ${match[0].replace(/\s+/g, " ")}`;
+    }),
   );
 }
 
@@ -51,7 +55,7 @@ void test("no marketing filler", () => {
 void test("Lictory Intelligence is never described as optional", () => {
   assert.deepEqual(
     find(
-      /works without AI|AI[- ](is )?disabled|disabl(e|ing) (the )?AI|AI is optional/i,
+      /works\s+without\s+AI|AI[-\s]+(is\s+)?disabled|disabl(e|ing)\s+(the\s+)?AI|AI\s+is\s+optional/i,
     ),
     [],
     "AI is always on: describe connecting a model provider as part of instance setup, never an organization without AI.",
@@ -61,11 +65,12 @@ void test("Lictory Intelligence is never described as optional", () => {
 void test('"AI employees" appears only in the one-line tagline', () => {
   const allowed = new Set([
     "apps/marketing/src/lib/site.ts",
+    "README.md",
     "apps/marketing/src/components/landing/metadata.ts",
     "apps/docs/content/docs/index.mdx",
   ]);
   assert.deepEqual(
-    find(/AI employees?/i).filter((hit) => !allowed.has(hit.split(":")[0]!)),
+    find(/AI\s+employees?/i).filter((hit) => !allowed.has(hit.split(":")[0]!)),
     [],
     'Say "agent". "AI employees" is reserved for `siteTagline` in apps/marketing/src/lib/site.ts.',
   );

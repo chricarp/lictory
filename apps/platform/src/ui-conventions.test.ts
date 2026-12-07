@@ -14,7 +14,7 @@ function sources(dir: string): string[] {
   return readdirSync(dir, { withFileTypes: true }).flatMap((entry) => {
     const path = join(dir, entry.name);
     if (entry.isDirectory()) return sources(path);
-    return /\.tsx?$/.test(entry.name) && !entry.name.includes(".test.")
+    return /\.(tsx?|css)$/.test(entry.name) && !entry.name.includes(".test.")
       ? [path]
       : [];
   });
@@ -40,7 +40,7 @@ const rules: Rule[] = [
     name: "hand-rolled ARIA widgets",
     // A JSX widget role or a selection state written by hand.
     pattern:
-      /\srole="(menu|menuitem\w*|tab|tablist|radio|radiogroup|switch|checkbox|listbox|option|combobox|tree|treeitem|toolbar|dialog)"|<[a-z]+\b[^>]*\saria-(checked|selected)=/,
+      /\srole=\{?["'](menu|menubar|menuitem\w*|tab|tablist|tabpanel|radio|radiogroup|switch|checkbox|listbox|option|combobox|tree|treeitem|toolbar|dialog|alertdialog)["']|<[a-z][\w-]*\s(?:[^>]|=>)*?\saria-(checked|selected)=/,
     fix: "Use the ui-sdk component (@lictory/ui/* first, then @ui-sdk/react/<component>) instead of writing role, aria-checked or aria-selected yourself.",
     // The Tiptap suggestion list at the caret: the editor owns its keys.
     allowed: ["apps/platform/src/components/editor/suggestions.tsx"],
@@ -68,6 +68,15 @@ const rules: Rule[] = [
     name: "!important",
     pattern: /!important/,
     fix: "Theme ui-sdk through its --ui-* tokens (packages/ui/src/ui-sdk.css) or give the part its own classes; never !important.",
+    allowed: [
+      // The pane resizer's cursor and selection while dragging.
+      "apps/platform/src/app.css",
+      // Reduced motion and print override every component.
+      "packages/ui/src/styles.css",
+      // Comments that explain why no !important is needed.
+      "apps/platform/src/components/spaces/blocks/blocks.css",
+      "packages/ui/src/ui-sdk.css",
+    ],
   },
 ];
 

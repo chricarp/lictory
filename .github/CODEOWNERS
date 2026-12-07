@@ -4,6 +4,7 @@
 /AGENTS.md @chricarp
 /CLAUDE.md @chricarp
 /.agents/ @chricarp
+/.claude/ @chricarp
 /CONTRIBUTING.md @chricarp
 /packages/core/src/release/ @chricarp
 /packages/core/src/db/ @chricarp

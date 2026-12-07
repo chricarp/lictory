@@ -1,7 +1,9 @@
 # Lictory docs
 
-Product principles, the glossary and engineering conventions live in
-[`AGENTS.md`](../AGENTS.md). Read it first; these documents build on it.
+Engineering rules live in [`AGENTS.md`](../AGENTS.md), product principles in
+the [`lictory-product` skill](../.agents/skills/lictory-product/SKILL.md) and
+terms in the [glossary](./internals/glossary.md). Read them first; these
+documents build on them.
 
 User documentation (concepts, a team guide, terminal workflows, self-hosting
 and integrations) is

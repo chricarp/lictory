@@ -2,7 +2,9 @@
 
 Follow root `AGENTS.md`. Positioning strings live in `src/lib/site.ts`;
 `src/lib/writing.test.ts` checks the copy rules. Brand assets come from
-`packages/ui` (`bun run --cwd apps/marketing assets`).
+`packages/ui` (`bun run --cwd apps/marketing assets`). After changing routes or
+metadata, run `bun run --cwd apps/marketing build:cloudflare`: it checks the
+static export's canonicals, and only the deploy workflow runs it otherwise.
 
 <!-- BEGIN:nextjs-agent-rules -->
 

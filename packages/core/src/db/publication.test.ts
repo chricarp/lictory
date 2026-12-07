@@ -26,8 +26,14 @@ const published = new Set([
   "sync_entity",
 ]);
 
+// Tables published with a column list: exactly these columns reach browsers.
+const columns: Record<string, string[]> = {
+  member: ["id", "organization_id", "user_id", "role"],
+};
+
 // Column names that never leave the server.
-const secret = /token|secret|password|credential|private|key_hash|api_key/;
+const secret =
+  /token|secret|password|credential|private|api_?key|key_hash|signing|encryption|backup_code|salt|cookie/i;
 
 const adminUrl =
   process.env.SCHEMA_TEST_DATABASE_URL ??
@@ -79,4 +85,16 @@ void test("no published column holds a credential or private configuration", asy
     [],
     "These columns reach browsers. Publish a column list without them (ALTER PUBLICATION lictory_zero SET TABLE t (cols)) or keep the table server-side.",
   );
+});
+
+void test("tables published with a column list publish exactly those columns", async () => {
+  const published = Object.fromEntries(
+    (await rows()).map((row) => [row.tablename, row.attnames]),
+  );
+  for (const [table, expected] of Object.entries(columns))
+    assert.deepEqual(
+      published[table],
+      expected,
+      `${table} publishes other columns than its reviewed list. Keep the column list in ALTER PUBLICATION lictory_zero, or update \`columns\` here after a security review.`,
+    );
 });

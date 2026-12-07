@@ -30,9 +30,11 @@ Lictory owns authorization, business rules, transactions and side effects.
    ([Spaces](docs/internals/spaces.md),
    [specification drafts](docs/internals/specification-drafts.md)) and
    Channels conversations ([Channels](docs/internals/channels.md#write-path)).
-4. **Synced queries** are server-defined, authorize through membership, and
-   take the actor from the verified session. The published tables are pinned
-   by `packages/core/src/db/publication.test.ts`.
+4. **Synced data.** Synced queries are server-defined, authorize through
+   membership, and take the actor from the verified session. Never put
+   credentials, sessions, tokens or private configuration in a projection's
+   payload; `packages/core/src/db/publication.test.ts` pins the published
+   tables and columns.
 5. **Immutable history.** Revisions, commits, decisions, approvals and audit
    logs are never rewritten. Approvals bind to a revision and stale on
    material edits. Client predictions never stand in for reviews, merges or
@@ -70,7 +72,9 @@ Lictory owns authorization, business rules, transactions and side effects.
 
 Lictory Intelligence is part of every organization: no AI disable switches or
 code paths for an organization without AI. The only model-less moment is
-instance setup.
+instance setup. Fail closed: validate structured model output and reject what
+fails; a failing provider never passes a check or approves anything, and human
+decisions never wait on a model.
 
 # Untrusted input and outward actions
 
@@ -88,7 +92,7 @@ instance setup.
 - Before pushing or opening or updating a pull request, run `bun run verify`
   on the final tree, also for docs-only changes. A run narrowed with `--only`
   or `--from` does not count. If a step fails, fix the cause; never skip,
-  narrow or lower thresholds. If a service is missing, report the blocker and
+  narrow, lower thresholds or alter unrelated user edits. If a service is missing, report the blocker and
   do not push. Report the commands and results.
 - Test invariants at the lowest tier (domain test before browser workflow),
   not implementation internals. For UI, verify the whole interaction and
