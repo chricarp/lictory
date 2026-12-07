@@ -22,6 +22,9 @@ in one folder; no root, DNS or server needed.
   Compose plugin, usable by your user (the `docker` group, or rootless Docker).
 - Docker Compose 2.24 or newer, about 2 GB of memory for Docker and 5 GB of
   free disk: the images take about 3 GB.
+- **A language model**: an API key for a cloud provider (OpenAI, Anthropic,
+  Google, Azure, Bedrock…) or a local model server (Ollama, LM Studio, vLLM)
+  to connect after sign-in.
 
 ## Start
 
@@ -43,13 +46,14 @@ The command:
    sign in:
 
 ```text
-Lictory 0.24.0 is running: http://localhost
+Lictory 0.27.0 is running: http://localhost
 
   Sign in        admin@example.com
   Password       8c1f…   (saved in ~/lictory-try/administrator.txt)
   Email inbox    http://localhost:8025   (Mailpit: invitations and every other email)
                  user lictory, password 5d0a…
   Admin console  http://localhost/admin
+  AI model       http://localhost/admin/ai
 ```
 
 The inbox has its own user and password (`LICTORY_TRY_MAIL_PASSWORD` in
@@ -61,15 +65,18 @@ prints it.
 
 ## Look around
 
-Sign in with the printed email and password, choose your handle, and let
-guided setup create your first project. [Getting started](/getting-started)
-takes a proposal from draft through review to delivery.
+Sign in with the printed email and password.
 
-- **Invite people:** invitations land in the Mailpit inbox; open the link in
-  another browser (or a private window) to join as that person.
-- **Lictory Intelligence:** connect a provider in the admin console under
-  **AI** ([AI providers](/self-hosting/ai-providers)). Everything else works
-  without it.
+1. **Connect a language model:** until a model is connected, Lictory shows the
+   instance setup screen. Open **Admin console → AI providers**
+   (`http://localhost/admin/ai`), choose a cloud provider or a local model such
+   as Ollama, run **Check connection**, then **Save**
+   ([AI providers](/self-hosting/ai-providers)).
+2. **Create your first project:** choose your handle and let guided setup
+   create your first project. [Getting started](/getting-started) walks from a
+   first proposal and agent to a merged pull request and Done.
+3. **Invite people:** invitations land in the Mailpit inbox; open the link in
+   another browser (or a private window) to join as that person.
 
 ## Stop, start again and remove
 
@@ -105,7 +112,7 @@ Set these before `sh` in the command, for example
 | `LICTORY_TRY_PORT`       | 80, else 8080…      | Port of `http://localhost`                         |
 | `LICTORY_TRY_MAIL_PORT`  | 8025, else 8026…    | Port of the Mailpit inbox                          |
 | `LICTORY_TRY_DIR`        | `~/lictory-try`     | Folder of the trial                                |
-| `LICTORY_VERSION`        | newest stable       | A specific release, such as `0.24.0`, or a nightly |
+| `LICTORY_VERSION`        | newest stable       | A specific release, such as `0.27.0`, or a nightly |
 | `LICTORY_ADMIN_EMAIL`    | `admin@example.com` | The first administrator's email                    |
 | `LICTORY_ADMIN_PASSWORD` | generated           | Their password (10 to 64 characters, no spaces)    |
 | `LICTORY_ORGANIZATION`   | `Evaluation`        | The organization they own                          |

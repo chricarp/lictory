@@ -80,8 +80,7 @@ docker buildx imagetools inspect "$(sed -n 's/^API_IMAGE=//p' "lictory-$version.
 ```
 
 `lictory` itself does not check signatures; use these commands, or the same
-identity in your cluster's admission policy. Releases 0.24.0 and earlier have
-no signatures or SBOM files. What each signature covers:
+identity in your cluster's admission policy. What each signature covers:
 [release runbook](https://github.com/chricarp/lictory/blob/main/docs/operations/releases.md#signatures-and-attestations).
 
 ## Before you upgrade production

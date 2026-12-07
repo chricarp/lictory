@@ -1,6 +1,6 @@
 ---
-title: Command reference
-description: Every lictory command and option, the variables it reads and its exit codes, for operators and for automation.
+title: lictory CLI reference
+description: Every lictory CLI command and option (install, ai, admin, config, database, backup, upgrade), environment variables and exit codes.
 ---
 
 The `lictory` command runs on the server, as root (`sudo`) or the deploy
@@ -79,6 +79,20 @@ mount or second disk; empty: a Docker volume on this server);
 **Release:** `--channel stable|nightly`, `--version <x.y.z>`,
 `--deploy-user <user>`, `--ignore-requirements` (memory and disk minimums as
 warnings).
+
+### AI providers
+
+`sudo lictory ai <command>` manages the installation's language model and
+optional dictation provider ([AI providers](/self-hosting/ai-providers)). Run
+`lictory help ai setup` for every unattended flag and secret environment
+variable.
+
+| Command           | What it does                                                                              |
+| ----------------- | ----------------------------------------------------------------------------------------- |
+| `setup [options]` | Interactive or `--yes` setup for language model and dictation, with live test before save |
+| `status [--json]` | Active language and dictation providers and where they are set (console or environment)   |
+| `check [--json]`  | Live check of the saved configuration; exits `1` when no model is connected or a check fails |
+| `providers`       | Every supported language and dictation provider identifier                                |
 
 ### Instance administration
 

@@ -44,12 +44,15 @@ an external database over TLS instead. Only the proxy publishes ports (80 and 44
   384 MB), adjustable in the configuration. These are ceilings: a running
   installation uses about 1 GB, so 2 GB is the minimum and 4 GB
   recommended.
+- **A language model**: an API key for a cloud provider (OpenAI, Anthropic,
+  Google, Azure, Bedrock…) or a model server you run (Ollama, vLLM, LM Studio,
+  llama.cpp). See [AI providers](/self-hosting/ai-providers).
 - An email service (SMTP or Resend) for address verification and
   invitations.
 
-Optional: an S3-compatible bucket for attachments, an OpenAI API key for
-Lictory Intelligence, your company identity provider for single sign-on,
-and storage for off-server backups.
+Optional: an S3-compatible bucket for attachments, a speech-to-text provider
+for dictation, your company identity provider for single sign-on, and storage
+for off-server backups.
 
 ## Operating the server
 

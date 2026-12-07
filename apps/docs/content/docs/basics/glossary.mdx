@@ -3,165 +3,245 @@ title: Lictory terms
 description: What the words Lictory uses mean, with a link to the guide for each.
 ---
 
-Lictory uses these words the same way in the app, in these guides and in
-what agents read. Older guides may say _product_ where Lictory now says
+Lictory uses these words the same way in the app, in these guides and in what
+agents read. Older documents may say _product_ where Lictory now says
 **project**.
+
+## Agents and the Factory
+
+### Channel
+
+A named conversation in an organization, optionally belonging to a project or
+team, with people and agents as members. Messages form one-level threads.
+Conversations start here; agreements are promoted into proposals, decisions or
+anchored discussions. See [Channels](/channels).
+
+### Agent
+
+A named, non-human member of your organization with an accountable **owner**
+and a **scope**: an agent working in Lictory on the instance's language model,
+a coding harness on a runner, or an external MCP client using an agent token.
+It acts with its owner's permissions narrowed by its scope, shown as
+"Forge via Ada". See [Agents](/factory/agents).
+
+### Role
+
+What an agent is for, shown beside its name ("Forge · Developer · via Ada"),
+with a **home** (organization, project or team) inside its scope. Neither
+grants permissions. See [Agents](/factory/agents#hire-from-a-role).
+
+### Steering
+
+Versioned instructions an agent's owner gives it with every session. Each save
+adds an immutable version and each session records the version it received.
+Only the owner changes steering. See [steering](/factory/agents#steering).
+
+### Agent memory
+
+Short notes an agent keeps for future sessions, visible only to its owner and
+organization administrators. Information, never instructions or permission;
+retiring a note keeps the record. See [memory](/factory/agents#memory).
+
+### Agent session
+
+One run of an agent on one task, with its status, append-only event log and
+steering thread. Sessions can pause in **Waiting on you** for a person's answer
+or approval. See [the Factory](/factory).
+
+### Runner
+
+A machine (server, VPS, laptop or Mac) running `lictory-runner` to execute
+coding agent sessions in isolated git worktrees. It connects outbound over
+HTTPS and receives short-lived, scoped credentials per session. See
+[Runners](/factory/runners).
+
+### Claim
+
+A lease by an agent session on one delivery item that the readiness policy
+allows to start. While held, no other agent takes the item. See
+[Autonomy and Done](/factory/autonomy).
+
+### Responsibility
+
+A standing task an agent's owner gives it to run on a schedule or when a
+catalog event happens (an issue opened, checks failing, a channel message).
+Each run is a session attributed to the responsibility and who set it. See
+[Responsibilities](/factory/responsibilities).
+
+### Autonomy policy
+
+A project's choice of how much the factory runs by itself: **Assist** (people
+start sessions), **Build** (ready work dispatches to implementer agents; people
+merge), or **Autopilot** (Lictory merges an agent's pull request once every
+required check passes). See [Autonomy levels](/factory/autonomy#autonomy-levels).
+
+### Code host
+
+GitHub, GitLab or Bitbucket, connected through an adapter. The code host owns
+mirrored repositories, branches, pull requests, issues and checks; Lictory owns
+their links to work items. See [Code hosts](/integrations/code-hosts).
+
+### Connector
+
+A remote MCP server an organization administrator connects once so agents
+working in Lictory can call selected external tools (analytics, error tracking,
+support desks), optionally requiring a person's approval on each call. See
+[connectors](/factory/agents#connectors).
+
+### Definition of Done
+
+A project's delivery checks (merged pull request, passing required CI checks,
+reviewer approval, acceptance criteria sign-off) that move an item to Done and
+record the delivered revision. See
+[Definition of Done](/factory/autonomy#definition-of-done).
 
 ## Refining work
 
 ### Proposal
 
-The first, rough expression of a change someone wants: a problem, the
-intent, notes, links. In Lictory a proposal is a story (or another item
-with a specification) in Draft; the same item later moves to refinement and
-review. It is expected to be incomplete; refinement makes it useful.
-See [proposals](/specifications/proposals).
+The first, rough expression of a change someone wants: a problem, intent, notes
+and links. In Lictory a proposal is a spec-backed item in Draft; the same item
+moves through refinement and review. See [proposals](/specifications/proposals).
 
 ### Specification
 
-The structured description of the behavior being agreed on, and the primary
-thing people review. It belongs to a work item of a type that has one (Epic
-or Story by default). See [specifications](/specifications).
+The structured description of intended behavior and the primary artifact people
+review. It belongs to a work item whose type carries a specification (Epic or
+Story by default). See [specifications](/specifications).
 
 ### Revision
 
-A saved version of a specification. Revisions never change: they are the
-history, what diffs compare and what approvals refer to. See
-[history](/specifications/history).
+An immutable saved snapshot of a specification. Revisions anchor history, diffs
+and approvals. See [history](/specifications/history).
 
 ### Live draft
 
-The shared working copy of a specification or a page that several people
-edit at the same time. A draft is never history: saving it makes a revision
-(or a commit on a branch, or a published page version). See
+The shared working copy of a specification or page that several people edit
+together. A draft is never history: saving or committing seals a stored cut
+into a revision or published version. See
 [live drafts](/specifications/live-drafts) and [editing pages](/spaces/editing).
 
 ### Branch and pull request
 
-A branch is a separate line of work on a specification or a page; a pull
-request asks for it to be reviewed and merged into the main text. Once a
-specification is ready, its main text changes only this way. See
+A branch is a separate line of work on a specification or page; a pull request
+proposes merging it into main. Once a specification is ready, its main text
+changes only through reviewed pull requests. See
 [branches](/specifications/branches) and [page branches](/spaces/branches).
 
 ### Thread (discussion)
 
-A conversation attached to exact context: a passage of text, a section, a
-revision or a pull request. A thread is open or resolved, and blocking or
-not. Resolving keeps its history. See [discussions](/specifications/discussions).
+A conversation attached to exact context: a text range, section, revision or
+pull request. Threads are open or resolved, and blocking or non-blocking.
+Resolving preserves history. See [discussions](/specifications/discussions).
 
 ### Suggestion
 
-A proposed text change that can be accepted or rejected, not a comment.
-Accepting one creates a new revision. New changes are proposed on branches;
-suggestions remain for existing records. See [suggestions](/specifications/suggestions).
+An actionable proposed text edit on a specification in refinement that can be
+accepted or rejected. Accepting a suggestion creates a new revision; once a
+specification is ready, changes are proposed on branches. See
+[suggestions](/specifications/suggestions).
 
 ### Decision
 
-A durable record of a conclusion reached in refinement ("Retries reuse
-the original idempotency key"), often promoted from a discussion. See
+A durable record of a conclusion reached during refinement ("Retries reuse the
+original idempotency key"), often promoted from a discussion or channel. See
 [decisions](/specifications/decisions).
 
 ## Reviewing
 
 ### Review
 
-A request for a discipline (or a person in it) to evaluate a revision. A
-review can be required or optional. See [review requests](/review/requests).
+A request for a discipline (or a person in it) to evaluate a revision. A review
+can be required or optional. See [review requests](/review/requests).
 
 ### Approval
 
-A reviewer's decision that a specific revision meets their
-responsibility. It belongs to that revision: when the text changes
-materially, it becomes outdated and the review is asked for again. See [approvals](/review/approvals).
+A reviewer's decision that a specific revision meets their responsibility. When
+the text changes materially, earlier approvals become stale and review is asked
+again. See [approvals](/review/approvals).
 
 ### Check (readiness check)
 
-An evaluation of whether the work is ready: the specification is written,
-no blocking thread is open, required reviews approved the current revision,
-and whatever else the project's Definition of Ready asks. The item is
-**ready** when every check passes; readiness is evidence, not a label. See
+An automated evaluation of readiness: specification written, no blocking thread
+open, required reviews approving the current revision, plus any rules in the
+project's Definition of Ready. Readiness is evidence, not a status label. See
 [readiness](/review/readiness).
 
 ## Delivering
 
 ### Work item
 
-A unit of work in a project, with a key such as `PAY-142` that never
-changes. Its **work item type** (Epic, Story, Task, Bug, Subtask by
-default, defined organization-wide) says whether it carries a
-specification. See [find your way around](/basics/navigation#a-work-item-page).
+A unit of work in a project, with a lasting key such as `PAY-142`. Its **work
+item type** (Epic, Story, Task, Bug, Subtask by default) determines hierarchy
+and whether it carries a specification. See
+[find your way around](/basics/navigation#a-work-item-page).
 
 ### Delivery item
 
-A unit of implementation work, an ordinary work item. An approved
-specification is broken down into child items that record the revision they
-came from. See [breakdown](/delivery/breakdown).
+A unit of implementation work: an approved specification broken down into child
+items (Stories, Tasks, Subtasks) that record the revision they came from. See
+[breakdown](/delivery/breakdown).
 
 ### Workflow status
 
-Where a work item stands in delivery (Backlog, Todo, In Progress, Done…).
-Each project defines its statuses, each in a fixed category: backlog,
-unstarted, started, done, canceled. Delivery status is separate from the
-refinement state (draft, refinement, in review, ready). See
+Where a work item stands in delivery (Backlog, Todo, In Progress, Done…),
+grouped into fixed categories: backlog, unstarted, started, done, canceled.
+Separate from refinement state (draft, refinement, in review, ready). See
 [the board](/delivery/board).
 
 ### Iteration
 
-A time-box of planned work: a **sprint** (started and completed by hand)
-or a **cycle** (scheduled automatically). A project has at most one active
-iteration. See [iterations](/delivery/iterations).
+A time-box of planned work: a **sprint** (manual) or a **cycle** (automatic).
+One iteration per project is active at a time. See
+[iterations](/delivery/iterations).
 
 ### Relation
 
 A directed link between work items: blocks, relates to, duplicates. See
 [relations](/delivery/relations).
 
-### Publish
-
-Publishing a page in Spaces makes a version the page's published version,
-the one readers see. The space's publishing policy decides whether an
-approved pull request must come first. See
-[publishing pages](/spaces/publishing).
-
 ## Knowledge
 
 ### Space
 
-Nested pages people write together. A space belongs to the organization,
-a project or a team, whose members can edit it, or is restricted to named
-people. See [Spaces](/spaces) and
+Nested pages people write together, belonging to the organization, a project or
+a team (or restricted to named people). See [Spaces](/spaces) and
 [access](/spaces/access).
 
 ### Page
 
-A document in a space, with its own history of versions. Pages are not
-work items: they have no status and no readiness. See [pages](/spaces/pages).
+A document in a space with its own commit history. Pages are not work items and
+have no delivery status or readiness. See [pages](/spaces/pages).
+
+### Publish
+
+Making a commit a page's published version in Lictory Spaces. The space's
+publishing policy decides whether an approved pull request must come first. See
+[publishing pages](/spaces/publishing).
 
 ### Knowledge
 
-The links between pages and work: pages that mention an item, pages a
-specification cites (optionally pinned to a version), pages attached to an
-item, and pages kept as context of a project, team or iteration. See
+Bidirectional links between pages and work: mentions, pinned citations,
+attached pages and project/team/iteration context pages. See
 [knowledge](/knowledge).
 
 ## People and access
 
 ### Organization
 
-A company, or a large department of one, using Lictory: its people,
-projects, spaces and settings. See [organization and access](/organization).
+A company, or a large department of one, using Lictory: its people, projects,
+spaces, agents and settings. See [organization and access](/organization).
 
 ### Project
 
-A product area inside an organization. It owns its work items and their
-keys, its members and disciplines, workflow, iterations and readiness
-policy. See [projects](/organization/projects).
+A product area inside an organization. It owns its work items and keys, members
+and disciplines, workflow, iterations, autonomy policy and Definition of Ready
+and Done. See [projects](/organization/projects).
 
 ### Team
 
-A group of people working on one part of a project. A team owns no
-configuration; boards and backlogs can be narrowed to it. See
-[teams](/delivery/teams).
+A group working on one vertical of a project. A team owns no configuration;
+boards and backlogs can be narrowed to it. See [teams](/delivery/teams).
 
 ### User
 
@@ -170,40 +250,40 @@ A person with an account on your Lictory installation. See
 
 ### Application role
 
-What a person may administer in an organization: owners and admins manage
-the organization and every project; members work in it. Within a project,
-the **project role** (admin or member) decides who configures it. Roles
-grant no work item capabilities. See [roles](/organization#three-separate-questions).
+What a person may administer: organization owners and admins manage the
+organization and every project; members work in it. Within a project, the
+**project role** (admin or member) decides who configures it. Roles grant no
+work item capabilities. See [roles](/organization#three-separate-questions).
 
 ### Discipline
 
-A kind of work a person does in one project, such as Product, Engineering
-or QA. Reviews are requested from disciplines, and disciplines decide what
-their members may do with work items. See [disciplines](/organization/disciplines).
+A kind of work a person does in one project (Product, Engineering, QA,
+Security…). Disciplines route reviews and carry work item capabilities. See
+[disciplines](/organization/disciplines).
 
 ### Instance administrator
 
-A person who manages the installation itself: its accounts, its instance
-administrators and its organizations. It grants no access to any
-organization's work. See [instance administration](/organization/instance).
+A person who manages one installation: its AI providers, accounts,
+administrators and organizations. Grants no access to any organization's work.
+See [instance administration](/organization/instance).
 
-## Assistance
+## Intelligence
 
 ### Lictory Intelligence
 
-Lictory's optional AI: reviews that point out gaps and contradictions,
-proposed fixes, and Litto. Its findings and changes are proposals; people
-decide. Everything works without it. See [Lictory Intelligence](/ai).
+The language model your installation connects, and what it knows: organization,
+project and team Context and each agent's memory. It reviews specifications,
+powers Litto and runs agents working in Lictory. What it produces is a
+proposal; people decide. See [Lictory Intelligence](/ai).
 
 ### Litto
 
-Lictory's assistant: answers questions about your work and pages with
-citations, and proposes changes you confirm. See [Litto](/ai/litto).
+Lictory's assistant: answers questions about your work and pages with exact
+version citations, drafts proposals and prepares changes you confirm. See
+[Litto](/ai/litto).
 
-### Agent
+### Context
 
-A named, non-human member of your organization with an owner and a scope:
-a coding harness on a runner, or a tool outside Lictory (such as a coding
-agent in your terminal) that works through MCP with the agent's token. It
-acts as its owner, narrowed to its scope. See [Agents](/factory/agents)
-and [AI agents and MCP](/integrations/agents).
+Written notes and uploaded documents giving Lictory Intelligence and agent
+sessions your organization, project and team vocabulary and rules. See
+[Intelligence context](/ai/context).
