@@ -2,7 +2,7 @@ import type {
   LanguageModelV4,
   LanguageModelV4CallOptions,
 } from "@ai-sdk/provider";
-import { aiProvider, languageModel } from "@lictory/core/ai/provider";
+import { languageModel, requireModel } from "@lictory/core/ai/provider";
 import { DomainError } from "@lictory/core/domain/errors";
 import {
   decodeWire,
@@ -12,20 +12,15 @@ import {
 
 // The server half of the built-in harness's model calls
 // (docs/internals/factory.md#model-proxy). The caller has already checked
-// the lease, that the session is running and that Lictory Intelligence is
-// enabled (`modelAccess`). The model is the organization's configured
-// provider; its key stays on the server.
+// the lease, that the session is running and that the instance has a usable
+// model (`modelAccess`). The model is the instance's configured provider;
+// its key stays on the server.
 
 // A model call may run this long before the proxy gives up.
 const CALL_TIMEOUT_MS = 10 * 60_000;
 
 async function configured(): Promise<LanguageModelV4> {
-  const config = aiProvider();
-  if (!config)
-    throw new DomainError(
-      "unavailable",
-      "This server has no AI provider configured.",
-    );
+  const config = requireModel();
   const model = await languageModel(config);
   if (typeof model === "string" || model.specificationVersion !== "v4")
     throw new DomainError(

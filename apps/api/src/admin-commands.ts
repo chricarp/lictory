@@ -180,9 +180,9 @@ function checkResult(report: AiCheckReport) {
   lines.push(
     report.ok
       ? "Lictory Intelligence can use these providers (synthetic check; quality not measured)."
-      : report.text.state === "configured"
-        ? "Some features will fail with these settings. See docs/operations/ai-providers.md."
-        : "No AI model is connected. Connect one: sudo lictory ai setup (or /admin/ai).",
+      : report.text.state === "disabled"
+        ? "No AI model is connected. Connect one: sudo lictory ai setup (or /admin/ai)."
+        : "Some features will fail with these settings. See docs/operations/ai-providers.md.",
   );
   return {
     json: report as unknown as Record<string, unknown>,

@@ -1336,7 +1336,7 @@ void test("a request naming no action is a question: answered in words, never ap
   assert.equal((await sessionRow(session.id)).status, "running");
 });
 
-void test("the model proxy serves only running built-in sessions with Lictory Intelligence on", async () => {
+void test("the model proxy serves only running built-in sessions once a model is connected", async () => {
   const ownerId = await user("Ada");
   const organizationId = await organization(ownerId);
   const builtIn = await createAgent(ownerId, organizationId, {
@@ -1357,6 +1357,11 @@ void test("the model proxy serves only running built-in sessions with Lictory In
   // No model connected on this server.
   await refused(
     modelAccess(db, machineRow, session.id, lease.leaseToken),
+    "unavailable",
+    "ai_unavailable",
+  );
+  await refused(
+    proxyModelStream({ prompt: [] }),
     "unavailable",
     "ai_unavailable",
   );

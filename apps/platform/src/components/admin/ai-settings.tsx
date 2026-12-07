@@ -384,9 +384,11 @@ function Report({ report }: { report: AiCheckReport }) {
       <p className="text-muted-foreground">
         {report.ok
           ? "These providers work with Lictory Intelligence."
-          : report.text.state === "configured"
-            ? "Some Lictory Intelligence features will fail with these settings."
-            : "No language model is connected: Lictory stays on its setup screen."}
+          : report.text.state === "disabled"
+            ? "No language model is connected: Lictory stays on its setup screen."
+            : report.text.state === "invalid"
+              ? "Fix the problems above before Lictory Intelligence can use this model."
+              : "Some Lictory Intelligence features will fail with these settings."}
       </p>
     </>
   );
