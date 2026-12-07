@@ -29,11 +29,18 @@ Title: a conventional commit in plain language, e.g.
 - [ ] Synchronization or realtime updates
 - [ ] Database schema or migrations
 - [ ] Notifications
-- [ ] AI analysis or AI provider data
+- [ ] Lictory Intelligence or AI provider data
+- [ ] Factory (agents, sessions, runners, claims, autonomy policy)
+- [ ] Channels or Spaces
 - [ ] External integrations (code hosts, Slack, email, storage)
 - [ ] Audit history
 - [ ] Responsive layout or accessibility
 - [ ] Documentation
+
+<!--
+## Release notes
+Optional user-facing summary for GitHub Releases (behavior changes and upgrade actions).
+-->
 
 ## Verification
 
