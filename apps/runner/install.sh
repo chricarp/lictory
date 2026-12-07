@@ -18,7 +18,8 @@
 # Options (or environment variables):
 #   --version <v>   LICTORY_RUNNER_VERSION       release to install, default latest stable
 #   --dir <path>    LICTORY_RUNNER_INSTALL_DIR   default /usr/local/bin when writable, else ~/.local/bin
-#   --url, --token, --name, --service            register (and install the service) afterwards
+#   --url, --token, --name, --service, --system  register (and install the service) afterwards
+#   LICTORY_RUNNER_TOKEN                         registration token (avoids putting it in arguments)
 #   LICTORY_RUNNER_DOWNLOAD_URL                  base URL of the release files (mirrors, tests)
 #   LICTORY_RUNNER_SYSTEM_DIR                    the system directory tried first, default /usr/local/bin
 #
@@ -35,9 +36,11 @@ main() {
   dir=${LICTORY_RUNNER_INSTALL_DIR:-}
   base=${LICTORY_RUNNER_DOWNLOAD_URL:-}
   url=
-  token=
+  token=${LICTORY_RUNNER_TOKEN:-}
+  token_from_arg=false
   name=
   service=false
+  system=false
 
   fail() {
     printf 'lictory-runner install: %s\n' "$*" >&2
@@ -58,13 +61,20 @@ main() {
           --version) version=$2 ;;
           --dir) dir=$2 ;;
           --url) url=$2 ;;
-          --token) token=$2 ;;
+          --token)
+            token=$2
+            token_from_arg=true
+            ;;
           --name) name=$2 ;;
         esac
         shift 2
         ;;
       --service)
         service=true
+        shift
+        ;;
+      --system)
+        system=true
         shift
         ;;
       -h | --help)
@@ -86,9 +96,11 @@ Options (or environment variables):
                     ~/.local/bin. LICTORY_RUNNER_INSTALL_DIR
   --url <server>    Register with this Lictory server afterwards (with --token)
   --token <token>   A registration token from Factory → Runners → Add runner
+                    (or set LICTORY_RUNNER_TOKEN)
   --name <name>     The runner's name (default: this machine's host name)
   --service         Also install and start it as a systemd or launchd service
-                    (needs --url and --token)
+                    (needs --url and --token; uses --system when run as root on Linux)
+  --system          With --service, install as a system service instead of a user service
   -h, --help        Show this help
 
   LICTORY_RUNNER_DOWNLOAD_URL  Base URL of the release files (mirrors, tests)
@@ -106,11 +118,13 @@ USAGE
       *) usage_fail "unknown option $1 (see --help)." ;;
     esac
   done
-  if { [ -n "$url" ] && [ -z "$token" ]; } || { [ -z "$url" ] && [ -n "$token" ]; }; then
+  if { [ -n "$url" ] && [ -z "$token" ]; } || { [ -z "$url" ] && [ "$token_from_arg" = true ]; }; then
     usage_fail "--url and --token go together."
   fi
   [ "$service" = false ] || [ -n "$url" ] ||
     usage_fail "--service needs --url and --token (or run: lictory-runner install-service --enable)."
+  [ "$system" = false ] || [ "$service" = true ] ||
+    usage_fail "--system goes with --service."
 
   case "$(uname -s)" in
     Linux) os=linux ;;
@@ -214,11 +228,21 @@ USAGE
   esac
 
   if [ -n "$url" ]; then
-    set -- register --url "$url" --token "$token"
-    [ -z "$name" ] || set -- "$@" --name "$name"
-    "$binary" "$@"
+    if [ "$token_from_arg" = true ]; then
+      set -- register --url "$url" --token "$token"
+      [ -z "$name" ] || set -- "$@" --name "$name"
+      "$binary" "$@"
+    else
+      set -- register --url "$url" --token-stdin
+      [ -z "$name" ] || set -- "$@" --name "$name"
+      printf '%s\n' "$token" | "$binary" "$@"
+    fi
     if [ "$service" = true ]; then
-      "$binary" install-service --enable
+      if [ "$system" = true ] || { [ "$os" = linux ] && [ "$(id -u)" = 0 ]; }; then
+        "$binary" install-service --enable --system
+      else
+        "$binary" install-service --enable
+      fi
     fi
   elif [ "$upgrade" = true ]; then
     printf '\nA runner service keeps the old version until it restarts:\n'

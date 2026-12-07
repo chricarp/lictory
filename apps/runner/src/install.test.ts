@@ -190,6 +190,50 @@ void test("registers and installs the service when given a server and token", as
   );
 });
 
+void test("supports --system, root Linux --service, and LICTORY_RUNNER_TOKEN via stdin", async () => {
+  const explicitSystem = await install([
+    "--dir",
+    "bin",
+    "--version",
+    "v9.9.9",
+    "--url",
+    "https://lictory.example.com",
+    "--token",
+    "lrt_test",
+    "--service",
+    "--system",
+  ]);
+  assert.equal(explicitSystem.status, 0, explicitSystem.stderr);
+  assert.equal(
+    explicitSystem.calls,
+    "register --url https://lictory.example.com --token lrt_test\ninstall-service --enable --system\n",
+  );
+
+  // Env token avoids passing the secret in command-line arguments.
+  const envToken = await install(
+    [
+      "--dir",
+      "bin",
+      "--version",
+      "v9.9.9",
+      "--url",
+      "https://lictory.example.com",
+      "--service",
+    ],
+    { env: { LICTORY_RUNNER_TOKEN: "lrt_from_env" } },
+  );
+  assert.equal(envToken.status, 0, envToken.stderr);
+  assert.equal(
+    envToken.calls,
+    "register --url https://lictory.example.com --token-stdin\ninstall-service --enable\n",
+  );
+
+  // --system without --service is rejected as usage.
+  const badSystem = await install(["--system"]);
+  assert.equal(badSystem.status, 64);
+  assert.match(badSystem.stderr, /--system goes with --service/);
+});
+
 void test("a binary that does not match SHA256SUMS is never installed", async () => {
   const result = await install(["--dir", "bin"], { tag: "tampered" });
   assert.notEqual(result.status, 0);
