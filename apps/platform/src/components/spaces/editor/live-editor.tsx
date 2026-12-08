@@ -29,12 +29,12 @@ import {
 import { cn } from "@lictory/core/lib/utils";
 import { DRAFT_UPDATE_BYTES } from "@lictory/core/spaces/collaboration-protocol";
 import { Button } from "@lictory/ui/button";
-import { Avatar } from "@lictory/ui/primitives";
 import { toast } from "@lictory/ui/toast";
 import { ATTACHMENTS_UNAVAILABLE } from "@lictory/core/storage/errors";
 import { useAttachmentsAvailable } from "@lictory/platform/lib/session";
 import { ACCEPT_FILES } from "@lictory/platform/components/items/file-upload";
 import { useWorkspace } from "@lictory/platform/components/workspace/provider";
+import { Facepile } from "@lictory/platform/components/identity/actor";
 import {
   Link,
   usePathname,
@@ -961,7 +961,7 @@ export function SaveIndicator({
 // Who else has this draft open (one avatar per person, whatever the
 // number of tabs).
 export function Editors({ peers }: { peers: SessionSnapshot["peers"] }) {
-  const { userId } = useWorkspace();
+  const { userId, directory } = useWorkspace();
   const people = [
     ...new Map(
       peers
@@ -970,6 +970,12 @@ export function Editors({ peers }: { peers: SessionSnapshot["peers"] }) {
     ).values(),
   ];
   if (!people.length) return null;
+  const images = new Map(directory.members.map((m) => [m.id, m.image]));
+  const actors = people.map((p) => ({
+    id: p.userId ?? String(p.clientId),
+    name: p.name,
+    image: p.userId ? (images.get(p.userId) ?? null) : null,
+  }));
   const names = people.map((p) => p.name);
   const text =
     names.length === 1
@@ -978,22 +984,16 @@ export function Editors({ peers }: { peers: SessionSnapshot["peers"] }) {
         ? `${names[0]} and ${names[1]} are editing`
         : `${names[0]} and ${names.length - 1} others are editing`;
   return (
-    <span className="inline-flex items-center gap-1.5" title={names.join(", ")}>
+    <span className="inline-flex items-center gap-1.5">
       <span aria-hidden className="text-muted-foreground/60">
         ·
       </span>
-      <span className="flex -space-x-1">
-        {people.slice(0, 4).map((p) => (
-          <span
-            key={p.clientId}
-            className="rounded-full ring-2"
-            style={{ ["--tw-ring-color" as string]: p.color }}
-          >
-            <Avatar userId={p.userId} name={p.name} size="xs" />
-          </span>
-        ))}
+      <span aria-hidden className="contents">
+        <Facepile people={actors} size={16} max={4} label={names.join(", ")} />
       </span>
-      <span>{text}</span>
+      <span title={names.length > 1 ? names.join(", ") : undefined}>
+        {text}
+      </span>
     </span>
   );
 }

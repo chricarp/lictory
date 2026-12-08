@@ -381,7 +381,7 @@ export function PageTree({
           onDrop={onListDrop}
           className={cn(
             "relative min-h-0 overflow-y-auto overscroll-contain",
-            variant === "pane" ? "flex-1 px-2 pb-4" : "max-h-[70vh] pb-1",
+            variant === "pane" ? "flex-1 px-2 pt-2 pb-4" : "max-h-[70vh] pb-1",
           )}
         >
           <Tree
@@ -410,7 +410,10 @@ export function PageTree({
             aria-label={label}
             aria-describedby={hintId}
             style={windowed ? { height: rows.length * rowHeight } : undefined}
-            className="relative block max-w-none gap-0"
+            className={cn(
+              "relative max-w-none",
+              windowed ? "block gap-0" : "flex flex-col gap-0.5",
+            )}
           >
             {rows.slice(start, end).map((row, offset) => (
               <PageRow
@@ -548,7 +551,7 @@ function PageRow({
           : {}),
       }}
       className={cn(
-        "group relative flex h-[30px] cursor-pointer items-center gap-1 rounded-md pr-1 text-[13px] text-foreground/85 focus-ring-inset outline-none select-none not-data-current:hover:bg-muted/70 data-current:bg-sidebar-accent data-current:font-medium data-current:text-foreground data-current:shadow-(--shadow-border) max-sm:text-sm touch:text-sm",
+        "group relative flex h-[30px] cursor-pointer items-center gap-1 rounded-md pr-1 text-[13px] text-foreground/85 focus-ring-inset outline-none select-none not-data-current:hover:bg-muted/60 data-current:bg-muted data-current:font-medium data-current:text-foreground max-sm:text-sm touch:text-sm",
         touchRow,
         archived && "text-muted-foreground data-current:text-muted-foreground",
         dragging && "opacity-50",
@@ -587,7 +590,7 @@ function PageRow({
         )}
         <FileText
           aria-hidden
-          className="size-3.5 shrink-0 text-muted-foreground"
+          className="size-3.5 shrink-0 text-muted-foreground in-data-current:text-foreground"
         />
         <span className="ml-0.5 min-w-0 flex-1 truncate">{page.title}</span>
         {archived && (
