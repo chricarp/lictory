@@ -284,18 +284,8 @@ function TeamBacklogView({ project, team }: { project: Project; team: Team }) {
           </>
         }
       />
-      <div
-        className={cn(
-          "min-h-0 flex-1 overflow-y-auto",
-          peek.peeked && "2xl:pr-[452px]",
-        )}
-      >
-        <div
-          className={cn(
-            "mx-auto max-w-4xl space-y-4 px-6 py-6 max-sm:px-3",
-            peek.peeked && "pb-[60dvh]",
-          )}
-        >
+      <div className="min-h-0 flex-1 overflow-y-auto">
+        <div className="mx-auto max-w-4xl space-y-4 px-6 py-6 max-sm:px-3">
           {view.status === "hydrating" && open.length === 0 ? (
             <LoadingState label="Opening team backlog" />
           ) : (

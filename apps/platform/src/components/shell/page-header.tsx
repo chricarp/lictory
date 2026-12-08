@@ -127,7 +127,7 @@ export function PageHeader({
           <span
             aria-hidden
             className={cn(
-              "grid size-4 shrink-0 place-items-center text-muted-foreground [&_svg]:size-4",
+              "inline-flex min-h-4 min-w-4 shrink-0 items-center justify-center text-muted-foreground [&>svg]:size-4",
               // On phones the navigation button stands where the icon was.
               phone && "max-lg:hidden",
             )}
@@ -150,7 +150,7 @@ export function PageHeader({
         {meta && (
           <div
             data-page-meta
-            className="flex min-w-0 shrink-[4] items-center gap-2 truncate border-l pl-3 text-[13px] text-muted-foreground max-sm:hidden"
+            className="ml-1.5 flex min-w-0 shrink-[4] items-center gap-2 truncate border-l pl-3 text-[13px] text-muted-foreground max-sm:hidden"
           >
             {meta}
           </div>

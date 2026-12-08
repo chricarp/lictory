@@ -696,14 +696,7 @@ function ProjectBoard({ project }: { project: Project }) {
             count: scoped.filter((i) => i.statusId === c.id).length,
           }))}
         >
-          <div
-            className={cn(
-              "inline-flex min-h-full min-w-full flex-col gap-3 p-3 pr-4",
-              // Room to scroll the last column and cards out from under the
-              // docked preview.
-              peek.peeked && "pb-[60dvh] sm:pr-[400px] sm:pb-3 2xl:pr-[440px]",
-            )}
-          >
+          <div className="inline-flex min-h-full min-w-full flex-col gap-3 p-3 pr-4">
             {lanes.map((l) => (
               <section
                 key={l.key}

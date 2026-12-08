@@ -7,6 +7,7 @@ import {
   identityColor,
   identityPalette,
 } from "@lictory/ui/identity-color";
+import { personColor } from "@lictory/platform/components/spaces/editor/colors";
 
 void test("a person's color is the same every time it is asked for", () => {
   const id = "7a0e3c1d-5b2f-4e8a-9c6d-1f2e3a4b5c6d";
@@ -15,6 +16,9 @@ void test("a person's color is the same every time it is asked for", () => {
   // Pinned: a release must not repaint everyone.
   assert.equal(identityColor("ada"), identityPalette[3]);
   assert.equal(identityColor("ben"), identityPalette[2]);
+  // Live-editor carets share the same color as the person's avatar.
+  assert.equal(personColor(id), identityColor(id));
+  assert.equal(personColor("ada"), identityColor("ada"));
 });
 
 void test("colors come from the palette and spread over it", () => {

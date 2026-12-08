@@ -418,19 +418,10 @@ function ProjectBacklog({ project }: { project: Project }) {
           </>
         }
       />
-      <div
-        className={cn(
-          "min-h-0 flex-1 overflow-y-auto",
-          // Wide screens keep the list clear of the docked preview.
-          peek.peeked && "2xl:pr-[452px]",
-        )}
-      >
+      <div className="min-h-0 flex-1 overflow-y-auto">
         <div
-          className={cn(
-            // Wide enough that titles, not the margins, get the room.
-            "mx-auto max-w-5xl space-y-4 px-6 py-6 max-sm:px-3",
-            peek.peeked && "pb-[60dvh]",
-          )}
+          // Wide enough that titles, not the margins, get the room.
+          className="mx-auto max-w-5xl space-y-4 px-6 py-6 max-sm:px-3"
         >
           {project.iterationMode === "off" && (
             <p className="text-[13px] text-muted-foreground">
