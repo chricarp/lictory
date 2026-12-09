@@ -10,7 +10,7 @@
     "typecheck": "tsc --noEmit -p ."
   },
   "dependencies": {
-    "@hocuspocus/server": "4.7.1",
+    "@hocuspocus/server": "4.9.0",
     "@lictory/core": "workspace:*",
     "postgres": "^3.4.9"
   },
