@@ -202,7 +202,8 @@ function changedFiles(nameStatus: string, numstat: string): Changed[] {
     const status = names[i++]!;
     const kind = kinds[status[0]!] ?? "modify";
     // Renames and copies carry two paths.
-    const from = status[0] === "R" || status[0] === "C" ? names[i++] : null;
+    const from =
+      status.startsWith("R") || status.startsWith("C") ? names[i++] : null;
     const path = names[i++] ?? "";
     files.push({ change: { path, kind }, paths: from ? [from, path] : [path] });
   }
