@@ -206,7 +206,7 @@ export function AgentConnection({
   };
 
   const active = tokens?.filter(isActive) ?? [];
-  if (optional && !active.length && !secret) return null;
+  if (optional && !active.length && !secret && !error) return null;
   const archived = Boolean(agent.archivedAt);
   const tokenLimit = active.length >= 10;
   // The first row holds the secret, setup, form and errors; none, no row.
@@ -367,6 +367,8 @@ export function AgentWakeUps({ agent }: { agent: AgentEntity }) {
   const [creating, setCreating] = useState(false);
   const own = subscriptions?.filter((s) => s.agentId === agent.id) ?? null;
   const archived = Boolean(agent.archivedAt);
+  // Until the subscriptions load there is nothing to show.
+  if (own === null && !creating && !error) return null;
   return (
     <div id="wake-ups" className="scroll-mt-4">
       <Panel

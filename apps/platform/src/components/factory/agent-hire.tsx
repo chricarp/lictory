@@ -498,7 +498,8 @@ export function needSentence(need: RoleNeed, name: string) {
 // The agent page right after hiring (`?hired=<role>`): what the role still
 // needs, with the way there. Its owner sees it until they dismiss it.
 export function HiredNextSteps({ agent }: { agent: AgentEntity }) {
-  const { organization, userId, isAdmin, directory } = useWorkspace();
+  const { organization, userId, isAdmin, directory, canManage } =
+    useWorkspace();
   const search = useSearchParams();
   const pathname = usePathname();
   const router = useRouter();
@@ -550,7 +551,8 @@ export function HiredNextSteps({ agent }: { agent: AgentEntity }) {
                     <ArrowRight className="size-3" aria-hidden />
                   </Link>
                 )
-              : project && (
+              : project &&
+                canManage(project.id) && (
                   <Link
                     href={paths.projectSettings(org, project.key, "autonomy")}
                     className={link}
