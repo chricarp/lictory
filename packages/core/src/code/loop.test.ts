@@ -771,6 +771,10 @@ void test("a continued session pushes to its parent's branch and updates that pu
     (await f.writes()).filter((w) => w.kind === "open_pull_request").length,
     1,
   );
+  // Its page shows the pull request it pushed to.
+  const after = await f.session(child.id);
+  assert.equal(after.pullRequestId, pr!.id);
+  assert.equal(after.pullRequestUrl, pr!.webUrl);
 });
 
 void test("a pull request Lictory cannot open is explained in the session's log and thread and on the item, once", async () => {

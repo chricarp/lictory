@@ -1199,6 +1199,78 @@ void test("continuing a completed session starts a new one on its branch, linked
   );
 });
 
+void test("a canceled continuation frees the session it continued; failed and canceled sessions are retried, not continued", async () => {
+  const ownerId = await user("Ada");
+  const organizationId = await organization(ownerId);
+  const ctx = web(ownerId);
+  const agent = await createAgent(ownerId, organizationId);
+  const machineRow = await runner(ownerId, organizationId, false);
+  const finish = async (sessionId: string, outcome: "completed" | "failed") => {
+    const lease = (await claimSession(db, machineRow))!;
+    assert.equal(lease.sessionId, sessionId);
+    await completeRun(db, machineRow, sessionId, {
+      leaseToken: lease.leaseToken,
+      outcome,
+      lastSeq: 0,
+    });
+  };
+  const continueIt = async (sessionId: string, text: string) =>
+    (
+      (await invoke(ctx, "continueAgentSession", {
+        organizationId,
+        sessionId,
+        text,
+      })) as { session: SessionEntity }
+    ).session;
+  const projected = async (id: string) =>
+    (
+      await db
+        .select({ data: s.factoryEntity.data })
+        .from(s.factoryEntity)
+        .where(eq(s.factoryEntity.key, `session:${id}`))
+    )[0]!.data as SessionEntity;
+
+  // A failed session is retried, not continued.
+  const failed = await start(ownerId, organizationId, agent.id);
+  await finish(failed.id, "failed");
+  await assert.rejects(
+    continueIt(failed.id, "Try again differently."),
+    /Only a completed session can be continued\. Retry this one\./,
+  );
+
+  const parent = await start(ownerId, organizationId, agent.id);
+  await finish(parent.id, "completed");
+  const wrong = await continueIt(parent.id, "Rename the endpoint.");
+  assert.equal((await projected(parent.id)).continuedById, wrong.id);
+  // The wrong instruction: canceled, it no longer holds the earlier session.
+  await invoke(ctx, "cancelAgentSession", {
+    organizationId,
+    sessionId: wrong.id,
+  });
+  assert.equal((await projected(parent.id)).continuedById, null);
+  await assert.rejects(
+    continueIt(wrong.id, "Keep the endpoint name."),
+    /This continuation was canceled\. Retry it, or continue the earlier session/,
+  );
+  const right = await continueIt(parent.id, "Keep the endpoint name.");
+  assert.equal(right.branch, parent.branch);
+  assert.equal((await projected(parent.id)).continuedById, right.id);
+  // Two runs never push to one branch: the canceled one is not retried.
+  await refused(
+    invoke(ctx, "retryAgentSession", { organizationId, sessionId: wrong.id }),
+    "conflict",
+    "already_continued",
+  );
+  const listed = (await invoke(ctx, "listAgentSessions", {
+    organizationId,
+    status: ["completed"],
+  })) as { sessions: SessionEntity[] };
+  assert.equal(
+    listed.sessions.find((x) => x.id === parent.id)?.continuedById,
+    right.id,
+  );
+});
+
 void test("an agent waiting for a person's next message waits on them, and a retry sends the earlier messages again", async () => {
   const ownerId = await user("Ada");
   const organizationId = await organization(ownerId);

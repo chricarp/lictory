@@ -26,7 +26,10 @@ import {
   sessionTitle,
   type SessionEntity,
 } from "@lictory/core/factory/entities";
-import { notKeptMeaning } from "@lictory/platform/lib/session-state";
+import {
+  notKeptMeaning,
+  workNotKept,
+} from "@lictory/platform/lib/session-state";
 import { useAnnounceSession } from "@lictory/platform/components/factory/announce";
 import { cn } from "@lictory/core/lib/utils";
 import {
@@ -97,7 +100,9 @@ export function SessionView() {
   const [limit, setLimit] = useState(WINDOW);
   const [confirmingCancel, setConfirmingCancel] = useState(false);
   const [startingAgain, setStartingAgain] = useState(false);
-  const [continuing, setContinuing] = useState(false);
+  // The session whose Continue dialog is open: it stays open (with the
+  // draft) if someone else continues first, and closes on another session.
+  const [continuing, setContinuing] = useState<string | null>(null);
   const { events } = useSessionEvents(sessionId, limit);
   const org = organization.slug;
   const transcript = useMemo(() => transcriptItems(events), [events]);
@@ -213,9 +218,13 @@ export function SessionView() {
   // task again, choosing a repository this time.
   const canStartAgain = !!agent && startableAgents([agent], userId).length > 0;
   // Whoever may start the agent asks for more in a new session on the same
-  // branch; a session is continued once, then the newer one is.
+  // branch; a session is continued once, then the newer one is. Work that
+  // was not kept is started again with a repository instead.
   const canContinue =
-    canStartAgain && allows("continue") && !session.continuedById;
+    canStartAgain &&
+    allows("continue") &&
+    !session.continuedById &&
+    !workNotKept(session);
   const itemKey = item && project ? identifier(project, item.number) : null;
   // Where it was asked for: its channel thread, if a mention started it.
   const thread =
@@ -320,7 +329,7 @@ export function SessionView() {
               >
                 <Button
                   className="max-sm:size-8 max-sm:px-0"
-                  onClick={() => setContinuing(true)}
+                  onClick={() => setContinuing(session.id)}
                 >
                   <StepForward className="size-3.5" aria-hidden />{" "}
                   <span className="max-sm:sr-only">Continue…</span>
@@ -628,11 +637,11 @@ export function SessionView() {
           />
         </div>
       )}
-      {continuing && canContinue && (
+      {continuing === session.id && (
         <ContinueSessionDialog
           session={session}
           agentName={agent?.name ?? "The agent"}
-          onClose={() => setContinuing(false)}
+          onClose={() => setContinuing(null)}
         />
       )}
       {startingAgain && (

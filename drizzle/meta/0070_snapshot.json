@@ -1,5 +1,5 @@
 {
-  "id": "d62b9ccd-1e9a-411d-b1c7-2c9e3f1996ca",
+  "id": "53209569-784e-4e15-ac2a-4b37ffa24795",
   "prevId": "6597fd79-d105-4123-8220-8226ce4ae788",
   "version": "7",
   "dialect": "postgresql",
@@ -16147,6 +16147,7 @@
             }
           ],
           "isUnique": true,
+          "where": "\"agent_session\".\"status\" not in ('failed', 'canceled')",
           "concurrently": false,
           "method": "btree",
           "with": {}

@@ -67,6 +67,7 @@ import { signalFactory } from "@lictory/core/factory/signals";
 import {
   appendEvents,
   continuationOf,
+  continuationsOf,
   expireApprovals,
   factoryWrite,
   latestEvents,
@@ -867,6 +868,22 @@ export async function retrySession(
     );
     requireStep(agentSession, session.status, "retry");
     await assertCanStart(tx, actor.userId, agent);
+    // A continuation that failed or was canceled while the session it
+    // continues was continued again: two runs would push to one branch.
+    if (session.parentSessionId) {
+      const sibling = (
+        await continuationsOf(tx, session.organizationId, [
+          session.parentSessionId,
+        ])
+      ).get(session.parentSessionId);
+      if (sibling && sibling !== session.id)
+        throw new DomainError(
+          "conflict",
+          "The earlier session was continued again since. Continue the newer session instead.",
+          undefined,
+          "already_continued",
+        );
+    }
     const name = await memberName(tx, actor.userId);
     // The new run starts over from the task. The earlier run's inputs stay
     // behind (its cancel and its approval answers belong to that run), but
@@ -1039,34 +1056,54 @@ export async function continueSession(
   return writeAndPublish(db, input.organizationId, async (tx, publish) => {
     const { organizationId } = input;
     await authorize(tx, actor.userId, organizationId);
+    if (actor.agent?.sessionId)
+      throw new DomainError(
+        "forbidden",
+        "An agent session cannot start other sessions. Ask the person who started it.",
+        undefined,
+        "agent_scope",
+      );
     const parent = await lockSession(tx, organizationId, input.sessionId);
     if (!parent) throw notFound();
     assertAgentProject(actor.agent, parent.projectId);
-    requireStep(agentSession, parent.status, "continue");
+    const agent = await agentOf(tx, parent);
+    await assertCanStart(tx, actor.userId, agent);
     const sessionId = input.mutationId
       ? derivedId(input.mutationId)
       : crypto.randomUUID();
-    const [child] = await tx
+    // A retried continue returns the session it created.
+    const [again] = await tx
       .select()
       .from(s.agentSession)
       .where(
         and(
           eq(s.agentSession.organizationId, organizationId),
-          eq(s.agentSession.parentSessionId, parent.id),
+          eq(s.agentSession.id, sessionId),
         ),
       );
-    if (child) {
-      // A retried continue returns the session it created.
-      if (child.id === sessionId && child.requestedById === actor.userId)
-        return sessionEntity(child, []);
+    if (
+      again?.parentSessionId === parent.id &&
+      again.requestedById === actor.userId
+    )
+      return sessionEntity(again, []);
+    if (
+      parent.parentSessionId &&
+      (parent.status === "failed" || parent.status === "canceled")
+    )
+      throw new DomainError(
+        "conflict",
+        `This continuation was ${parent.status}. Retry it, or continue the earlier session with a new instruction.`,
+        undefined,
+        "invalid_state",
+      );
+    requireStep(agentSession, parent.status, "continue");
+    if (await continuationOf(tx, parent))
       throw new DomainError(
         "conflict",
         "This session was already continued. Continue the newer session instead.",
         undefined,
         "already_continued",
       );
-    }
-    const agent = await agentOf(tx, parent);
     // Its thread, when the person may post there: replies steer the live
     // session of a thread, so the conversation carries on in one place.
     let thread: { channelId: string; threadRootMessageId: string } | null =
@@ -1352,7 +1389,14 @@ export async function listSessions(
     )
     .orderBy(desc(s.agentSession.updatedAt))
     .limit(Math.min(input.limit ?? 50, 200));
-  return rows.map((row) => sessionEntity(row, []));
+  const continued = await continuationsOf(
+    db,
+    input.organizationId,
+    rows.filter((row) => row.status === "completed").map((row) => row.id),
+  );
+  return rows.map((row) =>
+    sessionEntity(row, [], continued.get(row.id) ?? null),
+  );
 }
 
 // ----------------------------------------------------------- runner side
@@ -2136,6 +2180,64 @@ export async function recordSessionPullRequestRefused(
     return { ...threadEvent(row, "pull_request_refused"), reason: message };
   });
   if (event) await publishSessionEvent(event);
+}
+
+// A continuation pushed to the branch whose open pull request an earlier
+// session of its chain opened (Code opened none): its page shows that pull
+// request too. Kept once set, like an opened one.
+export async function recordContinuedPullRequest(
+  db: Database,
+  organizationId: string,
+  sessionId: string,
+  pullRequest: {
+    id: string;
+    number: number;
+    title: string;
+    url: string;
+    agentSessionId: string | null;
+  },
+) {
+  await factoryWrite(db, organizationId, async (tx) => {
+    const session = await lockSession(tx, organizationId, sessionId);
+    if (!session || session.pullRequestId || !pullRequest.agentSessionId)
+      return;
+    let earlier = session.parentSessionId;
+    for (
+      let depth = 0;
+      depth < 50 && earlier && earlier !== pullRequest.agentSessionId;
+      depth++
+    ) {
+      const [row] = await tx
+        .select({ parent: s.agentSession.parentSessionId })
+        .from(s.agentSession)
+        .where(
+          and(
+            eq(s.agentSession.organizationId, organizationId),
+            eq(s.agentSession.id, earlier),
+          ),
+        );
+      earlier = row?.parent ?? null;
+    }
+    if (!earlier) return;
+    const eventSequence = await appendEvents(tx, session, [
+      {
+        type: "status",
+        data: {
+          phase: "pull_request",
+          status: session.status,
+          message: `Pushed to pull request #${pullRequest.number}: ${pullRequest.title}`,
+          url: pullRequest.url,
+          pullRequestId: pullRequest.id,
+        },
+      },
+    ]);
+    const row = await updateSession(tx, session.id, {
+      pullRequestId: pullRequest.id,
+      pullRequestUrl: pullRequest.url,
+      eventSequence,
+    });
+    await projectSession(tx, row);
+  });
 }
 
 // After the pull request was recorded: the session's thread shows it (its

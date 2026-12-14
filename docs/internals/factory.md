@@ -237,14 +237,21 @@ request instead of opening a second (Code skips opening one when another
 session's pull request is open on the branch). It is authorized as starting
 a session with that agent on that item, and it posts in the earlier
 session's thread when the person may post there. The earlier session is
-never reopened or rewritten; at most one session continues it (a unique
-index), so the next instruction continues the newer session and two runs
-never push to one branch from diverging starts. Each page links to the
-other ("Continues earlier session", "Continued in newer session"; the
-earlier session's projection carries `continuedById`). The reverse is
-canceling the new session. Failed and canceled sessions are retried, not
-continued: their claims were released, and a runner pushes only a finished
-run. The harness's own conversation is not restored: the agent reads the
+never reopened or rewritten. At most one session that did not fail or get
+canceled continues it (a partial unique index), so the next instruction
+continues the newer session and two runs never push to one branch. The
+reverse is canceling the new session: a failed or canceled continuation no
+longer counts, the earlier session can be continued again with a better
+instruction, and the failed one is then not retried. Each page links to
+the other ("Continues earlier session", "Continued in newer session"; the
+earlier session's projection carries `continuedById`, refreshed when its
+continuation starts, fails, is canceled or retried). When Code skips
+opening a pull request because an earlier session of the chain has one
+open on the branch, the continuation records that pull request
+(`recordContinuedPullRequest`, "Pushed to pull request #12"). Failed and
+canceled sessions are retried, not continued: their claims were released,
+and a runner pushes only a finished run. Work that was not kept is started
+again with a repository instead. The harness's own conversation is not restored: the agent reads the
 quoted context and the branch, not the earlier transcript (resuming Claude
 Code's or Codex's session would need the runner to keep and hand over the
 harness's session files, on the same runner, and is not built).

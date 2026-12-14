@@ -56,6 +56,7 @@ import {
   projectSession,
   revokeSessionTokens,
   updateSession,
+  workingSession,
   type SessionRow,
 } from "@lictory/core/factory/store";
 import { stableId } from "@lictory/core/factory/thread-ids";
@@ -463,9 +464,16 @@ async function mergedPull(
   };
 }
 
+// The session a claim event is for: the claim's, or the session continuing
+// it now (docs/internals/claims.md#claims-follow-their-session).
 async function claimSessionOf(tx: Tx, event: SessionResumeEvent) {
   if (!event.agentSessionId) return undefined;
-  return lockSession(tx, event.organizationId, event.agentSessionId);
+  const session = await lockSession(
+    tx,
+    event.organizationId,
+    event.agentSessionId,
+  );
+  return session ? workingSession(tx, session) : undefined;
 }
 
 const resumer = (): SessionResumer => ({
