@@ -209,6 +209,13 @@ function ConnectorRow({
       setRemoving(false);
       onRemoved();
     });
+  // A removal in flight finishes before the dialog may close; closing it
+  // forgets the refusal it showed.
+  const closeRemove = () => {
+    if (pending === "remove") return;
+    setRemoving(false);
+    setError(undefined);
+  };
   const failure = problem ?? connector.lastError;
 
   return (
@@ -299,14 +306,17 @@ function ConnectorRow({
             <Dialog
               title={`Remove ${connector.name}?`}
               description="Its token is deleted and every agent loses it."
-              onClose={() => setRemoving(false)}
-              onSubmit={() => void remove()}
+              onClose={closeRemove}
+              onSubmit={() => {
+                if (pending === null) void remove();
+              }}
               footer={
                 <>
                   <Button
                     type="button"
                     variant="ghost"
-                    onClick={() => setRemoving(false)}
+                    disabled={pending === "remove"}
+                    onClick={closeRemove}
                   >
                     Cancel
                   </Button>
