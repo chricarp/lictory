@@ -196,11 +196,11 @@ export class RunnerClient {
         wait: number,
         signal?: AbortSignal,
       ) =>
-        this.post<{ status: string; inputs: SessionInput[] }>(
-          path("inputs"),
-          { leaseToken, after, wait },
-          signal,
-        ),
+        this.post<{
+          status: string;
+          waitingOnAnswer?: boolean;
+          inputs: SessionInput[];
+        }>(path("inputs"), { leaseToken, after, wait }, signal),
       workspace: (leaseToken: string) =>
         this.post<WorkspaceResponse>(path("workspace"), { leaseToken }),
       complete: (body: {

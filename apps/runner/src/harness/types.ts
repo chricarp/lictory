@@ -88,6 +88,8 @@ export type AgentHarness = {
 };
 
 // After a turn ends, how long the session waits for another message before
-// it completes; after an interrupt, how long it waits for the person.
+// it completes. After an interrupt, or a question the agent asked through
+// Lictory (askPerson), how long it waits for the person: a wait nobody
+// answers fails the session instead of completing it.
 export const IDLE_GRACE_MS = 4_000;
-export const INTERRUPTED_WAIT_MS = 30 * 60_000;
+export const PERSON_WAIT_MS = 30 * 60_000;

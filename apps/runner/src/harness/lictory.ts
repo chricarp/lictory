@@ -6,13 +6,17 @@ import { z } from "zod";
 import { run } from "@lictory/runner/process";
 import {
   IDLE_GRACE_MS,
-  INTERRUPTED_WAIT_MS,
+  PERSON_WAIT_MS,
   type AgentHarness,
   type HarnessContext,
   type HarnessResult,
   type HarnessRun,
 } from "@lictory/runner/harness/types";
-import { sessionInstructions } from "@lictory/runner/harness/shared";
+import { askPersonInput } from "@lictory/core/factory/hosted/conversation";
+import {
+  callLictoryTool,
+  sessionInstructions,
+} from "@lictory/runner/harness/shared";
 
 // Lictory's built-in harness: the AI SDK's tool loop on the runner, against
 // the organization's model through the server's model proxy. Its tools are
@@ -251,6 +255,23 @@ export function worktreeTools(
   };
 }
 
+// The built-in harness has no MCP client: its question to a person goes
+// through the same askPerson tool other harnesses reach over MCP.
+export function askPersonTool(ctx: HarnessContext) {
+  return tool({
+    description:
+      "Ask the person who started this session (or your owner) one question you cannot answer yourself: an unclear requirement, access you lack, a decision that is a person's. Then end your turn: the answer arrives as your next message.",
+    inputSchema: askPersonInput,
+    execute: async (input) => {
+      await callLictoryTool(ctx, "askPerson", {
+        organizationId: ctx.lictory.organizationId,
+        ...input,
+      });
+      return "Asked. End your turn now: the answer arrives as your next message.";
+    },
+  });
+}
+
 export const lictoryHarness: AgentHarness = {
   id: "lictory",
   // Always available: the model runs on the server.
@@ -282,7 +303,7 @@ function startBuiltIn(ctx: HarnessContext): HarnessRun {
       model,
       system: `You are a careful software engineer.\n\n${sessionInstructions(ctx)}`,
       messages,
-      tools: worktreeTools(ctx),
+      tools: { ...worktreeTools(ctx), askPerson: askPersonTool(ctx) },
       stopWhen: isStepCount(MAX_STEPS),
       maxRetries: 1,
       abortSignal: signal,
@@ -343,7 +364,7 @@ function startBuiltIn(ctx: HarnessContext): HarnessRun {
         await runTurn(prompt);
         if (stopped) break;
         prompt = await ctx.nextMessage(
-          interrupted ? INTERRUPTED_WAIT_MS : IDLE_GRACE_MS,
+          interrupted ? PERSON_WAIT_MS : IDLE_GRACE_MS,
           waiting.signal,
         );
       }

@@ -370,6 +370,10 @@ export const sessionInput = z.object({
 export type SessionInput = z.infer<typeof sessionInput>;
 export const inputsResponse = z.object({
   status: z.string(),
+  // The agent waits for a person's answer to a request (absent from older
+  // servers): one the agent raised through Lictory (askPerson) keeps the
+  // harness waiting after its turn ends.
+  waitingOnAnswer: z.boolean().optional(),
   inputs: z.array(sessionInput),
 });
 

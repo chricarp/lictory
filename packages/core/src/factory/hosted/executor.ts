@@ -32,6 +32,7 @@ import {
 } from "@lictory/core/factory/hosted/config";
 import {
   ASK_PERSON,
+  askPersonInput,
   FINISH,
   MODEL_STEP,
   rebuildRun,
@@ -40,7 +41,6 @@ import {
 } from "@lictory/core/factory/hosted/conversation";
 import { hostedSystemPrompt } from "@lictory/core/factory/hosted/prompt";
 import {
-  askPersonInput,
   finishInput,
   hostedCapabilities,
   hostedTools,

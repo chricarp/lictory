@@ -3,7 +3,7 @@ import { join } from "node:path";
 import { onLines, run, tail } from "@lictory/runner/process";
 import {
   IDLE_GRACE_MS,
-  INTERRUPTED_WAIT_MS,
+  PERSON_WAIT_MS,
   type AgentHarness,
   type Readiness,
   type HarnessContext,
@@ -175,7 +175,7 @@ function startClaude(ctx: HarnessContext): HarnessRun {
   const turnEnded = async () => {
     if (sent !== results || finished) return;
     const text = await ctx.nextMessage(
-      interrupted ? INTERRUPTED_WAIT_MS : IDLE_GRACE_MS,
+      interrupted ? PERSON_WAIT_MS : IDLE_GRACE_MS,
       pump.signal,
     );
     if (finished) return;

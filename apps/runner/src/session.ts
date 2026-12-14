@@ -14,6 +14,7 @@ import { EventStream } from "@lictory/runner/events";
 import { proxyModel } from "@lictory/runner/harness/model-client";
 import {
   IDLE_GRACE_MS,
+  PERSON_WAIT_MS,
   type AgentHarness,
   type Exec,
   type HarnessContext,
@@ -86,6 +87,19 @@ const ACTIVE = new Set(["assigned", "running", "waiting"]);
 // A request's title for one log line.
 const firstLine = (text: string) => text.split("\n", 1)[0]!.slice(0, 160);
 
+const str = (value: unknown) => (typeof value === "string" ? value : "");
+
+// A person's answer to a question the agent asked through Lictory
+// (askPerson), as the agent's next message.
+function answerMessage(data: Record<string, unknown>) {
+  const by = str(data.byName) || "A person";
+  const title = str(data.title);
+  const note = str(data.note);
+  return data.decision === "answer"
+    ? `${by} answered your question “${title}”: ${note}`
+    : `${by} declined to answer “${title}”${note ? `: ${note}` : "."}`;
+}
+
 export class SessionRun {
   private current: SessionState = "preparing";
   // What `lictory-runner status` shows: written to the state file as it
@@ -108,6 +122,10 @@ export class SessionRun {
     { title: string; question: boolean }
   >();
   private harnessRun: HarnessRun | null = null;
+  // A wait on a person that ended unanswered (what nobody did, and how
+  // long the agent waited): the session then fails instead of delivering
+  // a half-done branch.
+  private unanswered: { what: string; ms: number } | null = null;
   private readonly events: EventStream;
   private cursor: number;
   private summary: string | undefined;
@@ -125,6 +143,9 @@ export class SessionRun {
       leaseStatus?: (signal: AbortSignal) => Promise<string | null>;
       // Called when `state` changes, so the state file is current.
       onStateChange?: () => void;
+      // How long the agent waits for the answer to its question (tests
+      // shorten it).
+      personWaitMs?: number;
     },
   ) {
     const api = deps.client.session(assignment.sessionId);
@@ -219,9 +240,16 @@ export class SessionRun {
               ? "answer"
               : "deny";
         const asked = this.pendingApprovals.get(requestId);
+        const title = asked?.title ?? str(input.data.title);
         this.deps.log(
-          `Session ${this.id}: a person ${decision === "approve" ? "approved" : decision === "answer" ? "answered" : "denied"} ${asked ? `“${firstLine(asked.title)}”` : "a request"}.`,
+          `Session ${this.id}: a person ${decision === "approve" ? "approved" : decision === "answer" ? "answered" : "denied"} ${title ? `“${firstLine(title)}”` : "a request"}.`,
         );
+        if (!asked) {
+          // Not the harness's own request: a question the agent asked
+          // through Lictory. The answer is its next message.
+          this.messages.push(answerMessage(input.data));
+          break;
+        }
         this.pendingApprovals.delete(requestId);
         if (!this.pendingApprovals.size && this.state === "waiting")
           this.state = "running";
@@ -259,7 +287,54 @@ export class SessionRun {
       this.events.push("status", { phase: runnerPhases.working });
       if (this.state === "waiting" && !this.pendingApprovals.size)
         this.state = "running";
+      if (text === null && !stop.aborted)
+        this.unanswered = {
+          what: "Nobody sent the agent its next message",
+          ms: waitMs,
+        };
     }
+    const next =
+      text === null && !onPerson && !stop.aborted
+        ? await this.awaitAnswer(stop)
+        : text;
+    // A person wrote after all: the work goes on.
+    if (next !== null) this.unanswered = null;
+    return next;
+  }
+
+  // The turn ended and no message came: before the harness finishes, ask
+  // the server whether the agent asked a person through Lictory
+  // (askPerson). If so, the session goes on waiting for the answer, which
+  // arrives as the next message.
+  private async awaitAnswer(stop: AbortSignal) {
+    const api = this.deps.client.session(this.id);
+    const now = await withRetry(
+      () => api.inputs(this.assignment.leaseToken, this.cursor, 0, stop),
+      { signal: stop, attempts: 4 },
+    ).catch(() => null);
+    if (!now || stop.aborted) return null;
+    // An answer or message the steering poll has not handed over yet.
+    const coming = now.inputs.some(
+      (input) =>
+        input.seq > this.cursor &&
+        (input.kind === "message" || input.kind === "approval_answer"),
+    );
+    if (!now.waitingOnAnswer)
+      return coming ? this.messages.take(IDLE_GRACE_MS, stop) : null;
+    this.deps.log(
+      `Session ${this.id} waits for a person's answer to its question.${this.where}`,
+    );
+    if (this.state === "running") this.state = "waiting";
+    const waitMs = this.deps.personWaitMs ?? PERSON_WAIT_MS;
+    const text = await this.messages.take(waitMs, stop);
+    if (stop.aborted) return null;
+    if (text === null)
+      this.unanswered = {
+        what: "Nobody answered the agent's question",
+        ms: waitMs,
+      };
+    else if (this.state === "waiting" && !this.pendingApprovals.size)
+      this.state = "running";
     return text;
   }
 
@@ -387,6 +462,16 @@ export class SessionRun {
         return { outcome: "returned" };
       }
       this.state = "finishing";
+      if (result.outcome === "completed" && this.unanswered) {
+        // Half-done work is not delivered: no push, no pull request.
+        const minutes = Math.round(this.unanswered.ms / 60_000);
+        if (workspace?.repository) keep = true;
+        result = {
+          outcome: "failed",
+          summary: result.summary,
+          error: `${this.unanswered.what} ${minutes ? `within ${minutes} minutes` : "in time"}, so nothing was pushed and no pull request was opened. Retry to run the task again; the messages sent so far are carried over.${keep && workspace ? ` The worktree is kept on the runner at ${workspace.path}.` : ""}`,
+        };
+      }
       if (workspace && result.outcome === "completed") {
         try {
           if (workspace.repository)

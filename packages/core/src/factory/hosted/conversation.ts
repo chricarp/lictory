@@ -1,4 +1,5 @@
 import type { ModelMessage } from "ai";
+import { z } from "zod";
 
 // A hosted session's conversation with its model, rebuilt from the
 // session's event log (docs/internals/factory.md#hosted-sessions). The log is
@@ -19,6 +20,21 @@ import type { ModelMessage } from "ai";
 //   an answer it gave without it.
 
 export const ASK_PERSON = "ask_person";
+// What a question to a person carries: a hosted agent's ask_person and a
+// runner agent's askPerson capability ask the same way.
+export const askPersonInput = z.object({
+  question: z
+    .string()
+    .trim()
+    .min(1)
+    .max(300)
+    .describe("One clear question, in a sentence."),
+  why: z
+    .string()
+    .max(2000)
+    .optional()
+    .describe("What you need the answer for, and what you found so far."),
+});
 export const FINISH = "finish";
 export const MODEL_STEP = "model_step";
 // Written once before a step's calls start running: a call without a result
