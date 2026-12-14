@@ -7,7 +7,7 @@ import {
   useState,
 } from "react";
 import { useQuery } from "@rocicorp/zero/react";
-import { Bookmark, MoreHorizontal, Plus, Users } from "lucide-react";
+import { Bookmark, BookmarkPlus, MoreHorizontal, Users } from "lucide-react";
 import { queries } from "@lictory/zero/queries";
 import { canCurateProjectLists } from "@lictory/core/contracts/protocol";
 import { paths } from "@lictory/core/lib/paths";
@@ -77,15 +77,12 @@ function useKnownListValues() {
   return useCallback(
     (projectId: string): KnownListValues => {
       const ids = (list: { id: string; projectId?: string | null }[]) =>
-        new Set([
-          "none",
-          ...list.filter((x) => x.projectId === projectId).map((x) => x.id),
-        ]);
+        list.filter((x) => x.projectId === projectId).map((x) => x.id);
       return {
         type: new Set(delivery.types.keys()),
-        team: ids([...delivery.teams.values()]),
-        label: ids(labels),
-        milestone: ids(milestones),
+        team: new Set(["none", ...ids([...delivery.teams.values()])]),
+        label: new Set(ids(labels)),
+        milestone: new Set(["none", ...ids(milestones)]),
       };
     },
     [delivery, labels, milestones],
@@ -150,30 +147,56 @@ const failed = (title: string) => (e: unknown) =>
 // something other than its default or the open view, and the open view's
 // menu.
 export function SavedViewActions({ project }: { project: Project }) {
+  const { organization } = useWorkspace();
+  const router = useRouter();
   const params = useSearchParams();
   const view = useOpenView(project);
+  const known = useKnownListValues();
   const opened = useOpenedQuery();
-  const current = canonicalListQuery(params.toString(), DEFAULT_GROUP);
+  // Both sides read the same way, so only a real difference counts.
+  const current = canonicalListQuery(
+    params.toString(),
+    DEFAULT_GROUP,
+    known(project.id),
+  );
   const saved = view ? opened(view) : "";
-  const changed = current !== saved;
+  // The default list (no query) is not worth a view.
+  const changed = Boolean(current) && current !== saved;
   const [dialog, setDialog] = useState<"save" | "rename" | "delete" | null>(
     null,
   );
-  // Saving hides "Save view" and deleting removes the view's menu: focus
-  // moves to what takes their place once it is there.
+  // Saving hides "Save view", deleting or unsharing another person's view
+  // removes the menu, and a dialog opened from the menu closes after it: focus
+  // moves to the control that takes their place once it is there.
   const saveId = useId();
   const menuId = useId();
-  const focusNext = useRef<"save" | "menu" | null>(null);
+  const focusNext = useRef<
+    { to: "save" } | { to: "menu"; viewId: string } | null
+  >(null);
   useEffect(() => {
-    if (!focusNext.current) return;
+    const next = focusNext.current;
+    if (!next) return;
+    if (next.to === "menu" && view?.id !== next.viewId) return;
     const target = document.getElementById(
-      focusNext.current === "save" ? saveId : menuId,
+      next.to === "save" ? saveId : menuId,
     );
-    // A deleted view whose list is the default leaves nothing to save.
-    if (target) target.focus();
-    if (target || (focusNext.current === "save" && !view))
-      focusNext.current = null;
+    target?.focus();
+    // Nothing to save after a deleted view whose list is the default.
+    if (target || next.to === "menu" || !view) focusNext.current = null;
   });
+  const backToMenu = (viewId: string) => {
+    focusNext.current = { to: "menu", viewId };
+    setDialog(null);
+  };
+  // The view left this person's views: the list stays, unnamed.
+  const leave = () => {
+    const next = new URLSearchParams(params);
+    next.delete("view");
+    focusNext.current = { to: "save" };
+    router.replace(paths.items(organization.slug, project.key, next), {
+      scroll: false,
+    });
+  };
   return (
     <>
       {changed && (
@@ -184,7 +207,7 @@ export function SavedViewActions({ project }: { project: Project }) {
           aria-label="Save view"
           onClick={() => setDialog("save")}
         >
-          <Plus className="size-3.5" />
+          <BookmarkPlus className="size-3.5" aria-hidden />
           <span className="max-sm:hidden">Save view</span>
         </Button>
       )}
@@ -194,6 +217,7 @@ export function SavedViewActions({ project }: { project: Project }) {
           view={view}
           onRename={() => setDialog("rename")}
           onDelete={() => setDialog("delete")}
+          onLeave={leave}
         />
       )}
       {dialog === "save" && (
@@ -201,7 +225,7 @@ export function SavedViewActions({ project }: { project: Project }) {
           title="Save view"
           initial=""
           onClose={() => setDialog(null)}
-          onSaved={() => (focusNext.current = "menu")}
+          onSaved={(viewId) => (focusNext.current = { to: "menu", viewId })}
           project={project}
           query={current}
         />
@@ -210,7 +234,7 @@ export function SavedViewActions({ project }: { project: Project }) {
         <NameDialog
           title="Rename view"
           initial={view.name}
-          onClose={() => setDialog(null)}
+          onClose={() => backToMenu(view.id)}
           project={project}
           view={view}
         />
@@ -219,8 +243,8 @@ export function SavedViewActions({ project }: { project: Project }) {
         <DeleteDialog
           view={view}
           project={project}
-          onClose={() => setDialog(null)}
-          onDeleted={() => (focusNext.current = "save")}
+          onClose={() => backToMenu(view.id)}
+          onDeleted={() => (focusNext.current = { to: "save" })}
         />
       )}
     </>
@@ -254,11 +278,14 @@ function ViewMenu({
   view,
   onRename,
   onDelete,
+  onLeave,
 }: {
   id: string;
   view: SavedView;
   onRename: () => void;
   onDelete: () => void;
+  // Unsharing another person's view takes it out of my views.
+  onLeave: () => void;
 }) {
   const { mutateConfirmed } = useWorkspace();
   const { canCurate, userId } = useCanEdit();
@@ -268,9 +295,11 @@ function ViewMenu({
   const canShare = curator && (view.shared || view.ownerId === userId);
   if (!canEdit && !canShare) return null;
   const setShared = (shared: boolean) =>
-    mutateConfirmed({ type: "setViewShared", viewId: view.id, shared }).catch(
-      failed(shared ? "View not shared" : "View still shared"),
-    );
+    mutateConfirmed({ type: "setViewShared", viewId: view.id, shared })
+      .then(() => {
+        if (!shared && view.ownerId !== userId) onLeave();
+      })
+      .catch(failed(shared ? "View not shared" : "View still shared"));
   return (
     <Menu>
       <MenuTrigger
@@ -283,7 +312,7 @@ function ViewMenu({
           />
         }
       >
-        <MoreHorizontal className="size-3.5" />
+        <MoreHorizontal className="size-3.5" aria-hidden />
       </MenuTrigger>
       <MenuContent align="end" width={180}>
         {canEdit && <MenuItem onSelect={onRename}>Rename…</MenuItem>}
@@ -317,7 +346,7 @@ function NameDialog({
   title: string;
   initial: string;
   onClose: () => void;
-  onSaved?: () => void;
+  onSaved?: (viewId: string) => void;
   project: Project;
   // Saving a new view: the list's current query.
   query?: string;
@@ -352,7 +381,7 @@ function NameDialog({
       .then(() => {
         onClose();
         if (view) return;
-        onSaved?.();
+        onSaved?.(viewId);
         const next = new URLSearchParams(params);
         next.set("view", viewId);
         router.replace(paths.items(organization.slug, project.key, next), {

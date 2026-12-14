@@ -249,7 +249,8 @@ function ProjectNav({ project }: { project: Project }) {
   const catalog = paths.items(org, key);
   // A saved view opens All items with `view` naming it.
   const savedViews = useSavedViews(project.id);
-  const openViewId = pathname === catalog ? searchParams.get("view") : null;
+  // An item opened from the view keeps it highlighted.
+  const openViewId = active(catalog) ? searchParams.get("view") : null;
   const savedActive = savedViews.some((v) => v.id === openViewId);
   const viewActive =
     savedActive ||

@@ -58,6 +58,12 @@ test("a filtered list is saved as a view, survives a reload and opens from the s
   await options.click();
   await page.getByRole("menuitem", { name: "Stop sharing" }).click();
   await expect(page.getByText("Shared", { exact: true })).toHaveCount(0);
+  // A dialog opened from the menu hands focus back to it.
+  await options.click();
+  await page.getByRole("menuitem", { name: "Rename…" }).click();
+  await expect(page.getByRole("dialog", { name: "Rename view" })).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(options).toBeFocused();
 
   // After a reload, from All items, the sidebar opens the view again.
   await page.reload();

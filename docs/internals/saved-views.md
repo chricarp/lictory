@@ -27,7 +27,9 @@ a member whose discipline changes item properties in the project: the same
 people who manage the context pages the project's lists show. Unsharing
 returns a view to its author as a personal view, and only the author can
 share it again. A shared view whose author has left the organization cannot
-be unshared (it would reach nobody); it is deleted instead.
+be unshared (it would reach nobody); it is deleted instead. Deleting an
+account deletes its personal views and keeps its shared ones. Views of an
+archived project change only after it is restored.
 
 Every read is scoped to the organization of the verified session, and
 another person's personal view answers like a missing one, so an id from

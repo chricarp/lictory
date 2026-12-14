@@ -159,6 +159,13 @@ export async function deleteAccount(db: Database, userId: string) {
     await tx
       .delete(s.workItemWatcher)
       .where(eq(s.workItemWatcher.userId, userId));
+    // Personal saved views reach nobody else; shared ones are the project's
+    // and stay (docs/internals/saved-views.md).
+    await tx
+      .delete(s.savedView)
+      .where(
+        and(eq(s.savedView.ownerId, userId), eq(s.savedView.shared, false)),
+      );
     // Memberships. Reviews and approvals they gave stay, as when a member is
     // removed; the person is listed as a former member instead.
     await tx.delete(s.teamMember).where(eq(s.teamMember.userId, userId));

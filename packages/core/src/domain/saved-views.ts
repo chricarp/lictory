@@ -57,6 +57,7 @@ export async function applySavedViewCommand(
     }
     case "renameView": {
       const view = await editable(tx, ctx, c.viewId);
+      if (view.name === c.name) return undefined;
       await tx
         .update(s.savedView)
         .set({ name: c.name })
@@ -66,9 +67,12 @@ export async function applySavedViewCommand(
     }
     case "setViewShared": {
       const view = await visible(tx, ctx, c.viewId);
-      if (view.shared === c.shared) return undefined;
-      // `visible` leaves only the author to share a personal view.
+      // Keeping one's own view personal needs nothing; anything else about
+      // sharing is a curator's, even when it changes nothing. `visible`
+      // leaves only the author to share a personal view.
+      if (!view.shared && !c.shared) return undefined;
       requireCurator(ctx, view.projectId, c.shared ? "share" : "unshare");
+      if (view.shared === c.shared) return undefined;
       // Unsharing hands the view back to its author, who alone can share
       // it again; a view whose author has left would reach nobody.
       if (
@@ -136,6 +140,12 @@ async function visible(tx: Tx, ctx: Context, viewId: string) {
     .for("update");
   if (!view || (!view.shared && view.ownerId !== ctx.userId)) throw notFound();
   assertAgentProject(ctx.agentScope, view.projectId);
+  // Like saving, changing views waits for an archived project's restore.
+  if (ctx.roster.projects.find((p) => p.id === view.projectId)?.archivedAt)
+    throw new DomainError(
+      "conflict",
+      "This project is archived. Restore it to change its views.",
+    );
   return view;
 }
 

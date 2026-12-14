@@ -12,6 +12,7 @@ import {
 } from "@lictory/core/contracts/protocol";
 import { seedOrganization } from "@lictory/core/domain/organization";
 import { executeMutation } from "@lictory/core/domain/service";
+import { deleteAccount } from "@lictory/core/domain/account-deletion";
 import type { DomainError } from "@lictory/core/domain/errors";
 
 // Saved views (docs/internals/saved-views.md): personal to their author,
@@ -203,6 +204,11 @@ void test("sharing takes a list curator and is undone by unsharing; shared views
     run(bo, { type: "setViewShared", viewId, shared: false }),
     "forbidden",
   );
+  // Even a share that would change nothing is a curator's.
+  await refused(
+    run(bo, { type: "setViewShared", viewId, shared: true }),
+    "forbidden",
+  );
   // A project administrator curates it like its author.
   await run(owner, { type: "renameView", viewId, name: "Triage" });
   await run(owner, { type: "setViewShared", viewId, shared: false });
@@ -213,6 +219,10 @@ void test("sharing takes a list curator and is undone by unsharing; shared views
   );
   // Back to Ada's personal view: the administrator no longer reaches it.
   await refused(run(owner, { type: "deleteView", viewId }), "not_found");
+  // Renaming to the same name changes and records nothing.
+  await run(ada, { type: "setViewShared", viewId, shared: true });
+  await run(owner, { type: "renameView", viewId, name: "Triage" });
+  await run(owner, { type: "deleteView", viewId });
 
   const audited = await db
     .select({
@@ -233,6 +243,11 @@ void test("sharing takes a list curator and is undone by unsharing; shared views
       ["setViewShared", { shared: false, name: "Unassigned bugs" }],
       ["renameView", { name: "Unassigned bugs" }],
       ["setViewShared", { shared: true, name: "Triage" }],
+      ["setViewShared", { shared: false, name: "Triage" }],
+      [
+        "deleteView",
+        { name: "Triage", query: "assignee=unassigned", ownerId: ada },
+      ],
     ],
   );
   // Personal views are nobody else's business: renaming Bo's view is not
@@ -320,6 +335,25 @@ void test("saving is idempotent and refused in an archived project", async () =>
     "conflict",
     /archived/,
   );
+  for (const command of [
+    { type: "renameView", viewId, name: "Later" },
+    { type: "setViewShared", viewId, shared: true },
+    { type: "deleteView", viewId },
+  ] satisfies Command[])
+    await refused(run(ada, command), "conflict", /Restore it/);
+  await run(owner, { type: "archiveProject", projectId, archived: false });
+  await run(ada, { type: "deleteView", viewId });
+  assert.equal(await row(viewId), undefined);
+});
+
+void test("deleting an account deletes its personal views and keeps its shared ones", async () => {
+  const { ada, run, save, row } = await fixture();
+  const personal = await save(ada, "Mine");
+  const shared = await save(ada, "Ours");
+  await run(ada, { type: "setViewShared", viewId: shared, shared: true });
+  await deleteAccount(db, ada);
+  assert.equal(await row(personal), undefined);
+  assert.equal((await row(shared))!.shared, true);
 });
 
 void test("a shared view whose author has left is deleted, not unshared to nobody", async () => {
@@ -383,11 +417,12 @@ void test("an agent limited to other projects reaches none of this project's vie
     "forbidden",
     /limited to other projects/,
   );
-  await refused(
-    agent({ type: "renameView", viewId, name: "Agent's" }),
-    "forbidden",
-    /limited to other projects/,
-  );
+  for (const command of [
+    { type: "renameView", viewId, name: "Agent's" },
+    { type: "setViewShared", viewId, shared: true },
+    { type: "deleteView", viewId },
+  ] satisfies Command[])
+    await refused(agent(command), "forbidden", /limited to other projects/);
 });
 
 void test("a view needs a name, and its query is stored without the leading “?”", () => {
