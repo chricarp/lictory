@@ -1,4 +1,4 @@
-import { useEffect, useId, useMemo, useState } from "react";
+import { useEffect, useId, useMemo, useRef, useState } from "react";
 import {
   CalendarClock,
   CircleAlert,
@@ -134,6 +134,9 @@ export function AgentResponsibilities({ agent }: { agent: AgentEntity }) {
   const { responsibilities } = useFactory();
   const [editing, setEditing] = useState<string | null>(null);
   const [showRemoved, setShowRemoved] = useState(false);
+  // The one being restored: focus follows it to its row when it returns.
+  const restoring = useRef<string | null>(null);
+  const removedId = useId();
   const { own, removed } = useMemo(() => {
     const all = responsibilities.filter((r) => r.agentId === agent.id);
     return {
@@ -161,6 +164,7 @@ export function AgentResponsibilities({ agent }: { agent: AgentEntity }) {
                 size="sm"
                 variant="ghost"
                 aria-expanded={showRemoved}
+                aria-controls={showRemoved ? removedId : undefined}
                 onClick={() => setShowRemoved((v) => !v)}
               >
                 Removed ({restorable.length})
@@ -199,16 +203,35 @@ export function AgentResponsibilities({ agent }: { agent: AgentEntity }) {
               responsibility={responsibility}
               owner={owner && !agent.archivedAt}
               onEdit={() => setEditing(responsibility.id)}
+              takeFocus={() => {
+                if (restoring.current !== responsibility.id) return false;
+                restoring.current = null;
+                return true;
+              }}
             />
           ),
         )}
-        {showRemoved &&
-          restorable.map((responsibility) => (
-            <RemovedRow
-              key={responsibility.id}
-              responsibility={responsibility}
-            />
-          ))}
+        {showRemoved && restorable.length > 0 && (
+          <li className="bg-muted/30">
+            <ul id={removedId} aria-label="Removed" className="divide-y">
+              {restorable.map((responsibility) => (
+                <RemovedRow
+                  key={responsibility.id}
+                  responsibility={responsibility}
+                  onRestore={() => {
+                    restoring.current = responsibility.id;
+                  }}
+                  onRestored={(ok) => {
+                    if (!ok) restoring.current = null;
+                    // Closes with its last row, so the next removal does
+                    // not open it unasked.
+                    else if (restorable.length === 1) setShowRemoved(false);
+                  }}
+                />
+              ))}
+            </ul>
+          </li>
+        )}
       </Panel>
     </section>
   );
@@ -235,16 +258,20 @@ function ResponsibilityRow({
   responsibility,
   owner,
   onEdit,
+  takeFocus,
 }: {
   responsibility: ResponsibilityEntity;
   owner: boolean;
   onEdit: () => void;
+  // True once, when this row is the one just restored.
+  takeFocus: () => boolean;
 }) {
   const { organization, memberName } = useWorkspace();
   const { byId: channelById } = useChannels();
   const names = useTriggerNames();
   const [running, setRunning] = useState(false);
   const [showRuns, setShowRuns] = useState(false);
+  const runsId = useId();
   const state = responsibilityState({
     state: responsibility.state,
     archivedAt: responsibility.archivedAt,
@@ -276,6 +303,9 @@ function ResponsibilityRow({
   };
   return (
     <li
+      ref={(row) => {
+        if (row && takeFocus()) row.querySelector("button")?.focus();
+      }}
       data-responsibility={responsibility.id}
       className="flex flex-col gap-1.5 px-3.5 py-3 sm:flex-row sm:items-start sm:gap-3"
     >
@@ -325,6 +355,8 @@ function ResponsibilityRow({
             <button
               type="button"
               aria-expanded={showRuns}
+              aria-controls={showRuns ? runsId : undefined}
+              aria-label={`Runs of ${responsibility.title}`}
               className="rounded-sm underline underline-offset-2 focus-ring outline-none hover:text-foreground"
               onClick={() => setShowRuns((v) => !v)}
             >
@@ -334,6 +366,7 @@ function ResponsibilityRow({
         </div>
         {showRuns && last && (
           <RecentRuns
+            id={runsId}
             responsibility={responsibility}
             // A new run, or the last one settling, reloads the list.
             latest={`${last.id}:${last.status}`}
@@ -455,9 +488,11 @@ const RUNS_SHOWN = 10;
 
 // A responsibility's recent runs, newest first, read when opened.
 function RecentRuns({
+  id,
   responsibility,
   latest,
 }: {
+  id: string;
   responsibility: ResponsibilityEntity;
   latest: string;
 }) {
@@ -486,6 +521,7 @@ function RecentRuns({
   if (!firings) return null;
   return (
     <ol
+      id={id}
       aria-label={`Runs of ${responsibility.title}`}
       data-runs
       className="mt-1 space-y-1 border-l pl-3 text-xs text-muted-foreground"
@@ -506,8 +542,12 @@ function RecentRuns({
 // A removed responsibility, for its owner to restore (it comes back paused).
 function RemovedRow({
   responsibility,
+  onRestore,
+  onRestored,
 }: {
   responsibility: ResponsibilityEntity;
+  onRestore: () => void;
+  onRestored: (ok: boolean) => void;
 }) {
   const { organization } = useWorkspace();
   const names = useTriggerNames();
@@ -518,7 +558,8 @@ function RemovedRow({
   });
   const restore = async () => {
     setPending(true);
-    await call(
+    onRestore();
+    const result = await call(
       "setResponsibilityArchived",
       {
         organizationId: organization.id,
@@ -528,6 +569,7 @@ function RemovedRow({
       "It was not restored",
     );
     setPending(false);
+    onRestored(Boolean(result));
   };
   return (
     <li
@@ -535,9 +577,9 @@ function RemovedRow({
       className="flex items-center gap-3 px-3.5 py-2.5"
     >
       <div className="min-w-0 flex-1">
-        <h3 className="truncate text-[13px] font-medium text-muted-foreground">
+        <p className="truncate text-[13px] font-medium text-muted-foreground">
           {responsibility.title}
-        </h3>
+        </p>
         <p className="truncate text-xs text-muted-foreground">
           {describeTrigger(responsibility.trigger, names(responsibility))}
           {responsibility.archivedAt && (
