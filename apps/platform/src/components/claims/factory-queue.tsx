@@ -31,6 +31,7 @@ import { Link } from "@lictory/platform/lib/navigation";
 import { firstName } from "@lictory/platform/lib/session-state";
 import { TypeIcon } from "@lictory/platform/components/items/icons";
 import { useWorkspace } from "@lictory/platform/components/workspace/provider";
+import { useShell } from "@lictory/platform/components/workspace/shell";
 import { useProject } from "@lictory/platform/components/workspace/project-gate";
 import { PageHeader } from "@lictory/platform/components/shell/page-header";
 import { Panel } from "@lictory/platform/components/shell/panel";
@@ -50,6 +51,7 @@ import {
 } from "@lictory/platform/components/claims/claims";
 import { ReleaseDialog } from "@lictory/platform/components/claims/item-panels";
 import { useFactory } from "@lictory/platform/components/factory/store";
+import { startableAgents } from "@lictory/platform/components/factory/start-session-defaults";
 import { waitsForRunner } from "@lictory/core/factory/entities";
 
 type Dispatch = {
@@ -83,7 +85,9 @@ function Queue({ project }: { project: Project }) {
     memberName,
     delivery,
   } = useWorkspace();
-  const { agentById, runnerById, runners, sessions } = useFactory();
+  const { agents, agentById, runnerById, runners, sessions } = useFactory();
+  const { openStartSession } = useShell();
+  const canStartAgent = startableAgents(agents, userId).length > 0;
   const claims = useLiveClaims();
   const verdictOf = useClaimability();
   const label = useAgentLabel();
@@ -473,15 +477,27 @@ function Queue({ project }: { project: Project }) {
                     ))
                   }
                   actions={
-                    held &&
-                    canAct && (
-                      <Button
-                        size="sm"
-                        variant="ghost"
-                        onClick={() => void retry(item.id)}
-                      >
-                        Retry
-                      </Button>
+                    (canStartAgent || (held && canAct)) && (
+                      <>
+                        {held && canAct && (
+                          <Button
+                            size="sm"
+                            variant="ghost"
+                            onClick={() => void retry(item.id)}
+                          >
+                            Retry
+                          </Button>
+                        )}
+                        {canStartAgent && (
+                          <Button
+                            size="sm"
+                            variant="ghost"
+                            onClick={() => openStartSession(item.id)}
+                          >
+                            Start agent
+                          </Button>
+                        )}
+                      </>
                     )
                   }
                 />
