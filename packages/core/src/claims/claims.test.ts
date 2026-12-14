@@ -1492,10 +1492,13 @@ void test("follow-ups: none while the session runs, for someone else's pull requ
   evidence = { connected: true, pullRequests: [agentPr("h1", red(["test"]))] };
   await runDispatcher(db);
   assert.equal(followUps().length, 0);
-  await db
-    .update(s.agentSession)
-    .set({ status: "completed" })
-    .where(eq(s.agentSession.id, claim.agentSessionId!));
+  // Failed, before followSessionEnd released the claim: not idle either.
+  const sessionStatus = (id: string, status: "completed" | "failed") =>
+    db.update(s.agentSession).set({ status }).where(eq(s.agentSession.id, id));
+  await sessionStatus(claim.agentSessionId!, "failed");
+  await runDispatcher(db);
+  assert.equal(followUps().length, 0);
+  await sessionStatus(claim.agentSessionId!, "completed");
 
   // A pull request a person opened, a draft, or two open ones.
   for (const pullRequests of [
@@ -1513,9 +1516,46 @@ void test("follow-ups: none while the session runs, for someone else's pull requ
   await buildPolicy(f, "assist");
   await runDispatcher(db);
   assert.equal(followUps().length, 0);
+  // Back on Build, but a person canceled the follow-up before the
+  // dispatcher linked it: the claim keeps its session and says why, and
+  // the item is held until someone retries.
+  await db.insert(s.agentSession).values({
+    id: "session-2",
+    organizationId: f.organizationId,
+    agentId: "forge",
+    requestedById: f.ada,
+    title: "Follow up",
+    prompt: "Follow up",
+    workItemId: spec,
+    status: "canceled",
+  } as typeof s.agentSession.$inferInsert);
   await buildPolicy(f);
   await runDispatcher(db);
   assert.equal(followUps().length, 1);
+  const refused = await f.claimRow(claim.id);
+  assert.equal(refused.agentSessionId, "session-1");
+  assert.match(String(refused.lastProgress), /#7: its session was canceled/);
+  assert.ok(
+    (await f.activity(spec)).includes("claim_dispatch_failed"),
+    "the refusal is in the item's history",
+  );
+  await runDispatcher(db);
+  assert.equal((await f.claimRow(claim.id)).agentSessionId, "session-1");
+  // Retried; this time the session already completed when it is linked:
+  // the claim takes it with the delivery hold.
+  await sessionStatus("session-2", "completed");
+  await retryDispatch(
+    db,
+    { userId: f.ada },
+    { organizationId: f.organizationId, workItemId: spec },
+  );
+  await runDispatcher(db);
+  const linked = await f.claimRow(claim.id);
+  assert.equal(linked.agentSessionId, "session-2");
+  assert.ok(
+    linked.leaseExpiresAt.getTime() > Date.now() + 6 * 24 * 60 * 60_000,
+    "held for delivery",
+  );
 
   // A canceled item ends the claim: nothing more starts.
   await f.run({

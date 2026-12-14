@@ -165,7 +165,7 @@ function followUpPrompt(request: SessionLaunch, followUp: FollowUpLaunch) {
     ? `pull request #${followUp.number}`
     : "your pull request";
   return [
-    `Follow up on ${pr} for ${request.itemKey} (${followUp.url ?? followUp.title}), at head ${followUp.headSha}.`,
+    `Follow up on ${pr} for ${request.itemKey}${followUp.url ? ` (${followUp.url})` : ""}, at head ${followUp.headSha}.`,
     "",
     `The project's autonomy policy sent you back: the head commit has failing required checks or requested changes. This is follow-up ${followUp.round} of at most ${followUp.rounds}; you still hold claim ${request.claimId} (organization ${request.organizationId}).`,
     `- Your worktree is the pull request's branch ${followUp.branch}. Fix what fails, commit and finish: your commits update this pull request; do not open another.`,
@@ -211,6 +211,12 @@ function followUpContext(followUp: FollowUpLaunch) {
   ].join("\n");
 }
 
+const uniqueViolation = (error: unknown): boolean =>
+  typeof error === "object" &&
+  error !== null &&
+  ((error as { code?: unknown }).code === "23505" ||
+    uniqueViolation((error as { cause?: unknown }).cause));
+
 const launcher = (db: Database): AgentSessionLauncher => ({
   async launch(request): Promise<SessionLaunchResult> {
     // Stable per claim (and per pull request head for a follow-up): a
@@ -239,7 +245,15 @@ const launcher = (db: Database): AgentSessionLauncher => ({
           eq(s.autonomyPolicy.projectId, request.projectId),
         ),
       );
-    let channelId = policy?.channelId ?? null;
+    // The policy may have been lowered since the dispatcher planned this.
+    if (!policy || policy.level === "assist")
+      return {
+        started: false,
+        reason:
+          "The project is on Assist now, so agents start only when a person asks.",
+        retryable: false,
+      };
+    let channelId = policy.channelId;
     if (channelId) {
       const [channel] = await db
         .select({ archivedAt: s.channel.archivedAt })
@@ -281,17 +295,30 @@ const launcher = (db: Database): AgentSessionLauncher => ({
           sessionId,
           channelId,
           // Started by the policy; the owner stays accountable.
-          startedByPolicy: policy
-            ? {
-                level: policy.level === "autopilot" ? "autopilot" : "build",
-                setById: policy.setById,
-              }
-            : null,
+          startedByPolicy: {
+            level: policy.level === "autopilot" ? "autopilot" : "build",
+            setById: policy.setById,
+          },
         },
         { trustedChannel: true },
       );
       return { started: true, sessionId: session.id };
     } catch (error) {
+      // Two dispatchers started the same session at once: the other one's
+      // insert won, and that session is this launch's.
+      if (uniqueViolation(error)) {
+        const [existing] = await db
+          .select({ id: s.agentSession.id })
+          .from(s.agentSession)
+          .where(
+            and(
+              eq(s.agentSession.organizationId, request.organizationId),
+              eq(s.agentSession.id, sessionId),
+              eq(s.agentSession.requestedById, request.ownerId),
+            ),
+          );
+        if (existing) return { started: true, sessionId: existing.id };
+      }
       if (!(error instanceof DomainError)) throw error;
       // Retrying fixes a missing runner or a busy moment, not a refusal of
       // who may run the agent.
@@ -435,9 +462,28 @@ async function deliveredNotice(tx: Tx, session: SessionRow, claimId: string) {
         eq(s.workItemClaim.id, claimId),
       ),
     );
-  const pull = session.pullRequestId
+  // A follow-up session pushed to its claim's earlier pull request and
+  // opened none: the item's merged pull request is the one delivered.
+  let pull = session.pullRequestId
     ? await mergedPull(tx, session.organizationId, session.pullRequestId)
     : undefined;
+  if (!pull && !session.pullRequestId && session.workItemId) {
+    const links = await tx
+      .select({ id: s.codeWorkLink.targetId })
+      .from(s.codeWorkLink)
+      .where(
+        and(
+          eq(s.codeWorkLink.organizationId, session.organizationId),
+          eq(s.codeWorkLink.workItemId, session.workItemId),
+          eq(s.codeWorkLink.target, "pull_request"),
+          isNull(s.codeWorkLink.unlinkedAt),
+        ),
+      );
+    for (const link of links) {
+      pull = await mergedPull(tx, session.organizationId, link.id);
+      if (pull) break;
+    }
+  }
   return [
     `${item ? `${item.key}-${item.number}` : "The item"} is Done: its Definition of Done passed.`,
     pull ? `Pull request #${pull.number} was merged${pull.by}.` : null,

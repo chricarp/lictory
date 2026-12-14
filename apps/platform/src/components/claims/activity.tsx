@@ -29,7 +29,9 @@ function followUpReasons(d: Record<string, unknown>) {
   const checks = strings(d.failingChecks);
   const reviewers = strings(d.reviewers);
   return [
-    checks.length ? `failing ${checks.join(", ")}` : null,
+    checks.length
+      ? `failing ${checks.slice(0, 3).join(", ")}${checks.length > 3 ? ` and ${checks.length - 3} more` : ""}`
+      : null,
     reviewers.length ? `changes requested by ${reviewers.join(", ")}` : null,
     d.hostChangesRequested === true ? "changes requested on the host" : null,
   ]

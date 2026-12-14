@@ -58,6 +58,7 @@ type Dispatch = {
   held: boolean;
   nextAttemptAt: string;
   lastError: string;
+  updatedAt: string;
 };
 
 // The factory's queue for one project (docs/internals/claims.md): what
@@ -93,6 +94,11 @@ function Queue({ project }: { project: Project }) {
   const canAct =
     capabilitiesIn(project.id).changeProperties || canManage(project.id);
   const [dispatchVersion, setDispatchVersion] = useState(0);
+  // A claim that stays live can still become held (follow-ups used up):
+  // its progress note changes with it.
+  const claimProgress = [...claims.values()]
+    .map((c) => `${c.id}:${c.lastProgressAt ?? ""}`)
+    .join(",");
   // Backoff is the dispatcher's state, not synchronized: read it again when
   // claims change or after a retry.
   useEffect(() => {
@@ -110,7 +116,13 @@ function Queue({ project }: { project: Project }) {
     return () => {
       current = false;
     };
-  }, [organization.id, project.id, claims.size, dispatchVersion]);
+  }, [
+    organization.id,
+    project.id,
+    claims.size,
+    claimProgress,
+    dispatchVersion,
+  ]);
   const groups = useMemo(() => {
     const claimed: { item: WorkItem; claim: ClaimEntity }[] = [];
     const waiting: { item: WorkItem; claim: ClaimEntity }[] = [];
@@ -401,7 +413,9 @@ function Queue({ project }: { project: Project }) {
           <Group title="Claimed" icon={<Bot />} count={groups.claimed.length}>
             {groups.claimed.map(({ item, claim }) => {
               // Every follow-up round is used: a person retries or pushes.
-              const held = dispatch.get(item.id)?.held === true;
+              const backoff = dispatch.get(item.id);
+              const held =
+                backoff?.held === true && backoff.updatedAt >= claim.claimedAt;
               const canRelease = canAct || claim.ownerId === userId;
               return (
                 <ListRow

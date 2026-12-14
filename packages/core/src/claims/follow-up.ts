@@ -15,10 +15,12 @@ import {
 } from "@lictory/core/claims/ports";
 import { claimOrganizationEntities } from "@lictory/core/claims/projections";
 import {
+  CLAIM_LEASE_MS,
   claimDetail,
   recordActivity,
   type ClaimRow,
 } from "@lictory/core/claims/records";
+import { DELIVERY_HOLD_MS } from "@lictory/core/claims/session-follow";
 import {
   isHeld,
   projectClaims,
@@ -188,14 +190,16 @@ export async function planFollowUps(
       return p ? [[row.projectId, p] as const] : [];
     }),
   );
-  // Agents the policy still names, whose last session is not running.
+  // Agents the policy still names, whose last session completed: one that
+  // runs or waits is still at work, and a failed or canceled one releases
+  // the claim (followSessionEnd), which a follow-up must not outrun.
   const named = claims.filter(
     (c) =>
       c.agentSessionId &&
       policies.get(c.projectId)?.implementers.some((a) => a.id === c.agentId),
   );
   if (!named.length) return [];
-  const running = new Set(
+  const unfinished = new Set(
     (
       await tx
         .select({ id: s.agentSession.id })
@@ -207,17 +211,12 @@ export async function planFollowUps(
               s.agentSession.id,
               named.map((c) => c.agentSessionId!),
             ),
-            inArray(s.agentSession.status, [
-              "queued",
-              "assigned",
-              "running",
-              "waiting",
-            ]),
+            ne(s.agentSession.status, "completed"),
           ),
         )
     ).map((r) => r.id),
   );
-  const idle = named.filter((c) => !running.has(c.agentSessionId!));
+  const idle = named.filter((c) => !unfinished.has(c.agentSessionId!));
   if (!idle.length) return [];
   const itemIds = idle.map((c) => c.workItemId);
   const [backoff, history, items, evidence] = await Promise.all([
@@ -269,7 +268,11 @@ export async function planFollowUps(
   ]);
   const plans: FollowUpPlan[] = [];
   for (const claim of idle) {
-    const waiting = backoff.find((b) => b.workItemId === claim.workItemId);
+    // Backoff from before this claim (failed dispatches) is not its own.
+    const waiting = backoff.find(
+      (b) =>
+        b.workItemId === claim.workItemId && b.updatedAt >= claim.createdAt,
+    );
     if (waiting && (isHeld(waiting) || waiting.nextAttemptAt > now)) continue;
     const code = evidence.get(claim.workItemId);
     if (!code?.connected) continue;
@@ -428,7 +431,7 @@ export async function settleFollowUp(
         eq(s.workItemClaim.id, plan.claimId),
       ),
     );
-  if (!claim || claim.state !== "active") {
+  if (claim?.state !== "active") {
     // Released while the session started: tell the session.
     if (claim && result.started)
       await claimPorts().resumer.resume(tx, {
@@ -465,16 +468,51 @@ export async function settleFollowUp(
   const pullRequest = followUp.number
     ? `#${followUp.number}`
     : "its pull request";
-  if (!result.started) {
-    const reason = `Follow-up on ${pullRequest}: ${result.reason}`;
+  // The session may have moved before this transaction: read it under the
+  // lock. One that already ended unsuccessfully never becomes the claim's
+  // (followSessionEnd found no claim for it): it counts as a refusal, and
+  // a person's cancel holds the item.
+  const [session] = result.started
+    ? await tx
+        .select({ status: s.agentSession.status })
+        .from(s.agentSession)
+        .where(
+          and(
+            eq(s.agentSession.organizationId, organizationId),
+            eq(s.agentSession.id, result.sessionId),
+          ),
+        )
+    : [];
+  const refusal = !result.started
+    ? { reason: result.reason, hold: !result.retryable }
+    : session?.status === "canceled"
+      ? {
+          reason: "its session was canceled. Retry to send the agent back.",
+          hold: true,
+        }
+      : session?.status === "failed"
+        ? { reason: "its session failed.", hold: false }
+        : null;
+  if (refusal) {
+    const reason = `Follow-up on ${pullRequest}: ${refusal.reason}`;
     const backoff = await recordDispatchFailure(
       tx,
       organizationId,
       claim.workItemId,
       reason,
       now,
-      { hold: !result.retryable },
+      { hold: refusal.hold },
     );
+    requireStep(claimMachine, claim.state, "report");
+    await tx
+      .update(s.workItemClaim)
+      .set({ lastProgress: reason.slice(0, 2000), lastProgressAt: now })
+      .where(
+        and(
+          eq(s.workItemClaim.organizationId, organizationId),
+          eq(s.workItemClaim.id, claim.id),
+        ),
+      );
     await recordActivity(tx, {
       organizationId,
       projectId,
@@ -498,15 +536,24 @@ export async function settleFollowUp(
     await projectClaims(tx, organizationId, projectId, before);
     return "refused";
   }
-  requireStep(claimMachine, claim.state, "report");
+  if (!result.started) return "refused";
+  requireStep(claimMachine, claim.state, "renew");
   const note = `Following up on ${pullRequest}: ${followUpReason(followUp)}.`;
+  // The claim follows the new session from here: its runner renews a
+  // working lease as for a first start; a session that already completed
+  // gets the delivery hold followSessionEnd would have given it.
+  const status = session?.status;
   await tx
     .update(s.workItemClaim)
     .set({
       agentSessionId: result.sessionId,
       lastProgress: note,
       lastProgressAt: now,
-      sessionWaitingSince: null,
+      leaseExpiresAt: new Date(
+        now.getTime() +
+          (status === "completed" ? DELIVERY_HOLD_MS : CLAIM_LEASE_MS),
+      ),
+      sessionWaitingSince: status === "waiting" ? now : null,
     })
     .where(
       and(
@@ -540,6 +587,15 @@ export async function settleFollowUp(
     },
     at: now,
   });
+  // A started round ends the claim's run of refused starts.
+  await tx
+    .delete(s.dispatchBackoff)
+    .where(
+      and(
+        eq(s.dispatchBackoff.organizationId, organizationId),
+        eq(s.dispatchBackoff.workItemId, claim.workItemId),
+      ),
+    );
   await projectClaims(tx, organizationId, projectId, before);
   return "started";
 }
