@@ -1,9 +1,15 @@
+import { useCallback } from "react";
 import type { Filters, SortKey } from "@lictory/core/lib/work-items";
 import type {
   RefinementState,
   StatusCategory,
   WorkItemPriority,
 } from "@lictory/core/contracts/protocol";
+import {
+  usePathname,
+  useRouter,
+  useSearchParams,
+} from "@lictory/platform/lib/navigation";
 
 // List state lives in the URL so views are shareable and survive reloads.
 // Only non-default values are written, keeping URLs short.
@@ -80,4 +86,46 @@ export function writeListState(
   );
   set("archived", state.archived ? "1" : undefined);
   return next;
+}
+
+// Other lists keep a few single-valued filters the same way. A filter reads
+// as its first choice when the URL leaves it out or names no choice.
+export function readChoice<T extends string>(
+  params: URLSearchParams,
+  key: string,
+  choices: readonly [T, ...T[]],
+): T {
+  const value = params.get(key);
+  return choices.includes(value as T) ? (value as T) : choices[0];
+}
+
+// Sets each key, or removes it when its value is empty (the default); other
+// parameters stay.
+export function writeParams(
+  current: URLSearchParams,
+  values: Record<string, string | null | undefined>,
+): URLSearchParams {
+  const next = new URLSearchParams(current);
+  for (const [key, value] of Object.entries(values))
+    if (value) next.set(key, value);
+    else next.delete(key);
+  return next;
+}
+
+// The current parameters and a setter that replaces the history entry, so
+// Back leaves the list rather than undoing a filter.
+export function useListParams() {
+  const params = useSearchParams();
+  const pathname = usePathname();
+  const router = useRouter();
+  const set = useCallback(
+    (values: Record<string, string | null | undefined>) => {
+      const query = writeParams(params, values).toString();
+      router.replace(query ? `${pathname}?${query}` : pathname, {
+        scroll: false,
+      });
+    },
+    [params, pathname, router],
+  );
+  return [params, set] as const;
 }
