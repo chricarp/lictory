@@ -5,6 +5,7 @@ import { DropdownItem, dropdownItemClass } from "@lictory/ui/dropdown";
 import { useItemPageCounts } from "@lictory/platform/components/knowledge/store";
 import { LoadingState } from "@lictory/ui/spinner";
 import { useSingleKeyShortcuts } from "@lictory/platform/lib/session";
+import { canListHandleKey } from "@lictory/platform/lib/shortcuts";
 import {
   usePathname,
   useRouter,
@@ -369,16 +370,8 @@ export function IssueList({
   }
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => {
+      if (!canListHandleKey(event, listRef.current, document)) return;
       const target = event.target as HTMLElement | null;
-      if (
-        target &&
-        (target.tagName === "INPUT" ||
-          target.tagName === "TEXTAREA" ||
-          target.isContentEditable)
-      )
-        return;
-      if (document.querySelector('[role="dialog"], [data-popover]')) return;
-      if (event.metaKey || event.ctrlKey || event.altKey) return;
       // Enter activates the focused control (search toggle, menus, links),
       // unless j/k moved the cursor while that control kept focus: a row link
       // focused by the click that opened its item must not swallow Enter.

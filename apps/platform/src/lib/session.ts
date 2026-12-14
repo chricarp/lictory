@@ -14,7 +14,7 @@ const userSchema = z.object({
   handle: z.string().nullable().optional(),
   appearance: z.string().nullable().optional(),
   theme: z.string().nullable().optional(),
-  // Single-character shortcuts (C, /, [, G chords, J/K/O) on or off.
+  // Single-character shortcuts (?, C, /, [, G chords, J/K/O) on or off.
   singleKeyShortcuts: z.boolean().default(true),
   twoFactorEnabled: z.boolean().optional(),
   // Instance policy (the server enforces it either way): instance

@@ -1,0 +1,262 @@
+import { test, expect } from "@playwright/test";
+import { directory } from "@lictory/core/domain/service";
+import { paths } from "@lictory/core/lib/paths";
+import { expectNoAccessibilityViolations } from "../helpers/accessibility";
+import { clientAddress } from "../helpers/client-address";
+import { seedItem, seedWorkspace, signIn, withDb } from "../helpers/seed";
+
+test.beforeEach(async ({ context, page }) => {
+  await context.setExtraHTTPHeaders({ "x-forwarded-for": clientAddress() });
+  await page.emulateMedia({ reducedMotion: "reduce" });
+});
+
+test("shortcut help opens with ? and the command palette, respecting WCAG 2.1.4", async ({
+  page,
+}) => {
+  const seeded = await seedWorkspace({
+    name: "Shortcuts",
+    key: "SHRT",
+    users: ["Ada Key"],
+    disciplines: { 0: "Product" },
+  });
+  await page.setViewportSize({ width: 1280, height: 800 });
+  await signIn(page, seeded.owner.email);
+
+  await page.goto(paths.org(seeded.slug));
+  await expect(
+    page.getByRole("heading", { name: "Home", level: 1 }),
+  ).toBeVisible();
+
+  // `?` opens the plain shortcut reference when single-key shortcuts are on.
+  await page.keyboard.press("?");
+  const dialog = page.getByRole("dialog", { name: "Keyboard shortcuts" });
+  await expect(dialog).toBeVisible();
+  await expect(dialog.getByText("Command palette")).toBeVisible();
+  await expect(dialog.getByText("Create work item")).toBeVisible();
+  await expect(dialog.getByText("Go to Home")).toBeVisible();
+  await expect(dialog.getByText("Next item")).toBeVisible();
+  await expectNoAccessibilityViolations(page, "keyboard shortcuts dialog");
+
+  // `?` toggles it closed.
+  await page.keyboard.press("?");
+  await expect(dialog).toBeHidden();
+
+  // Turning single-key shortcuts off disables `?`, while the palette command
+  // still opens the reference with only always-on bindings.
+  await page.goto(paths.account());
+  const singleKeys = page.getByRole("switch", { name: "Single-key shortcuts" });
+  const saved = () =>
+    page.waitForResponse((r) => r.url().endsWith("/api/preferences") && r.ok());
+  await expect(singleKeys).toBeChecked();
+  await Promise.all([saved(), singleKeys.click()]);
+  await expect(singleKeys).not.toBeChecked();
+
+  await page.goto(paths.org(seeded.slug));
+  await expect(
+    page.getByRole("heading", { name: "Home", level: 1 }),
+  ).toBeVisible();
+  await page.keyboard.press("?");
+  await expect(page.getByRole("dialog")).toHaveCount(0);
+
+  await page.keyboard.press("ControlOrMeta+k");
+  const palette = page.getByRole("dialog", { name: "Command palette" });
+  await expect(palette).toBeVisible();
+  await palette
+    .getByRole("combobox", { name: "Search" })
+    .fill("Keyboard shortcuts");
+  await palette.getByRole("option", { name: /Keyboard shortcuts/ }).click();
+
+  await expect(dialog).toBeVisible();
+  await expect(dialog.getByText("Command palette")).toBeVisible();
+  await expect(dialog.getByText("Next item")).toBeVisible();
+  await expect(dialog.getByText("Create work item")).toHaveCount(0);
+  await expect(dialog.getByText("Go to Home")).toHaveCount(0);
+  await page.keyboard.press("Escape");
+  await expect(dialog).toBeHidden();
+});
+
+test("C opens quick create anywhere the person can create in at least one project", async ({
+  page,
+}) => {
+  // Alpha sorts first; the member has no discipline there, only in Beta.
+  const seeded = await seedWorkspace({
+    name: "Alpha",
+    key: "ALPH",
+    users: ["Owner One", "Author Two", "Viewer Three"],
+    disciplines: { 0: "Product" },
+  });
+  const betaId = crypto.randomUUID();
+  await seeded.command({
+    type: "createProject",
+    projectId: betaId,
+    name: "Beta project",
+    key: "BETA",
+  });
+  const author = seeded.users[1]!;
+  const viewer = seeded.users[2]!;
+  await seeded.command({
+    type: "setProjectMember",
+    projectId: seeded.projectId,
+    userId: author.id,
+    role: "member",
+  });
+  await seeded.command({
+    type: "setProjectMember",
+    projectId: betaId,
+    userId: author.id,
+    role: "member",
+  });
+  await seeded.command({
+    type: "setProjectMember",
+    projectId: seeded.projectId,
+    userId: viewer.id,
+    role: "member",
+  });
+  const roster = await withDb((db) =>
+    directory(db, seeded.owner.id, seeded.organizationId),
+  );
+  const betaProduct = roster.disciplines.find(
+    (d) => d.projectId === betaId && d.name === "Product",
+  )!;
+  await seeded.command({
+    type: "setDisciplineMember",
+    projectId: betaId,
+    disciplineId: betaProduct.id,
+    userId: author.id,
+    member: true,
+  });
+
+  await page.setViewportSize({ width: 1280, height: 800 });
+  await signIn(page, author.email);
+
+  // Home, Inbox and Channels all open quick create targeting the writable project.
+  for (const [href, heading] of [
+    [paths.org(seeded.slug), "Home"],
+    [paths.inbox(seeded.slug), "Inbox"],
+    [paths.channels(seeded.slug), "Channels"],
+  ] as const) {
+    await page.goto(href);
+    await expect(
+      page.getByRole("heading", { name: heading, level: 1 }),
+    ).toBeVisible();
+    await page.keyboard.press("c");
+    const createDialog = page.getByRole("dialog", { name: /^Create/ });
+    await expect(createDialog).toBeVisible();
+    await expect(
+      createDialog.getByRole("button", { name: "Project: Beta project" }),
+    ).toBeVisible();
+    await page.keyboard.press("Escape");
+    await expect(createDialog).toBeHidden();
+  }
+
+  // Someone who cannot create in any project does not open quick create on C.
+  await signIn(page, viewer.email);
+  await page.goto(paths.org(seeded.slug));
+  await expect(
+    page.getByRole("heading", { name: "Home", level: 1 }),
+  ).toBeVisible();
+  await page.keyboard.press("c");
+  await expect(page.getByRole("dialog")).toHaveCount(0);
+});
+
+test("shortcuts do not leak into open menus, hidden split-view lists, or interactive controls", async ({
+  page,
+}) => {
+  const seeded = await seedWorkspace({
+    name: "Leaks",
+    key: "LEAK",
+    users: ["Ada Guard"],
+    disciplines: { 0: "Product" },
+  });
+  await seedItem(seeded, {
+    title: "First item",
+    description: "# Behavior\n\nDetails for the first item.",
+  });
+  await seedItem(seeded, {
+    title: "Second item",
+    description: "# Behavior\n\nDetails for the second item.",
+  });
+
+  await page.setViewportSize({ width: 1280, height: 800 });
+  await signIn(page, seeded.owner.email);
+
+  // 1. Typing C inside an open menu does not open quick create.
+  await page.goto(paths.org(seeded.slug));
+  await expect(
+    page.getByRole("heading", { name: "Home", level: 1 }),
+  ).toBeVisible();
+  await page.getByRole("button", { name: "Leaks" }).first().click();
+  await expect(page.getByRole("menu")).toBeVisible();
+  await page.keyboard.press("c");
+  await expect(page.getByRole("dialog", { name: /^Create/ })).toHaveCount(0);
+  await page.keyboard.press("Escape");
+
+  // 2. Below 65rem the split-view list is hidden and must not intercept ArrowDown.
+  await page.setViewportSize({ width: 900, height: 800 });
+  await page.goto(seeded.itemPath(1));
+  await expect(
+    page.getByRole("heading", { name: "First item", level: 1 }),
+  ).toBeVisible();
+  const splitList = page.locator("[data-work-item-list]");
+  await expect(splitList).toBeHidden();
+  await page.evaluate(() => {
+    (
+      window as unknown as { __arrowPrevented: boolean | null }
+    ).__arrowPrevented = null;
+    window.addEventListener(
+      "keydown",
+      (event) => {
+        if (event.key === "ArrowDown") {
+          (
+            window as unknown as { __arrowPrevented: boolean | null }
+          ).__arrowPrevented = event.defaultPrevented;
+        }
+      },
+      { once: true },
+    );
+  });
+  await page.keyboard.press("ArrowDown");
+  const hiddenPrevented = await page.evaluate(
+    () =>
+      (window as unknown as { __arrowPrevented: boolean | null })
+        .__arrowPrevented,
+  );
+  expect(hiddenPrevented).toBe(false);
+
+  // 3. On a visible list, ArrowDown on a row button is left to that button.
+  await page.setViewportSize({ width: 1280, height: 800 });
+  await page.goto(seeded.projectPath("/items"));
+  await expect(
+    page.getByRole("heading", { name: "All items", level: 1 }),
+  ).toBeVisible();
+  const rows = page.locator("[data-item-row]");
+  await expect(rows).toHaveCount(2);
+  const firstRow = rows.first();
+  const statusButton = firstRow.getByRole("button", { name: /^Status:/ });
+  await statusButton.focus();
+  await expect(statusButton).toBeFocused();
+  await page.evaluate(() => {
+    (
+      window as unknown as { __arrowPrevented: boolean | null }
+    ).__arrowPrevented = null;
+    window.addEventListener(
+      "keydown",
+      (event) => {
+        if (event.key === "ArrowDown") {
+          (
+            window as unknown as { __arrowPrevented: boolean | null }
+          ).__arrowPrevented = event.defaultPrevented;
+        }
+      },
+      { once: true },
+    );
+  });
+  await page.keyboard.press("ArrowDown");
+  const buttonPrevented = await page.evaluate(
+    () =>
+      (window as unknown as { __arrowPrevented: boolean | null })
+        .__arrowPrevented,
+  );
+  expect(buttonPrevented).toBe(false);
+  await expect(rows.nth(1)).not.toHaveAttribute("data-focused", "true");
+});

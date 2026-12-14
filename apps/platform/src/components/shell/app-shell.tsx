@@ -22,7 +22,6 @@ import { Button } from "@lictory/ui/button";
 import { track } from "@lictory/core/lib/analytics/client";
 import { cn } from "@lictory/core/lib/utils";
 import { scrimClass } from "@lictory/ui/dialog";
-import { paths } from "@lictory/core/lib/paths";
 import { enabledTypes } from "@lictory/core/lib/work-items";
 import type { WorkItem } from "@lictory/core/contracts/protocol";
 import {
@@ -32,6 +31,10 @@ import {
 } from "@lictory/platform/lib/navigation";
 import { signOut } from "@lictory/platform/lib/account";
 import { useSingleKeyShortcuts } from "@lictory/platform/lib/session";
+import {
+  matchShellShortcut,
+  type ShortcutPrefix,
+} from "@lictory/platform/lib/shortcuts";
 import { workspaceTitle } from "@lictory/platform/lib/document-title";
 import {
   rememberProject,
@@ -87,6 +90,10 @@ const loadQuickCreate = () =>
   import("@lictory/platform/components/workspace/quick-create").then(
     (m) => m.QuickCreate,
   );
+const loadShortcutsDialog = () =>
+  import("@lictory/platform/components/shell/shortcuts-dialog").then(
+    (m) => m.ShortcutsDialog,
+  );
 const loadIntelligenceDock = () =>
   import("@lictory/platform/components/intelligence/dock/dock").then(
     (m) => m.IntelligenceDock,
@@ -95,34 +102,15 @@ const CommandPalette = lazy(() =>
   loadCommandPalette().then((m) => ({ default: m })),
 );
 const QuickCreate = lazy(() => loadQuickCreate().then((m) => ({ default: m })));
+const ShortcutsDialog = lazy(() =>
+  loadShortcutsDialog().then((m) => ({ default: m })),
+);
 // Always present, but never needed for the first paint.
 const IntelligenceDock = lazy(() =>
   loadIntelligenceDock().then((m) => ({ default: m })),
 );
 
-function isTyping(target: EventTarget | null) {
-  const el = target as HTMLElement | null;
-  if (!el) return false;
-  const tag = el.tagName;
-  return (
-    tag === "INPUT" ||
-    tag === "TEXTAREA" ||
-    tag === "SELECT" ||
-    el.isContentEditable
-  );
-}
-
 const SIDEBAR_DEFAULT = 232;
-
-// `G` then one of these letters.
-const goTargets: Record<string, (org: string) => string> = {
-  h: paths.org,
-  i: paths.inbox,
-  c: paths.channels,
-  f: paths.factory,
-  d: paths.code,
-  s: paths.spaces,
-};
 
 // The workspace around every organization page: the organization rail, the
 // sidebar (full, compact, or a drawer on phones), the framed page, Litto's
@@ -168,9 +156,10 @@ function ShellFrame({
     query: "",
   });
   const [create, setCreate] = useState<QuickCreateOptions | null>(null);
+  const [shortcutsOpen, setShortcutsOpen] = useState(false);
   // The overlays unmount to close, before their dialog can hand focus back.
   const overlayOpener = useRef<Element | null>(null);
-  const overlayOpen = palette.open || create !== null;
+  const overlayOpen = palette.open || create !== null || shortcutsOpen;
   useEffect(() => {
     if (overlayOpen) return;
     const opener = overlayOpener.current;
@@ -198,6 +187,7 @@ function ShellFrame({
     const preload = () => {
       void loadCommandPalette();
       void loadQuickCreate();
+      void loadShortcutsDialog();
       setDockReady(true);
     };
     if (typeof requestIdleCallback === "function") {
@@ -207,10 +197,10 @@ function ShellFrame({
     const timer = setTimeout(preload, 1500);
     return () => clearTimeout(timer);
   }, []);
-  const toggleSidebar = () => {
+  const toggleSidebar = useCallback(() => {
     restoreSidebarFocus.current = true;
     toggleSidebarPreference();
-  };
+  }, [toggleSidebarPreference]);
   useEffect(() => {
     if (!restoreSidebarFocus.current) return;
     restoreSidebarFocus.current = false;
@@ -285,7 +275,13 @@ function ShellFrame({
     },
     [capabilitiesIn],
   );
-  const canCreate = canCreateIn(project?.id);
+  const creatableProject = useMemo(
+    () =>
+      (project && canCreateIn(project.id) ? project : undefined) ??
+      projects.find((p) => canCreateIn(p.id)),
+    [project, projects, canCreateIn],
+  );
+  const canCreate = Boolean(creatableProject);
   // The shell owns the document title: it stays mounted across in-workspace
   // navigations, so React updates the hoisted <title> in place instead of the
   // route metadata swapping the node on every page change.
@@ -302,7 +298,8 @@ function ShellFrame({
   // funnels here so a person without the capability gets one clear message.
   const openCreate = useCallback(
     (options?: QuickCreateOptions) => {
-      const projectId = options?.projectId ?? project?.id;
+      const projectId =
+        options?.projectId ?? creatableProject?.id ?? project?.id;
       if (!canCreateIn(projectId))
         return toast(
           "Your disciplines here can’t create work items. Ask a project administrator for one that can.",
@@ -319,6 +316,7 @@ function ShellFrame({
           ? new URLSearchParams(window.location.search).get("team")
           : null;
       overlayOpener.current ??= document.activeElement;
+      setShortcutsOpen(false);
       setCreate({
         kind: "story",
         intent:
@@ -337,6 +335,7 @@ function ShellFrame({
       });
     },
     [
+      creatableProject?.id,
       project?.id,
       routeProject?.id,
       canCreateIn,
@@ -350,61 +349,111 @@ function ShellFrame({
     (query = "") => {
       track("command_palette_opened", { organization_id: organization.id });
       overlayOpener.current ??= document.activeElement;
+      setShortcutsOpen(false);
       setPalette({ open: true, query });
     },
     [organization.id],
   );
-  const goPrefix = useRef(0);
+  const closePalette = useCallback(() => {
+    setPalette({ open: false, query: "" });
+  }, []);
+  const openShortcuts = useCallback(() => {
+    overlayOpener.current ??= document.activeElement;
+    setPalette({ open: false, query: "" });
+    setShortcutsOpen(true);
+  }, []);
+  const closeShortcuts = useCallback(() => {
+    setShortcutsOpen(false);
+  }, []);
+  const chordPrefix = useRef<ShortcutPrefix | null>(null);
   const singleKeyShortcuts = useSingleKeyShortcuts();
   const [drawerPath, setDrawerPath] = useState(pathname);
   if (drawerPath !== pathname) {
     setDrawerPath(pathname);
     setDrawer(false);
   }
+  const shortcutContext = useRef({
+    paletteOpen: palette.open,
+    shortcutsOpen,
+    singleKeyShortcuts,
+    canCreate,
+    organizationSlug: organization.slug,
+    router,
+    openCreate,
+    openPalette,
+    closePalette,
+    openShortcuts,
+    closeShortcuts,
+    toggleSidebar,
+  });
+  useEffect(() => {
+    shortcutContext.current = {
+      paletteOpen: palette.open,
+      shortcutsOpen,
+      singleKeyShortcuts,
+      canCreate,
+      organizationSlug: organization.slug,
+      router,
+      openCreate,
+      openPalette,
+      closePalette,
+      openShortcuts,
+      closeShortcuts,
+      toggleSidebar,
+    };
+  });
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => {
-      if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === "k") {
-        event.preventDefault();
-        if (!palette.open) openPalette();
-        else setPalette({ open: false, query: "" });
+      const ctx = shortcutContext.current;
+      const match = matchShellShortcut(event, {
+        singleKey: ctx.singleKeyShortcuts,
+        prefix: chordPrefix.current,
+        now: Date.now(),
+        hasOpenDialog: Boolean(
+          document.querySelector('[role="dialog"], [role="alertdialog"]'),
+        ),
+        shortcutsOpen: ctx.shortcutsOpen,
+      });
+      if (match.kind === "prefix") {
+        chordPrefix.current = { key: match.key, at: Date.now() };
         return;
       }
-      if (event.metaKey || event.ctrlKey || event.altKey) return;
-      // Single-character shortcuts can be turned off (account preferences).
-      if (!singleKeyShortcuts) return;
-      if (isTyping(event.target)) return;
-      // `G` then a module's letter goes there (G H Home, G I Inbox).
-      const goTo = goPrefix.current && Date.now() - goPrefix.current < 1200;
-      goPrefix.current = 0;
-      const target = goTo ? goTargets[event.key.toLowerCase()] : undefined;
-      if (target) {
-        event.preventDefault();
-        router.push(target(organization.slug));
-        return;
-      }
-      if (event.key === "g" && !event.shiftKey) {
-        goPrefix.current = Date.now();
-        return;
-      }
-      if (
-        event.key === "[" &&
-        window.matchMedia("(min-width: 64rem)").matches
-      ) {
-        event.preventDefault();
-        toggleSidebar();
-        return;
-      }
-      if (event.key === "c" && project) {
-        event.preventDefault();
-        openCreate();
-      } else if (event.key === "/") {
-        event.preventDefault();
-        openPalette("");
+      if (match.clearPrefix) chordPrefix.current = null;
+      if (match.kind !== "action") return;
+      switch (match.action.type) {
+        case "toggle-palette":
+          event.preventDefault();
+          if (ctx.paletteOpen) ctx.closePalette();
+          else ctx.openPalette();
+          return;
+        case "open-palette":
+          event.preventDefault();
+          ctx.openPalette("");
+          return;
+        case "create-item":
+          if (!ctx.canCreate) return;
+          event.preventDefault();
+          ctx.openCreate();
+          return;
+        case "toggle-sidebar":
+          if (!window.matchMedia("(min-width: 64rem)").matches) return;
+          event.preventDefault();
+          ctx.toggleSidebar();
+          return;
+        case "toggle-shortcuts":
+          event.preventDefault();
+          if (ctx.shortcutsOpen) ctx.closeShortcuts();
+          else ctx.openShortcuts();
+          return;
+        case "navigate":
+          event.preventDefault();
+          ctx.router.push(match.action.href(ctx.organizationSlug));
+          return;
       }
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  });
+  }, []);
   const shell = useMemo<ShellContextValue>(
     () => ({
       toast,
@@ -416,7 +465,7 @@ function ShellFrame({
     }),
     [toast, openPalette, openCreate, currentItem, project],
   );
-  const createHere = !!project && canCreate;
+  const createHere = canCreate;
   const onCreatePhone = createHere ? () => openCreate() : undefined;
   const phoneChrome = useMemo<PhoneChrome>(
     () => ({
@@ -580,12 +629,14 @@ function ShellFrame({
           {palette.open && (
             <CommandPalette
               initialQuery={palette.query}
-              onClose={() => setPalette({ open: false, query: "" })}
+              onClose={closePalette}
+              onOpenShortcuts={openShortcuts}
             />
           )}
           {create && (
             <QuickCreate options={create} onClose={() => setCreate(null)} />
           )}
+          {shortcutsOpen && <ShortcutsDialog onClose={closeShortcuts} />}
         </Suspense>
       </DockProvider>
     </ShellContext>
