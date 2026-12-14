@@ -1,12 +1,5 @@
-import {
-  appendFile,
-  mkdir,
-  readFile,
-  rm,
-  rmdir,
-  writeFile,
-} from "node:fs/promises";
-import { join, resolve } from "node:path";
+import { lstat, mkdir, readFile, rm, rmdir, writeFile } from "node:fs/promises";
+import { join } from "node:path";
 import { run } from "@lictory/runner/process";
 import type {
   AgentHarness,
@@ -35,10 +28,11 @@ import { runTurns, workspacePath } from "@lictory/runner/harness/turns";
 // sign-in it exits 41 with the reason on stderr, and it has no status
 // command, so doctor does not check sign-in.
 //
-// Gemini CLI reads MCP servers only from settings files, so the session
-// adds `lictory` to the worktree's `.gemini/settings.json` (the token stays
-// in the environment: `$LICTORY_SESSION_TOKEN`), keeps that change out of
-// commits and restores the file when the session ends.
+// Gemini CLI reads MCP servers only from settings files (a system settings
+// file must be owned by root), so the session adds `lictory` to the
+// worktree's `.gemini/settings.json` (the token stays in the environment:
+// `$LICTORY_SESSION_TOKEN`), keeps that change out of commits and restores
+// the file when the session ends.
 // GEMINI_CLI_TRUST_WORKSPACE trusts the worktree for these runs: an
 // untrusted folder ignores workspace settings and refuses headless runs.
 
@@ -72,66 +66,162 @@ export const gemini: AgentHarness = {
   },
 };
 
-// The worktree's `.gemini/settings.json` with Lictory's MCP server added,
-// and how to put it back. A repository's own file keeps its settings; git
-// skips the change (`--skip-worktree`) so it is never committed. A file the
-// session creates is excluded from git and removed at the end.
-export async function geminiSettings(ctx: HarnessContext) {
-  const file = join(ctx.worktree, SETTINGS);
-  const directory = join(ctx.worktree, ".gemini");
-  const original = await readFile(file, "utf8").catch(() => null);
-  let settings: Record<string, unknown> = {};
-  if (original !== null) {
-    try {
-      const parsed: unknown = JSON.parse(original);
-      if (!parsed || typeof parsed !== "object" || Array.isArray(parsed))
-        throw new Error("not a JSON object");
-      settings = parsed as Record<string, unknown>;
-    } catch (error) {
-      throw new Error(
-        `Gemini CLI reads Lictory's MCP server from ${SETTINGS}, and the repository's copy could not be read as JSON (${error instanceof Error ? error.message : String(error)}). Remove its comments, or run this agent with another harness.`,
-      );
-    }
+// Settings files may carry comments (Gemini CLI strips them): removes
+// `//` and `/* */` comments outside strings.
+export function stripComments(text: string) {
+  let out = "";
+  let inString = false;
+  for (let i = 0; i < text.length; i++) {
+    const c = text[i]!;
+    if (inString) {
+      out += c;
+      if (c === "\\") out += text[++i] ?? "";
+      else if (c === '"') inString = false;
+    } else if (c === '"') {
+      inString = true;
+      out += c;
+    } else if (c === "/" && text[i + 1] === "/") {
+      while (i < text.length && text[i] !== "\n") i++;
+      out += "\n";
+    } else if (c === "/" && text[i + 1] === "*") {
+      const close = text.indexOf("*/", i + 2);
+      i = close < 0 ? text.length : close + 1;
+    } else out += c;
   }
-  const servers =
-    settings.mcpServers && typeof settings.mcpServers === "object"
-      ? (settings.mcpServers as Record<string, unknown>)
-      : {};
-  const merged = {
-    ...settings,
-    mcpServers: {
-      ...servers,
-      lictory: {
-        type: "http",
-        url: ctx.lictory.mcpUrl,
-        headers: { Authorization: "Bearer $LICTORY_SESSION_TOKEN" },
-        trust: true,
-      },
+  return out;
+}
+
+function settingsObject(text: string): Record<string, unknown> {
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(stripComments(text));
+  } catch (error) {
+    throw new Error(
+      `${SETTINGS} in the repository is not valid JSON (${error instanceof Error ? error.message : String(error)}), so Gemini CLI cannot get Lictory's MCP server from it. Fix the file, or run this agent with another harness.`,
+    );
+  }
+  if (!parsed || typeof parsed !== "object" || Array.isArray(parsed))
+    throw new Error(
+      `${SETTINGS} in the repository is not a JSON object, so Gemini CLI cannot get Lictory's MCP server from it. Fix the file, or run this agent with another harness.`,
+    );
+  return parsed as Record<string, unknown>;
+}
+
+const serversOf = (settings: Record<string, unknown>) =>
+  settings.mcpServers &&
+  typeof settings.mcpServers === "object" &&
+  !Array.isArray(settings.mcpServers)
+    ? { ...(settings.mcpServers as Record<string, unknown>) }
+    : {};
+
+const withoutLictory = (settings: Record<string, unknown>) => {
+  const servers = serversOf(settings);
+  delete servers.lictory;
+  const rest = { ...settings };
+  delete rest.mcpServers;
+  return Object.keys(servers).length ? { ...rest, mcpServers: servers } : rest;
+};
+
+// One file of the worktree the session changes, and how to put it back.
+// A tracked file's change is hidden from git (`--skip-worktree`), so
+// neither the agent's commits nor the runner's pick it up. Symbolic links
+// are refused: the runner would write wherever they point.
+async function patch(
+  ctx: HarnessContext,
+  relative: string,
+  change: (current: string | null) => string,
+) {
+  const path = join(ctx.worktree, relative);
+  const info = await lstat(path).catch(() => null);
+  if (info && !info.isFile())
+    throw new Error(
+      `${relative} in the repository is not a regular file, so the runner does not change it for Gemini CLI. Replace it with a file, or run this agent with another harness.`,
+    );
+  const original = info ? await readFile(path, "utf8") : null;
+  const git = (args: string[]) => run("git", args, { cwd: ctx.worktree });
+  const tracked =
+    original !== null &&
+    (await git(["ls-files", "--error-unmatch", relative])).code === 0;
+  if (tracked) await git(["update-index", "--skip-worktree", relative]);
+  const written = change(original);
+  await writeFile(path, written);
+  return {
+    original,
+    written,
+    path,
+    async restore(content: string | null) {
+      if (content === null) await rm(path, { force: true });
+      else await writeFile(path, content);
+      if (tracked) await git(["update-index", "--no-skip-worktree", relative]);
     },
   };
-  const git = (args: string[]) => run("git", args, { cwd: ctx.worktree });
-  const createdDirectory = await mkdir(directory, { recursive: true });
-  if (original === null) {
-    const exclude = await git(["rev-parse", "--git-path", "info/exclude"]);
-    if (exclude.code === 0) {
-      const path = resolve(ctx.worktree, exclude.stdout.trim());
-      const current = await readFile(path, "utf8").catch(() => "");
-      if (!current.split("\n").includes(`/${SETTINGS}`))
-        await appendFile(
-          path,
-          `${current && !current.endsWith("\n") ? "\n" : ""}/${SETTINGS}\n`,
-        );
+}
+
+// Adds Lictory's MCP server to the worktree's `.gemini/settings.json`
+// (keeping the repository's own settings) and returns how to undo it. A
+// new file is ignored through a `.gemini/.gitignore` of this worktree only.
+// At the end the file is put back as it was; if the agent changed it, its
+// change stays (without Lictory's server) for the runner to commit.
+export async function geminiSettings(ctx: HarnessContext) {
+  const directory = join(ctx.worktree, ".gemini");
+  const existing = await lstat(directory).catch(() => null);
+  if (existing && !existing.isDirectory())
+    throw new Error(
+      ".gemini in the repository is not a directory, so the runner cannot give Gemini CLI Lictory's MCP server. Replace it with a directory, or run this agent with another harness.",
+    );
+  if (!existing) await mkdir(directory);
+  const server = {
+    type: "http",
+    url: ctx.lictory.mcpUrl,
+    headers: { Authorization: "Bearer $LICTORY_SESSION_TOKEN" },
+    trust: true,
+  };
+  const undo: (() => Promise<void>)[] = [];
+  try {
+    const settings = await patch(ctx, SETTINGS, (current) => {
+      const own = current === null ? {} : settingsObject(current);
+      const servers = serversOf(own);
+      return `${JSON.stringify({ ...own, mcpServers: { ...servers, lictory: server } }, null, 2)}\n`;
+    });
+    undo.push(async () => {
+      const now = await readFile(settings.path, "utf8").catch(() => null);
+      if (now === null || now === settings.written)
+        return settings.restore(settings.original);
+      const kept = withoutLictory(settingsObject(now));
+      await settings.restore(
+        settings.original === null && !Object.keys(kept).length
+          ? null
+          : `${JSON.stringify(kept, null, 2)}\n`,
+      );
+    });
+    const ignored =
+      (
+        await run("git", ["check-ignore", "--quiet", SETTINGS], {
+          cwd: ctx.worktree,
+        })
+      ).code === 0;
+    const tracked =
+      (
+        await run("git", ["ls-files", "--error-unmatch", SETTINGS], {
+          cwd: ctx.worktree,
+        })
+      ).code === 0;
+    if (!ignored && !tracked) {
+      const gitignore = await patch(ctx, ".gemini/.gitignore", (current) =>
+        current === null
+          ? "settings.json\n.gitignore\n"
+          : `${current}${current.endsWith("\n") || !current ? "" : "\n"}settings.json\n`,
+      );
+      undo.push(() => gitignore.restore(gitignore.original));
     }
-  } else await git(["update-index", "--skip-worktree", SETTINGS]);
-  await writeFile(file, `${JSON.stringify(merged, null, 2)}\n`);
+  } catch (error) {
+    for (const step of undo.reverse()) await step().catch(() => undefined);
+    if (!existing) await rmdir(directory).catch(() => undefined);
+    throw error;
+  }
   return async () => {
-    if (original === null) {
-      await rm(file, { force: true });
-      if (createdDirectory) await rmdir(directory).catch(() => undefined);
-      return;
-    }
-    await writeFile(file, original);
-    await git(["update-index", "--no-skip-worktree", SETTINGS]);
+    for (const step of undo.reverse()) await step();
+    if (!existing) await rmdir(directory).catch(() => undefined);
   };
 }
 
@@ -151,6 +241,7 @@ function startGemini(ctx: HarnessContext): HarnessRun {
   let sessionId: string | null = null;
   let text = "";
   let lastMessage = "";
+  let lastError: string | null = null;
   let restore: (() => Promise<void>) | null = null;
 
   const endMessage = () => {
@@ -165,6 +256,7 @@ function startGemini(ctx: HarnessContext): HarnessRun {
     },
     spawn(prompt) {
       text = "";
+      lastError = null;
       return ctx.exec.spawn(
         settings.command ?? "gemini",
         [
@@ -255,18 +347,24 @@ function startGemini(ctx: HarnessContext): HarnessRun {
           break;
         }
         case "error":
-          if (line.message) ctx.emit("error", { message: line.message });
+          if (line.message) {
+            ctx.emit("error", { message: line.message });
+            if (line.severity === "error") lastError = line.message;
+          }
           break;
         case "result":
           endMessage();
           if (line.status === "error")
             turn.error =
-              line.error?.message ?? "Gemini CLI ended the turn with an error.";
+              line.error?.message ??
+              lastError ??
+              "Gemini CLI ended the turn with an error.";
           break;
         default:
           break;
       }
     },
+    resumable: () => sessionId !== null,
     summary: () => lastMessage || undefined,
     async cleanup() {
       await restore?.();

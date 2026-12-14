@@ -405,7 +405,7 @@ function RunnerRow({
                         `${harnessLabels[h.id as HarnessId] ?? h.id}${h.version ? ` ${h.version}` : ""}`,
                     )
                     .join(", ")
-                : "None found. Install Claude Code or Codex, then restart the runner."}
+                : "None found. Install Claude Code, Codex, OpenCode or Gemini CLI, then restart the runner."}
             </Fact>
             <Fact label="Isolation">
               {runner.isolation === "container"
@@ -606,7 +606,8 @@ function AddRunnerDialog({ onClose }: { onClose: () => void }) {
           <p className="text-xs text-muted-foreground">
             The token works once and expires{" "}
             <time dateTime={token.expiresAt}>{expiresIn(token.expiresAt)}</time>
-            . Agents also need Claude Code or Codex on the machine.
+            . Agents also need Claude Code, Codex, OpenCode or Gemini CLI on the
+            machine.
           </p>
           {/* A release published before runner downloads existed has no
               installer, so curl answers 404: the same runner from source. */}

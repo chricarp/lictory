@@ -260,6 +260,7 @@ function startOpencode(ctx: HarnessContext): HarnessRun {
           break;
       }
     },
+    resumable: () => sessionId !== null,
     summary: () => lastMessage || undefined,
   });
 }

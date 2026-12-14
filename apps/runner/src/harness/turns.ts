@@ -25,6 +25,10 @@ export type TurnHarness = {
   spawn(prompt: string): ChildProcess;
   // One line of the turn's standard output.
   line(raw: string, turn: TurnState): void;
+  // Whether the next turn continues the harness's session: false until
+  // its output named the session (a turn interrupted at startup), and the
+  // next message then carries the first prompt again.
+  resumable(): boolean;
   // The agent's last message, for the session's summary.
   summary(): string | undefined;
   // After the last turn, also when the run failed or was stopped.
@@ -76,10 +80,14 @@ export function runTurns(
         if (stopped) break;
         if (error && !interrupted)
           return { outcome: "failed", error, summary: harness.summary() };
-        prompt = await ctx.nextMessage(
+        const next = await ctx.nextMessage(
           interrupted ? INTERRUPTED_WAIT_MS : IDLE_GRACE_MS,
           waiting.signal,
         );
+        prompt =
+          next === null || harness.resumable()
+            ? next
+            : `${firstPrompt}\n\n---\n\n${next}`;
       }
       return { outcome: "completed", summary: harness.summary() };
     } catch (error) {
@@ -112,7 +120,7 @@ export function runTurns(
       const running = child;
       running?.kill("SIGTERM");
       setTimeout(() => {
-        if (running && running.exitCode === null && running.signalCode === null)
+        if (running?.exitCode === null && running.signalCode === null)
           running.kill("SIGKILL");
       }, 5_000).unref();
     },

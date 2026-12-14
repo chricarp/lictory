@@ -445,7 +445,8 @@ mcp_servers.lictory.url`, `bearer_token_env_var`) is not verified against
   in the scratch directory, the `lictory` MCP server with
   `{env:LICTORY_SESSION_TOKEN}` and `codemode: false`, and an
   `external_directory` deny rule. `run` rejects what a rule would ask, so no
-  approval requests; heartbeats report `rules`. OpenCode 1 (other config and
+  approval requests; otherwise OpenCode's default rules allow every edit and
+  command. Heartbeats report `rules`. OpenCode 1 (other config and
   output) is not reported. Readiness from `opencode auth list --format json`.
 - **Gemini CLI**: `gemini --prompt=<text> --output-format stream-json
 --approval-mode yolo`, `--resume <session_id>` for follow-up messages; one
@@ -453,10 +454,16 @@ mcp_servers.lictory.url`, `bearer_token_env_var`) is not verified against
   whatever would need approval, so it runs in `yolo` (reported as such).
   MCP servers come only from settings files: the adapter merges `lictory`
   into the worktree's `.gemini/settings.json` (`$LICTORY_SESSION_TOKEN` in
-  the header), hides it from git (`info/exclude` for a new file,
-  `--skip-worktree` for a tracked one) and restores the file at the end;
+  the header; comments in a repository's file are tolerated, symbolic links
+  refused), hides it from git (a self-ignoring `.gemini/.gitignore` of this
+  worktree for a new file, `--skip-worktree` for a tracked one) and restores
+  the file at the end, keeping an edit the agent made to it (without
+  `lictory`) for the runner to commit. A system settings file would not
+  touch the worktree, but Gemini CLI loads one only when root owns it.
   `GEMINI_CLI_TRUST_WORKSPACE=true` so the worktree's settings apply. No
   sign-in probe (Gemini CLI has no status command; unsigned runs exit 41).
+- Both: a turn interrupted before the harness named its session starts a
+  new one, so the next message carries the first prompt again.
 - Both were built from each tool's source and documentation (OpenCode
   2.5.1, Gemini CLI 0.73.0) and tested against stand-in binaries; no live
   model run.

@@ -483,7 +483,7 @@ function posture(config: RunnerConfig, installed: string[]) {
     `Codex sandbox ${config.codexSandbox}: ${codexSandboxes[config.codexSandbox]}`,
     ...(installed.includes("opencode")
       ? [
-          "OpenCode: its permission rules decide, a rule that would ask a person refuses, file tools stay in the worktree",
+          "OpenCode: edits files in the worktree and runs any command without asking, unless its permission rules deny it; a rule that would ask a person refuses",
         ]
       : []),
     ...(installed.includes("gemini")

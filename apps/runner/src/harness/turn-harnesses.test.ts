@@ -6,6 +6,7 @@ import {
   readFile,
   rm,
   stat,
+  symlink,
   writeFile,
 } from "node:fs/promises";
 import { tmpdir } from "node:os";
@@ -39,6 +40,8 @@ type Turn = {
   // Waits for SIGINT, prints `interrupted` and exits 130.
   hang?: boolean;
   interrupted?: unknown[];
+  // The agent edits the worktree's Gemini settings during the turn.
+  writeSettings?: string;
 };
 type Recorded = {
   args: string[];
@@ -63,7 +66,7 @@ async function fakeCli(version: string, turns: Turn[]) {
   await writeFile(
     command,
     `#!${process.execPath}
-import { appendFileSync, existsSync, readFileSync } from "node:fs";
+import { appendFileSync, existsSync, readFileSync, writeFileSync } from "node:fs";
 import { execFileSync } from "node:child_process";
 const args = process.argv.slice(2);
 if (args.includes("--version")) {
@@ -80,6 +83,7 @@ if (args.includes("--version")) {
   const env = {};
   for (const key of ["LICTORY_SESSION_TOKEN", "GEMINI_CLI_TRUST_WORKSPACE", "OPENCODE_CONFIG_CONTENT"]) env[key] = process.env[key];
   appendFileSync(log, JSON.stringify({ args, stdin, env, settings, status }) + "\\n");
+  if (turn.writeSettings) writeFileSync(".gemini/settings.json", turn.writeSettings);
   const print = (lines) => { for (const line of lines) process.stdout.write(JSON.stringify(line) + "\\n"); };
   print(turn.lines);
   if (turn.stderr) process.stderr.write(turn.stderr);
@@ -399,14 +403,19 @@ void test("Gemini CLI: a session runs headless, its stream becomes session event
     { message: "Loop detected, stopping execution" },
   ]);
 
-  // Nothing of the configuration is left to commit.
+  // Nothing of the configuration is left to commit, and the repository's
+  // shared excludes (other worktrees of the cache) are untouched.
   await assert.rejects(stat(join(worktree, ".gemini")));
+  assert.equal(
+    await readFile(join(worktree, ".git", "info", "exclude"), "utf8"),
+    ".lictory\n",
+  );
   assert.equal(git(worktree, "status", "--porcelain"), "");
 });
 
 void test("Gemini CLI: a repository's own settings keep their servers, the change is never committed and the file is restored", async () => {
   const own =
-    '{\n  "mcpServers": { "docs": { "httpUrl": "https://docs.example.test/mcp" } },\n  "model": { "name": "gemini-3-flash" }\n}\n';
+    '{\n  // For contributors\n  "mcpServers": { "docs": { "httpUrl": "https://docs.example.test/mcp" } },\n  /* "//" in a string stays */ "model": { "name": "gemini-3-flash", "note": "a // b" }\n}\n';
   const worktree = await repository({ ".gemini/settings.json": own });
   const cli = await fakeCli("0.73.0", [
     { lines: geminiTurn("gem-2", "Done.") },
@@ -421,7 +430,7 @@ void test("Gemini CLI: a repository's own settings keep their servers, the chang
     model: unknown;
   };
   assert.deepEqual(Object.keys(settings.mcpServers), ["docs", "lictory"]);
-  assert.deepEqual(settings.model, { name: "gemini-3-flash" });
+  assert.deepEqual(settings.model, { name: "gemini-3-flash", note: "a // b" });
   // `git add --all` during the session would not pick it up.
   assert.equal(turn!.status, "");
 
@@ -433,6 +442,112 @@ void test("Gemini CLI: a repository's own settings keep their servers, the chang
     git(worktree, "ls-files", "-v", ".gemini/settings.json"),
     "H .gemini/settings.json\n",
   );
+});
+
+void test("Gemini CLI: an edit the agent makes to the settings stays without Lictory's server; a symbolic link is never written through", async () => {
+  const worktree = await repository();
+  const edited = JSON.stringify({
+    mcpServers: {
+      lictory: { type: "http", url: MCP_URL },
+      docs: { httpUrl: "https://docs.example.test/mcp" },
+    },
+  });
+  const cli = await fakeCli("0.73.0", [
+    {
+      lines: geminiTurn("gem-4", "Added the docs server."),
+      writeSettings: edited,
+    },
+  ]);
+  const { ctx } = context(worktree, "gemini", cli.command, []);
+  assert.equal((await gemini.start(ctx).done).outcome, "completed");
+  assert.deepEqual(
+    JSON.parse(await readFile(join(worktree, ".gemini/settings.json"), "utf8")),
+    { mcpServers: { docs: { httpUrl: "https://docs.example.test/mcp" } } },
+  );
+  // The runner commits it with the rest of the agent's work.
+  assert.equal(
+    git(worktree, "status", "--porcelain", "--untracked-files=all"),
+    "?? .gemini/settings.json\n",
+  );
+
+  const outside = join(scratch, `outside-${++counter}.json`);
+  await writeFile(outside, "{}\n");
+  const linked = await repository();
+  await mkdir(join(linked, ".gemini"));
+  await symlink(outside, join(linked, ".gemini", "settings.json"));
+  const never = await fakeCli("0.73.0", []);
+  const refused = await gemini.start(
+    context(linked, "gemini", never.command, []).ctx,
+  ).done;
+  assert.equal(refused.outcome, "failed");
+  assert.match(
+    refused.error!,
+    /^\.gemini\/settings\.json in the repository is not a regular file/,
+  );
+  assert.equal(await readFile(outside, "utf8"), "{}\n");
+  assert.deepEqual(await never.turnsSeen(), []);
+});
+
+void test("Gemini CLI: stopping ends the turn and still restores the worktree", async () => {
+  const worktree = await repository();
+  const cli = await fakeCli("0.73.0", [
+    {
+      lines: [
+        {
+          type: "init",
+          timestamp: at,
+          session_id: "gem-5",
+          model: "gemini-3-pro",
+        },
+        {
+          type: "message",
+          timestamp: at,
+          role: "assistant",
+          content: "Working",
+          delta: true,
+        },
+      ],
+      hang: true,
+    },
+  ]);
+  const { ctx, firstText } = context(worktree, "gemini", cli.command, []);
+  const running = gemini.start(ctx);
+  await firstText;
+  running.stop();
+  assert.equal((await running.done).outcome, "completed");
+  await assert.rejects(stat(join(worktree, ".gemini")));
+  assert.equal(git(worktree, "status", "--porcelain"), "");
+});
+
+void test("Gemini CLI: a turn interrupted before it named its session sends the first prompt again", async () => {
+  const worktree = await repository();
+  const cli = await fakeCli("0.73.0", [
+    {
+      lines: [
+        {
+          type: "message",
+          timestamp: at,
+          role: "assistant",
+          content: "Starting",
+          delta: true,
+        },
+      ],
+      hang: true,
+    },
+    { lines: geminiTurn("gem-6", "Done.") },
+  ]);
+  const { ctx, firstText } = context(worktree, "gemini", cli.command, [
+    "Use the v2 client",
+  ]);
+  const running = gemini.start(ctx);
+  await firstText;
+  running.interrupt();
+  assert.equal((await running.done).outcome, "completed");
+  const [, second] = await cli.turnsSeen();
+  assert.ok(!second!.args.includes("--resume"));
+  const prompt = second!.args.find((a) => a.startsWith("--prompt="))!;
+  assert.match(prompt, /^--prompt=You are working in a Lictory agent session/);
+  assert.match(prompt, /Fix the login bug\n\n---\n\nUse the v2 client$/);
 });
 
 void test("Gemini CLI: an interrupt stops the turn and waits for the person; failures say what happened", async () => {
