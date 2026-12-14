@@ -486,6 +486,20 @@ void test("Gemini CLI: an edit the agent makes to the settings stays without Lic
   );
   assert.equal(await readFile(outside, "utf8"), "{}\n");
   assert.deepEqual(await never.turnsSeen(), []);
+
+  // A repository file Gemini CLI could not read either: the session fails
+  // with the reason and git's view of the file is left as it was.
+  const broken = await repository({ ".gemini/settings.json": "{ model: " });
+  const unreadable = await gemini.start(
+    context(broken, "gemini", never.command, []).ctx,
+  ).done;
+  assert.equal(unreadable.outcome, "failed");
+  assert.match(unreadable.error!, /is not valid JSON/);
+  assert.equal(
+    git(broken, "ls-files", "-v", ".gemini/settings.json"),
+    "H .gemini/settings.json\n",
+  );
+  assert.equal(git(broken, "status", "--porcelain"), "");
 });
 
 void test("Gemini CLI: stopping ends the turn and still restores the worktree", async () => {

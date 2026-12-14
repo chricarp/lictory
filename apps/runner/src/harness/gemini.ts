@@ -138,12 +138,12 @@ async function patch(
       `${relative} in the repository is not a regular file, so the runner does not change it for Gemini CLI. Replace it with a file, or run this agent with another harness.`,
     );
   const original = info ? await readFile(path, "utf8") : null;
+  const written = change(original);
   const git = (args: string[]) => run("git", args, { cwd: ctx.worktree });
   const tracked =
     original !== null &&
     (await git(["ls-files", "--error-unmatch", relative])).code === 0;
   if (tracked) await git(["update-index", "--skip-worktree", relative]);
-  const written = change(original);
   await writeFile(path, written);
   return {
     original,
@@ -187,7 +187,13 @@ export async function geminiSettings(ctx: HarnessContext) {
       const now = await readFile(settings.path, "utf8").catch(() => null);
       if (now === null || now === settings.written)
         return settings.restore(settings.original);
-      const kept = withoutLictory(settingsObject(now));
+      let kept: Record<string, unknown>;
+      try {
+        kept = withoutLictory(settingsObject(now));
+      } catch {
+        // The agent left it unreadable: its file, as it is.
+        return settings.restore(now);
+      }
       await settings.restore(
         settings.original === null && !Object.keys(kept).length
           ? null
