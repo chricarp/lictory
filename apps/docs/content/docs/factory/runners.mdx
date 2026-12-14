@@ -53,6 +53,23 @@ installer (or pass `--token-stdin` / `LICTORY_RUNNER_TOKEN` to
 `lictory-runner register`). When run as root on Linux with `--service`, the
 installer installs a system service (`--system`) automatically.
 
+A release published before runner downloads existed has no runner files, so
+the download answers 404. Build the same runner from that release's tag with
+[Bun](https://bun.sh) and git:
+
+```sh title="Build from source and register"
+git clone --depth 1 --branch v<server release> https://github.com/chricarp/lictory.git && cd lictory
+bun install --frozen-lockfile
+bun run --cwd apps/runner build linux-x64   # or linux-arm64, darwin-arm64, darwin-x64
+mkdir -p ~/.local/bin && cp apps/runner/dist/lictory-runner-linux-x64 ~/.local/bin/lictory-runner
+~/.local/bin/lictory-runner register --url https://lictory.example.com --token lrt_…
+~/.local/bin/lictory-runner install-service --enable
+```
+
+On Windows, build `windows-x64` (or `windows-arm64`) and run
+`.\apps\runner\dist\lictory-runner-windows-x64.exe register …`, then
+`install-service`.
+
 The installer puts `lictory-runner` in `/usr/local/bin` when it can write
 there, otherwise in `~/.local/bin` (`--dir` chooses another directory); on
 Windows in `%LOCALAPPDATA%\Programs\lictory-runner`, which it adds to your
