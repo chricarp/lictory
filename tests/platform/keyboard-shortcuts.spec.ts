@@ -1,4 +1,4 @@
-import { test, expect } from "@playwright/test";
+import { test, expect, type Page } from "@playwright/test";
 import { directory } from "@lictory/core/domain/service";
 import { paths } from "@lictory/core/lib/paths";
 import { expectNoAccessibilityViolations } from "../helpers/accessibility";
@@ -9,6 +9,26 @@ test.beforeEach(async ({ context, page }) => {
   await context.setExtraHTTPHeaders({ "x-forwarded-for": clientAddress() });
   await page.emulateMedia({ reducedMotion: "reduce" });
 });
+
+// Press a key and observe synchronously whether any window listener called
+// preventDefault() on it (avoids racy negative dialog assertions with lazy overlays).
+async function pressAndCheckPrevented(page: Page, key: string) {
+  await page.evaluate((targetKey) => {
+    const win = window as unknown as { __keyPrevented: boolean | null };
+    win.__keyPrevented = null;
+    const onKey = (event: KeyboardEvent) => {
+      if (event.key !== targetKey) return;
+      win.__keyPrevented = event.defaultPrevented;
+      window.removeEventListener("keydown", onKey);
+    };
+    window.addEventListener("keydown", onKey);
+  }, key);
+  await page.keyboard.press(key);
+  return page.evaluate(
+    () =>
+      (window as unknown as { __keyPrevented: boolean | null }).__keyPrevented,
+  );
+}
 
 test("shortcut help opens with ? and the command palette, respecting WCAG 2.1.4", async ({
   page,
@@ -55,7 +75,7 @@ test("shortcut help opens with ? and the command palette, respecting WCAG 2.1.4"
   await expect(
     page.getByRole("heading", { name: "Home", level: 1 }),
   ).toBeVisible();
-  await page.keyboard.press("?");
+  expect(await pressAndCheckPrevented(page, "?")).toBe(false);
   await expect(page.getByRole("dialog")).toHaveCount(0);
 
   await page.keyboard.press("ControlOrMeta+k");
@@ -155,11 +175,11 @@ test("C opens quick create anywhere the person can create in at least one projec
   await expect(
     page.getByRole("heading", { name: "Home", level: 1 }),
   ).toBeVisible();
-  await page.keyboard.press("c");
+  expect(await pressAndCheckPrevented(page, "c")).toBe(false);
   await expect(page.getByRole("dialog")).toHaveCount(0);
 });
 
-test("shortcuts do not leak into open menus, hidden split-view lists, or interactive controls", async ({
+test("shortcuts work after client navigation and do not leak into menus, hidden lists, or buttons", async ({
   page,
 }) => {
   const seeded = await seedWorkspace({
@@ -180,18 +200,36 @@ test("shortcuts do not leak into open menus, hidden split-view lists, or interac
   await page.setViewportSize({ width: 1280, height: 800 });
   await signIn(page, seeded.owner.email);
 
-  // 1. Typing C inside an open menu does not open quick create.
+  // 1. Navigating via the command palette puts focus on #main; J and Enter
+  // still navigate and open items in the visible list.
   await page.goto(paths.org(seeded.slug));
   await expect(
     page.getByRole("heading", { name: "Home", level: 1 }),
   ).toBeVisible();
+  await page.keyboard.press("ControlOrMeta+k");
+  const palette = page.getByRole("dialog", { name: "Command palette" });
+  await expect(palette).toBeVisible();
+  await palette.getByRole("combobox", { name: "Search" }).fill("All items");
+  await palette.getByRole("option", { name: /All items/ }).click();
+  await expect(
+    page.getByRole("heading", { name: "All items", level: 1 }),
+  ).toBeVisible();
+  const rows = page.locator("[data-item-row]");
+  await expect(rows).toHaveCount(2);
+  await expect(page.locator("#main")).toBeFocused();
+  await page.keyboard.press("j");
+  await expect(rows.first()).toHaveAttribute("data-focused", "true");
+  await page.keyboard.press("Enter");
+  await expect(page).toHaveURL(/\/items\/LEAK-/);
+
+  // 2. Typing C inside an open menu does not open quick create.
   await page.getByRole("button", { name: "Leaks" }).first().click();
   await expect(page.getByRole("menu")).toBeVisible();
-  await page.keyboard.press("c");
+  expect(await pressAndCheckPrevented(page, "c")).toBe(false);
   await expect(page.getByRole("dialog", { name: /^Create/ })).toHaveCount(0);
   await page.keyboard.press("Escape");
 
-  // 2. Below 65rem the split-view list is hidden and must not intercept ArrowDown.
+  // 3. Below 65rem the split-view list is hidden and must not intercept ArrowDown.
   await page.setViewportSize({ width: 900, height: 800 });
   await page.goto(seeded.itemPath(1));
   await expect(
@@ -199,64 +237,18 @@ test("shortcuts do not leak into open menus, hidden split-view lists, or interac
   ).toBeVisible();
   const splitList = page.locator("[data-work-item-list]");
   await expect(splitList).toBeHidden();
-  await page.evaluate(() => {
-    (
-      window as unknown as { __arrowPrevented: boolean | null }
-    ).__arrowPrevented = null;
-    window.addEventListener(
-      "keydown",
-      (event) => {
-        if (event.key === "ArrowDown") {
-          (
-            window as unknown as { __arrowPrevented: boolean | null }
-          ).__arrowPrevented = event.defaultPrevented;
-        }
-      },
-      { once: true },
-    );
-  });
-  await page.keyboard.press("ArrowDown");
-  const hiddenPrevented = await page.evaluate(
-    () =>
-      (window as unknown as { __arrowPrevented: boolean | null })
-        .__arrowPrevented,
-  );
-  expect(hiddenPrevented).toBe(false);
+  expect(await pressAndCheckPrevented(page, "ArrowDown")).toBe(false);
 
-  // 3. On a visible list, ArrowDown on a row button is left to that button.
+  // 4. On a visible list, ArrowDown on a row button is left to that button.
   await page.setViewportSize({ width: 1280, height: 800 });
   await page.goto(seeded.projectPath("/items"));
   await expect(
     page.getByRole("heading", { name: "All items", level: 1 }),
   ).toBeVisible();
-  const rows = page.locator("[data-item-row]");
   await expect(rows).toHaveCount(2);
-  const firstRow = rows.first();
-  const statusButton = firstRow.getByRole("button", { name: /^Status:/ });
+  const statusButton = rows.first().getByRole("button", { name: /^Status:/ });
   await statusButton.focus();
   await expect(statusButton).toBeFocused();
-  await page.evaluate(() => {
-    (
-      window as unknown as { __arrowPrevented: boolean | null }
-    ).__arrowPrevented = null;
-    window.addEventListener(
-      "keydown",
-      (event) => {
-        if (event.key === "ArrowDown") {
-          (
-            window as unknown as { __arrowPrevented: boolean | null }
-          ).__arrowPrevented = event.defaultPrevented;
-        }
-      },
-      { once: true },
-    );
-  });
-  await page.keyboard.press("ArrowDown");
-  const buttonPrevented = await page.evaluate(
-    () =>
-      (window as unknown as { __arrowPrevented: boolean | null })
-        .__arrowPrevented,
-  );
-  expect(buttonPrevented).toBe(false);
+  expect(await pressAndCheckPrevented(page, "ArrowDown")).toBe(false);
   await expect(rows.nth(1)).not.toHaveAttribute("data-focused", "true");
 });

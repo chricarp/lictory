@@ -232,6 +232,7 @@ export function IssueList({
   const [cursorShown, setCursorShown] = useState(true);
   // The element that had focus when j/k last moved the cursor.
   const navigatedFrom = useRef<HTMLElement | null>(null);
+  const containerRef = useRef<HTMLDivElement>(null);
   const listRef = useRef<HTMLUListElement>(null);
   const { previewed, target: previewTarget } = useItemPreview();
   const previewedItem = previewed
@@ -370,7 +371,15 @@ export function IssueList({
   }
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => {
-      if (!canListHandleKey(event, listRef.current, document)) return;
+      if (
+        !canListHandleKey(
+          event,
+          listRef.current,
+          document,
+          containerRef.current,
+        )
+      )
+        return;
       const target = event.target as HTMLElement | null;
       // Enter activates the focused control (search toggle, menus, links),
       // unless j/k moved the cursor while that control kept focus: a row link
@@ -633,7 +642,7 @@ export function IssueList({
     </>
   );
   return (
-    <div className="flex h-full min-h-0 flex-col">
+    <div ref={containerRef} className="flex h-full min-h-0 flex-col">
       {compact ? (
         // Beside an open item, whose title is the page's heading.
         <header className="flex h-11 shrink-0 items-center gap-2 border-b px-3">

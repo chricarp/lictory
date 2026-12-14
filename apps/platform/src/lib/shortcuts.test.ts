@@ -308,14 +308,20 @@ void test("shell single-key shortcuts skip text fields, menus, listboxes and com
 void test("canListHandleKey requires visible list, body/list focus, and yields arrows to interactive controls", () => {
   const body = makeElement("body");
   const html = makeElement("html");
-  const visibleList = makeElement("ul", { visible: true });
-  const hiddenList = makeElement("ul", { visible: false });
+  const main = makeElement("main", { parent: body });
+  const container = makeElement("div", { parent: main });
+  const toolbarButton = makeElement("button", { parent: container });
+  const visibleList = makeElement("ul", { visible: true, parent: container });
+  const hiddenList = makeElement("ul", { visible: false, parent: main });
   const rowLink = makeElement("a", { parent: visibleList });
   const rowButton = makeElement("button", { parent: visibleList });
-  const outsideTab = makeElement("button", { roles: ["tab"] });
-  const outsideRadio = makeElement("div", { roles: ["radio"] });
-  const outsideMenuItem = makeElement("div", { roles: ["menuitem"] });
-  const outsideOption = makeElement("div", { roles: ["option"] });
+  const outsideTab = makeElement("button", { roles: ["tab"], parent: main });
+  const outsideRadio = makeElement("div", { roles: ["radio"], parent: main });
+  const outsideMenuItem = makeElement("div", {
+    roles: ["menuitem"],
+    parent: body,
+  });
+  const outsideOption = makeElement("div", { roles: ["option"], parent: body });
 
   const makeDoc = (hasOverlay = false) => ({
     body: body as unknown as HTMLElement,
@@ -341,14 +347,63 @@ void test("canListHandleKey requires visible list, body/list focus, and yields a
     false,
   );
 
-  // Visible list handles ArrowDown and j when focus is on body or a row link.
+  // Visible list handles ArrowDown and j when focus is on body, #main, or a row link.
   assert.equal(
     canListHandleKey(
       keyEvent("ArrowDown", { target: body as unknown as EventTarget }),
       visibleList as unknown as HTMLElement,
       makeDoc(),
+      container as unknown as HTMLElement,
     ),
     true,
+  );
+  assert.equal(
+    canListHandleKey(
+      keyEvent("j", { target: main as unknown as EventTarget }),
+      visibleList as unknown as HTMLElement,
+      makeDoc(),
+      container as unknown as HTMLElement,
+    ),
+    true,
+  );
+  assert.equal(
+    canListHandleKey(
+      keyEvent("ArrowDown", { target: main as unknown as EventTarget }),
+      visibleList as unknown as HTMLElement,
+      makeDoc(),
+      container as unknown as HTMLElement,
+    ),
+    true,
+  );
+  // A hidden list still ignores keys even when focus sits on #main.
+  assert.equal(
+    canListHandleKey(
+      keyEvent("ArrowDown", { target: main as unknown as EventTarget }),
+      hiddenList as unknown as HTMLElement,
+      makeDoc(),
+    ),
+    false,
+  );
+  // Inside the list's own toolbar, j moves the cursor while arrows stay with the button.
+  assert.equal(
+    canListHandleKey(
+      keyEvent("j", { target: toolbarButton as unknown as EventTarget }),
+      visibleList as unknown as HTMLElement,
+      makeDoc(),
+      container as unknown as HTMLElement,
+    ),
+    true,
+  );
+  assert.equal(
+    canListHandleKey(
+      keyEvent("ArrowDown", {
+        target: toolbarButton as unknown as EventTarget,
+      }),
+      visibleList as unknown as HTMLElement,
+      makeDoc(),
+      container as unknown as HTMLElement,
+    ),
+    false,
   );
   assert.equal(
     canListHandleKey(
@@ -443,5 +498,13 @@ void test("formatKeyLabel formats modifier and special keys for Mac and non-Mac"
     spoken: "Enter",
   });
   assert.deepEqual(formatKeyLabel("c", true), { text: "C" });
-  assert.deepEqual(formatKeyLabel("?", false), { text: "?" });
+  assert.deepEqual(formatKeyLabel("?", false), {
+    text: "?",
+    spoken: "Question mark",
+  });
+  assert.deepEqual(formatKeyLabel("/", true), { text: "/", spoken: "Slash" });
+  assert.deepEqual(formatKeyLabel("[", true), {
+    text: "[",
+    spoken: "Left bracket",
+  });
 });

@@ -34,16 +34,19 @@ function KeyBinding({ keys, mac }: { keys: readonly string[]; mac: boolean }) {
       {keys.map((key, index) => {
         const formatted = formatKeyLabel(key, mac);
         return (
-          <Kbd key={`${key}-${index}`}>
-            {formatted.spoken ? (
-              <>
-                <span aria-hidden>{formatted.text}</span>
-                <span className="sr-only">{formatted.spoken}</span>
-              </>
-            ) : (
-              formatted.text
-            )}
-          </Kbd>
+          <Fragment key={`${key}-${index}`}>
+            {index > 0 && <span className="sr-only"> then </span>}
+            <Kbd>
+              {formatted.spoken ? (
+                <>
+                  <span aria-hidden>{formatted.text}</span>
+                  <span className="sr-only">{formatted.spoken}</span>
+                </>
+              ) : (
+                formatted.text
+              )}
+            </Kbd>
+          </Fragment>
         );
       })}
     </span>
@@ -87,15 +90,9 @@ export function ShortcutsDialog({ onClose }: { onClose: () => void }) {
                       {item.bindings.map((binding, index) => (
                         <Fragment key={`${item.id}-${index}`}>
                           {index > 0 && (
-                            <>
-                              <span
-                                aria-hidden
-                                className="text-xs text-muted-foreground/60"
-                              >
-                                /
-                              </span>
-                              <span className="sr-only"> or </span>
-                            </>
+                            <span className="text-[11px] text-muted-foreground">
+                              or
+                            </span>
                           )}
                           <KeyBinding keys={binding} mac={mac} />
                         </Fragment>

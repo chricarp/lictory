@@ -275,13 +275,13 @@ function ShellFrame({
     },
     [capabilitiesIn],
   );
+  const canCreate = canCreateIn(project?.id);
   const creatableProject = useMemo(
     () =>
       (project && canCreateIn(project.id) ? project : undefined) ??
       projects.find((p) => canCreateIn(p.id)),
     [project, projects, canCreateIn],
   );
-  const canCreate = Boolean(creatableProject);
   // The shell owns the document title: it stays mounted across in-workspace
   // navigations, so React updates the hoisted <title> in place instead of the
   // route metadata swapping the node on every page change.
@@ -298,8 +298,7 @@ function ShellFrame({
   // funnels here so a person without the capability gets one clear message.
   const openCreate = useCallback(
     (options?: QuickCreateOptions) => {
-      const projectId =
-        options?.projectId ?? creatableProject?.id ?? project?.id;
+      const projectId = options?.projectId ?? project?.id;
       if (!canCreateIn(projectId))
         return toast(
           "Your disciplines here can’t create work items. Ask a project administrator for one that can.",
@@ -335,7 +334,6 @@ function ShellFrame({
       });
     },
     [
-      creatableProject?.id,
       project?.id,
       routeProject?.id,
       canCreateIn,
@@ -376,7 +374,7 @@ function ShellFrame({
     paletteOpen: palette.open,
     shortcutsOpen,
     singleKeyShortcuts,
-    canCreate,
+    creatableProjectId: creatableProject?.id,
     organizationSlug: organization.slug,
     router,
     openCreate,
@@ -391,7 +389,7 @@ function ShellFrame({
       paletteOpen: palette.open,
       shortcutsOpen,
       singleKeyShortcuts,
-      canCreate,
+      creatableProjectId: creatableProject?.id,
       organizationSlug: organization.slug,
       router,
       openCreate,
@@ -431,9 +429,9 @@ function ShellFrame({
           ctx.openPalette("");
           return;
         case "create-item":
-          if (!ctx.canCreate) return;
+          if (!ctx.creatableProjectId) return;
           event.preventDefault();
-          ctx.openCreate();
+          ctx.openCreate({ projectId: ctx.creatableProjectId });
           return;
         case "toggle-sidebar":
           if (!window.matchMedia("(min-width: 64rem)").matches) return;
@@ -465,7 +463,7 @@ function ShellFrame({
     }),
     [toast, openPalette, openCreate, currentItem, project],
   );
-  const createHere = canCreate;
+  const createHere = !!project && canCreate;
   const onCreatePhone = createHere ? () => openCreate() : undefined;
   const phoneChrome = useMemo<PhoneChrome>(
     () => ({

@@ -190,6 +190,7 @@ type ElementLike = {
   isContentEditable?: boolean;
   parentElement?: ElementLike | null;
   closest?: (selector: string) => unknown;
+  contains?: (other: unknown) => boolean;
 };
 
 function asElement(target: EventTarget | null): ElementLike | null {
@@ -375,6 +376,7 @@ export function canListHandleKey(
   >,
   list: HTMLElement | null,
   doc: Pick<Document, "body" | "documentElement" | "querySelector">,
+  container?: HTMLElement | null,
 ): boolean {
   if (event.defaultPrevented || event.isComposing) return false;
   if (event.metaKey || event.ctrlKey || event.altKey) return false;
@@ -386,14 +388,18 @@ export function canListHandleKey(
     return false;
 
   const targetEl = asElement(event.target);
+  const scope = container ?? list!;
   const inList = Boolean(
-    targetEl && list!.contains(targetEl as unknown as Node),
+    targetEl && scope.contains(targetEl as unknown as Node),
   );
+  // After client navigation or clicking non-interactive page space, focus sits
+  // on `#main` (which wraps the list) rather than `document.body`.
+  const containsList = Boolean(targetEl?.contains?.(list!));
   const onBody =
     !targetEl ||
     targetEl === (doc.body as unknown) ||
     targetEl === (doc.documentElement as unknown);
-  if (!inList && !onBody) return false;
+  if (!inList && !containsList && !onBody) return false;
 
   if (
     (event.key === "ArrowDown" || event.key === "ArrowUp") &&
@@ -420,6 +426,12 @@ export function formatKeyLabel(
       return { text: "↑", spoken: "Up arrow" };
     case "Enter":
       return { text: "↵", spoken: "Enter" };
+    case "?":
+      return { text: "?", spoken: "Question mark" };
+    case "/":
+      return { text: "/", spoken: "Slash" };
+    case "[":
+      return { text: "[", spoken: "Left bracket" };
     default:
       return { text: key.length === 1 ? key.toUpperCase() : key };
   }
