@@ -15,6 +15,7 @@
     "postgres": "^3.4.9"
   },
   "devDependencies": {
+    "@hocuspocus/provider": "4.7.1",
     "drizzle-orm": "^0.45.4",
     "esbuild": "0.28.2"
   },
