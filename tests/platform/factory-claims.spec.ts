@@ -6,6 +6,10 @@ import { setAutonomyPolicy } from "@lictory/core/claims/service";
 import { defaultAutonomyPolicy } from "@lictory/core/claims/contracts";
 import { installFactoryLoop } from "@lictory/core/factory/loop";
 import {
+  createRunnerRegistration,
+  registerRunner,
+} from "@lictory/core/factory/runners";
+import {
   currentRevision,
   seedItem,
   seedWorkspace,
@@ -301,6 +305,26 @@ test("an item opened right after the dispatcher claims it shows the claim and it
   // The policy checks its agents through the Factory's directory.
   await withDb(async (db) => {
     installFactoryLoop(db);
+    // An online runner that can run Forge: the dispatcher reserves work
+    // only for agents a runner can take. This one never claims, so the
+    // session waits in the queue.
+    const { token } = await createRunnerRegistration(
+      db,
+      ada.id,
+      seeded.organizationId,
+      { personal: false },
+    );
+    await registerRunner(db, {
+      os: "linux",
+      arch: "x64",
+      version: "0.1.0",
+      hostname: "dispatch-1",
+      harnesses: [{ id: "claude-code", version: "2.1.0" }],
+      maxSessions: 1,
+      isolation: "host",
+      token,
+      name: "dispatch-1",
+    });
     await setAutonomyPolicy(
       db,
       { userId: ada.id },
@@ -315,8 +339,7 @@ test("an item opened right after the dispatcher claims it shows the claim and it
       },
     );
   });
-  // The worker's dispatcher claims the story for Forge (no runner is
-  // needed: the session waits in the queue).
+  // The worker's dispatcher claims the story for Forge.
   await expect
     .poll(
       () =>
