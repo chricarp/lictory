@@ -383,7 +383,12 @@ test("a person starts an agent in place from the claim panel, palette, queue and
       access: "write",
     }),
   );
-  // A plain task has no specification gate, so it is claimable immediately.
+  // A plain task in Todo (unstarted) has no specification gate, so it is
+  // claimable immediately.
+  const todo = seeded.roster.statuses.find(
+    (status) =>
+      status.projectId === seeded.projectId && status.category === "unstarted",
+  )!;
   const taskId = crypto.randomUUID();
   await seeded.command({
     type: "createWorkItem",
@@ -391,6 +396,7 @@ test("a person starts an agent in place from the claim panel, palette, queue and
     workItemId: taskId,
     typeId: seeded.typeId("Task"),
     parentId: null,
+    statusId: todo.id,
     title: "Add idempotency header",
     description: "",
   });
