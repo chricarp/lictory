@@ -1,5 +1,13 @@
 import { test, expect } from "@playwright/test";
-import { newPerson, seedWorkspace, signIn } from "../helpers/seed";
+import { eq } from "drizzle-orm";
+import * as s from "@lictory/core/db/schema";
+import {
+  newPerson,
+  seedItem,
+  seedWorkspace,
+  signIn,
+  withDb,
+} from "../helpers/seed";
 import { fillMarkdown, richEditor } from "../helpers/editor";
 import { controlZeroConnection } from "../helpers/zero-socket";
 
@@ -203,6 +211,101 @@ test("a message sent while the connection is down says it is not sent yet, then 
   });
   await expect(note).toHaveCount(0);
   await expect(message).not.toHaveAttribute("data-pending");
+});
+
+test("promoting from a project's channel starts in that project and anchors a discussion to a section", async ({
+  page,
+}) => {
+  const seeded = await seedWorkspace({
+    name: "Promote",
+    key: "PRM",
+    users: ["Ada Product"],
+  });
+  // The channel belongs to a second project, created last.
+  const zulu = crypto.randomUUID();
+  await seeded.command({
+    type: "createProject",
+    projectId: zulu,
+    name: "Zulu project",
+    key: "ZUL",
+  });
+  const channelId = crypto.randomUUID();
+  await seeded.command({
+    type: "createChannel",
+    channelId,
+    kind: "public",
+    name: "zulu",
+    home: { projectId: zulu },
+  });
+  await signIn(page, seeded.users[0]!.email);
+  await page.goto(`/${seeded.slug}/channels/${channelId}`);
+  const composer = await fillMarkdown(
+    page,
+    "Message #zulu",
+    "Partial refunds need a cap",
+  );
+  await composer.press("Enter");
+  const message = page
+    .getByRole("log", { name: "Messages in #zulu" })
+    .locator("[data-message-id]")
+    .filter({ hasText: "Partial refunds need a cap" });
+  await expect(message).toBeVisible();
+  const promoteAs = async (action: string) => {
+    await message.hover();
+    await message.getByRole("button", { name: "More actions" }).click();
+    await page.getByRole("menuitem", { name: action }).click();
+  };
+  const toast = page.locator('[data-slot="toast"]');
+
+  // A proposal goes to the channel's project; "Open" reaches the new item.
+  await promoteAs("Promote to proposal");
+  const proposal = page.getByRole("dialog", { name: "Promote to proposal" });
+  await expect(proposal.getByRole("combobox", { name: "Project" })).toHaveText(
+    /Zulu project/,
+  );
+  await proposal.getByRole("button", { name: "Create proposal" }).click();
+  await expect(proposal).toBeHidden();
+  await toast
+    .filter({ hasText: "Proposal created" })
+    .getByRole("button", { name: "Open" })
+    .click();
+  await expect(page).toHaveURL(/\/items\/ZUL-1$/);
+  // Updated after ZUL-1, so only the channel's project puts ZUL-1 first.
+  await seedItem(seeded, {
+    title: "Refund rules",
+    description: "## Intent\n\nRefunds.\n\n## Edge cases\n\nPartial refunds.",
+  });
+
+  // A discussion: the specification is found by search and anchored to a
+  // heading of its current revision.
+  await page.goto(`/${seeded.slug}/channels/${channelId}`);
+  await promoteAs("Discuss on a specification");
+  const discuss = page.getByRole("dialog", {
+    name: "Discuss on a specification",
+  });
+  const specification = discuss.getByRole("combobox", {
+    name: "Specification",
+  });
+  // The channel's project comes first.
+  await specification.click();
+  await expect(page.getByRole("option").first()).toContainText("ZUL-1");
+  await specification.fill("refund rules");
+  await page.getByRole("option", { name: /Refund rules/ }).click();
+  await expect(specification).toHaveValue("PRM-1 Refund rules");
+  const section = discuss.getByRole("combobox", { name: /Section/ });
+  await expect(section).toHaveText(/Whole specification/);
+  await section.click();
+  await page.getByRole("option", { name: "Edge cases" }).click();
+  await discuss.getByRole("button", { name: "Open discussion" }).click();
+  await expect(discuss).toBeHidden();
+  await expect(toast.filter({ hasText: "Discussion opened" })).toBeVisible();
+  const threads = await withDb((db) =>
+    db
+      .select()
+      .from(s.thread)
+      .where(eq(s.thread.organizationId, seeded.organizationId)),
+  );
+  expect(threads.map((t) => t.anchor?.section)).toEqual(["Edge cases"]);
 });
 
 test.describe("on a touch screen", () => {
