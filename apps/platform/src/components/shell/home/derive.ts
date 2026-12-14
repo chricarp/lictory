@@ -199,18 +199,22 @@ export function recentPages<P extends PageLike>(
 }
 
 // Everything waiting on me, in one queue: work items (reviews, requested
-// changes, blocking discussions), page changes, and the questions agents
-// ask me. Home's and the Inbox's "Waiting on you" show this same list,
-// so the greeting, the card and the tab always count the same things. It
-// is grouped by what I do about it: agents stopped on my answer first, then
-// reviews others wait on, then my own work (a failed session to retry,
-// changes requested, blockers, merges); within a group, by urgency then
-// newest first.
+// changes, blocking discussions), page changes, code pull requests, and the
+// questions agents ask me. Home's and the Inbox's "Waiting on you" show this
+// same list, so the greeting, the card and the tab always count the same
+// things. It is grouped by what I do about it: agents stopped on my answer
+// first, then reviews others wait on, then my own work (a failed session to
+// retry, changes requested, blockers, merges); within a group, by urgency
+// then newest first.
 
 type WaitingItem = { weight: number; item: { id: string; updatedAt: string } };
 type WaitingPage = {
   reason: keyof typeof pageWeight;
   pullRequest: { id: string; updatedAt: string };
+};
+type WaitingPullRequest = {
+  reason: keyof typeof pullRequestWeight;
+  pullRequest: { id: string; hostUpdatedAt: string };
 };
 // An agent's session waiting on me: one entry per question it asks, one
 // for the session when it waits for my next message, or one for a session
@@ -228,25 +232,34 @@ export const pageWeight = {
   ready_to_merge: 3,
 } as const;
 
-export type Waiting<I, P, R> =
+const pullRequestWeight = {
+  review_requested: 0,
+  ready_to_merge: 3,
+} as const;
+
+export type Waiting<I, P, R, C = WaitingPullRequest> =
   | { kind: "agent"; key: string; weight: number; at: string; request: R }
   | { kind: "item"; key: string; weight: number; at: string; entry: I }
-  | { kind: "page"; key: string; weight: number; at: string; entry: P };
+  | { kind: "page"; key: string; weight: number; at: string; entry: P }
+  | { kind: "pullRequest"; key: string; weight: number; at: string; entry: C };
 
 export function waitingOnYou<
   I extends WaitingItem & { reason: string },
   P extends WaitingPage,
   R extends WaitingRequest,
+  C extends WaitingPullRequest = WaitingPullRequest,
 >({
   items,
   pages,
   requests,
+  pullRequests = [],
 }: {
   items: readonly I[];
   pages: readonly P[];
   requests: readonly R[];
-}): Waiting<I, P, R>[] {
-  const rows: Waiting<I, P, R>[] = [
+  pullRequests?: readonly C[];
+}): Waiting<I, P, R, C>[] {
+  const rows: Waiting<I, P, R, C>[] = [
     ...requests.map((request) => ({
       kind: "agent" as const,
       key: request.approval
@@ -274,6 +287,13 @@ export function waitingOnYou<
       at: entry.pullRequest.updatedAt,
       entry,
     })),
+    ...pullRequests.map((entry) => ({
+      kind: "pullRequest" as const,
+      key: `pr:${entry.pullRequest.id}`,
+      weight: pullRequestWeight[entry.reason],
+      at: entry.pullRequest.hostUpdatedAt,
+      entry,
+    })),
   ];
   return rows.sort(
     (a, b) =>
@@ -297,7 +317,12 @@ export const waitingGroupLabels: Record<WaitingGroup, string> = {
 };
 
 export function waitingGroup(
-  row: Waiting<WaitingItem & { reason: string }, WaitingPage, WaitingRequest>,
+  row: Waiting<
+    WaitingItem & { reason: string },
+    WaitingPage,
+    WaitingRequest,
+    WaitingPullRequest
+  >,
 ): WaitingGroup {
   if (row.kind === "agent") return row.request.failed ? "yours" : "agents";
   if (row.kind === "page")
@@ -305,6 +330,8 @@ export function waitingGroup(
       row.entry.reason === "review_again"
       ? "reviews"
       : "yours";
+  if (row.kind === "pullRequest")
+    return row.entry.reason === "review_requested" ? "reviews" : "yours";
   return reviewReasons.has(row.entry.reason) ? "reviews" : "yours";
 }
 
@@ -330,7 +357,8 @@ export function waitingKinds(
   rows: readonly Waiting<
     WaitingItem & { reason: string },
     WaitingPage,
-    WaitingRequest
+    WaitingRequest,
+    WaitingPullRequest
   >[],
 ): string {
   const counts = new Map<string, { n: number; one: string; many: string }>();
@@ -347,6 +375,12 @@ export function waitingKinds(
           : ["request from an agent", "requests from agents"],
       );
     else if (row.kind === "page") add(["page change", "page changes"]);
+    else if (row.kind === "pullRequest")
+      add(
+        row.entry.reason === "review_requested"
+          ? ["pull request to review", "pull requests to review"]
+          : ["pull request ready to merge", "pull requests ready to merge"],
+      );
     else if (reviewReasons.has(row.entry.reason)) add(["review", "reviews"]);
     else
       add(itemKinds[row.entry.reason] ?? ["item to check", "items to check"]);

@@ -5,12 +5,14 @@ import { Tabs, TabsPanel } from "@ui-sdk/react/tabs";
 import { Button } from "@lictory/ui/button";
 import { toast } from "@lictory/ui/toast";
 import { callCapability } from "@lictory/core/capabilities/client";
+import { reviewState } from "@lictory/core/code/merge-rules";
 import { agentSession } from "@lictory/core/contracts/state-machines";
 import {
   CircleAlert,
   CircleCheckBig,
   CircleX,
   FileText,
+  GitPullRequest,
   Inbox as InboxIcon,
   MessageSquareWarning,
   RotateCcw,
@@ -60,6 +62,9 @@ import {
   usePageAttention,
   type PageAttentionEntry,
 } from "@lictory/platform/components/knowledge/page-attention";
+import type { CodePullRequestAttentionReason } from "@lictory/platform/components/code/attention";
+import { useCodeAttention } from "@lictory/platform/components/code/code-attention";
+import { codePaths } from "@lictory/platform/components/code/parts";
 
 type Entry = {
   item: WorkItem;
@@ -215,6 +220,20 @@ const pageReasons: Record<
   },
 };
 
+const codePullRequestReasons: Record<
+  CodePullRequestAttentionReason,
+  { reason: string; icon: React.ReactNode }
+> = {
+  review_requested: {
+    reason: "Review requested",
+    icon: <GitPullRequest aria-hidden className="size-4 text-primary" />,
+  },
+  ready_to_merge: {
+    reason: "Ready to merge",
+    icon: <GitPullRequest aria-hidden className="size-4 text-success" />,
+  },
+};
+
 // An agent's session waiting on me: one per question, or the session itself
 // when it waits for my next message.
 type AgentRequest = {
@@ -232,6 +251,7 @@ export function useWaitingOnYou() {
   const { userId } = useWorkspace();
   const items = useAttention();
   const pages = usePageAttention();
+  const pullRequests = useCodeAttention();
   const { sessions, agentById, runnerById } = useFactory();
   return useMemo(() => {
     const requests = waitingOnMe(sessions, agentById, userId).flatMap(
@@ -256,8 +276,13 @@ export function useWaitingOnYou() {
         failed: true,
       }),
     );
-    return waitingOnYou({ items, pages, requests: [...requests, ...failures] });
-  }, [items, pages, sessions, agentById, runnerById, userId]);
+    return waitingOnYou({
+      items,
+      pages,
+      requests: [...requests, ...failures],
+      pullRequests,
+    });
+  }, [items, pages, pullRequests, sessions, agentById, runnerById, userId]);
 }
 
 export type WaitingRow = ReturnType<typeof useWaitingOnYou>[number];
@@ -353,6 +378,43 @@ export function WaitingRowView({ row }: { row: WaitingRow }) {
           </>
         }
         time={pr.updatedAt}
+      />
+    );
+  }
+  if (row.kind === "pullRequest") {
+    const { pullRequest: pr, reason: codeReason, agentName } = row.entry;
+    const { reason, icon } = codePullRequestReasons[codeReason];
+    const noun = pr.provider === "gitlab" ? "Merge request" : "Pull request";
+    return (
+      <ListRow
+        href={codePaths.pullRequest(organization.slug, pr.id)}
+        leading={icon}
+        identifier={`#${pr.number}`}
+        title={
+          <>
+            <span className="sr-only">
+              {reason} · {noun} #{pr.number} ·{" "}
+            </span>
+            {pr.title}
+          </>
+        }
+        meta={
+          <>
+            <span className="shrink-0 font-medium text-foreground/80">
+              {reason}
+            </span>
+            {agentName && <span className="shrink-0">{agentName}</span>}
+            <span className="truncate font-mono">{pr.repositoryFullName}</span>
+            {codeReason === "ready_to_merge" && (
+              <span className="shrink-0">
+                {reviewState(pr) === "approved"
+                  ? "Checks passed, approved"
+                  : "Checks passed"}
+              </span>
+            )}
+          </>
+        }
+        time={pr.hostUpdatedAt}
       />
     );
   }
