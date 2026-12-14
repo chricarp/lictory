@@ -89,9 +89,17 @@ To install the newest stable release by hand, or download a binary for
 another machine, see [lictory.com/download](https://lictory.com/download#runner).
 
 Install the harnesses its agents use on the same machine: Claude Code
-(`claude`) or Codex (`codex`), signed in with your own subscription or API
-key. The built-in agent needs nothing on the machine: it uses the server's
-configured language model.
+(`claude`), Codex (`codex`), OpenCode 2 (`opencode`) or Gemini CLI (`gemini`),
+signed in with your own subscription or API key. The built-in agent needs
+nothing on the machine: it uses the server's configured language model.
+
+OpenCode and Gemini CLI never ask a person during a session. OpenCode follows
+its own permission rules and refuses what a rule would ask about; its file
+tools stay in the worktree. Gemini CLI runs in its `yolo` approval mode: it
+edits files in the worktree and runs any command. For a Gemini CLI session the
+runner adds Lictory's MCP server to the worktree's `.gemini/settings.json`
+(keeping the repository's own servers), keeps that change out of commits and
+restores the file when the session ends.
 
 ## Commands
 
@@ -131,10 +139,12 @@ one machine, register each with its own `LICTORY_RUNNER_HOME`.
 
 `start`, `status` and `doctor` agree on these codes. `doctor` runs git and
 harness preflight checks even before registration, and checks `claude auth
-status` / `codex login status` for installed harnesses on the host (sign in as
-the service account, or pass API keys in the service environment; skipped in
-container isolation). It finishes with what agents may do without asking
-(`claudePermissionMode`, `codexSandbox`, isolation).
+status` / `codex login status` / `opencode auth list` for installed harnesses
+on the host (sign in as the service account, or pass API keys in the service
+environment; skipped in container isolation). Gemini CLI has no status
+command: a session that is not signed in fails with its reason. `doctor`
+finishes with what agents may do without asking (`claudePermissionMode`,
+`codexSandbox`, isolation, and the fixed modes of OpenCode and Gemini CLI).
 
 Neither service restarts a revoked runner. On Linux, systemd restarts after
 failures except codes 2 and 64 (`RestartPreventExitStatus`). On macOS, launchd

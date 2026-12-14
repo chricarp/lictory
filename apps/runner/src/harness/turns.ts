@@ -1,0 +1,130 @@
+import type { ChildProcess } from "node:child_process";
+import { onLines, tail } from "@lictory/runner/process";
+import {
+  IDLE_GRACE_MS,
+  INTERRUPTED_WAIT_MS,
+  type HarnessContext,
+  type HarnessResult,
+  type HarnessRun,
+} from "@lictory/runner/harness/types";
+
+// For harnesses that run one process per turn and continue their own
+// session on the next (Gemini CLI, OpenCode): a turn's process prints JSON
+// lines, an interrupt stops it with SIGINT, the next message starts the
+// next turn. Such harnesses ask nobody, so `answer` does nothing.
+
+// What a turn learned from its output: the error it reported, if any.
+export type TurnState = { error: string | null };
+
+export type TurnHarness = {
+  // "Gemini CLI", for error messages.
+  name: string;
+  // Before the first turn (configuration files…).
+  prepare?(): Promise<void>;
+  // Starts one turn's process.
+  spawn(prompt: string): ChildProcess;
+  // One line of the turn's standard output.
+  line(raw: string, turn: TurnState): void;
+  // The agent's last message, for the session's summary.
+  summary(): string | undefined;
+  // After the last turn, also when the run failed or was stopped.
+  cleanup?(): Promise<void>;
+};
+
+export function runTurns(
+  ctx: HarnessContext,
+  firstPrompt: string,
+  harness: TurnHarness,
+): HarnessRun {
+  let child: ChildProcess | undefined;
+  let interrupted = false;
+  let stopped = false;
+  const waiting = new AbortController();
+
+  // One turn: resolves with the turn's error, or null.
+  const turn = (prompt: string) =>
+    new Promise<string | null>((resolve) => {
+      const state: TurnState = { error: null };
+      const started = harness.spawn(prompt);
+      child = started;
+      const stderr = tail(started);
+      onLines(started, (raw) => harness.line(raw, state));
+      started.on("error", (error) => {
+        state.error = `${harness.name} could not start: ${error.message}`;
+      });
+      started.on("close", (code) => {
+        child = undefined;
+        if (
+          !state.error &&
+          code !== 0 &&
+          code !== null &&
+          !interrupted &&
+          !stopped
+        )
+          state.error = stderr() || `${harness.name} exited with code ${code}.`;
+        resolve(state.error);
+      });
+    });
+
+  const done = (async (): Promise<HarnessResult> => {
+    try {
+      await harness.prepare?.();
+      let prompt: string | null = firstPrompt;
+      while (prompt !== null && !stopped) {
+        interrupted = false;
+        const error = await turn(prompt);
+        if (stopped) break;
+        if (error && !interrupted)
+          return { outcome: "failed", error, summary: harness.summary() };
+        prompt = await ctx.nextMessage(
+          interrupted ? INTERRUPTED_WAIT_MS : IDLE_GRACE_MS,
+          waiting.signal,
+        );
+      }
+      return { outcome: "completed", summary: harness.summary() };
+    } catch (error) {
+      return {
+        outcome: "failed",
+        error: error instanceof Error ? error.message : String(error),
+        summary: harness.summary(),
+      };
+    } finally {
+      await harness
+        .cleanup?.()
+        .catch((error: unknown) =>
+          ctx.log(
+            `${harness.name} cleanup failed: ${error instanceof Error ? error.message : String(error)}`,
+          ),
+        );
+    }
+  })();
+
+  return {
+    interrupt() {
+      if (!child) return;
+      interrupted = true;
+      child.kill("SIGINT");
+    },
+    answer: () => undefined,
+    stop() {
+      stopped = true;
+      waiting.abort();
+      const running = child;
+      running?.kill("SIGTERM");
+      setTimeout(() => {
+        if (running && running.exitCode === null && running.signalCode === null)
+          running.kill("SIGKILL");
+      }, 5_000).unref();
+    },
+    done,
+  };
+}
+
+// A path the harness reported, relative to the worktree when inside it.
+export function workspacePath(ctx: HarnessContext, path: string) {
+  const plain = path.startsWith("file://")
+    ? decodeURIComponent(path.slice("file://".length))
+    : path;
+  const root = ctx.exec.cwd.replace(/\/+$/, "");
+  return plain.startsWith(`${root}/`) ? plain.slice(root.length + 1) : plain;
+}

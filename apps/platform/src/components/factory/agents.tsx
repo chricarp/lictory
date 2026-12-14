@@ -714,13 +714,11 @@ export function AgentDialog({
                     size="lg"
                     className="w-full"
                   >
-                    {harnessIds
-                      .filter((id) => id !== "opencode" && id !== "gemini")
-                      .map((id) => (
-                        <DropdownSelectOption key={id} value={id}>
-                          {harnessLabels[id]}
-                        </DropdownSelectOption>
-                      ))}
+                    {harnessIds.map((id) => (
+                      <DropdownSelectOption key={id} value={id}>
+                        {harnessLabels[id]}
+                      </DropdownSelectOption>
+                    ))}
                   </DropdownSelect>
                 </div>
               )}

@@ -1,0 +1,748 @@
+import assert from "node:assert/strict";
+import { spawnSync } from "node:child_process";
+import {
+  mkdir,
+  mkdtemp,
+  readFile,
+  rm,
+  stat,
+  writeFile,
+} from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { after, test } from "node:test";
+import { configSchema } from "@lictory/runner/config";
+import { gemini } from "@lictory/runner/harness/gemini";
+import { opencode, opencodeReadiness } from "@lictory/runner/harness/opencode";
+import {
+  INTERRUPTED_WAIT_MS,
+  type AgentHarness,
+  type HarnessContext,
+} from "@lictory/runner/harness/types";
+import { hostExec } from "@lictory/runner/process";
+
+// Gemini CLI and OpenCode against stand-in binaries that print their
+// documented stream formats (no model runs): what the adapters pass on
+// their command lines, what they configure, which session events they
+// emit, and what they leave in the worktree.
+
+const scratch = await mkdtemp(join(tmpdir(), "lictory-turn-harness-test-"));
+after(() => rm(scratch, { recursive: true, force: true }));
+
+const TOKEN = "lct_session_secret";
+const MCP_URL = "https://lictory.example.test/api/mcp";
+
+type Turn = {
+  lines: unknown[];
+  stderr?: string;
+  exit?: number;
+  // Waits for SIGINT, prints `interrupted` and exits 130.
+  hang?: boolean;
+  interrupted?: unknown[];
+};
+type Recorded = {
+  args: string[];
+  stdin: string;
+  env: Record<string, string | undefined>;
+  settings: string | null;
+  status: string;
+};
+
+let counter = 0;
+
+// A stand-in CLI: answers --version, records each turn (arguments,
+// standard input, environment, the worktree's Gemini settings and git
+// status as the agent would see them) and prints the next turn's lines.
+async function fakeCli(version: string, turns: Turn[]) {
+  const dir = join(scratch, `cli-${++counter}`);
+  await mkdir(dir, { recursive: true });
+  const log = join(dir, "turns.jsonl");
+  const fixtures = join(dir, "turns.json");
+  await writeFile(fixtures, JSON.stringify(turns));
+  const command = join(dir, "cli.mjs");
+  await writeFile(
+    command,
+    `#!${process.execPath}
+import { appendFileSync, existsSync, readFileSync } from "node:fs";
+import { execFileSync } from "node:child_process";
+const args = process.argv.slice(2);
+if (args.includes("--version")) {
+  process.stdout.write(${JSON.stringify(`${version}\n`)});
+} else {
+  const log = ${JSON.stringify(log)};
+  const turns = JSON.parse(readFileSync(${JSON.stringify(fixtures)}, "utf8"));
+  const n = existsSync(log) ? readFileSync(log, "utf8").split("\\n").filter(Boolean).length : 0;
+  const turn = turns[n] ?? { lines: [], exit: 3 };
+  let stdin = "";
+  try { stdin = readFileSync(0, "utf8"); } catch {}
+  const settings = existsSync(".gemini/settings.json") ? readFileSync(".gemini/settings.json", "utf8") : null;
+  const status = execFileSync("git", ["status", "--porcelain"]).toString();
+  const env = {};
+  for (const key of ["LICTORY_SESSION_TOKEN", "GEMINI_CLI_TRUST_WORKSPACE", "OPENCODE_CONFIG_CONTENT"]) env[key] = process.env[key];
+  appendFileSync(log, JSON.stringify({ args, stdin, env, settings, status }) + "\\n");
+  const print = (lines) => { for (const line of lines) process.stdout.write(JSON.stringify(line) + "\\n"); };
+  print(turn.lines);
+  if (turn.stderr) process.stderr.write(turn.stderr);
+  if (turn.hang) {
+    const keep = setInterval(() => {}, 1000);
+    process.on("SIGINT", () => {
+      print(turn.interrupted ?? []);
+      clearInterval(keep);
+      process.exitCode = 130;
+    });
+  } else process.exitCode = turn.exit ?? 0;
+}
+`,
+    { mode: 0o755 },
+  );
+  const turnsSeen = async () =>
+    (await readFile(log, "utf8").catch(() => ""))
+      .split("\n")
+      .filter(Boolean)
+      .map((line) => JSON.parse(line) as Recorded);
+  return { command, turnsSeen };
+}
+
+const git = (cwd: string, ...args: string[]) => {
+  const result = spawnSync("git", args, { cwd, encoding: "utf8" });
+  assert.equal(result.status, 0, result.stderr);
+  return result.stdout;
+};
+
+// A worktree with one commit, optionally with files the repository tracks.
+async function repository(files: Record<string, string> = {}) {
+  const path = join(scratch, `repo-${++counter}`);
+  await mkdir(path, { recursive: true });
+  git(path, "init", "--quiet");
+  await writeFile(join(path, "README.md"), "# Example\n");
+  for (const [name, content] of Object.entries(files)) {
+    await mkdir(join(path, name, ".."), { recursive: true });
+    await writeFile(join(path, name), content);
+  }
+  git(path, "add", "--all");
+  git(
+    path,
+    "-c",
+    "user.name=Test",
+    "-c",
+    "user.email=test@example.test",
+    "commit",
+    "--quiet",
+    "--message",
+    "Initial",
+  );
+  const sessionScratch = join(path, ".lictory");
+  await mkdir(sessionScratch);
+  await writeFile(join(path, ".git", "info", "exclude"), ".lictory\n");
+  return path;
+}
+
+type Emitted = [string, Record<string, unknown>];
+
+function context(
+  worktree: string,
+  harness: "gemini" | "opencode",
+  command: string,
+  messages: string[],
+) {
+  const events: Emitted[] = [];
+  const waits: number[] = [];
+  let onText: (() => void) | null = null;
+  const ctx: HarnessContext = {
+    sessionId: "s-1",
+    prompt: "Fix the login bug",
+    instructions: "Keep commits small.",
+    model: null,
+    worktree,
+    exec: hostExec(worktree),
+    config: configSchema.parse({
+      url: "https://lictory.example.test",
+      runnerId: "r",
+      organizationId: "o",
+      name: "test",
+      personal: false,
+      credential: "lcr_x",
+      harnesses: { [harness]: { command } },
+    }),
+    lictory: { mcpUrl: MCP_URL, token: TOKEN, organizationId: "org-1" },
+    scratch: {
+      host: join(worktree, ".lictory"),
+      exec: join(worktree, ".lictory"),
+    },
+    emit: (type, data) => events.push([type, data]),
+    emitText: (type, delta) => {
+      events.push([`text:${type}`, { delta }]);
+      onText?.();
+    },
+    nextMessage: (waitMs) => {
+      waits.push(waitMs);
+      return Promise.resolve(messages.shift() ?? null);
+    },
+    languageModel: null,
+    signal: new AbortController().signal,
+    log: () => undefined,
+  };
+  const firstText = new Promise<void>((resolve) => {
+    onText = resolve;
+  });
+  return { ctx, events, waits, firstText };
+}
+
+const at = "2026-12-14T10:00:00.000Z";
+const geminiTurn = (sessionId: string, text: string): unknown[] => [
+  { type: "init", timestamp: at, session_id: sessionId, model: "gemini-3-pro" },
+  { type: "message", timestamp: at, role: "user", content: "(the prompt)" },
+  {
+    type: "message",
+    timestamp: at,
+    role: "assistant",
+    content: text,
+    delta: true,
+  },
+  {
+    type: "result",
+    timestamp: at,
+    status: "success",
+    stats: { total_tokens: 10, input_tokens: 8, output_tokens: 2 },
+  },
+];
+
+const byType = (events: Emitted[], type: string) =>
+  events.filter(([t]) => t === type).map(([, data]) => data);
+
+const flag = (args: string[], name: string) => {
+  const index = args.indexOf(name);
+  return index >= 0 ? args[index + 1] : undefined;
+};
+
+async function detect(harness: AgentHarness, id: string, command: string) {
+  return harness.detect(
+    configSchema.parse({
+      url: "https://lictory.example.test",
+      runnerId: "r",
+      organizationId: "o",
+      name: "test",
+      personal: false,
+      credential: "lcr_x",
+      harnesses: { [id]: { command } },
+    }),
+  );
+}
+
+void test("Gemini CLI: a session runs headless, its stream becomes session events and a steering message resumes it", async () => {
+  const worktree = await repository();
+  const cli = await fakeCli("0.73.0", [
+    {
+      lines: [
+        {
+          type: "init",
+          timestamp: at,
+          session_id: "gem-1",
+          model: "gemini-3-pro",
+        },
+        {
+          type: "message",
+          timestamp: at,
+          role: "user",
+          content: "(the prompt)",
+        },
+        {
+          type: "message",
+          timestamp: at,
+          role: "assistant",
+          content: "Reading ",
+          delta: true,
+        },
+        {
+          type: "message",
+          timestamp: at,
+          role: "assistant",
+          content: "the tests.",
+          delta: true,
+        },
+        {
+          type: "tool_use",
+          timestamp: at,
+          tool_name: "run_shell_command",
+          tool_id: "call-1",
+          parameters: { command: "bun test", description: "Run the tests" },
+        },
+        {
+          type: "tool_result",
+          timestamp: at,
+          tool_id: "call-1",
+          status: "success",
+          output: "1 fail",
+        },
+        {
+          type: "tool_use",
+          timestamp: at,
+          tool_name: "replace",
+          tool_id: "call-2",
+          parameters: {
+            file_path: join(worktree, "src/login.ts"),
+            old_string: "a",
+            new_string: "b",
+          },
+        },
+        {
+          type: "tool_result",
+          timestamp: at,
+          tool_id: "call-2",
+          status: "success",
+        },
+        {
+          type: "tool_use",
+          timestamp: at,
+          tool_name: "mcp_lictory_getWorkItem",
+          tool_id: "call-3",
+          parameters: { key: "ENG-1" },
+        },
+        {
+          type: "tool_result",
+          timestamp: at,
+          tool_id: "call-3",
+          status: "error",
+          error: {
+            type: "policy_violation",
+            message: "Tool execution denied by policy.",
+          },
+        },
+        {
+          type: "error",
+          timestamp: at,
+          severity: "warning",
+          message: "Loop detected, stopping execution",
+        },
+        {
+          type: "message",
+          timestamp: at,
+          role: "assistant",
+          content: "Fixed the login check.",
+          delta: true,
+        },
+        {
+          type: "result",
+          timestamp: at,
+          status: "success",
+          stats: { total_tokens: 1 },
+        },
+      ],
+    },
+    { lines: geminiTurn("gem-1", "Renamed it.") },
+  ]);
+  const { ctx, events, waits } = context(worktree, "gemini", cli.command, [
+    "Also rename the helper",
+  ]);
+  assert.equal(await detect(gemini, "gemini", cli.command), "0.73.0");
+
+  const result = await gemini.start(ctx).done;
+  assert.deepEqual(result, { outcome: "completed", summary: "Renamed it." });
+
+  const [first, second] = await cli.turnsSeen();
+  assert.ok(first && second);
+  const prompt = first.args.find((a) => a.startsWith("--prompt="))!;
+  assert.match(prompt, /^--prompt=You are working in a Lictory agent session/);
+  assert.match(prompt, /Keep commits small\.[\s\S]*Fix the login bug$/);
+  assert.equal(flag(first.args, "--output-format"), "stream-json");
+  assert.equal(flag(first.args, "--approval-mode"), "yolo");
+  assert.ok(!first.args.includes("--resume"));
+  assert.equal(first.env.LICTORY_SESSION_TOKEN, TOKEN);
+  assert.equal(first.env.GEMINI_CLI_TRUST_WORKSPACE, "true");
+  // The MCP server is configured for the run, with the token left in the
+  // environment, and git does not see the file.
+  const settings = JSON.parse(first.settings!) as {
+    mcpServers: Record<
+      string,
+      { url: string; headers: Record<string, string> }
+    >;
+  };
+  assert.equal(settings.mcpServers.lictory!.url, MCP_URL);
+  assert.equal(
+    settings.mcpServers.lictory!.headers.Authorization,
+    "Bearer $LICTORY_SESSION_TOKEN",
+  );
+  assert.ok(!first.settings!.includes(TOKEN));
+  assert.equal(first.status, "");
+  // The steering message resumes the same session.
+  assert.equal(flag(second.args, "--resume"), "gem-1");
+  assert.ok(second.args.includes("--prompt=Also rename the helper"));
+  assert.deepEqual(waits, [4_000, 4_000]);
+
+  assert.equal(
+    byType(events, "text:message")
+      .map((d) => d.delta)
+      .join(""),
+    "Reading the tests.Fixed the login check.Renamed it.",
+  );
+  assert.deepEqual(byType(events, "tool_call")[0], {
+    callId: "call-1",
+    name: "run_shell_command",
+    input: { command: "bun test", description: "Run the tests" },
+    summary: "run_shell_command: bun test",
+  });
+  assert.deepEqual(byType(events, "command"), [
+    { callId: "call-1", command: "bun test", output: "1 fail", exitCode: null },
+  ]);
+  assert.deepEqual(byType(events, "file_change"), [
+    { changes: [{ path: "src/login.ts", kind: "modify" }] },
+  ]);
+  assert.deepEqual(byType(events, "tool_result"), [
+    { callId: "call-2", output: "", isError: false },
+    {
+      callId: "call-3",
+      output: "Tool execution denied by policy.",
+      isError: true,
+    },
+  ]);
+  assert.deepEqual(byType(events, "error"), [
+    { message: "Loop detected, stopping execution" },
+  ]);
+
+  // Nothing of the configuration is left to commit.
+  await assert.rejects(stat(join(worktree, ".gemini")));
+  assert.equal(git(worktree, "status", "--porcelain"), "");
+});
+
+void test("Gemini CLI: a repository's own settings keep their servers, the change is never committed and the file is restored", async () => {
+  const own =
+    '{\n  "mcpServers": { "docs": { "httpUrl": "https://docs.example.test/mcp" } },\n  "model": { "name": "gemini-3-flash" }\n}\n';
+  const worktree = await repository({ ".gemini/settings.json": own });
+  const cli = await fakeCli("0.73.0", [
+    { lines: geminiTurn("gem-2", "Done.") },
+  ]);
+  const { ctx } = context(worktree, "gemini", cli.command, []);
+  const result = await gemini.start(ctx).done;
+  assert.equal(result.outcome, "completed");
+
+  const [turn] = await cli.turnsSeen();
+  const settings = JSON.parse(turn!.settings!) as {
+    mcpServers: Record<string, unknown>;
+    model: unknown;
+  };
+  assert.deepEqual(Object.keys(settings.mcpServers), ["docs", "lictory"]);
+  assert.deepEqual(settings.model, { name: "gemini-3-flash" });
+  // `git add --all` during the session would not pick it up.
+  assert.equal(turn!.status, "");
+
+  assert.equal(
+    await readFile(join(worktree, ".gemini/settings.json"), "utf8"),
+    own,
+  );
+  assert.equal(
+    git(worktree, "ls-files", "-v", ".gemini/settings.json"),
+    "H .gemini/settings.json\n",
+  );
+});
+
+void test("Gemini CLI: an interrupt stops the turn and waits for the person; failures say what happened", async () => {
+  const worktree = await repository();
+  const cli = await fakeCli("0.73.0", [
+    {
+      lines: [
+        {
+          type: "init",
+          timestamp: at,
+          session_id: "gem-3",
+          model: "gemini-3-pro",
+        },
+        {
+          type: "message",
+          timestamp: at,
+          role: "assistant",
+          content: "Working",
+          delta: true,
+        },
+      ],
+      hang: true,
+      interrupted: [
+        {
+          type: "result",
+          timestamp: at,
+          status: "error",
+          error: {
+            type: "FatalCancellationError",
+            message: "Operation cancelled.",
+          },
+        },
+      ],
+    },
+    {
+      lines: [
+        {
+          type: "init",
+          timestamp: at,
+          session_id: "gem-3",
+          model: "gemini-3-pro",
+        },
+        {
+          type: "result",
+          timestamp: at,
+          status: "error",
+          error: { type: "Error", message: "Quota exceeded for gemini-3-pro." },
+        },
+      ],
+      exit: 1,
+    },
+  ]);
+  const { ctx, waits, firstText } = context(worktree, "gemini", cli.command, [
+    "Stop and use the v2 client",
+  ]);
+  const running = gemini.start(ctx);
+  await firstText;
+  running.interrupt();
+  const result = await running.done;
+  assert.equal(result.outcome, "failed");
+  assert.equal(result.error, "Quota exceeded for gemini-3-pro.");
+  assert.deepEqual(waits, [INTERRUPTED_WAIT_MS]);
+  const turns = await cli.turnsSeen();
+  assert.equal(flag(turns[1]!.args, "--resume"), "gem-3");
+
+  // Not signed in: Gemini CLI says so on stderr only.
+  const signedOut = await fakeCli("0.73.0", [
+    {
+      lines: [],
+      stderr:
+        "Please set an Auth method in your ~/.gemini/settings.json or specify one of the following environment variables before running: GEMINI_API_KEY, GOOGLE_GENAI_USE_VERTEXAI, GOOGLE_GENAI_USE_GCA\n",
+      exit: 41,
+    },
+  ]);
+  const second = context(await repository(), "gemini", signedOut.command, []);
+  const failed = await gemini.start(second.ctx).done;
+  assert.equal(failed.outcome, "failed");
+  assert.match(failed.error!, /^Please set an Auth method/);
+});
+
+void test("OpenCode: a session runs with its own configuration, its JSON lines become session events and a steering message continues it", async () => {
+  const worktree = await repository();
+  const tool = (id: string, name: string, state: Record<string, unknown>) => ({
+    type: "tool_use",
+    timestamp: 1765706400000,
+    sessionID: "ses_1",
+    part: {
+      partID: `prt_${id}`,
+      sessionID: "ses_1",
+      messageID: "msg_1",
+      type: "tool",
+      id,
+      tool: name,
+      state,
+    },
+  });
+  const cli = await fakeCli("opencode v2.5.1", [
+    {
+      lines: [
+        {
+          type: "step_start",
+          timestamp: 1765706400000,
+          sessionID: "ses_1",
+          part: { id: "prt_0", type: "step-start" },
+        },
+        {
+          type: "reasoning",
+          timestamp: 1765706400000,
+          sessionID: "ses_1",
+          part: {
+            id: "prt_r",
+            type: "reasoning",
+            text: "The check is inverted.",
+          },
+        },
+        {
+          type: "text",
+          timestamp: 1765706400000,
+          sessionID: "ses_1",
+          part: { id: "prt_1", type: "text", text: "Running the tests." },
+        },
+        tool("call_1", "shell", {
+          status: "completed",
+          input: { command: "bun test" },
+          output: "1 fail",
+          title: "shell",
+          metadata: { metadata: { exit: 1, truncated: false } },
+        }),
+        tool("call_2", "edit", {
+          status: "completed",
+          input: { path: "src/login.ts", oldString: "a", newString: "b" },
+          output: "Edited src/login.ts (1 replacement)",
+          title: "edit",
+          metadata: {
+            metadata: {
+              files: [
+                {
+                  file: join(worktree, "src/login.ts"),
+                  status: "modified",
+                  additions: 1,
+                  deletions: 1,
+                },
+              ],
+            },
+          },
+        }),
+        tool("call_3", "write", {
+          status: "completed",
+          input: { path: "src/login.test.ts", content: "test" },
+          output: "Created file successfully: src/login.test.ts",
+          title: "write",
+          metadata: { metadata: {} },
+        }),
+        tool("call_4", "lictory_getWorkItem", {
+          status: "error",
+          input: { key: "ENG-1" },
+          error: "Not found",
+          metadata: {},
+        }),
+        {
+          type: "text",
+          timestamp: 1765706400000,
+          sessionID: "ses_1",
+          part: { id: "prt_2", type: "text", text: "Fixed the login check." },
+        },
+        {
+          type: "step_finish",
+          timestamp: 1765706400000,
+          sessionID: "ses_1",
+          part: { id: "prt_3", type: "step-finish", reason: "stop" },
+        },
+      ],
+    },
+    {
+      lines: [
+        {
+          type: "text",
+          timestamp: 1765706400000,
+          sessionID: "ses_1",
+          part: { id: "prt_4", type: "text", text: "Renamed it." },
+        },
+      ],
+    },
+  ]);
+  assert.equal(await detect(opencode, "opencode", cli.command), "2.5.1");
+  const { ctx, events } = context(worktree, "opencode", cli.command, [
+    "Also rename the helper",
+  ]);
+  const result = await opencode.start(ctx).done;
+  assert.deepEqual(result, { outcome: "completed", summary: "Renamed it." });
+
+  const [first, second] = await cli.turnsSeen();
+  assert.ok(first && second);
+  assert.deepEqual(first.args.slice(0, 4), [
+    "run",
+    "--standalone",
+    "--format",
+    "json",
+  ]);
+  assert.ok(!first.args.includes("--session"));
+  assert.equal(first.stdin, "Fix the login bug");
+  assert.equal(first.env.LICTORY_SESSION_TOKEN, TOKEN);
+  const configuration = JSON.parse(first.env.OPENCODE_CONFIG_CONTENT!) as {
+    instructions: string[];
+    mcp: { servers: Record<string, Record<string, unknown>> };
+    permissions: unknown[];
+  };
+  assert.ok(!first.env.OPENCODE_CONFIG_CONTENT!.includes(TOKEN));
+  assert.deepEqual(configuration.mcp.servers.lictory, {
+    type: "remote",
+    url: MCP_URL,
+    oauth: false,
+    headers: { Authorization: "Bearer {env:LICTORY_SESSION_TOKEN}" },
+    codemode: false,
+  });
+  assert.deepEqual(configuration.permissions, [
+    { action: "external_directory", resource: "*", effect: "deny" },
+  ]);
+  const instructions = await readFile(configuration.instructions[0]!, "utf8");
+  assert.match(instructions, /^You are working in a Lictory agent session/);
+  assert.match(instructions, /Keep commits small\./);
+  assert.equal(flag(second.args, "--session"), "ses_1");
+  assert.equal(second.stdin, "Also rename the helper");
+
+  assert.deepEqual(byType(events, "message"), [
+    { text: "Running the tests." },
+    { text: "Fixed the login check." },
+    { text: "Renamed it." },
+  ]);
+  assert.deepEqual(byType(events, "reasoning"), [
+    { text: "The check is inverted." },
+  ]);
+  assert.deepEqual(byType(events, "command"), [
+    { callId: "call_1", command: "bun test", output: "1 fail", exitCode: 1 },
+  ]);
+  assert.deepEqual(byType(events, "file_change"), [
+    { changes: [{ path: "src/login.ts", kind: "modify" }] },
+    { changes: [{ path: "src/login.test.ts", kind: "add" }] },
+  ]);
+  assert.deepEqual(
+    byType(events, "tool_call").map((d) => d.name),
+    ["shell", "edit", "write", "lictory_getWorkItem"],
+  );
+  assert.deepEqual(byType(events, "tool_result").at(-1), {
+    callId: "call_4",
+    output: "Not found",
+    isError: true,
+  });
+});
+
+void test("OpenCode: an error ends the session as failed; OpenCode 1 is not reported; readiness names providers, never accounts", async () => {
+  const cli = await fakeCli("opencode v2.5.1", [
+    {
+      lines: [
+        {
+          type: "error",
+          timestamp: 1765706400000,
+          sessionID: "ses_2",
+          error: {
+            type: "unknown",
+            message: "No model is available for session ses_2",
+          },
+        },
+      ],
+      exit: 1,
+    },
+  ]);
+  const { ctx } = context(await repository(), "opencode", cli.command, []);
+  const result = await opencode.start(ctx).done;
+  assert.equal(result.outcome, "failed");
+  assert.equal(result.error, "No model is available for session ses_2");
+
+  const old = await fakeCli("1.19.6", []);
+  assert.equal(await detect(opencode, "opencode", old.command), null);
+
+  const script = async (name: string, stdout: string) => {
+    const path = join(scratch, name);
+    await writeFile(path, `#!/bin/sh\ncat <<'EOF'\n${stdout}\nEOF\n`, {
+      mode: 0o755,
+    });
+    return path;
+  };
+  assert.deepEqual(
+    await opencodeReadiness(
+      await script(
+        "opencode-in",
+        JSON.stringify([
+          {
+            id: "anthropic",
+            name: "Anthropic",
+            connections: [
+              {
+                type: "credential",
+                id: "c1",
+                label: "someone@example.test",
+                method: "oauth",
+              },
+            ],
+          },
+          { id: "openai", name: "OpenAI", connections: [] },
+        ]),
+      ),
+    ),
+    { state: "ready", detail: "signed in (Anthropic)" },
+  );
+  const none = await opencodeReadiness(await script("opencode-none", "[]"));
+  assert.equal(none.state, "not-ready");
+  assert.match(none.fix, /opencode auth login/);
+  const unknown = await opencodeReadiness(
+    await script("opencode-old", "Error: unknown command"),
+  );
+  assert.equal(unknown.state, "unknown");
+});
