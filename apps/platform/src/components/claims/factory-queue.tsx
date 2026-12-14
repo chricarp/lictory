@@ -399,48 +399,73 @@ function Queue({ project }: { project: Project }) {
             ))}
           </Group>
           <Group title="Claimed" icon={<Bot />} count={groups.claimed.length}>
-            {groups.claimed.map(({ item, claim }) => (
-              <ListRow
-                key={item.id}
-                href={href(item)}
-                leading={typeIcon(item)}
-                identifier={key(item)}
-                title={item.title}
-                meta={
-                  <>
-                    <ClaimOwner
-                      claim={claim}
-                      agent={agentById.get(claim.agentId)}
-                      assigneeId={item.assigneeId}
-                      className="shrink-0"
-                    />
-                    <span className="min-w-0 truncate">
-                      {noRunner(claim)
-                        ? `Queued: no online runner can run ${agentById.get(claim.agentId)?.name ?? "its agent"}`
-                        : claim.lastProgress
-                          ? `${claim.lastProgress} · ${relativeTime(claim.lastProgressAt ?? claim.claimedAt)}`
-                          : claim.state === "active"
-                            ? `Lease ends in ${leaseLeftLabel(claim)}`
-                            : `Claimed ${relativeTime(claim.claimedAt)}`}
-                    </span>
-                  </>
-                }
-                chips={
-                  <ClaimBadge claim={claim} assigneeId={item.assigneeId} />
-                }
-                actions={
-                  (canAct || claim.ownerId === userId) && (
-                    <Button
-                      size="sm"
-                      variant="ghost"
-                      onClick={() => setReleasing(claim)}
-                    >
-                      Release claim…
-                    </Button>
-                  )
-                }
-              />
-            ))}
+            {groups.claimed.map(({ item, claim }) => {
+              // Every follow-up round is used: a person retries or pushes.
+              const held = dispatch.get(item.id)?.held === true;
+              const canRelease = canAct || claim.ownerId === userId;
+              return (
+                <ListRow
+                  key={item.id}
+                  href={href(item)}
+                  leading={typeIcon(item)}
+                  identifier={key(item)}
+                  title={item.title}
+                  meta={
+                    <>
+                      <ClaimOwner
+                        claim={claim}
+                        agent={agentById.get(claim.agentId)}
+                        assigneeId={item.assigneeId}
+                        className="shrink-0"
+                      />
+                      <span className="min-w-0 truncate">
+                        {noRunner(claim)
+                          ? `Queued: no online runner can run ${agentById.get(claim.agentId)?.name ?? "its agent"}`
+                          : claim.lastProgress
+                            ? `${claim.lastProgress} · ${relativeTime(claim.lastProgressAt ?? claim.claimedAt)}`
+                            : claim.state === "active"
+                              ? `Lease ends in ${leaseLeftLabel(claim)}`
+                              : `Claimed ${relativeTime(claim.claimedAt)}`}
+                      </span>
+                    </>
+                  }
+                  chips={
+                    <>
+                      {held && (
+                        <StatusChip tone="attention">
+                          Follow-ups held
+                        </StatusChip>
+                      )}
+                      <ClaimBadge claim={claim} assigneeId={item.assigneeId} />
+                    </>
+                  }
+                  actions={
+                    ((held && canAct) || canRelease) && (
+                      <>
+                        {held && canAct && (
+                          <Button
+                            size="sm"
+                            variant="ghost"
+                            onClick={() => void retry(item.id)}
+                          >
+                            Retry
+                          </Button>
+                        )}
+                        {canRelease && (
+                          <Button
+                            size="sm"
+                            variant="ghost"
+                            onClick={() => setReleasing(claim)}
+                          >
+                            Release claim…
+                          </Button>
+                        )}
+                      </>
+                    )
+                  }
+                />
+              );
+            })}
           </Group>
           <Group
             title="Claimable now"

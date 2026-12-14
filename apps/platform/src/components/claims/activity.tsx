@@ -19,6 +19,24 @@ const releaseReasons: Record<string, string> = {
   session_canceled: "stopped: its agent session was canceled",
 };
 
+const followed = (d: Record<string, unknown>) =>
+  num(d.number) ? `#${num(d.number)}` : (str(d.title) ?? "its pull request");
+
+const strings = (v: unknown) =>
+  Array.isArray(v) ? v.filter((x): x is string => typeof x === "string") : [];
+
+function followUpReasons(d: Record<string, unknown>) {
+  const checks = strings(d.failingChecks);
+  const reviewers = strings(d.reviewers);
+  return [
+    checks.length ? `failing ${checks.join(", ")}` : null,
+    reviewers.length ? `changes requested by ${reviewers.join(", ")}` : null,
+    d.hostChangesRequested === true ? "changes requested on the host" : null,
+  ]
+    .filter(Boolean)
+    .join("; ");
+}
+
 export function claimActivity(
   action: string,
   d: Record<string, unknown>,
@@ -73,6 +91,23 @@ export function claimActivity(
         <>
           could not start: {str(d.reason)}
           {d.held === true ? " Held until retried." : ""}
+        </>
+      );
+    case "claim_follow_up":
+      return (
+        <>
+          went back to <b>{followed(d)}</b>
+          {str(d.policyLabel)
+            ? `, sent by the ${str(d.policyLabel)}`
+            : ""}: {followUpReasons(d)} (follow-up {num(d.round)} of{" "}
+          {num(d.rounds)})
+        </>
+      );
+    case "claim_follow_up_held":
+      return (
+        <>
+          stopped after {num(d.rounds)} follow-ups on <b>{followed(d)}</b>:{" "}
+          {str(d.reason)}. Held until retried.
         </>
       );
     case "dispatch_retried":

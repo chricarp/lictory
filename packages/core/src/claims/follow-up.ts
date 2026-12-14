@@ -1,0 +1,545 @@
+import { and, asc, eq, inArray, ne } from "drizzle-orm";
+import * as s from "@lictory/core/db/schema";
+import { capabilitiesOf } from "@lictory/core/contracts/protocol";
+import type { DirectoryProjection } from "@lictory/core/contracts/projection";
+import { claim as claimMachine } from "@lictory/core/contracts/state-machines";
+import {
+  effectiveAutonomy,
+  policyStarter,
+} from "@lictory/core/claims/contracts";
+import {
+  claimPorts,
+  type FactoryAgent,
+  type FollowUpLaunch,
+  type SessionLaunchResult,
+} from "@lictory/core/claims/ports";
+import { claimOrganizationEntities } from "@lictory/core/claims/projections";
+import {
+  claimDetail,
+  recordActivity,
+  type ClaimRow,
+} from "@lictory/core/claims/records";
+import {
+  isHeld,
+  projectClaims,
+  recordDispatchFailure,
+} from "@lictory/core/claims/service";
+import { requireStep } from "@lictory/core/domain/errors";
+import { lock, type Tx } from "@lictory/core/domain/service";
+
+// Follow-ups (docs/internals/claims.md#follow-ups): in a Build or Autopilot
+// project, when the one open pull request of a claimed item has failing
+// required checks or requested changes on its head, and the claim's
+// session has ended, the dispatcher starts one more session for the same
+// agent on the pull request's branch. One per claim and head, at most
+// `MAX_FOLLOW_UPS` per claim; then the item is held until a person
+// retries.
+
+const MAX_FOLLOW_UPS = 3;
+
+const FOLLOW_UP = "claim_follow_up";
+const HELD = "claim_follow_up_held";
+
+type Roster = DirectoryProjection;
+type PolicyRow = typeof s.autonomyPolicy.$inferSelect;
+
+export type DispatchPolicy = {
+  level: "build" | "autopilot";
+  setById: string;
+  label: string;
+};
+
+// What an autonomy policy may start in one project: the agents it names
+// that can still work there (dispatchable, in scope, their owner changes
+// properties), and how starts are attributed. Null for Assist, an
+// archived project or a policy with no such agent.
+export function dispatchPolicy(
+  row: PolicyRow,
+  roster: Roster,
+  agents: FactoryAgent[],
+) {
+  if (row.level === "assist") return null;
+  const policy = effectiveAutonomy(row);
+  const project = roster.projects.find((p) => p.id === row.projectId);
+  if (!project || project.archivedAt) return null;
+  const implementers = policy.implementerAgentIds
+    .map((id) => agents.find((a) => a.id === id))
+    .filter(
+      (a): a is FactoryAgent =>
+        Boolean(a) &&
+        a!.dispatchable &&
+        (!a!.projectIds || a!.projectIds.includes(project.id)) &&
+        capabilitiesOf(roster.disciplines, a!.ownerId, project.id)
+          .changeProperties,
+    );
+  if (!implementers.length) return null;
+  const level = row.level === "autopilot" ? "autopilot" : "build";
+  const dispatchedBy: DispatchPolicy = {
+    level,
+    setById: row.updatedById,
+    label: policyStarter(
+      { level, setById: row.updatedById },
+      roster.members.find((m) => m.id === row.updatedById)?.name ??
+        roster.formerMembers.find((m) => m.id === row.updatedById)?.name ??
+        "a former member",
+    ),
+  };
+  return { policy, project, implementers, dispatchedBy };
+}
+
+export type FollowUpPlan = {
+  claimId: string;
+  organizationId: string;
+  projectId: string;
+  workItemId: string;
+  itemKey: string;
+  agentId: string;
+  ownerId: string;
+  policy: DispatchPolicy;
+  followUp: FollowUpLaunch;
+};
+
+// The idempotency key of a follow-up: one session per claim and head.
+export const followUpKey = (plan: FollowUpPlan) =>
+  `follow-up:${plan.claimId}:${plan.followUp.pullRequestId}:${plan.followUp.headSha}`;
+
+// The follow-ups a claim already had, since a person last retried.
+function historyOf(
+  rows: { action: string; detail: Record<string, unknown> | null }[],
+  claim: ClaimRow,
+) {
+  let rounds = 0;
+  const heads = new Set<string>();
+  const hostAnswered = new Set<string>();
+  for (const row of rows) {
+    if (row.action === "dispatch_retried") {
+      rounds = 0;
+      continue;
+    }
+    const d = row.detail ?? {};
+    if (d.claimId !== claim.id) continue;
+    rounds++;
+    heads.add(`${String(d.pullRequestId)}:${String(d.headSha)}`);
+    if (d.hostChangesRequested === true)
+      hostAnswered.add(String(d.pullRequestId));
+  }
+  return { rounds, heads, hostAnswered };
+}
+
+const listed = (names: string[]) =>
+  names.length > 3
+    ? `${names.slice(0, 3).join(", ")} and ${names.length - 3} more`
+    : names.join(", ");
+
+// One line for people: why the agent was sent back (or why it was not).
+function followUpReason(followUp: FollowUpLaunch) {
+  return [
+    followUp.failingChecks.length
+      ? `failing checks: ${listed(followUp.failingChecks)}`
+      : null,
+    followUp.changesRequested.length
+      ? `changes requested by ${listed([...new Set(followUp.changesRequested.map((r) => r.by))])}`
+      : null,
+    followUp.hostChangesRequested ? "changes requested on the code host" : null,
+  ]
+    .filter(Boolean)
+    .join("; ");
+}
+
+/**
+ * Plans the follow-ups of an organization's claimed work, inside the
+ * dispatcher's locked transaction (after the Definition of Done was
+ * followed). Holds the items whose claim used every round. Reads only
+ * Lictory's rows: the code evidence is the mirror.
+ */
+export async function planFollowUps(
+  tx: Tx,
+  organizationId: string,
+  roster: Roster,
+  now: Date,
+): Promise<FollowUpPlan[]> {
+  const claims = await tx
+    .select()
+    .from(s.workItemClaim)
+    .where(
+      and(
+        eq(s.workItemClaim.organizationId, organizationId),
+        eq(s.workItemClaim.state, "active"),
+      ),
+    );
+  if (!claims.length) return [];
+  const policyRows = await tx
+    .select()
+    .from(s.autonomyPolicy)
+    .where(
+      and(
+        eq(s.autonomyPolicy.organizationId, organizationId),
+        ne(s.autonomyPolicy.level, "assist"),
+        inArray(s.autonomyPolicy.projectId, [
+          ...new Set(claims.map((c) => c.projectId)),
+        ]),
+      ),
+    );
+  if (!policyRows.length) return [];
+  const agents = await claimPorts().agents.agents(tx, organizationId);
+  const policies = new Map(
+    policyRows.flatMap((row) => {
+      const p = dispatchPolicy(row, roster, agents);
+      return p ? [[row.projectId, p] as const] : [];
+    }),
+  );
+  // Agents the policy still names, whose last session is not running.
+  const named = claims.filter(
+    (c) =>
+      c.agentSessionId &&
+      policies.get(c.projectId)?.implementers.some((a) => a.id === c.agentId),
+  );
+  if (!named.length) return [];
+  const running = new Set(
+    (
+      await tx
+        .select({ id: s.agentSession.id })
+        .from(s.agentSession)
+        .where(
+          and(
+            eq(s.agentSession.organizationId, organizationId),
+            inArray(
+              s.agentSession.id,
+              named.map((c) => c.agentSessionId!),
+            ),
+            inArray(s.agentSession.status, [
+              "queued",
+              "assigned",
+              "running",
+              "waiting",
+            ]),
+          ),
+        )
+    ).map((r) => r.id),
+  );
+  const idle = named.filter((c) => !running.has(c.agentSessionId!));
+  if (!idle.length) return [];
+  const itemIds = idle.map((c) => c.workItemId);
+  const [backoff, history, items, evidence] = await Promise.all([
+    tx
+      .select()
+      .from(s.dispatchBackoff)
+      .where(
+        and(
+          eq(s.dispatchBackoff.organizationId, organizationId),
+          inArray(s.dispatchBackoff.workItemId, itemIds),
+        ),
+      ),
+    tx
+      .select({
+        workItemId: s.activity.workItemId,
+        action: s.activity.action,
+        detail: s.activity.detail,
+      })
+      .from(s.activity)
+      .where(
+        and(
+          eq(s.activity.organizationId, organizationId),
+          inArray(s.activity.workItemId, itemIds),
+          inArray(s.activity.action, [FOLLOW_UP, "dispatch_retried"]),
+        ),
+      )
+      .orderBy(asc(s.activity.createdAt)),
+    tx
+      .select({
+        id: s.workItem.id,
+        number: s.workItem.number,
+        key: s.project.key,
+      })
+      .from(s.workItem)
+      .innerJoin(
+        s.project,
+        and(
+          eq(s.project.organizationId, s.workItem.organizationId),
+          eq(s.project.id, s.workItem.projectId),
+        ),
+      )
+      .where(
+        and(
+          eq(s.workItem.organizationId, organizationId),
+          inArray(s.workItem.id, itemIds),
+        ),
+      ),
+    claimPorts().evidence.evidence(tx, organizationId, itemIds),
+  ]);
+  const plans: FollowUpPlan[] = [];
+  for (const claim of idle) {
+    const waiting = backoff.find((b) => b.workItemId === claim.workItemId);
+    if (waiting && (isHeld(waiting) || waiting.nextAttemptAt > now)) continue;
+    const code = evidence.get(claim.workItemId);
+    if (!code?.connected) continue;
+    const open = code.pullRequests.filter((p) => p.state === "open");
+    if (open.length !== 1) continue;
+    const pr = open[0]!;
+    // Only the agent's own pull request, ready for review, once CI on its
+    // head finished.
+    if (
+      !pr.headSha ||
+      !pr.branch ||
+      pr.draft ||
+      pr.agentId !== claim.agentId ||
+      pr.checks.pending.length
+    )
+      continue;
+    const past = historyOf(
+      history.filter((h) => h.workItemId === claim.workItemId),
+      claim,
+    );
+    if (past.heads.has(`${pr.id}:${pr.headSha}`)) continue;
+    const changesRequested = (pr.changesRequested ?? []).map((r) => ({
+      by:
+        r.agentName ??
+        roster.members.find((m) => m.id === r.userId)?.name ??
+        roster.formerMembers.find((m) => m.id === r.userId)?.name ??
+        "A reviewer",
+      body: r.body,
+    }));
+    // The host's decision stays "changes requested" across new commits
+    // until someone reviews again: it sends the agent back once per pull
+    // request.
+    const hostChangesRequested =
+      pr.hostChangesRequested === true && !past.hostAnswered.has(pr.id);
+    if (
+      !pr.checks.failing.length &&
+      !changesRequested.length &&
+      !hostChangesRequested
+    )
+      continue;
+    const item = items.find((i) => i.id === claim.workItemId);
+    const policy = policies.get(claim.projectId)!;
+    const followUp: FollowUpLaunch = {
+      pullRequestId: pr.id,
+      number: pr.number ?? null,
+      title: pr.title,
+      url: pr.url,
+      headSha: pr.headSha,
+      repositoryId: pr.branch.repositoryId,
+      branch: pr.branch.head,
+      baseBranch: pr.branch.base,
+      round: past.rounds + 1,
+      rounds: MAX_FOLLOW_UPS,
+      failingChecks: pr.checks.failing,
+      changesRequested,
+      hostChangesRequested,
+    };
+    if (past.rounds >= MAX_FOLLOW_UPS) {
+      await holdFollowUps(tx, claim, followUp, policy.dispatchedBy, now);
+      continue;
+    }
+    plans.push({
+      claimId: claim.id,
+      organizationId,
+      projectId: claim.projectId,
+      workItemId: claim.workItemId,
+      itemKey: item ? `${item.key}-${item.number}` : claim.workItemId,
+      agentId: claim.agentId,
+      ownerId: claim.ownerId,
+      policy: policy.dispatchedBy,
+      followUp,
+    });
+  }
+  return plans;
+}
+
+// Every round is used and the pull request still fails: the claim keeps
+// the item (a person can push the fix, or release it), the item is held
+// until a person retries, and the claim and the history say why. Once:
+// a held item is not planned again.
+async function holdFollowUps(
+  tx: Tx,
+  claim: ClaimRow,
+  followUp: FollowUpLaunch,
+  policy: DispatchPolicy,
+  now: Date,
+) {
+  const before = await claimOrganizationEntities(
+    tx,
+    claim.organizationId,
+    claim.projectId,
+  );
+  const reason = `${MAX_FOLLOW_UPS} follow-ups did not fix ${followUp.number ? `#${followUp.number}` : "the pull request"} (${followUpReason(followUp)}). Push a fix, or retry to send ${claim.agentName} back.`;
+  await recordDispatchFailure(
+    tx,
+    claim.organizationId,
+    claim.workItemId,
+    reason,
+    now,
+    { hold: true },
+  );
+  requireStep(claimMachine, claim.state, "report");
+  await tx
+    .update(s.workItemClaim)
+    .set({ lastProgress: reason, lastProgressAt: now })
+    .where(
+      and(
+        eq(s.workItemClaim.organizationId, claim.organizationId),
+        eq(s.workItemClaim.id, claim.id),
+      ),
+    );
+  await recordActivity(tx, {
+    organizationId: claim.organizationId,
+    projectId: claim.projectId,
+    workItemId: claim.workItemId,
+    actorId: claim.ownerId,
+    action: HELD,
+    detail: {
+      ...claimDetail(claim),
+      pullRequestId: followUp.pullRequestId,
+      number: followUp.number,
+      title: followUp.title,
+      headSha: followUp.headSha,
+      rounds: MAX_FOLLOW_UPS,
+      reason: followUpReason(followUp),
+      automation: "dispatcher",
+      policy: { level: policy.level, setById: policy.setById },
+      policyLabel: policy.label,
+    },
+    at: now,
+  });
+  await projectClaims(tx, claim.organizationId, claim.projectId, before);
+}
+
+/**
+ * Settles one follow-up launch under the organization lock. A started
+ * session becomes the claim's session (the claim follows it from now on:
+ * kept when it completes, released when it fails or a person cancels it)
+ * and the item's history records the round; a refusal backs the item off
+ * like a failed dispatch. Idempotent per claim and head.
+ */
+export async function settleFollowUp(
+  tx: Tx,
+  plan: FollowUpPlan,
+  result: SessionLaunchResult,
+  now: Date,
+): Promise<"started" | "refused" | "gone" | "duplicate"> {
+  const { organizationId, projectId, followUp } = plan;
+  await lock(tx, organizationId);
+  const [claim] = await tx
+    .select()
+    .from(s.workItemClaim)
+    .where(
+      and(
+        eq(s.workItemClaim.organizationId, organizationId),
+        eq(s.workItemClaim.id, plan.claimId),
+      ),
+    );
+  if (!claim || claim.state !== "active") {
+    // Released while the session started: tell the session.
+    if (claim && result.started)
+      await claimPorts().resumer.resume(tx, {
+        kind: "claim_ended",
+        organizationId,
+        claimId: claim.id,
+        agentSessionId: result.sessionId,
+        workItemId: claim.workItemId,
+        state: claim.state === "completed" ? "completed" : "released",
+        reason: claim.endReason ?? "released",
+      });
+    return "gone";
+  }
+  const recorded = await tx
+    .select({ detail: s.activity.detail })
+    .from(s.activity)
+    .where(
+      and(
+        eq(s.activity.organizationId, organizationId),
+        eq(s.activity.workItemId, claim.workItemId),
+        eq(s.activity.action, FOLLOW_UP),
+      ),
+    );
+  if (
+    recorded.some(
+      (r) =>
+        r.detail?.claimId === claim.id &&
+        r.detail?.pullRequestId === followUp.pullRequestId &&
+        r.detail?.headSha === followUp.headSha,
+    )
+  )
+    return "duplicate";
+  const before = await claimOrganizationEntities(tx, organizationId, projectId);
+  const pullRequest = followUp.number
+    ? `#${followUp.number}`
+    : "its pull request";
+  if (!result.started) {
+    const reason = `Follow-up on ${pullRequest}: ${result.reason}`;
+    const backoff = await recordDispatchFailure(
+      tx,
+      organizationId,
+      claim.workItemId,
+      reason,
+      now,
+      { hold: !result.retryable },
+    );
+    await recordActivity(tx, {
+      organizationId,
+      projectId,
+      workItemId: claim.workItemId,
+      actorId: claim.ownerId,
+      action: "claim_dispatch_failed",
+      detail: {
+        ...claimDetail(claim),
+        reason,
+        failures: backoff.failures,
+        held: backoff.held,
+        nextAttemptAt: backoff.held
+          ? null
+          : backoff.nextAttemptAt.toISOString(),
+        pullRequestId: followUp.pullRequestId,
+        headSha: followUp.headSha,
+        automation: "dispatcher",
+      },
+      at: now,
+    });
+    await projectClaims(tx, organizationId, projectId, before);
+    return "refused";
+  }
+  requireStep(claimMachine, claim.state, "report");
+  const note = `Following up on ${pullRequest}: ${followUpReason(followUp)}.`;
+  await tx
+    .update(s.workItemClaim)
+    .set({
+      agentSessionId: result.sessionId,
+      lastProgress: note,
+      lastProgressAt: now,
+      sessionWaitingSince: null,
+    })
+    .where(
+      and(
+        eq(s.workItemClaim.organizationId, organizationId),
+        eq(s.workItemClaim.id, claim.id),
+      ),
+    );
+  await recordActivity(tx, {
+    organizationId,
+    projectId,
+    workItemId: claim.workItemId,
+    actorId: claim.ownerId,
+    action: FOLLOW_UP,
+    detail: {
+      ...claimDetail({ ...claim, agentSessionId: result.sessionId }),
+      previousSessionId: claim.agentSessionId,
+      pullRequestId: followUp.pullRequestId,
+      number: followUp.number,
+      title: followUp.title,
+      url: followUp.url,
+      headSha: followUp.headSha,
+      round: followUp.round,
+      rounds: followUp.rounds,
+      failingChecks: followUp.failingChecks,
+      reviewers: [...new Set(followUp.changesRequested.map((r) => r.by))],
+      hostChangesRequested: followUp.hostChangesRequested,
+      automation: "dispatcher",
+      performedVia: "runner",
+      policy: { level: plan.policy.level, setById: plan.policy.setById },
+      policyLabel: plan.policy.label,
+    },
+    at: now,
+  });
+  await projectClaims(tx, organizationId, projectId, before);
+  return "started";
+}
