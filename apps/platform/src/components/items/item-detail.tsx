@@ -65,15 +65,13 @@ import {
   useItemView,
   useWorkspace,
 } from "@lictory/platform/components/workspace/provider";
+import { useShell } from "@lictory/platform/components/workspace/shell";
 import { IssueIdentifier } from "@lictory/platform/components/items/identifier";
 import { TypeIcon } from "@lictory/platform/components/items/icons";
 import { Presence } from "@lictory/platform/components/items/presence";
 import { WatchButton } from "@lictory/platform/components/notifications/watch-button";
 import { useAgents } from "@lictory/platform/components/claims/claims";
-import {
-  StartSessionDialog,
-  startableAgents,
-} from "@lictory/platform/components/factory/start-session";
+import { startableAgents } from "@lictory/platform/components/factory/start-session-defaults";
 import {
   IssueStatus,
   RefinementStatus,
@@ -481,7 +479,7 @@ export function ItemDetail({
   // Start an agent on this item, for people with an agent
   // they may start. The dialog says what the agent works from and whether
   // the readiness policy would let agents take it on their own.
-  const [startingAgent, setStartingAgent] = useState(false);
+  const { openStartSession } = useShell();
   const agents = useAgents();
   const canStartAgent =
     !pendingCreate &&
@@ -945,7 +943,7 @@ export function ItemDetail({
                       <DropdownItem
                         onClick={() => {
                           close();
-                          setStartingAgent(true);
+                          openStartSession(item.id);
                         }}
                       >
                         <Bot
@@ -1356,12 +1354,6 @@ export function ItemDetail({
             </Drawer>
           </div>
         </div>
-        {startingAgent && (
-          <StartSessionDialog
-            workItemId={item.id}
-            onClose={() => setStartingAgent(false)}
-          />
-        )}
       </SpecDiscussionsContext.Provider>
     </ItemContext.Provider>
   );

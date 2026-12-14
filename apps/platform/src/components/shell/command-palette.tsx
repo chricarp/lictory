@@ -74,7 +74,7 @@ import { TypeIcon, storyGlyph } from "@lictory/platform/components/items/icons";
 import { useWorkspace } from "@lictory/platform/components/workspace/provider";
 import { useShell } from "@lictory/platform/components/workspace/shell";
 import { useAgents } from "@lictory/platform/components/claims/claims";
-import { startableAgents } from "@lictory/platform/components/factory/start-session";
+import { startableAgents } from "@lictory/platform/components/factory/start-session-defaults";
 import { factoryPaths } from "@lictory/platform/components/factory/paths";
 import { organizationSettingsSections } from "@lictory/platform/components/settings/organization-sections";
 import { useDock } from "@lictory/platform/components/intelligence/dock/store";
@@ -179,7 +179,12 @@ export function CommandPalette({
     delivery,
     directory,
   } = useWorkspace();
-  const { openCreate, currentItem, project: shellProject } = useShell();
+  const {
+    openCreate,
+    openStartSession,
+    currentItem,
+    project: shellProject,
+  } = useShell();
   const { spaces, index: spaceIndex, openCreateSpace, levelOf } = useSpaces();
   const { appearance, setAppearance } = useAppearance();
   // The dock is absent on the Intelligence page itself.
@@ -261,7 +266,10 @@ export function CommandPalette({
         group: "Current item",
         icon: <Bot className="size-4" />,
         keywords: "agent session factory implement run",
-        run: () => go(`${factoryPaths.overview(org)}?start=${currentItem.id}`),
+        run: () => {
+          onClose();
+          openStartSession(currentItem.id);
+        },
       });
     // Outside a project the dialog chooses the project and its types.
     if (!currentProject)
@@ -584,6 +592,7 @@ export function CommandPalette({
     mutate,
     onClose,
     openCreate,
+    openStartSession,
     projects,
     org,
     go,

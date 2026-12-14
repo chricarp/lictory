@@ -224,8 +224,8 @@ test("a person starts an agent from an item, told what it works from and that th
   await page.getByRole("button", { name: "More actions" }).click();
   await page.getByRole("button", { name: "Start agent…" }).click();
 
-  // The dialog has the item filled in and says what the agent reads: a
-  // draft, which agents would not take on their own.
+  // The dialog has the item filled in, prefills an editable task and says what
+  // the agent reads: a draft, which agents would not take on their own.
   const start = page.getByRole("dialog", { name: "Start an agent session" });
   const worksFrom = start.locator("[data-works-from]");
   await expect(worksFrom).toContainText(
@@ -234,7 +234,12 @@ test("a person starts an agent from an item, told what it works from and that th
   await expect(worksFrom).toContainText(
     "Agents would not take it on their own",
   );
-  await start.getByLabel("What should it do?").fill("Sketch the endpoint.");
+  const taskField = start.getByLabel("What should it do?");
+  await expect(taskField).toHaveValue("Work on STW-1: Partial refunds.");
+  await expect(
+    start.getByRole("button", { name: "Start session" }),
+  ).toBeEnabled();
+  await taskField.fill("Sketch the endpoint.");
   await start.getByRole("button", { name: "Start session" }).click();
   await expect(page).toHaveURL(/\/factory\/sessions\//);
   await expect(page.getByText("Sketch the endpoint.").first()).toBeVisible();
@@ -359,4 +364,109 @@ test("an item opened right after the dispatcher claims it shows the claim and it
   ).toBeVisible();
   await expect(held).toContainText("DSP-1");
   await expect(page.getByText(/has not claimed/)).toHaveCount(0);
+});
+
+test("a person starts an agent in place from the claim panel, palette, queue and board peek with a prefilled task", async ({
+  page,
+}) => {
+  const seeded = await seedWorkspace({
+    name: "In Place",
+    key: "INP",
+    users: ["Ada Place"],
+  });
+  const forge = await withDb((db) =>
+    createAgent(db, seeded.owner.id, seeded.organizationId, {
+      name: "Forge",
+      handle: `forge${crypto.randomUUID().slice(0, 6)}`,
+      kind: "runner",
+      harness: "claude-code",
+      access: "write",
+    }),
+  );
+  // A plain task has no specification gate, so it is claimable immediately.
+  const taskId = crypto.randomUUID();
+  await seeded.command({
+    type: "createWorkItem",
+    projectId: seeded.projectId,
+    workItemId: taskId,
+    typeId: seeded.typeId("Task"),
+    parentId: null,
+    title: "Add idempotency header",
+    description: "",
+  });
+
+  await signIn(page, seeded.owner.email);
+  const expectedTask = "Work on INP-1: Add idempotency header.";
+
+  // 1. Item page claim panel: compact "Start agent" opens the dialog in place
+  // with the task prefilled and does not narrate normal claimability.
+  const itemUrl = seeded.itemPath(1);
+  await page.goto(itemUrl);
+  const claim = page.getByRole("region", { name: "Agent claim" });
+  await expect(claim.getByText("Agents can claim this now.")).toBeVisible();
+  await claim.getByRole("button", { name: "Start agent" }).click();
+  const dialog = page.getByRole("dialog", { name: "Start an agent session" });
+  await expect(dialog.getByLabel("What should it do?")).toHaveValue(
+    expectedTask,
+  );
+  await expect(
+    dialog.getByRole("button", { name: "Start session" }),
+  ).toBeEnabled();
+  await expect(page).toHaveURL(new RegExp(`${itemUrl}$`));
+  await dialog.getByRole("button", { name: "Cancel" }).click();
+  await expect(dialog).toHaveCount(0);
+
+  // 2. Command palette: "Start agent on INP-1" opens the dialog in place
+  // without navigating away from the item.
+  await page.keyboard.press("ControlOrMeta+k");
+  const palette = page.getByRole("dialog", { name: "Command palette" });
+  await palette.getByRole("combobox", { name: "Search" }).fill("Start agent");
+  await palette.getByRole("option", { name: "Start agent on INP-1" }).click();
+  await expect(dialog.getByLabel("What should it do?")).toHaveValue(
+    expectedTask,
+  );
+  await expect(page).toHaveURL(new RegExp(`${itemUrl}$`));
+  await dialog.getByRole("button", { name: "Cancel" }).click();
+  await expect(dialog).toHaveCount(0);
+
+  // 3. Command palette agent entry links to the agent's own page, not the list.
+  await page.keyboard.press("ControlOrMeta+k");
+  await palette.getByRole("combobox", { name: "Search" }).fill("Forge");
+  await palette.getByRole("option", { name: /Forge/ }).first().click();
+  await expect(page).toHaveURL(
+    new RegExp(`/${seeded.slug}/factory/agents/${forge.id}$`),
+  );
+
+  // 4. Factory queue "Claimable now" row starts an agent in place.
+  const queueUrl = seeded.projectPath("/queue");
+  await page.goto(queueUrl);
+  const claimable = page.getByRole("region", { name: "Claimable now" });
+  const row = claimable.locator("[data-list-row]", {
+    hasText: "Add idempotency header",
+  });
+  await row.hover();
+  await row.getByRole("button", { name: "Start agent" }).click();
+  await expect(dialog.getByLabel("What should it do?")).toHaveValue(
+    expectedTask,
+  );
+  await expect(page).toHaveURL(new RegExp(`${queueUrl}$`));
+  await dialog.getByRole("button", { name: "Cancel" }).click();
+  await expect(dialog).toHaveCount(0);
+
+  // 5. Board peek starts an agent in place; interacting with the dialog keeps
+  // the peek open behind it, and Start works immediately with the prefilled task.
+  await page.goto(seeded.projectPath("/board?iteration=all"));
+  await page.locator(`[data-card="${taskId}"]`).click();
+  const peek = page.getByRole("complementary", { name: "Preview of INP-1" });
+  await expect(peek).toBeVisible();
+  await peek.getByRole("button", { name: "Start agent" }).click();
+  await expect(dialog.getByLabel("What should it do?")).toHaveValue(
+    expectedTask,
+  );
+  // Clicking inside the dialog must not dismiss the peek underneath.
+  await dialog.getByLabel("What should it do?").click();
+  await expect(peek).toBeVisible();
+  await dialog.getByRole("button", { name: "Start session" }).click();
+  await expect(page).toHaveURL(/\/factory\/sessions\//);
+  await expect(page.getByText(expectedTask).first()).toBeVisible();
 });
