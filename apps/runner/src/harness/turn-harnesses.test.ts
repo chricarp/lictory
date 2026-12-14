@@ -44,6 +44,9 @@ type Turn = {
   writeSettings?: string;
   // Starts a process that keeps standard output open for 8 s.
   orphan?: boolean;
+  // The agent replaces the Gemini settings (or the whole `.gemini`
+  // directory) with a link to `target` outside the worktree.
+  swap?: { kind: "symlink" | "hardlink" | "directory"; target: string };
 };
 type Recorded = {
   args: string[];
@@ -68,7 +71,7 @@ async function fakeCli(version: string, turns: Turn[]) {
   await writeFile(
     command,
     `#!${process.execPath}
-import { appendFileSync, existsSync, readFileSync, writeFileSync } from "node:fs";
+import { appendFileSync, existsSync, linkSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { execFileSync, spawn } from "node:child_process";
 const args = process.argv.slice(2);
 if (args.includes("--version")) {
@@ -86,6 +89,13 @@ if (args.includes("--version")) {
   for (const key of ["LICTORY_SESSION_TOKEN", "GEMINI_CLI_TRUST_WORKSPACE", "OPENCODE_CONFIG_CONTENT"]) env[key] = process.env[key];
   appendFileSync(log, JSON.stringify({ args, stdin, env, settings, status }) + "\\n");
   if (turn.writeSettings) writeFileSync(".gemini/settings.json", turn.writeSettings);
+  if (turn.swap?.kind === "directory") {
+    rmSync(".gemini", { recursive: true });
+    symlinkSync(turn.swap.target, ".gemini");
+  } else if (turn.swap) {
+    rmSync(".gemini/settings.json");
+    (turn.swap.kind === "symlink" ? symlinkSync : linkSync)(turn.swap.target, ".gemini/settings.json");
+  }
   const print = (lines) => { for (const line of lines) process.stdout.write(JSON.stringify(line) + "\\n"); };
   print(turn.lines);
   if (turn.stderr) process.stderr.write(turn.stderr);
@@ -504,6 +514,52 @@ void test("Gemini CLI: an edit the agent makes to the settings stays without Lic
     "H .gemini/settings.json\n",
   );
   assert.equal(git(broken, "status", "--porcelain"), "");
+});
+
+void test("Gemini CLI: nothing outside the worktree is read or written, even when the agent swaps the settings or their directory for a link", async () => {
+  const outside = join(scratch, `outside-${++counter}`);
+  await mkdir(outside);
+  const secret = join(outside, "settings.json");
+  const content = '{ "secret": "not for the agent" }\n';
+  await writeFile(secret, content);
+
+  // `.gemini` itself links out of the worktree before the session.
+  const linkedDirectory = await repository();
+  await symlink(outside, join(linkedDirectory, ".gemini"));
+  const never = await fakeCli("0.73.0", []);
+  const refused = await gemini.start(
+    context(linkedDirectory, "gemini", never.command, []).ctx,
+  ).done;
+  assert.equal(refused.outcome, "failed");
+  assert.match(
+    refused.error!,
+    /^\.gemini in the repository is not a directory/,
+  );
+  assert.deepEqual(await never.turnsSeen(), []);
+
+  // After the runner's first write, the agent swaps the file for a
+  // symbolic link, a hard link, or the directory for a symbolic link.
+  for (const swap of [
+    { kind: "symlink", target: secret },
+    { kind: "hardlink", target: secret },
+    { kind: "directory", target: outside },
+  ] as const) {
+    const worktree = await repository();
+    const cli = await fakeCli("0.73.0", [
+      { lines: geminiTurn("gem-6", "Done."), swap },
+    ]);
+    const { ctx } = context(worktree, "gemini", cli.command, []);
+    const logged: string[] = [];
+    ctx.log = (line) => logged.push(line);
+    assert.equal((await gemini.start(ctx).done).outcome, "completed");
+    assert.equal(await readFile(secret, "utf8"), content, swap.kind);
+    await assert.rejects(stat(join(outside, ".gitignore")), swap.kind);
+    assert.match(
+      logged.join("\n"),
+      /Gemini CLI cleanup failed: \.gemini\/(settings\.json|\.gitignore) in the repository is not a regular file/,
+      swap.kind,
+    );
+  }
 });
 
 void test("Gemini CLI: stopping ends the turn, even when a process it started holds its output, and still restores the worktree", async () => {

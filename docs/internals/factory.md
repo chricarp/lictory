@@ -454,10 +454,13 @@ mcp_servers.lictory.url`, `bearer_token_env_var`) is not verified against
   whatever would need approval, so it runs in `yolo` (reported as such).
   MCP servers come only from settings files: the adapter merges `lictory`
   into the worktree's `.gemini/settings.json` (`$LICTORY_SESSION_TOKEN` in
-  the header; comments in a repository's file are tolerated, symbolic links
-  refused), hides it from git (a self-ignoring `.gemini/.gitignore` of this
-  worktree for a new file, `--skip-worktree` for a tracked one) and restores
-  the file at the end, keeping an edit the agent made to it (without
+  the header; comments in a repository's file are tolerated). The agent can
+  swap these files for links at any time, so each is opened once without
+  following a link, checked on the handle (a regular file with one name,
+  inside the worktree) and read and written through it. The file is hidden
+  from git (a self-ignoring `.gemini/.gitignore` of this worktree for a new
+  file, `--skip-worktree` for a tracked one) and restored at the end,
+  keeping an edit the agent made to it (without
   `lictory`) for the runner to commit. A system settings file would not
   touch the worktree, but Gemini CLI loads one only when root owns it.
   `GEMINI_CLI_TRUST_WORKSPACE=true` so the worktree's settings apply. No
