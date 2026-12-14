@@ -469,7 +469,16 @@ same for both workplaces. Code: `packages/core/src/factory/hosted/`.
   as over MCP with the session's token (owner ∩ scope, never a decision,
   never a browser-only operation), the organization filled in, plus
   `ask_person` (a question as an approval request; the session waits) and
-  `finish` (the summary). New capabilities appear by themselves.
+  `finish` (the summary). New capabilities appear by themselves. Every step
+  carries every tool's schema, so families an agent rarely needs
+  (`toolFamilies` in `hosted/tools.ts`: administration, planning, page
+  management, notifications, other agents, Intelligence context,
+  attachments, the event feed) are left out until the model calls
+  `load_tools` with a family; from its next step the run shows them. A write
+  agent's first step carries about half of its tools. Loaded families are
+  read from the run's own `load_tools` calls, so a resumed step is shown what
+  the model was; a call to a tool of an unloaded family is not run and its
+  result names the family to load.
 - **Prompt.** The runner principles for a workplace with no shell, then the
   owner's instructions, then the session's `context` (where it was asked;
   the briefing).

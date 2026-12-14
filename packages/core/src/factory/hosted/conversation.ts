@@ -20,6 +20,7 @@ import type { ModelMessage } from "ai";
 
 export const ASK_PERSON = "ask_person";
 export const FINISH = "finish";
+export const LOAD_TOOLS = "load_tools";
 export const MODEL_STEP = "model_step";
 // Written once before a step's calls start running: a call without a result
 // after it may have run (a stopped worker's); before it, none has.
