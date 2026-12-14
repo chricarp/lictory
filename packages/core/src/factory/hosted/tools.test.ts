@@ -90,6 +90,10 @@ void test("a read-only agent is offered queries only, loaded or not", () => {
   );
   assert.deepEqual(commands, []);
   assert.ok(!("createWorkItem" in tools) && "getWorkItem" in tools);
+  assert.ok(
+    capabilityNames(hostedTools(capabilities, "org")).length <
+      capabilities.size * 0.75,
+  );
   // Loading a family adds only what it may call.
   const result = loadToolsResult(capabilities, { families: ["planning"] });
   assert.equal(result.isError, false);
@@ -115,6 +119,13 @@ void test("loaded families come from the current run's load_tools calls", () => 
     queued(3),
     call(4, { families: ["planning", "agents"] }),
     call(5, { families: ["nonsense"] }),
+    // The model was told this one failed: it loaded nothing.
+    call(6, { families: ["attachments"] }),
+    {
+      sequence: 7,
+      type: "tool_result",
+      data: { callId: "c6", output: "not valid", isError: true },
+    },
   ];
   assert.deepEqual([...loadedFamilies(events)].sort(), ["agents", "planning"]);
   assert.equal(

@@ -405,7 +405,17 @@ void test("rarely used tools reach the model once it loads their family", async 
   const { model, prompts } = scripted([
     {
       calls: [
-        { name: "createIteration", input: { name: "Sprint 1" } },
+        {
+          name: "createIteration",
+          input: {
+            projectId: f.pay,
+            iterationId: crypto.randomUUID(),
+            name: "Sprint 1",
+            goal: null,
+            startsAt: "2026-12-14",
+            endsAt: "2026-12-27",
+          },
+        },
         { name: "load_tools", input: { families: ["planning"] } },
       ],
     },
@@ -419,10 +429,19 @@ void test("rarely used tools reach the model once it loads their family", async 
   assert.ok(first.includes("createWorkItem"));
   assert.ok(second.includes("createIteration"));
   assert.ok(second.length > first.length);
-  // A tool of an unloaded family is not run; the model is told how to get it.
-  const results = (await f.events(session.id))
+  // A tool of an unloaded family is not run, even with a valid input; its
+  // answer is recorded with the call, so no later settle can run it.
+  const log = await f.events(session.id);
+  const results = log
     .filter((e) => e.type === "tool_result")
     .map((e) => String(data(e).output));
+  const refused = log.findIndex(
+    (e) =>
+      e.type === "tool_result" &&
+      String(data(e).output).includes("createIteration is one"),
+  );
+  assert.equal(log[refused - 1]!.type, "tool_call");
+  assert.equal(data(log[refused - 1]!).name, "createIteration");
   assert.match(
     results[0]!,
     /createIteration is one of the planning tools: call load_tools/,

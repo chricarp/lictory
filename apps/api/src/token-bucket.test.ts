@@ -25,7 +25,7 @@ void test("each key has its own bucket", () => {
   assert.deepEqual(limit.take("token-b", { now }), { ok: true });
 });
 
-void test("a request costs what it carries, at most the capacity", () => {
+void test("a request costs what it carries", () => {
   const limit = tokenBuckets({ capacity: 10, refillPerSecond: 5 });
   const now = 3_000_000;
   assert.equal(limit.take("a", { now, cost: 8 }).ok, true);
@@ -34,11 +34,7 @@ void test("a request costs what it carries, at most the capacity", () => {
     ok: false,
     retryAfter: 2,
   });
-  // A batch larger than the bucket passes once it is full again.
-  assert.equal(limit.take("b", { now, cost: 500 }).ok, true);
-  assert.deepEqual(limit.take("b", { now, cost: 500 }), {
-    ok: false,
-    retryAfter: 2,
-  });
-  assert.equal(limit.take("b", { now: now + 2_000, cost: 500 }).ok, true);
+  assert.equal(limit.take("a", { now: now + 1_200, cost: 8 }).ok, true);
+  // More than the bucket holds is the caller's to refuse.
+  assert.throws(() => limit.take("b", { now, cost: 11 }));
 });

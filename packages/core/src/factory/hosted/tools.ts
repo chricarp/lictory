@@ -221,8 +221,16 @@ export const loadToolsInput = z.object({
 // own load_tools calls, so a resumed step is shown what the model was.
 export function loadedFamilies(events: readonly LogEvent[]) {
   const loaded = new Set<ToolFamily>();
-  for (const event of runEvents(events)) {
+  const run = runEvents(events);
+  // A call the model was told failed loaded nothing.
+  const failed = new Set(
+    run
+      .filter((e) => e.type === "tool_result" && e.data.isError === true)
+      .map((e) => e.data.callId),
+  );
+  for (const event of run) {
     if (event.type !== "tool_call" || event.data.name !== LOAD_TOOLS) continue;
+    if (failed.has(event.data.callId)) continue;
     const parsed = loadToolsInput.safeParse(event.data.input);
     if (parsed.success)
       for (const family of parsed.data.families) loaded.add(family);
@@ -237,6 +245,12 @@ export const shownWith =
     return !family || loaded.has(family);
   };
 
+// Families with at least one tool this agent may call.
+const openFamilies = (capabilities: ReadonlyMap<string, AnyCapability>) =>
+  familyNames.filter((family) =>
+    toolFamilies[family].tools.some((name) => capabilities.has(name)),
+  );
+
 // load_tools' result: the tools it added, which the next step carries.
 export function loadToolsResult(
   capabilities: ReadonlyMap<string, AnyCapability>,
@@ -245,7 +259,7 @@ export function loadToolsResult(
   const parsed = loadToolsInput.safeParse(input);
   if (!parsed.success)
     return {
-      output: `Name one or more of these families: ${familyNames.join(", ")}.`,
+      output: `Name one or more of these families: ${openFamilies(capabilities).join(", ")}.`,
       isError: true,
     };
   const names = parsed.data.families.flatMap((family) =>
@@ -292,19 +306,17 @@ export function hostedTools(
           mutationId: true,
         }),
       });
-  // Families with a tool this agent may call that it has not loaded yet.
-  const loadable = familyNames.filter(
-    (family) =>
-      !loaded.has(family) &&
-      toolFamilies[family].tools.some((name) => capabilities.has(name)),
-  );
+  // Offered while a family with a tool this agent may call is not loaded;
+  // naming a loaded one again is harmless.
+  const open = openFamilies(capabilities);
+  const loadable = open.filter((family) => !loaded.has(family));
   if (loadable.length)
     tools[LOAD_TOOLS] = tool({
       description: `Load more of your tools; they can be called from your next step. Families: ${loadable
         .map((family) => `${family} (${toolFamilies[family].description})`)
         .join("; ")}.`,
       inputSchema: z.object({
-        families: z.array(z.enum(loadable as [string, ...string[]])).min(1),
+        families: z.array(z.enum(open as [string, ...string[]])).min(1),
       }),
     });
   tools[ASK_PERSON] = tool({

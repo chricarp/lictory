@@ -8,9 +8,9 @@ export function tokenBuckets(rule: BucketRule) {
   const buckets = new Map<string, { tokens: number; at: number }>();
   return {
     rule,
-    // Takes `cost` tokens (capped at the capacity, so a large request can
-    // still pass once the bucket is full). When refused, nothing is taken
-    // and `retryAfter` is the whole seconds until it would pass.
+    // Takes `cost` tokens, at most the capacity (callers refuse larger
+    // requests outright). When refused, nothing is taken and `retryAfter` is
+    // the whole seconds until it would pass.
     take(
       key: string,
       { cost = 1, now = Date.now() }: { cost?: number; now?: number } = {},
@@ -26,7 +26,11 @@ export function tokenBuckets(rule: BucketRule) {
       if (buckets.size > 10_000)
         for (const [k, b] of buckets)
           if (now - b.at > 10 * 60_000) buckets.delete(k);
-      const needed = Math.min(Math.max(cost, 1), rule.capacity);
+      if (cost > rule.capacity)
+        throw new Error(
+          `A cost of ${cost} never fits a bucket of ${rule.capacity}.`,
+        );
+      const needed = Math.max(cost, 1);
       if (bucket.tokens < needed)
         return {
           ok: false,

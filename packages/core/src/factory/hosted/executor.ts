@@ -426,11 +426,18 @@ export async function runHostedSession(
             : null,
           asked: false,
         };
-        calls.push(recorded);
         events.push({
           type: "tool_call",
           data: { callId: call.callId, name: call.name, input },
         });
+        // A call refused before it runs is answered with its record, so no
+        // later settle (after an approval, or a stopped worker) can run it.
+        if (recorded.result)
+          events.push({
+            type: "tool_result",
+            data: { callId: call.callId, ...recorded.result },
+          });
+        else calls.push(recorded);
       }
       await write(events);
       // Connector calls that ask a person first: every request is raised

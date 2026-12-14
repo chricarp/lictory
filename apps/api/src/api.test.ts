@@ -738,6 +738,10 @@ void test("MCP requests are rate limited per access token, with a time to retry"
   // Ten more need two seconds of refill, however slowly this host ran the
   // burst.
   const ten = Array.from({ length: 10 }, (_, i) => ping(i));
+  // A single request's error answers its id.
+  const single = await mcp(busy, ping(41));
+  assert.equal(single.status, 429);
+  assert.equal(((await single.json()) as { id: unknown }).id, 41);
   const limited = await mcp(busy, ten);
   assert.equal(limited.status, 429);
   const retryAfter = Number(limited.headers.get("retry-after"));
@@ -746,13 +750,23 @@ void test("MCP requests are rate limited per access token, with a time to retry"
     error: { message: string; data: { retryAfterSeconds: number } };
   };
   assert.equal(body.error.data.retryAfterSeconds, retryAfter);
-  assert.match(body.error.message, /Retry after \d+ seconds/);
+  assert.match(body.error.message, /Retry after \d+ seconds?\./);
 
   // Another token is unaffected.
   assert.equal((await mcp(quiet, ping(2))).status, 200);
+  // A batch larger than the bucket could ever pass is refused outright.
+  const oversized = await mcp(
+    quiet,
+    Array.from({ length: m.MCP_RATE.capacity + 1 }, (_, i) => ping(i)),
+  );
+  assert.equal(oversized.status, 413);
+  assert.match(
+    ((await oversized.json()) as { error: { message: string } }).error.message,
+    /Split it/,
+  );
 
   // After the time it named, the first token is served again.
-  await new Promise((resolve) => setTimeout(resolve, retryAfter * 1000));
+  await new Promise((resolve) => setTimeout(resolve, retryAfter * 1000 + 100));
   const recovered = await mcp(busy, ten);
   assert.equal(recovered.status, 200);
   assert.equal(((await recovered.json()) as unknown[]).length, 10);

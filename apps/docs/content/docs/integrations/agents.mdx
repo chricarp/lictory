@@ -299,7 +299,7 @@ Apply your organization's policy for sending product data to that provider.
 | Revision conflict          | Read the latest item and branch heads, then reconcile before retrying.                                              |
 | Client cannot connect      | Use `/api/mcp`, remote Streamable HTTP and a reachable HTTPS address; check your reverse proxy and custom CA trust. |
 | Webhook gets no events     | Check its state in the agent's Wake-ups (suspended, last problem) and the organization's webhook policy.            |
-| Too many requests (429)    | The token sent more than 300 messages at once or 5 a second for long; wait the `Retry-After` seconds, then retry.   |
+| Too many requests (429)    | The token sent over 300 messages in a burst or over 5 a second sustained; wait `Retry-After` seconds, then retry.   |
 
 For server diagnostics, use `lictory doctor` and `lictory logs api` on the
 installation's host. See [reverse proxies](/self-hosting/reverse-proxy) if

@@ -28,11 +28,12 @@ function rpcError(
   message: string,
   headers?: HeadersInit,
   data?: unknown,
+  id: string | number | null = null,
 ) {
   return Response.json(
     {
       jsonrpc: "2.0",
-      id: null,
+      id,
       error: { code: -32000, message, ...(data === undefined ? {} : { data }) },
     },
     { status, headers },
@@ -101,19 +102,30 @@ export function createApp(options: { draining?: () => boolean } = {}) {
     } catch {
       parsed = false;
     }
-    const taken = mcpRequests.take(token.tokenId, {
-      cost: Array.isArray(payload) ? payload.length : 1,
-    });
-    if (!taken.ok)
+    const cost = Array.isArray(payload) ? payload.length : 1;
+    if (cost > MCP_RATE.capacity)
+      return rpcError(
+        413,
+        `A batch holds at most ${MCP_RATE.capacity} messages; this one has ${cost}. Split it.`,
+      );
+    const taken = mcpRequests.take(token.tokenId, { cost });
+    if (!taken.ok) {
+      // A single request's error answers its id.
+      const id = (payload as { id?: unknown } | null)?.id;
       return rpcError(
         429,
-        `Too many requests with this access token (at most ${MCP_RATE.capacity} at once, then ${MCP_RATE.refillPerSecond} a second). Retry after ${taken.retryAfter} seconds.`,
+        `Too many requests with this access token (at most ${MCP_RATE.capacity} at once, then ${MCP_RATE.refillPerSecond} a second). Retry after ${taken.retryAfter} ${taken.retryAfter === 1 ? "second" : "seconds"}.`,
         {
           "Retry-After": String(taken.retryAfter),
           "Cache-Control": "no-store",
         },
         { retryAfterSeconds: taken.retryAfter },
+        !Array.isArray(payload) &&
+          (typeof id === "string" || typeof id === "number")
+          ? id
+          : null,
       );
+    }
     if (!parsed)
       return Response.json(
         {
