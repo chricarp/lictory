@@ -94,6 +94,10 @@ const loadShortcutsDialog = () =>
   import("@lictory/platform/components/shell/shortcuts-dialog").then(
     (m) => m.ShortcutsDialog,
   );
+const loadStartSession = () =>
+  import("@lictory/platform/components/factory/start-session").then(
+    (m) => m.StartSessionDialog,
+  );
 const loadIntelligenceDock = () =>
   import("@lictory/platform/components/intelligence/dock/dock").then(
     (m) => m.IntelligenceDock,
@@ -104,6 +108,9 @@ const CommandPalette = lazy(() =>
 const QuickCreate = lazy(() => loadQuickCreate().then((m) => ({ default: m })));
 const ShortcutsDialog = lazy(() =>
   loadShortcutsDialog().then((m) => ({ default: m })),
+);
+const StartSessionDialog = lazy(() =>
+  loadStartSession().then((m) => ({ default: m })),
 );
 // Always present, but never needed for the first paint.
 const IntelligenceDock = lazy(() =>
@@ -157,9 +164,13 @@ function ShellFrame({
   });
   const [create, setCreate] = useState<QuickCreateOptions | null>(null);
   const [shortcutsOpen, setShortcutsOpen] = useState(false);
+  const [startSession, setStartSession] = useState<{
+    workItemId?: string;
+  } | null>(null);
   // The overlays unmount to close, before their dialog can hand focus back.
   const overlayOpener = useRef<Element | null>(null);
-  const overlayOpen = palette.open || create !== null || shortcutsOpen;
+  const overlayOpen =
+    palette.open || create !== null || shortcutsOpen || startSession !== null;
   useEffect(() => {
     if (overlayOpen) return;
     const opener = overlayOpener.current;
@@ -188,6 +199,7 @@ function ShellFrame({
       void loadCommandPalette();
       void loadQuickCreate();
       void loadShortcutsDialog();
+      void loadStartSession();
       setDockReady(true);
     };
     if (typeof requestIdleCallback === "function") {
@@ -343,6 +355,10 @@ function ShellFrame({
       organization.id,
     ],
   );
+  const openStartSession = useCallback((workItemId?: string) => {
+    overlayOpener.current ??= document.activeElement;
+    setStartSession({ workItemId });
+  }, []);
   const openPalette = useCallback(
     (query = "") => {
       track("command_palette_opened", { organization_id: organization.id });
@@ -457,11 +473,12 @@ function ShellFrame({
       toast,
       openPalette,
       openCreate,
+      openStartSession,
       setCurrentItem,
       currentItem,
       project,
     }),
-    [toast, openPalette, openCreate, currentItem, project],
+    [toast, openPalette, openCreate, openStartSession, currentItem, project],
   );
   const createHere = !!project && canCreate;
   const onCreatePhone = createHere ? () => openCreate() : undefined;
@@ -635,6 +652,13 @@ function ShellFrame({
             <QuickCreate options={create} onClose={() => setCreate(null)} />
           )}
           {shortcutsOpen && <ShortcutsDialog onClose={closeShortcuts} />}
+          {startSession && (
+            <StartSessionDialog
+              key={startSession.workItemId ?? "none"}
+              workItemId={startSession.workItemId}
+              onClose={() => setStartSession(null)}
+            />
+          )}
         </Suspense>
       </DockProvider>
     </ShellContext>

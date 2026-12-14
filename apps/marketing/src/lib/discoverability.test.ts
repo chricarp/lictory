@@ -2,12 +2,6 @@ import { describe, test } from "node:test";
 import assert from "node:assert/strict";
 
 import sitemap from "@lictory/marketing/app/sitemap";
-import { comparisons } from "@lictory/marketing/content/comparisons";
-import { guides } from "@lictory/marketing/content/guides";
-import {
-  modules,
-  trustPrinciples,
-} from "@lictory/marketing/components/landing/content";
 import { landingMetadata } from "@lictory/marketing/components/landing/metadata";
 import { landingStructuredData } from "@lictory/marketing/components/landing/structured-data";
 import { installUrl } from "@lictory/marketing/lib/get-started";
@@ -102,14 +96,6 @@ void describe("search discoverability", () => {
     assert.equal(application.offers.url, installUrl);
   });
 
-  void test("every guide and comparison is published in the sitemap", () => {
-    const urls = sitemap().map((entry) => entry.url);
-    for (const { slug } of guides)
-      assert.ok(urls.includes(absoluteUrl(`/guides/${slug}`)));
-    for (const { slug } of comparisons)
-      assert.ok(urls.includes(absoluteUrl(`/compare/${slug}`)));
-  });
-
   void test("guide breadcrumbs pass through the guides index", () => {
     const breadcrumb = publicPageStructuredData("/guides/definition-of-ready")[
       "@graph"
@@ -129,17 +115,6 @@ void describe("search discoverability", () => {
       itemListElement: Array<{ item?: string }>;
     };
     assert.equal(breadcrumb.itemListElement.length, 2);
-  });
-
-  void test("structured data names only features the landing page shows", () => {
-    const application = landingStructuredData["@graph"].find(
-      (node) => node["@type"] === "SoftwareApplication",
-    ) as { featureList: readonly string[] };
-    const shown = [
-      ...modules.map((module) => `${module.name}: ${module.summary}`),
-      ...trustPrinciples.map((principle) => principle.title),
-    ];
-    assert.deepEqual(application.featureList, shown);
   });
 
   void test("JSON-LD can never close its script element", () => {

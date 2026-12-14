@@ -1,11 +1,5 @@
 import { useId, useMemo, useState } from "react";
-import {
-  Check,
-  CircleCheck,
-  CircleDashed,
-  FileText,
-  TriangleAlert,
-} from "lucide-react";
+import { Check, CircleDashed, FileText, TriangleAlert } from "lucide-react";
 import {
   Combobox,
   ComboboxContent,
@@ -17,13 +11,9 @@ import {
 } from "@ui-sdk/react/combobox";
 import { Textarea } from "@ui-sdk/react/textarea";
 import { callCapability } from "@lictory/core/capabilities/client";
-import type {
-  AgentEntity,
-  SessionEntity,
-} from "@lictory/core/factory/entities";
+import type { SessionEntity } from "@lictory/core/factory/entities";
 import type { WorkItem } from "@lictory/core/contracts/protocol";
-import { refinementMeta } from "@lictory/core/lib/work-items";
-import type { CodeRepositoryEntity } from "@lictory/core/code/entities";
+import { identifier, refinementMeta } from "@lictory/core/lib/work-items";
 import { cn } from "@lictory/core/lib/utils";
 import { Button } from "@lictory/ui/button";
 import { Dialog } from "@lictory/ui/dialog";
@@ -34,7 +24,7 @@ import {
 } from "@lictory/ui/dropdown-select";
 import { Input, inputClass } from "@lictory/ui/input";
 import { popupContainer } from "@lictory/ui/popup";
-import { useRouter } from "@lictory/platform/lib/navigation";
+import { Link, useRouter } from "@lictory/platform/lib/navigation";
 import { useWorkspace } from "@lictory/platform/components/workspace/provider";
 import { harnessLabel } from "@lictory/platform/components/factory/labels";
 import { WORKS_IN_LICTORY } from "@lictory/platform/components/factory/agent-workplace";
@@ -42,6 +32,14 @@ import { factoryPaths } from "@lictory/platform/components/factory/paths";
 import { useFactory } from "@lictory/platform/components/factory/store";
 import { useCodeHosts } from "@lictory/platform/components/code/store";
 import { useClaimability } from "@lictory/platform/components/claims/claims";
+import {
+  claimabilityNotice,
+  defaultWorkItemPrompt,
+  repositoryChoices,
+  startableAgents,
+} from "@lictory/platform/components/factory/start-session-defaults";
+
+export { startableAgents };
 
 // Start an agent session: which agent, what to do, and optionally the work
 // item and the repository (one linked to the item's project, picked by
@@ -50,43 +48,6 @@ import { useClaimability } from "@lictory/platform/components/claims/claims";
 const DEFAULT = "default";
 const OTHER = "other";
 
-// The agents this person may start: runner and hosted agents they own or
-// that are shared, not archived (the server's `assertCanStart` decides).
-export function startableAgents(
-  agents: Iterable<AgentEntity>,
-  userId: string,
-): AgentEntity[] {
-  return [...agents].filter(
-    (a) =>
-      (a.kind === "runner" || a.kind === "hosted") &&
-      !a.archivedAt &&
-      (a.ownerId === userId || a.shared),
-  );
-}
-
-// The repositories offered: those serving the item's project when there is
-// one (its default first), else every linked one; archived ones never.
-// `fallback` is where the session works unless the person picks another:
-// the project's default (or its only repository), the server's own choice
-// for an item. `only` is the one repository linked at all, chosen up front
-// for a session with no item, so the default is not a scratch workspace
-// whose work is discarded; the person can still pick None.
-export function repositoryChoices(
-  repositories: readonly CodeRepositoryEntity[],
-  projectId: string | null,
-) {
-  const live = repositories.filter((r) => !r.hostArchived);
-  const serving = projectId
-    ? live.filter((r) => r.projectIds.includes(projectId))
-    : live;
-  const fallback = projectId
-    ? (serving.find((r) => r.defaultForProjectIds.includes(projectId)) ??
-      serving[0] ??
-      null)
-    : null;
-  const only = !projectId && serving.length === 1 ? serving[0]! : null;
-  return { repositories: serving, fallback, only };
-}
 export function StartSessionDialog({
   onClose,
   agentId: initialAgent,
@@ -99,14 +60,16 @@ export function StartSessionDialog({
   // Starting again what an earlier session was asked.
   prompt?: string;
 }) {
-  const { organization, userId, items } = useWorkspace();
+  const { organization, userId, items, projects, directory } = useWorkspace();
   const { agents } = useFactory();
   const router = useRouter();
   const startable = startableAgents(agents, userId);
-  const [agentId, setAgentId] = useState(
-    initialAgent ?? startable[0]?.id ?? "",
+  const [agentId, setAgentId] = useState<string | null>(initialAgent ?? null);
+  // null until the person edits it (or starts from an earlier prompt), so
+  // opening for a work item prefills the task and stays ready to start.
+  const [draftPrompt, setDraftPrompt] = useState<string | null>(
+    initialPrompt ?? null,
   );
-  const [prompt, setPrompt] = useState(initialPrompt ?? "");
   const [workItemId, setWorkItemId] = useState<string | null>(
     initialItem ?? null,
   );
@@ -127,6 +90,18 @@ export function StartSessionDialog({
   };
 
   const item = workItemId ? items.find((i) => i.id === workItemId) : undefined;
+  const itemProject = item
+    ? (projects.find((p) => p.id === item.projectId) ??
+      directory.projects.find((p) => p.id === item.projectId))
+    : undefined;
+  const autoPrompt = item
+    ? defaultWorkItemPrompt(
+        itemProject ? identifier(itemProject, item.number) : undefined,
+        item.title,
+      )
+    : "";
+  const prompt = draftPrompt ?? autoPrompt;
+  const effectiveAgentId = agentId ?? startable[0]?.id ?? "";
   const choices = useMemo(
     () => repositoryChoices(repositories, item?.projectId ?? null),
     [repositories, item?.projectId],
@@ -144,13 +119,14 @@ export function StartSessionDialog({
 
   // Nothing to clone: no linked repository chosen, no project default
   // and no address.
-  const chosen = startable.find((a) => a.id === agentId);
+  const chosen = startable.find((a) => a.id === effectiveAgentId);
   // A hosted agent works in Lictory itself: it has no repository.
   const hosted = chosen?.kind === "hosted";
   const noRepository =
     !chosenUrl &&
     (choice === OTHER || !repositories.length || !choices.fallback);
   const submit = async () => {
+    if (pending || !effectiveAgentId || !prompt.trim()) return;
     setPending(true);
     setError(null);
     try {
@@ -158,7 +134,7 @@ export function StartSessionDialog({
         "startAgentSession",
         {
           organizationId: organization.id,
-          agentId,
+          agentId: effectiveAgentId,
           prompt,
           workItemId,
           repositoryUrl: hosted ? null : chosenUrl || null,
@@ -186,7 +162,7 @@ export function StartSessionDialog({
           </Button>
           <Button
             type="submit"
-            disabled={pending || !agentId || !prompt.trim()}
+            disabled={pending || !effectiveAgentId || !prompt.trim()}
           >
             {pending ? "Starting…" : "Start session"}
           </Button>
@@ -201,7 +177,7 @@ export function StartSessionDialog({
           {startable.length ? (
             <DropdownSelect
               id={ids.agent}
-              value={agentId}
+              value={effectiveAgentId}
               onValueChange={setAgentId}
               size="lg"
               className="w-full"
@@ -225,9 +201,21 @@ export function StartSessionDialog({
               ))}
             </DropdownSelect>
           ) : (
-            <p className="text-[13px] text-muted-foreground">
-              No agent you can start. Create one in Agents.
-            </p>
+            <div className="flex items-center justify-between gap-3 rounded-lg border border-dashed px-3 py-2 text-[13px] text-muted-foreground">
+              <span>No agent you can start.</span>
+              <Button
+                size="sm"
+                variant="outline"
+                render={
+                  <Link
+                    href={`${factoryPaths.agents(organization.slug)}?new=1`}
+                    onClick={onClose}
+                  />
+                }
+              >
+                New agent
+              </Button>
+            </div>
           )}
         </div>
         <div className="space-y-1.5">
@@ -238,7 +226,7 @@ export function StartSessionDialog({
             id={ids.prompt}
             data-autofocus
             value={prompt}
-            onChange={(event) => setPrompt(event.target.value)}
+            onChange={(event) => setDraftPrompt(event.target.value)}
             rows={5}
             maxLength={20_000}
             placeholder="e.g. Implement the refund endpoint described in PAY-142, with tests."
@@ -332,7 +320,7 @@ export function StartSessionDialog({
                   spellCheck={false}
                 />
               )}
-              {noRepository ? (
+              {noRepository && (
                 // Said before it starts: the work of a session with no
                 // repository is discarded with its scratch workspace.
                 <p
@@ -346,12 +334,6 @@ export function StartSessionDialog({
                   No repository: changed files are discarded when the session
                   ends.
                 </p>
-              ) : (
-                (choice === OTHER || !repositories.length) && (
-                  <p className="text-xs text-muted-foreground">
-                    Cloned with the runner’s own git credentials.
-                  </p>
-                )
               )}
             </div>
             <div className="min-w-0 space-y-1.5">
@@ -401,18 +383,7 @@ function WorksFrom({ item, agentName }: { item: WorkItem; agentName: string }) {
       : state === "ready"
         ? `the approved specification of ${key} (revision ${item.revisionNumber})`
         : `revision ${item.revisionNumber} of ${key}, still ${refinementMeta[state].label.toLowerCase()}`;
-  // Outside native delivery (or archived) agents claim nothing: no verdict.
-  const own =
-    verdict.stage === "outside"
-      ? null
-      : verdict.claimable
-        ? { ok: true, text: "Agents may also claim it." }
-        : verdict.stage === "claimed"
-          ? { ok: false, text: "Already claimed by an agent." }
-          : {
-              ok: false,
-              text: `Agents would not take it on their own: ${verdict.reasons[0]?.message ?? "it is not ready."}`,
-            };
+  const own = claimabilityNotice(verdict);
   return (
     <div
       data-works-from
@@ -429,15 +400,8 @@ function WorksFrom({ item, agentName }: { item: WorkItem; agentName: string }) {
       </p>
       {own && (
         <p className="flex items-start gap-2 text-muted-foreground">
-          {own.ok ? (
-            <CircleCheck
-              aria-hidden
-              className="mt-0.5 size-4 shrink-0 text-success"
-            />
-          ) : (
-            <CircleDashed aria-hidden className="mt-0.5 size-4 shrink-0" />
-          )}
-          <span>{own.text}</span>
+          <CircleDashed aria-hidden className="mt-0.5 size-4 shrink-0" />
+          <span>{own}</span>
         </p>
       )}
     </div>

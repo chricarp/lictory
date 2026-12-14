@@ -261,7 +261,7 @@ ready item ─dispatch─▶ session ─workspace─▶ runner clones the item's
 | ------------------------------------ | ------------------------- | --------------------------------------------------------------------------------------------------------------------------- |
 | `SessionWorkspaceResolver`           | Factory, runner request   | Chooses the repository, mints the credential, records the repository on the session                                         |
 | `SessionCompletionListener`          | Factory, after completion | Opens the pushed branch's pull request through the outbox                                                                   |
-| `DeliveryEvidenceSource`             | Claims, in transaction    | The mirror and reviews recorded in Lictory, as Definition of Done evidence                                                  |
+| `DeliveryEvidenceSource`             | Claims, in transaction    | The mirror and reviews recorded in Lictory, as Definition of Done evidence and for follow-ups                               |
 | `CodeMergeExecutor`                  | Claims, in transaction    | Queues Autopilot's merge (and its comment) under the policy administrator's authority                                       |
 | Code session hooks (`code/hooks.ts`) | Code's outbox and ingest  | Record a session's pull request (in the outbox transaction), show it in the thread and start review sessions (after commit) |
 
@@ -355,6 +355,15 @@ and the reviewer is not the author: one per pull request head (its id
 derives from both), as the reviewer's owner, on the pull request's branch
 and repository, reporting to the policy's channel. Its prompt names the pull
 request, its head and the tool to call.
+
+**Follow-ups.** The evidence also carries what a
+[follow-up](claims.md#follow-ups) needs: the pull request's branch,
+repository and base, whether it is a draft, the agent whose session opened
+it, the current `request_changes` reviews of its head recorded in Lictory
+(reviewer and body) and whether the host's decision is "changes requested".
+When its checks fail or changes are requested, the dispatcher sends the
+implementer back to the same branch; the session's pushed commits update
+the pull request.
 
 ### Evidence follows ingest
 

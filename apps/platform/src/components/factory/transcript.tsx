@@ -1,4 +1,4 @@
-import { memo, type ReactNode } from "react";
+import { memo, useMemo, type ReactNode } from "react";
 import {
   AlertTriangle,
   Brain,
@@ -30,6 +30,8 @@ import type {
   SessionEventRow,
 } from "@lictory/core/factory/entities";
 import { cn } from "@lictory/core/lib/utils";
+import { fileDiff, splitDiff } from "@lictory/platform/lib/patch";
+import { PatchView } from "@lictory/platform/components/code/patch-view";
 import { StatusChip } from "@lictory/ui/status-chip";
 import { Markdown } from "@lictory/platform/components/items/markdown";
 import {
@@ -448,40 +450,100 @@ const fileIcons = {
   rename: FilePen,
 } as const;
 
+type FileChange = {
+  path?: string;
+  kind?: keyof typeof fileIcons;
+  additions?: number;
+  deletions?: number;
+};
+
+// The files a step changed. The runner's last list carries line counts and
+// the diff of the files that fit; each such file opens to its diff.
 function FileChanges({ data }: { data: Data }) {
   const changes = Array.isArray(data.changes)
-    ? (data.changes as { path?: string; kind?: keyof typeof fileIcons }[])
+    ? (data.changes as FileChange[])
     : [];
+  const diff = str(data.diff);
+  const patches = useMemo(() => (diff ? splitDiff(diff) : null), [diff]);
   if (!changes.length) return null;
   return (
     <ul
       aria-label="Files changed"
-      className="ml-8 rounded-lg bg-card py-1 shadow-(--shadow-border)"
+      className="ml-8 overflow-hidden rounded-lg bg-card py-1 shadow-(--shadow-border)"
     >
       {changes.map((change, index) => {
-        const Icon = fileIcons[change.kind ?? "modify"] ?? FilePen;
+        const shown = fileDiff(change, patches);
+        const row = (
+          <>
+            <FileLabel change={change} />
+            {shown?.kind === "binary" && (
+              <span className="shrink-0 text-muted-foreground">
+                Binary file
+              </span>
+            )}
+            {shown?.kind === "too large" && (
+              <span className="shrink-0 text-muted-foreground">Too large</span>
+            )}
+          </>
+        );
         return (
-          <li
-            key={`${change.path}-${index}`}
-            className="flex h-7 items-center gap-2 px-2.5 text-xs"
-          >
-            <Icon
-              aria-hidden
-              className={cn(
-                "size-3.5 shrink-0",
-                change.kind === "add" && "text-success",
-                change.kind === "delete" && "text-destructive",
-                (change.kind === "modify" || change.kind === "rename") &&
-                  "text-muted-foreground",
-              )}
-            />
-            <span className="sr-only">{change.kind}</span>
-            <span className="min-w-0 truncate font-mono text-[12px]">
-              {change.path}
-            </span>
+          <li key={`${change.path}-${index}`}>
+            {shown?.kind === "diff" ? (
+              <Collapsible>
+                <CollapsibleTrigger className="group flex h-7 w-full items-center gap-2 px-2.5 text-left text-xs focus-ring-inset outline-none hover:bg-muted/60">
+                  {row}
+                  <ChevronRight
+                    aria-hidden
+                    className="size-3.5 shrink-0 text-muted-foreground transition-transform duration-150 group-data-open:rotate-90 motion-reduce:transition-none"
+                  />
+                </CollapsibleTrigger>
+                <CollapsiblePanel>
+                  <PatchView
+                    patch={shown.hunks}
+                    label={`Diff of ${change.path}`}
+                    className="max-h-96"
+                  />
+                </CollapsiblePanel>
+              </Collapsible>
+            ) : (
+              <div className="flex h-7 items-center gap-2 px-2.5 text-xs">
+                {row}
+              </div>
+            )}
           </li>
         );
       })}
     </ul>
+  );
+}
+
+function FileLabel({ change }: { change: FileChange }) {
+  const Icon = fileIcons[change.kind ?? "modify"] ?? FilePen;
+  const counted =
+    typeof change.additions === "number" &&
+    typeof change.deletions === "number";
+  return (
+    <>
+      <Icon
+        aria-hidden
+        className={cn(
+          "size-3.5 shrink-0",
+          change.kind === "add" && "text-success",
+          change.kind === "delete" && "text-destructive",
+          (change.kind === "modify" || change.kind === "rename") &&
+            "text-muted-foreground",
+        )}
+      />
+      <span className="sr-only">{change.kind}</span>
+      <span className="min-w-0 flex-1 truncate font-mono text-[12px]">
+        {change.path}
+      </span>
+      {counted && (
+        <span className="shrink-0 font-mono tabular-nums">
+          <span className="text-success">+{change.additions}</span>{" "}
+          <span className="text-destructive">−{change.deletions}</span>
+        </span>
+      )}
+    </>
   );
 }

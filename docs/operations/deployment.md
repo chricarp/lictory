@@ -524,7 +524,8 @@ Production runs one copy of each service. Whether a service can run as
 several replicas depends on whether its state lives in PostgreSQL:
 
 - **`api`: yes.** Sessions, authentication rate limits and domain state are in
-  PostgreSQL. Each replica LISTENs for presence and inbox signals, so an
+  PostgreSQL. The MCP and runner request limits are token buckets in each
+  process, so each replica allows a token or runner its full rate. Each replica LISTENs for presence and inbox signals, so an
   `/api/events` stream on one replica receives events caused by writes on
   another. Streams end after four minutes and reconnect to any replica.
 - **`worker`: yes.** Jobs claim work through the database: notification email

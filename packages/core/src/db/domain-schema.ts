@@ -131,14 +131,6 @@ export const approvalStatus = pgEnum("approval_status", [
   "revoked",
   "stale",
 ]);
-export const checkStatus = pgEnum("check_status", [
-  "pending",
-  "running",
-  "passed",
-  "failed",
-  "error",
-  "skipped",
-]);
 export const aiActionPolicy = pgEnum("ai_action_policy", [
   "on_request",
   "advisory",
@@ -1451,47 +1443,6 @@ export const readinessSignOff = pgTable(
     check(
       "readiness_sign_off_withdrawal_consistent",
       sql`(${t.withdrawnAt} IS NULL) = (${t.withdrawnById} IS NULL)`,
-    ),
-  ],
-);
-
-// Each evaluation is a separate result, so reruns retain earlier evidence.
-export const readinessCheck = pgTable(
-  "readiness_check",
-  {
-    id: id(),
-    organizationId: organizationId(),
-    workItemId: text("work_item_id").notNull(),
-    revisionId: text("revision_id").notNull(),
-    key: text("key").notNull(),
-    status: checkStatus("status").default("pending").notNull(),
-    blocking: boolean("blocking").default(false).notNull(),
-    evaluatedById: optionalActor("evaluated_by_id"),
-    evaluator: text("evaluator").notNull(), // e.g. manual or a versioned automated evaluator.
-    explanation: text("explanation"),
-    metadata: jsonb("metadata").$type<Record<string, unknown>>(),
-    createdAt: createdAt(),
-    completedAt: timestamp("completed_at"),
-  },
-  (t) => [
-    foreignKey({
-      columns: [t.organizationId, t.workItemId, t.revisionId],
-      foreignColumns: [
-        specificationRevision.organizationId,
-        specificationRevision.workItemId,
-        specificationRevision.id,
-      ],
-    }).onDelete("restrict"),
-    index("readiness_check_revision_key_idx").on(
-      t.organizationId,
-      t.workItemId,
-      t.revisionId,
-      t.key,
-      t.createdAt,
-    ),
-    check(
-      "readiness_completion_consistent",
-      sql`(${t.status} IN ('pending', 'running') AND ${t.completedAt} IS NULL) OR (${t.status} IN ('passed', 'failed', 'error', 'skipped') AND ${t.completedAt} IS NOT NULL)`,
     ),
   ],
 );

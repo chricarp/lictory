@@ -56,6 +56,8 @@ test("shortcut help opens with ? and the command palette, respecting WCAG 2.1.4"
   await expect(dialog.getByText("Create work item")).toBeVisible();
   await expect(dialog.getByText("Go to Home")).toBeVisible();
   await expect(dialog.getByText("Next item")).toBeVisible();
+  await expect(dialog.getByText("Select item")).toBeVisible();
+  await expect(dialog.getByText("Clear selection")).toBeVisible();
   await expectNoAccessibilityViolations(page, "keyboard shortcuts dialog");
 
   // `?` toggles it closed.
@@ -92,8 +94,10 @@ test("shortcut help opens with ? and the command palette, respecting WCAG 2.1.4"
   await expect(dialog).toBeVisible();
   await expect(dialog.getByText("Command palette")).toBeVisible();
   await expect(dialog.getByText("Next item")).toBeVisible();
+  await expect(dialog.getByText("Clear selection")).toBeVisible();
   await expect(dialog.getByText("Create work item")).toHaveCount(0);
   await expect(dialog.getByText("Go to Home")).toHaveCount(0);
+  await expect(dialog.getByText("Select item")).toHaveCount(0);
   await page.keyboard.press("Escape");
   await expect(dialog).toBeHidden();
 });
@@ -272,4 +276,34 @@ test("shortcuts work after client navigation and do not leak into menus, hidden 
   await expect(statusButton).toBeFocused();
   expect(await pressAndCheckPrevented(page, "ArrowDown")).toBe(false);
   await expect(rows.nth(1)).not.toHaveAttribute("data-focused", "true");
+
+  // 5. J/K move the cursor and X selects the highlighted row; in a picker's
+  // search field X is typed and Escape closes only the picker.
+  await page.locator("#main").focus();
+  await page.keyboard.press("j");
+  await page.keyboard.press("j");
+  await expect(rows.nth(1)).toHaveAttribute("data-focused", "true");
+  await page.keyboard.press("x");
+  const checkbox = (row: number) => rows.nth(row).getByRole("checkbox");
+  await expect(checkbox(1)).toBeChecked();
+  await page.keyboard.press("k");
+  await expect(rows.first()).toHaveAttribute("data-focused", "true");
+  await page.keyboard.press("x");
+  await expect(checkbox(0)).toBeChecked();
+  const bar = page.getByRole("region", { name: "Bulk actions" });
+  await expect(bar).toContainText("2 selected");
+
+  await bar.getByRole("button", { name: "Assignee" }).click();
+  const people = page.getByPlaceholder("Search people…");
+  await expect(people).toBeFocused();
+  await page.keyboard.press("x");
+  await expect(people).toHaveValue("x");
+  await expect(bar).toContainText("2 selected");
+  await page.keyboard.press("Escape");
+  await expect(people).toBeHidden();
+  await expect(bar).toContainText("2 selected");
+  await page.keyboard.press("Escape");
+  await expect(bar).toBeHidden();
+  await expect(checkbox(0)).not.toBeChecked();
+  await expect(checkbox(1)).not.toBeChecked();
 });

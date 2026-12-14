@@ -121,6 +121,8 @@ void test("shortcuts declare every shell, navigation and list binding in one pla
     "list-next",
     "list-previous",
     "list-open",
+    "list-select",
+    "list-clear-selection",
   ]) {
     assert.ok(ids.has(required), `missing shortcut ${required}`);
   }
@@ -148,6 +150,11 @@ void test("visibleShortcuts respects WCAG 2.1.4 single-key preference", () => {
   assert.ok(!modOnly.some((s) => s.id === "go-home"));
   const nextModOnly = modOnly.find((s) => s.id === "list-next");
   assert.deepEqual(nextModOnly?.bindings, [["ArrowDown"]]);
+  assert.ok(!modOnly.some((s) => s.id === "list-select"));
+  assert.deepEqual(
+    modOnly.find((s) => s.id === "list-clear-selection")?.bindings,
+    [["Escape"]],
+  );
 });
 
 void test("matchShellShortcut handles Mod+K, ?, C, /, [, and G chords", () => {
@@ -496,6 +503,10 @@ void test("formatKeyLabel formats modifier and special keys for Mac and non-Mac"
   assert.deepEqual(formatKeyLabel("Enter", true), {
     text: "↵",
     spoken: "Enter",
+  });
+  assert.deepEqual(formatKeyLabel("Escape", false), {
+    text: "Esc",
+    spoken: "Escape",
   });
   assert.deepEqual(formatKeyLabel("c", true), { text: "C" });
   assert.deepEqual(formatKeyLabel("?", false), {

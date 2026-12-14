@@ -151,6 +151,20 @@ export const shortcuts: readonly Shortcut[] = [
     scope: "list",
     singleKey: true,
   },
+  {
+    id: "list-select",
+    keys: ["x"],
+    label: "Select item",
+    scope: "list",
+    singleKey: true,
+  },
+  {
+    id: "list-clear-selection",
+    keys: ["Escape"],
+    label: "Clear selection",
+    scope: "list",
+    singleKey: false,
+  },
 ];
 
 export const CHORD_TIMEOUT_MS = 1200;
@@ -422,6 +436,8 @@ export function formatKeyLabel(
       return { text: "↑", spoken: "Up arrow" };
     case "Enter":
       return { text: "↵", spoken: "Enter" };
+    case "Escape":
+      return { text: "Esc", spoken: "Escape" };
     case "?":
       return { text: "?", spoken: "Question mark" };
     case "/":

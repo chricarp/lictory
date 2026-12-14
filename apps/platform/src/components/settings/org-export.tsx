@@ -110,7 +110,6 @@ export function Exports({ organizationId }: { organizationId: string }) {
       id="export"
       icon={<PackageOpen />}
       title="Data export"
-      description="Everything in this organization, every revision and attachment included. Prepared in the background."
       action={
         <Button
           size="sm"

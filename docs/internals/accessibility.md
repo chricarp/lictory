@@ -131,12 +131,12 @@ button, whose name reads its new place ("Move PAY-6, 1 of 3 in Done"), which
 is how the person hears the result. Stories reorder with Alt+Arrow keys from
 their grip; space pages move with **Move…** and Alt+Arrow in the tree.
 
-Single-key shortcuts (?, C, /, [, G chords, J/K/O) never fire in a text field
-or open menu, and each person can turn them off in Account settings → Keyboard
-(WCAG 2.1.4). The choice is the `single_key_shortcuts` column of the person's
-account, read from the session (`useSingleKeyShortcuts`), so it applies on
-every device; shortcuts with a modifier, arrow keys, Enter and Escape do not
-depend on it. Letters that answer a Litto question work only while focus is
+Single-key shortcuts (?, C, /, [, G chords, J/K/O/X) never fire in a text
+field or open menu, and each person can turn them off in Account settings →
+Keyboard (WCAG 2.1.4). The choice is the `single_key_shortcuts` column of the
+person's account, read from the session (`useSingleKeyShortcuts`), so it
+applies on every device; shortcuts with a modifier, arrow keys, Enter and
+Escape do not depend on it. Letters that answer a Litto question work only while focus is
 in that question, which the criterion allows.
 
 Controls that cannot act yet but are part of a decision (Merge while a

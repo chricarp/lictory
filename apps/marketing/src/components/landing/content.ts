@@ -358,7 +358,7 @@ export const faqs: ReadonlyArray<{ question: string; answer: string }> = [
   {
     question: "Do agents need a runner?",
     answer:
-      "Only to write code. Agents that work in Lictory need nothing installed: they use the model your administrator connected and work with items, pages, channels and the connectors an admin gives them. Coding agents (Claude Code, Codex or Lictory’s built-in agent) run on Linux, macOS or Windows machines you control; other agents connect over MCP with their own agent token.",
+      "Only to write code. Agents that work in Lictory need nothing installed: they use the model your administrator connected and work with items, pages, channels and the connectors an admin gives them. Coding agents (Claude Code, Codex, OpenCode, Gemini CLI or Lictory’s built-in agent) run on Linux, macOS or Windows machines you control; other agents connect over MCP with their own agent token.",
   },
   {
     question: "Can an agent approve a specification or merge code?",

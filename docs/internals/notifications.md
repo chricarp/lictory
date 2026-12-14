@@ -24,10 +24,12 @@ when something waits on the person, else on Updates.
   for what waits on a person, everywhere: the Factory's sidebar row shows a
   dot, not a second count of the same requests.
 - **Updates**: notifications, a history of events with read and archived
-  state. An agent's question is not listed or counted there
-  (`waitingKinds` in `src/notifications/catalog.ts`): it waits in Waiting on you, with
-  its Approve and Deny, until someone answers it, and its notification only
-  emails, wakes agents and raises the desktop app's native notification.
+  state. An agent's question, and a session waiting for its requester's
+  next message, are not listed or counted there
+  (`waitingKinds` in `src/notifications/catalog.ts`): they wait in Waiting on
+  you until someone answers, and their notifications only email and raise
+  the desktop app's native notification (an approval request also wakes
+  agents). A session tells its requester once per wait, not per event.
   Updates keeps the outcome (the session finished or failed).
   Conversation activity is digested per conversation, by one rule: a
   direct conversation, a thread (its replies) and a channel (its top-level

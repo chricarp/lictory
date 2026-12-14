@@ -47,8 +47,8 @@ const RECENT = 20;
 export function FactoryOverview() {
   const { organization, userId } = useWorkspace();
   const { agents, agentById, runners, sessions, complete } = useFactory();
-  // `?start=<work item id>` opens the dialog for that item (an item's page
-  // links here); `?start=new` opens it empty.
+  // `?start=<work item id>` opens the dialog for that item (deep links);
+  // `?start=new` opens it empty.
   const search = useSearchParams();
   const router = useRouter();
   const startParam = search.get("start");
@@ -101,15 +101,9 @@ export function FactoryOverview() {
       </FactoryPage>
     );
 
-  const staff = agents.filter((a) => !a.archivedAt).length;
+  // Only what no panel below counts: the panels carry agents, waiting and
+  // running.
   const counts = [
-    `${staff} ${staff === 1 ? "agent" : "agents"}`,
-    // The agents' part of the queue Home and the Inbox count: the same rows
-    // as the panel below.
-    asks.length > 0 && `${asks.length} waiting on you`,
-    blocks.waitingOnOthers.length > 0 &&
-      `${blocks.waitingOnOthers.length} waiting on teammates`,
-    `${blocks.running.filter((s) => s.status !== "queued").length} running`,
     blocks.queued > 0 && `${blocks.queued} queued`,
     (active > 0 || !hostedAgents) &&
       `${online} of ${active} ${active === 1 ? "runner" : "runners"} online`,
@@ -131,7 +125,11 @@ export function FactoryOverview() {
   ];
   return (
     <FactoryPage
-      meta={<span data-factory-counts>{counts.join(" · ")}</span>}
+      meta={
+        counts.length > 0 && (
+          <span data-factory-counts>{counts.join(" · ")}</span>
+        )
+      }
       actions={start}
     >
       {stranded.length > 0 && (
@@ -203,12 +201,7 @@ export function FactoryOverview() {
         ))}
       </Panel>
       <ComingUp />
-      <Panel
-        title="Recent"
-        icon={<History />}
-        count={blocks.recent.length}
-        empty="No finished sessions"
-      >
+      <Panel title="Recent" icon={<History />} count={blocks.recent.length}>
         {recent.map((session) => (
           <SessionRow
             key={session.id}

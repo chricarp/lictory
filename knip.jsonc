@@ -47,13 +47,6 @@
     "apps/platform": {
       "entry": ["src/**/*.test.ts"],
       "project": ["src/**/*.{ts,tsx,css}"],
-      // Legacy suggestion views kept for existing history; remove each when its
-      // follow-up lands. Do not add new entries without a reason.
-      "ignore": [
-        "src/components/review/suggestion-details.tsx",
-        "src/components/review/suggestion-view.tsx",
-        "src/components/review/suggestions.tsx",
-      ],
     },
     "apps/api": {
       "entry": ["src/admin-cli.ts", "src/**/*.test.ts"],

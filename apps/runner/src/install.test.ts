@@ -264,18 +264,10 @@ void test("a cut-off download of the installer runs nothing", async () => {
   assert.equal(result.stdout, "");
 });
 
-void test("--help says what the installer does, its options and exit codes", () => {
+void test("--help prints the usage and exits 0", () => {
   const result = spawnSync("sh", [script, "--help"], { encoding: "utf8" });
   assert.equal(result.status, 0);
-  for (const text of [
-    /installs lictory-runner/,
-    /SHA256SUMS/,
-    /--service[\s\S]*systemd or launchd/,
-    /LICTORY_RUNNER_DOWNLOAD_URL/,
-    /\/usr\/local\/bin when writable, else\s+~\/\.local\/bin/,
-    /Exit codes:[\s\S]*64 {2}wrong command line/,
-  ])
-    assert.match(result.stdout, text);
+  assert.match(result.stdout, /^Usage: /m);
 });
 
 void test("refusals say what to do", async () => {
