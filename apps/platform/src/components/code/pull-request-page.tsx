@@ -1,4 +1,4 @@
-import { Fragment, useEffect, useId, useMemo, useRef, useState } from "react";
+import { useEffect, useId, useMemo, useRef, useState } from "react";
 import { MissingState } from "@lictory/ui/status-page";
 import {
   ArrowUpRight,
@@ -25,7 +25,7 @@ import { effectiveDoneChecks } from "@lictory/core/claims/contracts";
 import type { CodePullRequestFile } from "@lictory/core/code/provider";
 import { codePullRequest } from "@lictory/core/contracts/state-machines";
 import { cn } from "@lictory/core/lib/utils";
-import { numberPatch } from "@lictory/platform/lib/patch";
+import { PatchView } from "@lictory/platform/components/code/patch-view";
 import { byType, relativeTime } from "@lictory/core/lib/work-items";
 import { Button } from "@lictory/ui/button";
 import {
@@ -1038,51 +1038,7 @@ function FilesChanged({ pr }: { pr: CodePullRequestEntity }) {
                 </CollapsibleTrigger>
                 <CollapsiblePanel>
                   {f.patch ? (
-                    // Old and new line numbers in a gutter, then the line.
-                    <pre
-                      role="group"
-                      aria-label={`Diff of ${f.path}`}
-                      // eslint-disable-next-line jsx-a11y/no-noninteractive-tabindex -- a scrollable region needs a tab stop to scroll with arrow keys
-                      tabIndex={0}
-                      className="grid grid-cols-[auto_auto_1fr] overflow-x-auto border-t font-mono text-xs leading-5 focus-ring-inset outline-none"
-                    >
-                      {numberPatch(f.patch).map((line, i) => {
-                        const tone = cn(
-                          line.kind === "add" && "bg-success/10",
-                          line.kind === "delete" && "bg-destructive/10",
-                          line.kind === "hunk" &&
-                            "bg-muted text-muted-foreground",
-                          line.kind === "note" && "text-muted-foreground",
-                        );
-                        return (
-                          <Fragment key={i}>
-                            <span
-                              aria-hidden
-                              className={cn(
-                                "min-w-10 pr-2 pl-3 text-right text-muted-foreground tabular-nums select-none",
-                                tone,
-                              )}
-                            >
-                              {line.old ?? ""}
-                            </span>
-                            <span
-                              aria-hidden
-                              className={cn(
-                                "min-w-10 border-r pr-2 text-right text-muted-foreground tabular-nums select-none",
-                                tone,
-                              )}
-                            >
-                              {line.new ?? ""}
-                            </span>
-                            <span
-                              className={cn("pr-3 pl-2 whitespace-pre", tone)}
-                            >
-                              {line.text || " "}
-                            </span>
-                          </Fragment>
-                        );
-                      })}
-                    </pre>
+                    <PatchView patch={f.patch} label={`Diff of ${f.path}`} />
                   ) : (
                     <p className="border-t px-3 py-2 text-xs text-muted-foreground">
                       {f.truncated

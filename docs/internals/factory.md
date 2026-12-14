@@ -401,7 +401,10 @@ files (the MCP configuration) live in `.lictory/` inside the worktree and are
 excluded from git. When the harness finishes, the runner commits what was
 left uncommitted (as the agent, with the work item key in the message so
 Code links it), pushes the branch and reports it; a failed push keeps the
-worktree and fails the session with the path.
+worktree and fails the session with the path. Its last `file_change` event
+lists every changed file with its added and removed lines, and the unified
+diff of the whole files that fit the event's size limit (credentials hidden);
+the session page opens each file to its diff.
 
 A runner registered with container isolation starts one Docker container per
 session (`containerImage`, which the operator chooses and should pin by

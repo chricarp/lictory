@@ -6,6 +6,9 @@ import type { Exec, SpawnOptions } from "@lictory/runner/harness/types";
 
 export type RunResult = { code: number | null; stdout: string; stderr: string };
 
+// The most of a command's stdout and stderr `run` keeps, each.
+export const outputCap = 1_000_000;
+
 // Runs a command to completion, with a timeout, capturing (bounded) output.
 export function run(
   command: string,
@@ -39,12 +42,14 @@ export function run(
         });
     let stdout = "";
     let stderr = "";
-    const cap = 1_000_000;
-    child.stdout?.on("data", (chunk: Buffer) => {
-      if (stdout.length < cap) stdout += chunk.toString();
+    // Decoded as one stream: a character split across chunks stays whole.
+    child.stdout?.setEncoding("utf8");
+    child.stderr?.setEncoding("utf8");
+    child.stdout?.on("data", (chunk: string) => {
+      if (stdout.length < outputCap) stdout += chunk;
     });
-    child.stderr?.on("data", (chunk: Buffer) => {
-      if (stderr.length < cap) stderr += chunk.toString();
+    child.stderr?.on("data", (chunk: string) => {
+      if (stderr.length < outputCap) stderr += chunk;
     });
     if (options.input !== undefined) child.stdin?.end(options.input);
     const timer = options.timeoutMs
