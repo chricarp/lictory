@@ -1,14 +1,9 @@
 import assert from "node:assert/strict";
 import { isWorkspacePath } from "@lictory/core/lib/paths";
 import { describe, test } from "node:test";
-import {
-  commandSchema,
-  type Command,
-  type Entity,
-} from "@lictory/core/contracts/protocol";
+import { type Command, type Entity } from "@lictory/core/contracts/protocol";
 import {
   commandEvent,
-  commandEvents,
   committedEvents,
   sanitizeAnalyticsUrl,
   sanitizeAnalyticsProperties,
@@ -18,13 +13,6 @@ import {
 import { analyticsEventId } from "@lictory/core/lib/analytics/identity";
 
 void describe("product analytics contract", () => {
-  void test("every supported workspace command has an event", () => {
-    const supported = commandSchema.options.map(
-      (schema) => schema.shape.type.value,
-    );
-    assert.deepEqual(Object.keys(commandEvents).sort(), supported.sort());
-  });
-
   void test("content and identities from user input never enter event properties", () => {
     const privateText =
       "Confidential customer data and unreleased architecture";

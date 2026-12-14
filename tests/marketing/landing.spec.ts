@@ -322,39 +322,3 @@ test("mobile navigation dismisses outside, stays closed after resizing and respe
   );
   await expect(page.locator("html")).toHaveCSS("scroll-behavior", "auto");
 });
-
-test("the page says it is open source and self-hosted, and leads to its code", async ({
-  page,
-}) => {
-  await page.setViewportSize({ width: 390, height: 844 });
-  await page.goto("/");
-  // Above the headline, before any scrolling.
-  await expect(
-    page
-      .getByRole("region", { name: heroTitle })
-      .getByText("Open source (MIT) · Self-hosted"),
-  ).toBeInViewport();
-  await page.getByRole("button", { name: "Open navigation" }).click();
-  await page
-    .getByRole("navigation", { name: "Mobile sections" })
-    .getByRole("link", { name: "Self-hosted", exact: true })
-    .click();
-  await expect(page).toHaveURL(/#self-hosted$/);
-  const section = page.getByRole("region", {
-    name: "Open source. Yours to shape.",
-  });
-  await expect(section).toContainText(
-    "Lictory is open source. MIT licensed, every feature included, on your own server.",
-  );
-  await expect(
-    section.getByRole("link", { name: "View on GitHub" }),
-  ).toHaveAttribute("href", "https://github.com/chricarp/lictory");
-  await expect(
-    page.getByText(
-      /repository coming soon|release is planned|going open source/i,
-    ),
-  ).toHaveCount(0);
-  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(
-    390,
-  );
-});

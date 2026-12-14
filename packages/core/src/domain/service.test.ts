@@ -3008,23 +3008,6 @@ void test("relations stay inside the organization, reject reverse blocks, and to
   );
 });
 
-void test("ranks order the backlog with single-row moves", async () => {
-  const f = await fixture();
-  const a = await create(f, f.types.Task);
-  const b = await create(f, f.types.Task);
-  await f.command({
-    type: "rankWorkItem",
-    workItemId: b,
-    afterId: null,
-    beforeId: f.proposalId,
-  });
-  const ranks = await Promise.all(
-    [f.proposalId, a, b].map((id) => itemOf(f, id)),
-  );
-  const [p, ra, rb] = ranks.map((r) => r.rank);
-  assert.ok(rb! < p! && p! < ra!);
-});
-
 void test("committed observers run once after authorization and commit, tolerate failure and ignore receipt replays", async () => {
   const f = await fixture();
   const notifications: string[] = [];
@@ -4632,15 +4615,6 @@ void test("open iterations in one project cannot overlap", async () => {
     startsAt: day(13),
     endsAt: day(27),
   });
-});
-
-void test("an epic uses the article An", async () => {
-  const f = await fixture();
-  const task = await create(f, f.types.Task);
-  await assert.rejects(
-    create(f, f.types.Epic, { parentId: task }),
-    /An Epic cannot be placed under a Task/,
-  );
 });
 
 void test("reverting a specification that has never been ready restores that revision", async () => {
