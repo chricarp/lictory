@@ -1276,6 +1276,7 @@ export async function claimSession(
                     .from(busySession)
                     .where(
                       and(
+                        eq(busySession.organizationId, runner.organizationId),
                         eq(busySession.agentId, s.agent.id),
                         inArray(busySession.status, [...SLOT_STATUSES]),
                       ),
@@ -1290,21 +1291,35 @@ export async function claimSession(
         if (!runner.hosted) {
           // Claims of one agent's sessions take turns here, so runners
           // claiming at once never exceed its limit together.
-          await tx
-            .select({ id: s.agent.id })
+          // Its limit as it is now: an edit may have committed meanwhile.
+          const [current] = await tx
+            .select({
+              maxConcurrentSessions: s.agent.maxConcurrentSessions,
+              archivedAt: s.agent.archivedAt,
+            })
             .from(s.agent)
-            .where(eq(s.agent.id, agent.id))
+            .where(
+              and(
+                eq(s.agent.organizationId, runner.organizationId),
+                eq(s.agent.id, agent.id),
+              ),
+            )
             .for("no key update");
           const [working] = await tx
             .select({ count: sql<number>`count(*)::int` })
             .from(s.agentSession)
             .where(
               and(
+                eq(s.agentSession.organizationId, runner.organizationId),
                 eq(s.agentSession.agentId, agent.id),
                 inArray(s.agentSession.status, [...SLOT_STATUSES]),
               ),
             );
-          if ((working?.count ?? 0) >= agent.maxConcurrentSessions)
+          if (
+            !current ||
+            current.archivedAt ||
+            (working?.count ?? 0) >= current.maxConcurrentSessions
+          )
             return { done: false as const };
         }
         const owner = await authorize(
@@ -2230,7 +2245,9 @@ async function stopOvertimeSessions(
     and(
       inArray(s.agentSession.status, [...SLOT_STATUSES]),
       eq(s.agent.kind, "runner"),
-      sql`${s.agentSession.workingSince} + make_interval(secs => ${s.agent.maxWorkMinutes} * 60 - ${s.agentSession.workedSeconds}) <= ${at}`,
+      // A session an older release started has no clock: its last write
+      // stands in for the start of its stretch.
+      sql`coalesce(${s.agentSession.workingSince}, ${s.agentSession.updatedAt}) + make_interval(secs => ${s.agent.maxWorkMinutes} * 60 - ${s.agentSession.workedSeconds}) <= ${at}`,
     );
   const candidates = await db
     .select({
@@ -2255,7 +2272,13 @@ async function stopOvertimeSessions(
         .select({ session: s.agentSession, agent: s.agent })
         .from(s.agentSession)
         .innerJoin(s.agent, eq(s.agent.id, s.agentSession.agentId))
-        .where(and(eq(s.agentSession.id, candidate.id), overtime()))
+        .where(
+          and(
+            eq(s.agentSession.organizationId, candidate.organizationId),
+            eq(s.agentSession.id, candidate.id),
+            overtime(),
+          ),
+        )
         .for("update", { of: s.agentSession, skipLocked: true });
       if (!found) return;
       const { session, agent } = found;

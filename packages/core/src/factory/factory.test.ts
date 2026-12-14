@@ -1639,8 +1639,9 @@ void test("a session fails once it worked past its agent's limit; waiting on a p
   assert.equal((await sessionRow(session.id)).status, "running");
   // 29 minutes worked: still within the limit.
   assert.deepEqual(await sweep(189), { requeued: 0, failed: 0 });
-  // 30 minutes: it fails, once.
-  assert.deepEqual(await sweep(190), { requeued: 0, failed: 1 });
+  // 30 minutes: it fails, once, also when two sweeps run together.
+  const swept = await Promise.all([sweep(190), sweep(190)]);
+  assert.equal(swept[0].failed + swept[1].failed, 1);
   const failed = await sessionRow(session.id);
   assert.equal(failed.status, "failed");
   assert.equal(

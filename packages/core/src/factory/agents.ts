@@ -453,12 +453,15 @@ export async function updateAgent(
           projectIds: changes.projectIds?.length ? changes.projectIds : null,
         }),
         ...(changes.shared !== undefined && { shared: changes.shared }),
-        ...(changes.maxWorkMinutes !== undefined && {
-          maxWorkMinutes: changes.maxWorkMinutes,
-        }),
-        ...(changes.maxConcurrentSessions !== undefined && {
-          maxConcurrentSessions: changes.maxConcurrentSessions,
-        }),
+        // Only runner sessions have these limits.
+        ...(changes.maxWorkMinutes !== undefined &&
+          kind === "runner" && {
+            maxWorkMinutes: changes.maxWorkMinutes,
+          }),
+        ...(changes.maxConcurrentSessions !== undefined &&
+          kind === "runner" && {
+            maxConcurrentSessions: changes.maxConcurrentSessions,
+          }),
         ...(changes.defaultRunnerId !== undefined &&
           kind === "runner" && {
             defaultRunnerId: changes.defaultRunnerId,
