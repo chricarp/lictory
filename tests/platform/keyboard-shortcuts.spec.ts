@@ -238,10 +238,15 @@ test("shortcuts work after client navigation and do not leak into menus, hidden 
   await page.keyboard.press("Enter");
   await expect(page).toHaveURL(/\/items\/LEAK-/);
 
-  // 2. Typing C inside an open menu does not open quick create.
+  // 2. Typing C inside an open menu jumps within the menu instead of opening
+  // quick create.
   await page.getByRole("button", { name: "Leaks" }).first().click();
-  await expect(page.getByRole("menu")).toBeVisible();
-  expect(await pressAndCheckPrevented(page, "c")).toBe(false);
+  const menu = page.getByRole("menu");
+  await expect(menu).toBeVisible();
+  await page.keyboard.press("c");
+  await expect(
+    menu.getByRole("menuitem", { name: "Create organization" }),
+  ).toBeFocused();
   await expect(page.getByRole("dialog", { name: /^Create/ })).toHaveCount(0);
   await page.keyboard.press("Escape");
 
