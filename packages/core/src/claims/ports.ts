@@ -22,6 +22,9 @@ export type FactoryAgent = {
   projectIds: string[] | null;
   // Runner agents can be dispatched; external MCP agents claim by themselves.
   dispatchable: boolean;
+  // More sessions it can take before its limit of sessions at once (its
+  // queued and working ones count); a dispatcher starts no more than this.
+  spareSessions: number;
 };
 
 export type AgentDirectory = {

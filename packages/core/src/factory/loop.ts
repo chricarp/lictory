@@ -27,6 +27,7 @@ import { intelligenceMayReadSlack } from "@lictory/core/channels/slack/ai-access
 import { parseReferenceTarget } from "@lictory/core/contracts/references";
 import { DomainError, requireStep } from "@lictory/core/domain/errors";
 import type { Actor, Database, Tx } from "@lictory/core/domain/service";
+import { SLOT_STATUSES } from "@lictory/core/factory/entities";
 import {
   sessionRepositoryNamed,
   setSessionLeaseListener,
@@ -130,6 +131,19 @@ const claimAgents: ClaimAgentDirectory = {
           inArray(s.agent.kind, ["runner", "hosted", "external"]),
         ),
       );
+    const open = await tx
+      .select({
+        agentId: s.agentSession.agentId,
+        count: sql<number>`count(*)::int`,
+      })
+      .from(s.agentSession)
+      .where(
+        and(
+          eq(s.agentSession.organizationId, organizationId),
+          inArray(s.agentSession.status, ["queued", ...SLOT_STATUSES]),
+        ),
+      )
+      .groupBy(s.agentSession.agentId);
     return rows.map((a) => ({
       id: a.id,
       name: a.name,
@@ -137,6 +151,11 @@ const claimAgents: ClaimAgentDirectory = {
       projectIds: a.projectIds ?? null,
       // Dispatched work is code work: a hosted agent has no repository.
       dispatchable: a.kind === "runner",
+      spareSessions: Math.max(
+        0,
+        a.maxConcurrentSessions -
+          (open.find((o) => o.agentId === a.id)?.count ?? 0),
+      ),
     }));
   },
 };

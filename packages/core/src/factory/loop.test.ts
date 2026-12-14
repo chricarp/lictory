@@ -44,6 +44,7 @@ import {
   claimSession,
   completeRun,
   readInputs,
+  recoverExpiredSessions,
   startRun,
 } from "@lictory/core/factory/sessions";
 import {
@@ -1061,4 +1062,66 @@ void test("a failed or canceled session releases its claim and returns the item"
       ),
     );
   assert.equal(backoff!.failures, 1);
+});
+
+void test("the dispatcher starts no more than an agent's limit, and a session past its work limit releases its claim", async () => {
+  const f = await fixture();
+  await invoke(web(f.ada), "updateAgent", {
+    organizationId: f.organizationId,
+    agentId: f.agent.id,
+    maxConcurrentSessions: 1,
+  });
+  const first = await agreedStory(f);
+  const second = await agreedStory(f);
+  await setAutonomyPolicy(
+    db,
+    { userId: f.ada },
+    {
+      organizationId: f.organizationId,
+      projectId: f.projectId,
+      policy: {
+        ...defaultAutonomyPolicy,
+        level: "build",
+        maxConcurrentSessions: 2,
+        implementerAgentIds: [f.agent.id],
+      },
+    },
+  );
+  await runDispatcher(db);
+  const live = async () =>
+    (
+      await db
+        .select()
+        .from(s.workItemClaim)
+        .where(eq(s.workItemClaim.organizationId, f.organizationId))
+    ).filter((c) => c.state === "starting" || c.state === "active");
+  // Forge takes one item; the other waits unclaimed, not queued behind it.
+  assert.equal((await live()).length, 1);
+  const [claim] = await live();
+  const { assignment } = await claimAndStart(f.runner);
+  assert.equal(assignment.sessionId, claim!.agentSessionId);
+  // It works past its limit (120 minutes) while its runner keeps the lease.
+  const late = new Date(Date.now() + 3 * 60 * 60_000);
+  await db
+    .update(s.agentSession)
+    .set({ leaseExpiresAt: new Date(late.getTime() + 60 * 60_000) })
+    .where(eq(s.agentSession.id, assignment.sessionId));
+  assert.deepEqual(
+    await recoverExpiredSessions(db, {
+      now: late,
+      organizationId: f.organizationId,
+    }),
+    { requeued: 0, failed: 1 },
+  );
+  const released = await claimOf(claim!.workItemId);
+  assert.equal(released.state, "released");
+  assert.equal(released.endReason, "session_failed");
+  // Its place is free again: the dispatcher starts the other item.
+  await runDispatcher(db);
+  const next = await live();
+  assert.equal(next.length, 1);
+  assert.equal(
+    next[0]!.workItemId,
+    claim!.workItemId === first ? second : first,
+  );
 });

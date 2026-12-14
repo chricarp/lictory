@@ -1565,3 +1565,177 @@ void test("a queued session waits for a runner when no online runner may take it
     false,
   );
 });
+
+// ---------------------------------------------------------------- limits
+
+void test("a session fails once it worked past its agent's limit; waiting on a person does not count", async () => {
+  const ownerId = await user("Ada");
+  const organizationId = await organization(ownerId);
+  const agent = await createAgent(ownerId, organizationId);
+  assert.equal(agent.maxWorkMinutes, 120);
+  // The owner shortens it; the change is audited.
+  const { agent: changed } = (await invoke(web(ownerId), "updateAgent", {
+    organizationId,
+    agentId: agent.id,
+    maxWorkMinutes: 30,
+  })) as { agent: AgentEntity };
+  assert.equal(changed.maxWorkMinutes, 30);
+  const [audit] = await db
+    .select()
+    .from(s.auditEvent)
+    .where(
+      and(
+        eq(s.auditEvent.organizationId, organizationId),
+        eq(s.auditEvent.action, "agent.updated"),
+      ),
+    );
+  assert.deepEqual((audit!.detail as { limits?: unknown }).limits, {
+    from: { maxWorkMinutes: 120, maxConcurrentSessions: 3 },
+    to: { maxWorkMinutes: 30, maxConcurrentSessions: 3 },
+  });
+  await refused(
+    invoke(web(ownerId), "updateAgent", {
+      organizationId,
+      agentId: agent.id,
+      maxWorkMinutes: 2,
+    }),
+    "validation",
+  );
+  const machineRow = await runner(ownerId, organizationId, false);
+  const session = await start(ownerId, organizationId, agent.id);
+  const t0 = new Date();
+  const at = (minutes: number) => new Date(t0.getTime() + minutes * 60_000);
+  const lease = (await claimSession(db, machineRow, t0))!;
+  await startRun(db, machineRow, session.id, lease.leaseToken, at(1));
+  // 20 minutes of work, then it waits on a person for hours.
+  await appendRunnerEvents(
+    db,
+    machineRow,
+    session.id,
+    lease.leaseToken,
+    [{ seq: 1, type: "status", data: { phase: "awaiting_message" } }],
+    at(20),
+  );
+  assert.equal((await sessionRow(session.id)).workedSeconds, 20 * 60);
+  // Its runner keeps renewing the lease all along.
+  const renew = () =>
+    db
+      .update(s.agentSession)
+      .set({ leaseExpiresAt: at(24 * 60) })
+      .where(eq(s.agentSession.id, session.id));
+  await renew();
+  const sweep = (minutes: number) =>
+    recoverExpiredSessions(db, { now: at(minutes), organizationId });
+  assert.deepEqual(await sweep(180), { requeued: 0, failed: 0 });
+  await appendRunnerEvents(
+    db,
+    machineRow,
+    session.id,
+    lease.leaseToken,
+    [{ seq: 2, type: "status", data: { phase: "working" } }],
+    at(180),
+  );
+  await renew();
+  assert.equal((await sessionRow(session.id)).status, "running");
+  // 29 minutes worked: still within the limit.
+  assert.deepEqual(await sweep(189), { requeued: 0, failed: 0 });
+  // 30 minutes: it fails, once.
+  assert.deepEqual(await sweep(190), { requeued: 0, failed: 1 });
+  const failed = await sessionRow(session.id);
+  assert.equal(failed.status, "failed");
+  assert.equal(
+    failed.error,
+    "Stopped after 30 min of work. Retry starts it over; raise the limit on Forge's page.",
+  );
+  assert.equal(failed.leaseToken, null);
+  assert.equal(failed.workingSince, null);
+  const logged = (await eventsOf(session.id)).length;
+  assert.deepEqual(await sweep(240), { requeued: 0, failed: 0 });
+  assert.equal((await eventsOf(session.id)).length, logged);
+  // The runner's next write stops it; the session token died with the run.
+  await refused(
+    appendRunnerEvents(db, machineRow, session.id, lease.leaseToken, [
+      event(3),
+    ]),
+    "conflict",
+    "lease_lost",
+  );
+  const tokens = await db
+    .select()
+    .from(s.accessToken)
+    .where(eq(s.accessToken.agentSessionId, session.id));
+  assert.ok(tokens.every((t) => t.revokedAt));
+  // The person who started it hears how it ended.
+  const notices = (
+    await db
+      .select({ notices: s.notificationEvent.notices })
+      .from(s.notificationEvent)
+      .where(eq(s.notificationEvent.organizationId, organizationId))
+  )
+    .flatMap((row) => row.notices)
+    .filter(
+      (n) =>
+        n.kind === "agent_session_finished" &&
+        n.detail?.sessionId === session.id,
+    );
+  assert.equal(notices.length, 1);
+  // A retry starts its working time over.
+  await invoke(web(ownerId), "retryAgentSession", {
+    organizationId,
+    sessionId: session.id,
+  });
+  const retried = await sessionRow(session.id);
+  assert.equal(retried.status, "queued");
+  assert.equal(retried.workedSeconds, 0);
+});
+
+void test("an agent works at most its limit of sessions at once, also when runners claim together", async () => {
+  const ownerId = await user("Ada");
+  const organizationId = await organization(ownerId);
+  const forge = await createAgent(ownerId, organizationId);
+  const anvil = await createAgent(ownerId, organizationId, { name: "Anvil" });
+  await invoke(web(ownerId), "updateAgent", {
+    organizationId,
+    agentId: forge.id,
+    maxConcurrentSessions: 2,
+  });
+  const machines = await Promise.all(
+    [1, 2, 3].map(() =>
+      runner(ownerId, organizationId, false, { maxSessions: 4 }),
+    ),
+  );
+  // Forge's sessions, by hand, were started first; Anvil's after.
+  for (let i = 0; i < 4; i++) await start(ownerId, organizationId, forge.id);
+  const anvilSession = await start(ownerId, organizationId, anvil.id);
+  const claimed = await Promise.all(machines.map((m) => claimSession(db, m)));
+  const rows = await Promise.all(
+    claimed.map((a) => (a ? sessionRow(a.sessionId) : null)),
+  );
+  const forgeWorking = rows.filter((r) => r?.agentId === forge.id);
+  assert.equal(forgeWorking.length, 2, "Forge works two at once");
+  // The third runner took Anvil's session instead of waiting behind Forge.
+  assert.ok(rows.some((r) => r?.id === anvilSession.id));
+  // Forge's other sessions wait in the queue; none failed.
+  const forgeRows = await db
+    .select()
+    .from(s.agentSession)
+    .where(eq(s.agentSession.agentId, forge.id));
+  assert.deepEqual(forgeRows.map((r) => r.status).sort(), [
+    "assigned",
+    "assigned",
+    "queued",
+    "queued",
+  ]);
+  assert.equal(await claimSession(db, machines[0]!), null);
+  // A session waiting on a person frees its place.
+  const first = claimed.find(
+    (a) => a && forgeWorking.some((r) => r?.id === a.sessionId),
+  )!;
+  const holder = machines[claimed.indexOf(first)]!;
+  await startRun(db, holder, first.sessionId, first.leaseToken);
+  await appendRunnerEvents(db, holder, first.sessionId, first.leaseToken, [
+    { seq: 1, type: "status", data: { phase: "awaiting_message" } },
+  ]);
+  const next = (await claimSession(db, machines[0]!))!;
+  assert.equal((await sessionRow(next.sessionId)).agentId, forge.id);
+});

@@ -90,6 +90,9 @@ async function reserve(
   if (!policies.length) return [];
   const roster = await organizationDirectory(tx, organizationId);
   const agents = await claimPorts().agents.agents(tx, organizationId);
+  // An agent at its limit of sessions at once takes no more, in any
+  // project: its work would wait in the queue while another could take it.
+  const spare = new Map(agents.map((a) => [a.id, a.spareSessions]));
   const reservations: Reservation[] = [];
   for (const row of policies) {
     const policy = effectiveAutonomy(row);
@@ -169,9 +172,11 @@ async function reserve(
       // only to an implementer acting for that person (their own agent);
       // unassigned work goes to anyone. People still start sessions on
       // assigned work themselves.
-      const eligible = item.assigneeId
-        ? implementers.filter((a) => a.ownerId === item.assigneeId)
-        : implementers;
+      const eligible = (
+        item.assigneeId
+          ? implementers.filter((a) => a.ownerId === item.assigneeId)
+          : implementers
+      ).filter((a) => (spare.get(a.id) ?? 0) > 0);
       if (!eligible.length) continue;
       // The least busy implementer; ties go to the policy's order.
       const agent = [...eligible].sort(
@@ -194,6 +199,7 @@ async function reserve(
         })
         .returning();
       load.set(agent.id, (load.get(agent.id) ?? 0) + 1);
+      spare.set(agent.id, (spare.get(agent.id) ?? 0) - 1);
       capacity--;
       reservations.push({
         claimId: claim!.id,
