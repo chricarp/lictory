@@ -63,6 +63,10 @@ import { useWorkspace } from "@lictory/platform/components/workspace/provider";
 import { useShell } from "@lictory/platform/components/workspace/shell";
 import { IssueRow } from "@lictory/platform/components/items/issue-row";
 import {
+  ItemContextMenu,
+  useItemMenu,
+} from "@lictory/platform/components/items/item-context-menu";
+import {
   RefinementIcon,
   StatusIcon,
 } from "@lictory/platform/components/items/status";
@@ -145,6 +149,7 @@ export function IssueList({
   const router = useRouter();
   // J, K and O can be turned off; the arrow keys and Enter always work.
   const singleKey = useSingleKeyShortcuts();
+  const itemMenu = useItemMenu();
   // Filters, sort, grouping and the archived toggle are URL state.
   const searchParams = useSearchParams();
   const pathname = usePathname();
@@ -1007,6 +1012,7 @@ export function IssueList({
                       preview={compact ? previewTarget : undefined}
                       pages={pageCounts.get(item.id)}
                       showEstimate={showEstimate}
+                      menu={itemMenu}
                     />
                   ))}
                 </ul>
@@ -1015,6 +1021,7 @@ export function IssueList({
           </ul>
         )}
       </div>
+      <ItemContextMenu menu={itemMenu} />
       {previewed && previewedItem && (
         <ItemPreviewCard
           item={previewedItem}

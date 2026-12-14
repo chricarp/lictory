@@ -33,6 +33,11 @@ import {
   RefinementIcon,
   StatusIcon,
 } from "@lictory/platform/components/items/status";
+import {
+  ItemMenuArea,
+  type ItemMenu,
+  type ItemMenuTarget,
+} from "@lictory/platform/components/items/item-context-menu";
 
 // How an estimate is read aloud: "5 points", "Estimate M".
 export function estimateSpoken(
@@ -98,6 +103,7 @@ export const ItemCard = memo(function ItemCard({
   claimAgent,
   pullRequests,
   move,
+  menu,
 }: {
   item: WorkItem;
   project: Project | undefined;
@@ -121,13 +127,18 @@ export const ItemCard = memo(function ItemCard({
   pullRequests?: readonly CodePullRequestEntity[];
   // "Move" without dragging, where the person may move it.
   move?: ReactNode;
+  // The board's item menu, with what the board adds to it.
+  menu?: { menu: ItemMenu } & Omit<ItemMenuTarget, "itemId">;
 }) {
   const type = typeOf(delivery, item);
   const id = identifier(project, item.number);
   const status = delivery.statuses.get(item.statusId);
   const estimate = estimateLabel(project, item.estimate);
   return (
-    <div
+    <ItemMenuArea
+      menu={menu?.menu}
+      target={{ itemId: item.id, rank: menu?.rank, onStatus: menu?.onStatus }}
+      render={<div />}
       data-card={item.id}
       data-peek-item
       draggable={draggable}
@@ -245,7 +256,7 @@ export const ItemCard = memo(function ItemCard({
         )}
         {move && <span className="-my-1 ml-auto">{move}</span>}
       </div>
-    </div>
+    </ItemMenuArea>
   );
 });
 

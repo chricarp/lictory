@@ -12,9 +12,12 @@ import {
   MenuRadioGroup,
   MenuRadioItem as MenuRadioItemPrimitive,
   MenuSeparator as MenuSeparatorPrimitive,
+  MenuSub,
+  MenuSubContent as MenuSubContentPrimitive,
+  MenuSubTrigger as MenuSubTriggerPrimitive,
   MenuTrigger as MenuTriggerPrimitive,
 } from "@ui-sdk/react/menu";
-import { Check } from "lucide-react";
+import { Check, ChevronRight } from "lucide-react";
 import { dropdownContentClass, dropdownItemClass } from "@lictory/ui/dropdown";
 import { ownName } from "@lictory/ui/named";
 import { popupContainer } from "@lictory/ui/popup";
@@ -152,4 +155,46 @@ export function MenuSeparator({
   );
 }
 
-export { MenuGroup, MenuRadioGroup };
+// An item that opens a submenu: hover, ArrowRight or Enter.
+export function MenuSubTrigger({
+  className,
+  children,
+  ...props
+}: Styled<ComponentProps<typeof MenuSubTriggerPrimitive>> & {
+  children?: ReactNode;
+}) {
+  return (
+    <MenuSubTriggerPrimitive
+      className={cn(itemClass, "data-open:bg-accent", className)}
+      {...props}
+    >
+      {children}
+      <ChevronRight className="ml-auto size-3.5" aria-hidden />
+    </MenuSubTriggerPrimitive>
+  );
+}
+
+export function MenuSubContent({
+  className,
+  style,
+  ...props
+}: Styled<ComponentProps<typeof MenuSubContentPrimitive>>) {
+  return (
+    <MenuSubContentPrimitive
+      data-popover
+      collisionPadding={8}
+      style={{
+        maxHeight: "var(--available-height)",
+        ...(typeof style === "object" ? style : undefined),
+      }}
+      className={cn(
+        dropdownContentClass,
+        "max-w-64 min-w-40 overflow-y-auto p-1",
+        className,
+      )}
+      {...props}
+    />
+  );
+}
+
+export { MenuGroup, MenuRadioGroup, MenuSub };

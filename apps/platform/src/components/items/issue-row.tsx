@@ -31,6 +31,10 @@ import {
 import type { Label, Milestone } from "@lictory/core/lib/work-items";
 import { PageCount } from "@lictory/platform/components/knowledge/page-count";
 import type { ItemPreviewTarget } from "@lictory/platform/components/items/item-preview";
+import {
+  ItemMenuArea,
+  type ItemMenu,
+} from "@lictory/platform/components/items/item-context-menu";
 
 export const IssueRow = memo(function IssueRow({
   item,
@@ -49,6 +53,7 @@ export const IssueRow = memo(function IssueRow({
   preview,
   pages,
   showEstimate = true,
+  menu,
 }: {
   item: WorkItem;
   project: Project | undefined;
@@ -77,6 +82,8 @@ export const IssueRow = memo(function IssueRow({
   pages?: number;
   // The list shows an estimate column (some item in it is estimated).
   showEstimate?: boolean;
+  // The list's item menu (right-click, Shift+F10).
+  menu?: ItemMenu;
 }) {
   const delivery = useDelivery();
   const type = typeOf(delivery, item);
@@ -85,7 +92,10 @@ export const IssueRow = memo(function IssueRow({
     // line (and a second when it needs one), the identifier and signals sit
     // underneath, and hovering previews the rest.
     return (
-      <li
+      <ItemMenuArea
+        menu={menu}
+        target={{ itemId: item.id }}
+        render={<li />}
         data-item-row
         data-focused={focused || undefined}
         className={cn(
@@ -153,10 +163,13 @@ export const IssueRow = memo(function IssueRow({
             <Actor userId={item.assigneeId} label="none" size={20} />
           )}
         </div>
-      </li>
+      </ItemMenuArea>
     );
   return (
-    <li
+    <ItemMenuArea
+      menu={menu}
+      target={{ itemId: item.id }}
+      render={<li />}
       data-item-row
       data-focused={focused || undefined}
       className={cn(
@@ -295,6 +308,6 @@ export const IssueRow = memo(function IssueRow({
       >
         {relativeTime(item.updatedAt)}
       </time>
-    </li>
+    </ItemMenuArea>
   );
 });
