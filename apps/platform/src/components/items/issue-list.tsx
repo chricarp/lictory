@@ -56,6 +56,8 @@ import type {
 } from "@lictory/core/contracts/protocol";
 import { Button } from "@lictory/ui/button";
 import { Popover, Picker } from "@lictory/ui/popover";
+import { toast } from "@lictory/ui/toast";
+import { MutationRejected } from "@lictory/platform/data/mutations";
 import { PeoplePicker } from "@lictory/platform/components/ui/people-picker";
 import { EmptyState, Kbd } from "@lictory/ui/primitives";
 import type { IllustrationKind } from "@lictory/ui/state-illustration";
@@ -70,10 +72,25 @@ import { TypeIcon } from "@lictory/platform/components/items/icons";
 import { PriorityIcon } from "@lictory/platform/components/items/properties";
 import { ColorDot } from "@lictory/platform/components/items/labels";
 import { PageHeader } from "@lictory/platform/components/shell/page-header";
+import { useAnnounce } from "@lictory/platform/components/shell/announcer";
 import {
   ItemPreviewCard,
   useItemPreview,
 } from "@lictory/platform/components/items/item-preview";
+import {
+  BulkActionBar,
+  type BulkRun,
+} from "@lictory/platform/components/items/bulk-action-bar";
+import {
+  emptySelection,
+  formatBulkOutcome,
+  pruneSelection,
+  selectedInOrder,
+  toggleSelection,
+  uniqueOrder,
+  type BulkFailure,
+  type SelectionState,
+} from "@lictory/platform/components/items/bulk-selection";
 
 export function IssueList({
   items,
@@ -129,6 +146,7 @@ export function IssueList({
     projects,
     memberName,
     mutate,
+    mutateConfirmed,
     view,
     labels: allLabels,
     milestones: allMilestones,
@@ -362,6 +380,116 @@ export function IssueList({
     ];
   }, [group, groupBy, reviewFilter, visible, delivery, project, categoryFor]);
   const order = useMemo(() => groups.flatMap((g) => g.items), [groups]);
+  const orderedIds = useMemo(
+    () => uniqueOrder(order.map((item) => item.id)),
+    [order],
+  );
+  const canBulk = Boolean(project && capabilities.changeProperties);
+  const [selection, setSelection] = useState<SelectionState>(emptySelection);
+  const [bulkFlight, setBulkFlight] = useState<WorkItem[] | null>(null);
+  const bulkBusy = bulkFlight !== null;
+  const mountedRef = useRef(true);
+  useEffect(() => {
+    mountedRef.current = true;
+    return () => {
+      mountedRef.current = false;
+    };
+  }, []);
+  // Selection follows the filtered order: rows that leave the list (or the
+  // capability) leave the selection. Frozen while a bulk change is in flight.
+  if (!bulkBusy) {
+    const pruned = canBulk
+      ? pruneSelection(selection, orderedIds)
+      : selection.ids.size > 0 || selection.anchorId !== null
+        ? emptySelection
+        : selection;
+    if (pruned !== selection) setSelection(pruned);
+  }
+  const selectedItems = useMemo(
+    () =>
+      canBulk ? (bulkFlight ?? selectedInOrder(order, selection.ids)) : [],
+    [canBulk, bulkFlight, order, selection.ids],
+  );
+  const toggleRowSelect = useCallback(
+    (itemId: string, shiftKey: boolean) => {
+      if (!canBulk || bulkBusy) return;
+      setFocus(itemId);
+      setCursorShown(true);
+      setSelection((current) =>
+        toggleSelection(current, itemId, orderedIds, { shiftKey }),
+      );
+    },
+    [canBulk, bulkBusy, orderedIds],
+  );
+  const clearSelection = useCallback(() => {
+    if (bulkBusy) return;
+    setSelection(emptySelection);
+  }, [bulkBusy]);
+  const runBulk = useCallback<BulkRun>(
+    (targets, action, commandFor) => {
+      if (!project || bulkBusy || targets.length === 0) return;
+      setBulkFlight(selectedItems.length ? selectedItems : targets);
+      void (async () => {
+        try {
+          const results = await Promise.allSettled(
+            targets.map((item) => mutateConfirmed(commandFor(item))),
+          );
+          const failures: BulkFailure[] = [];
+          for (const [index, result] of results.entries()) {
+            if (result.status === "rejected") {
+              const item = targets[index]!;
+              const reason =
+                result.reason instanceof MutationRejected
+                  ? result.reason.details.message
+                  : result.reason instanceof Error
+                    ? result.reason.message
+                    : "This change could not be saved.";
+              failures.push({
+                id: item.id,
+                key: identifier(project, item.number),
+                reason,
+              });
+            }
+          }
+          const report = formatBulkOutcome(action, targets.length, failures);
+          toast({
+            type: report.tone,
+            title: report.title,
+            description: report.description,
+            duration: report.tone === "error" ? 10_000 : 4000,
+          });
+          if (mountedRef.current) {
+            setSelection(
+              report.remainingIds.length
+                ? {
+                    ids: new Set(report.remainingIds),
+                    anchorId: report.remainingIds[0] ?? null,
+                  }
+                : emptySelection,
+            );
+          }
+        } finally {
+          if (mountedRef.current) setBulkFlight(null);
+        }
+      })();
+    },
+    [project, bulkBusy, selectedItems, mutateConfirmed],
+  );
+  const announce = useAnnounce();
+  const barWasOpen = useRef(false);
+  useEffect(() => {
+    const open = selectedItems.length > 0;
+    if (open && !barWasOpen.current)
+      announce(`${selectedItems.length} selected, bulk actions open`);
+    // The bar unmounted under the keyboard (Escape, Clear, a finished
+    // change): focus returns to the cursor row instead of the page.
+    if (!open && barWasOpen.current && document.activeElement === document.body)
+      (
+        listRef.current?.querySelector<HTMLElement>("[data-focused] a") ??
+        listRef.current?.querySelector<HTMLElement>("[data-item-row] a")
+      )?.focus();
+    barWasOpen.current = open;
+  }, [selectedItems.length, announce]);
   const [lastSelected, setLastSelected] = useState(selectedId);
   if (lastSelected !== selectedId) {
     setLastSelected(selectedId);
@@ -413,11 +541,43 @@ export function IssueList({
           event.preventDefault();
           router.push(hrefFor(item));
         }
+      } else if (
+        singleKey &&
+        event.key === "x" &&
+        canBulk &&
+        !bulkBusy &&
+        focus &&
+        cursorShown
+      ) {
+        if (orderedIds.includes(focus)) {
+          event.preventDefault();
+          setSelection((current) =>
+            toggleSelection(current, focus, orderedIds),
+          );
+        }
+      } else if (
+        event.key === "Escape" &&
+        !bulkBusy &&
+        selection.ids.size > 0
+      ) {
+        event.preventDefault();
+        setSelection(emptySelection);
       }
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [order, focus, cursorShown, hrefFor, router, singleKey]);
+  }, [
+    order,
+    orderedIds,
+    focus,
+    cursorShown,
+    hrefFor,
+    router,
+    singleKey,
+    canBulk,
+    bulkBusy,
+    selection.ids.size,
+  ]);
   useEffect(() => {
     // Focus moving anywhere ends the Enter override: Enter then activates
     // whatever the user focused, even if it is the same control again.
@@ -640,7 +800,7 @@ export function IssueList({
     </>
   );
   return (
-    <div className="flex h-full min-h-0 flex-col">
+    <div className="relative flex h-full min-h-0 flex-col">
       {compact ? (
         // Beside an open item, whose title is the page's heading.
         <header className="flex h-11 shrink-0 items-center gap-2 border-b px-3">
@@ -924,7 +1084,7 @@ export function IssueList({
             {activeFilterCount || filters.search ? null : emptyBody}
           </EmptyState>
         ) : (
-          <ul ref={listRef}>
+          <ul ref={listRef} className={cn(selectedItems.length > 0 && "pb-16")}>
             {groups.map((g, groupIndex) => (
               <li key={g.key}>
                 {g.label && (
@@ -988,6 +1148,8 @@ export function IssueList({
                       }
                       href={hrefFor(item)}
                       selected={item.id === selectedId}
+                      checked={selection.ids.has(item.id)}
+                      selectionActive={selection.ids.size > 0}
                       focused={cursorShown && item.id === focus}
                       compact={compact || phone}
                       memberName={memberName}
@@ -996,6 +1158,7 @@ export function IssueList({
                           ? (patch) => update(item, patch)
                           : undefined
                       }
+                      onToggleSelect={canBulk ? toggleRowSelect : undefined}
                       onFocus={() => {
                         setFocus(item.id);
                         setCursorShown(true);
@@ -1015,6 +1178,15 @@ export function IssueList({
           </ul>
         )}
       </div>
+      {canBulk && project && selectedItems.length > 0 && (
+        <BulkActionBar
+          items={selectedItems}
+          project={project}
+          busy={bulkBusy}
+          onRun={runBulk}
+          onClear={clearSelection}
+        />
+      )}
       {previewed && previewedItem && (
         <ItemPreviewCard
           item={previewedItem}

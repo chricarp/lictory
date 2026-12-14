@@ -1,4 +1,5 @@
 import { Actor } from "@lictory/platform/components/identity/actor";
+import { Checkbox } from "@lictory/ui/checkbox";
 import { Link } from "@lictory/platform/lib/navigation";
 import { memo } from "react";
 import { cn } from "@lictory/core/lib/utils";
@@ -40,9 +41,12 @@ export const IssueRow = memo(function IssueRow({
   milestone,
   href,
   selected,
+  checked = false,
+  selectionActive = false,
   focused,
   compact,
   onUpdate,
+  onToggleSelect,
   onFocus,
   onBlur,
   hint,
@@ -57,6 +61,8 @@ export const IssueRow = memo(function IssueRow({
   milestone?: Milestone;
   href: string;
   selected: boolean;
+  checked?: boolean;
+  selectionActive?: boolean;
   focused: boolean;
   compact: boolean;
   // Kept for callers; avatars look people up themselves.
@@ -67,6 +73,8 @@ export const IssueRow = memo(function IssueRow({
     priority?: WorkItem["priority"];
     assigneeId?: string | null;
   }) => void;
+  // Absent when the viewer cannot perform bulk property edits.
+  onToggleSelect?: (itemId: string, shiftKey: boolean) => void;
   // Pointer entering and leaving the row moves and hides the list's cursor.
   onFocus: () => void;
   onBlur: () => void;
@@ -80,6 +88,34 @@ export const IssueRow = memo(function IssueRow({
 }) {
   const delivery = useDelivery();
   const type = typeOf(delivery, item);
+  const itemKey = identifier(project, item.number);
+  const checkbox = onToggleSelect ? (
+    <span
+      className={cn(
+        "relative z-10 inline-flex shrink-0 items-center justify-center",
+        checked || selectionActive
+          ? "opacity-100"
+          : "opacity-0 group-hover:opacity-100 focus-within:opacity-100 touch:opacity-100",
+      )}
+    >
+      <Checkbox
+        checked={checked}
+        aria-label={`Select ${itemKey} ${item.title}`}
+        onMouseDown={(event) => {
+          if (event.shiftKey) event.preventDefault();
+        }}
+        onCheckedChange={(_next, details) => {
+          const shiftKey = Boolean(
+            details.event &&
+            "shiftKey" in details.event &&
+            details.event.shiftKey,
+          );
+          onToggleSelect(item.id, shiftKey);
+        }}
+        className="relative after:absolute after:-inset-1.5 after:content-['']"
+      />
+    </span>
+  ) : null;
   if (compact)
     // Beside an open item the list is narrow: the title gets the whole first
     // line (and a second when it needs one), the identifier and signals sit
@@ -88,13 +124,18 @@ export const IssueRow = memo(function IssueRow({
       <li
         data-item-row
         data-focused={focused || undefined}
+        data-selected={checked || undefined}
         className={cn(
           "group relative border-b px-3 py-1.5 text-[13px] last:border-b-0",
           selected
             ? "bg-card shadow-(--shadow-border)"
-            : focused
-              ? "bg-muted/70"
-              : "hover:bg-muted/50",
+            : checked && focused
+              ? "bg-primary/10"
+              : checked
+                ? "bg-primary/5"
+                : focused
+                  ? "bg-muted/70"
+                  : "hover:bg-muted/50",
         )}
         onMouseEnter={onFocus}
         onMouseLeave={onBlur}
@@ -129,8 +170,11 @@ export const IssueRow = memo(function IssueRow({
           {item.title}
         </Link>
         <div className="mt-0.5 flex h-6 items-center gap-1.5">
+          {checkbox}
           {/* Above the row link's hit area, so the status stays a control. */}
-          <span className="relative -ml-1.5 inline-flex">
+          <span
+            className={cn("relative inline-flex", !onToggleSelect && "-ml-1.5")}
+          >
             <IssueStatus
               projectId={item.projectId}
               statusId={item.statusId}
@@ -159,18 +203,24 @@ export const IssueRow = memo(function IssueRow({
     <li
       data-item-row
       data-focused={focused || undefined}
+      data-selected={checked || undefined}
       className={cn(
         "group relative flex items-center gap-2 border-b px-3 text-[13px] last:border-b-0",
         hint ? "min-h-14" : "h-10",
         selected
           ? "bg-card shadow-(--shadow-border)"
-          : focused
-            ? "bg-muted/70"
-            : "hover:bg-muted/50",
+          : checked && focused
+            ? "bg-primary/10"
+            : checked
+              ? "bg-primary/5"
+              : focused
+                ? "bg-muted/70"
+                : "hover:bg-muted/50",
       )}
       onMouseEnter={onFocus}
       onMouseLeave={onBlur}
     >
+      {checkbox}
       <IssuePriority
         priority={item.priority}
         compact
