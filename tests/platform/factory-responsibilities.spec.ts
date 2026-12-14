@@ -6,6 +6,7 @@ import { test, expect } from "@playwright/test";
 import { eq } from "drizzle-orm";
 import * as s from "@lictory/core/db/schema";
 import { createAgent } from "@lictory/core/factory/agents";
+import { createResponsibility } from "@lictory/core/factory/responsibilities";
 import { createRunnerRegistration } from "@lictory/core/factory/runners";
 import type { FakeScript } from "@lictory/runner/harness/fake";
 import { seedWorkspace, signIn, withDb } from "../helpers/seed";
@@ -80,7 +81,7 @@ test("an owner gives an agent a scheduled responsibility and runs it now", async
   await signIn(page, seeded.owner.email);
   await page.goto(`/${seeded.slug}/factory/agents/${agent.id}`);
   const section = page.locator("#responsibilities");
-  await expect(section).toContainText("No standing tasks");
+  await expect(section).toContainText("No responsibilities");
 
   // Add it in place: a name, the task and a schedule in its own zone.
   await section.getByRole("button", { name: "Add" }).click();
@@ -155,4 +156,88 @@ test("an owner gives an agent a scheduled responsibility and runs it now", async
     version: 1,
     setById: seeded.owner.id,
   });
+});
+
+test("an owner sees a responsibility's runs, removes it and restores it", async ({
+  page,
+}) => {
+  const seeded = await seedWorkspace({
+    name: "Restore",
+    key: "RST",
+    users: ["Ada"],
+  });
+  // No runner has Codex, so each run is refused with the reason.
+  const agent = await withDb((db) =>
+    createAgent(db, seeded.owner.id, seeded.organizationId, {
+      name: "Sweeper",
+      handle: `sweeper${crypto.randomUUID().slice(0, 6)}`,
+      kind: "runner",
+      harness: "codex",
+      access: "write",
+    }),
+  );
+  await withDb((db) =>
+    createResponsibility(
+      db,
+      { userId: seeded.owner.id },
+      {
+        organizationId: seeded.organizationId,
+        agentId: agent.id,
+        title: "Nightly sweep",
+        task: "Close stale branches.",
+        trigger: {
+          kind: "schedule",
+          cadence: "daily",
+          at: "02:00",
+          timezone: "UTC",
+        },
+      },
+    ),
+  );
+
+  await signIn(page, seeded.owner.email);
+  await page.goto(`/${seeded.slug}/factory/agents/${agent.id}`);
+  const section = page.locator("#responsibilities");
+  const row = section.locator("[data-responsibility]");
+  await expect(row).toHaveCount(1);
+
+  // Two runs by hand; the list of runs follows the newest.
+  await row.getByRole("button", { name: "Run now" }).click();
+  await expect(row.locator("[data-last-run]")).toContainText("Couldn't start");
+  await row.getByRole("button", { name: "Runs" }).click();
+  await expect(row.getByRole("button", { name: "Runs" })).toHaveAttribute(
+    "aria-expanded",
+    "true",
+  );
+  const runs = row.getByRole("list", { name: "Runs of Nightly sweep" });
+  await expect(runs.getByRole("listitem")).toHaveCount(1);
+  await expect(runs).toContainText("No runner can run Codex");
+  await row.getByRole("button", { name: "Run now" }).click();
+  await expect(runs.getByRole("listitem")).toHaveCount(2);
+
+  // Remove: it leaves the list and waits under Removed.
+  await row
+    .getByRole("button", { name: "More actions for Nightly sweep" })
+    .click();
+  await page.getByRole("menuitem", { name: "Remove" }).click();
+  await expect(row).toHaveCount(0);
+  const removed = section.getByRole("button", { name: "Removed (1)" });
+  await removed.click();
+  await expect(removed).toHaveAttribute("aria-expanded", "true");
+
+  // Restore: it comes back paused, with its runs.
+  await section
+    .getByRole("button", { name: "Restore Nightly sweep" })
+    .click();
+  await expect(row).toHaveCount(1);
+  await expect(row).toContainText("Paused");
+  await expect(section.getByRole("button", { name: /^Removed/ })).toHaveCount(
+    0,
+  );
+  await expect(row.locator("[data-last-run]")).toContainText("Couldn't start");
+  await expect(row.getByRole("button", { name: "Resume" })).toHaveCount(0);
+  await row
+    .getByRole("button", { name: "More actions for Nightly sweep" })
+    .click();
+  await expect(page.getByRole("menuitem", { name: "Resume" })).toBeVisible();
 });
