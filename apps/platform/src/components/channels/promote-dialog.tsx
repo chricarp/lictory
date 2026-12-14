@@ -1,4 +1,4 @@
-import { useId, useMemo, useState } from "react";
+import { useEffect, useId, useMemo, useState } from "react";
 import { Check } from "lucide-react";
 import {
   Combobox,
@@ -53,8 +53,11 @@ const titles: Record<PromotionChoice, string> = {
 
 // Results the specification search shows at once; typing narrows them.
 const MAX_RESULTS = 30;
-// The section choice for the whole text (headings never contain "_").
-const WHOLE_TEXT = "__whole__";
+// The section choice for the whole text (headings are trimmed, so never
+// this).
+const WHOLE_TEXT = " ";
+// The longest section the promotion accepts.
+const MAX_SECTION = 200;
 
 export function PromoteDialog({
   kind,
@@ -114,7 +117,11 @@ export function PromoteDialog({
   // refused one wrote nothing, so a corrected retry is new).
   const [mutationId] = useState(() => crypto.randomUUID());
   const [sending, setSending] = useState(false);
-  const projectOf = (id: string) => projects.find((p) => p.id === id);
+  const keyOf = useMemo(() => {
+    const byId = new Map(projects.map((p) => [p.id, p]));
+    return (item: SpecItem) =>
+      identifier(byId.get(item.projectId), item.number);
+  }, [projects]);
   const submit = async () => {
     if (sending) return;
     setError("");
@@ -245,7 +252,7 @@ export function PromoteDialog({
               <SpecificationPicker
                 id={ids.specification}
                 items={specItems}
-                keyOf={(i) => identifier(projectOf(i.projectId), i.number)}
+                keyOf={keyOf}
                 value={workItemId}
                 onChange={(id) => {
                   setWorkItemId(id);
@@ -451,8 +458,15 @@ function SectionField({
         (!current || e.number > current.number)
       )
         current = e;
-    return current ? sectionHeadings(current.content) : [];
+    return current
+      ? sectionHeadings(current.content).filter((h) => h.length <= MAX_SECTION)
+      : [];
   }, [entities, workItemId]);
+  // A newer revision may drop the chosen heading: back to the whole text.
+  const stale = Boolean(value) && !headings.includes(value);
+  useEffect(() => {
+    if (stale) onChange("");
+  }, [stale, onChange]);
   if (!headings.length) return null;
   return (
     <Field label="Section" htmlFor={id} optional>

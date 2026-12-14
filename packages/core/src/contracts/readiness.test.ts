@@ -102,9 +102,15 @@ void test("a required section passes only when it has content", () => {
 
 void test("a text's headings are the sections a discussion can anchor to", () => {
   const content =
-    "# Intent\nWhy.\n## **Acceptance criteria:**\n- Ok\n```\n## Not a heading\n```\n### Edge  cases ##\n## intent\nAgain.\n#\n";
+    "# Intent\nWhy.\n## **Acceptance criteria:**\n- Ok\n```\n## Not a heading\n```\n### Edge  cases ##\n## intent\nAgain.\n#\n## :\n## `retry_backoff_ms`\n## max_refund_cents and _why_\n";
   const headings = sectionHeadings(content);
-  assert.deepEqual(headings, ["Intent", "Acceptance criteria:", "Edge cases"]);
+  assert.deepEqual(headings, [
+    "Intent",
+    "Acceptance criteria:",
+    "Edge cases",
+    "retry_backoff_ms",
+    "max_refund_cents and why",
+  ]);
   for (const heading of headings)
     assert.notEqual(sectionContent(content, heading), undefined);
 });

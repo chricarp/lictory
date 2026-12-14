@@ -288,7 +288,7 @@ export function sectionContent(content: string, heading: string) {
 }
 
 // The headings of a text, in order, as a person reads them (without
-// emphasis markers), each once: the sections `sectionContent` finds and a
+// emphasis markers), each once (the server anchors to the first): the sections `sectionContent` finds and a
 // discussion can be anchored to. Headings inside fenced code are text.
 export function sectionHeadings(content: string) {
   const headings: string[] = [];
@@ -303,8 +303,15 @@ export function sectionHeadings(content: string) {
     const text = fence
       ? undefined
       : /^ {0,3}#{1,6}(?:[ \t]+(.*?))?[ \t#]*$/.exec(line)?.[1];
-    const heading = text?.replace(/[*_`]/g, "").replace(/\s+/g, " ").trim();
-    if (!heading || seen.has(normalizeHeading(heading))) continue;
+    const heading = text
+      ?.replace(/(\*\*|\*|`)(.+?)\1/g, "$2")
+      // Underscores inside words (snake_case) are text, not emphasis.
+      .replace(/(^|\W)(__|_)(.+?)\2(?!\w)/g, "$1$3")
+      .replace(/\s+/g, " ")
+      .trim();
+    // A heading with no words (`# :`) cannot be told apart by the server.
+    if (!heading || !normalizeHeading(heading)) continue;
+    if (seen.has(normalizeHeading(heading))) continue;
     seen.add(normalizeHeading(heading));
     headings.push(heading);
   }

@@ -229,10 +229,6 @@ test("promoting from a project's channel starts in that project and anchors a di
     name: "Zulu project",
     key: "ZUL",
   });
-  await seedItem(seeded, {
-    title: "Refund rules",
-    description: "## Intent\n\nRefunds.\n\n## Edge cases\n\nPartial refunds.",
-  });
   const channelId = crypto.randomUUID();
   await seeded.command({
     type: "createChannel",
@@ -274,6 +270,11 @@ test("promoting from a project's channel starts in that project and anchors a di
     .getByRole("button", { name: "Open" })
     .click();
   await expect(page).toHaveURL(/\/items\/ZUL-1$/);
+  // Updated after ZUL-1, so only the channel's project puts ZUL-1 first.
+  await seedItem(seeded, {
+    title: "Refund rules",
+    description: "## Intent\n\nRefunds.\n\n## Edge cases\n\nPartial refunds.",
+  });
 
   // A discussion: the specification is found by search and anchored to a
   // heading of its current revision.
