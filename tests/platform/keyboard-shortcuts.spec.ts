@@ -1,6 +1,7 @@
 import { test, expect, type Page } from "@playwright/test";
 import { directory } from "@lictory/core/domain/service";
 import { paths } from "@lictory/core/lib/paths";
+import { consentStatePath } from "../consent-setup";
 import { expectNoAccessibilityViolations } from "../helpers/accessibility";
 import { clientAddress } from "../helpers/client-address";
 import { seedItem, seedWorkspace, signIn, withDb } from "../helpers/seed";
@@ -84,7 +85,9 @@ test("shortcut help opens with ? and the command palette, respecting WCAG 2.1.4"
   await palette
     .getByRole("combobox", { name: "Search" })
     .fill("Keyboard shortcuts");
-  await palette.getByRole("option", { name: /Keyboard shortcuts/ }).click();
+  await palette
+    .getByRole("option", { name: "Keyboard shortcuts", exact: true })
+    .click();
 
   await expect(dialog).toBeVisible();
   await expect(dialog.getByText("Command palette")).toBeVisible();
@@ -97,6 +100,7 @@ test("shortcut help opens with ? and the command palette, respecting WCAG 2.1.4"
 
 test("C opens quick create anywhere the person can create in at least one project", async ({
   page,
+  browser,
 }) => {
   // Alpha sorts first; the member has no discipline there, only in Beta.
   const seeded = await seedWorkspace({
@@ -170,13 +174,23 @@ test("C opens quick create anywhere the person can create in at least one projec
   }
 
   // Someone who cannot create in any project does not open quick create on C.
-  await signIn(page, viewer.email);
-  await page.goto(paths.org(seeded.slug));
-  await expect(
-    page.getByRole("heading", { name: "Home", level: 1 }),
-  ).toBeVisible();
-  expect(await pressAndCheckPrevented(page, "c")).toBe(false);
-  await expect(page.getByRole("dialog")).toHaveCount(0);
+  const viewerContext = await browser.newContext({
+    extraHTTPHeaders: { "x-forwarded-for": clientAddress() },
+    storageState: consentStatePath,
+    viewport: { width: 1280, height: 800 },
+  });
+  try {
+    const viewerPage = await viewerContext.newPage();
+    await signIn(viewerPage, viewer.email);
+    await viewerPage.goto(paths.org(seeded.slug));
+    await expect(
+      viewerPage.getByRole("heading", { name: "Home", level: 1 }),
+    ).toBeVisible();
+    expect(await pressAndCheckPrevented(viewerPage, "c")).toBe(false);
+    await expect(viewerPage.getByRole("dialog")).toHaveCount(0);
+  } finally {
+    await viewerContext.close();
+  }
 });
 
 test("shortcuts work after client navigation and do not leak into menus, hidden lists, or buttons", async ({
@@ -210,7 +224,9 @@ test("shortcuts work after client navigation and do not leak into menus, hidden 
   const palette = page.getByRole("dialog", { name: "Command palette" });
   await expect(palette).toBeVisible();
   await palette.getByRole("combobox", { name: "Search" }).fill("All items");
-  await palette.getByRole("option", { name: /All items/ }).click();
+  await palette
+    .getByRole("option", { name: /Leaks project · All items/ })
+    .click();
   await expect(
     page.getByRole("heading", { name: "All items", level: 1 }),
   ).toBeVisible();
