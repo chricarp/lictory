@@ -24,6 +24,7 @@
 import { spawn, spawnSync, type ChildProcess } from "node:child_process";
 import { randomBytes } from "node:crypto";
 import { createConnection } from "node:net";
+import { constants } from "node:os";
 import { fileURLToPath } from "node:url";
 import type Postgres from "postgres";
 import { busyPorts } from "./e2e-ports";
@@ -57,9 +58,18 @@ type Step = (typeof steps)[number];
 // test:domain takes about 7 minutes on a busy 8-core machine. A worker
 // spinning in native code (Bun 1.4.2's spawnSync after a garbage collection)
 // never reaches bun test's per-test timeout, so the step itself has a limit.
-// VERIFY_TEST_DOMAIN_LIMIT_SECONDS changes it, for a slower machine.
-const domainLimitMs =
-  Number(process.env.VERIFY_TEST_DOMAIN_LIMIT_SECONDS || 20 * 60) * 1000;
+// VERIFY_TEST_DOMAIN_LIMIT_SECONDS changes it, for a slower machine; it is
+// checked below, after --help.
+const domainLimitSetting = process.env.VERIFY_TEST_DOMAIN_LIMIT_SECONDS;
+const domainLimitSeconds = domainLimitSetting
+  ? Number(domainLimitSetting)
+  : 1200;
+// setTimeout fires at once beyond 2^31 - 1 ms.
+const domainLimitValid =
+  Number.isInteger(domainLimitSeconds) &&
+  domainLimitSeconds >= 1 &&
+  domainLimitSeconds <= 2_147_483;
+const domainLimitMs = (domainLimitValid ? domainLimitSeconds : 1200) * 1000;
 
 const usage = `Usage: bun run verify [options]
 
@@ -85,8 +95,8 @@ Steps: ${steps.map((step) => step.name).join(", ")}
 Time and memory: check is about 5 minutes on an 8-core machine (typed
 linting is most of it and needs about 10 GB of memory); the browser suite
 (test:e2e) builds every application and is the longest step. test:domain is
-interrupted after 20 minutes, naming the test file that was still running
-(VERIFY_TEST_DOMAIN_LIMIT_SECONDS changes the limit).
+interrupted after ${duration(domainLimitMs)}, naming the test file that was still running
+(VERIFY_TEST_DOMAIN_LIMIT_SECONDS, in seconds, changes the limit).
 
 E2E_PORT_OFFSET, E2E_WORKERS and the rest of the environment reach the
 steps unchanged. E2E_SHARD and E2E_SKIP_BUILD narrow the browser suite, so
@@ -161,6 +171,12 @@ const partial = selected.length < steps.length;
 const narrowing = ["E2E_SHARD", "E2E_SKIP_BUILD"].filter(
   (name) => process.env[name],
 );
+if (!domainLimitValid) {
+  console.error(
+    `VERIFY_TEST_DOMAIN_LIMIT_SECONDS is the test:domain limit in whole seconds, from 1 to 2147483, not "${domainLimitSetting}". Unset it for the default of 20 minutes.`,
+  );
+  process.exit(64);
+}
 if (narrowing.length && !partial) {
   console.error(
     `${narrowing.join(" and ")} would narrow the browser suite (one shard, or builds of an earlier tree). Unset ${narrowing.length > 1 ? "them" : "it"} for the full verification, or rerun single steps with --only.`,
@@ -213,7 +229,8 @@ type Outcome = { code: number; output: string; overLimit?: boolean };
 // (setup commands whose answer is parsed). `terminal` keeps the command in
 // this process group, for a command that may ask for a password (sudo).
 // `limitMs` interrupts it once (SIGINT, so `bun test` names the file still
-// running), forces it a minute later, and ends whatever of its group is left.
+// running), forces it a minute later (sooner for a shorter limit), and ends
+// whatever of its group is left.
 function run(
   command: string[],
   env: NodeJS.ProcessEnv,
@@ -248,7 +265,7 @@ function run(
     // "close", not "exit": captured output is complete only once the
     // pipes have closed.
     child.on("close", (code, signal) =>
-      finish(code ?? (signal === "SIGINT" ? 130 : 128 + 15)),
+      finish(code ?? 128 + (constants.signals[signal!] ?? 15)),
     );
     let overLimit = false;
     let force: ReturnType<typeof setTimeout> | undefined;
@@ -257,10 +274,13 @@ function run(
           if (interrupted) return;
           overLimit = true;
           console.error(
-            `\n${shell(command)} is still running after ${duration(limitMs)}: interrupting it.`,
+            `\n${shell(command)} is still running after ${duration(limitMs)}: interrupting it. On a slower machine, raise VERIFY_TEST_DOMAIN_LIMIT_SECONDS.`,
           );
           signalCurrent("SIGINT");
-          force = setTimeout(() => signalCurrent("SIGKILL"), 60_000);
+          force = setTimeout(
+            () => signalCurrent("SIGKILL"),
+            Math.min(60_000, limitMs),
+          );
         }, limitMs)
       : undefined;
     let done = false;
@@ -630,7 +650,7 @@ async function runStep(step: Step, env: NodeJS.ProcessEnv): Promise<Result> {
     const { overLimit, ...result } = await run(step.command, stepEnv, {
       limitMs,
     });
-    if (overLimit)
+    if (overLimit && result.code !== 0)
       note = `Stopped after ${duration(limitMs!)}. The test file still running is named above, after "Interrupted while still running".`;
     outcome = { ...result, ran: shell(step.command), note };
   }
