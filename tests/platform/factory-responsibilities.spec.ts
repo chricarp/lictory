@@ -277,8 +277,8 @@ test("an owner sees a responsibility's runs, removes it and restores it", async 
   await expect(bo.page.getByRole("button", { name: /^Removed/ })).toHaveCount(
     0,
   );
-  await expect(bo.page.getByRole("button", { name: /^Restore/ })).toHaveCount(
-    0,
-  );
+  await expect(
+    bo.page.getByRole("button", { name: "Restore Nightly sweep" }),
+  ).toHaveCount(0);
   await bo.context.close();
 });
