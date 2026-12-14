@@ -123,6 +123,7 @@ export const IssueRow = memo(function IssueRow({
     return (
       <li
         data-item-row
+        data-item-id={item.id}
         data-focused={focused || undefined}
         data-selected={checked || undefined}
         className={cn(
@@ -202,6 +203,7 @@ export const IssueRow = memo(function IssueRow({
   return (
     <li
       data-item-row
+      data-item-id={item.id}
       data-focused={focused || undefined}
       data-selected={checked || undefined}
       className={cn(

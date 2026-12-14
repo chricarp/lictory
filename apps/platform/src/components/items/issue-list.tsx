@@ -410,9 +410,12 @@ export function IssueList({
       canBulk ? (bulkFlight ?? selectedInOrder(order, selection.ids)) : [],
     [canBulk, bulkFlight, order, selection.ids],
   );
+  // The row focus returns to when the bar closes under it.
+  const lastToggled = useRef<string | null>(null);
   const toggleRowSelect = useCallback(
     (itemId: string, shiftKey: boolean) => {
       if (!canBulk || bulkBusy) return;
+      lastToggled.current = itemId;
       setFocus(itemId);
       setCursorShown(true);
       setSelection((current) =>
@@ -459,12 +462,18 @@ export function IssueList({
             duration: report.tone === "error" ? 10_000 : 4000,
           });
           if (mountedRef.current) {
+            // Failed items stay selected, and so do selected items this
+            // action did not apply to (archived rows on a property change).
+            const targeted = new Set(targets.map((item) => item.id));
+            const remaining = [
+              ...selectedItems
+                .filter((item) => !targeted.has(item.id))
+                .map((item) => item.id),
+              ...report.remainingIds,
+            ];
             setSelection(
-              report.remainingIds.length
-                ? {
-                    ids: new Set(report.remainingIds),
-                    anchorId: report.remainingIds[0] ?? null,
-                  }
+              remaining.length
+                ? { ids: new Set(remaining), anchorId: remaining[0] ?? null }
                 : emptySelection,
             );
           }
@@ -481,13 +490,22 @@ export function IssueList({
     const open = selectedItems.length > 0;
     if (open && !barWasOpen.current)
       announce(`${selectedItems.length} selected, bulk actions open`);
-    // The bar unmounted under the keyboard (Escape, Clear, a finished
-    // change): focus returns to the cursor row instead of the page.
-    if (!open && barWasOpen.current && document.activeElement === document.body)
-      (
-        listRef.current?.querySelector<HTMLElement>("[data-focused] a") ??
-        listRef.current?.querySelector<HTMLElement>("[data-item-row] a")
-      )?.focus();
+    // The bar unmounted under focus (Escape, Clear, a finished change):
+    // focus returns to the row last checked, without scrolling the list.
+    if (
+      !open &&
+      barWasOpen.current &&
+      document.activeElement === document.body
+    ) {
+      const rows = [
+        ...(listRef.current?.querySelectorAll<HTMLElement>("[data-item-row]") ??
+          []),
+      ];
+      const row =
+        rows.find((r) => r.dataset.itemId === lastToggled.current) ??
+        rows.find((r) => r.dataset.focused !== undefined);
+      row?.querySelector<HTMLElement>("a")?.focus({ preventScroll: true });
+    }
     barWasOpen.current = open;
   }, [selectedItems.length, announce]);
   const [lastSelected, setLastSelected] = useState(selectedId);
@@ -551,12 +569,14 @@ export function IssueList({
       ) {
         if (orderedIds.includes(focus)) {
           event.preventDefault();
+          lastToggled.current = focus;
           setSelection((current) =>
             toggleSelection(current, focus, orderedIds),
           );
         }
       } else if (
         event.key === "Escape" &&
+        !event.defaultPrevented &&
         !bulkBusy &&
         selection.ids.size > 0
       ) {
@@ -1041,6 +1061,16 @@ export function IssueList({
           </button>
         </div>
       )}
+      {/* Before the list in the tab order; drawn over its bottom edge. */}
+      {canBulk && project && selectedItems.length > 0 && (
+        <BulkActionBar
+          items={selectedItems}
+          project={project}
+          busy={bulkBusy}
+          onRun={runBulk}
+          onClear={clearSelection}
+        />
+      )}
       <div className="min-h-0 flex-1 overflow-y-auto">
         {view.status === "hydrating" && items.length === 0 ? (
           <LoadingState label="Opening work items" />
@@ -1084,7 +1114,13 @@ export function IssueList({
             {activeFilterCount || filters.search ? null : emptyBody}
           </EmptyState>
         ) : (
-          <ul ref={listRef} className={cn(selectedItems.length > 0 && "pb-16")}>
+          <ul
+            ref={listRef}
+            className={cn(
+              selectedItems.length > 0 &&
+                (compact || phone ? "pb-24" : "pb-16"),
+            )}
+          >
             {groups.map((g, groupIndex) => (
               <li key={g.key}>
                 {g.label && (
@@ -1178,15 +1214,6 @@ export function IssueList({
           </ul>
         )}
       </div>
-      {canBulk && project && selectedItems.length > 0 && (
-        <BulkActionBar
-          items={selectedItems}
-          project={project}
-          busy={bulkBusy}
-          onRun={runBulk}
-          onClear={clearSelection}
-        />
-      )}
       {previewed && previewedItem && (
         <ItemPreviewCard
           item={previewedItem}

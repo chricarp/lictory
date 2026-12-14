@@ -31,7 +31,10 @@ import type { BulkActionKind } from "@lictory/platform/components/items/bulk-sel
 import { StatusIcon } from "@lictory/platform/components/items/status";
 import { PriorityIcon } from "@lictory/platform/components/items/properties";
 import { PeoplePicker } from "@lictory/platform/components/ui/people-picker";
-import { shortRange } from "@lictory/platform/components/items/delivery-properties";
+import {
+  noIterationLabel,
+  shortRange,
+} from "@lictory/platform/components/items/delivery-properties";
 
 const unassignedOption: PickerOption<string> = {
   value: "none",
@@ -88,25 +91,6 @@ export function BulkActionBar({
     [delivery.iterations, project.id, project.iterationMode],
   );
 
-  const sharedStatusId = sharedValue(items, (item) => item.statusId);
-  const sharedStatus = sharedStatusId
-    ? delivery.statuses.get(sharedStatusId)
-    : undefined;
-  const sharedPriority = sharedValue(items, (item) => item.priority);
-  const sharedAssignee = sharedValue(
-    items,
-    (item) => item.assigneeId ?? "none",
-  );
-  const sharedIteration = sharedValue(
-    items,
-    (item) => item.iterationId ?? "none",
-  );
-
-  const hasIterations = project.iterationMode !== "off";
-  const iterationTitle = iterationNoun(project.iterationMode);
-  const noIterationLabel =
-    project.iterationMode === "automatic" ? "No cycle" : "No sprint";
-
   const activeItems = useMemo(
     () => items.filter((item) => !item.archivedAt),
     [items],
@@ -115,6 +99,25 @@ export function BulkActionBar({
     () => items.filter((item) => Boolean(item.archivedAt)),
     [items],
   );
+
+  // Archived items take no property changes until restored.
+  const sharedStatusId = sharedValue(activeItems, (item) => item.statusId);
+  const sharedStatus = sharedStatusId
+    ? delivery.statuses.get(sharedStatusId)
+    : undefined;
+  const sharedPriority = sharedValue(activeItems, (item) => item.priority);
+  const sharedAssignee = sharedValue(
+    activeItems,
+    (item) => item.assigneeId ?? "none",
+  );
+  const sharedIteration = sharedValue(
+    activeItems,
+    (item) => item.iterationId ?? "none",
+  );
+
+  const hasIterations = project.iterationMode !== "off";
+  const iterationTitle = iterationNoun(project.iterationMode);
+  const noIteration = noIterationLabel(project.iterationMode);
 
   const disabled = busy || !online;
 
@@ -129,172 +132,204 @@ export function BulkActionBar({
           {items.length} selected
         </span>
         <span aria-hidden className="mx-0.5 h-4 w-px bg-border" />
-        <Popover
-          side="top"
-          width={220}
-          disabled={disabled}
-          trigger={(props) => (
-            <Button {...props} variant="ghost" size="sm" disabled={disabled}>
-              {sharedStatus ? (
-                <StatusIcon
-                  category={sharedStatus.category}
-                  color={sharedStatus.color}
-                />
-              ) : (
-                <CircleDot className="size-3.5" aria-hidden />
+        {activeItems.length > 0 && (
+          <>
+            <Popover
+              side="top"
+              width={220}
+              disabled={disabled}
+              trigger={(props) => (
+                <Button
+                  {...props}
+                  variant="ghost"
+                  size="sm"
+                  disabled={disabled}
+                  focusableWhenDisabled
+                >
+                  {sharedStatus ? (
+                    <StatusIcon
+                      category={sharedStatus.category}
+                      color={sharedStatus.color}
+                    />
+                  ) : (
+                    <CircleDot className="size-3.5" aria-hidden />
+                  )}
+                  Status
+                </Button>
               )}
-              Status
-            </Button>
-          )}
-        >
-          <Picker
-            title="Change status"
-            options={statuses.map((status) => ({
-              value: status.id,
-              label: status.name,
-              icon: (
-                <StatusIcon category={status.category} color={status.color} />
-              ),
-              hint: categoryMeta[status.category].label,
-            }))}
-            value={sharedStatusId}
-            onSelect={(statusId) => {
-              const status = delivery.statuses.get(statusId);
-              onRun(
-                items,
-                { type: "status", label: status?.name ?? "status" },
-                (item) => ({
-                  type: "updateWorkItem",
-                  workItemId: item.id,
-                  statusId,
-                }),
-              );
-            }}
-          />
-        </Popover>
-        <Popover
-          side="top"
-          width={200}
-          disabled={disabled}
-          trigger={(props) => (
-            <Button {...props} variant="ghost" size="sm" disabled={disabled}>
-              <PriorityIcon priority={sharedPriority ?? "none"} />
-              Priority
-            </Button>
-          )}
-        >
-          <Picker<WorkItemPriority>
-            title="Set priority"
-            options={priorityOrder.map((priority) => ({
-              value: priority,
-              label: priorityMeta[priority].label,
-              icon: <PriorityIcon priority={priority} />,
-            }))}
-            value={sharedPriority}
-            onSelect={(priority) => {
-              onRun(
-                items,
-                { type: "priority", label: priorityMeta[priority].label },
-                (item) => ({
-                  type: "updateWorkItem",
-                  workItemId: item.id,
-                  priority,
-                }),
-              );
-            }}
-          />
-        </Popover>
-        <Popover
-          side="top"
-          width={280}
-          disabled={disabled}
-          trigger={(props) => (
-            <Button {...props} variant="ghost" size="sm" disabled={disabled}>
-              <UserRound className="size-3.5" aria-hidden />
-              Assignee
-            </Button>
-          )}
-        >
-          <PeoplePicker
-            title="Assign to"
-            value={sharedAssignee}
-            none={unassignedOption}
-            onSelect={(value) => {
-              const assigneeId = value === "none" ? null : value;
-              onRun(
-                items,
-                {
-                  type: "assignee",
-                  label: assigneeId ? memberName(assigneeId) : null,
-                },
-                (item) => ({
-                  type: "updateWorkItem",
-                  workItemId: item.id,
-                  assigneeId,
-                }),
-              );
-            }}
-          />
-        </Popover>
-        {hasIterations && (
-          <Popover
-            side="top"
-            width={240}
-            disabled={disabled}
-            trigger={(props) => (
-              <Button {...props} variant="ghost" size="sm" disabled={disabled}>
-                <Repeat className="size-3.5" aria-hidden />
-                {iterationTitle}
-              </Button>
+            >
+              <Picker
+                title="Change status"
+                options={statuses.map((status) => ({
+                  value: status.id,
+                  label: status.name,
+                  icon: (
+                    <StatusIcon
+                      category={status.category}
+                      color={status.color}
+                    />
+                  ),
+                  hint: categoryMeta[status.category].label,
+                }))}
+                value={sharedStatusId}
+                onSelect={(statusId) => {
+                  const status = delivery.statuses.get(statusId);
+                  onRun(
+                    activeItems,
+                    { type: "status", label: status?.name ?? "status" },
+                    (item) => ({
+                      type: "updateWorkItem",
+                      workItemId: item.id,
+                      statusId,
+                    }),
+                  );
+                }}
+              />
+            </Popover>
+            <Popover
+              side="top"
+              width={200}
+              disabled={disabled}
+              trigger={(props) => (
+                <Button
+                  {...props}
+                  variant="ghost"
+                  size="sm"
+                  disabled={disabled}
+                  focusableWhenDisabled
+                >
+                  <PriorityIcon priority={sharedPriority ?? "none"} />
+                  Priority
+                </Button>
+              )}
+            >
+              <Picker<WorkItemPriority>
+                title="Set priority"
+                options={priorityOrder.map((priority) => ({
+                  value: priority,
+                  label: priorityMeta[priority].label,
+                  icon: <PriorityIcon priority={priority} />,
+                }))}
+                value={sharedPriority}
+                onSelect={(priority) => {
+                  onRun(
+                    activeItems,
+                    { type: "priority", label: priorityMeta[priority].label },
+                    (item) => ({
+                      type: "updateWorkItem",
+                      workItemId: item.id,
+                      priority,
+                    }),
+                  );
+                }}
+              />
+            </Popover>
+            <Popover
+              side="top"
+              width={280}
+              disabled={disabled}
+              trigger={(props) => (
+                <Button
+                  {...props}
+                  variant="ghost"
+                  size="sm"
+                  disabled={disabled}
+                  focusableWhenDisabled
+                >
+                  <UserRound className="size-3.5" aria-hidden />
+                  Assignee
+                </Button>
+              )}
+            >
+              <PeoplePicker
+                title="Assign to"
+                value={sharedAssignee}
+                none={unassignedOption}
+                onSelect={(value) => {
+                  const assigneeId = value === "none" ? null : value;
+                  onRun(
+                    activeItems,
+                    {
+                      type: "assignee",
+                      label: assigneeId ? memberName(assigneeId) : null,
+                    },
+                    (item) => ({
+                      type: "updateWorkItem",
+                      workItemId: item.id,
+                      assigneeId,
+                    }),
+                  );
+                }}
+              />
+            </Popover>
+            {hasIterations && (
+              <Popover
+                side="top"
+                width={240}
+                disabled={disabled}
+                trigger={(props) => (
+                  <Button
+                    {...props}
+                    variant="ghost"
+                    size="sm"
+                    disabled={disabled}
+                    focusableWhenDisabled
+                  >
+                    <Repeat className="size-3.5" aria-hidden />
+                    {iterationTitle}
+                  </Button>
+                )}
+              >
+                <Picker
+                  title={iterationTitle}
+                  options={[
+                    {
+                      value: "none",
+                      label: noIteration,
+                      hint: "In the backlog",
+                    },
+                    ...iterations.map((iteration) => ({
+                      value: iteration.id,
+                      label: iterationLabel(iteration, project.iterationMode),
+                      hint:
+                        iteration.state === "active"
+                          ? "Active"
+                          : shortRange(iteration),
+                    })),
+                  ]}
+                  value={sharedIteration}
+                  onSelect={(value) => {
+                    const iterationId = value === "none" ? null : value;
+                    const iteration = iterationId
+                      ? delivery.iterations.get(iterationId)
+                      : undefined;
+                    onRun(
+                      activeItems,
+                      {
+                        type: "iteration",
+                        label: iteration
+                          ? iterationLabel(iteration, project.iterationMode)
+                          : null,
+                        noun: iterationTitle.toLowerCase(),
+                      },
+                      (item) => ({
+                        type: "updateWorkItem",
+                        workItemId: item.id,
+                        iterationId,
+                      }),
+                    );
+                  }}
+                />
+              </Popover>
             )}
-          >
-            <Picker
-              title={iterationTitle}
-              options={[
-                {
-                  value: "none",
-                  label: noIterationLabel,
-                  hint: "In the backlog",
-                },
-                ...iterations.map((iteration) => ({
-                  value: iteration.id,
-                  label: iterationLabel(iteration, project.iterationMode),
-                  hint:
-                    iteration.state === "active"
-                      ? "Active"
-                      : shortRange(iteration),
-                })),
-              ]}
-              value={sharedIteration}
-              onSelect={(value) => {
-                const iterationId = value === "none" ? null : value;
-                const iteration = iterationId
-                  ? delivery.iterations.get(iterationId)
-                  : undefined;
-                onRun(
-                  items,
-                  {
-                    type: "iteration",
-                    label: iteration
-                      ? iterationLabel(iteration, project.iterationMode)
-                      : null,
-                    noneLabel: noIterationLabel,
-                  },
-                  (item) => ({
-                    type: "updateWorkItem",
-                    workItemId: item.id,
-                    iterationId,
-                  }),
-                );
-              }}
-            />
-          </Popover>
+          </>
         )}
         {activeItems.length > 0 && (
           <Button
             variant="ghost"
             size="sm"
             disabled={disabled}
+            focusableWhenDisabled
             onClick={() => {
               onRun(activeItems, { type: "archive" }, (item) => ({
                 type: "archiveWorkItem",
@@ -312,6 +347,7 @@ export function BulkActionBar({
             variant="ghost"
             size="sm"
             disabled={disabled}
+            focusableWhenDisabled
             onClick={() => {
               onRun(archivedItems, { type: "restore" }, (item) => ({
                 type: "archiveWorkItem",
@@ -331,6 +367,7 @@ export function BulkActionBar({
           aria-label="Clear selection"
           title="Clear selection (Esc)"
           disabled={busy}
+          focusableWhenDisabled
           onClick={onClear}
         >
           <X className="size-3.5" aria-hidden />

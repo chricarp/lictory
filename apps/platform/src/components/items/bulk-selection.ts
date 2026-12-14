@@ -92,7 +92,7 @@ export type BulkActionKind =
   | { type: "status"; label: string }
   | { type: "priority"; label: string }
   | { type: "assignee"; label: string | null }
-  | { type: "iteration"; label: string | null; noneLabel: string }
+  | { type: "iteration"; label: string | null; noun: string }
   | { type: "archive" }
   | { type: "restore" };
 
@@ -120,7 +120,7 @@ function actionVerb(action: BulkActionKind): string {
     case "iteration":
       return action.label
         ? `moved to ${action.label}`
-        : `moved to ${action.noneLabel}`;
+        : `removed from ${action.noun}`;
     case "archive":
       return "archived";
     case "restore":
@@ -182,14 +182,13 @@ export function formatBulkFailures(failures: readonly BulkFailure[]): string {
       groups.push(group);
     }
   }
+  // Three reasons at most; every other failed item is still named.
   const shown = groups.slice(0, 3);
-  const rest = groups
-    .slice(3)
-    .reduce((count, group) => count + group.keys.length, 0);
+  const rest = groups.slice(3).flatMap((group) => group.keys);
   const parts = shown.map((group) =>
     formatFailureGroup(group.keys, group.prefixed, group.text),
   );
-  if (rest > 0) parts.push(`${rest} more failed.`);
+  if (rest.length > 0) parts.push(`${joinKeys(rest)} also failed.`);
   return parts.join(" ");
 }
 

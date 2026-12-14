@@ -158,6 +158,22 @@ void describe("bulk outcome reporting", () => {
     assert.deepEqual(report.remainingIds, ["id-1", "id-2"]);
   });
 
+  void test("names every failed item past three distinct reasons", () => {
+    const failures = ["A", "B", "C", "D", "E"].map((reason, index) => ({
+      id: `id-${index}`,
+      key: `PAY-${index}`,
+      reason,
+    }));
+    const report = formatBulkOutcome({ type: "archive" }, 6, failures);
+    assert.equal(report.title, "1 of 6 archived");
+    for (const failure of failures)
+      assert.ok(report.description?.includes(failure.key), failure.key);
+    assert.deepEqual(
+      report.remainingIds,
+      failures.map((failure) => failure.id),
+    );
+  });
+
   void test("formats total failure clearly", () => {
     const single = formatBulkOutcome({ type: "archive" }, 1, [
       { id: "id-1", key: "PAY-1", reason: "You cannot archive items." },

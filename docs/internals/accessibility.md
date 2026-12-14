@@ -131,7 +131,7 @@ button, whose name reads its new place ("Move PAY-6, 1 of 3 in Done"), which
 is how the person hears the result. Stories reorder with Alt+Arrow keys from
 their grip; space pages move with **Move…** and Alt+Arrow in the tree.
 
-Single-key shortcuts (C, /, [, G chords, J/K/O) never fire in a text field,
+Single-key shortcuts (C, /, [, G chords, J/K/O/X) never fire in a text field,
 and each person can turn them off in Account settings → Keyboard (WCAG
 2.1.4). The choice is the `single_key_shortcuts` column of the person's
 account, read from the session (`useSingleKeyShortcuts`), so it applies on

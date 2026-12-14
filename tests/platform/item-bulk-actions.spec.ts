@@ -84,8 +84,10 @@ test("multi-select, range selection, bulk actions with partial refusal, and Esca
   await expect(checkboxFor("BULK-3")).toBeChecked();
   await expect(checkboxFor("BULK-4")).not.toBeChecked();
   await expect(bar).toContainText("3 selected");
-  // The bar was already open, so adding more rows did not spam announcements.
-  await expect(page.locator("[data-announcer] p")).toHaveCount(1);
+  // The bar was already open: the count is not announced again.
+  await expect(page.locator("[data-announcer]")).not.toContainText(
+    "3 selected",
+  );
 
   // Bulk status move: the two Tasks move to In Progress, while the unready
   // Story is refused by the server and stays selected.
@@ -115,6 +117,10 @@ test("multi-select, range selection, bulk actions with partial refusal, and Esca
   await page.keyboard.press("Escape");
   await expect(bar).toBeHidden();
   await expect(checkboxFor("BULK-3")).not.toBeChecked();
+  // Focus returns to the row last checked, not to the page.
+  await expect(
+    rows.filter({ hasText: "Retry failed refunds" }).locator("a").first(),
+  ).toBeFocused();
 
   // Verify database state after the partial status move.
   const statusRows = await withDb((db) =>
