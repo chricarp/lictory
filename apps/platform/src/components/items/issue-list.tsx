@@ -97,6 +97,7 @@ export function IssueList({
   itemHint,
   createLabel,
   createIntent,
+  actions,
 }: {
   items: WorkItem[];
   project: Project | undefined;
@@ -122,6 +123,8 @@ export function IssueList({
   itemHint?: (item: WorkItem) => string;
   createLabel?: string;
   createIntent?: "proposal" | "work";
+  // More page actions before the list's own (saved views).
+  actions?: ReactNode;
 }) {
   const {
     items: allItems,
@@ -715,7 +718,12 @@ export function IssueList({
               {header}
             </>
           }
-          actions={<>{controls}</>}
+          actions={
+            <>
+              {actions}
+              {controls}
+            </>
+          }
         />
       )}
       {!compact && (

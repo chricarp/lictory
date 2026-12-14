@@ -299,6 +299,18 @@ function describeConfiguration(
         ? `Granted themselves ${level} access to ${space}`
         : `Gave ${person} ${level} access to ${space}`;
     }
+    case "setViewShared":
+      if (project)
+        return command.shared === true
+          ? `Shared a view with ${project}`
+          : `Stopped sharing a view in ${project}`;
+      break;
+    case "renameView":
+      if (project) return `Renamed a shared view in ${project}`;
+      break;
+    case "deleteView":
+      if (project) return `Deleted a shared view in ${project}`;
+      break;
     case "setSpaceAccessMode":
       return command.accessMode === "restricted"
         ? `Restricted ${names.space ?? "a space"} to named people`

@@ -42,6 +42,12 @@ import { useWorkspace } from "@lictory/platform/components/workspace/provider";
 import { useShell } from "@lictory/platform/components/workspace/shell";
 import { itemOrigin } from "@lictory/platform/components/items/queues";
 import {
+  SavedViewIcon,
+  useSavedViewHref,
+  useSavedViews,
+  type SavedView,
+} from "@lictory/platform/components/items/saved-views";
+import {
   SidebarGroup,
   SidebarLink,
   SidebarNote,
@@ -241,9 +247,13 @@ function ProjectNav({ project }: { project: Project }) {
   const board = paths.board(org, key);
   const backlog = paths.backlog(org, key);
   const catalog = paths.items(org, key);
-  const viewActive = views.some(
-    (v) => v.id !== "all" && active(paths.view(org, key, v.id)),
-  );
+  // A saved view opens All items with `view` naming it.
+  const savedViews = useSavedViews(project.id);
+  const openViewId = pathname === catalog ? searchParams.get("view") : null;
+  const savedActive = savedViews.some((v) => v.id === openViewId);
+  const viewActive =
+    savedActive ||
+    views.some((v) => v.id !== "all" && active(paths.view(org, key, v.id)));
   // Two stages, named: agreeing on what to build, then building it.
   // Everything and saved views follow.
   return (
@@ -311,7 +321,7 @@ function ProjectNav({ project }: { project: Project }) {
       <div className="pt-2" />
       <SidebarLink
         href={catalog}
-        active={active(catalog) && !origin}
+        active={active(catalog) && !origin && !savedActive}
         icon={<Layers />}
       >
         All items
@@ -341,6 +351,8 @@ function ProjectNav({ project }: { project: Project }) {
         open={viewsOpen || viewActive}
         onToggle={toggleViews}
         project={project}
+        saved={savedViews}
+        openViewId={openViewId}
       />
     </div>
   );
@@ -351,16 +363,21 @@ function ViewsGroup({
   open,
   onToggle,
   project,
+  saved,
+  openViewId,
 }: {
   open: boolean;
   onToggle: () => void;
   project: Project;
+  saved: SavedView[];
+  openViewId: string | null;
 }) {
   const { organization } = useWorkspace();
   const compact = useCompactSidebar();
   const active = useNavActive();
+  const hrefOf = useSavedViewHref();
   const org = organization.slug;
-  const links = views
+  const builtIn = views
     .filter(
       (v) =>
         v.id !== "needs-my-review" &&
@@ -378,6 +395,25 @@ function ViewsGroup({
         {v.label}
       </SidebarLink>
     ));
+  // Saved views (mine and the project's shared ones), by name.
+  const links = [
+    ...builtIn,
+    ...saved.flatMap((v) => {
+      const href = hrefOf(v);
+      return href
+        ? [
+            <SidebarLink
+              key={v.id}
+              href={href}
+              active={v.id === openViewId}
+              icon={<SavedViewIcon view={v} />}
+            >
+              {v.name}
+            </SidebarLink>,
+          ]
+        : [];
+    }),
+  ];
   if (compact) return <SidebarGroup label="Views">{links}</SidebarGroup>;
   return (
     <Collapsible open={open} onOpenChange={onToggle} className="pt-2">

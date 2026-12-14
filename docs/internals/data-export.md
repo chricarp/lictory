@@ -60,6 +60,7 @@ every query:
   milestones, work item types and project type settings, workflow statuses,
   iterations and their events, readiness policy revisions;
 - work items, labels on them, relations;
+- [saved views](./saved-views.md), personal and shared;
 - every specification revision, commit, branch and pull request with its
   reviews; reviews, review assignments and approvals (each with the
   `revisionId` it approved and how it ended); readiness checks and sign-offs;
