@@ -30,11 +30,7 @@ import {
   PopoverContent,
   PopoverTrigger,
 } from "@ui-sdk/react/popover";
-import {
-  dropdownContentClass,
-  dropdownItemClass,
-  DropdownItem,
-} from "@lictory/ui/dropdown";
+import { dropdownContentClass, dropdownItemClass } from "@lictory/ui/dropdown";
 import { ownName } from "@lictory/ui/named";
 import { popupContainer } from "@lictory/ui/popup";
 import { Check, Loader2, Search } from "lucide-react";
@@ -451,5 +447,3 @@ function PlainList<T extends string>({
     </>
   );
 }
-
-export { DropdownItem };

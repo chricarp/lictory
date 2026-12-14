@@ -57,7 +57,7 @@ export function Composer({
   label: string;
   // "#" work items, "[[" pages and decisions (default on).
   references?: boolean;
-  // The line under the field; the chat keys by default.
+  // The line under an empty field; the chat keys by default.
   hint?: string;
   // The longest message the field accepts.
   maxLength?: number;
@@ -161,6 +161,9 @@ export function Composer({
           "mt-1 hidden px-1 text-xs text-muted-foreground sm:block",
           tooLong && "block text-destructive",
           !tooLong && connectionNote && "block text-warning",
+          // The keys only until the person starts writing; the line keeps
+          // its height so the field does not jump.
+          !tooLong && !connectionNote && body && "invisible",
         )}
       >
         {tooLong

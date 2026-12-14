@@ -155,6 +155,8 @@ export function AgentSteering({ agent }: { agent: AgentEntity }) {
     }
   };
   const current = versions?.find((v) => v.version === agent.steeringVersion);
+  // Nothing to read and nothing to do: no panel.
+  if (!mine && !agent.instructions && !agent.steeringVersion) return null;
   return (
     <Panel
       title="Steering"
@@ -235,11 +237,7 @@ export function AgentSteering({ agent }: { agent: AgentEntity }) {
             {agent.instructions}
           </p>
         ) : (
-          <p className="text-[13px] text-muted-foreground">
-            {mine
-              ? "No steering yet. Tell it how to work, what to prefer and what to avoid."
-              : "No steering."}
-          </p>
+          <p className="text-[13px] text-muted-foreground">No steering</p>
         )}
         {agent.steeringVersion > 0 && (
           <p className="text-xs text-muted-foreground">
@@ -425,8 +423,7 @@ export function AgentMemory({ agent }: { agent: AgentEntity }) {
       )}
       {notes.length === 0 && !adding ? (
         <li className="px-3.5 py-3 text-[13px] text-muted-foreground">
-          No notes. {agent.name} saves what its next sessions should know; only
-          you and administrators see them.
+          No notes. Only its owner and administrators see them.
         </li>
       ) : (
         notes.map((note) => (

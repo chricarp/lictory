@@ -91,6 +91,9 @@ export function endLine(
 function harnessPermissions(id: string, config: RunnerConfig) {
   if (id === "claude-code") return { permissions: config.claudePermissionMode };
   if (id === "codex") return { permissions: config.codexSandbox };
+  // Fixed by their adapters (harness/opencode.ts, harness/gemini.ts).
+  if (id === "opencode") return { permissions: "rules" };
+  if (id === "gemini") return { permissions: "yolo" };
   return {};
 }
 

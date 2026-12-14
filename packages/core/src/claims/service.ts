@@ -48,6 +48,7 @@ import {
 } from "@lictory/core/claims/records";
 import { isTopLevel } from "@lictory/core/lib/work-items";
 import { mentionToken } from "@lictory/core/notifications/mentions";
+import { queueNotifications } from "@lictory/core/notifications/events";
 import { DomainError, requireStep } from "@lictory/core/domain/errors";
 import { recordAuditEvent } from "@lictory/core/domain/audit";
 import { writeProjections } from "@lictory/core/domain/projections";
@@ -508,14 +509,16 @@ const BACKOFF_MAX_MS = 6 * 60 * 60_000;
 const HELD_UNTIL = new Date("9999-12-31T00:00:00Z");
 
 // Records a failed start of a dispatcher claim: exponential backoff, and a
-// hold after repeated failures or a failure retrying cannot fix.
+// hold after repeated failures or a failure retrying cannot fix. `hold`
+// holds at once: a person's call (they took the item back or canceled its
+// session), or, with `notify`, a failure retrying cannot fix.
 export async function recordDispatchFailure(
   tx: Tx,
   organizationId: string,
   workItemId: string,
   reason: string,
   now: Date,
-  options: { hold?: boolean } = {},
+  options: { hold?: boolean; notify?: boolean } = {},
 ) {
   const [current] = await tx
     .select()
@@ -547,7 +550,72 @@ export async function recordDispatchFailure(
       target: [s.dispatchBackoff.organizationId, s.dispatchBackoff.workItemId],
       set: values,
     });
+  // Failures hold it until someone retries: the administrator who set the
+  // policy hears once per hold. A person's own call holds it silently.
+  if (
+    held &&
+    !(current && isHeld(current)) &&
+    (!options.hold || options.notify)
+  )
+    await notifyDispatchHeld(tx, organizationId, workItemId, reason, failures);
   return { failures, held, nextAttemptAt };
+}
+
+async function notifyDispatchHeld(
+  tx: Tx,
+  organizationId: string,
+  workItemId: string,
+  reason: string,
+  failures: number,
+) {
+  const [item] = await tx
+    .select({
+      number: s.workItem.number,
+      title: s.workItem.title,
+      projectId: s.workItem.projectId,
+      teamId: s.workItem.teamId,
+      projectKey: s.project.key,
+      policySetById: s.autonomyPolicy.updatedById,
+    })
+    .from(s.workItem)
+    .innerJoin(
+      s.project,
+      and(
+        eq(s.project.organizationId, s.workItem.organizationId),
+        eq(s.project.id, s.workItem.projectId),
+      ),
+    )
+    .innerJoin(
+      s.autonomyPolicy,
+      and(
+        eq(s.autonomyPolicy.organizationId, s.workItem.organizationId),
+        eq(s.autonomyPolicy.projectId, s.workItem.projectId),
+      ),
+    )
+    .where(
+      and(
+        eq(s.workItem.organizationId, organizationId),
+        eq(s.workItem.id, workItemId),
+      ),
+    );
+  if (!item) return;
+  await queueNotifications(tx, organizationId, [
+    {
+      userIds: [item.policySetById],
+      kind: "dispatch_held",
+      actorId: null,
+      projectId: item.projectId,
+      teamId: item.teamId,
+      workItemId,
+      detail: {
+        itemKey: `${item.projectKey}-${item.number}`,
+        title: item.title,
+        projectKey: item.projectKey,
+        failures,
+        reason: reason.slice(0, 300),
+      },
+    },
+  ]);
 }
 
 export const isHeld = (row: { nextAttemptAt: Date }) =>
@@ -2486,6 +2554,7 @@ export async function dispatchState(
           failures: s.dispatchBackoff.failures,
           nextAttemptAt: s.dispatchBackoff.nextAttemptAt,
           lastError: s.dispatchBackoff.lastError,
+          updatedAt: s.dispatchBackoff.updatedAt,
         })
         .from(s.dispatchBackoff)
         .innerJoin(
@@ -2508,6 +2577,7 @@ export async function dispatchState(
           held: isHeld(r),
           nextAttemptAt: r.nextAttemptAt.toISOString(),
           lastError: r.lastError,
+          updatedAt: r.updatedAt.toISOString(),
         })),
       };
     },

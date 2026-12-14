@@ -37,6 +37,7 @@ import {
 } from "@lictory/core/factory/sessions";
 import { waitForSignal } from "@lictory/core/factory/signals";
 import { limit, noStore } from "@lictory/api/middleware";
+import { tokenBuckets } from "@lictory/api/token-bucket";
 
 // The runner protocol (docs/internals/factory.md#protocol): outbound HTTPS
 // from `lictory-runner`, authenticated with its bearer runner credential.
@@ -45,26 +46,8 @@ import { limit, noStore } from "@lictory/api/middleware";
 
 // Per-runner token buckets: bursts of event batches are fine, a runaway
 // loop is not. In-process: each API replica limits independently.
-type Bucket = { tokens: number; at: number };
-const buckets = new Map<string, Bucket>();
-const BUCKET = { capacity: 300, refillPerSecond: 20 };
-const REGISTER = { capacity: 10, refillPerSecond: 10 / 60 };
-
-function take(key: string, rule: typeof BUCKET, now = Date.now()) {
-  const bucket = buckets.get(key) ?? { tokens: rule.capacity, at: now };
-  bucket.tokens = Math.min(
-    rule.capacity,
-    bucket.tokens + ((now - bucket.at) / 1000) * rule.refillPerSecond,
-  );
-  bucket.at = now;
-  buckets.set(key, bucket);
-  if (buckets.size > 10_000)
-    for (const [k, b] of buckets)
-      if (now - b.at > 10 * 60_000) buckets.delete(k);
-  if (bucket.tokens < 1) return false;
-  bucket.tokens -= 1;
-  return true;
-}
+const BUCKET = tokenBuckets({ capacity: 300, refillPerSecond: 20 });
+const REGISTER = tokenBuckets({ capacity: 10, refillPerSecond: 10 / 60 });
 
 const rateLimited = () =>
   new CapabilityError(
@@ -116,7 +99,7 @@ async function runnerOf(c: Context) {
     ?.trim();
   const runner = secret ? await authenticateRunner(db, secret) : null;
   if (!runner) throw unauthorized();
-  if (!take(`runner:${runner.id}`, BUCKET)) throw rateLimited();
+  if (!BUCKET.take(runner.id).ok) throw rateLimited();
   return runner;
 }
 
@@ -181,7 +164,7 @@ export function runnerRoutes() {
     try {
       const address =
         c.req.header("x-forwarded-for")?.split(",")[0]?.trim() ?? "direct";
-      if (!take(`register:${address}`, REGISTER)) throw rateLimited();
+      if (!REGISTER.take(address).ok) throw rateLimited();
       const request = await body(c, registerRequest);
       return Response.json(await registerRunner(db, request), {
         headers: noStore,

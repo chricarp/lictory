@@ -1,11 +1,25 @@
-import { useId, useMemo, useState } from "react";
+import { useEffect, useId, useMemo, useState } from "react";
+import { Check } from "lucide-react";
+import {
+  Combobox,
+  ComboboxContent,
+  ComboboxEmpty,
+  ComboboxInput,
+  ComboboxItem,
+  ComboboxItemIndicator,
+  ComboboxList,
+} from "@ui-sdk/react/combobox";
 import { callCapability } from "@lictory/core/capabilities/client";
 import { plainExcerpt } from "@lictory/core/channels/shared";
+import { sectionHeadings } from "@lictory/core/contracts/readiness";
 import { identifier, typeOf } from "@lictory/core/lib/work-items";
 import { paths } from "@lictory/core/lib/paths";
+import { cn } from "@lictory/core/lib/utils";
 import { Button } from "@lictory/ui/button";
 import { Checkbox } from "@lictory/ui/checkbox";
-import { Input } from "@lictory/ui/input";
+import { dropdownContentClass, dropdownItemClass } from "@lictory/ui/dropdown";
+import { Input, inputClass } from "@lictory/ui/input";
+import { popupContainer } from "@lictory/ui/popup";
 import {
   Select,
   SelectContent,
@@ -15,9 +29,15 @@ import {
 } from "@lictory/ui/select";
 import { toast } from "@lictory/ui/toast";
 import { Dialog, Field } from "@lictory/platform/components/spaces/dialog";
-import { useWorkspace } from "@lictory/platform/components/workspace/provider";
+import {
+  useItemView,
+  useWorkspace,
+} from "@lictory/platform/components/workspace/provider";
 import { useRouter } from "@lictory/platform/lib/navigation";
-import type { MessageRow } from "@lictory/platform/components/channels/data";
+import type {
+  ChannelRow,
+  MessageRow,
+} from "@lictory/platform/components/channels/data";
 import type { PromotionChoice } from "@lictory/platform/components/channels/message";
 
 // Promotion: a message (or its thread) becomes a proposal, a decision or a
@@ -31,21 +51,34 @@ const titles: Record<PromotionChoice, string> = {
   discussion: "Discuss on a specification",
 };
 
+// Results the specification search shows at once; typing narrows them.
+const MAX_RESULTS = 30;
+// The section choice for the whole text (headings are trimmed, so never
+// this).
+const WHOLE_TEXT = " ";
+// The longest section the promotion accepts.
+const MAX_SECTION = 200;
+
 export function PromoteDialog({
   kind,
   message,
-  channelId,
+  channel,
   onClose,
 }: {
   kind: PromotionChoice;
   message: MessageRow;
-  channelId: string;
+  channel: Pick<ChannelRow, "id" | "projectId">;
   onClose: () => void;
 }) {
   const { organization, projects, items, delivery, capabilitiesIn } =
     useWorkspace();
   const router = useRouter();
-  const ids = { title: useId(), body: useId() };
+  const ids = {
+    title: useId(),
+    body: useId(),
+    specification: useId(),
+    section: useId(),
+  };
   const firstLine = plainExcerpt(message.body, 240);
   const [title, setTitle] = useState(firstLine);
   const [body, setBody] = useState("");
@@ -56,31 +89,46 @@ export function PromoteDialog({
   const editable = projects.filter(
     (p) => !p.archivedAt && capabilitiesIn(p.id).editSpecifications,
   );
-  const [projectId, setProjectId] = useState(editable[0]?.id ?? "");
-  // Specification-backed items for decisions and discussions.
+  // A project channel's own project first, when the person can edit it.
+  const [projectId, setProjectId] = useState(
+    () =>
+      editable.find((p) => p.id === channel.projectId)?.id ??
+      editable[0]?.id ??
+      "",
+  );
+  // Specification-backed items for decisions and discussions: the channel's
+  // project first, then the most recently updated.
   const specItems = useMemo(
     () =>
       items
         .filter((i) => !i.archivedAt && typeOf(delivery, i).hasSpecification)
-        .slice()
-        .sort((a, b) => b.updatedAt.localeCompare(a.updatedAt))
-        .slice(0, 200),
-    [items, delivery],
+        .sort(
+          (a, b) =>
+            Number(b.projectId === channel.projectId) -
+              Number(a.projectId === channel.projectId) ||
+            b.updatedAt.localeCompare(a.updatedAt),
+        ),
+    [items, delivery, channel.projectId],
   );
   const [workItemId, setWorkItemId] = useState("");
+  const [section, setSection] = useState("");
   const [error, setError] = useState("");
   // One promotion per dialog: a repeated submit replays the first (a
   // refused one wrote nothing, so a corrected retry is new).
   const [mutationId] = useState(() => crypto.randomUUID());
   const [sending, setSending] = useState(false);
-  const projectOf = (id: string) => projects.find((p) => p.id === id);
+  const keyOf = useMemo(() => {
+    const byId = new Map(projects.map((p) => [p.id, p]));
+    return (item: SpecItem) =>
+      identifier(byId.get(item.projectId), item.number);
+  }, [projects]);
   const submit = async () => {
     if (sending) return;
     setError("");
     setSending(true);
     const source = {
       organizationId: organization.id,
-      channelId,
+      channelId: channel.id,
       messageId: message.id,
       includeThread,
       mutationId,
@@ -88,12 +136,12 @@ export function PromoteDialog({
     try {
       const result =
         kind === "proposal"
-          ? await callCapability<{ workItemId: string }>(
+          ? await callCapability<{ key: string | null }>(
               "promoteMessageToProposal",
               { ...source, projectId, title: title.trim() },
             )
           : kind === "decision"
-            ? await callCapability<{ workItemId: string }>(
+            ? await callCapability<{ key: string | null }>(
                 "promoteMessageToDecision",
                 {
                   ...source,
@@ -102,20 +150,19 @@ export function PromoteDialog({
                   ...(body.trim() ? { body: body.trim() } : {}),
                 },
               )
-            : await callCapability<{ workItemId: string }>(
+            : await callCapability<{ key: string | null }>(
                 "promoteMessageToDiscussion",
                 {
                   ...source,
                   workItemId,
-                  section: "",
+                  section,
                   blocking,
                   ...(body.trim() ? { note: body.trim() } : {}),
                 },
               );
-      const item = items.find((i) => i.id === result.workItemId);
-      const key = item
-        ? identifier(projectOf(item.projectId), item.number)
-        : undefined;
+      // The key comes from the server: a new proposal has not synchronized
+      // yet.
+      const { key } = result;
       toast({
         title:
           kind === "proposal"
@@ -200,20 +247,29 @@ export function PromoteDialog({
             )}
           </Field>
         ) : (
-          <Field label="Specification">
-            <Select value={workItemId} onValueChange={setWorkItemId}>
-              <SelectTrigger aria-label="Specification" className="w-full">
-                <SelectValue placeholder="Choose a work item" />
-              </SelectTrigger>
-              <SelectContent>
-                {specItems.map((i) => (
-                  <SelectItem key={i.id} value={i.id}>
-                    {identifier(projectOf(i.projectId), i.number)} · {i.title}
-                  </SelectItem>
-                ))}
-              </SelectContent>
-            </Select>
-          </Field>
+          <>
+            <Field label="Specification" htmlFor={ids.specification}>
+              <SpecificationPicker
+                id={ids.specification}
+                items={specItems}
+                keyOf={keyOf}
+                value={workItemId}
+                onChange={(id) => {
+                  setWorkItemId(id);
+                  setSection("");
+                }}
+              />
+            </Field>
+            {kind === "discussion" && workItemId && (
+              <SectionField
+                key={workItemId}
+                id={ids.section}
+                workItemId={workItemId}
+                value={section}
+                onChange={setSection}
+              />
+            )}
+          </>
         )}
         {kind !== "discussion" && (
           <Field
@@ -269,5 +325,167 @@ export function PromoteDialog({
         )}
       </div>
     </Dialog>
+  );
+}
+
+type SpecItem = ReturnType<typeof useWorkspace>["items"][number];
+
+// Searchable over every active specification-backed item (by key or title);
+// the list shows the first matches in the order given.
+function SpecificationPicker({
+  id,
+  items,
+  keyOf,
+  value,
+  onChange,
+}: {
+  id: string;
+  items: SpecItem[];
+  keyOf: (item: SpecItem) => string;
+  value: string;
+  onChange: (id: string) => void;
+}) {
+  const [query, setQuery] = useState("");
+  const [open, setOpen] = useState(false);
+  const [field, setField] = useState<HTMLDivElement | null>(null);
+  const chosen = items.find((i) => i.id === value);
+  const matches = useMemo(() => {
+    const needle = query.trim().toLowerCase();
+    return items
+      .filter(
+        (i) =>
+          !needle ||
+          keyOf(i).toLowerCase().includes(needle) ||
+          i.title.toLowerCase().includes(needle),
+      )
+      .slice(0, MAX_RESULTS);
+  }, [items, query, keyOf]);
+  return (
+    <Combobox<string>
+      container={popupContainer()}
+      value={value || null}
+      onValueChange={(next) => onChange(next ?? "")}
+      query={open ? query : chosen ? `${keyOf(chosen)} ${chosen.title}` : ""}
+      onQueryChange={(next, details) => {
+        if (details.reason === "input-change") setQuery(next);
+        if (details.reason === "input-change" && !next) onChange("");
+      }}
+      open={open}
+      onOpenChange={(next) => {
+        setOpen(next);
+        if (!next) setQuery("");
+      }}
+      filter={false}
+      autoHighlight="always"
+    >
+      <div ref={setField}>
+        <ComboboxInput
+          id={id}
+          placeholder="Search by key or title…"
+          autoComplete="off"
+          spellCheck={false}
+          className={inputClass}
+          onFocus={() => setOpen(true)}
+          onKeyDown={(event) => {
+            if (event.key === "Escape" && open) {
+              event.preventDefault();
+              event.stopPropagation();
+              setOpen(false);
+            }
+            if (event.key === "Enter" && !matches.length)
+              event.preventDefault();
+          }}
+        />
+      </div>
+      <ComboboxContent
+        anchor={field}
+        align="start"
+        sideOffset={4}
+        collisionPadding={8}
+        style={{
+          width: "var(--anchor-width)",
+          maxHeight: "var(--available-height)",
+        }}
+        className={cn(dropdownContentClass, "flex min-w-0 flex-col")}
+      >
+        <ComboboxEmpty className="text-center text-xs text-muted-foreground data-empty:px-2 data-empty:py-3">
+          No specifications match.
+        </ComboboxEmpty>
+        <ComboboxList className="max-h-64 min-h-0 flex-1 overflow-y-auto p-1 outline-none">
+          {matches.map((item) => (
+            <ComboboxItem
+              key={item.id}
+              value={item.id}
+              label={item.title}
+              className={dropdownItemClass}
+            >
+              <span className="shrink-0 font-mono text-[11px] text-muted-foreground">
+                {keyOf(item)}
+              </span>
+              <span className="min-w-0 flex-1 truncate">{item.title}</span>
+              <ComboboxItemIndicator className="shrink-0">
+                <Check className="size-3.5" aria-hidden />
+              </ComboboxItemIndicator>
+            </ComboboxItem>
+          ))}
+        </ComboboxList>
+      </ComboboxContent>
+    </Combobox>
+  );
+}
+
+// The headings of the item's current revision, the sections the server
+// accepts as an anchor; hidden until the revision has loaded or when the
+// text has none.
+function SectionField({
+  id,
+  workItemId,
+  value,
+  onChange,
+}: {
+  id: string;
+  workItemId: string;
+  value: string;
+  onChange: (section: string) => void;
+}) {
+  const { entities } = useItemView(workItemId);
+  const headings = useMemo(() => {
+    let current: { number: number; content: string } | undefined;
+    for (const e of entities)
+      if (
+        e.type === "revision" &&
+        e.workItemId === workItemId &&
+        (!current || e.number > current.number)
+      )
+        current = e;
+    return current
+      ? sectionHeadings(current.content).filter((h) => h.length <= MAX_SECTION)
+      : [];
+  }, [entities, workItemId]);
+  // A newer revision may drop the chosen heading: back to the whole text.
+  const stale = Boolean(value) && !headings.includes(value);
+  useEffect(() => {
+    if (stale) onChange("");
+  }, [stale, onChange]);
+  if (!headings.length) return null;
+  return (
+    <Field label="Section" htmlFor={id} optional>
+      <Select
+        value={value || WHOLE_TEXT}
+        onValueChange={(next) => onChange(next === WHOLE_TEXT ? "" : next)}
+      >
+        <SelectTrigger id={id} className="w-full">
+          <SelectValue />
+        </SelectTrigger>
+        <SelectContent>
+          <SelectItem value={WHOLE_TEXT}>Whole specification</SelectItem>
+          {headings.map((heading) => (
+            <SelectItem key={heading} value={heading}>
+              {heading}
+            </SelectItem>
+          ))}
+        </SelectContent>
+      </Select>
+    </Field>
   );
 }

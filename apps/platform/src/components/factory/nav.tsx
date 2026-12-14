@@ -2,6 +2,7 @@ import { useMemo } from "react";
 import { Bot, Factory, Play, Plus, Server } from "lucide-react";
 import { sessionTitle } from "@lictory/core/factory/entities";
 import { useWorkspace } from "@lictory/platform/components/workspace/provider";
+import { useShell } from "@lictory/platform/components/workspace/shell";
 import {
   SidebarLink,
   useNavActive,
@@ -73,6 +74,7 @@ export const factoryPalette: PaletteProvider = {
   group: "Factory",
   useEntries: () => {
     const { organization } = useWorkspace();
+    const { openStartSession } = useShell();
     const { sessions, agents, agentById } = useFactory();
     const stateOf = useSessionStateOf();
     return useMemo(() => {
@@ -100,7 +102,7 @@ export const factoryPalette: PaletteProvider = {
             hint: "Agent",
             icon: <Bot className="size-4" />,
             keywords: "agent factory",
-            href: factoryPaths.agents(org),
+            href: factoryPaths.agent(org, agent.id),
           });
       entries.push(
         {
@@ -108,7 +110,7 @@ export const factoryPalette: PaletteProvider = {
           label: "Start agent session",
           icon: <Play className="size-4" />,
           keywords: "new run agent session factory implement",
-          href: `${factoryPaths.overview(org)}?start=new`,
+          run: () => openStartSession(),
         },
         {
           id: "factory-add-runner",
@@ -126,6 +128,13 @@ export const factoryPalette: PaletteProvider = {
         },
       );
       return entries;
-    }, [sessions, agents, agentById, organization.slug, stateOf]);
+    }, [
+      sessions,
+      agents,
+      agentById,
+      organization.slug,
+      stateOf,
+      openStartSession,
+    ]);
   },
 };
