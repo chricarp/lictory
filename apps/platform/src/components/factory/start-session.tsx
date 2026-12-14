@@ -64,9 +64,7 @@ export function StartSessionDialog({
   const { agents } = useFactory();
   const router = useRouter();
   const startable = startableAgents(agents, userId);
-  const [agentId, setAgentId] = useState(
-    initialAgent ?? startable[0]?.id ?? "",
-  );
+  const [agentId, setAgentId] = useState<string | null>(initialAgent ?? null);
   // null until the person edits it (or starts from an earlier prompt), so
   // opening for a work item prefills the task and stays ready to start.
   const [draftPrompt, setDraftPrompt] = useState<string | null>(
@@ -103,7 +101,7 @@ export function StartSessionDialog({
       )
     : "";
   const prompt = draftPrompt ?? autoPrompt;
-  const effectiveAgentId = agentId || startable[0]?.id || "";
+  const effectiveAgentId = agentId ?? startable[0]?.id ?? "";
   const choices = useMemo(
     () => repositoryChoices(repositories, item?.projectId ?? null),
     [repositories, item?.projectId],
