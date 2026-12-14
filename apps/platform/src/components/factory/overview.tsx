@@ -47,8 +47,8 @@ const RECENT = 20;
 export function FactoryOverview() {
   const { organization, userId } = useWorkspace();
   const { agents, agentById, runners, sessions, complete } = useFactory();
-  // `?start=<work item id>` opens the dialog for that item (an item's page
-  // links here); `?start=new` opens it empty.
+  // `?start=<work item id>` opens the dialog for that item (deep links);
+  // `?start=new` opens it empty.
   const search = useSearchParams();
   const router = useRouter();
   const startParam = search.get("start");

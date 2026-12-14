@@ -11,6 +11,7 @@ import {
   useCallback,
   useContext,
   useEffect,
+  useId,
   useLayoutEffect,
   useMemo,
   useRef,
@@ -480,6 +481,7 @@ export function ItemDetail({
   // they may start. The dialog says what the agent works from and whether
   // the readiness policy would let agents take it on their own.
   const { openStartSession } = useShell();
+  const moreActionsId = useId();
   const agents = useAgents();
   const canStartAgent =
     !pendingCreate &&
@@ -875,6 +877,7 @@ export function ItemDetail({
                 trigger={(props) => (
                   <Button
                     {...props}
+                    id={moreActionsId}
                     variant="ghost"
                     size="icon"
                     aria-label="More actions"
@@ -943,6 +946,9 @@ export function ItemDetail({
                       <DropdownItem
                         onClick={() => {
                           close();
+                          document
+                            .getElementById(moreActionsId)
+                            ?.focus({ preventScroll: true });
                           openStartSession(item.id);
                         }}
                       >

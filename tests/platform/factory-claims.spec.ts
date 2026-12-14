@@ -399,12 +399,13 @@ test("a person starts an agent in place from the claim panel, palette, queue and
   const expectedTask = "Work on INP-1: Add idempotency header.";
 
   // 1. Item page claim panel: compact "Start agent" opens the dialog in place
-  // with the task prefilled and does not narrate normal claimability.
+  // with the task prefilled, and Cancel returns focus to the button.
   const itemUrl = seeded.itemPath(1);
   await page.goto(itemUrl);
   const claim = page.getByRole("region", { name: "Agent claim" });
   await expect(claim.getByText("Agents can claim this now.")).toBeVisible();
-  await claim.getByRole("button", { name: "Start agent" }).click();
+  const claimStart = claim.getByRole("button", { name: "Start agent" });
+  await claimStart.click();
   const dialog = page.getByRole("dialog", { name: "Start an agent session" });
   await expect(dialog.getByLabel("What should it do?")).toHaveValue(
     expectedTask,
@@ -415,6 +416,16 @@ test("a person starts an agent in place from the claim panel, palette, queue and
   await expect(page).toHaveURL(new RegExp(`${itemUrl}$`));
   await dialog.getByRole("button", { name: "Cancel" }).click();
   await expect(dialog).toHaveCount(0);
+  await expect(claimStart).toBeFocused();
+
+  // 1b. Overflow menu "Start agent…" returns focus to "More actions" on close.
+  const moreActions = page.getByRole("button", { name: "More actions" });
+  await moreActions.click();
+  await page.getByRole("button", { name: "Start agent…" }).click();
+  await expect(dialog).toBeVisible();
+  await dialog.getByRole("button", { name: "Cancel" }).click();
+  await expect(dialog).toHaveCount(0);
+  await expect(moreActions).toBeFocused();
 
   // 2. Command palette: "Start agent on INP-1" opens the dialog in place
   // without navigating away from the item.
@@ -445,24 +456,35 @@ test("a person starts an agent in place from the claim panel, palette, queue and
     hasText: "Add idempotency header",
   });
   await row.hover();
-  await row.getByRole("button", { name: "Start agent" }).click();
+  const queueStart = row.getByRole("button", { name: "Start agent" });
+  await queueStart.click();
   await expect(dialog.getByLabel("What should it do?")).toHaveValue(
     expectedTask,
   );
   await expect(page).toHaveURL(new RegExp(`${queueUrl}$`));
   await dialog.getByRole("button", { name: "Cancel" }).click();
   await expect(dialog).toHaveCount(0);
+  await expect(queueStart).toBeFocused();
 
-  // 5. Board peek starts an agent in place; interacting with the dialog keeps
-  // the peek open behind it, and Start works immediately with the prefilled task.
+  // 5. Board peek starts an agent in place; Escape and clicking inside the
+  // dialog both keep the peek open behind it, and Start works immediately.
   await page.goto(seeded.projectPath("/board?iteration=all"));
   await page.locator(`[data-card="${taskId}"]`).click();
   const peek = page.getByRole("complementary", { name: "Preview of INP-1" });
   await expect(peek).toBeVisible();
-  await peek.getByRole("button", { name: "Start agent" }).click();
+  const peekStart = peek.getByRole("button", { name: "Start agent" });
+  await peekStart.click();
   await expect(dialog.getByLabel("What should it do?")).toHaveValue(
     expectedTask,
   );
+  // Escape closes only the dialog, leaving the peek open and restoring focus.
+  await page.keyboard.press("Escape");
+  await expect(dialog).toHaveCount(0);
+  await expect(peek).toBeVisible();
+  await expect(peekStart).toBeFocused();
+
+  await peekStart.click();
+  await expect(dialog).toBeVisible();
   // Clicking inside the dialog must not dismiss the peek underneath.
   await dialog.getByLabel("What should it do?").click();
   await expect(peek).toBeVisible();
