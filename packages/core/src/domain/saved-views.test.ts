@@ -5,7 +5,11 @@ import { drizzle } from "drizzle-orm/postgres-js";
 import { migrate } from "drizzle-orm/postgres-js/migrator";
 import postgres from "postgres";
 import * as s from "@lictory/core/db/schema";
-import { PROTOCOL, type Command } from "@lictory/core/contracts/protocol";
+import {
+  PROTOCOL,
+  mutationSchema,
+  type Command,
+} from "@lictory/core/contracts/protocol";
 import { seedOrganization } from "@lictory/core/domain/organization";
 import { executeMutation } from "@lictory/core/domain/service";
 import type { DomainError } from "@lictory/core/domain/errors";
@@ -226,9 +230,9 @@ void test("sharing takes a list curator and is undone by unsharing; shared views
   assert.deepEqual(
     views.map((a) => [a.action, a.detail.previous]),
     [
-      ["setViewShared", { shared: false }],
+      ["setViewShared", { shared: false, name: "Unassigned bugs" }],
       ["renameView", { name: "Unassigned bugs" }],
-      ["setViewShared", { shared: true }],
+      ["setViewShared", { shared: true, name: "Triage" }],
     ],
   );
   // Personal views are nobody else's business: renaming Bo's view is not
@@ -316,4 +320,92 @@ void test("saving is idempotent and refused in an archived project", async () =>
     "conflict",
     /archived/,
   );
+});
+
+void test("a shared view whose author has left is deleted, not unshared to nobody", async () => {
+  const { owner, ada, organizationId, run, save, row } = await fixture();
+  const viewId = await save(ada, "Ada's triage");
+  await run(ada, { type: "setViewShared", viewId, shared: true });
+  await db
+    .delete(s.member)
+    .where(
+      and(
+        eq(s.member.organizationId, organizationId),
+        eq(s.member.userId, ada),
+      ),
+    );
+  await refused(
+    run(owner, { type: "setViewShared", viewId, shared: false }),
+    "conflict",
+    /Delete it instead/,
+  );
+  assert.equal((await row(viewId))!.shared, true);
+  await run(owner, { type: "deleteView", viewId });
+  assert.equal(await row(viewId), undefined);
+});
+
+void test("an agent limited to other projects reaches none of this project's views", async () => {
+  const { owner, organizationId, projectId, run, save } = await fixture();
+  const otherProjectId = crypto.randomUUID();
+  await run(owner, {
+    type: "createProject",
+    projectId: otherProjectId,
+    name: "Ledger",
+    key: "LED",
+  });
+  const viewId = await save(owner, "Owner's");
+  const agent = (command: Command) =>
+    executeMutation(
+      db,
+      {
+        userId: owner,
+        surface: "mcp",
+        agentScope: {
+          id: crypto.randomUUID(),
+          organizationId,
+          name: "Scout",
+          handle: "scout",
+          access: "write",
+          projectIds: [otherProjectId],
+          sessionId: null,
+        },
+      },
+      { protocol: PROTOCOL, id: crypto.randomUUID(), organizationId, command },
+    );
+  await refused(
+    agent({
+      type: "saveView",
+      viewId: crypto.randomUUID(),
+      projectId,
+      name: "Agent's",
+      query: "",
+    }),
+    "forbidden",
+    /limited to other projects/,
+  );
+  await refused(
+    agent({ type: "renameView", viewId, name: "Agent's" }),
+    "forbidden",
+    /limited to other projects/,
+  );
+});
+
+void test("a view needs a name, and its query is stored without the leading “?”", () => {
+  const parse = (command: Record<string, unknown>) =>
+    mutationSchema.safeParse({
+      protocol: PROTOCOL,
+      id: crypto.randomUUID(),
+      organizationId: "org",
+      command: {
+        type: "saveView",
+        viewId: crypto.randomUUID(),
+        projectId: "project",
+        ...command,
+      },
+    }).success;
+  assert.equal(parse({ name: "  ", query: "" }), false);
+  assert.equal(parse({ name: "x".repeat(81), query: "" }), false);
+  assert.equal(parse({ name: "Bugs", query: "?status=started" }), false);
+  assert.equal(parse({ name: "Bugs", query: "x".repeat(2001) }), false);
+  assert.equal(parse({ name: "Bugs", query: "status=started" }), true);
 });

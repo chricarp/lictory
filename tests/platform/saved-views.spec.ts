@@ -47,9 +47,11 @@ test("a filtered list is saved as a view, survives a reload and opens from the s
     page.getByRole("heading", { name: "Chores", exact: true }),
   ).toBeVisible();
   await expect(page.getByRole("button", { name: "Save view" })).toHaveCount(0);
+  // Focus moves to the new view's menu, which took the button's place.
+  const options = page.getByRole("button", { name: "View options: Chores" });
+  await expect(options).toBeFocused();
 
   // Shared with the project from the view's menu, and back.
-  const options = page.getByRole("button", { name: "View options: Chores" });
   await options.click();
   await page.getByRole("menuitem", { name: "Share with project" }).click();
   await expect(page.getByText("Shared", { exact: true })).toBeVisible();
@@ -89,4 +91,6 @@ test("a filtered list is saved as a view, survives a reload and opens from the s
   ).toBeVisible();
   await expect(saved).toHaveCount(0);
   await expect(list.getByRole("link", { name: story })).toHaveCount(0);
+  // The filtered list can be saved again, and focus is there.
+  await expect(page.getByRole("button", { name: "Save view" })).toBeFocused();
 });

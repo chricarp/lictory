@@ -25,7 +25,9 @@ organization lock with membership checked in the transaction:
 A **list curator** (`canCurateProjectLists`) is a project administrator or
 a member whose discipline changes item properties in the project: the same
 people who manage the context pages the project's lists show. Unsharing
-returns a view to its author as a personal view; sharing is its inverse.
+returns a view to its author as a personal view, and only the author can
+share it again. A shared view whose author has left the organization cannot
+be unshared (it would reach nobody); it is deleted instead.
 
 Every read is scoped to the organization of the verified session, and
 another person's personal view answers like a missing one, so an id from

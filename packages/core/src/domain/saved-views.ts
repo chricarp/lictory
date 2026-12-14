@@ -69,11 +69,22 @@ export async function applySavedViewCommand(
       if (view.shared === c.shared) return undefined;
       // `visible` leaves only the author to share a personal view.
       requireCurator(ctx, view.projectId, c.shared ? "share" : "unshare");
+      // Unsharing hands the view back to its author, who alone can share
+      // it again; a view whose author has left would reach nobody.
+      if (
+        !c.shared &&
+        view.ownerId !== ctx.userId &&
+        !(await isMember(tx, ctx.organizationId, view.ownerId))
+      )
+        throw new DomainError(
+          "conflict",
+          "This view's author is no longer in the organization, so nobody could see it after unsharing. Delete it instead.",
+        );
       await tx
         .update(s.savedView)
         .set({ shared: c.shared })
         .where(scoped(ctx, view.id));
-      await audit(tx, ctx, c, view, { shared: view.shared });
+      await audit(tx, ctx, c, view, { shared: view.shared, name: view.name });
       return undefined;
     }
     case "deleteView": {
@@ -88,6 +99,19 @@ export async function applySavedViewCommand(
       return undefined;
     }
   }
+}
+
+async function isMember(tx: Tx, organizationId: string, userId: string) {
+  const [row] = await tx
+    .select({ id: s.member.id })
+    .from(s.member)
+    .where(
+      and(
+        eq(s.member.organizationId, organizationId),
+        eq(s.member.userId, userId),
+      ),
+    );
+  return !!row;
 }
 
 const scoped = (ctx: Context, viewId: string) =>

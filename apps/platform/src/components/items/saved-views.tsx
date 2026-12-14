@@ -1,4 +1,11 @@
-import { useCallback, useId, useMemo, useState } from "react";
+import {
+  useCallback,
+  useEffect,
+  useId,
+  useMemo,
+  useRef,
+  useState,
+} from "react";
 import { useQuery } from "@rocicorp/zero/react";
 import { Bookmark, MoreHorizontal, Plus, Users } from "lucide-react";
 import { queries } from "@lictory/zero/queries";
@@ -63,33 +70,52 @@ export function useSavedViews(projectId?: string): SavedView[] {
   );
 }
 
-// Where a view opens: the item list with its stored query, keeping only
-// what the list reads today and ids the project still has.
-export function useSavedViewHref() {
-  const { organization, projects, delivery, labels, milestones } =
-    useWorkspace();
+// The ids a project's list can still filter by (types, and the project's
+// teams, labels and milestones, with "none").
+function useKnownListValues() {
+  const { delivery, labels, milestones } = useWorkspace();
   return useCallback(
-    (view: SavedView) => {
-      const project = projects.find((p) => p.id === view.projectId);
-      if (!project) return undefined;
+    (projectId: string): KnownListValues => {
       const ids = (list: { id: string; projectId?: string | null }[]) =>
         new Set([
           "none",
-          ...list.filter((x) => x.projectId === project.id).map((x) => x.id),
+          ...list.filter((x) => x.projectId === projectId).map((x) => x.id),
         ]);
-      const known: KnownListValues = {
+      return {
         type: new Set(delivery.types.keys()),
         team: ids([...delivery.teams.values()]),
         label: ids(labels),
         milestone: ids(milestones),
       };
-      const params = new URLSearchParams(
-        canonicalListQuery(view.query, DEFAULT_GROUP, known),
-      );
+    },
+    [delivery, labels, milestones],
+  );
+}
+
+// A view's query as it opens today: what the list reads, and ids the
+// project still has.
+function useOpenedQuery() {
+  const known = useKnownListValues();
+  return useCallback(
+    (view: SavedView) =>
+      canonicalListQuery(view.query, DEFAULT_GROUP, known(view.projectId)),
+    [known],
+  );
+}
+
+// Where a view opens: the item list with its query and `view` naming it.
+export function useSavedViewHref() {
+  const { organization, projects } = useWorkspace();
+  const opened = useOpenedQuery();
+  return useCallback(
+    (view: SavedView) => {
+      const project = projects.find((p) => p.id === view.projectId);
+      if (!project) return undefined;
+      const params = new URLSearchParams(opened(view));
       params.set("view", view.id);
       return paths.items(organization.slug, project.key, params);
     },
-    [organization.slug, projects, delivery, labels, milestones],
+    [organization.slug, projects, opened],
   );
 }
 
@@ -126,15 +152,33 @@ const failed = (title: string) => (e: unknown) =>
 export function SavedViewActions({ project }: { project: Project }) {
   const params = useSearchParams();
   const view = useOpenView(project);
+  const opened = useOpenedQuery();
   const current = canonicalListQuery(params.toString(), DEFAULT_GROUP);
-  const saved = view ? canonicalListQuery(view.query, DEFAULT_GROUP) : "";
+  const saved = view ? opened(view) : "";
+  const changed = current !== saved;
   const [dialog, setDialog] = useState<"save" | "rename" | "delete" | null>(
     null,
   );
+  // Saving hides "Save view" and deleting removes the view's menu: focus
+  // moves to what takes their place once it is there.
+  const saveId = useId();
+  const menuId = useId();
+  const focusNext = useRef<"save" | "menu" | null>(null);
+  useEffect(() => {
+    if (!focusNext.current) return;
+    const target = document.getElementById(
+      focusNext.current === "save" ? saveId : menuId,
+    );
+    // A deleted view whose list is the default leaves nothing to save.
+    if (target) target.focus();
+    if (target || (focusNext.current === "save" && !view))
+      focusNext.current = null;
+  });
   return (
     <>
-      {current !== saved && (
+      {changed && (
         <Button
+          id={saveId}
           variant="ghost"
           size="sm"
           aria-label="Save view"
@@ -146,6 +190,7 @@ export function SavedViewActions({ project }: { project: Project }) {
       )}
       {view && (
         <ViewMenu
+          id={menuId}
           view={view}
           onRename={() => setDialog("rename")}
           onDelete={() => setDialog("delete")}
@@ -156,6 +201,7 @@ export function SavedViewActions({ project }: { project: Project }) {
           title="Save view"
           initial=""
           onClose={() => setDialog(null)}
+          onSaved={() => (focusNext.current = "menu")}
           project={project}
           query={current}
         />
@@ -174,6 +220,7 @@ export function SavedViewActions({ project }: { project: Project }) {
           view={view}
           project={project}
           onClose={() => setDialog(null)}
+          onDeleted={() => (focusNext.current = "save")}
         />
       )}
     </>
@@ -203,10 +250,12 @@ export function SavedViewIcon({
 }
 
 function ViewMenu({
+  id,
   view,
   onRename,
   onDelete,
 }: {
+  id: string;
   view: SavedView;
   onRename: () => void;
   onDelete: () => void;
@@ -227,6 +276,7 @@ function ViewMenu({
       <MenuTrigger
         render={
           <Button
+            id={id}
             variant="ghost"
             size="sm"
             aria-label={`View options: ${view.name}`}
@@ -259,6 +309,7 @@ function NameDialog({
   title,
   initial,
   onClose,
+  onSaved,
   project,
   query,
   view,
@@ -266,6 +317,7 @@ function NameDialog({
   title: string;
   initial: string;
   onClose: () => void;
+  onSaved?: () => void;
   project: Project;
   // Saving a new view: the list's current query.
   query?: string;
@@ -276,6 +328,7 @@ function NameDialog({
   const router = useRouter();
   const params = useSearchParams();
   const inputId = useId();
+  const errorId = useId();
   const [name, setName] = useState(initial);
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
@@ -299,6 +352,7 @@ function NameDialog({
       .then(() => {
         onClose();
         if (view) return;
+        onSaved?.();
         const next = new URLSearchParams(params);
         next.set("view", viewId);
         router.replace(paths.items(organization.slug, project.key, next), {
@@ -336,10 +390,12 @@ function NameDialog({
           value={name}
           maxLength={80}
           onChange={(e) => setName(e.target.value)}
+          aria-invalid={error ? true : undefined}
+          aria-describedby={error ? errorId : undefined}
           data-autofocus
         />
         {error && (
-          <p role="alert" className="text-[13px] text-destructive">
+          <p id={errorId} role="alert" className="text-[13px] text-destructive">
             {error}
           </p>
         )}
@@ -352,10 +408,12 @@ function DeleteDialog({
   view,
   project,
   onClose,
+  onDeleted,
 }: {
   view: SavedView;
   project: Project;
   onClose: () => void;
+  onDeleted: () => void;
 }) {
   const { mutateConfirmed, organization } = useWorkspace();
   const router = useRouter();
@@ -366,6 +424,7 @@ function DeleteDialog({
     mutateConfirmed({ type: "deleteView", viewId: view.id })
       .then(() => {
         onClose();
+        onDeleted();
         // The list stays as it was, no longer named.
         const next = new URLSearchParams(params);
         next.delete("view");

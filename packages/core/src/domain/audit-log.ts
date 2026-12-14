@@ -300,17 +300,21 @@ function describeConfiguration(
         : `Gave ${person} ${level} access to ${space}`;
     }
     case "setViewShared":
-      if (project)
-        return command.shared === true
-          ? `Shared a view with ${project}`
-          : `Stopped sharing a view in ${project}`;
-      break;
     case "renameView":
-      if (project) return `Renamed a shared view in ${project}`;
-      break;
-    case "deleteView":
-      if (project) return `Deleted a shared view in ${project}`;
-      break;
+    case "deleteView": {
+      const before = (detail.previous ?? {}) as Record<string, unknown>;
+      const view =
+        typeof before.name === "string" ? `view “${before.name}”` : "a view";
+      const where = project ?? "a project";
+      if (action === "renameView")
+        return typeof command.name === "string"
+          ? `Renamed shared ${view} to “${command.name}” in ${where}`
+          : `Renamed shared ${view} in ${where}`;
+      if (action === "deleteView") return `Deleted shared ${view} in ${where}`;
+      return command.shared === true
+        ? `Shared ${view} with ${where}`
+        : `Stopped sharing ${view} in ${where}`;
+    }
     case "setSpaceAccessMode":
       return command.accessMode === "restricted"
         ? `Restricted ${names.space ?? "a space"} to named people`
