@@ -206,9 +206,13 @@ export function AgentConnection({
   };
 
   const active = tokens?.filter(isActive) ?? [];
-  if (optional && tokens !== null && !active.length && !secret) return null;
+  if (optional && !active.length && !secret) return null;
   const archived = Boolean(agent.archivedAt);
   const tokenLimit = active.length >= 10;
+  // The first row holds the secret, setup, form and errors; none, no row.
+  const head = [archived, secret, !optional, creating, tokenLimit, error].some(
+    Boolean,
+  );
 
   return (
     <div id="connection" className="scroll-mt-4">
@@ -235,70 +239,67 @@ export function AgentConnection({
         }
         empty={null}
       >
-        <li className="space-y-3 px-3.5 py-3">
-          <p className="text-[13px] leading-5 text-muted-foreground">
-            {optional
-              ? "Extra tokens for MCP clients. Sessions get their own."
-              : `An MCP client with one of these tokens acts as ${agent.name}.`}
-          </p>
-          {archived && (
-            <p className="text-[13px]">Archived: its tokens do not work.</p>
-          )}
-          {secret && (
-            <div className="space-y-2 rounded-lg bg-muted/50 p-3">
-              <p className="text-[13px] font-medium">
-                Copy this token now. It will not be shown again.
+        {head && (
+          <li className="space-y-3 px-3.5 py-3">
+            {archived && (
+              <p className="text-[13px]">Archived: its tokens do not work.</p>
+            )}
+            {secret && (
+              <div className="space-y-2 rounded-lg bg-muted/50 p-3">
+                <p className="text-[13px] font-medium">
+                  Copy this token now. It will not be shown again.
+                </p>
+                <CopyValue
+                  label="Token"
+                  value={secret}
+                  testId="agent-token-secret"
+                />
+              </div>
+            )}
+            {!archived && (secret ?? !optional) && <SetupSnippet />}
+            {creating && (
+              <div className="flex flex-wrap items-center gap-2">
+                <DropdownSelect
+                  value={expiry}
+                  onValueChange={setExpiry}
+                  aria-label="Expires after"
+                  className="w-36"
+                >
+                  {expiries.map((e) => (
+                    <DropdownSelectOption key={e.value} value={e.value}>
+                      {e.label}
+                    </DropdownSelectOption>
+                  ))}
+                </DropdownSelect>
+                <Button
+                  size="sm"
+                  disabled={pending === "create"}
+                  onClick={() => void create()}
+                >
+                  <KeyRound className="size-3.5" aria-hidden />
+                  {pending === "create" ? "Creating…" : "Create token"}
+                </Button>
+                <Button
+                  size="sm"
+                  variant="ghost"
+                  onClick={() => setCreating(false)}
+                >
+                  Cancel
+                </Button>
+              </div>
+            )}
+            {tokenLimit && !archived && (
+              <p className="text-xs text-muted-foreground">
+                At most 10 active tokens. Revoke one to create another.
               </p>
-              <CopyValue
-                label="Token"
-                value={secret}
-                testId="agent-token-secret"
-              />
-            </div>
-          )}
-          {!archived && (secret ?? !optional) && <SetupSnippet />}
-          {creating && (
-            <div className="flex flex-wrap items-center gap-2">
-              <DropdownSelect
-                value={expiry}
-                onValueChange={setExpiry}
-                aria-label="Expires after"
-                className="w-36"
-              >
-                {expiries.map((e) => (
-                  <DropdownSelectOption key={e.value} value={e.value}>
-                    {e.label}
-                  </DropdownSelectOption>
-                ))}
-              </DropdownSelect>
-              <Button
-                size="sm"
-                disabled={pending === "create"}
-                onClick={() => void create()}
-              >
-                <KeyRound className="size-3.5" aria-hidden />
-                {pending === "create" ? "Creating…" : "Create token"}
-              </Button>
-              <Button
-                size="sm"
-                variant="ghost"
-                onClick={() => setCreating(false)}
-              >
-                Cancel
-              </Button>
-            </div>
-          )}
-          {tokenLimit && !archived && (
-            <p className="text-xs text-muted-foreground">
-              At most 10 active tokens. Revoke one to create another.
-            </p>
-          )}
-          {error && (
-            <p role="alert" className="text-[13px] text-destructive">
-              {error}
-            </p>
-          )}
-        </li>
+            )}
+            {error && (
+              <p role="alert" className="text-[13px] text-destructive">
+                {error}
+              </p>
+            )}
+          </li>
+        )}
         {tokens !== null && !active.length && !archived && (
           <li className="px-3.5 py-3 text-[13px] text-muted-foreground">
             No active token.
@@ -389,35 +390,32 @@ export function AgentWakeUps({ agent }: { agent: AgentEntity }) {
         }
         empty={null}
       >
-        <li className="space-y-3 px-3.5 py-3">
-          <p className="text-[13px] leading-5 text-muted-foreground">
-            Called when something waits on {agent.name} or you. Connected
-            clients can call{" "}
-            <code className="font-mono text-xs">waitForEvents</code> instead.
-          </p>
-          {creating && (
-            <WebhookForm
-              placeholder={`${agent.name}'s routine`}
-              pending={pending === "create"}
-              onSubmit={async (input) => {
-                const added = await create({
-                  ...input,
-                  organizationId: organization.id,
-                  agentId: agent.id,
-                });
-                if (added) setCreating(false);
-                return added;
-              }}
-              onCancel={() => setCreating(false)}
-              onInvalid={setError}
-            />
-          )}
-          {error && (
-            <p role="alert" className="text-[13px] text-destructive">
-              {error}
-            </p>
-          )}
-        </li>
+        {(creating || error) && (
+          <li className="space-y-3 px-3.5 py-3">
+            {creating && (
+              <WebhookForm
+                placeholder={`${agent.name}'s routine`}
+                pending={pending === "create"}
+                onSubmit={async (input) => {
+                  const added = await create({
+                    ...input,
+                    organizationId: organization.id,
+                    agentId: agent.id,
+                  });
+                  if (added) setCreating(false);
+                  return added;
+                }}
+                onCancel={() => setCreating(false)}
+                onInvalid={setError}
+              />
+            )}
+            {error && (
+              <p role="alert" className="text-[13px] text-destructive">
+                {error}
+              </p>
+            )}
+          </li>
+        )}
         {own !== null && !own.length && (
           <li className="px-3.5 py-3 text-[13px] text-muted-foreground">
             Nothing wakes {agent.name} yet.

@@ -48,7 +48,6 @@ import {
   draftsFor,
   draftsToInput,
   HireResponsibilities,
-  needSentence,
   HireFirstAgent,
   RolePicker,
   useFreeHandle,
@@ -119,7 +118,7 @@ export function FactoryAgents() {
         />
       ) : (
         <>
-          <Panel title="Yours" count={mine.length} empty="You own no agents.">
+          <Panel title="Yours" count={mine.length}>
             {mine.map(row)}
           </Panel>
           <Panel title="Others" count={others.length}>
@@ -805,15 +804,6 @@ export function AgentDialog({
             onChange={setDrafts}
             projectName={homeProject?.key ?? null}
           />
-        )}
-        {!agent && template && template.needs.length > 0 && (
-          <ul className="space-y-1 text-xs text-muted-foreground">
-            {template.needs.map((need) => (
-              <li key={need.kind === "connector" ? need.what : need.as}>
-                {needSentence(need, name.trim() || template.name)}
-              </li>
-            ))}
-          </ul>
         )}
         <fieldset className="space-y-2">
           <legend className={label}>Scope</legend>

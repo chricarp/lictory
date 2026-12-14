@@ -93,7 +93,7 @@ export function RolePicker({
     <div className="space-y-3">
       {!labelledBy && (
         <p id={headingId} className="text-[13px] text-muted-foreground">
-          Start from a role. You can change everything before you create it.
+          Start from a role.
         </p>
       )}
       <ul aria-labelledby={headingId} className="grid gap-2 sm:grid-cols-2">
@@ -173,7 +173,7 @@ export function HireFirstAgent({
           Hire your first agent
         </h2>
         <p className="text-[13px] text-muted-foreground">
-          Agents in Lictory need no setup. Coding agents need a{" "}
+          Coding agents need a{" "}
           <Link
             href={factoryPaths.runners(org)}
             className="rounded-sm font-medium text-foreground underline underline-offset-2 focus-ring outline-none"
@@ -282,7 +282,7 @@ export function HireResponsibilities({
           Responsibilities
         </span>
         <p className="text-xs text-muted-foreground">
-          What it does without being asked. Its sessions start as you.
+          Its sessions start as you.
         </p>
       </div>
       <ul className="divide-y divide-border rounded-lg inset-ring inset-ring-border">
@@ -486,10 +486,10 @@ function DraftRow({
   );
 }
 
-// What the role needs after hiring, said before the person creates it.
+// What the role still needs after hiring, in one line.
 export function needSentence(need: RoleNeed, name: string) {
   return need.kind === "connector"
-    ? `${name} needs a connector to ${need.what}, which an organization administrator adds.`
+    ? `${name} needs a connector to ${need.what}.`
     : need.as === "implementer"
       ? `${name} takes ready work once a project's autonomy policy names it an implementer.`
       : `${name} reviews agents' pull requests once a project's autonomy policy names it the reviewer.`;
@@ -539,50 +539,26 @@ export function HiredNextSteps({ agent }: { agent: AgentEntity }) {
             />
           )}
           <div className="min-w-0 flex-1 space-y-1">
-            {need.kind === "connector" ? (
-              <>
-                <p>
-                  {agent.name} reads {need.what} through a connector. Once one
-                  is added, give it to {agent.name} under Connectors below.
-                </p>
-                {isAdmin ? (
+            <p>{needSentence(need, agent.name)}</p>
+            {need.kind === "connector"
+              ? isAdmin && (
                   <Link
                     href={paths.settings(org, "connectors")}
                     className={link}
                   >
-                    Add a connector in Organization settings{" "}
+                    Add a connector{" "}
                     <ArrowRight className="size-3" aria-hidden />
                   </Link>
-                ) : (
-                  <p className="text-muted-foreground">
-                    Ask an organization administrator to add one in Organization
-                    settings → Connectors.
-                  </p>
-                )}
-              </>
-            ) : (
-              <>
-                <p>
-                  {need.as === "implementer"
-                    ? `To take ready work by itself, ${agent.name} must be an implementer in a project's autonomy policy (Build or Autopilot). Until then, start its sessions by hand.`
-                    : `To review agents' pull requests, ${agent.name} must be the reviewer in a project's autonomy policy.`}
-                </p>
-                {project ? (
+                )
+              : project && (
                   <Link
                     href={paths.projectSettings(org, project.key, "autonomy")}
                     className={link}
                   >
-                    {project.name} autonomy settings{" "}
+                    {project.name} autonomy{" "}
                     <ArrowRight className="size-3" aria-hidden />
                   </Link>
-                ) : (
-                  <p className="text-muted-foreground">
-                    A project administrator sets it in Project settings →
-                    Autonomy.
-                  </p>
                 )}
-              </>
-            )}
           </div>
         </li>
       ))}

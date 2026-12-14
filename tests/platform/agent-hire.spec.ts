@@ -79,9 +79,6 @@ test("a role that needs a connector says so on the new agent's page", async ({
   await page.goto(`/${seeded.slug}/factory/agents?new=1`);
   const dialog = page.getByRole("dialog", { name: "New agent" });
   await dialog.getByRole("button", { name: /^Analyst/ }).click();
-  await expect(
-    dialog.getByText(/needs a connector to product analytics/),
-  ).toBeVisible();
   // Unticked, the morning report is not created.
   await dialog
     .getByRole("checkbox", { name: "Morning analytics report" })
@@ -91,9 +88,10 @@ test("a role that needs a connector says so on the new agent's page", async ({
   await expect(page).toHaveURL(/\?hired=analyst$/);
   const next = page.getByRole("region", { name: "Next step" });
   await expect(
-    next.getByRole("link", {
-      name: /Add a connector in Organization settings/,
-    }),
+    next.getByText(/needs a connector to product analytics/),
+  ).toBeVisible();
+  await expect(
+    next.getByRole("link", { name: "Add a connector" }),
   ).toBeVisible();
   await expect(
     page

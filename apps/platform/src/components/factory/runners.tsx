@@ -1,13 +1,7 @@
 import { useState, type ReactNode } from "react";
 import { useSearchParams } from "@lictory/platform/lib/navigation";
 import {
-  Collapsible,
-  CollapsiblePanel,
-  CollapsibleTrigger,
-} from "@ui-sdk/react/collapsible";
-import {
   Box,
-  ChevronRight,
   CircleDashed,
   CircleOff,
   Laptop,
@@ -49,7 +43,6 @@ import { MetaPart } from "@lictory/platform/components/shell/meta-line";
 import { useFactory } from "@lictory/platform/components/factory/store";
 import {
   expiresIn,
-  runnerFromSourceCommand,
   runnerInstallCommand,
   type RunnerSystem,
 } from "@lictory/platform/components/factory/runner-install";
@@ -146,11 +139,7 @@ export function FactoryRunners() {
               </span>
             </div>
           )}
-          <Panel
-            title="Organization runners"
-            count={organization.length}
-            empty="None"
-          >
+          <Panel title="Organization runners" count={organization.length}>
             {organization.map(row)}
           </Panel>
           <Panel title="Personal runners" count={personal.length}>
@@ -574,9 +563,6 @@ function AddRunnerDialog({ onClose }: { onClose: () => void }) {
               detail="Runs only your agents"
             />
           </div>
-          <p className="text-xs text-muted-foreground">
-            One-time token, valid for an hour.
-          </p>
           {error && (
             <p role="alert" className="text-[13px] text-destructive">
               {error}
@@ -608,43 +594,6 @@ function AddRunnerDialog({ onClose }: { onClose: () => void }) {
             <time dateTime={token.expiresAt}>{expiresIn(token.expiresAt)}</time>
             . Agents also need Claude Code or Codex on the machine.
           </p>
-          {/* A release published before runner downloads existed has no
-              installer, so curl answers 404: the same runner from source. */}
-          <Collapsible className="text-xs text-muted-foreground">
-            <CollapsibleTrigger className="group inline-flex cursor-pointer items-center gap-1 font-medium text-foreground select-none hover:underline">
-              <ChevronRight
-                aria-hidden
-                className="size-3 transition-transform duration-150 group-data-open:rotate-90"
-              />
-              The download answers 404?
-            </CollapsibleTrigger>
-            <CollapsiblePanel className="mt-2 space-y-2">
-              <p>
-                {APP_VERSION && /^\d+\.\d+\.\d+/.test(APP_VERSION)
-                  ? `Release ${APP_VERSION} has no runner files.`
-                  : "The newest release has no runner files."}{" "}
-                Build from source with{" "}
-                <a
-                  href="https://bun.sh"
-                  className="underline underline-offset-2 hover:text-foreground"
-                >
-                  Bun
-                </a>{" "}
-                and git:
-              </p>
-              <CommandBlock
-                label="Build from source and register"
-                copyLabel="Copy the build commands"
-              >
-                {runnerFromSourceCommand(
-                  system,
-                  window.location.origin,
-                  token.token,
-                  APP_VERSION,
-                )}
-              </CommandBlock>
-            </CollapsiblePanel>
-          </Collapsible>
         </div>
       )}
     </Dialog>

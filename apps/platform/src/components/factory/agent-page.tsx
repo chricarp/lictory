@@ -384,12 +384,7 @@ function ClaimedWork({ agent }: { agent: AgentEntity }) {
     [claims, items, projects, agent.id],
   );
   return (
-    <Panel
-      title="Claimed work"
-      icon={<Hand />}
-      count={held.length}
-      empty="No claimed work"
-    >
+    <Panel title="Claimed work" icon={<Hand />} count={held.length}>
       {held.map(({ claim, item, project }) => {
         const key = identifier(project, item.number);
         return (
@@ -566,7 +561,6 @@ function RecentActivity({ agent }: { agent: AgentEntity }) {
       }
       icon={<Activity />}
       count={calls.length}
-      empty="No calls yet"
     >
       {calls.map((call) => (
         <ListRow
