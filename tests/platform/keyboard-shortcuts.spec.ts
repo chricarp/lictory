@@ -306,4 +306,15 @@ test("shortcuts work after client navigation and do not leak into menus, hidden 
   await expect(bar).toBeHidden();
   await expect(checkbox(0)).not.toBeChecked();
   await expect(checkbox(1)).not.toBeChecked();
+
+  // 6. With a filter in the address, J and Enter act on the filtered rows.
+  await page.goto(seeded.projectPath("/items?q=Second"));
+  await expect(rows).toHaveCount(1);
+  await page.locator("#main").focus();
+  await page.keyboard.press("j");
+  await expect(rows.first()).toHaveAttribute("data-focused", "true");
+  await page.keyboard.press("Enter");
+  await expect(
+    page.getByRole("heading", { name: "Second item", level: 1 }),
+  ).toBeVisible();
 });
