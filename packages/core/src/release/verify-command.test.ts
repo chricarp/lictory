@@ -314,6 +314,35 @@ void test("Ctrl-C stops the running step first, then removes the services", asyn
   assert.match(output, /Continue from check: bun run verify --from check/);
 });
 
+// A test worker spinning in native code never reaches bun test's per-test
+// timeout; the step's limit stops it once, so Bun names the file.
+void test("a domain suite still running at its limit is interrupted once and fails", async (t) => {
+  const machine = fixture(t);
+  const { code, output } = await machine.start([], {
+    FAKE_HANG: "bun run test:domain",
+    VERIFY_TEST_DOMAIN_LIMIT_SECONDS: "1",
+    E2E_PORT_OFFSET: "3800",
+  }).exited;
+  assert.equal(code, 1, output);
+  const calls = machine.read();
+  const signals = calls.filter(
+    (call) => commandLine(call) === "bun run test:domain" && call.signal,
+  );
+  assert.deepEqual(
+    signals.map((call) => [call.signal, Boolean(call.cleaned)]),
+    [
+      ["SIGINT", false],
+      ["SIGINT", true],
+    ],
+  );
+  assert.ok(!calls.some((call) => commandLine(call).includes("playwright")));
+  assert.ok(calls.at(-1)!.args.includes("down"));
+  assert.match(output, /bun run test:domain is still running after 1s/);
+  assert.match(output, /FAIL {2}test:domain +\ds/);
+  assert.match(output, /Stopped after 1s\. The test file still running/);
+  assert.match(output, /Rerun this step: +bun run verify --only test:domain/);
+});
+
 void test("services it cannot remove fail the run, even when every step passed", async (t) => {
   const machine = fixture(t);
   const { code, output } = await machine.start(["--only", "db:check"], {

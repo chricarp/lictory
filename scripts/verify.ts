@@ -54,6 +54,12 @@ const steps = [
   { name: "test:e2e", command: ["bun", "run", "test:e2e"] },
 ];
 type Step = (typeof steps)[number];
+// test:domain takes about 7 minutes on a busy 8-core machine. A worker
+// spinning in native code (Bun 1.4.2's spawnSync after a garbage collection)
+// never reaches bun test's per-test timeout, so the step itself has a limit.
+// VERIFY_TEST_DOMAIN_LIMIT_SECONDS changes it, for a slower machine.
+const domainLimitMs =
+  Number(process.env.VERIFY_TEST_DOMAIN_LIMIT_SECONDS || 20 * 60) * 1000;
 
 const usage = `Usage: bun run verify [options]
 
@@ -78,7 +84,9 @@ Steps: ${steps.map((step) => step.name).join(", ")}
 
 Time and memory: check is about 5 minutes on an 8-core machine (typed
 linting is most of it and needs about 10 GB of memory); the browser suite
-(test:e2e) builds every application and is the longest step.
+(test:e2e) builds every application and is the longest step. test:domain is
+interrupted after 20 minutes, naming the test file that was still running
+(VERIFY_TEST_DOMAIN_LIMIT_SECONDS changes the limit).
 
 E2E_PORT_OFFSET, E2E_WORKERS and the rest of the environment reach the
 steps unchanged. E2E_SHARD and E2E_SKIP_BUILD narrow the browser suite, so
@@ -199,15 +207,21 @@ for (const signal of ["SIGINT", "SIGTERM", "SIGHUP"] as const)
     }
   });
 
-type Outcome = { code: number; output: string };
+type Outcome = { code: number; output: string; overLimit?: boolean };
 
 // Runs a command with the terminal's output. `capture` collects it instead
 // (setup commands whose answer is parsed). `terminal` keeps the command in
 // this process group, for a command that may ask for a password (sudo).
+// `limitMs` interrupts it once (SIGINT, so `bun test` names the file still
+// running), forces it a minute later, and ends whatever of its group is left.
 function run(
   command: string[],
   env: NodeJS.ProcessEnv,
-  { capture = false, terminal = false } = {},
+  {
+    capture = false,
+    terminal = false,
+    limitMs,
+  }: { capture?: boolean; terminal?: boolean; limitMs?: number } = {},
 ): Promise<Outcome> {
   if (interrupted && !cleaning)
     return Promise.resolve({ code: 130, output: "" });
@@ -236,13 +250,40 @@ function run(
     child.on("close", (code, signal) =>
       finish(code ?? (signal === "SIGINT" ? 130 : 128 + 15)),
     );
+    let overLimit = false;
+    let force: ReturnType<typeof setTimeout> | undefined;
+    const limit = limitMs
+      ? setTimeout(() => {
+          if (interrupted) return;
+          overLimit = true;
+          console.error(
+            `\n${shell(command)} is still running after ${duration(limitMs)}: interrupting it.`,
+          );
+          signalCurrent("SIGINT");
+          force = setTimeout(() => signalCurrent("SIGKILL"), 60_000);
+        }, limitMs)
+      : undefined;
     let done = false;
     function finish(code: number) {
       if (done) return;
       done = true;
+      clearTimeout(limit);
+      clearTimeout(force);
       if (current === child) current = undefined;
+      // A test worker spinning in native code can outlive the runner that
+      // started it.
+      if (overLimit && !terminal && child.pid)
+        try {
+          process.kill(-child.pid, "SIGKILL");
+        } catch {
+          // The whole group is gone.
+        }
       // A step that exits on its own after Ctrl-C still counts as stopped.
-      resolve({ code: interrupted && code !== 0 ? 130 : code, output });
+      resolve({
+        code: interrupted && code !== 0 ? 130 : code,
+        output,
+        overLimit,
+      });
     }
   });
 }
@@ -585,11 +626,13 @@ async function runStep(step: Step, env: NodeJS.ProcessEnv): Promise<Result> {
         if (offset) note = `E2E_PORT_OFFSET=${offset} (default ports in use).`;
       }
     }
-    outcome = {
-      ...(await run(step.command, stepEnv)),
-      ran: shell(step.command),
-      note,
-    };
+    const limitMs = step.name === "test:domain" ? domainLimitMs : undefined;
+    const { overLimit, ...result } = await run(step.command, stepEnv, {
+      limitMs,
+    });
+    if (overLimit)
+      note = `Stopped after ${duration(limitMs!)}. The test file still running is named above, after "Interrupted while still running".`;
+    outcome = { ...result, ran: shell(step.command), note };
   }
   return {
     step,
