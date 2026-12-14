@@ -498,11 +498,12 @@ export class SessionRun {
         return { outcome: "returned" };
       }
       this.state = "finishing";
-      const held = this.unreachable
-        ? this.unreachable
-        : this.unanswered
-          ? `${this.unanswered.what} ${Math.round(this.unanswered.ms / 60_000) ? `within ${Math.round(this.unanswered.ms / 60_000)} minutes` : "in time"}`
-          : null;
+      const minutes = Math.round((this.unanswered?.ms ?? 0) / 60_000);
+      const held =
+        this.unreachable ??
+        (this.unanswered
+          ? `${this.unanswered.what} ${minutes ? `within ${minutes} minutes` : "in time"}`
+          : null);
       if (result.outcome === "completed" && held) {
         // Half-done work is not delivered: no push, no pull request.
         if (workspace?.repository) keep = true;

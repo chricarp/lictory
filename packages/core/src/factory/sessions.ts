@@ -1104,7 +1104,7 @@ export async function askPerson(
   return writeAndPublish(db, input.organizationId, async (tx, publish) => {
     await authorize(tx, actor.userId, input.organizationId);
     const session = await lockSession(tx, input.organizationId, sessionId);
-    if (!session || session.agentId !== caller.id) throw notFound();
+    if (session?.agentId !== caller.id) throw notFound();
     const agent = await agentOf(tx, session);
     if (agent.kind !== "runner")
       throw new DomainError(
