@@ -263,7 +263,7 @@ async function settle(
       claim.workItemId,
       reason,
       now,
-      { hold },
+      { hold, notify: true },
     );
     await recordActivity(tx, {
       organizationId,

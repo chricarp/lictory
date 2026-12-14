@@ -474,7 +474,10 @@ const automaticKinds: ReadonlySet<string> = new Set([
   "pull_request_mergeable",
   "code_write_failed",
   "agent_approval_requested",
+  "agent_session_waiting",
   "agent_session_finished",
+  "responsibility_failed",
+  "dispatch_held",
 ]);
 
 function Row({
