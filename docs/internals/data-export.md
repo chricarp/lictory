@@ -129,9 +129,10 @@ database tables, a schema change to an exported table is reviewed for its
 effect on the format: additive columns are additive to the format, while
 renames and removals bump the version.
 
-Archives from 0.27 and earlier contain `entities/readiness_check.jsonl`,
-which was always empty (nothing ever wrote that table); later archives leave
-it out without a version change, since no reader can lose data from it.
+Archives from releases before migration `0070_drop_readiness_check` contain
+`entities/readiness_check.jsonl`, which was always empty (nothing ever wrote
+that table); later archives leave it out and keep version 1. Readers treat
+that file as optional.
 
 Import is not implemented. The format is designed for it: complete rows, the
 original identifiers and the revision references of approvals and derived
