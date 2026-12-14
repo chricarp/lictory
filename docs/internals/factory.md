@@ -440,8 +440,39 @@ mcp_servers.lictory.url`, `bearer_token_env_var`) is not verified against
   a live server.
 - **Lictory (built in)**: the AI SDK tool loop through the model proxy with
   worktree-confined tools.
-- OpenCode and Gemini CLI are known harness ids without adapters yet; a
-  runner never reports them.
+- **OpenCode** (2.x): `opencode run --standalone --format json`, the message
+  on standard input, `--session <sessionID>` for follow-up messages; one
+  process per turn (`harness/turns.ts`), SIGINT interrupts. Per-run
+  configuration in `OPENCODE_CONFIG_CONTENT` (honored only by the private
+  `--standalone` server): the session instructions as an `instructions` file
+  in the scratch directory, the `lictory` MCP server with
+  `{env:LICTORY_SESSION_TOKEN}` and `codemode: false`, and an
+  `external_directory` deny rule. `run` rejects what a rule would ask, so no
+  approval requests; otherwise OpenCode's default rules allow every edit and
+  command. Heartbeats report `rules`. OpenCode 1 (other config and
+  output) is not reported. Readiness from `opencode auth list --format json`.
+- **Gemini CLI**: `gemini --prompt=<text> --output-format stream-json
+--approval-mode yolo`, `--resume <session_id>` for follow-up messages; one
+  process per turn, SIGINT interrupts (exit 130). Headless Gemini CLI denies
+  whatever would need approval, so it runs in `yolo` (reported as such).
+  MCP servers come only from settings files: the adapter merges `lictory`
+  into the worktree's `.gemini/settings.json` (`$LICTORY_SESSION_TOKEN` in
+  the header; comments in a repository's file are tolerated). The agent can
+  swap these files for links at any time, so each is opened once without
+  following a link, checked on the handle (a regular file with one name,
+  inside the worktree) and read and written through it. The file is hidden
+  from git (a self-ignoring `.gemini/.gitignore` of this worktree for a new
+  file, `--skip-worktree` for a tracked one) and restored at the end,
+  keeping an edit the agent made to it (without
+  `lictory`) for the runner to commit. A system settings file would not
+  touch the worktree, but Gemini CLI loads one only when root owns it.
+  `GEMINI_CLI_TRUST_WORKSPACE=true` so the worktree's settings apply. No
+  sign-in probe (Gemini CLI has no status command; unsigned runs exit 41).
+- Both: a turn interrupted before the harness named its session starts a
+  new one, so the next message carries the first prompt again.
+- Both were built from each tool's source and documentation (OpenCode
+  2.5.1, Gemini CLI 0.73.0) and tested against stand-in binaries; no live
+  model run.
 - A scripted test harness (`lictory-runner start --test-harness`) stands in
   for every harness in tests.
 
