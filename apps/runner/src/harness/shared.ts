@@ -66,6 +66,10 @@ export async function callLictoryTool(
     }),
     signal,
   });
+  if (!response.ok && !response.headers.get("content-type")?.includes("json"))
+    throw new Error(
+      `Lictory answered ${name} with HTTP ${response.status}. Try again; if it persists, check the server's logs.`,
+    );
   const body = (await response.json()) as McpResult;
   if (body.error) throw new Error(body.error.message);
   if (body.result?.isError)

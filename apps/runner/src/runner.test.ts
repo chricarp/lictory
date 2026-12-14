@@ -13,6 +13,7 @@ import {
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { after, test } from "node:test";
+import { MockLanguageModelV4 } from "ai/test";
 import type { Assignment, RunnerEvent } from "@lictory/core/factory/protocol";
 import {
   ProtocolError,
@@ -37,7 +38,11 @@ import {
 import { CliError, EXIT } from "@lictory/runner/output";
 import { SessionRun } from "@lictory/runner/session";
 import { EventStream } from "@lictory/runner/events";
-import { confined, OutsideWorktree } from "@lictory/runner/harness/lictory";
+import {
+  confined,
+  lictoryHarness,
+  OutsideWorktree,
+} from "@lictory/runner/harness/lictory";
 import { defaultScript, fakeHarnesses } from "@lictory/runner/harness/fake";
 import {
   IDLE_GRACE_MS,
@@ -725,10 +730,10 @@ function stubSession(options: {
   return { session, completed };
 }
 
-void test("an agent that asks a person through Lictory waits after its turn and hears the answer as its next message", async () => {
-  // Lictory's MCP endpoint: records the question as askPerson does.
+// Lictory's MCP endpoint for one test: records each call and answers as
+// askPerson does.
+async function lictoryMcp() {
   const calls: { name: string; arguments: Record<string, unknown> }[] = [];
-  let checked = false;
   const mcp = createServer((request, response) => {
     let body = "";
     request.on("data", (chunk: Buffer) => (body += chunk.toString()));
@@ -755,8 +760,19 @@ void test("an agent that asks a person through Lictory waits after its turn and 
     });
   });
   await new Promise<void>((resolve) => mcp.listen(0, "127.0.0.1", resolve));
+  return {
+    url: `http://127.0.0.1:${(mcp.address() as AddressInfo).port}`,
+    calls,
+    close: () => mcp.close(),
+  };
+}
+
+void test("an agent that asks a person through Lictory waits after its turn and hears the answer as its next message", async () => {
+  let checked = false;
+  const lictory = await lictoryMcp();
+  const calls = lictory.calls;
   try {
-    const url = `http://127.0.0.1:${(mcp.address() as AddressInfo).port}`;
+    const url = lictory.url;
     const { session, completed } = stubSession({
       waitingOnAnswer: () => {
         checked = true;
@@ -827,8 +843,221 @@ void test("an agent that asks a person through Lictory waits after its turn and 
     );
     assert.equal(completed[0]?.outcome, "completed");
   } finally {
-    mcp.close();
+    lictory.close();
   }
+});
+
+void test("the built-in harness ends its turn once it asked, and the answer starts the next one", async () => {
+  const lictory = await lictoryMcp();
+  try {
+    const worktree = join(scratch, "built-in-asks");
+    await mkdir(worktree, { recursive: true });
+    const calls: number[] = [];
+    const finish = (unified: "tool-calls" | "stop") => ({
+      type: "finish",
+      finishReason: { unified, raw: unified },
+      usage: {
+        inputTokens: { total: 1, noCache: 1, cacheRead: 0, cacheWrite: 0 },
+        outputTokens: { total: 1, text: 1, reasoning: 0 },
+      },
+    });
+    const model = new MockLanguageModelV4({
+      doStream: () => {
+        calls.push(calls.length);
+        const parts =
+          calls.length === 1
+            ? [
+                {
+                  type: "tool-call",
+                  toolCallId: "call-1",
+                  toolName: "askPerson",
+                  input: JSON.stringify({
+                    question: "Refund in the original currency?",
+                  }),
+                },
+                finish("tool-calls"),
+              ]
+            : [
+                { type: "text-start", id: "t" },
+                { type: "text-delta", id: "t", delta: "Done in EUR." },
+                { type: "text-end", id: "t" },
+                finish("stop"),
+              ];
+        return Promise.resolve({
+          stream: new ReadableStream({
+            start(controller) {
+              for (const part of parts) controller.enqueue(part as never);
+              controller.close();
+            },
+          }),
+        });
+      },
+    });
+    const waits: number[] = [];
+    const replies = ["Mei answered your question: Yes.", null];
+    const run = lictoryHarness.start({
+      sessionId: "s",
+      prompt: "Implement refunds",
+      instructions: "",
+      model: null,
+      worktree,
+      exec: hostExec(worktree),
+      config,
+      lictory: { mcpUrl: lictory.url, token: "lct_x", organizationId: "o" },
+      scratch: { host: worktree, exec: worktree },
+      emit: () => undefined,
+      emitText: () => undefined,
+      nextMessage: (waitMs) => {
+        waits.push(waitMs);
+        return Promise.resolve(replies.shift() ?? null);
+      },
+      languageModel: model,
+      signal: new AbortController().signal,
+      log: () => undefined,
+    });
+    const result = await run.done;
+    assert.equal(result.outcome, "completed", result.error);
+    assert.equal(result.summary, "Done in EUR.");
+    // One model call per turn: none while the session waits on the person.
+    assert.equal(calls.length, 2);
+    assert.deepEqual(
+      lictory.calls.map((c) => [c.name, c.arguments.question]),
+      [["askPerson", "Refund in the original currency?"]],
+    );
+    assert.ok(waits.every((ms) => ms <= IDLE_GRACE_MS));
+  } finally {
+    lictory.close();
+  }
+});
+
+void test("the answer to the agent's question comes before messages sent meanwhile", async () => {
+  let answered = false;
+  let polls = 0;
+  const completed: { outcome: string }[] = [];
+  const session = {
+    workspace: () => Promise.resolve({ repository: null }),
+    start: () => Promise.resolve({ status: "running" }),
+    events: (_lease: string, batch: { seq: number }[]) =>
+      Promise.resolve({ acked: batch.at(-1)?.seq ?? 0, status: "running" }),
+    inputs: async (_lease: string, _after: number, wait: number) => {
+      if (wait === 0)
+        return { status: "waiting", waitingOnAnswer: !answered, inputs: [] };
+      await new Promise((resolve) => setTimeout(resolve, 20));
+      polls++;
+      // A reply in the thread, then the answer.
+      if (polls === 2)
+        return {
+          status: "waiting",
+          inputs: [
+            { seq: 1, kind: "message", at: "", data: { text: "Use Postgres" } },
+          ],
+        };
+      if (polls === 4) {
+        answered = true;
+        return {
+          status: "running",
+          inputs: [
+            {
+              seq: 2,
+              kind: "approval_answer",
+              at: "",
+              data: {
+                requestId: "question:q",
+                decision: "deny",
+                title: "Postgres or SQLite?",
+                byName: "Mei",
+              },
+            },
+          ],
+        };
+      }
+      return { status: "running", inputs: [] };
+    },
+    complete: (body: { outcome: string }) => {
+      completed.push(body);
+      return Promise.resolve({ status: body.outcome });
+    },
+    release: () => Promise.resolve({ status: "queued" }),
+  };
+  const heard: (string | null)[] = [];
+  const turns: AgentHarness = {
+    id: "claude-code",
+    detect: () => Promise.resolve("1"),
+    start(context) {
+      const done = (async () => {
+        for (;;) {
+          const text = await context.nextMessage(10);
+          heard.push(text);
+          if (text === null) return { outcome: "completed" as const };
+        }
+      })();
+      return {
+        done,
+        stop: () => undefined,
+        interrupt: () => undefined,
+        answer: () => undefined,
+      };
+    },
+  };
+  const run = new SessionRun(assignment, {
+    client: { session: () => session } as unknown as RunnerClient,
+    config,
+    harness: turns,
+    workDir: join(scratch, "answer-first"),
+    log: () => undefined,
+  });
+  assert.equal((await run.run()).outcome, "completed");
+  assert.deepEqual(heard, [
+    "Mei declined to answer “Postgres or SQLite?”.",
+    "Use Postgres",
+    null,
+  ]);
+  assert.equal(completed[0]?.outcome, "completed");
+});
+
+void test("a lease lost at the end of a turn stops the session without delivering it", async () => {
+  const completed: unknown[] = [];
+  const session = {
+    workspace: () => Promise.resolve({ repository: null }),
+    start: () => Promise.resolve({ status: "running" }),
+    events: (_lease: string, batch: { seq: number }[]) =>
+      Promise.resolve({ acked: batch.at(-1)?.seq ?? 0, status: "running" }),
+    inputs: async (_lease: string, _after: number, wait: number) => {
+      if (wait === 0) throw new ProtocolError(409, "lost", "lease_lost");
+      await new Promise((resolve) => setTimeout(resolve, 20));
+      return { status: "running", inputs: [] };
+    },
+    complete: (body: unknown) => {
+      completed.push(body);
+      return Promise.resolve({ status: "completed" });
+    },
+    release: () => Promise.resolve({ status: "queued" }),
+  };
+  const ending: AgentHarness = {
+    id: "claude-code",
+    detect: () => Promise.resolve("1"),
+    start(context) {
+      const done = (async () => {
+        await context.nextMessage(10);
+        return { outcome: "completed" as const };
+      })();
+      return {
+        done,
+        stop: () => undefined,
+        interrupt: () => undefined,
+        answer: () => undefined,
+      };
+    },
+  };
+  const run = new SessionRun(assignment, {
+    client: { session: () => session } as unknown as RunnerClient,
+    config,
+    harness: ending,
+    workDir: join(scratch, "lost-at-turn-end"),
+    log: () => undefined,
+  });
+  assert.equal((await run.run()).outcome, "lost");
+  assert.deepEqual(completed, []);
 });
 
 void test("a wait on a person that nobody answers fails the session instead of delivering it", async () => {

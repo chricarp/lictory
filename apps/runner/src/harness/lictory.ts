@@ -1,7 +1,14 @@
 import { constants } from "node:fs";
 import { mkdir, open, readdir, realpath } from "node:fs/promises";
 import { dirname, join, relative, resolve, sep } from "node:path";
-import { isStepCount, streamText, tool, type ModelMessage } from "ai";
+import {
+  isStepCount,
+  streamText,
+  tool,
+  type ModelMessage,
+  type StopCondition,
+  type ToolSet,
+} from "ai";
 import { z } from "zod";
 import { run } from "@lictory/runner/process";
 import {
@@ -272,6 +279,12 @@ export function askPersonTool(ctx: HarnessContext) {
   });
 }
 
+// The turn ends once the agent asked: the session waits on the person
+// (the model is not served meanwhile), and the answer starts the next turn.
+// A refused ask (a tool error) lets the model go on.
+export const askedPerson: StopCondition<ToolSet> = ({ steps }) =>
+  steps.at(-1)?.toolResults.some((r) => r.toolName === "askPerson") ?? false;
+
 export const lictoryHarness: AgentHarness = {
   id: "lictory",
   // Always available: the model runs on the server.
@@ -304,7 +317,7 @@ function startBuiltIn(ctx: HarnessContext): HarnessRun {
       system: `You are a careful software engineer.\n\n${sessionInstructions(ctx)}`,
       messages,
       tools: { ...worktreeTools(ctx), askPerson: askPersonTool(ctx) },
-      stopWhen: isStepCount(MAX_STEPS),
+      stopWhen: [isStepCount(MAX_STEPS), askedPerson],
       maxRetries: 1,
       abortSignal: signal,
       onError: ({ error }) => {

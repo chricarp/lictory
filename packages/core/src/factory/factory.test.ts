@@ -1441,6 +1441,31 @@ void test("a runner agent asks a person with its session token; the session wait
   assert.equal(heard.data.title, "Refund in the original currency?");
   assert.equal(heard.data.note, "Yes, in the original currency.");
   assert.equal(heard.data.byName, "Grace");
+  // A read-only agent asks too: asking changes nothing people work on.
+  const reader = await createAgent(ownerId, organizationId, {
+    access: "read",
+  });
+  const readSession = await start(ownerId, organizationId, reader.id);
+  const readLease = (await claimSession(db, machineRow))!;
+  assert.equal(readLease.sessionId, readSession.id);
+  await startRun(db, machineRow, readSession.id, readLease.leaseToken);
+  const readToken = (await authenticateAccessToken(
+    db,
+    readLease.lictory.token,
+  ))!;
+  assert.equal(readToken.access, "read");
+  await invoke(
+    context({
+      userId: readToken.userId,
+      surface: "mcp",
+      tokenId: readToken.tokenId,
+      agent: readToken.agent,
+      access: readToken.access,
+    }),
+    "askPerson",
+    { organizationId, question: "Which release does this go into?" },
+  );
+  assert.equal((await sessionRow(readSession.id)).status, "waiting");
 });
 
 void test("the model proxy serves only running built-in sessions once a model is connected", async () => {

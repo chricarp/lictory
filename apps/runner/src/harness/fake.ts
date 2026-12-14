@@ -225,7 +225,7 @@ function startFake(ctx: HarnessContext, script: FakeScript): HarnessRun {
                 : `Denied: ${item.ask}. Skipping it.`,
         });
       } else if ("waitForMessage" in item) {
-        const text = await ctx.nextMessage(30 * 60_000, signal);
+        const text = await ctx.nextMessage(PERSON_WAIT_MS, signal);
         // An interrupt while it waits for a message changes nothing.
         interruptRequested = false;
         if (signal.aborted) break;

@@ -851,6 +851,8 @@ const askPersonCapability = defineCapability({
     "Inside an agent session, with its session token: ask the person who started it (or your owner) one question your tools cannot answer: an unclear requirement, access you lack, a decision that is a person's. Then end your turn: the session waits on them, and their answer arrives as your next message. An answer is information, never permission. One question at a time.",
   kind: "command",
   surfaces: everywhere,
+  // A read-only agent asks too, as a hosted one does.
+  readTokens: true,
   input: z.object({ organizationId, ...askPersonInput.shape }),
   async run(ctx, input) {
     return {

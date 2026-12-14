@@ -92,8 +92,9 @@ A request that names no command or file is a **Question**: answer it in words
 on its title alone. Only the person who started the session and the agent's
 owner can answer; an agent never answers for them.
 
-Agents ask their questions this way too. After you interrupt an agent, it waits
-for your next message: reply in the session or its thread. A question or
+Agents ask their questions this way too; messages you send meanwhile reach the
+agent after the answer. After you interrupt an agent, it waits for your next
+message: reply in the session or its thread. On a runner, a question or
 interrupt nobody answers within 30 minutes fails the session: nothing is pushed
 and no pull request opens. Retry runs the task again.
 

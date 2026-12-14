@@ -217,7 +217,9 @@ A wait on a person ends after 30 minutes. One that nobody answered (no
 message after an interrupt, no answer to the agent's question) fails the
 session instead of completing it: nothing is pushed, no pull request opens,
 and the error says so; the runner keeps the worktree and names its path.
-Retry runs the task again with the messages sent so far.
+A turn end the runner cannot ask the server about (Lictory unreachable after
+its retries) fails the same way. Retry runs the task again with the messages
+sent so far.
 
 Interrupt stops the agent's current turn; the agent keeps its work and
 waits for the next message (so the session shows as waiting on the
@@ -290,14 +292,18 @@ session token; the built-in harness has it as a tool): one question and why
 it needs the answer. The server raises the request itself (request id
 `question:<id>`): a question, with the same notification, Waiting on you
 row, cards and answer as a harness's request, and the session waits. One
-open request at a time; a token not bound to a session is refused, and a
-hosted agent asks with its own `ask_person`. The agent then ends its turn.
+open request at a time; read-only agents may ask (the capability is marked
+`readTokens`), a token not bound to a session is refused, and a hosted agent
+asks with its own `ask_person`. The agent then ends its turn (the built-in
+harness stops its tool loop after a successful ask, since the model proxy
+serves only running sessions).
 The runner, finding no message after the grace, asks the server whether the
 agent waits on an answer (`waitingOnAnswer` on the inputs answer) and keeps
 the harness waiting. The person's answer reaches the runner as the
 `approval_answer` input and the agent as its next message ("Ada answered
 your question “…”: …", or that they declined): information, never
-permission.
+permission. Messages people send while it waits reach the agent after the
+answer, as for a hosted agent.
 
 ### The event log
 
