@@ -668,9 +668,9 @@ const sessionEventsCapability = defineCapability({
 
 const waitingCapability = defineCapability({
   name: "listAgentApprovalsWaiting",
-  title: "List approval requests waiting on me",
+  title: "List agent sessions waiting on me",
   description:
-    "Questions agent sessions asked that you may answer (you started the session or own the agent).",
+    "Agent sessions waiting on you (you started the session or own the agent): one entry per approval request you may answer, and one with `approvalId` null for a session waiting for the next message (answer it with sendAgentSessionMessage).",
   kind: "query",
   surfaces: everywhere,
   input: z.object({ organizationId }),

@@ -263,7 +263,10 @@ item off.
 
 **Backoff** (`dispatch_backoff`): consecutive failures wait 5, 20, then
 80 minutes (capped at six hours); after three, or a refusal retrying cannot
-fix, the item is held until a person retries. A completed claim clears it.
+fix, the item is held until a person retries, and the administrator who set
+the policy is told once per hold (`dispatch_held`, linking to the queue's
+Retry). A hold that is a person's call (they took the item back or canceled
+its session) tells nobody. A completed claim clears it.
 Because a reservation is a claim, a second session for one item is
 impossible whichever worker runs, and running two dispatchers at once
 changes nothing.

@@ -50,6 +50,7 @@ import {
   projectResponsibility,
 } from "@lictory/core/factory/store";
 import { stableId } from "@lictory/core/factory/thread-ids";
+import { queueNotifications } from "@lictory/core/notifications/events";
 
 // Responsibilities (docs/internals/agents-at-work.md#responsibilities): a
 // standing task an agent performs without being asked, set by its owner.
@@ -638,7 +639,7 @@ export async function runResponsibilityNow(
       requestedById: actor.userId,
     });
   });
-  const settled = await startFiring(db, firing!);
+  const settled = await startFiring(db, firing!, { inRequest: true });
   return firingEntity(settled);
 }
 
@@ -775,6 +776,65 @@ async function refusalReason(
   return null;
 }
 
+// Tells the person who set the responsibility that a firing was refused or
+// could not start, once per run of identical outcomes: not when the
+// firing settled before it (skipped ones aside) ended with the same status
+// and reason. A firing that starts its session ends the run, so the next
+// failure is told again.
+async function notifyNotRun(
+  tx: Tx,
+  row: ResponsibilityRow,
+  firing: FiringRow,
+  { agent, inRequest }: { agent: AgentRow; inRequest: boolean },
+) {
+  if (firing.status !== "refused" && firing.status !== "failed") return;
+  const [previous] = await tx
+    .select({
+      status: s.agentResponsibilityFiring.status,
+      reason: s.agentResponsibilityFiring.reason,
+    })
+    .from(s.agentResponsibilityFiring)
+    .where(
+      and(
+        eq(s.agentResponsibilityFiring.organizationId, row.organizationId),
+        eq(s.agentResponsibilityFiring.responsibilityId, row.id),
+        inArray(s.agentResponsibilityFiring.status, [
+          "started",
+          "refused",
+          "failed",
+        ]),
+        sql`${s.agentResponsibilityFiring.id} <> ${firing.id}`,
+      ),
+    )
+    .orderBy(
+      desc(s.agentResponsibilityFiring.settledAt),
+      desc(s.agentResponsibilityFiring.createdAt),
+      desc(s.agentResponsibilityFiring.id),
+    )
+    .limit(1);
+  if (previous?.status === firing.status && previous.reason === firing.reason)
+    return;
+  await queueNotifications(tx, row.organizationId, [
+    {
+      userIds: [row.updatedById],
+      kind: "responsibility_failed",
+      // A person's "Run now" that settled in their request showed them the
+      // outcome; one the worker settled later (after retries) did not.
+      actorId: inRequest ? firing.requestedById : null,
+      projectId: row.projectId,
+      detail: {
+        responsibilityId: row.id,
+        responsibilityTitle: row.title,
+        agentId: agent.id,
+        agentName: agent.name,
+        status: firing.status,
+        reason: firing.reason,
+      },
+      dedupeKey: `responsibility-firing:${firing.id}`,
+    },
+  ]);
+}
+
 // Settles a pending firing (its lease held by the caller's claim) under the
 // responsibility's lock and projects the outcome.
 async function settle(
@@ -785,6 +845,7 @@ async function settle(
     reason?: string | null;
     sessionId?: string | null;
   },
+  told?: { agent: AgentRow; inRequest: boolean },
 ) {
   return factoryWrite(db, firing.organizationId, async (tx) => {
     const row = await lockResponsibility(
@@ -809,7 +870,10 @@ async function settle(
       )
       .returning();
     await projectResponsibility(tx, row);
-    if (settled) return settled;
+    if (settled) {
+      if (told) await notifyNotRun(tx, row, settled, told);
+      return settled;
+    }
     const [current] = await tx
       .select()
       .from(s.agentResponsibilityFiring)
@@ -821,7 +885,11 @@ async function settle(
 // Starts a pending firing's session as the agent's owner, outside any
 // transaction, and settles the firing. Safe to repeat: the session id is
 // derived from the firing.
-async function startFiring(db: Database, firing: FiringRow) {
+async function startFiring(
+  db: Database,
+  firing: FiringRow,
+  { inRequest = false } = {},
+) {
   const [found] = await db
     .select({ responsibility: s.agentResponsibility, agent: s.agent })
     .from(s.agentResponsibility)
@@ -847,7 +915,12 @@ async function startFiring(db: Database, firing: FiringRow) {
     });
   const refusal = await refusalReason(db, agent);
   if (refusal)
-    return settle(db, firing, { status: "refused", reason: refusal });
+    return settle(
+      db,
+      firing,
+      { status: "refused", reason: refusal },
+      { agent, inRequest },
+    );
   try {
     const session = await startSession(
       db,
@@ -875,7 +948,12 @@ async function startFiring(db: Database, firing: FiringRow) {
     return settle(db, firing, { status: "started", sessionId: session.id });
   } catch (error) {
     if (error instanceof DomainError)
-      return settle(db, firing, { status: "refused", reason: error.message });
+      return settle(
+        db,
+        firing,
+        { status: "refused", reason: error.message },
+        { agent, inRequest },
+      );
     const message = error instanceof Error ? error.message : String(error);
     log("responsibility.start_failed", {
       firingId: firing.id,
@@ -884,10 +962,15 @@ async function startFiring(db: Database, firing: FiringRow) {
     });
     // Its lease runs out and the next run retries, a few times.
     if (firing.attempts >= MAX_ATTEMPTS)
-      return settle(db, firing, {
-        status: "failed",
-        reason: "Its session could not be started. Run it again.",
-      });
+      return settle(
+        db,
+        firing,
+        {
+          status: "failed",
+          reason: "Its session could not be started. Run it again.",
+        },
+        { agent, inRequest },
+      );
     return firing;
   }
 }

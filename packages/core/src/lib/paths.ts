@@ -37,10 +37,16 @@ export const paths = {
     `/${org}/spaces/${encodeURIComponent(space)}/settings`,
   spacePage: (org: string, space: string, page: string) =>
     `/${org}/spaces/${encodeURIComponent(space)}/pages/${page}`,
-  // The Factory: agents, runners and one agent session.
+  // The Factory: agents, runners, one agent (and a section of its page) and
+  // one agent session.
   factory: (org: string) => `/${org}/factory`,
   factorySession: (org: string, session: string) =>
     `/${org}/factory/sessions/${session}`,
+  factoryAgent: (
+    org: string,
+    agent: string,
+    section?: "connection" | "wake-ups" | "responsibilities",
+  ) => `/${org}/factory/agents/${agent}${section ? `#${section}` : ""}`,
   // One code pull request of the Code module.
   codePullRequest: (org: string, pullRequest: string) =>
     `/${org}/code/pull-requests/${pullRequest}`,

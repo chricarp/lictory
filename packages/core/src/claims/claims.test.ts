@@ -26,6 +26,7 @@ import {
   askQuestion,
   claimItem,
   followDefinitionOfDone,
+  isHeld,
   listClaimable,
   overrideDoneCheck,
   releaseClaim,
@@ -37,6 +38,10 @@ import {
   signOffDoneCheck,
 } from "@lictory/core/claims/service";
 import { runDispatcher } from "@lictory/core/claims/dispatcher";
+import {
+  describeNotification,
+  notificationHref,
+} from "@lictory/core/notifications/format";
 import { WORK_CHANNEL } from "@lictory/core/jobs/signal";
 import { defaultAutonomyPolicy } from "@lictory/core/claims/contracts";
 import { invoke } from "@lictory/core/capabilities/registry";
@@ -874,6 +879,29 @@ void test("dispatcher: rank order up to the concurrency limit, never two session
   ).at(-1)!;
   assert.equal(moved.detail?.automation, "dispatcher");
   assert.equal(moved.detail?.performedVia, "runner");
+  // A person taking work back holds it without telling anyone: it was
+  // their call.
+  const [taken] = await db
+    .select()
+    .from(s.workItemClaim)
+    .where(eq(s.workItemClaim.workItemId, items[0]!));
+  await releaseClaim(
+    db,
+    { userId: f.ada },
+    { organizationId: f.organizationId, claimId: taken!.id },
+  );
+  const [hold] = await db
+    .select()
+    .from(s.dispatchBackoff)
+    .where(eq(s.dispatchBackoff.workItemId, items[0]!));
+  assert.ok(hold && isHeld(hold));
+  const notices = (
+    await db
+      .select()
+      .from(s.notificationEvent)
+      .where(eq(s.notificationEvent.organizationId, f.organizationId))
+  ).flatMap((e) => e.notices);
+  assert.ok(!notices.some((n) => n.kind === "dispatch_held"));
   assert.deepEqual(await f.drift(), []);
 });
 
@@ -954,6 +982,7 @@ void test("dispatcher: never takes a person's assigned work or a container, and 
 void test("dispatcher: failed starts back off, then hold until a person retries", async () => {
   const f = await fixture();
   let attempts = 0;
+  let retryable = true;
   configureClaimPorts({
     agents: { agents: () => Promise.resolve(agents(f)) },
     launcher: {
@@ -961,12 +990,22 @@ void test("dispatcher: failed starts back off, then hold until a person retries"
         attempts++;
         return Promise.resolve({
           started: false,
-          reason: "No runner is online.",
-          retryable: true,
+          reason: retryable ? "No runner is online." : "Forge is archived.",
+          retryable,
         });
       },
     },
   });
+  // The administrator who set the policy hears once per hold.
+  const held = async () =>
+    (
+      await db
+        .select()
+        .from(s.notificationEvent)
+        .where(eq(s.notificationEvent.organizationId, f.organizationId))
+    )
+      .flatMap((e) => e.notices)
+      .filter((n) => n.kind === "dispatch_held");
   const spec = await f.agreed();
   await setAutonomyPolicy(
     db,
@@ -998,9 +1037,24 @@ void test("dispatcher: failed starts back off, then hold until a person retries"
     .from(s.dispatchBackoff)
     .where(eq(s.dispatchBackoff.workItemId, spec));
   assert.equal(backoff!.failures, 3);
+  const [notice] = await held();
+  assert.deepEqual(notice?.userIds, [f.ada]);
+  assert.equal(notice?.workItemId, spec);
+  const view = { kind: "dispatch_held", detail: notice.detail ?? {} };
+  assert.equal(
+    describeNotification(view, "Lictory").headline,
+    `Dispatching ${String(notice.detail?.itemKey)} is on hold`,
+  );
+  assert.match(String(notice.detail?.itemKey), /^PAY-\d+$/);
+  assert.equal(
+    describeNotification(view, "Lictory").body,
+    "No runner is online.",
+  );
+  assert.equal(notificationHref("acme", view), "/acme/pay/queue");
   now += 24 * 60 * 60_000;
   await runDispatcher(db, { now: () => new Date(now) });
   assert.equal(attempts, 3, "held after three failures");
+  assert.equal((await held()).length, 1);
   await retryDispatch(
     db,
     { userId: f.ada },
@@ -1009,8 +1063,15 @@ void test("dispatcher: failed starts back off, then hold until a person retries"
       workItemId: spec,
     },
   );
+  // A failure retrying cannot fix holds it at once, and says so.
+  retryable = false;
   await runDispatcher(db, { now: () => new Date(now) });
   assert.equal(attempts, 4);
+  assert.equal((await held()).length, 2);
+  assert.deepEqual((await held()).map((n) => n.detail?.reason).sort(), [
+    "Forge is archived.",
+    "No runner is online.",
+  ]);
   assert.ok((await f.activity(spec)).includes("claim_dispatch_failed"));
   assert.deepEqual(await f.drift(), []);
 });
