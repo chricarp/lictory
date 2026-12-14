@@ -239,7 +239,6 @@ export function TwoFactorSection({
       id="two-factor"
       icon={<ShieldCheck />}
       title="Two-factor authentication"
-      description="A code from an authenticator app after your password."
       action={enabled ? <Badge tone="good">On</Badge> : <Badge>Off</Badge>}
       footer={
         enabled
