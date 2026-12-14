@@ -60,6 +60,7 @@ type Dispatch = {
   held: boolean;
   nextAttemptAt: string;
   lastError: string;
+  updatedAt: string;
 };
 
 // The factory's queue for one project (docs/internals/claims.md): what
@@ -97,6 +98,11 @@ function Queue({ project }: { project: Project }) {
   const canAct =
     capabilitiesIn(project.id).changeProperties || canManage(project.id);
   const [dispatchVersion, setDispatchVersion] = useState(0);
+  // A claim that stays live can still become held (follow-ups used up):
+  // its progress note changes with it.
+  const claimProgress = [...claims.values()]
+    .map((c) => `${c.id}:${c.lastProgressAt ?? ""}`)
+    .join(",");
   // Backoff is the dispatcher's state, not synchronized: read it again when
   // claims change or after a retry.
   useEffect(() => {
@@ -114,7 +120,13 @@ function Queue({ project }: { project: Project }) {
     return () => {
       current = false;
     };
-  }, [organization.id, project.id, claims.size, dispatchVersion]);
+  }, [
+    organization.id,
+    project.id,
+    claims.size,
+    claimProgress,
+    dispatchVersion,
+  ]);
   const groups = useMemo(() => {
     const claimed: { item: WorkItem; claim: ClaimEntity }[] = [];
     const waiting: { item: WorkItem; claim: ClaimEntity }[] = [];
@@ -403,48 +415,75 @@ function Queue({ project }: { project: Project }) {
             ))}
           </Group>
           <Group title="Claimed" icon={<Bot />} count={groups.claimed.length}>
-            {groups.claimed.map(({ item, claim }) => (
-              <ListRow
-                key={item.id}
-                href={href(item)}
-                leading={typeIcon(item)}
-                identifier={key(item)}
-                title={item.title}
-                meta={
-                  <>
-                    <ClaimOwner
-                      claim={claim}
-                      agent={agentById.get(claim.agentId)}
-                      assigneeId={item.assigneeId}
-                      className="shrink-0"
-                    />
-                    <span className="min-w-0 truncate">
-                      {noRunner(claim)
-                        ? `Queued: no online runner can run ${agentById.get(claim.agentId)?.name ?? "its agent"}`
-                        : claim.lastProgress
-                          ? `${claim.lastProgress} · ${relativeTime(claim.lastProgressAt ?? claim.claimedAt)}`
-                          : claim.state === "active"
-                            ? `Lease ends in ${leaseLeftLabel(claim)}`
-                            : `Claimed ${relativeTime(claim.claimedAt)}`}
-                    </span>
-                  </>
-                }
-                chips={
-                  <ClaimBadge claim={claim} assigneeId={item.assigneeId} />
-                }
-                actions={
-                  (canAct || claim.ownerId === userId) && (
-                    <Button
-                      size="sm"
-                      variant="ghost"
-                      onClick={() => setReleasing(claim)}
-                    >
-                      Release claim…
-                    </Button>
-                  )
-                }
-              />
-            ))}
+            {groups.claimed.map(({ item, claim }) => {
+              // Every follow-up round is used: a person retries or pushes.
+              const backoff = dispatch.get(item.id);
+              const held =
+                backoff?.held === true && backoff.updatedAt >= claim.claimedAt;
+              const canRelease = canAct || claim.ownerId === userId;
+              return (
+                <ListRow
+                  key={item.id}
+                  href={href(item)}
+                  leading={typeIcon(item)}
+                  identifier={key(item)}
+                  title={item.title}
+                  meta={
+                    <>
+                      <ClaimOwner
+                        claim={claim}
+                        agent={agentById.get(claim.agentId)}
+                        assigneeId={item.assigneeId}
+                        className="shrink-0"
+                      />
+                      <span className="min-w-0 truncate">
+                        {noRunner(claim)
+                          ? `Queued: no online runner can run ${agentById.get(claim.agentId)?.name ?? "its agent"}`
+                          : claim.lastProgress
+                            ? `${claim.lastProgress} · ${relativeTime(claim.lastProgressAt ?? claim.claimedAt)}`
+                            : claim.state === "active"
+                              ? `Lease ends in ${leaseLeftLabel(claim)}`
+                              : `Claimed ${relativeTime(claim.claimedAt)}`}
+                      </span>
+                    </>
+                  }
+                  chips={
+                    <>
+                      {held && (
+                        <StatusChip tone="attention">
+                          Follow-ups held
+                        </StatusChip>
+                      )}
+                      <ClaimBadge claim={claim} assigneeId={item.assigneeId} />
+                    </>
+                  }
+                  actions={
+                    ((held && canAct) || canRelease) && (
+                      <>
+                        {held && canAct && (
+                          <Button
+                            size="sm"
+                            variant="ghost"
+                            onClick={() => void retry(item.id)}
+                          >
+                            Retry
+                          </Button>
+                        )}
+                        {canRelease && (
+                          <Button
+                            size="sm"
+                            variant="ghost"
+                            onClick={() => setReleasing(claim)}
+                          >
+                            Release claim…
+                          </Button>
+                        )}
+                      </>
+                    )
+                  }
+                />
+              );
+            })}
           </Group>
           <Group
             title="Claimable now"

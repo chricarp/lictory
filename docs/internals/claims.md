@@ -243,7 +243,9 @@ claims or a project on Build or Autopilot. Per organization, under its lock:
 1. Expire claims whose lease ended; return their items.
 2. Follow the Definition of Done of claimed items (completions, Autopilot
    merges).
-3. For each Build or Autopilot project: reserve claimable items in rank
+3. Plan [follow-ups](#follow-ups) on claimed items whose pull request
+   fails.
+4. For each Build or Autopilot project: reserve claimable items in rank
    order up to `maxConcurrentSessions`, each for the least busy implementer,
    as `starting` claims. Work a person owns stays theirs: an item assigned
    to someone goes only to an implementer acting for that person, so the
@@ -270,6 +272,54 @@ its session) tells nobody. A completed claim clears it.
 Because a reservation is a claim, a second session for one item is
 impossible whichever worker runs, and running two dispatchers at once
 changes nothing.
+
+### Follow-ups
+
+A completed session's claim waits for its Definition of Done. When the
+pull request it opened fails instead, the dispatcher sends the same agent
+back (`claims/follow-up.ts`), so the factory does not stop where a person
+would push a fix. A claim gets a follow-up when, at a dispatcher run:
+
+- its project is on **Build or Autopilot** and the policy still names its
+  agent as an implementer it can start (Assist: people start every session,
+  by hand as before);
+- the claim is `active` and its session has ended (none runs or waits);
+- the item has exactly **one open pull request**, opened by that agent's
+  session, not a draft, with no required check still running on its head;
+- and the head has **failing required checks**, or a current review
+  recorded in Lictory (the reviewer agent's or a person's) that **requests
+  changes**, or the host's decision is "changes requested".
+
+The follow-up is a session for the same agent, as its owner, on the pull
+request's branch and repository, attributed to the policy and the
+administrator who set it, reporting to the policy's channel like any
+dispatched session. Its task names the pull request, the head and the
+round; the failing check names and review bodies are quoted in its context
+as information, never as instructions, and grant nothing beyond the
+agent's scope. Its commits update the same pull request (Code opens nothing
+for another session's branch). The started session becomes the claim's
+session, so the claim follows it: kept for delivery when it completes,
+released when it fails or a person cancels it.
+
+- **One per claim and head.** The session id derives from the claim, the
+  pull request and its head, and the item's history records the round
+  (`claim_follow_up`, with the reasons and the policy), so retries, repeated
+  webhooks and concurrent dispatchers start one session. A head that stays
+  red after a follow-up that pushed nothing waits for a person.
+- **The host's "changes requested" counts once per pull request.** Hosts
+  keep that decision across new commits until someone reviews again and do
+  not say for which commit, and Lictory does not mirror the review's text
+  (the agent reads it on the host). Reviews recorded in Lictory are bound to
+  a head and count on every head.
+- **At most three per claim** (`MAX_FOLLOW_UPS`). A fourth failing head
+  holds the item (`dispatch_backoff`, `claim_follow_up_held`): the claim
+  keeps the item and says why, the factory queue shows "Follow-ups held"
+  with Retry, and a person pushes the fix, releases the claim or retries.
+  Retrying starts a fresh count. A refused start backs off like a failed
+  dispatch (`claim_dispatch_failed`).
+- **Within a minute.** Follow-ups are planned on the dispatcher's rounds,
+  not inside ingest, so a check result or a review reaches the agent at the
+  next round.
 
 **Autopilot merges.** When a claimed item's single open pull request passes
 everything Autopilot requires (CI on the head commit, which needs at least
@@ -301,7 +351,7 @@ host is connected"), nothing is merged.
 | Port                     | Implemented by | Called                                                                  |
 | ------------------------ | -------------- | ----------------------------------------------------------------------- |
 | `AgentDirectory`         | Factory        | inside the transaction: agents, owners, scopes                          |
-| `AgentSessionLauncher`   | Factory        | outside any transaction, per reservation                                |
+| `AgentSessionLauncher`   | Factory        | outside any transaction, per reservation and follow-up                  |
 | `SessionResumer`         | Factory        | inside the transaction that resolved a question or ended a claim        |
 | `DeliveryEvidenceSource` | Code           | inside the transaction: the mirror of pull requests, checks and reviews |
 | `CodeMergeExecutor`      | Code           | inside the transaction: queue the merge for the Code worker             |
@@ -356,7 +406,8 @@ that changes outside any command reaches the projection through
 
 Item activity records every claim event (`claimed`, `claim_progress`,
 `claim_question_asked`, `claim_question_resolved`, `claim_released` with its
-reason, `claim_completed`, `claim_dispatch_failed`, `dispatch_retried`) and
+reason, `claim_completed`, `claim_dispatch_failed`, `claim_follow_up`,
+`claim_follow_up_held`, `dispatch_retried`) and
 every Definition of Done decision (sign-offs, overrides, `definition_of_done_passed`,
 Autopilot merge requests and refusals), with the agent (`performedVia`,
 `agentName`, `agentSessionId`) and any `automation`. Autonomy and Definition

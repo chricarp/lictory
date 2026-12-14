@@ -2554,6 +2554,7 @@ export async function dispatchState(
           failures: s.dispatchBackoff.failures,
           nextAttemptAt: s.dispatchBackoff.nextAttemptAt,
           lastError: s.dispatchBackoff.lastError,
+          updatedAt: s.dispatchBackoff.updatedAt,
         })
         .from(s.dispatchBackoff)
         .innerJoin(
@@ -2576,6 +2577,7 @@ export async function dispatchState(
           held: isHeld(r),
           nextAttemptAt: r.nextAttemptAt.toISOString(),
           lastError: r.lastError,
+          updatedAt: r.updatedAt.toISOString(),
         })),
       };
     },
