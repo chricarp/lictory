@@ -6,6 +6,7 @@ import {
   mkdir,
   mkdtemp,
   readFile,
+  rename,
   rm,
   symlink,
   writeFile,
@@ -13,7 +14,11 @@ import {
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { after, test } from "node:test";
-import type { Assignment, RunnerEvent } from "@lictory/core/factory/protocol";
+import {
+  boundEvent,
+  type Assignment,
+  type RunnerEvent,
+} from "@lictory/core/factory/protocol";
 import {
   ProtocolError,
   describeNetworkError,
@@ -178,6 +183,7 @@ void test("a session's worktree comes from the cache, commits are pushed to its 
   );
   await git(seed, "init", "--quiet", "--initial-branch", "main");
   await writeFile(join(seed, "README.md"), "# Payments\n");
+  await writeFile(join(seed, "CHANGES.md"), "- Charges\n");
   await git(seed, "add", ".");
   await git(
     seed,
@@ -208,23 +214,78 @@ void test("a session's worktree comes from the cache, commits are pushed to its 
     join(first.path, "refunds.ts"),
     "export const refunds = true;\n",
   );
+  await writeFile(join(first.path, "README.md"), "# Refunds\n\nRetries.\n");
+  await rename(join(first.path, "CHANGES.md"), join(first.path, "HISTORY.md"));
+  await writeFile(join(first.path, "logo.png"), Buffer.from([0, 1, 2, 0, 255]));
+  await writeFile(
+    join(first.path, "fixtures.json"),
+    `${JSON.stringify(
+      Array.from({ length: 2000 }, (_, i) => ({ id: i })),
+      null,
+      1,
+    )}\n`,
+  );
+  await writeFile(
+    join(first.path, "señal.ts"),
+    "export const token = 'tok-9f8e7d';\n",
+  );
   // Session files are never committed.
   await writeFile(join(first.scratch, "mcp.json"), "{}");
   const delivered = await deliverWorkspace(
     first,
     { name: "Forge", email: "forge@agents.lictory.invalid" },
     "Refunds\n\nRefs PAY-1",
+    // The token brokered for the push is hidden in the diff.
+    {
+      ...repository,
+      auth: {
+        username: "x-access-token",
+        password: "tok-9f8e7d",
+        expiresAt: null,
+      },
+    },
   );
   assert.equal(delivered.branch, "lictory/pay-1-abc");
   assert.equal(delivered.commits, 1);
-  assert.deepEqual(delivered.files, [{ path: "refunds.ts", kind: "add" }]);
+  assert.deepEqual(delivered.files, [
+    { path: "HISTORY.md", kind: "rename", additions: 0, deletions: 0 },
+    { path: "README.md", kind: "modify", additions: 3, deletions: 1 },
+    { path: "fixtures.json", kind: "add", additions: 6002, deletions: 0 },
+    { path: "logo.png", kind: "add" },
+    { path: "refunds.ts", kind: "add", additions: 1, deletions: 0 },
+    { path: "señal.ts", kind: "add", additions: 1, deletions: 0 },
+  ]);
+  // Whole files only: the large one is left out, the binary one says so,
+  // and the event fits its limit without being cut.
+  const diff = delivered.diff ?? "";
+  assert.deepEqual(diff.match(/^diff --git .*$/gm), [
+    "diff --git a/CHANGES.md b/HISTORY.md",
+    "diff --git a/README.md b/README.md",
+    "diff --git a/logo.png b/logo.png",
+    "diff --git a/refunds.ts b/refunds.ts",
+    "diff --git a/señal.ts b/señal.ts",
+  ]);
+  assert.match(diff, /^\+# Refunds$/m);
+  assert.match(diff, /^-# Payments$/m);
+  assert.match(diff, /^Binary files \/dev\/null and b\/logo.png differ$/m);
+  assert.match(diff, /^\+export const token = '\*\*\*';$/m);
+  assert.doesNotMatch(diff, /tok-9f8e7d/);
+  const event = { changes: delivered.files, diff };
+  assert.deepEqual(boundEvent(event), event);
   assert.match(
     await git(origin, "log", "--format=%an %s", "lictory/pay-1-abc"),
     /^Forge Refunds/,
   );
   assert.equal(
-    await git(origin, "ls-tree", "--name-only", "lictory/pay-1-abc"),
-    "README.md\nrefunds.ts",
+    await git(
+      origin,
+      "-c",
+      "core.quotePath=false",
+      "ls-tree",
+      "--name-only",
+      "lictory/pay-1-abc",
+    ),
+    "HISTORY.md\nREADME.md\nfixtures.json\nlogo.png\nrefunds.ts\nseñal.ts",
   );
   await removeWorkspace(first);
 

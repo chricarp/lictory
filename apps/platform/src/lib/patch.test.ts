@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { numberPatch } from "@lictory/platform/lib/patch";
+import { numberPatch, splitDiff } from "@lictory/platform/lib/patch";
 
 void test("diff lines carry their numbers in the old and the new file", () => {
   const lines = numberPatch(
@@ -32,4 +32,44 @@ void test("diff lines carry their numbers in the old and the new file", () => {
       ["note", undefined, undefined],
     ],
   );
+});
+
+void test("a session's diff splits by file, binary files say so and a cut file is dropped", () => {
+  const diff = [
+    "diff --git a/src/refunds.ts b/src/refunds.ts",
+    "index 1111111..2222222 100644",
+    "--- a/src/refunds.ts",
+    "+++ b/src/refunds.ts",
+    "@@ -1 +1,2 @@",
+    "-export const refund = 1;",
+    "+export const refund = 2;",
+    "+export const retries = 3;",
+    "diff --git a/docs/a b.md b/docs/a b.md",
+    "new file mode 100644",
+    "--- /dev/null",
+    "+++ b/docs/a b.md",
+    "@@ -0,0 +1 @@",
+    "+# Refunds",
+    "diff --git a/logo.png b/logo.png",
+    "new file mode 100644",
+    "Binary files /dev/null and b/logo.png differ",
+    "diff --git a/old.ts b/new.ts",
+    "similarity index 100%",
+    "rename from old.ts",
+    "rename to new.ts",
+    "",
+  ].join("\n");
+  assert.deepEqual(Object.fromEntries(splitDiff(diff)), {
+    "src/refunds.ts": {
+      hunks:
+        "@@ -1 +1,2 @@\n-export const refund = 1;\n+export const refund = 2;\n+export const retries = 3;",
+      binary: false,
+    },
+    "docs/a b.md": { hunks: "@@ -0,0 +1 @@\n+# Refunds", binary: false },
+    "logo.png": { hunks: null, binary: true },
+    "new.ts": { hunks: null, binary: false },
+  });
+  const cut = `${diff}diff --git a/big.ts b/big.ts\n@@ -1 +1 @@\n-a\n… (900 more characters)`;
+  assert.equal(splitDiff(cut).has("big.ts"), false);
+  assert.equal(splitDiff(cut).size, 4);
 });

@@ -28,3 +28,45 @@ export function numberPatch(patch: string): PatchLine[] {
     return { kind: "context", text, old: old++, new: next++ };
   });
 }
+
+// A session's `git diff` split by file: each file's hunks (from its first
+// `@@`; null when it has none, as for a binary file or a pure rename) and
+// whether git called it binary. A diff that `boundEvent` cut short loses its
+// last, incomplete file.
+export type FilePatch = { hunks: string | null; binary: boolean };
+
+const cutMarker = /\n… \(\d+ more characters\)$/;
+
+export function splitDiff(diff: string): Map<string, FilePatch> {
+  const sections = diff
+    .split(/^(?=diff --git )/m)
+    .filter((section) => section.startsWith("diff --git "));
+  if (cutMarker.test(diff)) sections.pop();
+  const files = new Map<string, FilePatch>();
+  for (const section of sections) {
+    const lines = section.replace(/\n$/, "").split("\n");
+    const path = sectionPath(lines);
+    if (path === null) continue;
+    const hunk = lines.findIndex((line) => line.startsWith("@@"));
+    files.set(path, {
+      hunks: hunk < 0 ? null : lines.slice(hunk).join("\n"),
+      binary: lines.some(
+        (line) =>
+          line.startsWith("Binary files ") || line === "GIT binary patch",
+      ),
+    });
+  }
+  return files;
+}
+
+function sectionPath(lines: string[]) {
+  const renamed = lines.find((line) => line.startsWith("rename to "));
+  if (renamed) return renamed.slice("rename to ".length);
+  // `diff --git a/<path> b/<path>`: the same path twice.
+  const header = lines[0]!.slice("diff --git ".length);
+  const length = (header.length - 5) / 2;
+  const path = header.slice(2, 2 + length);
+  return Number.isInteger(length) && header === `a/${path} b/${path}`
+    ? path
+    : null;
+}

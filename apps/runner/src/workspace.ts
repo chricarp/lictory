@@ -1,8 +1,8 @@
 import { createHash } from "node:crypto";
 import { appendFile, mkdir, readFile, rm } from "node:fs/promises";
 import { join } from "node:path";
-import type { WorkspaceResponse } from "@lictory/core/factory/protocol";
-import { run } from "@lictory/runner/process";
+import { limits, type WorkspaceResponse } from "@lictory/core/factory/protocol";
+import { outputCap, run } from "@lictory/runner/process";
 
 // Each session works in its own git worktree of a shared, bare cache of the
 // repository. Credentials brokered for a session are passed to git as an
@@ -160,19 +160,79 @@ export async function prepareWorkspace(
   }
 }
 
+type FileChange = {
+  path: string;
+  kind: "add" | "modify" | "delete" | "rename";
+  // Lines added and removed; absent for a binary file.
+  additions?: number;
+  deletions?: number;
+};
+
 export type Delivered = {
   // The branch that was pushed, when the session changed something.
   branch: string | null;
   commits: number;
-  files: { path: string; kind: "add" | "modify" | "delete" | "rename" }[];
+  files: FileChange[];
+  // The unified diff of the files that fit the event's size limit, whole
+  // files only; a file left out has no `diff --git` section.
+  diff: string | null;
 };
 
-const kinds: Record<string, Delivered["files"][number]["kind"]> = {
+const kinds: Record<string, FileChange["kind"]> = {
   A: "add",
   M: "modify",
   D: "delete",
   R: "rename",
 };
+
+// Paths as they are, so the platform can match a diff section to its file.
+const plainPaths = ["-c", "core.quotePath=false"];
+
+// `git diff --name-status -z` and `--numstat -z` list the same files in the
+// same order; a rename names its old path, then its new one.
+function changedFiles(nameStatus: string, numstat: string): FileChange[] {
+  const files: FileChange[] = [];
+  const names = nameStatus.split("\0");
+  for (let i = 0; i < names.length - 1;) {
+    const status = names[i++]!;
+    const kind = kinds[status[0]!] ?? "modify";
+    // Renames and copies carry two paths.
+    if (status[0] === "R" || status[0] === "C") i++;
+    files.push({ path: names[i++] ?? "", kind });
+  }
+  const counts = numstat.split("\0");
+  for (let i = 0, file = 0; i < counts.length - 1 && file < files.length;) {
+    const [additions, deletions, path] = counts[i++]!.split("\t");
+    // A rename's paths follow in their own fields.
+    if (path === "") i += 2;
+    if (additions !== "-" && deletions !== "-")
+      Object.assign(files[file]!, {
+        additions: Number(additions),
+        deletions: Number(deletions),
+      });
+    file++;
+  }
+  return files;
+}
+
+// The diff, one section per file in the order of `files`, cut to whole
+// sections that keep the file_change event inside `limits.eventBytes`.
+function boundDiff(diff: string, files: FileChange[]) {
+  const room =
+    limits.eventBytes -
+    JSON.stringify({ changes: files, diff: "", truncated: false }).length;
+  const sections = diff
+    .split(/^(?=diff --git )/m)
+    .filter(Boolean)
+    .slice(0, files.length);
+  let kept = "";
+  for (const section of sections) {
+    const next = kept + section;
+    if (next.length <= limits.output && JSON.stringify(next).length <= room)
+      kept = next;
+  }
+  return kept || null;
+}
 
 // Commits what the agent left uncommitted and pushes the session's branch.
 export async function deliverWorkspace(
@@ -193,22 +253,19 @@ export async function deliverWorkspace(
   if (staged)
     await git([...identity, "commit", "--quiet", "--message", message], path);
   if (!workspace.repository || !workspace.baseCommit)
-    return { branch: null, commits: 0, files: [] };
+    return { branch: null, commits: 0, files: [], diff: null };
   const commits = Number(
     await git(["rev-list", "--count", `${workspace.baseCommit}..HEAD`], path),
   );
-  const changed = await git(
-    ["diff", "--name-status", `${workspace.baseCommit}..HEAD`],
-    path,
-  );
-  const files = changed
-    .split("\n")
-    .filter(Boolean)
-    .map((line) => {
-      const [status = "M", ...rest] = line.split("\t");
-      return { path: rest.at(-1) ?? "", kind: kinds[status[0]!] ?? "modify" };
-    });
-  if (!commits) return { branch: null, commits, files };
+  const range = `${workspace.baseCommit}..HEAD`;
+  const files = changedFiles(
+    await git([...plainPaths, "diff", "--name-status", "-z", range], path),
+    await git([...plainPaths, "diff", "--numstat", "-z", range], path),
+  ).slice(0, 200);
+  const diff = files.length
+    ? await patch(workspace, range, files, fresh ?? null)
+    : null;
+  if (!commits) return { branch: null, commits, files, diff };
   const repository = fresh ?? workspace.repository;
   try {
     await git(
@@ -229,7 +286,36 @@ export async function deliverWorkspace(
       ),
     );
   }
-  return { branch: workspace.repository.branch, commits, files };
+  return { branch: workspace.repository.branch, commits, files, diff };
+}
+
+// The unified diff for the session page: best effort, never in the way of
+// delivering the branch. Credentials are hidden like in error messages.
+async function patch(
+  workspace: Workspace,
+  range: string,
+  files: FileChange[],
+  fresh: Repository | null,
+) {
+  const result = await run(
+    "git",
+    [
+      ...plainPaths,
+      "diff",
+      "--no-color",
+      "--no-ext-diff",
+      "--no-textconv",
+      range,
+    ],
+    { cwd: workspace.path, timeoutMs: 60_000 },
+  );
+  if (result.code !== 0) return null;
+  // Output past the capture limit is cut mid-file: drop that last file.
+  const whole =
+    result.stdout.length >= outputCap
+      ? result.stdout.slice(0, result.stdout.lastIndexOf("\ndiff --git ") + 1)
+      : result.stdout;
+  return boundDiff(redact(redact(whole, workspace.repository), fresh), files);
 }
 
 export async function removeWorkspace(workspace: Workspace) {
