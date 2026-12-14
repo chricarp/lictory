@@ -301,14 +301,10 @@ export function matchShellShortcut(
 
   // While a modal dialog is open, only `?` closes the shortcuts dialog itself.
   if (state.hasOpenDialog) {
-    if (
-      state.shortcutsOpen &&
-      helpShortcut &&
-      event.key === helpShortcut.keys[0]
-    ) {
+    if (state.shortcutsOpen && helpShortcut?.keys[0] === event.key) {
       return {
         kind: "action",
-        action: helpShortcut.action,
+        action: { type: "toggle-shortcuts" },
         clearPrefix: true,
       };
     }
@@ -343,7 +339,7 @@ export function matchShellShortcut(
 }
 
 export function isElementVisible(element: HTMLElement | null): boolean {
-  if (!element || !element.isConnected) return false;
+  if (!element?.isConnected) return false;
   if (typeof element.checkVisibility === "function") {
     return element.checkVisibility({ visibilityProperty: true });
   }
