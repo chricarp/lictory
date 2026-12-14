@@ -536,6 +536,28 @@ Queue the session again from its original instructions; its history stays. Retry
 }
 ```
 
+### `continueAgentSession`
+
+**Continue agent session.** Command · retry key `mutationId`
+
+Ask for more work after a session completed: a new session for the same agent, work item, repository and branch, so its pushes update the same pull request. `text` is the new instruction; the agent also gets the earlier task, its summary and the last messages as context. The earlier session stays as it was; each session can be continued once (continue the newer one after that). Who may start a session with that agent may continue it. Retrying with the same `mutationId` returns the same session. Continue in a new session on the same branch while the agent session is completed.
+
+| Field            | Type   | Required | Description                                                             |
+| ---------------- | ------ | -------- | ----------------------------------------------------------------------- |
+| `organizationId` | string | Yes      | Exact organization id or slug from listOrganizations.                   |
+| `sessionId`      | string | Yes      | Agent session id (see listAgentSessions).                               |
+| `text`           | string | Yes      | What the agent should do next.                                          |
+| `mutationId`     | id     |          | Idempotency key. Retrying with the same value returns the same session. |
+
+```json title="continueAgentSession arguments"
+{
+  "organizationId": "acme",
+  "sessionId": "09724085-1664-4183-a554-bacab2816579",
+  "text": "text",
+  "mutationId": "6f1d2c3b-8a9e-4f70-b1c2-d3e4f5a6b7c8"
+}
+```
+
 ### `answerAgentApproval`
 
 **Answer agent approval request.** Command · no retry key: read before repeating · **a person's decision**: refused to agents (the person decides in The approval card in the session's thread, Home or Factory)
