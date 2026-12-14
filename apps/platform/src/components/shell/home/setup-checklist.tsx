@@ -170,7 +170,10 @@ export function SetupChecklist({
                 ))}
               {!step.done && (step.detail || !step.action) && (
                 <span className="block text-xs leading-4 text-muted-foreground">
-                  {[step.detail, !step.action && "An administrator sets this up"]
+                  {[
+                    step.detail,
+                    !step.action && "An administrator sets this up",
+                  ]
                     .filter(Boolean)
                     .join(" · ")}
                 </span>

@@ -409,9 +409,7 @@ function ToolList({
                 <span className="font-mono text-xs font-medium break-all">
                   {tool.name}
                 </span>
-                {tool.readOnlyHint && (
-                  <StatusChip>Says read-only</StatusChip>
-                )}
+                {tool.readOnlyHint && <StatusChip>Says read-only</StatusChip>}
                 {tool.destructiveHint && (
                   <StatusChip tone="attention">Says destructive</StatusChip>
                 )}

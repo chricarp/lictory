@@ -347,11 +347,7 @@ function ProfileSection({ user }: Pick<AccountSettingsProps, "user">) {
 function HandleSection({ handle }: { handle: string }) {
   const [saved, setSaved] = useState<string | null>(null);
   return (
-    <SettingsSection
-      id="handle"
-      icon={<AtSign />}
-      title="Handle"
-    >
+    <SettingsSection id="handle" icon={<AtSign />} title="Handle">
       <SettingsBody>
         <div className="max-w-sm space-y-2">
           <HandleForm
@@ -753,11 +749,7 @@ function AppearanceSection() {
   }
 
   return (
-    <SettingsSection
-      id="appearance"
-      icon={<Palette />}
-      title="Appearance"
-    >
+    <SettingsSection id="appearance" icon={<Palette />} title="Appearance">
       <SettingsBody className="space-y-5">
         <div className="space-y-2">
           <p id="appearance-mode-label" className="text-[13px] font-medium">
@@ -953,9 +945,7 @@ function SessionsSection({
     >
       <SettingsBody className="flex flex-wrap items-center justify-between gap-3">
         <p className="max-w-md text-[13px] leading-5 text-muted-foreground">
-          {others > 0
-            ? "This browser stays signed in."
-            : "No other sessions."}
+          {others > 0 ? "This browser stays signed in." : "No other sessions."}
         </p>
         <div className="flex items-center gap-3">
           <Status tone={message?.startsWith("Other") ? "success" : "error"}>
