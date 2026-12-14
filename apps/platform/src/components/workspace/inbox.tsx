@@ -300,7 +300,7 @@ export function WaitingRowView({ row }: { row: WaitingRow }) {
           chips={
             agentSession.allows(session.status, "retry") &&
             // A dispatched session is retried from the Factory queue.
-            !session.startedByPolicy && (
+            !session.startedByPolicy?.claimId && (
               <RetrySession sessionId={session.id} />
             )
           }

@@ -98,22 +98,12 @@ function ClaimSessionState({
   state: SessionState;
 }) {
   const { session } = useSession(sessionId);
-  const { runners, agentById } = useFactory();
   const ended = session && !activeStatuses.includes(session.status);
   // Still queued: it waits for a runner, so no lease counts down.
   if (session?.status === "queued")
     return (
       <>
-        <ClaimStateLine
-          claim={claim}
-          state={claimState(claim, null, {
-            noRunner: waitsForRunner(
-              session,
-              agentById.get(session.agentId),
-              runners,
-            ),
-          })}
-        />
+        <ClaimStateLine claim={claim} state={state} />
         <p className="text-xs text-muted-foreground">
           <StartingSession sessionId={sessionId} />
         </p>
@@ -179,6 +169,23 @@ export function ClaimPanel() {
   const { organization, canManage, items, directory, memberName } =
     useWorkspace();
   const claim = useLiveClaims().get(item.id);
+  const { sessions, runners, agentById } = useFactory();
+  // Its session still queued: the claim reads Queued (or No runner), here
+  // and in what is announced.
+  const queuedSession = claim?.agentSessionId
+    ? sessions.find(
+        (s) => s.id === claim.agentSessionId && s.status === "queued",
+      )
+    : undefined;
+  const queued = queuedSession
+    ? {
+        noRunner: waitsForRunner(
+          queuedSession,
+          agentById.get(queuedSession.agentId),
+          runners,
+        ),
+      }
+    : null;
   const label = useAgentLabel();
   const verdict = useClaimability()(item);
   const { policy } = useAutonomy(project.id);
@@ -187,7 +194,9 @@ export function ClaimPanel() {
   // announced while the item is open.
   useAnnounceChange(
     item.id,
-    claim ? `${claim.agentName}\u0000${claimState(claim).label}` : "",
+    claim
+      ? `${claim.agentName}\u0000${claimState(claim, null, queued).label}`
+      : "",
     (previous, next) => {
       const [agent, state] = next.split("\u0000");
       if (!next) return `${previous.split("\u0000")[0]} released the item`;
@@ -214,7 +223,7 @@ export function ClaimPanel() {
     return other && key ? `${key}-${other.number}` : undefined;
   };
   const owner = claim ? memberName(claim.ownerId) : "";
-  const state = claim ? claimState(claim, owner) : null;
+  const state = claim ? claimState(claim, owner, queued) : null;
   return (
     <section
       aria-label="Agent claim"

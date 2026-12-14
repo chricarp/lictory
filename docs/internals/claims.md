@@ -42,9 +42,9 @@ claim back with `alreadyHeld` instead of a conflict; nothing moves twice.
 The dispatcher sweeps claims whose lease ended and releases them
 (`expired`); until the sweep, the holder can still renew. A new claim of the
 same item sweeps an expired one first. A claim whose session is still
-queued (every runner busy, or none online) is renewed by the dispatcher
-before that sweep (`renewQueuedSessionClaims`): waiting for a runner is not
-a failed attempt. It still ends with its session (canceled, failed), when a
+queued (every runner busy, or none online) is renewed before either sweep
+(`renewQueuedSessionClaims`): waiting for a runner is not a failed
+attempt. It still ends with its session (canceled, failed), when a
 person releases it, or by its lease once the session is no longer queued.
 
 **People do not claim.** Claims are agents' leases (`agent_required`

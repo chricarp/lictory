@@ -31,7 +31,12 @@ import { claimPorts, resetClaimPorts } from "@lictory/core/claims/ports";
 import { runDispatcher } from "@lictory/core/claims/dispatcher";
 import { DELIVERY_HOLD_MS } from "@lictory/core/claims/session-follow";
 import { defaultAutonomyPolicy } from "@lictory/core/claims/contracts";
-import { setAutonomyPolicy } from "@lictory/core/claims/service";
+import {
+  claimItem,
+  isHeld,
+  releaseClaim,
+  setAutonomyPolicy,
+} from "@lictory/core/claims/service";
 import {
   authenticateRunner,
   heartbeat,
@@ -45,6 +50,7 @@ import {
   completeRun,
   readInputs,
   startRun,
+  startSession,
 } from "@lictory/core/factory/sessions";
 import {
   setSessionLeaseListener,
@@ -649,6 +655,7 @@ void test("dispatched work: one session per claim, reported, asks, resumes and h
   assert.deepEqual(session!.startedByPolicy, {
     level: "build",
     setById: f.ada,
+    claimId: claim.id,
   });
   const started = await db
     .select()
@@ -1102,14 +1109,45 @@ void test("a dispatched session waiting for a runner keeps its claim, which stil
 
   // No runner takes it for longer than a lease: waiting is not a failure.
   const later = new Date(Date.now() + 40 * 60_000);
-  const waited = await runDispatcher(db, { now: () => later });
-  assert.equal(waited.expired, 0);
+  // (The dispatcher visits every organization of this database.)
+  await runDispatcher(db, { now: () => later });
   const kept = await claimOf(story);
   assert.equal(kept.id, claim.id);
   assert.equal(kept.state, "active");
   assert.ok(kept.leaseExpiresAt.getTime() > later.getTime() + 10 * 60_000);
   assert.equal((await f.sessions())[0]!.status, "queued");
   assert.equal(await backoffOf(f.organizationId, story), undefined);
+  // Browsers read the renewed lease.
+  const [projected] = await db
+    .select({ data: s.syncEntity.data })
+    .from(s.syncEntity)
+    .where(eq(s.syncEntity.key, `claim:${claim.id}`));
+  assert.equal(
+    (projected!.data as { leaseExpiresAt: string }).leaseExpiresAt,
+    kept.leaseExpiresAt.toISOString(),
+  );
+
+  // Another agent's claim, after the lease ran out and before the next
+  // dispatcher run, finds the item still held.
+  await db
+    .update(s.workItemClaim)
+    .set({ leaseExpiresAt: new Date(Date.now() - 60_000) })
+    .where(eq(s.workItemClaim.id, claim.id));
+  await assert.rejects(
+    claimItem(
+      db,
+      {
+        userId: f.ada,
+        surface: "mcp",
+        agentId: "token-Other",
+        agentName: "Other",
+        client: "test",
+      },
+      { organizationId: f.organizationId, workItemId: story },
+    ),
+  );
+  assert.equal((await claimOf(story)).id, claim.id);
+  assert.equal((await claimOf(story)).state, "active");
 
   // A runner frees up and takes it under the same claim.
   const { assignment } = await claimAndStart(f.runner);
@@ -1123,10 +1161,7 @@ void test("a dispatched session waiting for a runner keeps its claim, which stil
     .set({ status: "failed", completedAt: new Date() })
     .where(eq(s.agentSession.id, session!.id));
   const muchLater = new Date(later.getTime() + 40 * 60_000);
-  assert.equal(
-    (await runDispatcher(db, { now: () => muchLater })).expired,
-    1,
-  );
+  await runDispatcher(db, { now: () => muchLater });
   const expired = await db
     .select()
     .from(s.workItemClaim)
@@ -1149,7 +1184,7 @@ void test("canceling a dispatched session that waits for a runner releases its c
   const released = await claimOf(story);
   assert.equal(released.state, "released");
   assert.equal(released.endReason, "session_canceled");
-  assert.equal((await backoffOf(f.organizationId, story))!.held, true);
+  assert.ok(isHeld((await backoffOf(f.organizationId, story))!));
 });
 
 void test("the dispatcher reserves nothing for an implementer no online runner can run", async () => {
@@ -1208,4 +1243,99 @@ void test("retrying a dispatched session whose claim ended is refused and points
   );
   const [session] = await f.sessions();
   assert.equal(session!.status, "failed");
+});
+
+void test("a person releasing a claim whose session waits for a runner ends both", async () => {
+  const f = await fixture();
+  const story = await agreedStory(f);
+  await buildPolicy(f);
+  await runDispatcher(db);
+  const claim = await claimOf(story);
+  await releaseClaim(
+    db,
+    { userId: f.ada },
+    { organizationId: f.organizationId, claimId: claim.id },
+  );
+  assert.equal((await claimOf(story)).state, "released");
+  const [session] = await f.sessions();
+  assert.equal(session!.status, "canceled");
+  // Nothing keeps it alive afterwards.
+  await runDispatcher(db, { now: () => new Date(Date.now() + 40 * 60_000) });
+  assert.equal(
+    (
+      await db
+        .select()
+        .from(s.workItemClaim)
+        .where(eq(s.workItemClaim.id, claim.id))
+    )[0]!.state,
+    "released",
+  );
+});
+
+void test("an agent whose default runner is offline is not dispatched, even with another runner online", async () => {
+  const f = await fixture();
+  const story = await agreedStory(f);
+  const { token } = (await invoke(web(f.ada), "createRunnerRegistration", {
+    organizationId: f.organizationId,
+    personal: false,
+  })) as { token: string };
+  await registerRunner(db, {
+    os: "linux",
+    arch: "x64",
+    version: "0.1.0",
+    hostname: "build-2",
+    harnesses: [{ id: "claude-code", version: "2.1.0" }],
+    maxSessions: 4,
+    isolation: "host",
+    token,
+    name: "build-2",
+  });
+  await db
+    .update(s.runner)
+    .set({ lastSeenAt: new Date(Date.now() - 60 * 60_000) })
+    .where(eq(s.runner.id, f.runner.id));
+  await db
+    .update(s.agent)
+    .set({ defaultRunnerId: f.runner.id })
+    .where(eq(s.agent.id, f.agent.id));
+  await buildPolicy(f);
+  assert.equal((await runDispatcher(db)).reserved, 0);
+
+  await db
+    .update(s.agent)
+    .set({ defaultRunnerId: null })
+    .where(eq(s.agent.id, f.agent.id));
+  assert.equal((await runDispatcher(db)).started, 1);
+  assert.equal((await claimOf(story)).state, "active");
+});
+
+void test("a session a policy started without a claim (a code review) still retries as a session", async () => {
+  const f = await fixture();
+  const story = await agreedStory(f);
+  const review = await startSession(
+    db,
+    { userId: f.ada },
+    {
+      organizationId: f.organizationId,
+      agentId: f.agent.id,
+      prompt: "Review pull request #7.",
+      title: "Review #7",
+      workItemId: story,
+      startedByPolicy: { level: "build", setById: f.ada },
+    },
+  );
+  const { assignment } = await claimAndStart(f.runner);
+  assert.equal(assignment.sessionId, review.id);
+  await completeRun(db, f.runner, review.id, {
+    leaseToken: assignment.leaseToken,
+    outcome: "failed",
+    error: "The runner restarted.",
+    lastSeq: 0,
+  });
+  await invoke(web(f.ada), "retryAgentSession", {
+    organizationId: f.organizationId,
+    sessionId: review.id,
+  });
+  const [session] = await f.sessions();
+  assert.equal(session!.status, "queued");
 });

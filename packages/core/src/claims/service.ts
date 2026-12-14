@@ -1,5 +1,5 @@
 import { createHash } from "node:crypto";
-import { and, asc, desc, eq, inArray, isNull, sql } from "drizzle-orm";
+import { and, asc, desc, eq, inArray, isNull, lt, sql } from "drizzle-orm";
 import * as s from "@lictory/core/db/schema";
 import {
   PROTOCOL,
@@ -40,6 +40,7 @@ import {
 } from "@lictory/core/claims/projections";
 import {
   CLAIM_LEASE_MS,
+  RENEW_WHEN_LEFT_MS,
   claimDetail,
   endClaim,
   liveClaimOf,
@@ -650,6 +651,69 @@ export async function expireClaim(
   });
 }
 
+/**
+ * Renews the claims whose session is still queued: it waits for a runner
+ * slot (every runner busy, or none online), and waiting is not a failed
+ * attempt. Called under the organization lock before anything expires
+ * stale claims (the dispatcher's sweep, a new claim of the item). Only a
+ * live session that no runner holds yet keeps its claim this way; once a
+ * runner holds it, its heartbeats renew the claim (`renewSessionClaims`),
+ * and a session that ended or is gone renews nothing, so its claim's lease
+ * runs out.
+ */
+export async function renewQueuedSessionClaims(
+  tx: Tx,
+  organizationId: string,
+  now: Date,
+) {
+  const due = await tx
+    .select({ claim: s.workItemClaim })
+    .from(s.workItemClaim)
+    .innerJoin(
+      s.agentSession,
+      and(
+        eq(s.agentSession.organizationId, s.workItemClaim.organizationId),
+        eq(s.agentSession.id, s.workItemClaim.agentSessionId),
+      ),
+    )
+    .where(
+      and(
+        eq(s.workItemClaim.organizationId, organizationId),
+        eq(s.workItemClaim.state, "active"),
+        eq(s.agentSession.status, "queued"),
+        lt(
+          s.workItemClaim.leaseExpiresAt,
+          new Date(now.getTime() + RENEW_WHEN_LEFT_MS),
+        ),
+      ),
+    );
+  for (const { claim } of due) requireStep(claimMachine, claim.state, "renew");
+  for (const projectId of new Set(due.map((d) => d.claim.projectId))) {
+    const before = await claimOrganizationEntities(
+      tx,
+      organizationId,
+      projectId,
+    );
+    await tx
+      .update(s.workItemClaim)
+      .set({ leaseExpiresAt: new Date(now.getTime() + CLAIM_LEASE_MS) })
+      .where(
+        and(
+          eq(s.workItemClaim.organizationId, organizationId),
+          eq(s.workItemClaim.projectId, projectId),
+          inArray(
+            s.workItemClaim.id,
+            due
+              .filter((d) => d.claim.projectId === projectId)
+              .map((d) => d.claim.id),
+          ),
+        ),
+      );
+    await projectClaims(tx, organizationId, projectId, before);
+  }
+  return due.length;
+}
+
 // Expires every starting or active claim of the organization whose lease
 // ended. Returns how many.
 export async function expireStaleClaims(
@@ -751,7 +815,9 @@ export async function claimItem(
           ),
         );
       if (!row) throw new DomainError("not_found", "This item is unavailable.");
-      // A claim whose lease ran out no longer holds the item.
+      // A claim whose lease ran out no longer holds the item; one whose
+      // session still waits for a runner keeps it.
+      await renewQueuedSessionClaims(tx, organizationId, now);
       const held = await liveClaimOf(tx, organizationId, input.workItemId);
       if (held && isExpired(held, now)) {
         const before = await claimOrganizationEntities(

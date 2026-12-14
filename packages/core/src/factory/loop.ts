@@ -124,7 +124,7 @@ function plainMessage(body: string) {
 // ------------------------------------------------------ claims' ports
 
 const claimAgents: ClaimAgentDirectory = {
-  agents: async (tx, organizationId) => {
+  agents: async (tx, organizationId, now = new Date()) => {
     const rows = await tx
       .select()
       .from(s.agent)
@@ -157,9 +157,12 @@ const claimAgents: ClaimAgentDirectory = {
       // The runner side's own rule (`runnerCanRun`) for the session a
       // dispatch starts, which asks for the agent's default runner if any.
       runnable: runners.some((runner) =>
-        runnerCanRun(runner, agentEntity(a), {
-          requestedRunnerId: a.defaultRunnerId,
-        }),
+        runnerCanRun(
+          runner,
+          agentEntity(a),
+          { requestedRunnerId: a.defaultRunnerId },
+          now.getTime(),
+        ),
       ),
     }));
   },
@@ -232,11 +235,13 @@ const launcher = (db: Database): AgentSessionLauncher => ({
           workItemId: request.workItemId,
           sessionId,
           channelId,
-          // Started by the policy; the owner stays accountable.
+          // Started by the policy, under its claim; the owner stays
+          // accountable.
           startedByPolicy: policy
             ? {
                 level: policy.level === "autopilot" ? "autopilot" : "build",
                 setById: policy.setById,
+                claimId: request.claimId,
               }
             : null,
         },

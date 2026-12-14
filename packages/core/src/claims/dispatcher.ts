@@ -13,7 +13,6 @@ import {
 } from "@lictory/core/claims/ports";
 import { claimOrganizationEntities } from "@lictory/core/claims/projections";
 import { followItemClaim } from "@lictory/core/claims/follow";
-import { renewQueuedSessionClaims } from "@lictory/core/claims/session-follow";
 import {
   CLAIM_LEASE_MS,
   STARTING_LEASE_MS,
@@ -29,6 +28,7 @@ import {
   projectClaims,
   projectFacts,
   recordDispatchFailure,
+  renewQueuedSessionClaims,
 } from "@lictory/core/claims/service";
 import { requireStep } from "@lictory/core/domain/errors";
 import {
@@ -90,7 +90,7 @@ async function reserve(
     );
   if (!policies.length) return [];
   const roster = await organizationDirectory(tx, organizationId);
-  const agents = await claimPorts().agents.agents(tx, organizationId);
+  const agents = await claimPorts().agents.agents(tx, organizationId, now);
   const reservations: Reservation[] = [];
   for (const row of policies) {
     const policy = effectiveAutonomy(row);

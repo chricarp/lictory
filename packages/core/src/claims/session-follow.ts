@@ -4,6 +4,7 @@ import { claim as claimMachine } from "@lictory/core/contracts/state-machines";
 import { claimOrganizationEntities } from "@lictory/core/claims/projections";
 import {
   CLAIM_LEASE_MS,
+  RENEW_WHEN_LEFT_MS,
   claimDetail,
   endClaim,
   recordActivity,
@@ -36,10 +37,6 @@ import { signalWork } from "@lictory/core/jobs/signal";
 // merged, checks, sign-offs). The claim holds the item that long before its
 // lease ends; a person releases it sooner when the work is abandoned.
 export const DELIVERY_HOLD_MS = 7 * 24 * 60 * 60_000;
-
-// Renewed at most this often: heartbeats come every few seconds, the lease
-// lasts fifteen minutes.
-const RENEW_WHEN_LEFT_MS = CLAIM_LEASE_MS - 5 * 60_000;
 
 const sessionClaims = (
   db: Database,
@@ -107,68 +104,6 @@ export async function renewSessionClaims(
     }
     return renewed;
   });
-}
-
-/**
- * Renews the claims whose session is still queued: it waits for a runner
- * slot (every runner busy, or none online), and waiting is not a failed
- * attempt. Called by the dispatcher under the organization lock, before it
- * expires stale claims. Only a live session that no runner holds yet keeps
- * its claim this way; once a runner holds it, its heartbeats renew the
- * claim (`renewSessionClaims`), and a session that ended or is gone renews
- * nothing, so its claim's lease runs out.
- */
-export async function renewQueuedSessionClaims(
-  tx: Tx,
-  organizationId: string,
-  now: Date,
-) {
-  const due = await tx
-    .select({ claim: s.workItemClaim })
-    .from(s.workItemClaim)
-    .innerJoin(
-      s.agentSession,
-      and(
-        eq(s.agentSession.organizationId, s.workItemClaim.organizationId),
-        eq(s.agentSession.id, s.workItemClaim.agentSessionId),
-      ),
-    )
-    .where(
-      and(
-        eq(s.workItemClaim.organizationId, organizationId),
-        eq(s.workItemClaim.state, "active"),
-        eq(s.agentSession.status, "queued"),
-        lt(
-          s.workItemClaim.leaseExpiresAt,
-          new Date(now.getTime() + RENEW_WHEN_LEFT_MS),
-        ),
-      ),
-    );
-  for (const { claim } of due) requireStep(claimMachine, claim.state, "renew");
-  for (const projectId of new Set(due.map((d) => d.claim.projectId))) {
-    const before = await claimOrganizationEntities(
-      tx,
-      organizationId,
-      projectId,
-    );
-    await tx
-      .update(s.workItemClaim)
-      .set({ leaseExpiresAt: new Date(now.getTime() + CLAIM_LEASE_MS) })
-      .where(
-        and(
-          eq(s.workItemClaim.organizationId, organizationId),
-          eq(s.workItemClaim.projectId, projectId),
-          inArray(
-            s.workItemClaim.id,
-            due
-              .filter((d) => d.claim.projectId === projectId)
-              .map((d) => d.claim.id),
-          ),
-        ),
-      );
-    await projectClaims(tx, organizationId, projectId, before);
-  }
-  return due.length;
 }
 
 /**

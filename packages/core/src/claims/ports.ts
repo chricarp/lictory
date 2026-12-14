@@ -29,7 +29,8 @@ export type FactoryAgent = {
 };
 
 export type AgentDirectory = {
-  agents(tx: Tx, organizationId: string): Promise<FactoryAgent[]>;
+  // `now`: the caller's clock, for whether a runner is online (`runnable`).
+  agents(tx: Tx, organizationId: string, now?: Date): Promise<FactoryAgent[]>;
 };
 
 // What the dispatcher asks the Factory module to start. The claim is already
