@@ -168,11 +168,11 @@ export function SetupChecklist({
                     {step.note}
                   </span>
                 ))}
-              {!step.done && (
+              {!step.done && (step.detail || !step.action) && (
                 <span className="block text-xs leading-4 text-muted-foreground">
-                  {step.action
-                    ? step.detail
-                    : `${step.detail} · An administrator sets this up`}
+                  {[step.detail, !step.action && "An administrator sets this up"]
+                    .filter(Boolean)
+                    .join(" · ")}
                 </span>
               )}
             </span>

@@ -386,7 +386,7 @@ export function ReleaseDialog({
   return (
     <Dialog
       title="Release this claim?"
-      description={`${agent} stops holding the item. It returns to its status before the claim and is not dispatched again until retried. The agent's session keeps running.`}
+      description={`The item returns to its earlier status and waits for a retry; ${agent}'s session keeps running.`}
       onClose={onClose}
       onSubmit={() => void release()}
       footer={

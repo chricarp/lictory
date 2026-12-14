@@ -10,6 +10,7 @@ import { relativeTime } from "@lictory/core/lib/work-items";
 import { agentUsesConnectors } from "@lictory/core/connectors/rules";
 import { Button } from "@lictory/ui/button";
 import { Checkbox } from "@lictory/ui/checkbox";
+import { Dialog } from "@lictory/ui/dialog";
 import { Input } from "@lictory/ui/input";
 import { Segmented, SegmentedItem } from "@lictory/ui/segmented";
 import { StatusChip } from "@lictory/ui/status-chip";
@@ -80,7 +81,8 @@ export function OrganizationConnectors() {
         id="connectors"
         icon={<Plug />}
         title="Connectors"
-        description="Outside systems, such as analytics, error tracking or the support desk, that agents working in Lictory can use. Lictory calls them with the organization's token: every tool you enable is access you give."
+        description="Calls use the organization's token."
+        learnMore="connectors"
         action={
           isAdmin &&
           !adding && (
@@ -89,7 +91,6 @@ export function OrganizationConnectors() {
             </Button>
           )
         }
-        footer="Remote MCP servers (Streamable HTTP). New tools start disabled; a tool that disappears or changes is disabled until you enable it again."
       >
         {adding && (
           <ConnectorForm
@@ -170,6 +171,7 @@ function ConnectorRow({
 }) {
   const { organization, isAdmin } = useWorkspace();
   const [editing, setEditing] = useState(false);
+  const [removing, setRemoving] = useState(false);
   const [pending, setPending] = useState<string | null>(null);
   const [error, setError] = useState<string>();
   const detailsId = useId();
@@ -201,18 +203,12 @@ function ConnectorRow({
         ).connector,
       ),
     );
-  const remove = () => {
-    if (
-      !window.confirm(
-        `Remove ${connector.name}? Its token is forgotten and every agent loses it.`,
-      )
-    )
-      return;
-    void run("remove", async () => {
+  const remove = () =>
+    run("remove", async () => {
       await callCapability("deleteConnector", ids);
+      setRemoving(false);
       onRemoved();
     });
-  };
   const failure = problem ?? connector.lastError;
 
   return (
@@ -288,14 +284,45 @@ function ConnectorRow({
                 size="sm"
                 variant="ghost"
                 disabled={pending !== null}
-                onClick={remove}
+                onClick={() => {
+                  setError(undefined);
+                  setRemoving(true);
+                }}
               >
                 <Trash2 className="size-3.5" aria-hidden />
                 Remove
               </Button>
             </div>
           )}
-          <InlineError>{error}</InlineError>
+          {!removing && <InlineError>{error}</InlineError>}
+          {removing && (
+            <Dialog
+              title={`Remove ${connector.name}?`}
+              description="Its token is deleted and every agent loses it."
+              onClose={() => setRemoving(false)}
+              onSubmit={() => void remove()}
+              footer={
+                <>
+                  <Button
+                    type="button"
+                    variant="ghost"
+                    onClick={() => setRemoving(false)}
+                  >
+                    Cancel
+                  </Button>
+                  <Button
+                    type="submit"
+                    variant="danger"
+                    disabled={pending !== null}
+                  >
+                    {pending === "remove" ? "Removing…" : "Remove"}
+                  </Button>
+                </>
+              }
+            >
+              <InlineError>{error}</InlineError>
+            </Dialog>
+          )}
           {editing && (
             <ConnectorForm
               connector={connector}
@@ -373,9 +400,7 @@ function ToolList({
                   {tool.name}
                 </span>
                 {tool.readOnlyHint && (
-                  <StatusChip title="The server says this tool only reads. A claim, not a guarantee.">
-                    Says read-only
-                  </StatusChip>
+                  <StatusChip>Says read-only</StatusChip>
                 )}
                 {tool.destructiveHint && (
                   <StatusChip tone="attention">Says destructive</StatusChip>

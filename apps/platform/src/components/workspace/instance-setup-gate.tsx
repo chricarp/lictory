@@ -18,18 +18,9 @@ import { useWorkspace } from "@lictory/platform/components/workspace/provider";
 import { PageTitle } from "@lictory/platform/routes/title";
 
 const adminSteps = [
-  {
-    title: "Choose a provider",
-    detail: "A cloud API or a self-hosted server.",
-  },
-  {
-    title: "Add credentials or an endpoint",
-    detail: "Keys are stored encrypted and never shown again.",
-  },
-  {
-    title: "Test and save",
-    detail: "Every organization on this server opens.",
-  },
+  "Choose a provider",
+  "Add credentials or an endpoint",
+  "Test and save",
 ] as const;
 
 // Lictory needs a language model. Until an instance administrator connects
@@ -60,7 +51,7 @@ export function InstanceSetupGate({ children }: { children: ReactNode }) {
             title={title}
             description={
               admin
-                ? "Lictory needs a language model before anyone can use it: a cloud provider, or one on your own servers."
+                ? "Lictory needs a language model before anyone can use it."
                 : "An instance administrator needs to connect a language model before this workspace can open."
             }
           />
@@ -68,19 +59,16 @@ export function InstanceSetupGate({ children }: { children: ReactNode }) {
             <>
               <ol className="space-y-3 rounded-2xl bg-tray p-4 ring-1 ring-border ring-inset">
                 {adminSteps.map((step, index) => (
-                  <li key={step.title} className="flex items-start gap-3">
+                  <li key={step} className="flex items-center gap-3">
                     <span
                       aria-hidden
-                      className="mt-0.5 grid size-5 shrink-0 place-items-center rounded-full bg-card text-[11px] font-semibold text-muted-foreground tabular-nums shadow-(--shadow-border)"
+                      className="grid size-5 shrink-0 place-items-center rounded-full bg-card text-[11px] font-semibold text-muted-foreground tabular-nums shadow-(--shadow-border)"
                     >
                       {index + 1}
                     </span>
-                    <div className="min-w-0 text-[13px] leading-5">
-                      <p className="font-medium text-foreground">
-                        {step.title}
-                      </p>
-                      <p className="text-muted-foreground">{step.detail}</p>
-                    </div>
+                    <span className="min-w-0 text-[13px] leading-5 font-medium text-foreground">
+                      {step}
+                    </span>
                   </li>
                 ))}
               </ol>
