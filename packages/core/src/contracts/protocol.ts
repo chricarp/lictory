@@ -1678,6 +1678,7 @@ const channelHome = z
   .describe("Project (and optionally team) the channel belongs to.");
 // A saved view's name, and the item list's URL query it opens with
 // (`status=started&sort=priority`, without "?").
+const savedViewId = id.describe("Saved view id (from saveView).");
 const savedViewName = z
   .string()
   .trim()
@@ -3199,17 +3200,19 @@ export const commandSchema = z.discriminatedUnion("type", [
   }),
   z.object({
     type: z.literal("renameView"),
-    viewId: id,
+    viewId: savedViewId,
     name: savedViewName,
   }),
   z.object({
     type: z.literal("setViewShared"),
-    viewId: id,
-    shared: z.boolean(),
+    viewId: savedViewId,
+    shared: z
+      .boolean()
+      .describe("true shares it with the project; false makes it personal."),
   }),
   z.object({
     type: z.literal("deleteView"),
-    viewId: id,
+    viewId: savedViewId,
   }),
 ]);
 // Commands on saved views: they write `saved_view`, which is itself

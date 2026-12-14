@@ -1099,7 +1099,7 @@ Rename a saved view: your own personal view, or a view shared with its project (
 | ---------------- | ------ | -------- | ------------------------------------------------------------------------------ |
 | `organizationId` | string | Yes      | Exact organization id or slug from listOrganizations.                          |
 | `mutationId`     | id     |          | Idempotency key. Retrying with the same value never applies the command twice. |
-| `viewId`         | string | Yes      |                                                                                |
+| `viewId`         | string | Yes      | Saved view id (from saveView).                                                 |
 | `name`           | string | Yes      | View name shown in the sidebar.                                                |
 
 ```json title="renameView arguments"
@@ -1121,8 +1121,8 @@ Share your saved view with its project (`shared: true`) or stop sharing a shared
 | ---------------- | ------- | -------- | ------------------------------------------------------------------------------ |
 | `organizationId` | string  | Yes      | Exact organization id or slug from listOrganizations.                          |
 | `mutationId`     | id      |          | Idempotency key. Retrying with the same value never applies the command twice. |
-| `viewId`         | string  | Yes      |                                                                                |
-| `shared`         | boolean | Yes      |                                                                                |
+| `viewId`         | string  | Yes      | Saved view id (from saveView).                                                 |
+| `shared`         | boolean | Yes      | true shares it with the project; false makes it personal.                      |
 
 ```json title="setViewShared arguments"
 {
@@ -1143,7 +1143,7 @@ Delete a saved view: your own personal view, or a view shared with its project (
 | ---------------- | ------ | -------- | ------------------------------------------------------------------------------ |
 | `organizationId` | string | Yes      | Exact organization id or slug from listOrganizations.                          |
 | `mutationId`     | id     |          | Idempotency key. Retrying with the same value never applies the command twice. |
-| `viewId`         | string | Yes      |                                                                                |
+| `viewId`         | string | Yes      | Saved view id (from saveView).                                                 |
 
 ```json title="deleteView arguments"
 {
