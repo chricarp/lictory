@@ -57,8 +57,6 @@ export function FactorySessions() {
   // The filters live in the URL, so Back from a session returns to them.
   const [params, setParams] = useListParams();
   const filter = readChoice(params, "status", filterValues);
-  const agentId = params.get("agent") ?? ANY;
-  const starterId = params.get("starter") ?? ANY;
   const [shown, setShown] = useState(PAGE);
   const setFilter = (next: Filter) =>
     setParams({ status: next === "all" ? undefined : next });
@@ -97,6 +95,15 @@ export function FactorySessions() {
         : []),
     ];
   }, [sessions, userId, memberName]);
+  // An id that names no choice reads as unset.
+  const agentParam = params.get("agent");
+  const agentId = agentChoices.some((a) => a.id === agentParam)
+    ? agentParam!
+    : ANY;
+  const starterParam = params.get("starter");
+  const starterId = starterChoices.some((p) => p.id === starterParam)
+    ? starterParam!
+    : ANY;
   const listed = useMemo(() => {
     const statuses = filters.find((f) => f.value === filter)?.statuses ?? [];
     return sessions

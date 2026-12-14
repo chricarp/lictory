@@ -100,21 +100,28 @@ export function NotificationFeed() {
   // The filters live in the URL, so Back from a notification returns to
   // them on Updates.
   const [params, setParams] = useListParams();
+  // An id that names no project or team reads as unset.
+  const projectParam = params.get("project");
+  const projectId = projects.some((p) => p.id === projectParam)
+    ? projectParam
+    : null;
+  const team = delivery.teams.get(params.get("team") ?? "");
+  const teamId = team && !team.archivedAt ? team.id : null;
   const filters = useMemo<Filters>(() => {
     const everywhere = params.get("everywhere") === "1";
     const category = params.get("type");
     return {
       status: readChoice(params, "status", statuses),
       everywhere,
-      projectId: everywhere ? null : params.get("project"),
-      teamId: everywhere ? null : params.get("team"),
+      projectId: everywhere ? null : projectId,
+      teamId: everywhere ? null : teamId,
       category: notificationCategories.includes(
         category as NotificationCategory,
       )
         ? (category as NotificationCategory)
         : null,
     };
-  }, [params]);
+  }, [params, projectId, teamId]);
   const setFilters = (change: (f: Filters) => Filters) => {
     const next = change(filters);
     setParams({

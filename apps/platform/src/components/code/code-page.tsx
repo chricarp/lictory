@@ -257,8 +257,16 @@ function PullRequests() {
   const [params, setParams] = useListParams();
   const state = readChoice(params, "state", pullRequestStates);
   const who = readChoice(params, "who", whoValues);
-  const repositoryId = params.get("repository") ?? "";
-  const projectId = params.get("project") ?? "";
+  // An id that names no choice (a removed repository, an archived project)
+  // reads as unset rather than as a filter the picker cannot show.
+  const repositoryParam = params.get("repository");
+  const repositoryId = repositories.some((r) => r.id === repositoryParam)
+    ? repositoryParam!
+    : "";
+  const projectParam = params.get("project");
+  const projectId = projects.some((p) => p.id === projectParam && !p.archivedAt)
+    ? projectParam!
+    : "";
   const setState = (next: (typeof pullRequestStates)[number]) =>
     setParams({ state: next === "open" ? undefined : next });
   const setWho = (next: Who) =>
