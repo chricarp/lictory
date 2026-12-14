@@ -42,11 +42,14 @@ export function run(
         });
     let stdout = "";
     let stderr = "";
-    child.stdout?.on("data", (chunk: Buffer) => {
-      if (stdout.length < outputCap) stdout += chunk.toString();
+    // Decoded as one stream: a character split across chunks stays whole.
+    child.stdout?.setEncoding("utf8");
+    child.stderr?.setEncoding("utf8");
+    child.stdout?.on("data", (chunk: string) => {
+      if (stdout.length < outputCap) stdout += chunk;
     });
-    child.stderr?.on("data", (chunk: Buffer) => {
-      if (stderr.length < outputCap) stderr += chunk.toString();
+    child.stderr?.on("data", (chunk: string) => {
+      if (stderr.length < outputCap) stderr += chunk;
     });
     if (options.input !== undefined) child.stdin?.end(options.input);
     const timer = options.timeoutMs

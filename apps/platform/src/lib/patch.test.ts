@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { numberPatch, splitDiff } from "@lictory/platform/lib/patch";
+import { fileDiff, numberPatch, splitDiff } from "@lictory/platform/lib/patch";
 
 void test("diff lines carry their numbers in the old and the new file", () => {
   const lines = numberPatch(
@@ -72,4 +72,49 @@ void test("a session's diff splits by file, binary files say so and a cut file i
   const cut = `${diff}diff --git a/big.ts b/big.ts\n@@ -1 +1 @@\n-a\n… (900 more characters)`;
   assert.equal(splitDiff(cut).has("big.ts"), false);
   assert.equal(splitDiff(cut).size, 4);
+});
+
+void test("a changed file shows its diff, says binary, or says the diff left it out", () => {
+  const patches = splitDiff(
+    [
+      "diff --git a/a.ts b/a.ts",
+      "@@ -1 +1 @@",
+      "-1",
+      "+2",
+      "diff --git a/logo.png b/logo.png",
+      "Binary files a/logo.png and b/logo.png differ",
+      "diff --git a/old.ts b/new.ts",
+      "similarity index 100%",
+      "rename from old.ts",
+      "rename to new.ts",
+      "",
+    ].join("\n"),
+  );
+  assert.deepEqual(
+    fileDiff({ path: "a.ts", additions: 1, deletions: 1 }, patches),
+    {
+      kind: "diff",
+      hunks: "@@ -1 +1 @@\n-1\n+2",
+    },
+  );
+  assert.deepEqual(fileDiff({ path: "logo.png" }, patches), { kind: "binary" });
+  assert.equal(
+    fileDiff({ path: "new.ts", additions: 0, deletions: 0 }, patches),
+    null,
+  );
+  assert.deepEqual(
+    fileDiff({ path: "bun.lock", additions: 900, deletions: 4 }, patches),
+    {
+      kind: "too large",
+    },
+  );
+  // No diff in the event at all: counted lines still say it was left out.
+  assert.deepEqual(
+    fileDiff({ path: "bun.lock", additions: 900, deletions: 4 }, null),
+    {
+      kind: "too large",
+    },
+  );
+  // A harness's own list of edits has neither counts nor a diff.
+  assert.equal(fileDiff({ path: "a.ts" }, null), null);
 });

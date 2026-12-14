@@ -70,3 +70,24 @@ function sectionPath(lines: string[]) {
     ? path
     : null;
 }
+
+// What a changed file in a session shows: its diff, that it is binary, that
+// the runner's diff left it out (it counts lines, or other files have a
+// diff, but it has none), or nothing (a harness's own list of edits).
+export type FileDiff =
+  | { kind: "diff"; hunks: string }
+  | { kind: "binary" }
+  | { kind: "too large" }
+  | null;
+
+export function fileDiff(
+  change: { path?: string; additions?: number; deletions?: number },
+  patches: ReadonlyMap<string, FilePatch> | null,
+): FileDiff {
+  const patch = patches?.get(change.path ?? "");
+  if (patch?.hunks) return { kind: "diff", hunks: patch.hunks };
+  if (patch?.binary) return { kind: "binary" };
+  if (patch) return null;
+  const lines = (change.additions ?? 0) + (change.deletions ?? 0);
+  return patches || lines > 0 ? { kind: "too large" } : null;
+}

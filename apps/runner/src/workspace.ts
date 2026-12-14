@@ -185,20 +185,26 @@ const kinds: Record<string, FileChange["kind"]> = {
   R: "rename",
 };
 
-// Paths as they are, so the platform can match a diff section to its file.
+// Paths as they are, so the platform can match a diff section to its file,
+// and the same rename detection and headers whatever the host's git config.
 const plainPaths = ["-c", "core.quotePath=false"];
+const diffFlags = ["-M", "--src-prefix=a/", "--dst-prefix=b/"];
+
+// A changed file, and the paths git compares for it (a rename's old one too).
+type Changed = { change: FileChange; paths: string[] };
 
 // `git diff --name-status -z` and `--numstat -z` list the same files in the
 // same order; a rename names its old path, then its new one.
-function changedFiles(nameStatus: string, numstat: string): FileChange[] {
-  const files: FileChange[] = [];
+function changedFiles(nameStatus: string, numstat: string): Changed[] {
+  const files: Changed[] = [];
   const names = nameStatus.split("\0");
   for (let i = 0; i < names.length - 1;) {
     const status = names[i++]!;
     const kind = kinds[status[0]!] ?? "modify";
     // Renames and copies carry two paths.
-    if (status[0] === "R" || status[0] === "C") i++;
-    files.push({ path: names[i++] ?? "", kind });
+    const from = status[0] === "R" || status[0] === "C" ? names[i++] : null;
+    const path = names[i++] ?? "";
+    files.push({ change: { path, kind }, paths: from ? [from, path] : [path] });
   }
   const counts = numstat.split("\0");
   for (let i = 0, file = 0; i < counts.length - 1 && file < files.length;) {
@@ -206,7 +212,7 @@ function changedFiles(nameStatus: string, numstat: string): FileChange[] {
     // A rename's paths follow in their own fields.
     if (path === "") i += 2;
     if (additions !== "-" && deletions !== "-")
-      Object.assign(files[file]!, {
+      Object.assign(files[file]!.change, {
         additions: Number(additions),
         deletions: Number(deletions),
       });
@@ -215,23 +221,39 @@ function changedFiles(nameStatus: string, numstat: string): FileChange[] {
   return files;
 }
 
-// The diff, one section per file in the order of `files`, cut to whole
-// sections that keep the file_change event inside `limits.eventBytes`.
+const eventSize = (changes: FileChange[], diff = "") =>
+  JSON.stringify({ changes, diff, truncated: false }).length;
+
+// The file list as it fits one file_change event: without line counts if
+// they do not fit, then without the last files.
+function fitChanges(changes: FileChange[]) {
+  if (eventSize(changes) <= limits.eventBytes) return changes;
+  const plain = changes.map(({ path, kind }) => ({ path, kind }));
+  let n = plain.length;
+  while (n > 0 && eventSize(plain.slice(0, n)) > limits.eventBytes) n--;
+  return plain.slice(0, n);
+}
+
+// Whole sections of `diff`, smallest first, while they fit beside `files`
+// in one event; kept in git's order.
 function boundDiff(diff: string, files: FileChange[]) {
-  const room =
-    limits.eventBytes -
-    JSON.stringify({ changes: files, diff: "", truncated: false }).length;
-  const sections = diff
-    .split(/^(?=diff --git )/m)
-    .filter(Boolean)
-    .slice(0, files.length);
-  let kept = "";
-  for (const section of sections) {
-    const next = kept + section;
-    if (next.length <= limits.output && JSON.stringify(next).length <= room)
-      kept = next;
+  const room = limits.eventBytes - eventSize(files);
+  const sections = diff.split(/^(?=diff --git )/m).filter(Boolean);
+  const kept = new Set<number>();
+  let length = 0;
+  let json = 0;
+  for (const index of sections
+    .map((_, i) => i)
+    .sort((x, y) => sections[x]!.length - sections[y]!.length)) {
+    const section = sections[index]!;
+    const escaped = JSON.stringify(section).length - 2;
+    if (length + section.length > limits.output || json + escaped > room)
+      continue;
+    kept.add(index);
+    length += section.length;
+    json += escaped;
   }
-  return kept || null;
+  return sections.filter((_, i) => kept.has(i)).join("") || null;
 }
 
 // Commits what the agent left uncommitted and pushes the session's branch.
@@ -258,13 +280,24 @@ export async function deliverWorkspace(
     await git(["rev-list", "--count", `${workspace.baseCommit}..HEAD`], path),
   );
   const range = `${workspace.baseCommit}..HEAD`;
-  const files = changedFiles(
-    await git([...plainPaths, "diff", "--name-status", "-z", range], path),
-    await git([...plainPaths, "diff", "--numstat", "-z", range], path),
+  const changed = changedFiles(
+    await git(
+      [...plainPaths, "diff", ...diffFlags, "--name-status", "-z", range],
+      path,
+    ),
+    await git(
+      [...plainPaths, "diff", ...diffFlags, "--numstat", "-z", range],
+      path,
+    ),
   ).slice(0, 200);
-  const diff = files.length
-    ? await patch(workspace, range, files, fresh ?? null)
-    : null;
+  const files = fitChanges(changed.map((c) => c.change));
+  const diff = await patch(
+    workspace,
+    range,
+    changed.slice(0, files.length),
+    files,
+    fresh ?? null,
+  );
   if (!commits) return { branch: null, commits, files, diff };
   const repository = fresh ?? workspace.repository;
   try {
@@ -290,33 +323,64 @@ export async function deliverWorkspace(
 }
 
 // The unified diff for the session page: best effort, never in the way of
-// delivering the branch. Credentials are hidden like in error messages.
+// delivering the branch. Only files whose line counts could fit are asked
+// for, smallest first, so one huge file never hides the others. Credentials
+// are hidden like in error messages.
 async function patch(
   workspace: Workspace,
   range: string,
+  changed: Changed[],
   files: FileChange[],
   fresh: Repository | null,
 ) {
-  const result = await run(
-    "git",
-    [
-      ...plainPaths,
-      "diff",
-      "--no-color",
-      "--no-ext-diff",
-      "--no-textconv",
-      range,
-    ],
-    { cwd: workspace.path, timeoutMs: 60_000 },
-  );
-  if (result.code !== 0) return null;
-  // Output past the capture limit is cut mid-file: drop that last file.
-  const whole =
-    result.stdout.length >= outputCap
-      ? result.stdout.slice(0, result.stdout.lastIndexOf("\ndiff --git ") + 1)
-      : result.stdout;
-  return boundDiff(redact(redact(whole, workspace.repository), fresh), files);
+  let estimate = 0;
+  const wanted = new Set<Changed>();
+  for (const file of changed
+    .slice()
+    .sort((x, y) => lines(x.change) - lines(y.change))) {
+    // At least a header and two characters a line.
+    estimate += 100 + 2 * lines(file.change);
+    if (estimate > limits.output) break;
+    wanted.add(file);
+  }
+  const candidates = changed.filter((file) => wanted.has(file));
+  if (!candidates.length) return null;
+  const diffOf = async (files: Changed[]) => {
+    const result = await run(
+      "git",
+      [
+        ...plainPaths,
+        "diff",
+        ...diffFlags,
+        "--no-color",
+        "--no-ext-diff",
+        "--no-textconv",
+        range,
+        "--",
+        ...files.flatMap((file) => file.paths.map((p) => `:(literal)${p}`)),
+      ],
+      { cwd: workspace.path, timeoutMs: 60_000 },
+    );
+    return result.code === 0 ? result.stdout : null;
+  };
+  let whole = await diffOf(candidates);
+  if (whole !== null && whole.length >= outputCap) {
+    // A file with very long lines was cut short: ask file by file instead
+    // and leave out what is cut again.
+    const parts: string[] = [];
+    for (const file of candidates) {
+      const one = await diffOf([file]);
+      if (one !== null && one.length < outputCap) parts.push(one);
+    }
+    whole = parts.join("");
+  }
+  return whole
+    ? boundDiff(redact(redact(whole, workspace.repository), fresh), files)
+    : null;
 }
+
+const lines = (change: FileChange) =>
+  (change.additions ?? 0) + (change.deletions ?? 0);
 
 export async function removeWorkspace(workspace: Workspace) {
   if (workspace.cache)

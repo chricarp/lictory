@@ -225,6 +225,8 @@ void test("a session's worktree comes from the cache, commits are pushed to its 
       1,
     )}\n`,
   );
+  // One line too long to read whole hides no other file.
+  await writeFile(join(first.path, "a.min.js"), `${"x".repeat(1_100_000)}\n`);
   await writeFile(
     join(first.path, "señal.ts"),
     "export const token = 'tok-9f8e7d';\n",
@@ -250,12 +252,13 @@ void test("a session's worktree comes from the cache, commits are pushed to its 
   assert.deepEqual(delivered.files, [
     { path: "HISTORY.md", kind: "rename", additions: 0, deletions: 0 },
     { path: "README.md", kind: "modify", additions: 3, deletions: 1 },
+    { path: "a.min.js", kind: "add", additions: 1, deletions: 0 },
     { path: "fixtures.json", kind: "add", additions: 6002, deletions: 0 },
     { path: "logo.png", kind: "add" },
     { path: "refunds.ts", kind: "add", additions: 1, deletions: 0 },
     { path: "señal.ts", kind: "add", additions: 1, deletions: 0 },
   ]);
-  // Whole files only: the large one is left out, the binary one says so,
+  // Whole files only: the large ones are left out, the binary one says so,
   // and the event fits its limit without being cut.
   const diff = delivered.diff ?? "";
   assert.deepEqual(diff.match(/^diff --git .*$/gm), [
@@ -285,7 +288,7 @@ void test("a session's worktree comes from the cache, commits are pushed to its 
       "--name-only",
       "lictory/pay-1-abc",
     ),
-    "HISTORY.md\nREADME.md\nfixtures.json\nlogo.png\nrefunds.ts\nseñal.ts",
+    "HISTORY.md\nREADME.md\na.min.js\nfixtures.json\nlogo.png\nrefunds.ts\nseñal.ts",
   );
   await removeWorkspace(first);
 
@@ -303,6 +306,29 @@ void test("a session's worktree comes from the cache, commits are pushed to its 
   );
   assert.equal(nothing.branch, null);
   await removeWorkspace(second);
+
+  // Many files: the list drops its line counts to fit one event, and the
+  // diff takes what room is left.
+  const third = await prepareWorkspace(work, "session-1c", repository);
+  for (let i = 0; i < 200; i++)
+    await writeFile(
+      join(
+        third.path,
+        `refund-step-${String(i).padStart(3, "0")}-${"x".repeat(20)}.ts`,
+      ),
+      `export const step = ${i};\n`,
+    );
+  const many = await deliverWorkspace(
+    third,
+    { name: "Forge", email: "forge@agents.lictory.invalid" },
+    "Refund steps",
+  );
+  assert.equal(many.files.length, 200);
+  assert.ok(many.files.every((f) => f.additions === undefined));
+  assert.ok(many.diff?.startsWith("diff --git a/refund-step-000-"));
+  const large = { changes: many.files, diff: many.diff };
+  assert.deepEqual(boundEvent(large), large);
+  await removeWorkspace(third);
 });
 
 void test("the scripted harness walks its script with steering and approval", async () => {

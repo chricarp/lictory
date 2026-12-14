@@ -30,7 +30,7 @@ import type {
   SessionEventRow,
 } from "@lictory/core/factory/entities";
 import { cn } from "@lictory/core/lib/utils";
-import { splitDiff } from "@lictory/platform/lib/patch";
+import { fileDiff, splitDiff } from "@lictory/platform/lib/patch";
 import { PatchView } from "@lictory/platform/components/code/patch-view";
 import { StatusChip } from "@lictory/ui/status-chip";
 import { Markdown } from "@lictory/platform/components/items/markdown";
@@ -458,7 +458,7 @@ type FileChange = {
 };
 
 // The files a step changed. The runner's last list carries line counts and
-// the diff of every file that fit; each such file opens to its diff.
+// the diff of the files that fit; each such file opens to its diff.
 function FileChanges({ data }: { data: Data }) {
   const changes = Array.isArray(data.changes)
     ? (data.changes as FileChange[])
@@ -472,27 +472,23 @@ function FileChanges({ data }: { data: Data }) {
       className="ml-8 overflow-hidden rounded-lg bg-card py-1 shadow-(--shadow-border)"
     >
       {changes.map((change, index) => {
-        const patch = patches?.get(change.path ?? "");
+        const shown = fileDiff(change, patches);
         const row = (
           <>
             <FileLabel change={change} />
-            {patch?.binary ? (
+            {shown?.kind === "binary" && (
               <span className="shrink-0 text-muted-foreground">
                 Binary file
               </span>
-            ) : (
-              patches &&
-              !patch && (
-                <span className="shrink-0 text-muted-foreground">
-                  Too large
-                </span>
-              )
+            )}
+            {shown?.kind === "too large" && (
+              <span className="shrink-0 text-muted-foreground">Too large</span>
             )}
           </>
         );
         return (
           <li key={`${change.path}-${index}`}>
-            {patch?.hunks ? (
+            {shown?.kind === "diff" ? (
               <Collapsible>
                 <CollapsibleTrigger className="group flex h-7 w-full items-center gap-2 px-2.5 text-left text-xs focus-ring-inset outline-none hover:bg-muted/60">
                   {row}
@@ -503,7 +499,7 @@ function FileChanges({ data }: { data: Data }) {
                 </CollapsibleTrigger>
                 <CollapsiblePanel>
                   <PatchView
-                    patch={patch.hunks}
+                    patch={shown.hunks}
                     label={`Diff of ${change.path}`}
                     className="max-h-96"
                   />
