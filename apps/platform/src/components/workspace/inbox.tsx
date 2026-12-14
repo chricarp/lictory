@@ -382,7 +382,7 @@ export function WaitingRowView({ row }: { row: WaitingRow }) {
     );
   }
   if (row.kind === "pullRequest") {
-    const { pullRequest: pr, reason: codeReason, agentName } = row.entry;
+    const { pullRequest: pr, reason: codeReason, authorLabel } = row.entry;
     const { reason, icon } = codePullRequestReasons[codeReason];
     const noun = pr.provider === "gitlab" ? "Merge request" : "Pull request";
     return (
@@ -393,7 +393,7 @@ export function WaitingRowView({ row }: { row: WaitingRow }) {
         title={
           <>
             <span className="sr-only">
-              {reason} · {noun} #{pr.number} ·{" "}
+              {reason} · {noun} ·{" "}
             </span>
             {pr.title}
           </>
@@ -403,7 +403,7 @@ export function WaitingRowView({ row }: { row: WaitingRow }) {
             <span className="shrink-0 font-medium text-foreground/80">
               {reason}
             </span>
-            {agentName && <span className="shrink-0">{agentName}</span>}
+            {authorLabel && <span className="shrink-0">{authorLabel}</span>}
             <span className="truncate font-mono">{pr.repositoryFullName}</span>
             {codeReason === "ready_to_merge" && (
               <span className="shrink-0">

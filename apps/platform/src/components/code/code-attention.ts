@@ -2,7 +2,6 @@ import { useMemo } from "react";
 import {
   defaultAutonomyPolicy,
   effectiveAutonomy,
-  effectiveDoneChecks,
 } from "@lictory/core/claims/contracts";
 import { byType } from "@lictory/core/lib/work-items";
 import { useWorkspace } from "@lictory/platform/components/workspace/provider";
@@ -18,23 +17,22 @@ import { codePullRequestAttention } from "@lictory/platform/components/code/atte
 // green, unblocked pull requests of an agent I own or in a Build project
 // where I may merge. An entry disappears as soon as its state resolves.
 export function useCodeAttention() {
-  const { userId, view, projects, capabilitiesIn } = useWorkspace();
-  const { repositories, myLogins } = useCodeHosts();
+  const { userId, view, projects, capabilitiesIn, memberName } = useWorkspace();
+  const { repositories, identities, myLogins } = useCodeHosts();
   const { rows: pullRequests } = useCodeList("codePullRequest", "open");
   const { agentById } = useFactory();
 
   return useMemo(() => {
-    const entities = Object.values(view.entities);
     const activeProjects = new Set(projects.map((p) => p.id));
     const repoProjects = new Map(repositories.map((r) => [r.id, r.projectIds]));
+    const loginOwners = new Map(
+      identities.map((i) => [i.login.toLowerCase(), i.userId]),
+    );
     const autonomyByProject = new Map(
-      byType(entities, "autonomyPolicy").map((p) => [
+      byType(Object.values(view.entities), "autonomyPolicy").map((p) => [
         p.projectId,
         effectiveAutonomy(p).level,
       ]),
-    );
-    const doneByProject = new Map(
-      byType(entities, "definitionOfDone").map((d) => [d.projectId, d]),
     );
     return codePullRequestAttention({
       pullRequests,
@@ -46,27 +44,29 @@ export function useCodeAttention() {
         autonomyByProject.get(id) ?? defaultAutonomyPolicy.level,
       canMergeProject: (id) =>
         activeProjects.has(id) && capabilitiesIn(id).changeProperties,
-      ciRequired: (id) =>
-        effectiveDoneChecks(doneByProject.get(id)).some(
-          (c) => c.kind === "checks_passed",
-        ),
-    }).map((entry) => ({
-      ...entry,
-      agentName:
-        (entry.pullRequest.agentId
-          ? agentById.get(entry.pullRequest.agentId)?.name
-          : undefined) ??
-        entry.pullRequest.openedVia ??
-        null,
-    }));
+    }).map((entry) => {
+      const pr = entry.pullRequest;
+      const agentName =
+        (pr.agentId ? agentById.get(pr.agentId)?.name : undefined) ??
+        pr.openedVia;
+      const authorId =
+        (pr.authorLogin
+          ? loginOwners.get(pr.authorLogin.toLowerCase())
+          : undefined) ?? pr.openedById;
+      const authorLabel =
+        agentName ?? (authorId ? memberName(authorId) : pr.authorLogin);
+      return { ...entry, authorLabel };
+    });
   }, [
     pullRequests,
     userId,
     myLogins,
     repositories,
+    identities,
     view.entities,
     projects,
     capabilitiesIn,
+    memberName,
     agentById,
   ]);
 }

@@ -51,7 +51,6 @@ export function codePullRequestAttention<PR extends CodePullRequestCandidate>({
   repositoryProjectIds,
   autonomyLevel,
   canMergeProject,
-  ciRequired,
 }: {
   pullRequests: readonly PR[];
   userId: string;
@@ -60,7 +59,6 @@ export function codePullRequestAttention<PR extends CodePullRequestCandidate>({
   repositoryProjectIds: (repositoryId: string) => readonly string[];
   autonomyLevel: (projectId: string) => AutonomyLevel;
   canMergeProject: (projectId: string) => boolean;
-  ciRequired: (projectId: string) => boolean;
 }): CodePullRequestAttention<PR>[] {
   const logins = new Set([...myLogins].map((login) => login.toLowerCase()));
   const out: CodePullRequestAttention<PR>[] = [];
@@ -99,19 +97,18 @@ export function codePullRequestAttention<PR extends CodePullRequestCandidate>({
     const ownsAgent = ownerId === userId;
 
     const repoProjects = repositoryProjectIds(pr.repositoryId);
+    const canMergeRepo = repoProjects.some((id) => canMergeProject(id));
+    if (!canMergeRepo) continue;
+
     const governingProjects =
       linkedProjects.length > 0 ? linkedProjects : repoProjects;
-    const canMergeRepo = repoProjects.some((id) => canMergeProject(id));
-    const inBuildWhereCanMerge =
-      canMergeRepo &&
-      governingProjects.some(
-        (id) => autonomyLevel(id) === "build" && canMergeProject(id),
-      );
+    const inBuildWhereCanMerge = governingProjects.some(
+      (id) => autonomyLevel(id) === "build" && canMergeProject(id),
+    );
     if (!ownsAgent && !inBuildWhereCanMerge) continue;
 
     if (pr.checks.state !== "success") continue;
-    const requiresCi = linkedProjects.some((id) => ciRequired(id));
-    if (mergeBlockers({ ...pr, ciRequired: requiresCi }).length > 0) continue;
+    if (mergeBlockers(pr).length > 0) continue;
 
     out.push({ pullRequest: pr, reason: "ready_to_merge" });
   }

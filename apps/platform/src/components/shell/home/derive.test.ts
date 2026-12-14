@@ -582,7 +582,6 @@ void test("codePullRequestAttention surfaces review requests until the person re
     repositoryProjectIds: () => [],
     autonomyLevel: () => "assist",
     canMergeProject: () => false,
-    ciRequired: () => true,
   });
   assert.deepEqual(
     result.map((e) => [e.pullRequest.id, e.reason]),
@@ -611,6 +610,23 @@ void test("codePullRequestAttention surfaces green unblocked agent PRs for owner
       { workItemId: "w2", projectId: "assist-proj", source: "agent_session" },
     ],
   });
+  // Agent owner without merge permission in the repository's projects cannot
+  // merge it in Lictory, so it does not wait as ready to merge.
+  const myAgentNoMergePerm = pullRequest({
+    repositoryId: "repo-build-ro",
+    agentId: "forge",
+    agentAuthored: true,
+    openedById: me,
+    links: [
+      { workItemId: "w2b", projectId: "build-ro", source: "agent_session" },
+    ],
+  });
+  const myAgentUnlinkedRepo = pullRequest({
+    repositoryId: "repo-none",
+    agentId: "forge",
+    agentAuthored: true,
+    openedById: me,
+  });
   // Someone else's agent in a Build project where I may merge.
   const buildPr = pullRequest({
     repositoryId: "repo-build",
@@ -620,6 +636,13 @@ void test("codePullRequestAttention surfaces green unblocked agent PRs for owner
     links: [
       { workItemId: "w3", projectId: "build-proj", source: "agent_session" },
     ],
+  });
+  // An unlinked agent PR falls back to its repository's projects for Build.
+  const unlinkedBuildPr = pullRequest({
+    repositoryId: "repo-build",
+    agentId: "graces-agent",
+    agentAuthored: true,
+    openedById: "grace",
   });
   // Human PR in a Build project without a review request does not wait on me.
   const humanBuildPr = pullRequest({
@@ -646,7 +669,8 @@ void test("codePullRequestAttention surfaces green unblocked agent PRs for owner
       { workItemId: "w6", projectId: "assist-proj", source: "agent_session" },
     ],
   });
-  // Autopilot merges linked agent PRs automatically; does not wait to merge.
+  // Autopilot merges linked agent PRs automatically; does not wait to merge
+  // (whether identified by agentId or agentSessionId alone).
   const autopilotPr = pullRequest({
     agentId: "forge",
     agentSessionId: "s-auto",
@@ -654,6 +678,15 @@ void test("codePullRequestAttention surfaces green unblocked agent PRs for owner
     openedById: me,
     links: [
       { workItemId: "w7", projectId: "auto-proj", source: "agent_session" },
+    ],
+  });
+  const autopilotSessionOnlyPr = pullRequest({
+    agentId: null,
+    agentSessionId: "s-auto-only",
+    agentAuthored: true,
+    openedById: me,
+    links: [
+      { workItemId: "w7b", projectId: "auto-proj", source: "agent_session" },
     ],
   });
   // Blockers suppress ready_to_merge.
@@ -730,11 +763,15 @@ void test("codePullRequestAttention surfaces green unblocked agent PRs for owner
     pullRequests: [
       myAgentPr,
       transferredAgentPr,
+      myAgentNoMergePerm,
+      myAgentUnlinkedRepo,
       buildPr,
+      unlinkedBuildPr,
       humanBuildPr,
       buildNoPermPr,
       assistInSharedRepo,
       autopilotPr,
+      autopilotSessionOnlyPr,
       checksPending,
       checksNone,
       checksFailed,
@@ -749,7 +786,6 @@ void test("codePullRequestAttention surfaces green unblocked agent PRs for owner
     repositoryProjectIds: (id) => repoProjects[id] ?? [],
     autonomyLevel: (id) => autonomy[id] ?? "assist",
     canMergeProject: (id) => id === "assist-proj" || id === "build-proj",
-    ciRequired: () => true,
   });
 
   assert.deepEqual(
@@ -757,6 +793,7 @@ void test("codePullRequestAttention surfaces green unblocked agent PRs for owner
     [
       [myAgentPr.id, "ready_to_merge"],
       [buildPr.id, "ready_to_merge"],
+      [unlinkedBuildPr.id, "ready_to_merge"],
       [bothReviewAndReady.id, "review_requested"],
     ],
   );
