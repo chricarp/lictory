@@ -287,6 +287,30 @@ export function sectionContent(content: string, heading: string) {
   return level === undefined ? undefined : body.join("\n");
 }
 
+// The headings of a text, in order, as a person reads them (without
+// emphasis markers), each once: the sections `sectionContent` finds and a
+// discussion can be anchored to. Headings inside fenced code are text.
+export function sectionHeadings(content: string) {
+  const headings: string[] = [];
+  const seen = new Set<string>();
+  let fence: string | undefined;
+  for (const line of content.split(/\r?\n/)) {
+    const marker = /^ {0,3}(`{3,}|~{3,})/.exec(line)?.[1];
+    if (marker && (!fence || marker.startsWith(fence))) {
+      fence = fence ? undefined : marker;
+      continue;
+    }
+    const text = fence
+      ? undefined
+      : /^ {0,3}#{1,6}(?:[ \t]+(.*?))?[ \t#]*$/.exec(line)?.[1];
+    const heading = text?.replace(/[*_`]/g, "").replace(/\s+/g, " ").trim();
+    if (!heading || seen.has(normalizeHeading(heading))) continue;
+    seen.add(normalizeHeading(heading));
+    headings.push(heading);
+  }
+  return headings;
+}
+
 function hasText(markdown: string) {
   return /\S/.test(markdown.replace(/<!--[\s\S]*?-->/g, ""));
 }

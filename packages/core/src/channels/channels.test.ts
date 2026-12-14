@@ -862,6 +862,10 @@ void test("promotion creates the object, links both ways and replays", async () 
   });
   assert.equal(retry.replayed, true);
   assert.equal(retry.workItemId, proposal.workItemId);
+  // The new item's key comes back, so the person can open it before it has
+  // synchronized; a replay returns it too.
+  assert.equal(proposal.key, "PAY-1");
+  assert.equal(retry.key, "PAY-1");
   assert.equal(
     (
       await db
@@ -904,6 +908,7 @@ void test("promotion creates the object, links both ways and replays", async () 
     .from(s.thread)
     .where(eq(s.thread.id, discussion.threadId!));
   assert.equal(opened?.blocking, true);
+  assert.equal(discussion.key, "PAY-1");
   // The decision capability is marked a person's decision.
   const { capabilities } = await import("@lictory/core/capabilities/registry");
   assert.equal(
