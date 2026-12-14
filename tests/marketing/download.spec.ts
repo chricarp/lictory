@@ -141,20 +141,6 @@ const computers: (Visitor & { button: string; file: string })[] = [
     file: "Lictory-mac-universal.dmg",
   },
   {
-    name: "Chrome on Windows arm64",
-    userAgent:
-      "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/142.0.0.0 Safari/537.36",
-    platform: "Win32",
-    userAgentData: {
-      platform: "Windows",
-      mobile: false,
-      architecture: "arm",
-      bitness: "64",
-    },
-    button: "Download for Windows",
-    file: "Lictory-windows-setup.exe",
-  },
-  {
     // The reduced User-Agent string says x86_64; the client hint is right.
     name: "Chrome on Linux arm64",
     userAgent:
@@ -168,14 +154,6 @@ const computers: (Visitor & { button: string; file: string })[] = [
     },
     button: "Download for Linux (arm64)",
     file: "Lictory-linux-arm64.AppImage",
-  },
-  {
-    name: "Firefox on Linux x64",
-    userAgent:
-      "Mozilla/5.0 (X11; Ubuntu; Linux x86_64; rv:145.0) Gecko/20100101 Firefox/145.0",
-    platform: "Linux x86_64",
-    button: "Download for Linux",
-    file: "Lictory-linux-x64.AppImage",
   },
 ];
 
