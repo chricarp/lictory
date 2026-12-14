@@ -393,7 +393,7 @@ export class SessionRun {
         return { outcome: this.reason };
       if (this.reason === "shutdown") {
         await this.events.close();
-        await api.release(lease).catch(() => undefined);
+        await api.release(lease, this.usage).catch(() => undefined);
         return { outcome: "returned" };
       }
       this.state = "finishing";

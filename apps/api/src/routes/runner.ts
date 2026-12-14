@@ -15,6 +15,7 @@ import {
   limits,
   modelRequest,
   registerRequest,
+  releaseRequest,
   startRequest,
 } from "@lictory/core/factory/protocol";
 import {
@@ -292,8 +293,15 @@ export function runnerRoutes() {
     "/api/runner/v1/sessions/:id/release",
     limit(8 * 1024),
     handle(async (runner, c) => {
-      const { leaseToken } = await body(c, startRequest);
-      return releaseRun(db, runner, sessionParam(c), leaseToken);
+      const { leaseToken, usage } = await body(c, releaseRequest);
+      return releaseRun(
+        db,
+        runner,
+        sessionParam(c),
+        leaseToken,
+        undefined,
+        usage,
+      );
     }),
   );
 

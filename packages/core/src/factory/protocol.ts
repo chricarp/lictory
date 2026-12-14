@@ -243,6 +243,11 @@ export const sessionUsage = z.object({
 });
 export type SessionUsage = z.infer<typeof sessionUsage>;
 
+// A harness's or provider's token count as stored: a whole number, zero
+// for anything missing or not a count.
+export const tokenCount = (n: unknown) =>
+  typeof n === "number" && Number.isFinite(n) && n > 0 ? Math.round(n) : 0;
+
 // An agent's usage is summed over this many days (its sessions started
 // since then).
 export const USAGE_DAYS = 7;
@@ -381,6 +386,10 @@ export type Assignment = z.infer<typeof assignment>;
 const leased = z.object({ leaseToken: z.string().min(1).max(200) });
 
 export const startRequest = leased;
+// A runner shutting down hands the session back with its run's usage.
+export const releaseRequest = leased.extend({
+  usage: sessionUsage.optional(),
+});
 
 export const eventsRequest = leased.extend({
   events: z.array(z.unknown()).min(1).max(limits.batchEvents),

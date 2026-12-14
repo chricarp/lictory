@@ -1895,6 +1895,7 @@ export async function releaseRun(
   sessionId: string,
   leaseToken: string,
   now = new Date(),
+  usage?: SessionUsage,
 ) {
   return writeAndPublish(db, runner.organizationId, async (tx, publish) => {
     const session = await leased(tx, runner, sessionId, leaseToken, now);
@@ -1920,6 +1921,8 @@ export async function releaseRun(
       eventSequence,
       assignedAt: null,
       startedAt: null,
+      // What the handed-back run used stays with the session.
+      ...withRunUsage(session, usage),
     });
     await projectSession(tx, row);
     await signalFactory(tx, { organizationId: row.organizationId });
@@ -2197,6 +2200,7 @@ export async function parkHostedSession(
   sessionId: string,
   leaseToken: string,
   now = new Date(),
+  usage?: SessionUsage,
 ) {
   if (!runner.hosted)
     throw new DomainError("validation", "Only Lictory parks its sessions.");
@@ -2209,6 +2213,12 @@ export async function parkHostedSession(
         leaseExpiresAt: null,
       })
       .where(eq(s.agentSession.id, session.id));
+    // A step's usage not yet written with an event is kept with it.
+    if (usage)
+      await projectSession(
+        tx,
+        await updateSession(tx, session.id, withRunUsage(session, usage)),
+      );
     return { status: session.status };
   });
 }

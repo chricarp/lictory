@@ -36,6 +36,7 @@ import {
   modelAccess,
   readInputs,
   recoverExpiredSessions,
+  releaseRun,
   startRun,
 } from "@lictory/core/factory/sessions";
 import {
@@ -872,11 +873,22 @@ void test("a session records what each run used; a repeated report counts once",
   );
   assert.deepEqual(await projected(), later);
 
-  // The runner disappears; the next run starts from nothing and its
-  // completion adds a second run.
-  const expired = new Date(Date.now() + 120_000);
-  await recoverExpiredSessions(db, { now: expired, organizationId });
+  // The runner shuts down and hands the session back with its total; the
+  // next claim reuses the attempt number but is a new run, whose
+  // completion adds to it.
+  const handedBack = { inputTokens: 6_000, outputTokens: 500, turns: 4 };
+  await releaseRun(
+    db,
+    machineRow,
+    session.id,
+    first.leaseToken,
+    undefined,
+    handedBack,
+  );
+  assert.deepEqual(await projected(), handedBack);
+  const expired = new Date();
   const second = (await claimSession(db, machineRow, expired))!;
+  assert.equal(second.attempt, first.attempt);
   await startRun(db, machineRow, session.id, second.leaseToken, expired);
   const finished = {
     inputTokens: 20_000,
@@ -893,7 +905,7 @@ void test("a session records what each run used; a repeated report counts once",
   };
   const done = await completeRun(db, machineRow, session.id, body, expired);
   // The first run reported no cost, so the session's total has none.
-  const total = { inputTokens: 25_000, outputTokens: 1_900, turns: 9 };
+  const total = { inputTokens: 26_000, outputTokens: 2_000, turns: 10 };
   assert.deepEqual(done.usage, total);
   assert.deepEqual(await projected(), total);
   // A completion sent again (its answer lost) is refused and adds nothing.
@@ -933,6 +945,20 @@ void test("a session records what each run used; a repeated report counts once",
     }),
     "forbidden",
   );
+  // An agent limited to a project reads only that project's sessions
+  // (these have none).
+  const scout = await createAgent(ownerId, organizationId);
+  await invoke(web(ownerId), "updateAgent", {
+    organizationId,
+    agentId: scout.id,
+    projectIds: [await project(ownerId, organizationId, "USE")],
+  });
+  const scoped = await agentPrincipal(ownerId, organizationId, scout.id);
+  const seen = (await invoke(context(scoped), "getAgentUsage", {
+    organizationId,
+    agentId: agent.id,
+  })) as { sessions: number; reported: number; usage: unknown };
+  assert.deepEqual([seen.sessions, seen.reported, seen.usage], [0, 0, null]);
 });
 
 void test("a session with no repository that changed files ends with its work recorded as not kept", async () => {

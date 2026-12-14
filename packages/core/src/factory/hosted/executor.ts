@@ -52,6 +52,7 @@ import {
 import {
   limits,
   runnerPhases,
+  tokenCount,
   type SessionUsage,
 } from "@lictory/core/factory/protocol";
 import { heartbeat, type RunnerRow } from "@lictory/core/factory/runners";
@@ -251,7 +252,14 @@ export async function runHostedSession(
   };
   const park = async () => {
     try {
-      await parkHostedSession(db, runner, sessionId, leaseToken);
+      await parkHostedSession(
+        db,
+        runner,
+        sessionId,
+        leaseToken,
+        undefined,
+        usage,
+      );
     } catch (error) {
       if (isLeaseLost(error)) throw new Lost();
       throw error;
@@ -382,7 +390,9 @@ export async function runHostedSession(
             : `The model call failed: ${error instanceof Error ? error.message : String(error)}`,
         );
       }
-      const before = runUsage(session);
+      // This execution's latest total, or the stored one when it has
+      // none yet (a step's usage may still wait for its first write).
+      const before = usage ?? runUsage(session);
       usage = {
         inputTokens: (before?.inputTokens ?? 0) + step.usage.inputTokens,
         outputTokens: (before?.outputTokens ?? 0) + step.usage.outputTokens,
@@ -868,8 +878,8 @@ async function modelStep(input: {
     result.response,
   ]);
   const usage = {
-    inputTokens: total.inputTokens ?? 0,
-    outputTokens: total.outputTokens ?? 0,
+    inputTokens: tokenCount(total.inputTokens),
+    outputTokens: tokenCount(total.outputTokens),
     model: response.modelId ? response.modelId.slice(0, 200) : undefined,
   };
   return { text, reasoning, calls, usage };

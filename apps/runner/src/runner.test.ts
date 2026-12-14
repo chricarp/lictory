@@ -1051,8 +1051,28 @@ void test("Claude Code's results become the run's usage: process totals for toke
       costUsd: 0.0074,
     },
   );
-  // Other messages carry no usage.
+  // An interrupted turn's result without totals keeps the earlier ones.
+  assert.deepEqual(
+    track({
+      type: "result",
+      subtype: "error_during_execution",
+      modelUsage: {},
+    }),
+    {
+      inputTokens: 87_999,
+      outputTokens: 41,
+      turns: 2,
+      model: "claude-haiku-5-5",
+      costUsd: 0.0074,
+    },
+  );
+  // Other messages carry no usage, and a result that reports nothing is
+  // no usage either (never zeros).
   assert.equal(track({ type: "assistant" }), null);
+  assert.equal(
+    claudeUsage()({ type: "result", subtype: "error_during_execution" }),
+    null,
+  );
   // A version without `modelUsage` or a cost: turns' usage summed, no
   // cost invented.
   const older = claudeUsage();

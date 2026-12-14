@@ -9,6 +9,7 @@ import {
   type HarnessRun,
 } from "@lictory/runner/harness/types";
 import { sessionInstructions } from "@lictory/runner/harness/shared";
+import { tokenCount } from "@lictory/core/factory/protocol";
 
 // Codex through `codex exec --json` (verified against codex-cli 0.171.0):
 // each turn is one process printing JSONL events (`thread.started` with
@@ -49,9 +50,6 @@ type Line = {
   message?: string;
   usage?: { input_tokens?: number; output_tokens?: number };
 };
-
-const count = (n: unknown) =>
-  typeof n === "number" && Number.isFinite(n) && n > 0 ? Math.round(n) : 0;
 
 const fileKind = (kind: string) =>
   kind === "add" || kind === "delete"
@@ -153,8 +151,8 @@ function startCodex(ctx: HarnessContext): HarnessRun {
           turns++;
           if (line.usage)
             ctx.reportUsage({
-              inputTokens: count(line.usage.input_tokens),
-              outputTokens: count(line.usage.output_tokens),
+              inputTokens: tokenCount(line.usage.input_tokens),
+              outputTokens: tokenCount(line.usage.output_tokens),
               turns,
               ...(ctx.model ? { model: ctx.model.slice(0, 200) } : {}),
             });

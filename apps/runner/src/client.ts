@@ -214,8 +214,11 @@ export class RunnerClient {
         lastSeq: number;
         usage?: SessionUsage;
       }) => this.post<{ status: string }>(path("complete"), body),
-      release: (leaseToken: string) =>
-        this.post<{ status: string }>(path("release"), { leaseToken }),
+      release: (leaseToken: string, usage?: SessionUsage) =>
+        this.post<{ status: string }>(path("release"), {
+          leaseToken,
+          ...(usage ? { usage } : {}),
+        }),
       model: (leaseToken: string, call: unknown, signal?: AbortSignal) =>
         this.raw(path("model"), { leaseToken, call }, signal),
     };

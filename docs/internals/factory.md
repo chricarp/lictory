@@ -364,7 +364,7 @@ is never recorded with events missing.
 ### Usage
 
 A runner sends what its run consumed with event batches (totals so far,
-when the harness reports them) and with the completion: input tokens
+when the harness reports them), the completion and a release: input tokens
 (cached input included), output tokens, turns as the harness counts them,
 the model, and a cost only when the harness itself prices the run (Claude
 Code does; Codex and the built-in harness do not). Lictory never estimates a

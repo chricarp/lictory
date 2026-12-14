@@ -11,7 +11,7 @@ import {
   type HarnessRun,
 } from "@lictory/runner/harness/types";
 import { sessionInstructions, summarize } from "@lictory/runner/harness/shared";
-import type { SessionUsage } from "@lictory/core/factory/protocol";
+import { tokenCount, type SessionUsage } from "@lictory/core/factory/protocol";
 
 // Claude Code through its streaming JSON mode (verified against
 // `claude` 2.1.331):
@@ -86,55 +86,68 @@ function resultText(content: unknown): string {
   return content === undefined ? "" : JSON.stringify(content);
 }
 
-const count = (n: unknown) =>
-  typeof n === "number" && Number.isFinite(n) && n > 0 ? Math.round(n) : 0;
-
 // The run's usage from Claude Code's `result` messages (verified against
 // `claude` 2.1.346): `total_cost_usd` and `modelUsage` are the process's
 // totals so far, while `usage` and `num_turns` cover that turn alone.
-// Input tokens include cache reads and writes.
+// Input tokens include cache reads and writes. A result that omits a
+// field (an interrupted turn) keeps what earlier results said; null until
+// a result reports anything.
 export function claudeUsage() {
   let turns = 0;
   const summed = { input: 0, output: 0 };
+  let totals: { input: number; output: number; model?: string } | null = null;
+  let cost: number | undefined;
+  let reported = false;
   return (message: Message): SessionUsage | null => {
     if (message.type !== "result") return null;
-    turns += count(message.num_turns);
-    const turn = message.usage ?? {};
-    summed.input +=
-      count(turn.input_tokens) +
-      count(turn.cache_creation_input_tokens) +
-      count(turn.cache_read_input_tokens);
-    summed.output += count(turn.output_tokens);
+    if (message.num_turns !== undefined) reported = true;
+    turns += tokenCount(message.num_turns);
+    if (message.usage) {
+      reported = true;
+      const turn = message.usage;
+      summed.input +=
+        tokenCount(turn.input_tokens) +
+        tokenCount(turn.cache_creation_input_tokens) +
+        tokenCount(turn.cache_read_input_tokens);
+      summed.output += tokenCount(turn.output_tokens);
+    }
     const models = Object.entries(message.modelUsage ?? {});
-    let input = summed.input;
-    let output = summed.output;
-    let model: string | undefined;
     if (models.length) {
-      input = 0;
-      output = 0;
+      reported = true;
       let most = -1;
+      const next: { input: number; output: number; model?: string } = {
+        input: 0,
+        output: 0,
+      };
       for (const [name, usage] of models) {
-        const used =
-          count(usage.inputTokens) +
-          count(usage.cacheCreationInputTokens) +
-          count(usage.cacheReadInputTokens);
-        input += used;
-        output += count(usage.outputTokens);
-        if (used + count(usage.outputTokens) > most) {
-          most = used + count(usage.outputTokens);
-          model = name.slice(0, 200) || undefined;
+        const input =
+          tokenCount(usage.inputTokens) +
+          tokenCount(usage.cacheCreationInputTokens) +
+          tokenCount(usage.cacheReadInputTokens);
+        const output = tokenCount(usage.outputTokens);
+        next.input += input;
+        next.output += output;
+        if (input + output > most) {
+          most = input + output;
+          next.model = name.slice(0, 200) || undefined;
         }
       }
+      totals = next;
     }
-    const cost = message.total_cost_usd;
+    const price = message.total_cost_usd;
+    if (typeof price === "number" && Number.isFinite(price) && price >= 0) {
+      reported = true;
+      cost = price;
+    }
+    if (!reported) return null;
+    // The process's totals when it gave them; turns' sums otherwise.
+    const model = totals?.model;
     return {
-      inputTokens: input,
-      outputTokens: output,
+      inputTokens: Math.max(totals?.input ?? 0, summed.input),
+      outputTokens: Math.max(totals?.output ?? 0, summed.output),
       turns,
       ...(model ? { model } : {}),
-      ...(typeof cost === "number" && Number.isFinite(cost) && cost >= 0
-        ? { costUsd: cost }
-        : {}),
+      ...(cost !== undefined ? { costUsd: cost } : {}),
     };
   };
 }

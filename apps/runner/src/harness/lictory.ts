@@ -13,7 +13,7 @@ import {
   type HarnessRun,
 } from "@lictory/runner/harness/types";
 import { sessionInstructions } from "@lictory/runner/harness/shared";
-import type { SessionUsage } from "@lictory/core/factory/protocol";
+import { tokenCount, type SessionUsage } from "@lictory/core/factory/protocol";
 
 // Lictory's built-in harness: the AI SDK's tool loop on the runner, against
 // the organization's model through the server's model proxy. Its tools are
@@ -327,8 +327,8 @@ function startBuiltIn(ctx: HarnessContext): HarnessRun {
       else if (part.type === "finish-step") {
         text = text ? `${text}\n` : text;
         // Each step is one model call through the proxy; nothing is priced.
-        usage.inputTokens += part.usage.inputTokens ?? 0;
-        usage.outputTokens += part.usage.outputTokens ?? 0;
+        usage.inputTokens += tokenCount(part.usage.inputTokens);
+        usage.outputTokens += tokenCount(part.usage.outputTokens);
         usage.turns++;
         if (part.response.modelId)
           usage.model = part.response.modelId.slice(0, 200);
