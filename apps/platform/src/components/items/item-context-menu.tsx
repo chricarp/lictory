@@ -89,18 +89,40 @@ const area = (itemId: string | undefined) =>
 const rowLink = (itemId: string | undefined) =>
   area(itemId)?.querySelector<HTMLElement>("a[href]") ?? null;
 
+// Opens the menu on a row from code: the list's keyboard cursor, which is
+// not where the browser's focus is.
+export function openItemMenu(menu: ItemMenu, itemId: string) {
+  const anchor = area(itemId);
+  if (!anchor) return;
+  // The browser's own contextmenu event for the same key press (not a
+  // right-click) would reopen the menu on the focused element.
+  const stop = () =>
+    window.removeEventListener("contextmenu", swallow, { capture: true });
+  const swallow = (event: globalThis.MouseEvent) => {
+    if (event.button === 2) return;
+    event.preventDefault();
+    event.stopPropagation();
+    stop();
+  };
+  window.addEventListener("contextmenu", swallow, { capture: true });
+  setTimeout(stop, 500);
+  void menu.open({ payload: { itemId }, anchor, focus: "first" });
+}
+
 // Touch keeps the row's own controls: a long press would compete with
-// scrolling and with dragging cards.
-const finePointer = "(any-pointer: fine)";
+// scrolling and with dragging cards. One query for every row.
+let finePointer: MediaQueryList | undefined;
+const fineQuery = () =>
+  (finePointer ??= window.matchMedia("(any-pointer: fine)"));
 function subscribePointer(onChange: () => void) {
-  const query = window.matchMedia(finePointer);
+  const query = fineQuery();
   query.addEventListener("change", onChange);
   return () => query.removeEventListener("change", onChange);
 }
 function useFinePointer() {
   return useSyncExternalStore(
     subscribePointer,
-    () => window.matchMedia(finePointer).matches,
+    () => fineQuery().matches,
     () => false,
   );
 }
@@ -143,6 +165,8 @@ export function ItemMenuArea({
 // actions, as its page offers them to the person.
 export function ItemContextMenu({ menu }: { menu: ItemMenu }) {
   const { items, projects } = useWorkspace();
+  // Loaded with the surface, so "Start agent…" is there when the menu opens.
+  const agents = useAgents();
   const [startingAgent, setStartingAgent] = useState<string>();
   // What had focus in the row when the menu opened (the row link, or a
   // control in it), to return to.
@@ -175,6 +199,7 @@ export function ItemContextMenu({ menu }: { menu: ItemMenu }) {
           render={(props, state) => (
             <div
               {...props}
+              aria-labelledby={undefined}
               aria-label={label(state.payload as ItemMenuTarget | undefined)}
             />
           )}
@@ -183,6 +208,7 @@ export function ItemContextMenu({ menu }: { menu: ItemMenu }) {
             state.payload ? (
               <ItemMenuItems
                 target={state.payload as ItemMenuTarget}
+                agents={agents}
                 onStartAgent={setStartingAgent}
               />
             ) : null
@@ -199,14 +225,23 @@ export function ItemContextMenu({ menu }: { menu: ItemMenu }) {
   );
 }
 
-// A change can move the row (another group, another column): focus follows
-// it there instead of falling to the page.
+// A change can move the row (another group, another column) or remove it
+// (archived, filtered out): focus follows it, or goes to the row that took
+// its place, instead of falling to the page.
 function refocus(itemId: string) {
+  const rows = [
+    ...document.querySelectorAll<HTMLElement>("[data-item-menu]"),
+  ].map((row) => row.dataset.itemMenu);
+  const at = rows.indexOf(itemId);
+  const fallbacks = at === -1 ? [] : [rows[at + 1], rows[at - 1]];
   requestAnimationFrame(() =>
     requestAnimationFrame(() => {
       const active = document.activeElement;
       if (active && active !== document.body) return;
-      rowLink(itemId)?.focus();
+      for (const id of [itemId, ...fallbacks]) {
+        const link = rowLink(id);
+        if (link) return link.focus();
+      }
     }),
   );
 }
@@ -227,9 +262,11 @@ function copy(text: string, done: string) {
 
 function ItemMenuItems({
   target,
+  agents,
   onStartAgent,
 }: {
   target: ItemMenuTarget;
+  agents: ReturnType<typeof useAgents>;
   onStartAgent: (itemId: string) => void;
 }) {
   const {
@@ -242,13 +279,14 @@ function ItemMenuItems({
     capabilitiesIn,
     mutate,
   } = useWorkspace();
-  const agents = useAgents();
   const item = items.find((i) => i.id === target.itemId);
   if (!item) return null;
   const project = projects.find((p) => p.id === item.projectId);
   const key = identifier(project, item.number);
   // The same capability the item's panel checks; the server checks it again.
+  // An archived item only restores.
   const canChange = capabilitiesIn(item.projectId).changeProperties;
+  const canEdit = canChange && !item.archivedAt;
   const canStartAgent =
     !item.archivedAt && startableAgents(agents.values(), userId).length > 0;
   const update = (
@@ -293,13 +331,27 @@ function ItemMenuItems({
       : undefined;
   const noIteration =
     project?.iterationMode === "automatic" ? "No cycle" : "No sprint";
-  const people = [...directory.members].sort((a, b) =>
-    a.id === userId ? -1 : b.id === userId ? 1 : a.name.localeCompare(b.name),
+  // The project's people (the item page searches everyone), you first.
+  const inProject = new Set(
+    directory.projectMembers
+      .filter((m) => m.projectId === item.projectId)
+      .map((m) => m.userId),
   );
+  const people = directory.members
+    .filter(
+      (m) =>
+        !inProject.size ||
+        inProject.has(m.id) ||
+        m.id === userId ||
+        m.id === item.assigneeId,
+    )
+    .sort((a, b) =>
+      a.id === userId ? -1 : b.id === userId ? 1 : a.name.localeCompare(b.name),
+    );
   const { rank } = target;
   return (
     <>
-      {canChange && (
+      {canEdit && (
         <>
           <MenuSub>
             <MenuSubTrigger>
@@ -363,8 +415,7 @@ function ItemMenuItems({
               <MenuRadioGroup
                 value={item.priority}
                 onValueChange={(priority) => {
-                  if (priority !== item.priority)
-                    update({ priority });
+                  if (priority !== item.priority) update({ priority });
                 }}
               >
                 {priorityOrder.map((p) => (

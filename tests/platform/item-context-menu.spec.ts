@@ -51,6 +51,39 @@ test("item menu: change status from a list row, open it from the keyboard, assig
   await expect(menu).toBeHidden();
   await expect(link).toBeFocused();
 
+  // The keyboard cursor's row, not the focused one: the arrow keys move the
+  // highlight from the first row to the other, and the menu opens there.
+  const other = page.locator("[data-item-row]", {
+    hasText: "Retry failed payouts",
+  });
+  const rows = await page.locator("[data-item-row]").allTextContents();
+  const firstIsOther = rows[0]!.includes("Retry failed payouts");
+  await page.mouse.move(0, 0);
+  await page.keyboard.press(firstIsOther ? "ArrowUp" : "ArrowDown");
+  await expect(other).toHaveAttribute("data-focused");
+  await expect(link).toBeFocused();
+  await page.keyboard.press("Shift+F10");
+  const otherMenu = page.getByRole("menu", { name: "Actions for ICM-2" });
+  await expect(otherMenu).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(
+    other.getByRole("link", { name: "Retry failed payouts" }),
+  ).toBeFocused();
+
+  // An archived item only restores, as on its page.
+  await row.click({ button: "right" });
+  await menu.getByRole("menuitem", { name: "Archive" }).click();
+  await expect(row).toHaveCount(0);
+  await page.goto(seeded.projectPath("/items?archived=1"));
+  await row.click({ button: "right" });
+  await expect(menu.getByRole("menuitem", { name: "Status" })).toHaveCount(0);
+  await expect(menu.getByRole("menuitem", { name: "Copy ID" })).toBeVisible();
+  await menu.getByRole("menuitem", { name: "Restore" }).click();
+  await expect(menu).toBeHidden();
+  await row.click({ button: "right" });
+  await expect(menu.getByRole("menuitem", { name: "Archive" })).toBeVisible();
+  await page.keyboard.press("Escape");
+
   // On the board: assign to me, then archive and undo.
   await page.goto(seeded.projectPath("/board?iteration=all"));
   const card = page.locator("[data-card]", {
@@ -64,13 +97,23 @@ test("item menu: change status from a list row, open it from the keyboard, assig
   await expect(
     cardMenu.getByRole("menuitem", { name: "Assign to me" }),
   ).toHaveCount(0);
-  await cardMenu.getByRole("menuitem", { name: "Assignee" }).click();
+  // By keyboard: ArrowRight opens the submenu, Escape closes one level each
+  // and focus returns to the card.
+  await cardMenu
+    .getByRole("menuitem", { name: "Assignee" })
+    .press("ArrowRight");
   await expect(
     page.getByRole("menuitemradio", { name: "Ari Product (you)" }),
   ).toBeChecked();
   await page.keyboard.press("Escape");
+  await expect(
+    cardMenu.getByRole("menuitem", { name: "Assignee" }),
+  ).toBeFocused();
   await page.keyboard.press("Escape");
   await expect(cardMenu).toBeHidden();
+  await expect(
+    card.getByRole("link", { name: "Retry failed payouts" }),
+  ).toBeFocused();
 
   await card.click({ button: "right" });
   await cardMenu.getByRole("menuitem", { name: "Archive" }).click();

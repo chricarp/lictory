@@ -64,6 +64,7 @@ import { useShell } from "@lictory/platform/components/workspace/shell";
 import { IssueRow } from "@lictory/platform/components/items/issue-row";
 import {
   ItemContextMenu,
+  openItemMenu,
   useItemMenu,
 } from "@lictory/platform/components/items/item-context-menu";
 import {
@@ -384,6 +385,19 @@ export function IssueList({
         return;
       if (document.querySelector('[role="dialog"], [data-popover]')) return;
       if (event.metaKey || event.ctrlKey || event.altKey) return;
+      // The menu key and Shift+F10 open the highlighted row's menu, wherever
+      // the browser's focus is.
+      if (
+        (event.key === "ContextMenu" ||
+          (event.shiftKey && event.key === "F10")) &&
+        cursorShown &&
+        focus &&
+        !target?.closest(`[data-item-menu="${CSS.escape(focus)}"]`)
+      ) {
+        event.preventDefault();
+        openItemMenu(itemMenu, focus);
+        return;
+      }
       // Enter activates the focused control (search toggle, menus, links),
       // unless j/k moved the cursor while that control kept focus: a row link
       // focused by the click that opened its item must not swallow Enter.
@@ -422,7 +436,7 @@ export function IssueList({
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [order, focus, cursorShown, hrefFor, router, singleKey]);
+  }, [order, focus, cursorShown, hrefFor, router, singleKey, itemMenu]);
   useEffect(() => {
     // Focus moving anywhere ends the Enter override: Enter then activates
     // whatever the user focused, even if it is the same control again.
