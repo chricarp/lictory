@@ -8,12 +8,18 @@ import type {
 } from "@lictory/core/capabilities/core";
 import { toCapabilityError } from "@lictory/core/capabilities/errors";
 import { capabilitiesFor, invoke } from "@lictory/core/capabilities/registry";
-import { ASK_PERSON, FINISH } from "@lictory/core/factory/hosted/conversation";
+import {
+  ASK_PERSON,
+  FINISH,
+  LOAD_TOOLS,
+  runEvents,
+  type LogEvent,
+} from "@lictory/core/factory/hosted/conversation";
 
 // A hosted agent's tools: every capability its principal may call (the
 // session's agent, owner ∩ scope, as for its session token over MCP, so a
 // person's decisions and browser-only operations are never among them and
-// new capabilities appear by themselves), plus two of the session's own.
+// new capabilities appear by themselves), plus the session's own.
 // No tool executes inside the model call: the executor records each call in
 // the session's log first, then runs it (docs/internals/factory.md#hosted-sessions).
 
@@ -43,6 +49,224 @@ export const finishInput = z.object({
     .describe("What you did and what remains, in a few sentences."),
 });
 
+// Tools a hosted agent rarely needs, by family. Each model step carries
+// every tool's schema, so these stay out of the steps until the agent loads
+// their family with load_tools (for a write agent, about half of its
+// tools). Every other capability, new ones included, is in every step.
+// Loading changes what the model is shown, never what the agent may do.
+export const toolFamilies = {
+  administration: {
+    description:
+      "organization setup: projects and their members, teams, disciplines, work item types, statuses, branding, code host and Slack connections",
+    tools: [
+      "createProject",
+      "updateProject",
+      "archiveProject",
+      "setProjectMember",
+      "setProjectType",
+      "createTeam",
+      "updateTeam",
+      "setTeamMembership",
+      "createDiscipline",
+      "updateDiscipline",
+      "setDisciplineMember",
+      "createType",
+      "updateType",
+      "createStatus",
+      "updateStatus",
+      "archiveStatus",
+      "setOrganizationLogo",
+      "removeOrganizationLogo",
+      "setOrganizationBrandColor",
+      "getAdministratorHealth",
+      "listCodeHostRepositories",
+      "linkCodeRepository",
+      "unlinkCodeRepository",
+      "syncCodeRepository",
+      "setDefaultCodeRepository",
+      "disconnectCodeHost",
+      "setCodeHostLogin",
+      "getSlackConnection",
+      "listSlackChannels",
+      "unlinkSlackChannel",
+      "retrySlackMessage",
+    ],
+  },
+  planning: {
+    description: "iterations, milestones, insights and iteration reports",
+    tools: [
+      "listMilestones",
+      "createMilestone",
+      "updateMilestone",
+      "createIteration",
+      "updateIteration",
+      "startIteration",
+      "completeIteration",
+      "getIterationReport",
+      "getInsights",
+    ],
+  },
+  pages: {
+    description:
+      "managing Spaces and their pages beyond proposePageChange: page branches, commits, pull requests, reviews, discussions, moving and archiving",
+    tools: [
+      "createSpace",
+      "updateSpace",
+      "setSpaceAccessMode",
+      "setSpaceGrant",
+      "archiveSpace",
+      "createPage",
+      "movePage",
+      "archivePage",
+      "restorePageCommit",
+      "listPageCommits",
+      "diffPageCommits",
+      "createPageBranch",
+      "setPageBranchCollaborator",
+      "syncPageBranch",
+      "deletePageBranch",
+      "createPagePullRequest",
+      "updatePagePullRequest",
+      "deletePagePullRequest",
+      "previewPageMerge",
+      "requestPageReview",
+      "cancelPageReview",
+      "listPageThreads",
+      "createPageThread",
+      "replyToPageThread",
+    ],
+  },
+  notifications: {
+    description:
+      "your owner's notifications, watched work items and notification preferences",
+    tools: [
+      "listNotifications",
+      "countUnreadNotifications",
+      "markNotificationsRead",
+      "archiveNotifications",
+      "getNotificationPreferences",
+      "setNotificationPreferences",
+      "resetNotificationPreferences",
+      "setChannelNotificationLevel",
+      "getWatching",
+      "watchWorkItem",
+    ],
+  },
+  agents: {
+    description:
+      "other agents' sessions, runners, responsibilities and the dispatcher",
+    tools: [
+      "listAgentSessions",
+      "getAgentSession",
+      "listAgentSessionEvents",
+      "listAgentApprovalsWaiting",
+      "startAgentSession",
+      "sendAgentSessionMessage",
+      "interruptAgentSession",
+      "cancelAgentSession",
+      "retryAgentSession",
+      "listRunners",
+      "listResponsibilities",
+      "listResponsibilityFirings",
+      "getDispatchState",
+      "retryDispatch",
+    ],
+  },
+  intelligence: {
+    description: "the organization's Lictory Intelligence context",
+    tools: [
+      "listIntelligenceContext",
+      "getIntelligenceContextHistory",
+      "createIntelligenceContext",
+      "reviseIntelligenceContext",
+      "archiveIntelligenceContext",
+    ],
+  },
+  attachments: {
+    description: "file attachments of work items and pages",
+    tools: [
+      "listAttachments",
+      "startAttachmentUpload",
+      "finishAttachmentUpload",
+      "getAttachmentDownloadUrl",
+      "removeAttachment",
+    ],
+  },
+  events: {
+    description: "the agent event feed",
+    tools: [
+      "listEventTypes",
+      "listEvents",
+      "waitForEvents",
+      "getAgentEventPolicy",
+    ],
+  },
+} as const satisfies Record<
+  string,
+  { description: string; tools: readonly string[] }
+>;
+export type ToolFamily = keyof typeof toolFamilies;
+const familyNames = Object.keys(toolFamilies) as [ToolFamily, ...ToolFamily[]];
+const familyOf = new Map<string, ToolFamily>(
+  familyNames.flatMap((family) =>
+    toolFamilies[family].tools.map((name) => [name, family] as const),
+  ),
+);
+
+export const loadToolsInput = z.object({
+  families: z.array(z.enum(familyNames)).min(1),
+});
+
+// The families loaded in the current run: a run's conversation holds its
+// own load_tools calls, so a resumed step is shown what the model was.
+export function loadedFamilies(events: readonly LogEvent[]) {
+  const loaded = new Set<ToolFamily>();
+  for (const event of runEvents(events)) {
+    if (event.type !== "tool_call" || event.data.name !== LOAD_TOOLS) continue;
+    const parsed = loadToolsInput.safeParse(event.data.input);
+    if (parsed.success)
+      for (const family of parsed.data.families) loaded.add(family);
+  }
+  return loaded;
+}
+
+// Whether the model is shown this capability in a step.
+export const shownWith =
+  (loaded: ReadonlySet<ToolFamily>) => (name: string) => {
+    const family = familyOf.get(name);
+    return !family || loaded.has(family);
+  };
+
+// load_tools' result: the tools it added, which the next step carries.
+export function loadToolsResult(
+  capabilities: ReadonlyMap<string, AnyCapability>,
+  input: unknown,
+) {
+  const parsed = loadToolsInput.safeParse(input);
+  if (!parsed.success)
+    return {
+      output: `Name one or more of these families: ${familyNames.join(", ")}.`,
+      isError: true,
+    };
+  const names = parsed.data.families.flatMap((family) =>
+    toolFamilies[family].tools.filter((name) => capabilities.has(name)),
+  );
+  return names.length
+    ? {
+        output: `Loaded ${names.join(", ")}. Call them from your next step.`,
+        isError: false,
+      }
+    : { output: "None of these tools are open to you.", isError: true };
+}
+
+// What the model is told when it calls a tool of a family it has not loaded.
+export function notLoaded(name: string) {
+  const family = familyOf.get(name);
+  return family
+    ? `${name} is one of the ${family} tools: call ${LOAD_TOOLS} with that family first.`
+    : null;
+}
+
 export function hostedCapabilities(principal: Principal) {
   return new Map(
     capabilitiesFor(principal)
@@ -55,12 +279,33 @@ export function hostedCapabilities(principal: Principal) {
 export function hostedTools(
   capabilities: ReadonlyMap<string, AnyCapability>,
   organizationId: string,
+  loaded: ReadonlySet<ToolFamily> = new Set(),
 ): ToolSet {
   const tools: ToolSet = {};
+  const shown = shownWith(loaded);
   for (const capability of capabilities.values())
-    tools[capability.name] = tool({
-      description: capability.description,
-      inputSchema: boundInput(capability, { organizationId, mutationId: true }),
+    if (shown(capability.name))
+      tools[capability.name] = tool({
+        description: capability.description,
+        inputSchema: boundInput(capability, {
+          organizationId,
+          mutationId: true,
+        }),
+      });
+  // Families with a tool this agent may call that it has not loaded yet.
+  const loadable = familyNames.filter(
+    (family) =>
+      !loaded.has(family) &&
+      toolFamilies[family].tools.some((name) => capabilities.has(name)),
+  );
+  if (loadable.length)
+    tools[LOAD_TOOLS] = tool({
+      description: `Load more of your tools; they can be called from your next step. Families: ${loadable
+        .map((family) => `${family} (${toolFamilies[family].description})`)
+        .join("; ")}.`,
+      inputSchema: z.object({
+        families: z.array(z.enum(loadable as [string, ...string[]])).min(1),
+      }),
     });
   tools[ASK_PERSON] = tool({
     description:

@@ -37,6 +37,7 @@ type Modules = {
   auth: typeof Auth.auth;
   executeMutation: typeof Service.executeMutation;
   app: ReturnType<typeof App.createApp>;
+  MCP_RATE: typeof App.MCP_RATE;
   closeDatabase: typeof Db.closeDatabase;
 };
 let m: Modules;
@@ -57,14 +58,18 @@ before(async () => {
     LICTORY_ALLOWED_EMAIL_DOMAINS: "",
     LICTORY_ORGANIZATION_CREATION: "",
   });
-  const [{ auth }, { executeMutation }, { createApp }, { closeDatabase }] =
-    await Promise.all([
-      import("@lictory/core/lib/auth"),
-      import("@lictory/core/domain/service"),
-      import("@lictory/api/app"),
-      import("@lictory/core/db"),
-    ]);
-  m = { auth, executeMutation, app: createApp(), closeDatabase };
+  const [
+    { auth },
+    { executeMutation },
+    { createApp, MCP_RATE },
+    { closeDatabase },
+  ] = await Promise.all([
+    import("@lictory/core/lib/auth"),
+    import("@lictory/core/domain/service"),
+    import("@lictory/api/app"),
+    import("@lictory/core/db"),
+  ]);
+  m = { auth, executeMutation, app: createApp(), MCP_RATE, closeDatabase };
 });
 after(async () => {
   await m?.closeDatabase().catch(() => undefined);
@@ -690,4 +695,65 @@ void test("single-key shortcuts are a personal preference: on by default, turned
 
   await post("/api/preferences", { singleKeyShortcuts: true }, user.cookie);
   assert.equal(await preference(user.cookie), true);
+});
+
+void test("MCP requests are rate limited per access token, with a time to retry", async () => {
+  const user = await person("Mcp");
+  const token = async (name: string) => {
+    const response = await m.app.request(
+      "/api/capabilities/createAccessToken",
+      {
+        method: "POST",
+        headers: {
+          cookie: user.cookie,
+          origin,
+          "content-type": "application/json",
+        },
+        body: JSON.stringify({ name, access: "read", expiresInDays: 7 }),
+      },
+    );
+    assert.equal(response.status, 200);
+    return ((await response.json()) as { secret: string }).secret;
+  };
+  const [busy, quiet] = [await token("Busy agent"), await token("Quiet agent")];
+  const mcp = (secret: string, payload: unknown) =>
+    m.app.request("/api/mcp", {
+      method: "POST",
+      headers: {
+        authorization: `Bearer ${secret}`,
+        "content-type": "application/json",
+      },
+      body: JSON.stringify(payload),
+    });
+  const ping = (id: number) => ({ jsonrpc: "2.0", id, method: "ping" });
+
+  // A batch counts each message: one burst's worth passes.
+  const burst = await mcp(
+    busy,
+    Array.from({ length: m.MCP_RATE.capacity }, (_, i) => ping(i)),
+  );
+  assert.equal(burst.status, 200);
+  assert.equal(((await burst.json()) as unknown[]).length, m.MCP_RATE.capacity);
+
+  // Ten more need two seconds of refill, however slowly this host ran the
+  // burst.
+  const ten = Array.from({ length: 10 }, (_, i) => ping(i));
+  const limited = await mcp(busy, ten);
+  assert.equal(limited.status, 429);
+  const retryAfter = Number(limited.headers.get("retry-after"));
+  assert.ok(retryAfter >= 1 && retryAfter <= 2);
+  const body = (await limited.json()) as {
+    error: { message: string; data: { retryAfterSeconds: number } };
+  };
+  assert.equal(body.error.data.retryAfterSeconds, retryAfter);
+  assert.match(body.error.message, /Retry after \d+ seconds/);
+
+  // Another token is unaffected.
+  assert.equal((await mcp(quiet, ping(2))).status, 200);
+
+  // After the time it named, the first token is served again.
+  await new Promise((resolve) => setTimeout(resolve, retryAfter * 1000));
+  const recovered = await mcp(busy, ten);
+  assert.equal(recovered.status, 200);
+  assert.equal(((await recovered.json()) as unknown[]).length, 10);
 });

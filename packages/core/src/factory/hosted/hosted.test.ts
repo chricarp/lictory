@@ -400,6 +400,41 @@ void test("a hosted agent works with Lictory's tools as itself, within its scope
   assert.equal(data(audit[0]!).text, "I will write it down in Payments.");
 });
 
+void test("rarely used tools reach the model once it loads their family", async () => {
+  const f = await fixture();
+  const { model, prompts } = scripted([
+    {
+      calls: [
+        { name: "createIteration", input: { name: "Sprint 1" } },
+        { name: "load_tools", input: { families: ["planning"] } },
+      ],
+    },
+    { calls: [{ name: "finish", input: { summary: "Ready to plan." } }] },
+  ]);
+  const session = await f.start();
+  assert.deepEqual(await work(model), { claimed: 1, completed: 1 });
+
+  const [first, second] = [toolNames(prompts[0]!), toolNames(prompts[1]!)];
+  assert.ok(!first.includes("createIteration") && first.includes("load_tools"));
+  assert.ok(first.includes("createWorkItem"));
+  assert.ok(second.includes("createIteration"));
+  assert.ok(second.length > first.length);
+  // A tool of an unloaded family is not run; the model is told how to get it.
+  const results = (await f.events(session.id))
+    .filter((e) => e.type === "tool_result")
+    .map((e) => String(data(e).output));
+  assert.match(
+    results[0]!,
+    /createIteration is one of the planning tools: call load_tools/,
+  );
+  assert.match(results[1]!, /^Loaded .*createIteration/);
+  const iterations = await db
+    .select()
+    .from(s.iteration)
+    .where(eq(s.iteration.organizationId, f.organizationId));
+  assert.equal(iterations.length, 0);
+});
+
 void test("a hosted agent is refused a repository or a runner", async () => {
   const f = await fixture();
   await assert.rejects(

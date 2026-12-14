@@ -33,6 +33,7 @@ import {
 import {
   ASK_PERSON,
   FINISH,
+  LOAD_TOOLS,
   MODEL_STEP,
   rebuildRun,
   SETTLING,
@@ -44,6 +45,9 @@ import {
   finishInput,
   hostedCapabilities,
   hostedTools,
+  loadedFamilies,
+  loadToolsResult,
+  notLoaded,
   recordedInput,
   cutResult,
   replayable,
@@ -324,6 +328,14 @@ export async function runHostedSession(
       // while the model thinks are delivered after it.
       await write([{ type: "status", data: { phase: MODEL_STEP } }]);
       const connectors = await connectorsFor(agent.id);
+      const tools = {
+        ...hostedTools(
+          capabilities,
+          organizationId,
+          loadedFamilies(state.events),
+        ),
+        ...modelOnly(connectors.tools),
+      };
       let step: Awaited<ReturnType<typeof modelStep>>;
       try {
         step = await modelStep({
@@ -348,10 +360,7 @@ export async function runHostedSession(
             now: new Date(),
           }),
           messages: run.messages,
-          tools: {
-            ...hostedTools(capabilities, organizationId),
-            ...modelOnly(connectors.tools),
-          },
+          tools,
           signal: abort,
         });
       } catch (error) {
@@ -408,7 +417,10 @@ export async function runHostedSession(
           sequence: 0,
           result: call.invalid
             ? {
-                output: `The call was not valid: ${call.error}`,
+                output:
+                  (capabilities.has(call.name) && !(call.name in tools)
+                    ? notLoaded(call.name)
+                    : null) ?? `The call was not valid: ${call.error}`,
                 isError: true,
               }
             : null,
@@ -523,6 +535,9 @@ export async function runHostedSession(
         continue;
       }
       let result = call.result;
+      // Loading tools changes only what the next step is shown.
+      if (!result && call.name === LOAD_TOOLS)
+        result = loadToolsResult(capabilities, call.input);
       const external = connectors.tools[call.name];
       if (!result && external && !capabilities.has(call.name)) {
         // An outside system: never run again once it may have run.
