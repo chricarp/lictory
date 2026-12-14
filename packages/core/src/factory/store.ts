@@ -100,8 +100,27 @@ export async function projectSession(tx: Tx, row: SessionRow) {
     row.organizationId,
     "session",
     row.id,
-    sessionEntity(row, approvals),
+    sessionEntity(row, approvals, await continuationOf(tx, row)),
   );
+}
+
+// The session that continues this one, if any. Only a completed session
+// can be continued, so only its projection looks.
+export async function continuationOf(
+  tx: Tx | Database,
+  row: SessionRow,
+): Promise<string | null> {
+  if (row.status !== "completed") return null;
+  const [child] = await tx
+    .select({ id: s.agentSession.id })
+    .from(s.agentSession)
+    .where(
+      and(
+        eq(s.agentSession.organizationId, row.organizationId),
+        eq(s.agentSession.parentSessionId, row.id),
+      ),
+    );
+  return child?.id ?? null;
 }
 
 // A responsibility with its latest firing.

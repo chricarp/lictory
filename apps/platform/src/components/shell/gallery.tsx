@@ -102,6 +102,8 @@ function fakeSession(
     branch: "forge/pay-6-duplicate-charge",
     channelId: null,
     threadRootMessageId: null,
+    parentSessionId: null,
+    continuedById: null,
     resultSummary: null,
     discardedFiles: null,
     pullRequestId: null,

@@ -491,6 +491,13 @@
       "when": 1796607854979,
       "tag": "0069_ai_always_on",
       "breakpoints": true
+    },
+    {
+      "idx": 70,
+      "version": "7",
+      "when": 1797234314393,
+      "tag": "0070_agent_session_parent",
+      "breakpoints": true
     }
   ]
 }

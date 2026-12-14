@@ -192,13 +192,14 @@ declared machine `agentSession` in `contracts/state-machines.ts`:
 ```text
 queued → assigned → running ⇄ waiting → completed | failed | canceled
 failed | canceled → (retry) → queued
+completed → (continue) → a new session; the completed one stays completed
 assigned | running | waiting → (lease lost) → queued | failed
 ```
 
 Commands refuse with `requireStep`, the browser offers with `allows`, and
 capability descriptions take their state sentences from `rule`. Runners take
 the automatic steps (assign, start, wait, resume, finish, requeue); people
-send messages, interrupt, cancel, retry and answer approvals. `waiting`
+send messages, interrupt, cancel, retry, continue and answer approvals. `waiting`
 means the agent waits on a person: an approval request it raised, or its
 next message. The runner reports the second as a status event: a harness
 that waits for a message longer than the short grace after a turn (the
@@ -223,6 +224,30 @@ inputs stay behind (`input_cursor`), so its cancel, interrupts and approval
 answers are not replayed, but the messages people sent it are its steering:
 they are added again, in order, after the cursor (marked `carried`, so a
 later retry sends each once), and nobody has to repeat them.
+
+A completed session is history: it takes no messages and is not retried.
+To ask for more, a person **continues** it (`continueSession`): a new
+session for the same agent, work item, repository, base branch and
+**branch**, whose `parent_session_id` names the completed one. Its task is
+the person's new instruction (their message); the earlier task, the agent's
+summary and the last messages are Lictory's context, quoted as information
+(`continuedContext`). The runner checks out the branch the earlier session
+pushed (below), and the pushed continuation updates the branch's open pull
+request instead of opening a second (Code skips opening one when another
+session's pull request is open on the branch). It is authorized as starting
+a session with that agent on that item, and it posts in the earlier
+session's thread when the person may post there. The earlier session is
+never reopened or rewritten; at most one session continues it (a unique
+index), so the next instruction continues the newer session and two runs
+never push to one branch from diverging starts. Each page links to the
+other ("Continues earlier session", "Continued in newer session"; the
+earlier session's projection carries `continuedById`). The reverse is
+canceling the new session. Failed and canceled sessions are retried, not
+continued: their claims were released, and a runner pushes only a finished
+run. The harness's own conversation is not restored: the agent reads the
+quoted context and the branch, not the earlier transcript (resuming Claude
+Code's or Codex's session would need the runner to keep and hand over the
+harness's session files, on the same runner, and is not built).
 
 A queued session that no online runner may take (none reports its agent's
 harness, none is online, or the only ones are other people's personal
@@ -395,8 +420,8 @@ Model keys and code host credentials never live on a runner.
 Each session works in its own `git worktree` of a bare repository cache on
 the runner, on the session's branch (`lictory/<item key>-<title slug>-<id>`
 for an item, as Code suggests branch names so key detection links it, else
-`lictory/<handle>-<id>`; a retry continues from the branch if an earlier
-attempt pushed it). Session
+`lictory/<handle>-<id>`; a retry, or a session that continues another,
+starts from the branch if it was pushed). Session
 files (the MCP configuration) live in `.lictory/` inside the worktree and are
 excluded from git. When the harness finishes, the runner commits what was
 left uncommitted (as the agent, with the work item key in the message so

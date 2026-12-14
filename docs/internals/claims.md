@@ -323,7 +323,13 @@ a failed (`session_failed`, a failed dispatch attempt) or canceled
 (`session_canceled`, held until someone retries) session and returns the
 item; a completed session's claim stays, with a seven-day delivery hold
 (`DELIVERY_HOLD_MS`), until the Definition of Done completes it. Both are
-idempotent; a lost call falls back to the lease.
+idempotent; a lost call falls back to the lease. A session that
+[continues](factory.md#agent-sessions) a completed one works within the earlier
+session's claim: the claim keeps naming the earlier session and its
+delivery hold (the continuation does not extend it), the continuation takes
+no claim of its own, and its end neither renews nor releases that claim. Its
+pushes update the same pull request, whose evidence the Definition of Done
+reads.
 `followSessionWaiting` mirrors whether the session waits on a person (an
 approval request) onto its claim (`sessionWaitingSince`) after every
 status change, reading the session's status under the lock, so the queue,

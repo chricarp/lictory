@@ -1,10 +1,12 @@
 import {
+  useId,
   useLayoutEffect,
   useMemo,
   useRef,
   useState,
   type ReactNode,
 } from "react";
+import { Textarea } from "@ui-sdk/react/textarea";
 import { MissingState } from "@lictory/ui/status-page";
 import {
   CircleStop,
@@ -15,11 +17,15 @@ import {
   RotateCcw,
   Server,
   SquareTerminal,
+  StepForward,
   TriangleAlert,
 } from "lucide-react";
 import { callCapability } from "@lictory/core/capabilities/client";
 import { agentSession } from "@lictory/core/contracts/state-machines";
-import { sessionTitle } from "@lictory/core/factory/entities";
+import {
+  sessionTitle,
+  type SessionEntity,
+} from "@lictory/core/factory/entities";
 import { notKeptMeaning } from "@lictory/platform/lib/session-state";
 import { useAnnounceSession } from "@lictory/platform/components/factory/announce";
 import { cn } from "@lictory/core/lib/utils";
@@ -30,11 +36,13 @@ import {
 } from "@lictory/core/lib/work-items";
 import { paths } from "@lictory/core/lib/paths";
 import { Button } from "@lictory/ui/button";
+import { Dialog } from "@lictory/ui/dialog";
+import { inputClass } from "@lictory/ui/input";
 import { Menu, MenuContent, MenuItem, MenuTrigger } from "@lictory/ui/menu";
 import { LoadingState } from "@lictory/ui/spinner";
 import { toast } from "@lictory/ui/toast";
 import { Tooltip } from "@lictory/ui/tooltip";
-import { Link, useParams } from "@lictory/platform/lib/navigation";
+import { Link, useParams, useRouter } from "@lictory/platform/lib/navigation";
 import { useWorkspace } from "@lictory/platform/components/workspace/provider";
 import { PageHeader } from "@lictory/platform/components/shell/page-header";
 import { SessionStateChip } from "@lictory/platform/components/shell/session-chip";
@@ -89,6 +97,7 @@ export function SessionView() {
   const [limit, setLimit] = useState(WINDOW);
   const [confirmingCancel, setConfirmingCancel] = useState(false);
   const [startingAgain, setStartingAgain] = useState(false);
+  const [continuing, setContinuing] = useState(false);
   const { events } = useSessionEvents(sessionId, limit);
   const org = organization.slug;
   const transcript = useMemo(() => transcriptItems(events), [events]);
@@ -203,6 +212,10 @@ export function SessionView() {
   // Its work was not kept: whoever may start the agent starts the same
   // task again, choosing a repository this time.
   const canStartAgain = !!agent && startableAgents([agent], userId).length > 0;
+  // Whoever may start the agent asks for more in a new session on the same
+  // branch; a session is continued once, then the newer one is.
+  const canContinue =
+    canStartAgain && allows("continue") && !session.continuedById;
   const itemKey = item && project ? identifier(project, item.number) : null;
   // Where it was asked for: its channel thread, if a mention started it.
   const thread =
@@ -295,6 +308,25 @@ export function SessionView() {
                 </Button>
               </Tooltip>
             )}
+            {canContinue && (
+              <Tooltip
+                label={
+                  session.branch &&
+                  (session.repositoryId ?? session.repositoryUrl)
+                    ? CONTINUE_HINT
+                    : CONTINUE_HINT_NO_BRANCH
+                }
+                side="bottom"
+              >
+                <Button
+                  className="max-sm:size-8 max-sm:px-0"
+                  onClick={() => setContinuing(true)}
+                >
+                  <StepForward className="size-3.5" aria-hidden />{" "}
+                  <span className="max-sm:sr-only">Continue…</span>
+                </Button>
+              </Tooltip>
+            )}
           </>
         }
       />
@@ -377,6 +409,22 @@ export function SessionView() {
               <GitPullRequest className="size-3.5" aria-hidden /> Pull request
             </a>
           )
+        )}
+        {session.parentSessionId && (
+          <Link
+            href={factoryPaths.session(org, session.parentSessionId)}
+            className="rounded-sm text-foreground focus-ring outline-none hover:underline"
+          >
+            Continues earlier session
+          </Link>
+        )}
+        {session.continuedById && (
+          <Link
+            href={factoryPaths.session(org, session.continuedById)}
+            className="rounded-sm font-medium text-foreground focus-ring outline-none hover:underline"
+          >
+            Continued in newer session
+          </Link>
         )}
         <span aria-hidden className="h-3.5 w-px bg-border" />
         {agent?.kind === "hosted" ? (
@@ -580,6 +628,13 @@ export function SessionView() {
           />
         </div>
       )}
+      {continuing && canContinue && (
+        <ContinueSessionDialog
+          session={session}
+          agentName={agent?.name ?? "The agent"}
+          onClose={() => setContinuing(false)}
+        />
+      )}
       {startingAgain && (
         <StartSessionDialog
           onClose={() => setStartingAgain(false)}
@@ -596,6 +651,99 @@ const INTERRUPT_HINT =
   "Stops the current turn; it waits for your next message.";
 const CANCEL_HINT = "Ends the session. Retry starts it over.";
 const RETRY_HINT = "Runs it again from the task, with your earlier messages.";
+const CONTINUE_HINT = "A new session on the same branch and pull request.";
+const CONTINUE_HINT_NO_BRANCH = "A new session that picks up from this one.";
+
+// The next instruction for a completed session. The new session gets the
+// earlier task, summary and last messages as context; this one stays.
+function ContinueSessionDialog({
+  session,
+  agentName,
+  onClose,
+}: {
+  session: SessionEntity;
+  agentName: string;
+  onClose: () => void;
+}) {
+  const { organization } = useWorkspace();
+  const router = useRouter();
+  const [text, setText] = useState("");
+  const [error, setError] = useState<string | null>(null);
+  const [pending, setPending] = useState(false);
+  const [mutationId] = useState(() => crypto.randomUUID());
+  const id = useId();
+  const submit = async () => {
+    if (pending || !text.trim()) return;
+    setPending(true);
+    setError(null);
+    try {
+      const { session: next } = await callCapability<{
+        session: SessionEntity;
+      }>("continueAgentSession", {
+        organizationId: organization.id,
+        sessionId: session.id,
+        text,
+        mutationId,
+      });
+      onClose();
+      router.push(factoryPaths.session(organization.slug, next.id));
+    } catch (e) {
+      setError((e as Error).message);
+      setPending(false);
+    }
+  };
+  return (
+    <Dialog
+      title="Continue the session"
+      onClose={onClose}
+      onSubmit={() => void submit()}
+      footer={
+        <>
+          <Button variant="ghost" onClick={onClose}>
+            Cancel
+          </Button>
+          <Button type="submit" disabled={pending || !text.trim()}>
+            {pending ? "Starting…" : "Continue"}
+          </Button>
+        </>
+      }
+    >
+      <div className="space-y-1.5">
+        <label htmlFor={id} className="text-[13px] font-medium">
+          What should {agentName} do next?
+        </label>
+        <Textarea
+          id={id}
+          data-autofocus
+          value={text}
+          onChange={(event) => setText(event.target.value)}
+          rows={5}
+          maxLength={20_000}
+          className={cn(
+            inputClass,
+            "h-auto min-h-28 resize-y py-2.5 text-[14px] leading-6",
+          )}
+          onKeyDown={(event) => {
+            if (event.key === "Enter" && (event.metaKey || event.ctrlKey)) {
+              event.preventDefault();
+              void submit();
+            }
+          }}
+        />
+        {session.branch && (session.repositoryId ?? session.repositoryUrl) && (
+          <p className="text-xs text-muted-foreground">
+            On <span className="font-mono">{session.branch}</span>
+          </p>
+        )}
+        {error && (
+          <p role="alert" className="text-[13px] text-destructive">
+            {error}
+          </p>
+        )}
+      </div>
+    </Dialog>
+  );
+}
 
 function Meta({
   icon,

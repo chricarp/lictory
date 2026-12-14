@@ -242,6 +242,27 @@ void test("a session's worktree comes from the cache, commits are pushed to its 
   );
   assert.equal(nothing.branch, null);
   await removeWorkspace(second);
+
+  // A session that continues it (same branch, a new session) builds on the
+  // pushed commits and pushes on top of them, so its pull request updates.
+  const continued = await prepareWorkspace(work, "session-2", repository);
+  await writeFile(
+    join(continued.path, "partial.ts"),
+    "export const partial = true;\n",
+  );
+  const more = await deliverWorkspace(
+    continued,
+    { name: "Forge", email: "forge@agents.lictory.invalid" },
+    "Partial refunds\n\nRefs PAY-1",
+  );
+  assert.equal(more.branch, "lictory/pay-1-abc");
+  assert.equal(more.commits, 1);
+  assert.deepEqual(more.files, [{ path: "partial.ts", kind: "add" }]);
+  assert.equal(
+    await git(origin, "log", "--format=%s", "lictory/pay-1-abc"),
+    "Partial refunds\nRefunds\nseed",
+  );
+  await removeWorkspace(continued);
 });
 
 void test("the scripted harness walks its script with steering and approval", async () => {

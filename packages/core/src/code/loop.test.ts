@@ -39,6 +39,7 @@ import {
 import {
   claimSession,
   completeRun,
+  continueSession,
   sessionWorkspace,
   startRun,
   startSession,
@@ -726,6 +727,50 @@ void test("a pushed branch becomes one pull request, linked to the item and the 
   assert.equal(entity?.agentAuthored, true);
   assert.equal(entity?.agentSessionId, started.id);
   assert.deepEqual(await codeProjectionDrift(db, f.organizationId), []);
+});
+
+void test("a continued session pushes to its parent's branch and updates that pull request instead of opening a second", async () => {
+  const f = await fixture();
+  const item = await f.task("Refunds over the API");
+  await startSession(
+    db,
+    { userId: f.ada },
+    {
+      organizationId: f.organizationId,
+      agentId: f.forge.id,
+      prompt: "Implement the refund endpoint.",
+      workItemId: item,
+    },
+  );
+  const parent = await implement(f, f.repos.pay);
+  const [pr] = await f.pullRequests();
+  assert.equal(pr!.agentSessionId, parent.sessionId);
+  const child = await continueSession(
+    db,
+    { userId: f.ada },
+    {
+      organizationId: f.organizationId,
+      sessionId: parent.sessionId,
+      text: "Also handle partial refunds.",
+    },
+  );
+  // Same repository and branch: the runner checks out what was pushed.
+  const continued = await implement(f, f.repos.pay);
+  assert.equal(continued.sessionId, child.id);
+  assert.equal(continued.branch, parent.branch);
+  assert.equal(
+    (await f.session(child.id)).repositoryId,
+    (await f.session(parent.sessionId)).repositoryId,
+  );
+  const prs = await f.pullRequests();
+  assert.deepEqual(
+    prs.map((p) => p.id),
+    [pr!.id],
+  );
+  assert.equal(
+    (await f.writes()).filter((w) => w.kind === "open_pull_request").length,
+    1,
+  );
 });
 
 void test("a pull request Lictory cannot open is explained in the session's log and thread and on the item, once", async () => {

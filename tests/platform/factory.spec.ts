@@ -3,7 +3,19 @@ import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test, expect } from "@playwright/test";
-import { seedWorkspace, signIn } from "../helpers/seed";
+import { createAgent } from "@lictory/core/factory/agents";
+import {
+  authenticateRunner,
+  createRunnerRegistration,
+  registerRunner,
+} from "@lictory/core/factory/runners";
+import {
+  claimSession,
+  completeRun,
+  startRun,
+  startSession,
+} from "@lictory/core/factory/sessions";
+import { seedWorkspace, signIn, withDb } from "../helpers/seed";
 import { fillMarkdown } from "../helpers/editor";
 
 // The Factory end to end: a person registers a real `lictory-runner`
@@ -289,4 +301,100 @@ test("a person runs an agent on their own runner, steers it and approves what it
     .toMatch(
       /Session \S+ completed after .+ \(no repository linked: nothing pushed\)\./,
     );
+});
+
+test("a person continues a completed session in a new one on its branch, linked both ways", async ({
+  page,
+}) => {
+  const seeded = await seedWorkspace({
+    name: "Continue",
+    key: "CON",
+    users: ["Ada"],
+  });
+  const ownerId = seeded.owner.id;
+  const organizationId = seeded.organizationId;
+  // A session that completed on a runner, recorded as the runner would.
+  const parent = await withDb(async (db) => {
+    const agent = await createAgent(db, ownerId, organizationId, {
+      name: "Forge",
+      handle: `forge${crypto.randomUUID().slice(0, 6)}`,
+      kind: "runner",
+      harness: "claude-code",
+      access: "write",
+    });
+    const { token } = await createRunnerRegistration(
+      db,
+      ownerId,
+      organizationId,
+      { personal: false },
+    );
+    const { credential } = await registerRunner(db, {
+      token,
+      name: "build-1",
+      os: "linux",
+      arch: "x64",
+      version: "0.1.0",
+      hostname: "build-1",
+      harnesses: [{ id: "claude-code", version: "2.1.0" }],
+      maxSessions: 1,
+      isolation: "host",
+    });
+    const machine = (await authenticateRunner(db, credential))!;
+    const session = await startSession(
+      db,
+      { userId: ownerId },
+      {
+        organizationId,
+        agentId: agent.id,
+        prompt: "Add a changelog for refunds.",
+        repositoryUrl: "https://git.example.test/acme/pay.git",
+      },
+    );
+    const lease = (await claimSession(db, machine))!;
+    await startRun(db, machine, session.id, lease.leaseToken);
+    await completeRun(db, machine, session.id, {
+      leaseToken: lease.leaseToken,
+      outcome: "completed",
+      summary: "Added CHANGES.md.",
+      branch: session.branch!,
+      lastSeq: 0,
+    });
+    return session;
+  });
+  await signIn(page, seeded.owner.email);
+  await page.goto(`/${seeded.slug}/factory/sessions/${parent.id}`);
+  const header = page.locator("[data-page-header]");
+  // A completed session is not messaged; it is continued.
+  await expect(page.getByLabel("Message the agent")).toBeHidden();
+  await header.getByRole("button", { name: "Continue…" }).click();
+  const dialog = page.getByRole("dialog", { name: "Continue the session" });
+  await expect(dialog.getByText(parent.branch!)).toBeVisible();
+  const next = dialog.getByLabel("What should Forge do next?");
+  await expect(next).toBeFocused();
+  await next.fill("Also mention partial refunds.");
+  await next.press("Control+Enter");
+  await expect(dialog).toBeHidden();
+  await expect(page).not.toHaveURL(new RegExp(parent.id));
+  const continued = page.url();
+  const transcript = page.getByRole("list", { name: "Session transcript" });
+  await expect(
+    transcript.getByText("Also mention partial refunds."),
+  ).toBeVisible();
+  const meta = page.locator("[data-session-meta]");
+  await expect(meta).toContainText(parent.branch!);
+
+  // Both pages link to each other; the earlier one is continued once.
+  await meta.getByRole("link", { name: "Continues earlier session" }).click();
+  await expect(page).toHaveURL(new RegExp(parent.id));
+  await expect(header.getByRole("button", { name: "Continue…" })).toBeHidden();
+  await meta.getByRole("link", { name: "Continued in newer session" }).click();
+  await expect(page).toHaveURL(continued);
+
+  // The reverse: the new session is canceled like any other.
+  await header.getByRole("button", { name: "Cancel…" }).click();
+  await page
+    .getByRole("alert")
+    .getByRole("button", { name: "Cancel session" })
+    .click();
+  await expect(header.getByText("Canceled", { exact: true })).toBeVisible();
 });
