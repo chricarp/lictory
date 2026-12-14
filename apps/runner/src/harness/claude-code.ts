@@ -11,6 +11,7 @@ import {
   type HarnessRun,
 } from "@lictory/runner/harness/types";
 import { sessionInstructions, summarize } from "@lictory/runner/harness/shared";
+import type { SessionUsage } from "@lictory/core/factory/protocol";
 
 // Claude Code through its streaming JSON mode (verified against
 // `claude` 2.1.331):
@@ -39,12 +40,28 @@ type Block = {
   content?: unknown;
   is_error?: boolean;
 };
+type TurnUsage = {
+  input_tokens?: number;
+  cache_creation_input_tokens?: number;
+  cache_read_input_tokens?: number;
+  output_tokens?: number;
+};
+type ModelUsage = {
+  inputTokens?: number;
+  cacheCreationInputTokens?: number;
+  cacheReadInputTokens?: number;
+  outputTokens?: number;
+};
 type Message = {
   type: string;
   subtype?: string;
   message?: { content?: Block[] | string };
   result?: string;
   is_error?: boolean;
+  usage?: TurnUsage;
+  modelUsage?: Record<string, ModelUsage>;
+  num_turns?: number;
+  total_cost_usd?: number;
   request_id?: string;
   request?: {
     subtype?: string;
@@ -67,6 +84,59 @@ function resultText(content: unknown): string {
       )
       .join("\n");
   return content === undefined ? "" : JSON.stringify(content);
+}
+
+const count = (n: unknown) =>
+  typeof n === "number" && Number.isFinite(n) && n > 0 ? Math.round(n) : 0;
+
+// The run's usage from Claude Code's `result` messages (verified against
+// `claude` 2.1.346): `total_cost_usd` and `modelUsage` are the process's
+// totals so far, while `usage` and `num_turns` cover that turn alone.
+// Input tokens include cache reads and writes.
+export function claudeUsage() {
+  let turns = 0;
+  const summed = { input: 0, output: 0 };
+  return (message: Message): SessionUsage | null => {
+    if (message.type !== "result") return null;
+    turns += count(message.num_turns);
+    const turn = message.usage ?? {};
+    summed.input +=
+      count(turn.input_tokens) +
+      count(turn.cache_creation_input_tokens) +
+      count(turn.cache_read_input_tokens);
+    summed.output += count(turn.output_tokens);
+    const models = Object.entries(message.modelUsage ?? {});
+    let input = summed.input;
+    let output = summed.output;
+    let model: string | undefined;
+    if (models.length) {
+      input = 0;
+      output = 0;
+      let most = -1;
+      for (const [name, usage] of models) {
+        const used =
+          count(usage.inputTokens) +
+          count(usage.cacheCreationInputTokens) +
+          count(usage.cacheReadInputTokens);
+        input += used;
+        output += count(usage.outputTokens);
+        if (used + count(usage.outputTokens) > most) {
+          most = used + count(usage.outputTokens);
+          model = name.slice(0, 200) || undefined;
+        }
+      }
+    }
+    const cost = message.total_cost_usd;
+    return {
+      inputTokens: input,
+      outputTokens: output,
+      turns,
+      ...(model ? { model } : {}),
+      ...(typeof cost === "number" && Number.isFinite(cost) && cost >= 0
+        ? { costUsd: cost }
+        : {}),
+    };
+  };
 }
 
 export const claudeCode: AgentHarness = {
@@ -137,6 +207,7 @@ function startClaude(ctx: HarnessContext): HarnessRun {
     { name: string; input: Record<string, unknown> }
   >();
   const approvals = new Map<string, Message["request"]>();
+  const trackUsage = claudeUsage();
   let child: ReturnType<HarnessContext["exec"]["spawn"]> | undefined;
   let sent = 0;
   let results = 0;
@@ -258,6 +329,8 @@ function startClaude(ctx: HarnessContext): HarnessRun {
       }
       case "result": {
         results++;
+        const usage = trackUsage(message);
+        if (usage) ctx.reportUsage(usage);
         if (message.subtype === "success")
           lastResult = message.result ?? lastResult;
         else if (message.subtype !== "error_during_execution" || !interrupted)

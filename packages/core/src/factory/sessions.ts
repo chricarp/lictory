@@ -5,6 +5,7 @@ import {
   desc,
   eq,
   gt,
+  gte,
   inArray,
   isNull,
   lt,
@@ -55,10 +56,13 @@ import {
   limits,
   runnerEventSchema,
   runnerPhases,
+  sumUsage,
+  USAGE_DAYS,
   type Assignment,
   type HarnessId,
   type RunnerEvent,
   type SessionInput,
+  type SessionUsage,
 } from "@lictory/core/factory/protocol";
 import { steeringText } from "@lictory/core/factory/agents";
 import { composeBriefing } from "@lictory/core/factory/briefing";
@@ -1167,6 +1171,39 @@ export async function listSessions(
   return rows.map((row) => sessionEntity(row, []));
 }
 
+// What an agent's sessions of the last `USAGE_DAYS` days (by when they
+// were started) consumed, as their harnesses reported it. Sessions whose
+// harness reports nothing count only in `sessions`.
+export async function agentUsage(
+  db: Database,
+  actor: SessionActor,
+  input: { organizationId: string; agentId: string },
+  now = new Date(),
+) {
+  await authorize(db, actor.userId, input.organizationId);
+  const since = new Date(now.getTime() - USAGE_DAYS * 24 * 60 * 60_000);
+  const rows = await db
+    .select({ usage: s.agentSession.usage })
+    .from(s.agentSession)
+    .where(
+      and(
+        eq(s.agentSession.organizationId, input.organizationId),
+        eq(s.agentSession.agentId, input.agentId),
+        gte(s.agentSession.createdAt, since),
+        // A project-limited agent sees sessions of its projects only.
+        actor.agent?.projectIds
+          ? inArray(s.agentSession.projectId, [...actor.agent.projectIds])
+          : undefined,
+      ),
+    );
+  return {
+    since: since.toISOString(),
+    sessions: rows.length,
+    reported: rows.filter((r) => r.usage && Object.keys(r.usage).length).length,
+    usage: sumUsage(rows.flatMap((r) => Object.values(r.usage ?? {}))),
+  };
+}
+
 // ----------------------------------------------------------- runner side
 
 const leaseLost = () =>
@@ -1463,6 +1500,7 @@ export async function appendRunnerEvents(
   leaseToken: string,
   rawEvents: unknown[],
   now = new Date(),
+  usage?: SessionUsage,
 ) {
   if (rawEvents.length > limits.batchEvents)
     throw new DomainError(
@@ -1605,6 +1643,7 @@ export async function appendRunnerEvents(
       ...(status !== session.status && session.status === "assigned"
         ? { startedAt: now }
         : {}),
+      ...withRunUsage(session, usage),
     });
     await projectSession(tx, row);
     if (approvals.length) {
@@ -1716,6 +1755,20 @@ export async function sessionStatusForRunner(
   return row?.runnerId === runner.id ? row : undefined;
 }
 
+// The session's usage with the current run's report in place of the one
+// before it: a run reports its totals so far, so a report resent or
+// repeated by a later batch replaces, never adds. A run is one claim,
+// named by the session token it was issued.
+export function runUsage(session: SessionRow) {
+  return session.usage?.[runKey(session)];
+}
+const runKey = (session: SessionRow) =>
+  session.accessTokenId ?? `attempt-${session.attempts}`;
+function withRunUsage(session: SessionRow, usage: SessionUsage | undefined) {
+  if (!usage) return {};
+  return { usage: { ...session.usage, [runKey(session)]: usage } };
+}
+
 // The distinct files a session's log says it changed; null for none.
 async function changedFileCount(tx: Tx, sessionId: string) {
   const rows = await tx
@@ -1748,6 +1801,7 @@ export async function completeRun(
     error?: string;
     branch?: string;
     lastSeq: number;
+    usage?: SessionUsage;
   },
   now = new Date(),
 ) {
@@ -1799,6 +1853,7 @@ export async function completeRun(
         leaseToken: null,
         leaseExpiresAt: null,
         completedAt: now,
+        ...withRunUsage(session, body.usage),
       });
       await projectSession(tx, row);
       await notifyFinished(tx, row);

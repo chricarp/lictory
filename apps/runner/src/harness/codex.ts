@@ -47,7 +47,11 @@ type Line = {
   item?: Item;
   error?: { message?: string };
   message?: string;
+  usage?: { input_tokens?: number; output_tokens?: number };
 };
+
+const count = (n: unknown) =>
+  typeof n === "number" && Number.isFinite(n) && n > 0 ? Math.round(n) : 0;
 
 const fileKind = (kind: string) =>
   kind === "add" || kind === "delete"
@@ -105,6 +109,7 @@ function startCodex(ctx: HarnessContext): HarnessRun {
   let interrupted = false;
   let stopped = false;
   let lastMessage = "";
+  let turns = 0;
   const waiting = new AbortController();
 
   const common = () => [
@@ -141,7 +146,19 @@ function startCodex(ctx: HarnessContext): HarnessRun {
         }
         if (line.type === "thread.started" && line.thread_id)
           threadId = line.thread_id;
-        else if (line.type === "turn.failed" || line.type === "error")
+        else if (line.type === "turn.completed") {
+          // The thread's totals so far (verified against codex-cli
+          // 0.174.0: a resumed turn reports the earlier turns' tokens
+          // too); input includes cached input. Codex prices nothing.
+          turns++;
+          if (line.usage)
+            ctx.reportUsage({
+              inputTokens: count(line.usage.input_tokens),
+              outputTokens: count(line.usage.output_tokens),
+              turns,
+              ...(ctx.model ? { model: ctx.model.slice(0, 200) } : {}),
+            });
+        } else if (line.type === "turn.failed" || line.type === "error")
           error =
             line.error?.message ?? line.message ?? "Codex reported an error.";
         else if (

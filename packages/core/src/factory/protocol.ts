@@ -228,6 +228,43 @@ export function boundEvent(
     : { truncated: true };
 }
 
+// ------------------------------------------------------------------ usage
+
+// What one run of a session consumed, as its harness reported it: tokens
+// (input counts cached input too), turns as the harness counts them, the
+// model, and a cost only when the harness itself prices the run. Lictory
+// never estimates a price.
+export const sessionUsage = z.object({
+  inputTokens: z.number().int().nonnegative().max(1e12),
+  outputTokens: z.number().int().nonnegative().max(1e12),
+  turns: z.number().int().nonnegative().max(1_000_000),
+  model: z.string().min(1).max(200).optional(),
+  costUsd: z.number().nonnegative().max(1_000_000).optional(),
+});
+export type SessionUsage = z.infer<typeof sessionUsage>;
+
+// An agent's usage is summed over this many days (its sessions started
+// since then).
+export const USAGE_DAYS = 7;
+
+// Several runs' usage together: the model when they all name the same one,
+// the cost only when every run reported one. Null for none.
+export function sumUsage(runs: readonly SessionUsage[]): SessionUsage | null {
+  if (!runs.length) return null;
+  const models = new Set(runs.map((r) => r.model));
+  const model = models.size === 1 ? runs[0]!.model : undefined;
+  const priced = runs.every((r) => r.costUsd !== undefined);
+  return {
+    inputTokens: runs.reduce((n, r) => n + r.inputTokens, 0),
+    outputTokens: runs.reduce((n, r) => n + r.outputTokens, 0),
+    turns: runs.reduce((n, r) => n + r.turns, 0),
+    ...(model ? { model } : {}),
+    ...(priced
+      ? { costUsd: runs.reduce((n, r) => n + (r.costUsd ?? 0), 0) }
+      : {}),
+  };
+}
+
 // --------------------------------------------------------------- requests
 
 const harnessReport = z
@@ -347,6 +384,9 @@ export const startRequest = leased;
 
 export const eventsRequest = leased.extend({
   events: z.array(z.unknown()).min(1).max(limits.batchEvents),
+  // The run's usage so far, when its harness reports it (optional: older
+  // runners do not send it).
+  usage: sessionUsage.optional(),
 });
 export const eventsResponse = z.object({
   // The runner sequence the server has stored; resend anything after it.
@@ -380,6 +420,8 @@ export const completeRequest = leased.extend({
   branch: z.string().max(250).optional(),
   // Events the runner wrote, so the server knows none are missing.
   lastSeq: z.number().int().nonnegative(),
+  // What the run consumed, when its harness reports it.
+  usage: sessionUsage.optional(),
 });
 
 export const workspaceResponse = z.object({

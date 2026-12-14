@@ -230,13 +230,15 @@ export function runnerRoutes() {
     "/api/runner/v1/sessions/:id/events",
     limit(limits.batchBytes + 64 * 1024),
     handle(async (runner, c) => {
-      const { leaseToken, events } = await body(c, eventsRequest);
+      const { leaseToken, events, usage } = await body(c, eventsRequest);
       return appendRunnerEvents(
         db,
         runner,
         sessionParam(c),
         leaseToken,
         events,
+        undefined,
+        usage,
       );
     }),
   );
