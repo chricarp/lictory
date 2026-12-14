@@ -1710,7 +1710,7 @@ void test("an agent works at most its limit of sessions at once, also when runne
   const anvilSession = await start(ownerId, organizationId, anvil.id);
   const claimed = await Promise.all(machines.map((m) => claimSession(db, m)));
   const rows = await Promise.all(
-    claimed.map((a) => (a ? sessionRow(a.sessionId) : null)),
+    claimed.map((a) => (a ? sessionRow(a.sessionId) : Promise.resolve(null))),
   );
   const forgeWorking = rows.filter((r) => r?.agentId === forge.id);
   assert.equal(forgeWorking.length, 2, "Forge works two at once");
