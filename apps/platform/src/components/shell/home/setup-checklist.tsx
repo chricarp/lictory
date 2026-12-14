@@ -168,7 +168,7 @@ export function SetupChecklist({
                     {step.note}
                   </span>
                 ))}
-              {!step.done && (step.detail || !step.action) && (
+              {!step.done && (step.detail !== undefined || !step.action) && (
                 <span className="block text-xs leading-4 text-muted-foreground">
                   {[
                     step.detail,
