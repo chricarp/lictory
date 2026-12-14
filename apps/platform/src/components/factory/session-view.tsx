@@ -282,7 +282,25 @@ export function SessionView() {
                 </MenuContent>
               </Menu>
             )}
-            {steer && allows("retry") && (
+            {/* A dispatched session's claim ended with it: the item is
+                dispatched again from the queue, under a new claim. */}
+            {steer &&
+              allows("retry") &&
+              session.startedByPolicy &&
+              project && (
+                <Button
+                  className="max-sm:size-8 max-sm:px-0"
+                  render={
+                    <Link
+                      href={paths.factoryQueue(organization.slug, project.key)}
+                    />
+                  }
+                >
+                  <RotateCcw className="size-3.5" aria-hidden />{" "}
+                  <span className="max-sm:sr-only">Retry in queue</span>
+                </Button>
+              )}
+            {steer && allows("retry") && !session.startedByPolicy && (
               <Tooltip label={RETRY_HINT} side="bottom">
                 {/* On phones an icon, so the session's title keeps the
                     room; the word stays its name. */}

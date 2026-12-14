@@ -98,7 +98,27 @@ function ClaimSessionState({
   state: SessionState;
 }) {
   const { session } = useSession(sessionId);
+  const { runners, agentById } = useFactory();
   const ended = session && !activeStatuses.includes(session.status);
+  // Still queued: it waits for a runner, so no lease counts down.
+  if (session?.status === "queued")
+    return (
+      <>
+        <ClaimStateLine
+          claim={claim}
+          state={claimState(claim, null, {
+            noRunner: waitsForRunner(
+              session,
+              agentById.get(session.agentId),
+              runners,
+            ),
+          })}
+        />
+        <p className="text-xs text-muted-foreground">
+          <StartingSession sessionId={sessionId} />
+        </p>
+      </>
+    );
   if (!ended)
     return (
       <>
@@ -123,15 +143,18 @@ function ClaimSessionState({
   );
 }
 
-// A claim's session before it runs: starting, or queued with no online
-// runner that can run its agent (it would otherwise wait silently).
+// A claim's session before it runs: starting, queued for a runner slot, or
+// queued with no online runner that can run its agent (it would otherwise
+// wait silently).
 function StartingSession({ sessionId }: { sessionId: string }) {
   const { organization } = useWorkspace();
   const { session } = useSession(sessionId);
   const { runners, agentById } = useFactory();
   const agent = session ? agentById.get(session.agentId) : undefined;
   if (!session || !waitsForRunner(session, agent, runners))
-    return "Session starting";
+    return session?.status === "queued"
+      ? "Queued for a runner"
+      : "Session starting";
   return (
     <>
       Queued: no online runner can run {agent?.name}.{" "}

@@ -856,6 +856,15 @@ export async function retrySession(
       input.sessionId,
     );
     requireStep(agentSession, session.status, "retry");
+    // A dispatched session's claim ended with it (failed or canceled):
+    // running it again would work on an unclaimed item the dispatcher may
+    // hand to another session. The item is dispatched again instead, under
+    // a new claim.
+    if (session.startedByPolicy)
+      throw new DomainError(
+        "conflict",
+        `The ${session.startedByPolicy.level === "autopilot" ? "Autopilot" : "Build"} policy dispatched this session. Retry it in the project's Factory queue to dispatch the item again.`,
+      );
     await assertCanStart(tx, actor.userId, agent);
     const name = await memberName(tx, actor.userId);
     // The new run starts over from the task. The earlier run's inputs stay

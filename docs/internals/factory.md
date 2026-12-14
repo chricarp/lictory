@@ -222,13 +222,18 @@ run over from the original prompt with fresh attempts. The earlier run's
 inputs stay behind (`input_cursor`), so its cancel, interrupts and approval
 answers are not replayed, but the messages people sent it are its steering:
 they are added again, in order, after the cursor (marked `carried`, so a
-later retry sends each once), and nobody has to repeat them.
+later retry sends each once), and nobody has to repeat them. A session an
+autonomy policy dispatched is not retried as a session: its claim ended with
+it, so the run would work on an unclaimed item the dispatcher may hand to
+another session. Its Retry opens the project's Factory queue, where retrying
+dispatches the item again under a new claim.
 
 A queued session that no online runner may take (none reports its agent's
 harness, none is online, or the only ones are other people's personal
 runners) would wait silently; the Factory, the session card, the item's
 claim and the project's queue say "No runner" instead, by the claim's own
-rule (`waitsForRunner` in `factory/entities.ts`).
+rule (`waitsForRunner` in `factory/entities.ts`). A dispatched session
+queued behind busy runners reads "Queued", and its claim waits with it.
 
 A failed session waits on the person who started it (a policy's session is
 requested by the agent's owner): it is in their Waiting on you and on Home for a
@@ -555,7 +560,7 @@ claimed work moves by evidence.
 
 | Port                        | Owner    | Factory's implementation                                                                                                                                                                                                                                                                              |
 | --------------------------- | -------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `AgentDirectory` (claims)   | Claims   | The organization's runner and external agents, not archived; runner agents are dispatchable.                                                                                                                                                                                                          |
+| `AgentDirectory` (claims)   | Claims   | The organization's runner and external agents, not archived; runner agents are dispatchable, and runnable while an online runner may take their sessions (`runnerCanRun`, with the agent's default runner).                                                                                          |
 | `AgentSessionLauncher`      | Claims   | `startSession` as the agent's owner, outside any transaction. The session id derives from the claim id (`stableId("claim-session", claimId)`), so a second launch of one reservation returns the first session; it never claims again. Refusals that retrying cannot fix are not retryable.           |
 | `SessionResumer`            | Claims   | In the claims transaction: announces a question (`question_asked`), tells the session an answer (`question_resolved`, with the discussion's replies quoted as untrusted data) or an ended claim (`claim_ended`), each once per key; a claim that ends before a runner started its session cancels it. |
 | `AgentDirectory` (channels) | Channels | Agents by id and handle prefix; the acting agent of a call whose token is bound to an agent (an external agent's token or a session's); `mentioned` and `replied` (below).                                                                                                                            |

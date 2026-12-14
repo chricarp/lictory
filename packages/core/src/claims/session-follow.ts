@@ -110,6 +110,68 @@ export async function renewSessionClaims(
 }
 
 /**
+ * Renews the claims whose session is still queued: it waits for a runner
+ * slot (every runner busy, or none online), and waiting is not a failed
+ * attempt. Called by the dispatcher under the organization lock, before it
+ * expires stale claims. Only a live session that no runner holds yet keeps
+ * its claim this way; once a runner holds it, its heartbeats renew the
+ * claim (`renewSessionClaims`), and a session that ended or is gone renews
+ * nothing, so its claim's lease runs out.
+ */
+export async function renewQueuedSessionClaims(
+  tx: Tx,
+  organizationId: string,
+  now: Date,
+) {
+  const due = await tx
+    .select({ claim: s.workItemClaim })
+    .from(s.workItemClaim)
+    .innerJoin(
+      s.agentSession,
+      and(
+        eq(s.agentSession.organizationId, s.workItemClaim.organizationId),
+        eq(s.agentSession.id, s.workItemClaim.agentSessionId),
+      ),
+    )
+    .where(
+      and(
+        eq(s.workItemClaim.organizationId, organizationId),
+        eq(s.workItemClaim.state, "active"),
+        eq(s.agentSession.status, "queued"),
+        lt(
+          s.workItemClaim.leaseExpiresAt,
+          new Date(now.getTime() + RENEW_WHEN_LEFT_MS),
+        ),
+      ),
+    );
+  for (const { claim } of due) requireStep(claimMachine, claim.state, "renew");
+  for (const projectId of new Set(due.map((d) => d.claim.projectId))) {
+    const before = await claimOrganizationEntities(
+      tx,
+      organizationId,
+      projectId,
+    );
+    await tx
+      .update(s.workItemClaim)
+      .set({ leaseExpiresAt: new Date(now.getTime() + CLAIM_LEASE_MS) })
+      .where(
+        and(
+          eq(s.workItemClaim.organizationId, organizationId),
+          eq(s.workItemClaim.projectId, projectId),
+          inArray(
+            s.workItemClaim.id,
+            due
+              .filter((d) => d.claim.projectId === projectId)
+              .map((d) => d.claim.id),
+          ),
+        ),
+      );
+    await projectClaims(tx, organizationId, projectId, before);
+  }
+  return due.length;
+}
+
+/**
  * The session a claim works under started or stopped waiting on a person
  * (an approval request). The claim carries it (`sessionWaitingSince`), so
  * the queue, the item and the board say "waiting on a person", never

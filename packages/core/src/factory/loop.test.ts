@@ -1062,3 +1062,150 @@ void test("a failed or canceled session releases its claim and returns the item"
     );
   assert.equal(backoff!.failures, 1);
 });
+
+const buildPolicy = (f: Awaited<ReturnType<typeof fixture>>) =>
+  setAutonomyPolicy(
+    db,
+    { userId: f.ada },
+    {
+      organizationId: f.organizationId,
+      projectId: f.projectId,
+      policy: {
+        ...defaultAutonomyPolicy,
+        level: "build",
+        implementerAgentIds: [f.agent.id],
+      },
+    },
+  );
+
+const backoffOf = async (organizationId: string, workItemId: string) =>
+  (
+    await db
+      .select()
+      .from(s.dispatchBackoff)
+      .where(
+        and(
+          eq(s.dispatchBackoff.organizationId, organizationId),
+          eq(s.dispatchBackoff.workItemId, workItemId),
+        ),
+      )
+  )[0];
+
+void test("a dispatched session waiting for a runner keeps its claim, which still ends with the session", async () => {
+  const f = await fixture();
+  const story = await agreedStory(f);
+  await buildPolicy(f);
+  assert.equal((await runDispatcher(db)).started, 1);
+  const claim = await claimOf(story);
+  const [session] = await f.sessions();
+  assert.equal(session!.status, "queued");
+
+  // No runner takes it for longer than a lease: waiting is not a failure.
+  const later = new Date(Date.now() + 40 * 60_000);
+  const waited = await runDispatcher(db, { now: () => later });
+  assert.equal(waited.expired, 0);
+  const kept = await claimOf(story);
+  assert.equal(kept.id, claim.id);
+  assert.equal(kept.state, "active");
+  assert.ok(kept.leaseExpiresAt.getTime() > later.getTime() + 10 * 60_000);
+  assert.equal((await f.sessions())[0]!.status, "queued");
+  assert.equal(await backoffOf(f.organizationId, story), undefined);
+
+  // A runner frees up and takes it under the same claim.
+  const { assignment } = await claimAndStart(f.runner);
+  assert.equal(assignment.sessionId, session!.id);
+  assert.equal((await claimOf(story)).state, "active");
+
+  // A session that ended without its claim hearing of it no longer keeps
+  // the claim: the lease runs out as before.
+  await db
+    .update(s.agentSession)
+    .set({ status: "failed", completedAt: new Date() })
+    .where(eq(s.agentSession.id, session!.id));
+  const muchLater = new Date(later.getTime() + 40 * 60_000);
+  assert.equal(
+    (await runDispatcher(db, { now: () => muchLater })).expired,
+    1,
+  );
+  const expired = await db
+    .select()
+    .from(s.workItemClaim)
+    .where(eq(s.workItemClaim.id, claim.id));
+  assert.equal(expired[0]!.state, "released");
+  assert.equal(expired[0]!.endReason, "expired");
+});
+
+void test("canceling a dispatched session that waits for a runner releases its claim", async () => {
+  const f = await fixture();
+  const story = await agreedStory(f);
+  await buildPolicy(f);
+  await runDispatcher(db);
+  const claim = await claimOf(story);
+  await cancelSession(
+    db,
+    { userId: f.ada },
+    { organizationId: f.organizationId, sessionId: claim.agentSessionId! },
+  );
+  const released = await claimOf(story);
+  assert.equal(released.state, "released");
+  assert.equal(released.endReason, "session_canceled");
+  assert.equal((await backoffOf(f.organizationId, story))!.held, true);
+});
+
+void test("the dispatcher reserves nothing for an implementer no online runner can run", async () => {
+  const f = await fixture();
+  const story = await agreedStory(f);
+  await db
+    .update(s.runner)
+    .set({ lastSeenAt: new Date(Date.now() - 60 * 60_000) })
+    .where(eq(s.runner.id, f.runner.id));
+  await buildPolicy(f);
+  const offline = await runDispatcher(db);
+  assert.equal(offline.reserved, 0);
+  assert.equal((await f.sessions()).length, 0);
+  assert.equal(await backoffOf(f.organizationId, story), undefined);
+
+  // A runner without the agent's harness cannot run it either.
+  const heartbeatWith = (harness: string) =>
+    heartbeat(db, f.runner, {
+      os: "linux",
+      arch: "x64",
+      version: "0.1.0",
+      hostname: "build-1",
+      harnesses: [{ id: harness, version: "1.0.0" }],
+      maxSessions: 4,
+      isolation: "host",
+      sessions: [],
+    });
+  await heartbeatWith("codex");
+  assert.equal((await runDispatcher(db)).reserved, 0);
+
+  await heartbeatWith("claude-code");
+  assert.equal((await runDispatcher(db)).started, 1);
+  assert.equal((await claimOf(story)).state, "active");
+});
+
+void test("retrying a dispatched session whose claim ended is refused and points to the queue", async () => {
+  const f = await fixture();
+  const story = await agreedStory(f);
+  await buildPolicy(f);
+  await runDispatcher(db);
+  const claim = await claimOf(story);
+  const { assignment } = await claimAndStart(f.runner);
+  await completeRun(db, f.runner, claim.agentSessionId!, {
+    leaseToken: assignment.leaseToken,
+    outcome: "failed",
+    error: "Tests failed.",
+    lastSeq: 0,
+  });
+  assert.equal((await claimOf(story)).state, "released");
+  await assert.rejects(
+    invoke(web(f.ada), "retryAgentSession", {
+      organizationId: f.organizationId,
+      sessionId: claim.agentSessionId!,
+    }),
+    /Retry it in the project's Factory queue/,
+  );
+  const [session] = await f.sessions();
+  assert.equal(session!.status, "failed");
+});

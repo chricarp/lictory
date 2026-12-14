@@ -13,6 +13,7 @@ import {
 } from "@lictory/core/claims/ports";
 import { claimOrganizationEntities } from "@lictory/core/claims/projections";
 import { followItemClaim } from "@lictory/core/claims/follow";
+import { renewQueuedSessionClaims } from "@lictory/core/claims/session-follow";
 import {
   CLAIM_LEASE_MS,
   STARTING_LEASE_MS,
@@ -102,6 +103,9 @@ async function reserve(
         (a): a is NonNullable<typeof a> =>
           Boolean(a) &&
           a!.dispatchable &&
+          // No online runner can take its session: reserving would only
+          // move the item to started while nothing works on it.
+          a!.runnable &&
           (!a!.projectIds || a!.projectIds.includes(project.id)) &&
           capabilitiesOf(roster.disciplines, a!.ownerId, project.id)
             .changeProperties,
@@ -485,6 +489,8 @@ export async function runDispatcher(
         await lock(tx, organizationId);
         const now = clock();
         const roster = await organizationDirectory(tx, organizationId);
+        // A dispatched session waiting for a runner slot keeps its claim.
+        await renewQueuedSessionClaims(tx, organizationId, now);
         result.expired += await expireStaleClaims(
           tx,
           organizationId,

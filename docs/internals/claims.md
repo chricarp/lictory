@@ -41,7 +41,11 @@ claim back with `alreadyHeld` instead of a conflict; nothing moves twice.
 60–3600 seconds, or any `reportProgress`). A starting claim gets 10 minutes.
 The dispatcher sweeps claims whose lease ended and releases them
 (`expired`); until the sweep, the holder can still renew. A new claim of the
-same item sweeps an expired one first.
+same item sweeps an expired one first. A claim whose session is still
+queued (every runner busy, or none online) is renewed by the dispatcher
+before that sweep (`renewQueuedSessionClaims`): waiting for a runner is not
+a failed attempt. It still ends with its session (canceled, failed), when a
+person releases it, or by its lease once the session is no longer queued.
 
 **People do not claim.** Claims are agents' leases (`agent_required`
 otherwise); people assign items to themselves. Litto does not claim delivery
@@ -240,12 +244,18 @@ an item's delivery scope, so accepted work is dispatched within seconds
 rather than at the next round). It only visits organizations with live
 claims or a project on Build or Autopilot. Per organization, under its lock:
 
-1. Expire claims whose lease ended; return their items.
+1. Renew the claims of sessions still queued, then expire claims whose
+   lease ended and return their items.
 2. Follow the Definition of Done of claimed items (completions, Autopilot
    merges).
 3. For each Build or Autopilot project: reserve claimable items in rank
    order up to `maxConcurrentSessions`, each for the least busy implementer,
-   as `starting` claims. Work a person owns stays theirs: an item assigned
+   as `starting` claims. Only implementers an online runner can run are
+   chosen (the `AgentDirectory`'s `runnable`: the runner side's own rule,
+   `runnerCanRun`); with none, nothing is reserved and the items wait in the
+   queue rather than being started and backed off. Runner capacity is not
+   counted: the policy's limit is the cap, and a session queued behind busy
+   runners keeps its claim until a slot frees. Work a person owns stays theirs: an item assigned
    to someone goes only to an implementer acting for that person, so the
    dispatcher never takes a colleague's assigned work (a person can still
    start a session on any item they may work on). Unassigned children of an

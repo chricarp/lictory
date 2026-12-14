@@ -49,6 +49,23 @@ void test("a claim whose session waits on an approval waits on its owner, never 
   );
 });
 
+void test("a claim whose session is still queued waits for a runner, never 'Running'", () => {
+  const busy = claimState(claim("active"), "Ada Lovelace", {
+    noRunner: false,
+  });
+  assert.equal(busy.label, "Queued");
+  assert.notEqual(busy.tone, "danger");
+  assert.equal(
+    claimBadgeLabel(claim("active"), "Ada Lovelace", { noRunner: false }),
+    "Forge · queued",
+  );
+  const none = claimState(claim("active"), "Ada Lovelace", { noRunner: true });
+  assert.equal(none.label, "No runner");
+  assert.equal(none.tone, "attention");
+  // Unknown or not queued: the claim's own state.
+  assert.equal(claimState(claim("active"), "Ada Lovelace", null).label, "Running");
+});
+
 void test("questions on the specification wait on whoever resolves them", () => {
   const asked = claim("waiting", { waitingThreadIds: ["t1"] });
   const state = claimState(asked, "Ada Lovelace");
