@@ -37,11 +37,13 @@ type Turn = {
   lines: unknown[];
   stderr?: string;
   exit?: number;
-  // Waits for SIGINT, prints `interrupted` and exits 130.
+  // Waits for SIGINT (30 s at most), prints `interrupted` and exits 130.
   hang?: boolean;
   interrupted?: unknown[];
   // The agent edits the worktree's Gemini settings during the turn.
   writeSettings?: string;
+  // Starts a process that keeps standard output open for 8 s.
+  orphan?: boolean;
 };
 type Recorded = {
   args: string[];
@@ -67,7 +69,7 @@ async function fakeCli(version: string, turns: Turn[]) {
     command,
     `#!${process.execPath}
 import { appendFileSync, existsSync, readFileSync, writeFileSync } from "node:fs";
-import { execFileSync } from "node:child_process";
+import { execFileSync, spawn } from "node:child_process";
 const args = process.argv.slice(2);
 if (args.includes("--version")) {
   process.stdout.write(${JSON.stringify(`${version}\n`)});
@@ -87,11 +89,13 @@ if (args.includes("--version")) {
   const print = (lines) => { for (const line of lines) process.stdout.write(JSON.stringify(line) + "\\n"); };
   print(turn.lines);
   if (turn.stderr) process.stderr.write(turn.stderr);
+  if (turn.orphan) spawn("sleep", ["8"], { stdio: ["ignore", "inherit", "inherit"] }).unref();
   if (turn.hang) {
-    const keep = setInterval(() => {}, 1000);
+    // Never outlives a test that failed before stopping it.
+    const keep = setTimeout(() => process.exit(124), 30000);
     process.on("SIGINT", () => {
       print(turn.interrupted ?? []);
-      clearInterval(keep);
+      clearTimeout(keep);
       process.exitCode = 130;
     });
   } else process.exitCode = turn.exit ?? 0;
@@ -502,7 +506,7 @@ void test("Gemini CLI: an edit the agent makes to the settings stays without Lic
   assert.equal(git(broken, "status", "--porcelain"), "");
 });
 
-void test("Gemini CLI: stopping ends the turn and still restores the worktree", async () => {
+void test("Gemini CLI: stopping ends the turn, even when a process it started holds its output, and still restores the worktree", async () => {
   const worktree = await repository();
   const cli = await fakeCli("0.73.0", [
     {
@@ -522,13 +526,17 @@ void test("Gemini CLI: stopping ends the turn and still restores the worktree", 
         },
       ],
       hang: true,
+      orphan: true,
     },
   ]);
   const { ctx, firstText } = context(worktree, "gemini", cli.command, []);
   const running = gemini.start(ctx);
   await firstText;
+  const stoppedAt = Date.now();
   running.stop();
   assert.equal((await running.done).outcome, "completed");
+  // Not the 8 s the orphan keeps standard output open.
+  assert.ok(Date.now() - stoppedAt < 6_000);
   await assert.rejects(stat(join(worktree, ".gemini")));
   assert.equal(git(worktree, "status", "--porcelain"), "");
 });

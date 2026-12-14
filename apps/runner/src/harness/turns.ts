@@ -68,6 +68,16 @@ export function runTurns(
           state.error = stderr() || `${harness.name} exited with code ${code}.`;
         resolve(state.error);
       });
+      // `close` waits for the output pipes, which a process the harness
+      // started can hold open after the harness was killed: a stopped run
+      // ends shortly after the harness itself exits.
+      started.on("exit", () => {
+        if (!stopped) return;
+        setTimeout(() => {
+          child = undefined;
+          resolve(state.error);
+        }, 2_000).unref();
+      });
     });
 
   const done = (async (): Promise<HarnessResult> => {
