@@ -30,6 +30,7 @@ import { EmptyState } from "@lictory/ui/primitives";
 import { Segmented, SegmentedItem } from "@lictory/ui/segmented";
 import { Tooltip } from "@lictory/ui/tooltip";
 import { useWorkspace } from "@lictory/platform/components/workspace/provider";
+import { readChoice, useListParams } from "@lictory/platform/lib/list-params";
 import { cn } from "@lictory/core/lib/utils";
 import { paths } from "@lictory/core/lib/paths";
 import { absoluteTime, relativeTime } from "@lictory/core/lib/work-items";
@@ -60,7 +61,8 @@ import {
   type NotificationPage,
 } from "@lictory/platform/components/notifications/client";
 
-type Status = "unread" | "all" | "archived";
+const statuses = ["unread", "all", "archived"] as const;
+type Status = (typeof statuses)[number];
 type Filters = {
   status: Status;
   everywhere: boolean;
@@ -95,13 +97,35 @@ function kindCategory(kind: string): NotificationCategory | null {
 export function NotificationFeed() {
   const { organization, directory, projects, delivery } = useWorkspace();
   const router = useRouter();
-  const [filters, setFilters] = useState<Filters>({
-    status: "unread",
-    everywhere: false,
-    projectId: null,
-    teamId: null,
-    category: null,
-  });
+  // The filters live in the URL, so Back from a notification returns to
+  // them on Updates.
+  const [params, setParams] = useListParams();
+  const filters = useMemo<Filters>(() => {
+    const everywhere = params.get("everywhere") === "1";
+    const category = params.get("type");
+    return {
+      status: readChoice(params, "status", statuses),
+      everywhere,
+      projectId: everywhere ? null : params.get("project"),
+      teamId: everywhere ? null : params.get("team"),
+      category: notificationCategories.includes(
+        category as NotificationCategory,
+      )
+        ? (category as NotificationCategory)
+        : null,
+    };
+  }, [params]);
+  const setFilters = (change: (f: Filters) => Filters) => {
+    const next = change(filters);
+    setParams({
+      view: "updates",
+      status: next.status === "unread" ? undefined : next.status,
+      everywhere: next.everywhere ? "1" : undefined,
+      project: next.everywhere ? undefined : next.projectId,
+      team: next.everywhere ? undefined : next.teamId,
+      type: next.category,
+    });
+  };
   // Phones show the filters behind one button, so the list starts on the
   // first screen instead of under three rows of controls.
   const [filtersShown, setFiltersShown] = useState(false);

@@ -15,13 +15,21 @@ import {
   SessionRow,
 } from "@lictory/platform/components/factory/parts";
 import { useFactory } from "@lictory/platform/components/factory/store";
+import { readChoice, useListParams } from "@lictory/platform/lib/list-params";
 
 // Every session the Factory keeps in view (the most recent ones), newest
 // started first, narrowed by where it stands, by agent and by who started
 // it: the place to find yesterday's run or the sessions that failed. The
 // overview shows what needs attention now.
 
-type Filter = "all" | "active" | "failed" | "completed" | "canceled";
+const filterValues = [
+  "all",
+  "active",
+  "failed",
+  "completed",
+  "canceled",
+] as const;
+type Filter = (typeof filterValues)[number];
 
 const filters: { value: Filter; label: string; statuses: SessionStatus[] }[] = [
   { value: "all", label: "All", statuses: [] },
@@ -46,10 +54,18 @@ const RESPONSIBILITY = "responsibility";
 export function FactorySessions() {
   const { userId, memberName } = useWorkspace();
   const { sessions, agentById, complete } = useFactory();
-  const [filter, setFilter] = useState<Filter>("all");
-  const [agentId, setAgentId] = useState(ANY);
-  const [starterId, setStarterId] = useState(ANY);
+  // The filters live in the URL, so Back from a session returns to them.
+  const [params, setParams] = useListParams();
+  const filter = readChoice(params, "status", filterValues);
+  const agentId = params.get("agent") ?? ANY;
+  const starterId = params.get("starter") ?? ANY;
   const [shown, setShown] = useState(PAGE);
+  const setFilter = (next: Filter) =>
+    setParams({ status: next === "all" ? undefined : next });
+  const setAgentId = (next: string) =>
+    setParams({ agent: next === ANY ? undefined : next });
+  const setStarterId = (next: string) =>
+    setParams({ starter: next === ANY ? undefined : next });
   // Only agents and people that appear in the sessions kept in view.
   const agentChoices = useMemo(
     () =>
@@ -159,8 +175,7 @@ export function FactorySessions() {
             size="sm"
             variant="ghost"
             onClick={() => {
-              setAgentId(ANY);
-              setStarterId(ANY);
+              setParams({ agent: undefined, starter: undefined });
               setShown(PAGE);
             }}
           >

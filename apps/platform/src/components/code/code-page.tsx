@@ -52,6 +52,7 @@ import {
   webhookRefusal,
 } from "@lictory/platform/components/code/parts";
 import { WriteStatus } from "@lictory/platform/components/code/write-status";
+import { readChoice, useListParams } from "@lictory/platform/lib/list-params";
 import {
   PageHeader,
   PageTabs,
@@ -80,7 +81,10 @@ function usePhone() {
     () => false,
   );
 }
-type Who = "all" | "mine" | "review" | "agents";
+const whoValues = ["all", "mine", "review", "agents"] as const;
+type Who = (typeof whoValues)[number];
+const pullRequestStates = ["open", "merged", "closed"] as const;
+const issueStates = ["open", "closed"] as const;
 
 export function CodePage() {
   const { organization, isAdmin } = useWorkspace();
@@ -209,7 +213,7 @@ function ItemChips({ links }: { links: CodeLinkRef[] }) {
       {shown.slice(0, 3).map((k) => (
         <Link
           key={k.id}
-          href={paths.item(organization.slug, k.project!.key, k.id)}
+          href={paths.item(organization.slug, k.project!.key, k.key)}
           title={k.title}
           className="relative z-10 rounded-md bg-muted px-1.5 py-0.5 font-mono text-[11px] text-muted-foreground focus-ring outline-none hover:text-foreground"
         >
@@ -248,14 +252,19 @@ function PullRequests() {
     () => new Map(identities.map((i) => [i.login.toLowerCase(), i.userId])),
     [identities],
   );
-  const [state, setState] = useState<"open" | "merged" | "closed">("open");
-  const [who, setWho] = useState<Who>("all");
-  const searchParams = useSearchParams();
-  // A repository's "open pull requests" opens the list narrowed to it.
-  const [repositoryId, setRepositoryId] = useState(
-    searchParams.get("repository") ?? "",
-  );
-  const [projectId, setProjectId] = useState("");
+  // The filters live in the URL, so Back from a pull request returns to
+  // them; a repository's "open pull requests" links here with `repository`.
+  const [params, setParams] = useListParams();
+  const state = readChoice(params, "state", pullRequestStates);
+  const who = readChoice(params, "who", whoValues);
+  const repositoryId = params.get("repository") ?? "";
+  const projectId = params.get("project") ?? "";
+  const setState = (next: (typeof pullRequestStates)[number]) =>
+    setParams({ state: next === "open" ? undefined : next });
+  const setWho = (next: Who) =>
+    setParams({ who: next === "all" ? undefined : next });
+  const setRepositoryId = (next: string) => setParams({ repository: next });
+  const setProjectId = (next: string) => setParams({ project: next });
   const { rows, complete } = useCodeList("codePullRequest", state);
   const writes = useCodeWrites();
   const failed = writes.filter(
@@ -430,7 +439,10 @@ function PullRequestRow({
 }
 
 function Issues() {
-  const [state, setState] = useState<"open" | "closed">("open");
+  const [params, setParams] = useListParams();
+  const state = readChoice(params, "state", issueStates);
+  const setState = (next: (typeof issueStates)[number]) =>
+    setParams({ state: next === "open" ? undefined : next });
   const { rows, complete } = useCodeList("codeIssue", state);
   const shown = [...rows].sort((a, b) =>
     b.hostUpdatedAt.localeCompare(a.hostUpdatedAt),
