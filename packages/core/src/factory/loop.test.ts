@@ -1340,3 +1340,210 @@ void test("a session a policy started without a claim (a code review) still retr
   const [session] = await f.sessions();
   assert.equal(session!.status, "queued");
 });
+
+const noticesOf = async (organizationId: string, kind: string) =>
+  (
+    await db
+      .select()
+      .from(s.notificationEvent)
+      .where(eq(s.notificationEvent.organizationId, organizationId))
+  )
+    .flatMap((e) => e.notices)
+    .filter((n) => n.kind === kind);
+
+const workPolicy = (
+  f: Awaited<ReturnType<typeof fixture>>,
+  maxConcurrentSessions: number,
+) =>
+  setAutonomyPolicy(
+    db,
+    { userId: f.ada },
+    {
+      organizationId: f.organizationId,
+      projectId: f.projectId,
+      policy: {
+        ...defaultAutonomyPolicy,
+        level: "build",
+        maxConcurrentSessions,
+        implementerAgentIds: [f.agent.id],
+      },
+    },
+  );
+
+const setLimit = (
+  f: Awaited<ReturnType<typeof fixture>>,
+  maxConcurrentSessions: number,
+) =>
+  invoke(web(f.ada), "updateAgent", {
+    organizationId: f.organizationId,
+    agentId: f.agent.id,
+    maxConcurrentSessions,
+  });
+
+const liveClaims = async (organizationId: string) =>
+  (
+    await db
+      .select()
+      .from(s.workItemClaim)
+      .where(eq(s.workItemClaim.organizationId, organizationId))
+  ).filter((c) => c.state === "starting" || c.state === "active");
+
+void test("the dispatcher starts no more than an agent's limit; a session past its work limit keeps its usage, releases its claim and holds the item once", async () => {
+  const f = await fixture();
+  await setLimit(f, 1);
+  const first = await agreedStory(f);
+  const second = await agreedStory(f);
+  await workPolicy(f, 2);
+  await runDispatcher(db);
+  // Forge takes one item; the other waits unclaimed, not queued behind it.
+  assert.equal((await liveClaims(f.organizationId)).length, 1);
+  const [claim] = await liveClaims(f.organizationId);
+  const { assignment } = await claimAndStart(f.runner);
+  assert.equal(assignment.sessionId, claim!.agentSessionId);
+  // The runner reports what the run used so far with its events.
+  const used = { inputTokens: 9_000, outputTokens: 700, turns: 5 };
+  await appendRunnerEvents(
+    db,
+    f.runner,
+    assignment.sessionId,
+    assignment.leaseToken,
+    [{ seq: 1, type: "message", data: { text: "Still working." } }],
+    undefined,
+    used,
+  );
+
+  // It works past its limit (120 minutes) while its runner keeps the lease.
+  const late = new Date(Date.now() + 3 * 60 * 60_000);
+  await db
+    .update(s.agentSession)
+    .set({ leaseExpiresAt: new Date(late.getTime() + 60 * 60_000) })
+    .where(eq(s.agentSession.id, assignment.sessionId));
+  assert.deepEqual(
+    await recoverExpiredSessions(db, {
+      now: late,
+      organizationId: f.organizationId,
+    }),
+    { requeued: 0, failed: 1 },
+  );
+  const stopped = (await f.sessions()).find(
+    (row) => row.id === assignment.sessionId,
+  )!;
+  assert.equal(stopped.status, "failed");
+  assert.match(String(stopped.error), /^Stopped after 2 h of work\./);
+  // What it used before the stop stays with it.
+  assert.deepEqual(Object.values(stopped.usage ?? {}), [used]);
+  // The runner's next write is refused, so it stops the harness.
+  await assert.rejects(
+    appendRunnerEvents(
+      db,
+      f.runner,
+      assignment.sessionId,
+      assignment.leaseToken,
+      [{ seq: 2, type: "message", data: { text: "More." } }],
+      late,
+    ),
+    (error: Error & { kind?: string }) => error.kind === "lease_lost",
+  );
+
+  // The claim ends with the session. Another attempt would run into the
+  // same limit, so the item is held rather than dispatched again, and the
+  // policy's administrator is told once (the starter hears the session
+  // failed, as for any failure).
+  const released = await claimOf(claim!.workItemId);
+  assert.equal(released.state, "released");
+  assert.equal(released.endReason, "session_failed");
+  const backoff = await backoffOf(f.organizationId, claim!.workItemId);
+  assert.ok(backoff && isHeld(backoff));
+  assert.match(String(backoff.lastError), /Stopped after 2 h of work/);
+  const held = await noticesOf(f.organizationId, "dispatch_held");
+  assert.equal(held.length, 1);
+  assert.deepEqual(held[0]!.userIds, [f.ada]);
+  assert.equal(
+    (await noticesOf(f.organizationId, "agent_session_finished")).length,
+    1,
+  );
+  // A later sweep fails nothing more and tells nobody again.
+  assert.deepEqual(
+    await recoverExpiredSessions(db, {
+      now: new Date(late.getTime() + 60_000),
+      organizationId: f.organizationId,
+    }),
+    { requeued: 0, failed: 0 },
+  );
+
+  // Its place is free again: the dispatcher starts the other item, and
+  // never the held one on its own.
+  await runDispatcher(db);
+  await runDispatcher(db);
+  const next = await liveClaims(f.organizationId);
+  assert.deepEqual(
+    next.map((c) => c.workItemId),
+    [claim!.workItemId === first ? second : first],
+  );
+  assert.equal((await noticesOf(f.organizationId, "dispatch_held")).length, 1);
+});
+
+void test("a dispatched session held back by its agent's limit keeps its claim, counts once and starts when a slot frees", async () => {
+  const f = await fixture();
+  const [one, two, three] = [
+    await agreedStory(f),
+    await agreedStory(f),
+    await agreedStory(f),
+  ];
+  await setLimit(f, 2);
+  await workPolicy(f, 3);
+  // Queued sessions count: two items for a limit of two, the third waits
+  // unclaimed.
+  assert.equal((await runDispatcher(db)).started, 2);
+  const spare = async () =>
+    (
+      await db.transaction((tx) =>
+        claimPorts().agents.agents(tx, f.organizationId),
+      )
+    ).find((a) => a.id === f.agent.id)!.spareSessions;
+  assert.equal(await spare(), 0);
+  assert.ok(
+    !(await liveClaims(f.organizationId)).some((c) => c.workItemId === three),
+  );
+  const { assignment } = await claimAndStart(f.runner);
+  const working = await claimOf(one);
+  assert.equal(assignment.sessionId, working.agentSessionId);
+  // One working and one queued: each counted once.
+  assert.equal(await spare(), 0);
+
+  // The owner lowers the limit: the queued session waits for a slot.
+  await setLimit(f, 1);
+  assert.equal(await claimSession(db, f.runner), null);
+  const waiting = await claimOf(two);
+  const [queued] = (await f.sessions()).filter(
+    (row) => row.id === waiting.agentSessionId,
+  );
+  assert.equal(queued!.status, "queued");
+
+  // Longer than a lease: the waiting session keeps its claim, as one
+  // waiting for a runner does (the working one's runner renews its own).
+  const later = new Date(Date.now() + 40 * 60_000);
+  await db
+    .update(s.workItemClaim)
+    .set({ leaseExpiresAt: new Date(later.getTime() + 60 * 60_000) })
+    .where(eq(s.workItemClaim.id, working.id));
+  await runDispatcher(db, { now: () => later });
+  const kept = await claimOf(two);
+  assert.equal(kept.id, waiting.id);
+  assert.equal(kept.state, "active");
+  assert.ok(kept.leaseExpiresAt.getTime() > later.getTime() + 10 * 60_000);
+  assert.equal(await backoffOf(f.organizationId, two), undefined);
+  assert.equal((await noticesOf(f.organizationId, "dispatch_held")).length, 0);
+
+  // The working session ends: the waiting one starts under its claim.
+  await completeRun(db, f.runner, assignment.sessionId, {
+    leaseToken: assignment.leaseToken,
+    outcome: "completed",
+    summary: "Opened the pull request.",
+    lastSeq: 0,
+  });
+  const next = (await claimSession(db, f.runner))!;
+  assert.equal(next.sessionId, waiting.agentSessionId);
+  assert.equal((await claimOf(two)).id, waiting.id);
+  assert.equal((await claimOf(two)).state, "active");
+});

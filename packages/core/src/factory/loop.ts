@@ -1312,8 +1312,7 @@ async function publish(db: Database, event: SessionThreadEvent) {
   if (event.kind === "status" && TERMINAL.includes(session.status))
     await followSessionEnd(db, {
       overran:
-        session.status === "failed" &&
-        (await overranWorkLimit(db, session)),
+        session.status === "failed" && (await overranWorkLimit(db, session)),
       organizationId: session.organizationId,
       sessionId: session.id,
       status: session.status as "completed" | "failed" | "canceled",

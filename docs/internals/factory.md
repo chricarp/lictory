@@ -282,7 +282,10 @@ agent's other changes). Hosted sessions keep their own budgets
   agent's limit through the `overrun` step: its lease is cleared, so the
   runner's next write or heartbeat stops the harness; its run's token and
   approval requests end, its claim ends like any failed session's, and the
-  person who started it gets the finished notice. The error reads
+  person who started it gets the finished notice. Dispatched work it stopped
+  is held rather than retried into the same limit; the policy's
+  administrator hears it once (`dispatch_held`). What the run used is kept
+  up to the runner's last report ([usage](#usage)). The error reads
   "Stopped after 2 h of work. Retry starts it over; raise the limit on
   Forge's page." The sweep re-checks each session under its row lock, so a
   session fails once.
@@ -294,7 +297,10 @@ agent's other changes). Hosted sessions keep their own budgets
   at once never exceed it. The dispatcher reserves no item for an implementer
   whose queued and working sessions already reach its limit
   (`spareSessions` on the claims port), so the item goes to another
-  implementer or waits unclaimed.
+  implementer or waits unclaimed. A follow-up for an agent at its limit
+  waits for a later run without using a round; one dispatcher run's
+  follow-ups and reservations share the count. A dispatched session held
+  in the queue by the limit keeps its claim like one waiting for a runner.
 
 Harnesses get no turn limit: Claude Code's `--max-turns` counts turns of
 one prompt, while a session takes several prompts over one process, and

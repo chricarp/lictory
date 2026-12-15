@@ -12,6 +12,8 @@ import {
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { after, test } from "node:test";
+import type { Assignment } from "@lictory/core/factory/protocol";
+import { ProtocolError, type RunnerClient } from "@lictory/runner/client";
 import { configSchema } from "@lictory/runner/config";
 import { gemini } from "@lictory/runner/harness/gemini";
 import { opencode, opencodeReadiness } from "@lictory/runner/harness/opencode";
@@ -22,6 +24,7 @@ import {
 } from "@lictory/runner/harness/types";
 import type { SessionUsage } from "@lictory/core/factory/protocol";
 import { hostExec } from "@lictory/runner/process";
+import { SessionRun } from "@lictory/runner/session";
 
 // Gemini CLI and OpenCode against stand-in binaries that print their
 // documented stream formats (no model runs): what the adapters pass on
@@ -55,6 +58,7 @@ type Recorded = {
   env: Record<string, string | undefined>;
   settings: string | null;
   status: string;
+  pid: number;
 };
 
 let counter = 0;
@@ -88,7 +92,7 @@ if (args.includes("--version")) {
   const status = execFileSync("git", ["status", "--porcelain"]).toString();
   const env = {};
   for (const key of ["LICTORY_SESSION_TOKEN", "GEMINI_CLI_TRUST_WORKSPACE", "OPENCODE_CONFIG_CONTENT"]) env[key] = process.env[key];
-  appendFileSync(log, JSON.stringify({ args, stdin, env, settings, status }) + "\\n");
+  appendFileSync(log, JSON.stringify({ args, stdin, env, settings, status, pid: process.pid }) + "\\n");
   if (turn.writeSettings) writeFileSync(".gemini/settings.json", turn.writeSettings);
   if (turn.swap?.kind === "directory") {
     rmSync(".gemini", { recursive: true });
@@ -999,3 +1003,111 @@ void test("OpenCode: an error ends the session as failed; OpenCode 1 is not repo
   );
   assert.equal(unknown.state, "unknown");
 });
+
+// The server stops a session that worked past its agent's limit (or that a
+// person canceled) by ending its lease: the runner's next write is refused,
+// and whichever harness runs the agent, its process must end.
+for (const [id, harness, version, lines] of [
+  [
+    "gemini",
+    gemini,
+    "0.73.0",
+    [
+      { type: "init", timestamp: at, session_id: "gem-9", model: "gemini-3" },
+      {
+        type: "message",
+        timestamp: at,
+        role: "assistant",
+        content: "Working",
+        delta: true,
+      },
+    ],
+  ],
+  [
+    "opencode",
+    opencode,
+    "opencode v2.5.1",
+    [
+      {
+        type: "text",
+        timestamp: 1765706400000,
+        sessionID: "ses_9",
+        part: { id: "prt_1", type: "text", text: "Working." },
+      },
+    ],
+  ],
+] as const)
+  void test(`${id}: a session whose lease the server ended at its work limit stops the agent's process`, async () => {
+    const cli = await fakeCli(version, [{ lines: [...lines], hang: true }]);
+    // Events are accepted until the agent's process has started; then the
+    // lease is gone, as after the work-limit sweep failed the session.
+    const session = {
+      workspace: () => Promise.resolve({ repository: null }),
+      start: () => Promise.resolve({ status: "running" }),
+      events: async (_lease: string, batch: { seq: number }[]) => {
+        if ((await cli.turnsSeen()).length)
+          throw new ProtocolError(409, "lease gone", "lease_lost");
+        return { acked: batch.at(-1)?.seq ?? 0, status: "running" };
+      },
+      inputs: (_lease: string, _cursor: number, _wait: number) =>
+        new Promise((resolve) =>
+          setTimeout(() => resolve({ status: "running", inputs: [] }), 200),
+        ),
+      complete: () => Promise.resolve({ status: "completed" }),
+      release: () => Promise.resolve({ status: "queued" }),
+      model: () => Promise.reject(new Error("no model")),
+    };
+    const assignment: Assignment = {
+      sessionId: `s-limit-${id}`,
+      leaseToken: "lease-1",
+      leaseExpiresAt: new Date(Date.now() + 60_000).toISOString(),
+      attempt: 1,
+      organizationId: "o",
+      title: "Fix the login bug",
+      prompt: "Fix the login bug",
+      agent: {
+        id: "a",
+        name: "Forge",
+        handle: "forge",
+        harness: id,
+        model: null,
+        instructions: "",
+        access: "write",
+      },
+      requestedBy: { id: "u", name: "Mei" },
+      workItem: null,
+      repository: null,
+      lictory: { url: "", mcpUrl: "", token: TOKEN },
+      inputCursor: 0,
+      modelProxy: false,
+    };
+    const logs: string[] = [];
+    const run = new SessionRun(assignment, {
+      client: { session: () => session } as unknown as RunnerClient,
+      config: configSchema.parse({
+        url: "https://lictory.example.test",
+        runnerId: "r",
+        organizationId: "o",
+        name: "test",
+        personal: false,
+        credential: "lcr_x",
+        harnesses: { [id]: { command: cli.command } },
+      }),
+      harness,
+      workDir: join(scratch, `limit-${id}`),
+      log: (line) => logs.push(line),
+      leaseStatus: () => Promise.resolve("failed"),
+    });
+    const startedAt = Date.now();
+    const end = await run.run();
+    assert.equal(end.outcome, "lost");
+    // Well before the stand-in's own 30 s timeout.
+    assert.ok(Date.now() - startedAt < 15_000);
+    const [turn] = await cli.turnsSeen();
+    assert.ok(turn, "the agent's process started");
+    assert.throws(() => process.kill(turn.pid, 0), { code: "ESRCH" });
+    assert.ok(
+      logs.some((l) => l.includes("no longer holds the session")),
+      logs.join("\n"),
+    );
+  });

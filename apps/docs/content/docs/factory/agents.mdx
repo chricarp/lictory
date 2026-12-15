@@ -149,8 +149,9 @@ session running.
 A runner agent works at most 120 minutes in one session and 3 sessions at
 once; its owner changes both in **Edit** (**Work limit** and **Sessions at
 once**). Time waiting on a person does not count. A session past the work
-limit fails and its claimed item returns; **Retry** starts it over. Sessions
-beyond the second limit wait in the queue.
+limit fails and its claimed item returns; **Retry** starts it over. An item
+the factory dispatched stays on hold until someone retries it in the
+project's Factory queue. Sessions beyond the second limit wait in the queue.
 
 Set a **role** (shown beside its name) and a **home** (the organization, a
 project or a team; the home must be within the agent's projects). Agents appear

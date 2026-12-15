@@ -1315,11 +1315,23 @@ const red = (failing: string[]) => ({
 
 // A launcher that, like the Factory's, starts one session per idempotency
 // key and returns it again on a retry.
-function followUpPorts(f: Fixture, evidence: () => CodeEvidence) {
+function followUpPorts(
+  f: Fixture,
+  evidence: () => CodeEvidence,
+  // Sessions Forge can still take before its limit of sessions at once.
+  forgeSpare = () => 3,
+) {
   const launched: SessionLaunch[] = [];
   const sessions = new Map<string, string>();
   configureClaimPorts({
-    agents: { agents: () => Promise.resolve(agents(f)) },
+    agents: {
+      agents: () =>
+        Promise.resolve(
+          agents(f).map((a) =>
+            a.id === "forge" ? { ...a, spareSessions: forgeSpare() } : a,
+          ),
+        ),
+    },
     launcher: {
       launch: (request) => {
         launched.push(request);
@@ -1636,6 +1648,48 @@ void test("follow-ups: none while the session runs, for someone else's pull requ
   evidence = { connected: true, pullRequests: [agentPr("h2", red(["test"]))] };
   await runDispatcher(db);
   assert.equal(followUps().length, 1);
+  assert.deepEqual(await f.drift(), []);
+});
+
+void test("follow-ups: an agent at its limit of sessions at once is sent back later without using a round, and shares its spare sessions with new work", async () => {
+  const f = await fixture();
+  let evidence: CodeEvidence = { connected: true, pullRequests: [] };
+  let spare = 1;
+  const { launched, followUps } = followUpPorts(
+    f,
+    () => evidence,
+    () => spare,
+  );
+  const spec = await f.agreed();
+  await buildPolicy(f);
+  await runDispatcher(db);
+  const claim = await liveClaim(spec);
+  assert.equal(claim.agentSessionId, "session-1");
+  const other = await f.agreed();
+
+  // CI failed on the agent's pull request while Forge works its limit.
+  evidence = { connected: true, pullRequests: [agentPr("h1", red(["test"]))] };
+  spare = 0;
+  await runDispatcher(db);
+  await runDispatcher(db);
+  assert.equal(followUps().length, 0);
+  assert.equal((await followUpEntries(spec, "claim_follow_up")).length, 0);
+  assert.equal((await f.claimRow(claim.id)).state, "active");
+  assert.equal((await f.claimRow(claim.id)).agentSessionId, "session-1");
+  assert.ok(!launched.some((l) => l.workItemId === other));
+
+  // One slot frees: the follow-up takes it as round 1, and the other item
+  // waits rather than pass the limit in the same run.
+  spare = 1;
+  await runDispatcher(db);
+  assert.equal(followUps().length, 1);
+  assert.equal(followUps()[0]!.followUp?.round, 1);
+  assert.equal((await followUpEntries(spec, "claim_follow_up")).length, 1);
+  assert.ok(!launched.some((l) => l.workItemId === other));
+  // The next run starts the other item; the follow-up is not started again.
+  await runDispatcher(db);
+  assert.equal(followUps().length, 1);
+  assert.equal(launched.filter((l) => l.workItemId === other).length, 1);
   assert.deepEqual(await f.drift(), []);
 });
 
