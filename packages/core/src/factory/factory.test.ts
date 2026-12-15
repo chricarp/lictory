@@ -1631,6 +1631,37 @@ void test("a runner agent asks a person with its session token; the session wait
     .find((n) => n.kind === "agent_approval_requested");
   assert.deepEqual(new Set(asked?.userIds), new Set([memberId, ownerId]));
   assert.equal(asked?.detail?.approvalId, approval!.id);
+  assert.equal(asked?.detail?.question, "Refund in the original currency?");
+  // One notice, and it names the question: a wait for the answer is not
+  // also a wait for the next message, even when the runner reports one.
+  await appendRunnerEvents(db, machineRow, session.id, lease.leaseToken, [
+    {
+      seq: 1,
+      type: "status",
+      data: { phase: "awaiting_message", message: "Waiting for the answer." },
+    },
+  ]);
+  assert.deepEqual(
+    (
+      await db
+        .select()
+        .from(s.notificationEvent)
+        .where(eq(s.notificationEvent.organizationId, organizationId))
+    )
+      .flatMap((e) => e.notices)
+      .map((n) => n.kind)
+      .filter((kind) => kind.startsWith("agent_")),
+    ["agent_approval_requested"],
+  );
+  // Waiting on you lists the question once.
+  assert.deepEqual(
+    (
+      (await invoke(web(memberId), "listAgentApprovalsWaiting", {
+        organizationId,
+      })) as { approvals: { sessionId: string; approvalId: string | null }[] }
+    ).approvals.map((w) => [w.sessionId, w.approvalId]),
+    [[session.id, approval!.id]],
+  );
   // The runner learns that the agent waits on an answer.
   const waiting = await readInputs(
     db,
