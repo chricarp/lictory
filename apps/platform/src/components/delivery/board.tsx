@@ -71,6 +71,10 @@ import { useOpenPullRequestsByItem } from "@lictory/platform/components/code/sto
 import { PageHeader } from "@lictory/platform/components/shell/page-header";
 import { ScrollStrip } from "@lictory/platform/components/shell/scroll-strip";
 import {
+  ItemContextMenu,
+  useItemMenu,
+} from "@lictory/platform/components/items/item-context-menu";
+import {
   MoveMenu,
   refocusMoved,
 } from "@lictory/platform/components/delivery/move-menu";
@@ -190,6 +194,7 @@ function ProjectBoard({ project }: { project: Project }) {
   const teamFilter = useTeamFilter(project);
   const { params, setParam } = teamFilter;
   const peek = useItemPeek();
+  const itemMenu = useItemMenu();
   const iterations = [...delivery.iterations.values()]
     .filter((i) => i.projectId === project.id && i.state !== "completed")
     .sort((a, b) => a.number - b.number);
@@ -827,6 +832,27 @@ function ProjectBoard({ project }: { project: Project }) {
                                   setDrag(undefined);
                                   setOver(undefined);
                                 }}
+                                menu={{
+                                  menu: itemMenu,
+                                  rank: {
+                                    index,
+                                    count: cards.length,
+                                    onRank: (to) => rank(cards, item, to),
+                                  },
+                                  // As Move > Column: the lane's rules and
+                                  // the readiness policy apply.
+                                  onStatus: (statusId) =>
+                                    place(
+                                      item.id,
+                                      l.key,
+                                      statusId,
+                                      l.items.filter(
+                                        (i) =>
+                                          i.statusId === statusId &&
+                                          i.id !== item.id,
+                                      ).length,
+                                    ),
+                                }}
                                 move={
                                   canMove && (
                                     <MoveMenu
@@ -890,6 +916,7 @@ function ProjectBoard({ project }: { project: Project }) {
         </BoardScroller>
       )}
       <ItemPeek project={project} peek={peek} />
+      <ItemContextMenu menu={itemMenu} />
     </div>
   );
 }

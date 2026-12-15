@@ -32,6 +32,10 @@ import {
 import type { Label, Milestone } from "@lictory/core/lib/work-items";
 import { PageCount } from "@lictory/platform/components/knowledge/page-count";
 import type { ItemPreviewTarget } from "@lictory/platform/components/items/item-preview";
+import {
+  ItemMenuArea,
+  type ItemMenu,
+} from "@lictory/platform/components/items/item-context-menu";
 
 export const IssueRow = memo(function IssueRow({
   item,
@@ -53,6 +57,8 @@ export const IssueRow = memo(function IssueRow({
   preview,
   pages,
   showEstimate = true,
+  menu,
+  menuTarget = false,
 }: {
   item: WorkItem;
   project: Project | undefined;
@@ -85,6 +91,10 @@ export const IssueRow = memo(function IssueRow({
   pages?: number;
   // The list shows an estimate column (some item in it is estimated).
   showEstimate?: boolean;
+  // The list's item menu (right-click, Shift+F10).
+  menu?: ItemMenu;
+  // The open item menu acts on this row (it, or the selection it is in).
+  menuTarget?: boolean;
 }) {
   const delivery = useDelivery();
   const type = typeOf(delivery, item);
@@ -121,13 +131,18 @@ export const IssueRow = memo(function IssueRow({
     // line (and a second when it needs one), the identifier and signals sit
     // underneath, and hovering previews the rest.
     return (
-      <li
+      <ItemMenuArea
+        menu={menu}
+        target={{ itemId: item.id }}
+        render={<li />}
         data-item-row
         data-item-id={item.id}
         data-focused={focused || undefined}
         data-selected={checked || undefined}
+        data-menu-target={menuTarget || undefined}
         className={cn(
           "group relative border-b px-3 py-1.5 text-[13px] last:border-b-0",
+          menuTarget && "ring-2 ring-ring ring-inset",
           selected
             ? "bg-card shadow-(--shadow-border)"
             : checked && focused
@@ -198,16 +213,21 @@ export const IssueRow = memo(function IssueRow({
             <Actor userId={item.assigneeId} label="none" size={20} />
           )}
         </div>
-      </li>
+      </ItemMenuArea>
     );
   return (
-    <li
+    <ItemMenuArea
+      menu={menu}
+      target={{ itemId: item.id }}
+      render={<li />}
       data-item-row
       data-item-id={item.id}
       data-focused={focused || undefined}
       data-selected={checked || undefined}
+      data-menu-target={menuTarget || undefined}
       className={cn(
         "group relative flex items-center gap-2 border-b px-3 text-[13px] last:border-b-0",
+        menuTarget && "ring-2 ring-ring ring-inset",
         hint ? "min-h-14" : "h-10",
         selected
           ? "bg-card shadow-(--shadow-border)"
@@ -347,6 +367,6 @@ export const IssueRow = memo(function IssueRow({
       >
         {relativeTime(item.updatedAt)}
       </time>
-    </li>
+    </ItemMenuArea>
   );
 });

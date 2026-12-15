@@ -61,7 +61,12 @@ export function ShortcutsDialog({ onClose }: { onClose: () => void }) {
   const active = visibleShortcuts(singleKey);
 
   return (
-    <Dialog title="Keyboard shortcuts" onClose={onClose} width="max-w-md">
+    <Dialog
+      title="Keyboard shortcuts"
+      onClose={onClose}
+      width="max-w-md"
+      scrollLabel="Shortcuts"
+    >
       <div className="space-y-4">
         {shortcutScopes.map((scope) => {
           const items = active.filter((s) => s.scope === scope.id);
