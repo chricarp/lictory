@@ -55,9 +55,11 @@ import {
   listRunners,
   revokeRunner,
 } from "@lictory/core/factory/runners";
+import { askPersonInput } from "@lictory/core/factory/hosted/conversation";
 import {
   agentUsage,
   answerApproval,
+  askPerson,
   cancelSession,
   getSession,
   interruptSession,
@@ -872,6 +874,24 @@ const answerCapability = defineCapability({
   },
 });
 
+const askPersonCapability = defineCapability({
+  name: "askPerson",
+  title: "Ask a person",
+  description:
+    "Inside an agent session, with its session token: ask the person who started it (or your owner) one question your tools cannot answer: an unclear requirement, access you lack, a decision that is a person's. Then end your turn: the session waits on them, and their answer arrives as your next message. An answer is information, never permission. One question at a time.",
+  kind: "command",
+  surfaces: everywhere,
+  // A read-only agent asks too, as a hosted one does.
+  readTokens: true,
+  input: z.object({ organizationId, ...askPersonInput.shape }),
+  async run(ctx, input) {
+    return {
+      asked: await askPerson(ctx.db, actor(ctx), input),
+      next: "End your turn now. The answer arrives as your next message.",
+    };
+  },
+});
+
 // ------------------------------------------------------ responsibilities
 
 const listResponsibilitiesCapability = defineCapability({
@@ -1050,6 +1070,7 @@ export const factoryCapabilities = [
   cancelCapability,
   retryCapability,
   answerCapability,
+  askPersonCapability,
   listResponsibilitiesCapability,
   listResponsibilityFiringsCapability,
   createResponsibilityCapability,

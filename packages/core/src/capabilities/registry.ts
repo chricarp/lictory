@@ -102,7 +102,7 @@ export function getCapability(name: string, surface: Surface) {
 export function capabilitiesFor(principal: Principal) {
   return listCapabilities(principal.surface).filter(
     (c) =>
-      (principal.access !== "read" || c.kind === "query") &&
+      (principal.access !== "read" || c.kind === "query" || c.readTokens) &&
       !(principal.agent && c.decision) &&
       !(principal.agent?.projectIds && alwaysOutsideProjects(c)),
   );
@@ -499,7 +499,11 @@ export async function invoke(
     // (docs/internals/software-factory.md, rule 3).
     if (capability.decision && ctx.principal.agent)
       throw personDecisionRefusal(capability, ctx.principal.agent.name);
-    if (capability.kind === "command" && ctx.principal.access === "read")
+    if (
+      capability.kind === "command" &&
+      !capability.readTokens &&
+      ctx.principal.access === "read"
+    )
       throw new CapabilityError(
         "forbidden",
         ctx.principal.agent

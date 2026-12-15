@@ -14,10 +14,12 @@ import {
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { after, test } from "node:test";
+import { MockLanguageModelV4 } from "ai/test";
 import {
   boundEvent,
   type Assignment,
   type RunnerEvent,
+  type SessionUsage,
 } from "@lictory/core/factory/protocol";
 import {
   ProtocolError,
@@ -42,11 +44,16 @@ import {
 import { CliError, EXIT } from "@lictory/runner/output";
 import { SessionRun } from "@lictory/runner/session";
 import { EventStream } from "@lictory/runner/events";
-import { confined, OutsideWorktree } from "@lictory/runner/harness/lictory";
+import {
+  confined,
+  lictoryHarness,
+  OutsideWorktree,
+} from "@lictory/runner/harness/lictory";
 import { defaultScript, fakeHarnesses } from "@lictory/runner/harness/fake";
-import type {
-  AgentHarness,
-  HarnessContext,
+import {
+  IDLE_GRACE_MS,
+  type AgentHarness,
+  type HarnessContext,
 } from "@lictory/runner/harness/types";
 import {
   claudeReadiness,
@@ -775,6 +782,478 @@ void test("the log narrates a session's waits, steering and answers", async () =
   ]);
   assert.equal(states[0], "running");
   assert.ok(states.includes("waiting"));
+});
+
+// A stub of the runner protocol for one session: `answer` decides when the
+// steering poll hands over an input; completions are recorded.
+function stubSession(options: {
+  waitingOnAnswer: () => boolean;
+  answer: () => Record<string, unknown> | null;
+}) {
+  const completed: { outcome: string; branch?: string; error?: string }[] = [];
+  let delivered = false;
+  const session = {
+    workspace: () => Promise.resolve({ repository: null }),
+    start: () => Promise.resolve({ status: "running" }),
+    events: (_lease: string, batch: { seq: number }[]) =>
+      Promise.resolve({ acked: batch.at(-1)?.seq ?? 0, status: "running" }),
+    inputs: async (_lease: string, _after: number, wait: number) => {
+      if (wait === 0)
+        return {
+          status: options.waitingOnAnswer() ? "waiting" : "running",
+          waitingOnAnswer: options.waitingOnAnswer(),
+          inputs: [],
+        };
+      await new Promise((resolve) => setTimeout(resolve, 20));
+      const data = delivered ? null : options.answer();
+      if (!data) return { status: "running", inputs: [] };
+      delivered = true;
+      return {
+        status: "running",
+        inputs: [{ seq: 1, kind: "approval_answer", at: "", data }],
+      };
+    },
+    complete: (body: { outcome: string; branch?: string; error?: string }) => {
+      completed.push(body);
+      return Promise.resolve({ status: body.outcome });
+    },
+    release: () => Promise.resolve({ status: "queued" }),
+  };
+  return { session, completed };
+}
+
+// Lictory's MCP endpoint for one test: records each call and answers as
+// askPerson does.
+async function lictoryMcp() {
+  const calls: { name: string; arguments: Record<string, unknown> }[] = [];
+  const mcp = createServer((request, response) => {
+    let body = "";
+    request.on("data", (chunk: Buffer) => (body += chunk.toString()));
+    request.on("end", () => {
+      const { params } = JSON.parse(body) as {
+        params: { name: string; arguments: Record<string, unknown> };
+      };
+      calls.push(params);
+      response.writeHead(200, { "Content-Type": "application/json" });
+      response.end(
+        JSON.stringify({
+          jsonrpc: "2.0",
+          id: 1,
+          result: {
+            content: [
+              {
+                type: "text",
+                text: JSON.stringify({ asked: { approvalId: "q" } }),
+              },
+            ],
+          },
+        }),
+      );
+    });
+  });
+  await new Promise<void>((resolve) => mcp.listen(0, "127.0.0.1", resolve));
+  return {
+    url: `http://127.0.0.1:${(mcp.address() as AddressInfo).port}`,
+    calls,
+    close: () => mcp.close(),
+  };
+}
+
+void test("an agent that asks a person through Lictory waits after its turn and hears the answer as its next message", async () => {
+  let checked = false;
+  const lictory = await lictoryMcp();
+  const calls = lictory.calls;
+  try {
+    const url = lictory.url;
+    const { session, completed } = stubSession({
+      waitingOnAnswer: () => {
+        checked = true;
+        return calls.length > 0;
+      },
+      // The person answers only after the turn ended and the runner asked.
+      answer: () =>
+        checked && calls.length
+          ? {
+              requestId: "question:q",
+              decision: "answer",
+              title: "Refund in the original currency?",
+              note: "Yes.",
+              byName: "Mei",
+            }
+          : null,
+    });
+    const said: string[] = [];
+    const logs: string[] = [];
+    const harness = fakeHarnesses([
+      {
+        lictory: {
+          tool: "askPerson",
+          arguments: {
+            organizationId: "{{organizationId}}",
+            question: "Refund in the original currency?",
+          },
+        },
+      },
+      { say: "Asked; waiting for the answer." },
+      { endTurn: true },
+      { summary: "Refunds keep the original currency." },
+    ]).find((h) => h.id === "claude-code")!;
+    const run = new SessionRun(assignment, {
+      client: { session: () => session } as unknown as RunnerClient,
+      config: { ...config, url },
+      harness: {
+        ...harness,
+        start: (context) =>
+          harness.start({
+            ...context,
+            emit: (type, data) => {
+              if (type === "message") said.push(String(data.text));
+              context.emit(type, data);
+            },
+          }),
+      },
+      workDir: join(scratch, "asks"),
+      log: (line) => logs.push(line),
+    });
+    const end = await run.run();
+    assert.equal(end.outcome, "completed");
+    assert.deepEqual(calls, [
+      {
+        name: "askPerson",
+        arguments: {
+          organizationId: "o",
+          question: "Refund in the original currency?",
+        },
+      },
+    ]);
+    assert.deepEqual(said, [
+      "Asked; waiting for the answer.",
+      "Got it: Mei answered your question “Refund in the original currency?”: Yes.",
+    ]);
+    assert.ok(
+      logs.includes("Session s-1 waits for a person's answer to its question."),
+    );
+    assert.equal(completed[0]?.outcome, "completed");
+  } finally {
+    lictory.close();
+  }
+});
+
+void test("the built-in harness ends its turn once it asked, and the answer starts the next one", async () => {
+  const lictory = await lictoryMcp();
+  try {
+    const worktree = join(scratch, "built-in-asks");
+    await mkdir(worktree, { recursive: true });
+    const calls: number[] = [];
+    const finish = (unified: "tool-calls" | "stop") => ({
+      type: "finish",
+      finishReason: { unified, raw: unified },
+      usage: {
+        inputTokens: { total: 1, noCache: 1, cacheRead: 0, cacheWrite: 0 },
+        outputTokens: { total: 1, text: 1, reasoning: 0 },
+      },
+    });
+    const model = new MockLanguageModelV4({
+      doStream: () => {
+        calls.push(calls.length);
+        const parts =
+          calls.length === 1
+            ? [
+                {
+                  type: "tool-call",
+                  toolCallId: "call-1",
+                  toolName: "askPerson",
+                  input: JSON.stringify({
+                    question: "Refund in the original currency?",
+                  }),
+                },
+                finish("tool-calls"),
+              ]
+            : [
+                { type: "text-start", id: "t" },
+                { type: "text-delta", id: "t", delta: "Done in EUR." },
+                { type: "text-end", id: "t" },
+                finish("stop"),
+              ];
+        return Promise.resolve({
+          stream: new ReadableStream({
+            start(controller) {
+              for (const part of parts) controller.enqueue(part as never);
+              controller.close();
+            },
+          }),
+        });
+      },
+    });
+    const waits: number[] = [];
+    const replies = ["Mei answered your question: Yes.", null];
+    const usage: SessionUsage[] = [];
+    const run = lictoryHarness.start({
+      sessionId: "s",
+      prompt: "Implement refunds",
+      instructions: "",
+      model: null,
+      worktree,
+      exec: hostExec(worktree),
+      config,
+      lictory: { mcpUrl: lictory.url, token: "lct_x", organizationId: "o" },
+      scratch: { host: worktree, exec: worktree },
+      emit: () => undefined,
+      emitText: () => undefined,
+      reportUsage: (report) => usage.push(report),
+      nextMessage: (waitMs) => {
+        waits.push(waitMs);
+        return Promise.resolve(replies.shift() ?? null);
+      },
+      languageModel: model,
+      signal: new AbortController().signal,
+      log: () => undefined,
+    });
+    const result = await run.done;
+    assert.equal(result.outcome, "completed", result.error);
+    assert.equal(result.summary, "Done in EUR.");
+    // One model call per turn: none while the session waits on the person.
+    assert.equal(calls.length, 2);
+    assert.deepEqual(
+      lictory.calls.map((c) => [c.name, c.arguments.question]),
+      [["askPerson", "Refund in the original currency?"]],
+    );
+    assert.ok(waits.every((ms) => ms <= IDLE_GRACE_MS));
+    // Usage counts the model calls on both sides of the wait once each, and
+    // nothing for the wait itself: totals, the last one for the whole run.
+    assert.deepEqual(
+      usage.map(({ inputTokens, outputTokens, turns }) => ({
+        inputTokens,
+        outputTokens,
+        turns,
+      })),
+      [
+        { inputTokens: 1, outputTokens: 1, turns: 1 },
+        { inputTokens: 2, outputTokens: 2, turns: 2 },
+      ],
+    );
+  } finally {
+    lictory.close();
+  }
+});
+
+void test("the answer to the agent's question comes before messages sent meanwhile", async () => {
+  let answered = false;
+  let polls = 0;
+  const completed: { outcome: string }[] = [];
+  const session = {
+    workspace: () => Promise.resolve({ repository: null }),
+    start: () => Promise.resolve({ status: "running" }),
+    events: (_lease: string, batch: { seq: number }[]) =>
+      Promise.resolve({ acked: batch.at(-1)?.seq ?? 0, status: "running" }),
+    inputs: async (_lease: string, _after: number, wait: number) => {
+      if (wait === 0)
+        return { status: "waiting", waitingOnAnswer: !answered, inputs: [] };
+      await new Promise((resolve) => setTimeout(resolve, 20));
+      polls++;
+      // A reply in the thread, then the answer.
+      if (polls === 2)
+        return {
+          status: "waiting",
+          inputs: [
+            { seq: 1, kind: "message", at: "", data: { text: "Use Postgres" } },
+          ],
+        };
+      if (polls === 4) {
+        answered = true;
+        return {
+          status: "running",
+          inputs: [
+            {
+              seq: 2,
+              kind: "approval_answer",
+              at: "",
+              data: {
+                requestId: "question:q",
+                decision: "deny",
+                title: "Postgres or SQLite?",
+                byName: "Mei",
+              },
+            },
+          ],
+        };
+      }
+      return { status: "running", inputs: [] };
+    },
+    complete: (body: { outcome: string }) => {
+      completed.push(body);
+      return Promise.resolve({ status: body.outcome });
+    },
+    release: () => Promise.resolve({ status: "queued" }),
+  };
+  const heard: (string | null)[] = [];
+  const turns: AgentHarness = {
+    id: "claude-code",
+    detect: () => Promise.resolve("1"),
+    start(context) {
+      const done = (async () => {
+        for (;;) {
+          const text = await context.nextMessage(10);
+          heard.push(text);
+          if (text === null) return { outcome: "completed" as const };
+        }
+      })();
+      return {
+        done,
+        stop: () => undefined,
+        interrupt: () => undefined,
+        answer: () => undefined,
+      };
+    },
+  };
+  const run = new SessionRun(assignment, {
+    client: { session: () => session } as unknown as RunnerClient,
+    config,
+    harness: turns,
+    workDir: join(scratch, "answer-first"),
+    log: () => undefined,
+  });
+  assert.equal((await run.run()).outcome, "completed");
+  assert.deepEqual(heard, [
+    "Mei declined to answer “Postgres or SQLite?”.",
+    "Use Postgres",
+    null,
+  ]);
+  assert.equal(completed[0]?.outcome, "completed");
+});
+
+void test("a lease lost at the end of a turn stops the session without delivering it", async () => {
+  const completed: unknown[] = [];
+  const session = {
+    workspace: () => Promise.resolve({ repository: null }),
+    start: () => Promise.resolve({ status: "running" }),
+    events: (_lease: string, batch: { seq: number }[]) =>
+      Promise.resolve({ acked: batch.at(-1)?.seq ?? 0, status: "running" }),
+    inputs: async (_lease: string, _after: number, wait: number) => {
+      if (wait === 0) throw new ProtocolError(409, "lost", "lease_lost");
+      await new Promise((resolve) => setTimeout(resolve, 20));
+      return { status: "running", inputs: [] };
+    },
+    complete: (body: unknown) => {
+      completed.push(body);
+      return Promise.resolve({ status: "completed" });
+    },
+    release: () => Promise.resolve({ status: "queued" }),
+  };
+  const ending: AgentHarness = {
+    id: "claude-code",
+    detect: () => Promise.resolve("1"),
+    start(context) {
+      const done = (async () => {
+        await context.nextMessage(10);
+        return { outcome: "completed" as const };
+      })();
+      return {
+        done,
+        stop: () => undefined,
+        interrupt: () => undefined,
+        answer: () => undefined,
+      };
+    },
+  };
+  const run = new SessionRun(assignment, {
+    client: { session: () => session } as unknown as RunnerClient,
+    config,
+    harness: ending,
+    workDir: join(scratch, "lost-at-turn-end"),
+    log: () => undefined,
+  });
+  assert.equal((await run.run()).outcome, "lost");
+  assert.deepEqual(completed, []);
+});
+
+void test("a wait on a person that nobody answers fails the session instead of delivering it", async () => {
+  // The turn ends after the agent asked; nobody answers in time.
+  const asked = stubSession({
+    waitingOnAnswer: () => true,
+    answer: () => null,
+  });
+  const ending: AgentHarness = {
+    id: "claude-code",
+    detect: () => Promise.resolve("1"),
+    start(context) {
+      const done = (async () => {
+        await writeFile(join(context.worktree, "half.txt"), "half done");
+        // The turn ends: a grace no longer than IDLE_GRACE_MS.
+        await context.nextMessage(10);
+        return { outcome: "completed" as const, summary: "Half done." };
+      })();
+      return {
+        done,
+        stop: () => undefined,
+        interrupt: () => undefined,
+        answer: () => undefined,
+      };
+    },
+  };
+  const questionRun = new SessionRun(assignment, {
+    client: { session: () => asked.session } as unknown as RunnerClient,
+    config,
+    harness: ending,
+    workDir: join(scratch, "unanswered-question"),
+    log: () => undefined,
+    personWaitMs: 50,
+  });
+  const questionEnd = await questionRun.run();
+  assert.equal(questionEnd.outcome, "failed");
+  assert.equal(asked.completed[0]?.outcome, "failed");
+  assert.equal(asked.completed[0]?.branch, undefined);
+  assert.match(
+    asked.completed[0]?.error ?? "",
+    /^Nobody answered the agent's question in time, so nothing was pushed and no pull request was opened\. Retry/,
+  );
+
+  // After an interrupt, the agent waits for the next message; none comes.
+  const idle = stubSession({
+    waitingOnAnswer: () => false,
+    answer: () => null,
+  });
+  const interrupted: AgentHarness = {
+    ...ending,
+    start(context) {
+      const done = (async () => {
+        await context.nextMessage(IDLE_GRACE_MS + 50);
+        return { outcome: "completed" as const };
+      })();
+      return {
+        done,
+        stop: () => undefined,
+        interrupt: () => undefined,
+        answer: () => undefined,
+      };
+    },
+  };
+  const interruptRun = new SessionRun(assignment, {
+    client: { session: () => idle.session } as unknown as RunnerClient,
+    config,
+    harness: interrupted,
+    workDir: join(scratch, "unanswered-interrupt"),
+    log: () => undefined,
+  });
+  assert.equal((await interruptRun.run()).outcome, "failed");
+  assert.match(
+    idle.completed[0]?.error ?? "",
+    /^Nobody sent the agent its next message in time, so nothing was pushed/,
+  );
+
+  // A turn that ends with no question open completes as before.
+  const done = stubSession({
+    waitingOnAnswer: () => false,
+    answer: () => null,
+  });
+  const plainRun = new SessionRun(assignment, {
+    client: { session: () => done.session } as unknown as RunnerClient,
+    config,
+    harness: ending,
+    workDir: join(scratch, "plain-turn"),
+    log: () => undefined,
+  });
+  assert.equal((await plainRun.run()).outcome, "completed");
 });
 
 void test("the scripted harness's interrupt stops the step and waits for the next message", async () => {

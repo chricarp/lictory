@@ -285,6 +285,33 @@ async function notifyFinished(tx: Tx, session: SessionRow) {
   ]);
 }
 
+// Asks the person who started the session and the agent's owner to answer
+// its new requests.
+async function notifyAsked(tx: Tx, session: SessionRow, approvalIds: string[]) {
+  const agent = await agentOf(tx, session);
+  const asked = await tx
+    .select()
+    .from(s.agentApproval)
+    .where(inArray(s.agentApproval.id, approvalIds));
+  await queueNotifications(
+    tx,
+    session.organizationId,
+    asked.map((approval) => ({
+      userIds: [session.requestedById, agent.ownerId],
+      kind: "agent_approval_requested" as const,
+      actorId: null,
+      detail: {
+        sessionId: session.id,
+        approvalId: approval.id,
+        question: approval.title,
+        sessionTitle: session.title,
+        agentName: agent.name,
+      },
+      dedupeKey: `agent-approval:${approval.id}`,
+    })),
+  );
+}
+
 // Runs a Factory write and publishes the thread events it produced after
 // the transaction committed.
 async function writeAndPublish<T>(
@@ -1095,6 +1122,96 @@ export async function answerApproval(
   });
 }
 
+// ---------------------------------------------------------- agent asks
+
+// A runner agent asks a person through its session token (askPerson): the
+// same request a harness raises, so it has the same notification, Waiting on
+// you row, card and answer. It names no action, so it is a question: a
+// person answers it in words or denies it, never approves it. The session
+// waits until then; the runner hands the answer to the agent as its next
+// message (docs/internals/factory.md#approval-requests). A hosted agent asks
+// with its own ask_person instead.
+export async function askPerson(
+  db: Database,
+  actor: SessionActor,
+  input: { organizationId: string; question: string; why?: string },
+) {
+  const caller = actor.agent;
+  if (!caller?.sessionId)
+    throw new DomainError(
+      "forbidden",
+      "askPerson works only inside an agent session, with its session token. Ask under a claim with askQuestion, or in a channel message.",
+      undefined,
+      "agent_scope",
+    );
+  const sessionId = caller.sessionId;
+  return writeAndPublish(db, input.organizationId, async (tx, publish) => {
+    await authorize(tx, actor.userId, input.organizationId);
+    const session = await lockSession(tx, input.organizationId, sessionId);
+    if (session?.agentId !== caller.id) throw notFound();
+    const agent = await agentOf(tx, session);
+    if (agent.kind !== "runner")
+      throw new DomainError(
+        "validation",
+        `${agent.name} works in Lictory: ask with ask_person.`,
+      );
+    requireStep(agentSession, session.status, "wait");
+    const [open] = await tx
+      .select({ title: s.agentApproval.title })
+      .from(s.agentApproval)
+      .where(
+        and(
+          eq(s.agentApproval.sessionId, session.id),
+          eq(s.agentApproval.status, "pending"),
+        ),
+      )
+      .limit(1);
+    if (open)
+      throw new DomainError(
+        "conflict",
+        `This session already waits on “${open.title}”. End your turn: the answer arrives as your next message.`,
+      );
+    const id = crypto.randomUUID();
+    const requestKey = `question:${id}`;
+    const why = present(input.why);
+    await tx.insert(s.agentApproval).values({
+      id,
+      organizationId: session.organizationId,
+      sessionId: session.id,
+      requestKey,
+      title: input.question,
+      detail: boundEvent({ tool: null, input: null, reason: why }),
+    });
+    const eventSequence = await appendEvents(tx, session, [
+      {
+        type: "approval_request",
+        data: {
+          requestId: requestKey,
+          title: input.question,
+          ...(why ? { reason: why } : {}),
+          approvalId: id,
+        },
+      },
+      ...(session.status === "waiting"
+        ? []
+        : [
+            {
+              type: "status" as const,
+              data: { phase: "waiting", status: "waiting" },
+            },
+          ]),
+    ]);
+    const row = await updateSession(tx, session.id, {
+      eventSequence,
+      status: "waiting",
+    });
+    await projectSession(tx, row);
+    await notifyAsked(tx, row, [id]);
+    publish(threadEvent(row, "approval_requested", id));
+    return { approvalId: id, status: row.status };
+  });
+}
+
 // --------------------------------------------------------------- queries
 
 async function readable(
@@ -1759,31 +1876,7 @@ export async function appendRunnerEvents(
       now,
     );
     await projectSession(tx, row);
-    if (approvals.length) {
-      // Asks the person who started it and the agent's owner.
-      const agent = await agentOf(tx, row);
-      const asked = await tx
-        .select()
-        .from(s.agentApproval)
-        .where(inArray(s.agentApproval.id, approvals));
-      await queueNotifications(
-        tx,
-        row.organizationId,
-        asked.map((approval) => ({
-          userIds: [row.requestedById, agent.ownerId],
-          kind: "agent_approval_requested" as const,
-          actorId: null,
-          detail: {
-            sessionId: row.id,
-            approvalId: approval.id,
-            question: approval.title,
-            sessionTitle: row.title,
-            agentName: agent.name,
-          },
-          dedupeKey: `agent-approval:${approval.id}`,
-        })),
-      );
-    }
+    if (approvals.length) await notifyAsked(tx, row, approvals);
     // Waiting on a message (or working again) changes the card and the claim.
     if (!approvals.length && row.status !== session.status)
       publish(threadEvent(row, "status"));
@@ -1855,6 +1948,9 @@ export async function readInputs(
       .limit(100);
     return {
       status: session.status,
+      waitingOnAnswer:
+        session.status === "waiting" &&
+        (await pendingApprovals(tx, session.id)),
       inputs: rows.map((r): SessionInput => ({
         seq: r.sequence,
         kind: r.kind as SessionInput["kind"],

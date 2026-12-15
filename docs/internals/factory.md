@@ -201,16 +201,27 @@ capability descriptions take their state sentences from `rule`. Runners take
 the automatic steps (assign, start, wait, resume, finish, requeue; the
 lease sweep takes overrun); people
 send messages, interrupt, cancel, retry and answer approvals. `waiting`
-means the agent waits on a person: an approval request it raised, or its
-next message. The runner reports the second as a status event: a harness
-that waits for a message longer than the short grace after a turn (the
-agent asked something in its own words, or a person interrupted it)
-reports `awaiting_message` (running → waiting), and `working` once it goes
-on (waiting → running, unless an approval request is still pending). Either
-way the session waits on the person who started it or the agent's owner,
-and counts in their "Waiting on you" on the Factory, Home and the Inbox. The session keeps its lease (the
-harness is alive, waiting) but does not take one of the runner's session
-slots.
+means the agent waits on a person: an approval request or question it
+raised, or its next message. When the agent's turn ends, the harness waits
+a short grace (four seconds) for another message; if none comes, the
+session finishes. A question written only in the agent's reply therefore
+reaches nobody: the agent asks with `askPerson` ([below](#approval-requests)),
+and the runner keeps the harness waiting for the answer. After a person
+interrupts the agent, the harness waits for the next message and reports it
+as a status event: `awaiting_message` (running → waiting), and `working`
+once it goes on (waiting → running, unless an approval request is still
+pending). Either way the session waits on the person who started it or the
+agent's owner, and counts in their "Waiting on you" on the Factory, Home and
+the Inbox. The session keeps its lease (the harness is alive, waiting) but
+does not take one of the runner's session slots.
+
+A wait on a person ends after 30 minutes. One that nobody answered (no
+message after an interrupt, no answer to the agent's question) fails the
+session instead of completing it: nothing is pushed, no pull request opens,
+and the error says so; the runner keeps the worktree and names its path.
+A turn end the runner cannot ask the server about (Lictory unreachable after
+its retries) fails the same way. Retry runs the task again with the messages
+sent so far.
 
 Interrupt stops the agent's current turn; the agent keeps its work and
 waits for the next message (so the session shows as waiting on the
@@ -326,6 +337,24 @@ does; the scripted test harness asks a question when its step has no
 `action`. Answering is a person's decision (`agentApproval` in the state
 machines: approved, denied or answered) that only the session's requester or
 the agent's owner may take.
+
+**Asking a person.** A runner agent asks with `askPerson` (MCP, with its
+session token; the built-in harness has it as a tool): one question and why
+it needs the answer. The server raises the request itself (request id
+`question:<id>`): a question, with the same notification, Waiting on you
+row, cards and answer as a harness's request, and the session waits. One
+open request at a time; read-only agents may ask (the capability is marked
+`readTokens`), a token not bound to a session is refused, and a hosted agent
+asks with its own `ask_person`. The agent then ends its turn (the built-in
+harness stops its tool loop after a successful ask, since the model proxy
+serves only running sessions).
+The runner, finding no message after the grace, asks the server whether the
+agent waits on an answer (`waitingOnAnswer` on the inputs answer) and keeps
+the harness waiting. The person's answer reaches the runner as the
+`approval_answer` input and the agent as its next message ("Ada answered
+your question “…”: …", or that they declined): information, never
+permission. Messages people send while it waits reach the agent after the
+answer, as for a hosted agent.
 
 ### The event log
 
@@ -535,6 +564,11 @@ mcp_servers.lictory.url`, `bearer_token_env_var`) is not verified against
   sign-in probe (Gemini CLI has no status command; unsigned runs exit 41).
 - Both: a turn interrupted before the harness named its session starts a
   new one, so the next message carries the first prompt again.
+- Both raise no approval requests, but their agents ask a person: they call
+  `askPerson` on the `lictory` MCP server (Gemini CLI trusts it; OpenCode's
+  default rules allow MCP tools) and end the turn. The turn end waits like
+  any harness's ([asking a person](#approval-requests)), and the answer
+  resumes the harness's own session as the next message.
 - Both were built from each tool's source and documentation (OpenCode
   2.5.1, Gemini CLI 0.73.0) and tested against stand-in binaries; no live
   model run.

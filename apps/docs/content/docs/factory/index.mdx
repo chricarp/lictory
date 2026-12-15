@@ -93,8 +93,12 @@ A request that names no command or file is a **Question**: answer it in words
 on its title alone. Only the person who started the session and the agent's
 owner can answer; an agent never answers for them.
 
-When the agent asks something in its own words and waits, reply in the session
-or its thread. The person who started the session is notified once per wait.
+Agents ask their questions this way too; messages you send meanwhile reach the
+agent after the answer. After you interrupt an agent, it waits for your next
+message: reply in the session or its thread. The person who started the session
+is notified once per wait. On a runner, a question or interrupt nobody answers
+within 30 minutes fails the session: nothing is pushed and no pull request
+opens. Retry runs the task again.
 
 A failed session you started stays in **Waiting on you** and on Home until you
 retry it (or for a week). Retry runs the same task; to change the task, update
