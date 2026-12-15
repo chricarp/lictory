@@ -955,11 +955,6 @@ export const statusColumns: Record<string, AnyStateMachine | StatusOwner> = {
     owner:
       "decideReview and new revisions in domain/service.ts; merges in domain/branches.ts",
   },
-  check_status: {
-    moves: "consequence",
-    owner:
-      "nothing writes it: readiness is computed from evidence (contracts/readiness.ts)",
-  },
   ai_run_status: {
     moves: "job",
     owner: "claim and finish in ai/runner.ts; requests in domain/ai.ts",

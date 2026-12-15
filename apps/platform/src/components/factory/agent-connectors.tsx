@@ -1,9 +1,10 @@
 import { useEffect, useState } from "react";
-import { Plug } from "lucide-react";
+import { Plug, Plus } from "lucide-react";
 import { callCapability } from "@lictory/core/capabilities/client";
 import type { AgentConnectorView } from "@lictory/core/connectors/connectors";
 import type { AgentEntity } from "@lictory/core/factory/entities";
 import { paths } from "@lictory/core/lib/paths";
+import { Button } from "@lictory/ui/button";
 import { Checkbox } from "@lictory/ui/checkbox";
 import { StatusChip } from "@lictory/ui/status-chip";
 import { Link } from "@lictory/platform/lib/navigation";
@@ -23,7 +24,7 @@ type Reading = {
 };
 
 export function AgentConnectors({ agent }: { agent: AgentEntity }) {
-  const { organization, userId } = useWorkspace();
+  const { organization, userId, isAdmin } = useWorkspace();
   const [reading, setReading] = useState<Reading>();
   const [error, setError] = useState<string>();
   const [pending, setPending] = useState(false);
@@ -84,20 +85,23 @@ export function AgentConnectors({ agent }: { agent: AgentEntity }) {
         // How many it has; none given yet still lists the owner's choices
         // (a count of 0 would read as an empty panel).
         count={reading.connectors.filter((c) => c.assigned).length || undefined}
-        empty={
-          mine ? (
-            <>
-              The organization has no connectors yet. Administrators add them in{" "}
-              <Link
-                href={paths.settings(organization.slug, "connectors")}
-                className="underline"
-              >
-                Organization settings → Connectors
-              </Link>
-              .
-            </>
-          ) : undefined
+        actions={
+          mine &&
+          isAdmin &&
+          !reading.connectors.length && (
+            <Button
+              size="sm"
+              variant="ghost"
+              render={
+                <Link href={paths.settings(organization.slug, "connectors")} />
+              }
+            >
+              <Plus className="size-3.5" aria-hidden />
+              Add connector
+            </Button>
+          )
         }
+        empty={mine ? "No connectors" : undefined}
       >
         {shown.map((connector) => {
           const usable = connector.admitted && connector.enabled;
@@ -147,9 +151,8 @@ export function AgentConnectors({ agent }: { agent: AgentEntity }) {
       </Panel>
       {mine && reading.connectors.length > 0 && (
         <p className="px-1 text-xs leading-5 text-muted-foreground">
-          Lictory calls a connector with the organization&apos;s token, not
-          yours: giving {agent.name} a connector gives it that system&apos;s
-          access, as far as its enabled tools reach.
+          Connectors use the organization&apos;s token: {agent.name} gets that
+          system&apos;s access, as far as its enabled tools reach.
         </p>
       )}
       <InlineError>{error}</InlineError>

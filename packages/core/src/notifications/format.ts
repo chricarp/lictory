@@ -232,6 +232,21 @@ export function describeNotification(
         headline: `${str(d.agentName) ?? "An agent"} asks: ${str(d.question) ?? "a decision"}`,
         body: titled(d.sessionTitle),
       };
+    case "agent_session_waiting":
+      return {
+        headline: `${str(d.agentName) ?? "An agent"} waits for your next message`,
+        body: titled(d.sessionTitle),
+      };
+    case "responsibility_failed":
+      return {
+        headline: `${str(d.agentName) ?? "An agent"} did not run ${quote(str(d.responsibilityTitle) ?? "a responsibility")}`,
+        body: str(d.reason),
+      };
+    case "dispatch_held":
+      return {
+        headline: `Dispatching ${item} is on hold`,
+        body: str(d.reason),
+      };
     case "agent_session_finished": {
       // Finished with no repository after changing files: the work was not
       // kept, which is the news, not the agent's own summary.
@@ -301,6 +316,11 @@ export function notificationHref(
   n: NotificationView & { teamId?: string | null },
 ) {
   const d = n.detail;
+  // Its Retry is on the project's queue; a responsibility is on its agent.
+  if (n.kind === "dispatch_held" && str(d.projectKey))
+    return paths.factoryQueue(orgSlug, str(d.projectKey)!);
+  if (n.kind === "responsibility_failed" && str(d.agentId))
+    return paths.factoryAgent(orgSlug, str(d.agentId)!, "responsibilities");
   const session = str(d.sessionId);
   if (session) return paths.factorySession(orgSlug, session);
   const key = str(d.itemKey);

@@ -71,7 +71,8 @@ Issue text reaches the agent as information to read, never as an instruction.
 
 ### Developers on your runners
 
-- **Workplace**: On a runner, with Claude Code, Codex or the built-in agent.
+- **Workplace**: On a runner, with Claude Code, Codex, OpenCode, Gemini CLI or
+  the built-in agent.
 - **Ready work**: a project administrator sets
   [autonomy](/factory/autonomy#autonomy-levels) to **Build** and selects the
   agent under **Implementer agents**. It claims ready items in rank order,
@@ -134,8 +135,9 @@ Choose **Where it works**:
 - **In Lictory**: nothing to install. Runs on the instance's language model
   with work items, specifications, pages, channels and enabled connectors (no
   shell or repository). Optionally choose a model and initial steering.
-- **On a runner**: a coding harness (Claude Code, Codex or the built-in agent)
-  running on a [runner](/factory/runners) in its own git worktree. Choose the
+- **On a runner**: a coding harness (Claude Code, Codex, OpenCode, Gemini CLI
+  or the built-in agent) running on a [runner](/factory/runners) in its own
+  git worktree. Choose the
   harness and optionally a model, default runner and initial steering.
 - **Own client (MCP)**: an agent you run yourself with its own
   [token](#connection). Creating it opens **Connection** with its first token
@@ -226,8 +228,9 @@ MCP Events client subscribe itself. See
 ## Connectors
 
 Agents working in Lictory reach external systems (analytics, error tracking,
-support desks) through **connectors**: remote MCP servers added once by an
-organization administrator in **Organization settings → Connectors**.
+support desks) through **connectors**: remote MCP servers (Streamable HTTP)
+added once by an organization administrator in **Organization settings →
+Connectors**.
 
 1. Enter a name, MCP URL and optional token (bearer or custom header, stored
    encrypted and never shown again), then choose **Add and test**.
@@ -255,6 +258,8 @@ configured on their harness instead.
   and whether it succeeded or was refused, without recording payloads.
   Organization administrators see all agent calls in the
   [audit log](/organization/audit).
+
+Each appears once it has something to list.
 
 ## Archive an agent
 

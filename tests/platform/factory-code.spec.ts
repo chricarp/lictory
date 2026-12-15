@@ -3,6 +3,8 @@ import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test, expect, type Page } from "@playwright/test";
+import { asc, eq } from "drizzle-orm";
+import * as s from "@lictory/core/db/schema";
 import { createAgent } from "@lictory/core/factory/agents";
 import { createRunnerRegistration } from "@lictory/core/factory/runners";
 import {
@@ -312,6 +314,25 @@ test("a dispatched session's pull request goes green, the reviewer agent approve
     "build",
   );
   await pullRequestInThread(page, seeded, channelId);
+
+  // Forge's session shows what it changed: counts per file, then the diff.
+  const [session] = await withDb((db) =>
+    db
+      .select({ id: s.agentSession.id })
+      .from(s.agentSession)
+      .where(eq(s.agentSession.organizationId, seeded.organizationId))
+      .orderBy(asc(s.agentSession.createdAt))
+      .limit(1),
+  );
+  await page.goto(`/${seeded.slug}/factory/sessions/${session!.id}`);
+  const changed = page.getByRole("button", {
+    name: /src\/refunds\.ts.*\+1 −0/,
+  });
+  await expect(changed).toBeVisible({ timeout: 30_000 });
+  await changed.click();
+  await expect(
+    page.getByRole("group", { name: "Diff of src/refunds.ts" }),
+  ).toContainText("+export const refund = (original");
 
   // The pull request is on the item, from Forge's branch.
   await page.goto(seeded.itemPath(1));

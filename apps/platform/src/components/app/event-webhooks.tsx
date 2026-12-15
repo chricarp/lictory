@@ -548,12 +548,7 @@ export function EventWebhooksSection() {
       id="webhooks"
       icon={<BellRing />}
       title="Event webhooks"
-      description={
-        <>
-          Wakes a tool that uses one of your access tokens when something waits
-          on you. For a Factory agent, add it on the agent&apos;s page.
-        </>
-      }
+      description="Wakes a tool that uses your access token when something waits on you."
       action={
         !creating ? (
           <Button
@@ -568,7 +563,7 @@ export function EventWebhooksSection() {
           </Button>
         ) : undefined
       }
-      footer="Lictory posts identifiers and a short title, never the content, with the bearer secret. A failing receiver stops after five failures until you resume it."
+      footer="Posts identifiers and a short title, never the content. Stops after five failed deliveries until resumed."
     >
       {creating && (
         <SettingsBody>

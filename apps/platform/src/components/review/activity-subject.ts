@@ -13,6 +13,8 @@ const claimSentences = new Set([
   "claim_progress",
   "claim_question_asked",
   "claim_dispatch_failed",
+  "claim_follow_up",
+  "claim_follow_up_held",
   "autopilot_merge_requested",
   "autopilot_merge_refused",
 ]);

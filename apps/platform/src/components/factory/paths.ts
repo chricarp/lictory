@@ -6,11 +6,7 @@ import { paths } from "@lictory/core/lib/paths";
 export const factoryPaths = {
   overview: (org: string) => `/${org}/factory`,
   agents: (org: string) => `/${org}/factory/agents`,
-  agent: (
-    org: string,
-    agent: string,
-    section?: "connection" | "wake-ups" | "responsibilities",
-  ) => `/${org}/factory/agents/${agent}${section ? `#${section}` : ""}`,
+  agent: paths.factoryAgent,
   runners: (org: string) => `/${org}/factory/runners`,
   sessions: (org: string) => `/${org}/factory/sessions`,
   session: paths.factorySession,

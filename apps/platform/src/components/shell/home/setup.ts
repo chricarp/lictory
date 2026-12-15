@@ -29,7 +29,8 @@ export type SetupStepId = "agent" | "proposal" | "team" | "code" | "channel";
 export type SetupStep = {
   id: SetupStepId;
   title: string;
-  detail: string;
+  // Said only where the title leaves something out.
+  detail?: string;
   done: boolean;
   // Said even once done, when done does not tell the whole story.
   note?: string;
@@ -67,7 +68,6 @@ export function setupSteps(
       // specification says.
       id: "proposal",
       title: "Write a first proposal",
-      detail: "Agents build the approved revision",
       done: facts.workItems > 0,
       action: facts.project
         ? {
@@ -79,7 +79,6 @@ export function setupSteps(
     {
       id: "team",
       title: "Invite your team",
-      detail: "Product, engineering and QA",
       // Inviting is the step; joining is the invitee's.
       done: facts.members > 1 || facts.invited > 0,
       ...(facts.members === 1 &&
@@ -110,7 +109,6 @@ export function setupSteps(
     {
       id: "channel",
       title: "Start a channel",
-      detail: "Where the team and its agents talk",
       done: facts.channels.some((c) => c.kind !== "direct" && !c.archivedAt),
       action: { label: "New channel", href: paths.channels(org) },
     },
