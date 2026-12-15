@@ -64,7 +64,7 @@ run ends** is on, and at most the chosen number of runs an hour (6 by
 default, 60 at most). A run held back by a limit shows as **Skipped**, with
 why.
 
-## Run now, pause and remove
+## Run now, pause, remove and restore
 
 - **Run now** starts a run at once, also while it is paused, under the same
   limits.
@@ -72,12 +72,12 @@ why.
   going continue.
 - **Edit** changes it in place; runs already started keep the version they
   started with.
-- **Remove** stops it for good and takes it off the agent's page. Its runs
-  stay in the agent's sessions.
+- **Remove** stops it and moves it under **Removed**. **Restore** brings it
+  back paused. Its runs stay in the agent's sessions.
 
 Each responsibility shows its last run (**Ran** with a link to the session,
 or why it could not start: the owner left the organization, no runner has
 the agent's harness) and when it runs next. When a run cannot start, the
 person who set the responsibility is notified, once until the reason
-changes or a run starts. The Factory overview lists the next scheduled runs
-under **Coming up**.
+changes or a run starts. **Runs** lists its recent runs. The Factory
+overview lists the next scheduled runs under **Coming up**.
