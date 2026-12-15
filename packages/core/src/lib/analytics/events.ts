@@ -121,6 +121,10 @@ export const commandEvents = {
   addChannelMembers: "channel_members_added",
   removeChannelMember: "channel_member_removed",
   setChannelNotificationLevel: "channel_notification_level_set",
+  saveView: "view_saved",
+  renameView: "view_renamed",
+  setViewShared: "view_shared_changed",
+  deleteView: "view_deleted",
 } satisfies Record<Command["type"], string>;
 
 // Explicit allowlist: never spread a command, form, document or error into events.

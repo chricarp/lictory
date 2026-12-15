@@ -21,6 +21,9 @@ const published = new Set([
   "code_entity",
   "factory_entity",
   "member",
+  // A saved view's name and list query string; the savedViews query
+  // returns only the person's own views and shared ones (no secrets).
+  "saved_view",
   "space_entity",
   "space_reader",
   "sync_entity",

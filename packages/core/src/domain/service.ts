@@ -31,6 +31,7 @@ import {
   isKnowledgeCommand,
   isChannelCommand,
   isProjectConfigurationCommand,
+  isSavedViewCommand,
   isSpaceCommand,
   isTypeCommand,
   noCapabilities,
@@ -130,6 +131,7 @@ export type Database = PostgresJsDatabase<typeof s>;
 export type Tx = Parameters<Parameters<Database["transaction"]>[0]>[0];
 import { DomainError, requireStep } from "@lictory/core/domain/errors";
 import { applyChannelCommand } from "@lictory/core/channels/commands";
+import { applySavedViewCommand } from "@lictory/core/domain/saved-views";
 import {
   chosenRefinementStates,
   iteration as iterationMachine,
@@ -2462,6 +2464,25 @@ export async function applyMutation(
       const summary = await applyChannelCommand(
         tx,
         { organizationId, userId, admin },
+        c,
+      );
+      unchangedDirectory = knownDirectory(roster, organizationId);
+      return receipt(
+        tx,
+        organizationId,
+        mutation.id,
+        userId,
+        fingerprint,
+        summary,
+      );
+    }
+    if (isSavedViewCommand(c)) {
+      // Saved views write `saved_view`, which is itself synchronized
+      // (authorized by ownership, sharing and membership): no `sync_entity`
+      // row and no directory input changes.
+      const summary = await applySavedViewCommand(
+        tx,
+        { organizationId, userId, admin, roster, agentScope },
         c,
       );
       unchangedDirectory = knownDirectory(roster, organizationId);

@@ -374,6 +374,18 @@ export const queries = defineQueries({
       .where("workItemId", args.workItemId)
       .whereExists("channel", (c) => readableChannel(c, ctx.userID)),
   ),
+  // Saved item list views (docs/internals/saved-views.md): my own views and
+  // the views shared with their project. Another person's personal view
+  // never reaches me.
+  savedViews: defineQuery(organizationArgs, ({ args, ctx }) =>
+    zql.savedView
+      .where("organizationId", args.organizationId)
+      .where((eb) =>
+        eb.or(eb.cmp("ownerId", ctx.userID), eb.cmp("shared", true)),
+      )
+      .whereExists("members", (m) => m.where("userId", ctx.userID))
+      .orderBy("name", "asc"),
+  ),
   // Code (docs/internals/code-hosts.md#projections): connections,
   // repositories and my host logins, for settings, the Code page and every
   // item's Code panel.

@@ -1063,3 +1063,92 @@ Confirm (signedOff: true) or withdraw (false) a manual readiness check of an ite
   "signedOff": true
 }
 ```
+
+### `saveView`
+
+**Save view.** Command · retry key `mutationId`
+
+Save a project's item list as a named view: `query` is the list's URL query without “?” (filters `status`, `refinement`, `type`, `team`, `priority`, `assignee`, `epic`, `label`, `milestone` as comma-separated values; `blocked=1`, `review=1`, `q`, `sort`, `group`, `archived=1`). The view starts personal; share it with `setViewShared`.
+
+| Field            | Type   | Required | Description                                                                                                                                     |
+| ---------------- | ------ | -------- | ----------------------------------------------------------------------------------------------------------------------------------------------- |
+| `organizationId` | string | Yes      | Exact organization id or slug from listOrganizations.                                                                                           |
+| `mutationId`     | id     |          | Idempotency key. Retrying with the same value never applies the command twice.                                                                  |
+| `viewId`         | id     |          | Identifier for the new entity. Omit to have one assigned.                                                                                       |
+| `projectId`      | string | Yes      | Project id (from getWorkspace).                                                                                                                 |
+| `name`           | string | Yes      | View name shown in the sidebar.                                                                                                                 |
+| `query`          | string | Yes      | The item list's URL query without “?”, such as status=started&sort=priority. Parameters the list does not know are ignored when the view opens. |
+
+```json title="saveView arguments"
+{
+  "organizationId": "acme",
+  "mutationId": "6f1d2c3b-8a9e-4f70-b1c2-d3e4f5a6b7c8",
+  "projectId": "3b0f6c1e-5d2a-4e8b-9f61-2a7c4d9e8b10",
+  "name": "payments",
+  "query": "refund"
+}
+```
+
+### `renameView`
+
+**Rename view.** Command · retry key `mutationId`
+
+Rename a saved view: your own personal view, or a view shared with its project (project administrators and members whose discipline can change item properties).
+
+| Field            | Type   | Required | Description                                                                    |
+| ---------------- | ------ | -------- | ------------------------------------------------------------------------------ |
+| `organizationId` | string | Yes      | Exact organization id or slug from listOrganizations.                          |
+| `mutationId`     | id     |          | Idempotency key. Retrying with the same value never applies the command twice. |
+| `viewId`         | string | Yes      | Saved view id (from saveView).                                                 |
+| `name`           | string | Yes      | View name shown in the sidebar.                                                |
+
+```json title="renameView arguments"
+{
+  "organizationId": "acme",
+  "mutationId": "6f1d2c3b-8a9e-4f70-b1c2-d3e4f5a6b7c8",
+  "viewId": "2feedcfb-1e1e-474e-a7a4-19145bc6a8ea",
+  "name": "payments"
+}
+```
+
+### `setViewShared`
+
+**Share view.** Command · retry key `mutationId`
+
+Share your saved view with its project (`shared: true`) or stop sharing a shared one (`shared: false`, which keeps it as its author's personal view). Project administrators and members whose discipline can change item properties do this.
+
+| Field            | Type    | Required | Description                                                                    |
+| ---------------- | ------- | -------- | ------------------------------------------------------------------------------ |
+| `organizationId` | string  | Yes      | Exact organization id or slug from listOrganizations.                          |
+| `mutationId`     | id      |          | Idempotency key. Retrying with the same value never applies the command twice. |
+| `viewId`         | string  | Yes      | Saved view id (from saveView).                                                 |
+| `shared`         | boolean | Yes      | true shares it with the project; false makes it personal.                      |
+
+```json title="setViewShared arguments"
+{
+  "organizationId": "acme",
+  "mutationId": "6f1d2c3b-8a9e-4f70-b1c2-d3e4f5a6b7c8",
+  "viewId": "2feedcfb-1e1e-474e-a7a4-19145bc6a8ea",
+  "shared": true
+}
+```
+
+### `deleteView`
+
+**Delete view.** Command · retry key `mutationId` · destructive
+
+Delete a saved view: your own personal view, or a view shared with its project (project administrators and members whose discipline can change item properties).
+
+| Field            | Type   | Required | Description                                                                    |
+| ---------------- | ------ | -------- | ------------------------------------------------------------------------------ |
+| `organizationId` | string | Yes      | Exact organization id or slug from listOrganizations.                          |
+| `mutationId`     | id     |          | Idempotency key. Retrying with the same value never applies the command twice. |
+| `viewId`         | string | Yes      | Saved view id (from saveView).                                                 |
+
+```json title="deleteView arguments"
+{
+  "organizationId": "acme",
+  "mutationId": "6f1d2c3b-8a9e-4f70-b1c2-d3e4f5a6b7c8",
+  "viewId": "2feedcfb-1e1e-474e-a7a4-19145bc6a8ea"
+}
+```

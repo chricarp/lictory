@@ -708,6 +708,21 @@ export function projectRoleOf(
       ?.role ?? null
   );
 }
+// Who manages what a project's lists show everyone (its context pages and
+// shared saved views): project administrators, and members whose discipline
+// changes item properties (the people who plan iterations and shape the
+// backlog).
+export function canCurateProjectLists(
+  directory: Pick<Directory, "projects" | "projectMembers" | "disciplines">,
+  userId: string,
+  organizationAdmin: boolean,
+  projectId: string,
+) {
+  return (
+    canManageProject(directory, userId, organizationAdmin, projectId) ||
+    capabilitiesOf(directory.disciplines, userId, projectId).changeProperties
+  );
+}
 // Project configuration authority: organization administrators, or the
 // project's administrators while the project is active.
 export function canManageProject(
@@ -1661,6 +1676,23 @@ const channelName = z
 const channelHome = z
   .strictObject({ projectId: id, teamId: id.optional() })
   .describe("Project (and optionally team) the channel belongs to.");
+// A saved view's name, and the item list's URL query it opens with
+// (`status=started&sort=priority`, without "?").
+const savedViewId = id.describe("Saved view id (from saveView).");
+const savedViewName = z
+  .string()
+  .trim()
+  .min(1, "Name the view.")
+  .max(80)
+  .describe("View name shown in the sidebar.");
+const savedViewQuery = z
+  .string()
+  .trim()
+  .max(2000)
+  .refine((q) => !q.startsWith("?"), "Leave out the leading “?”.")
+  .describe(
+    "The item list's URL query without “?”, such as status=started&sort=priority. Parameters the list does not know are ignored when the view opens.",
+  );
 
 export const commandSchema = z.discriminatedUnion("type", [
   // Lictory Spaces. Anyone in the organization may create a space; its
@@ -3155,7 +3187,50 @@ export const commandSchema = z.discriminatedUnion("type", [
         "all messages, mentions (and replies in threads you take part in), or none.",
       ),
   }),
+  // Saved views (docs/internals/saved-views.md): a name and an item list's
+  // query string in one project. A view starts personal to its author;
+  // sharing it with the project, and changing or deleting a shared view,
+  // takes what managing the project's lists takes (`canCurateProjectLists`).
+  z.object({
+    type: z.literal("saveView"),
+    viewId: z.uuid(),
+    projectId: id,
+    name: savedViewName,
+    query: savedViewQuery,
+  }),
+  z.object({
+    type: z.literal("renameView"),
+    viewId: savedViewId,
+    name: savedViewName,
+  }),
+  z.object({
+    type: z.literal("setViewShared"),
+    viewId: savedViewId,
+    shared: z
+      .boolean()
+      .describe("true shares it with the project; false makes it personal."),
+  }),
+  z.object({
+    type: z.literal("deleteView"),
+    viewId: savedViewId,
+  }),
 ]);
+// Commands on saved views: they write `saved_view`, which is itself
+// synchronized (authorized by ownership, sharing and membership), and never
+// `sync_entity`.
+export type SavedViewCommand = Extract<
+  Command,
+  { type: "saveView" | "renameView" | "setViewShared" | "deleteView" }
+>;
+const savedViewCommandTypes = new Set<string>([
+  "saveView",
+  "renameView",
+  "setViewShared",
+  "deleteView",
+]);
+export function isSavedViewCommand(c: Command): c is SavedViewCommand {
+  return savedViewCommandTypes.has(c.type);
+}
 // Commands that change one project's configuration and may move its items.
 export type ProjectConfigurationCommand = Extract<
   Command,

@@ -87,6 +87,9 @@ Read these three first:
 - [Knowledge links](./internals/knowledge-links.md): references, citations,
   attachments, provenance, branch origins and context links between pages
   and work, who owns each and who may see them
+- [Saved views](./internals/saved-views.md): a name for an item list's
+  query, personal or shared with the project, who may share it and how it
+  synchronizes
 - [Audit log](./internals/audit.md): what is recorded, immutability,
   retention and how features record new events
 - [Organization data export](./internals/data-export.md): the export job,
