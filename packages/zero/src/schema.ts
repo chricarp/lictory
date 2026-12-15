@@ -375,7 +375,7 @@ const channelMirrorRelationships = relationships(
   }),
 );
 
-// Saved views (drizzle/0071_saved_views_zero_publication.sql): a name and an
+// Saved views (drizzle/0074_saved_views_zero_publication.sql): a name and an
 // item list's query string. The `savedViews` query returns only my own
 // views and the shared ones, through organization membership.
 const savedView = table("savedView")
