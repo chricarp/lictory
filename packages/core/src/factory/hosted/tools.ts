@@ -10,6 +10,7 @@ import { toCapabilityError } from "@lictory/core/capabilities/errors";
 import { capabilitiesFor, invoke } from "@lictory/core/capabilities/registry";
 import {
   ASK_PERSON,
+  askPersonInput,
   FINISH,
   LOAD_TOOLS,
   runEvents,
@@ -27,19 +28,6 @@ import {
 // exactly what was recorded, so a resumed session sees the same thing.
 const MAX_RESULT = 10_000;
 
-export const askPersonInput = z.object({
-  question: z
-    .string()
-    .trim()
-    .min(1)
-    .max(300)
-    .describe("One clear question, in a sentence."),
-  why: z
-    .string()
-    .max(2000)
-    .optional()
-    .describe("What you need the answer for, and what you found so far."),
-});
 export const finishInput = z.object({
   summary: z
     .string()
@@ -285,8 +273,9 @@ export function notLoaded(name: string) {
 export function hostedCapabilities(principal: Principal) {
   return new Map(
     capabilitiesFor(principal)
-      // The session is bound to its organization.
-      .filter((c) => c.name !== "listOrganizations")
+      // The session is bound to its organization, and asks with its own
+      // ask_person.
+      .filter((c) => c.name !== "listOrganizations" && c.name !== "askPerson")
       .map((c) => [c.name, c] as const),
   );
 }

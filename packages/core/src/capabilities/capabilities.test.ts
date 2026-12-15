@@ -943,12 +943,22 @@ void test("MCP server lists typed tools and reports failures as tool results", a
   })) as { error: { code: number } };
   assert.equal(unknown.error.code, -32602);
 
-  // Read-only tokens only discover queries.
+  // Read-only tokens discover queries, and the one command marked for them:
+  // an agent asking a person in its session.
   const readOnly = (await handleMcp(
     { ...f.mcp, principal: { ...f.mcp.principal, access: "read" } },
     { jsonrpc: "2.0", id: 5, method: "tools/list" },
-  )) as { result: { tools: { annotations: { readOnlyHint: boolean } }[] } };
-  assert.ok(readOnly.result.tools.every((t) => t.annotations.readOnlyHint));
+  )) as {
+    result: {
+      tools: { name: string; annotations: { readOnlyHint: boolean } }[];
+    };
+  };
+  assert.deepEqual(
+    readOnly.result.tools
+      .filter((t) => !t.annotations.readOnlyHint)
+      .map((t) => t.name),
+    ["askPerson"],
+  );
 });
 
 void test("a Factory agent never reaches a person's decision; a person's token keeps it", async () => {

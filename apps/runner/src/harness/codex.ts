@@ -1,7 +1,7 @@
 import { onLines, run, tail } from "@lictory/runner/process";
 import {
   IDLE_GRACE_MS,
-  INTERRUPTED_WAIT_MS,
+  PERSON_WAIT_MS,
   type AgentHarness,
   type Readiness,
   type HarnessContext,
@@ -253,7 +253,7 @@ function startCodex(ctx: HarnessContext): HarnessRun {
       if (error && !interrupted)
         return { outcome: "failed", error, summary: lastMessage || undefined };
       prompt = await ctx.nextMessage(
-        interrupted ? INTERRUPTED_WAIT_MS : IDLE_GRACE_MS,
+        interrupted ? PERSON_WAIT_MS : IDLE_GRACE_MS,
         waiting.signal,
       );
     }

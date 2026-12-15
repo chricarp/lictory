@@ -2,8 +2,10 @@ import { mkdir, readFile, writeFile } from "node:fs/promises";
 import { dirname, join } from "node:path";
 import { z } from "zod";
 import { harnessIds, sessionUsage } from "@lictory/core/factory/protocol";
+import { callLictoryTool } from "@lictory/runner/harness/shared";
 import {
-  INTERRUPTED_WAIT_MS,
+  IDLE_GRACE_MS,
+  PERSON_WAIT_MS,
   type AgentHarness,
   type HarnessContext,
   type HarnessResult,
@@ -13,8 +15,8 @@ import {
 // A scripted harness for tests (`lictory-runner start --test-harness
 // <script.json | default>`). It stands in for every harness, so any runner
 // agent runs it, and walks through a script of steps: messages, tool calls,
-// commands, file writes, a question for a person and waiting for a
-// steering message. It never runs a model or a command.
+// commands, file writes, a question for a person, waiting for a steering
+// message and the end of a turn. It never runs a model or a command.
 
 const baseStep = z.union([
   z.object({ say: z.string() }),
@@ -47,6 +49,10 @@ const baseStep = z.union([
     reason: z.string().optional(),
   }),
   z.object({ waitForMessage: z.literal(true) }),
+  // The agent's turn ends, as a real harness's does: the session finishes
+  // unless a message arrives in the short grace, or the agent asked a person
+  // through Lictory (askPerson) and their answer arrives.
+  z.object({ endTurn: z.literal(true) }),
   z.object({ sleep: z.number().int().min(0).max(600_000) }),
   z.object({ fail: z.string() }),
   // A call of one of Lictory's MCP tools with the session's token, as a
@@ -173,7 +179,7 @@ function startFake(ctx: HarnessContext, script: FakeScript): HarnessRun {
       ctx.emit("message", {
         text: "Stopped. Waiting for your next message.",
       });
-      const text = await ctx.nextMessage(INTERRUPTED_WAIT_MS, signal);
+      const text = await ctx.nextMessage(PERSON_WAIT_MS, signal);
       // It was already waiting: another interrupt meanwhile changes nothing.
       interruptRequested = false;
       if (!signal.aborted) ctx.emit("message", { text: stepText(text) });
@@ -230,10 +236,14 @@ function startFake(ctx: HarnessContext, script: FakeScript): HarnessRun {
                 : `Denied: ${item.ask}. Skipping it.`,
         });
       } else if ("waitForMessage" in item) {
-        const text = await ctx.nextMessage(30 * 60_000, signal);
+        const text = await ctx.nextMessage(PERSON_WAIT_MS, signal);
         // An interrupt while it waits for a message changes nothing.
         interruptRequested = false;
         if (signal.aborted) break;
+        ctx.emit("message", { text: stepText(text) });
+      } else if ("endTurn" in item) {
+        const text = await ctx.nextMessage(IDLE_GRACE_MS, signal);
+        if (signal.aborted || text === null) break;
         ctx.emit("message", { text: stepText(text) });
       } else if ("lictory" in item) {
         const callId = `call-${Math.random().toString(36).slice(2, 10)}`;
@@ -281,39 +291,6 @@ function startFake(ctx: HarnessContext, script: FakeScript): HarnessRun {
   };
 }
 
-type McpResult = {
-  result?: {
-    isError?: boolean;
-    content?: { text?: string }[];
-  };
-  error?: { message: string };
-};
-
-async function mcp(ctx: HarnessContext, name: string, args: unknown) {
-  const response = await fetch(ctx.lictory.mcpUrl, {
-    method: "POST",
-    headers: {
-      Authorization: `Bearer ${ctx.lictory.token}`,
-      "Content-Type": "application/json",
-      Accept: "application/json, text/event-stream",
-    },
-    body: JSON.stringify({
-      jsonrpc: "2.0",
-      id: 1,
-      method: "tools/call",
-      params: { name, arguments: args },
-    }),
-    signal: ctx.signal,
-  });
-  const body = (await response.json()) as McpResult;
-  if (body.error) throw new Error(body.error.message);
-  if (body.result?.isError)
-    throw new Error(body.result.content?.[0]?.text ?? `${name} failed`);
-  // The output is JSON text in the result's content, as clients read it.
-  const text = body.result?.content?.[0]?.text;
-  return text === undefined ? undefined : (JSON.parse(text) as unknown);
-}
-
 async function callLictory(
   ctx: HarnessContext,
   call: { tool: string; arguments: Record<string, unknown> },
@@ -344,7 +321,7 @@ async function callLictory(
       );
     if (text.includes("{{claimId}}")) {
       if (!claimId) {
-        const listed = (await mcp(ctx, "listClaims", {
+        const listed = (await callLictoryTool(ctx, "listClaims", {
           organizationId: ctx.lictory.organizationId,
           mine: true,
         })) as { claims?: { id: string }[] } | undefined;
@@ -362,5 +339,5 @@ async function callLictory(
       ),
     ),
   );
-  return mcp(ctx, call.tool, args);
+  return callLictoryTool(ctx, call.tool, args);
 }

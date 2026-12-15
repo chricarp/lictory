@@ -193,6 +193,9 @@ export type Capability<I extends z.ZodType = z.ZodType, O = unknown> = {
   idempotent?: boolean;
   // Talks to systems outside Lictory (code hosts, Slack, object storage).
   external?: boolean;
+  // A command read-only tokens may call too: it changes nothing people
+  // work on (an agent asking a person in its own session).
+  readTokens?: boolean;
   // Records a human decision (approve, merge, resolve, accept scope). The server
   // refuses it to Factory agents (`Principal.agent`), whatever their token
   // allows, and says where the person decides (`personDecisions` in

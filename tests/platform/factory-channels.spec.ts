@@ -120,6 +120,18 @@ test("a person asks an agent in a channel, steers it and approves in the thread 
     },
     // A request naming no action is a question: answered in words.
     { ask: "Which release should the entry name?" },
+    // The agent asks through Lictory (askPerson) and ends its turn: the
+    // session waits for the answer, which is its next message.
+    {
+      lictory: {
+        tool: "askPerson",
+        arguments: {
+          organizationId: "{{organizationId}}",
+          question: "Should the entry link the pull request?",
+        },
+      },
+    },
+    { endTurn: true },
     {
       writeFile: {
         path: "CHANGES.md",
@@ -259,7 +271,22 @@ test("a person asks an agent in a channel, steers it and approves in the thread 
     question.getByText(/Answered by Ada: “Name 2.1.”/),
   ).toBeVisible();
 
-  // The summary arrives as Forge's message and the card completes.
+  // A question the agent asks with askPerson arrives the same way, and
+  // Ada's answer is the agent's next message: information, not permission.
+  const linked = panel.getByRole("article", {
+    name: "Forge asks: Should the entry link the pull request?",
+  });
+  await expect(linked).toBeVisible();
+  await expect(card.getByText("Waiting on you")).toBeVisible();
+  await card.getByLabel("Your answer to Forge").fill("Yes, link it.");
+  await card.getByRole("button", { name: "Send answer" }).click();
+  await expect(
+    linked.getByText(/Answered by Ada: “Yes, link it.”/),
+  ).toBeVisible();
+
+  // The summary arrives as Forge's message and the card completes. The
+  // scripted agent goes on to its summary only once its turn end hands it
+  // the answer (runner.test.ts checks the words it hears).
   await expect(
     panel
       .locator("[data-message-id]")
