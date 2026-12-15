@@ -1,5 +1,6 @@
 import { sql } from "drizzle-orm";
 import {
+  type AnyPgColumn,
   boolean,
   check,
   index,
@@ -386,6 +387,13 @@ export const agentSession = pgTable(
     // foreign keys across modules).
     channelId: text("channel_id"),
     threadRootMessageId: text("thread_root_message_id"),
+    // The completed session this one continues (a person's Continue): same
+    // agent, item, repository and branch. The parent is never changed; at
+    // most one session that did not fail or get canceled continues it.
+    parentSessionId: text("parent_session_id").references(
+      (): AnyPgColumn => agentSession.id,
+      { onDelete: "set null" },
+    ),
     resultSummary: text("result_summary"),
     // How many files a session with no repository changed: its scratch
     // workspace was discarded as it ended, so that work was not kept.
@@ -443,6 +451,9 @@ export const agentSession = pgTable(
       t.organizationId,
       t.threadRootMessageId,
     ),
+    uniqueIndex("agent_session_parent_unique")
+      .on(t.parentSessionId)
+      .where(sql`${t.status} not in ('failed', 'canceled')`),
     check(
       "agent_session_attempts",
       sql`${t.maxAttempts} between 1 and 10 and ${t.attempts} >= 0`,

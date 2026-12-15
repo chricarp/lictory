@@ -74,6 +74,11 @@ The session page shows the transcript live: messages, tool calls and commands
 - **Cancel…** stops the session for good, after you confirm.
 - **Retry** reruns a failed or canceled session from its original instructions
   with the messages you sent before; its history stays.
+- **Continue…** asks a completed session's agent for more: a new session on
+  the same branch, so its commits update the same pull request. The agent gets
+  your instruction, the earlier task, its summary and the last messages. Each
+  page links to the other; a session is continued once, then the newer one is.
+  Whoever may start the agent can continue it.
 
 Only the person who started the session and the agent's owner can steer it. An
 organization administrator can also cancel it. In a session's channel thread,

@@ -1,4 +1,4 @@
-import { and, eq, inArray, lt } from "drizzle-orm";
+import { and, eq, inArray, isNotNull, lt } from "drizzle-orm";
 import * as s from "@lictory/core/db/schema";
 import { claim as claimMachine } from "@lictory/core/contracts/state-machines";
 import { claimOrganizationEntities } from "@lictory/core/claims/projections";
@@ -38,6 +38,33 @@ import { signalWork } from "@lictory/core/jobs/signal";
 // lease ends; a person releases it sooner when the work is abandoned.
 export const DELIVERY_HOLD_MS = 7 * 24 * 60 * 60_000;
 
+// The sessions these ones continue, up the chain: a continuation works
+// within the claim of the completed session it continues, which keeps
+// naming that session (docs/internals/claims.md#claims-follow-their-session).
+async function continuedSessions(
+  db: Database | Tx,
+  organizationId: string,
+  sessionIds: string[],
+) {
+  const found = new Set<string>();
+  let frontier = sessionIds;
+  for (let depth = 0; depth < 50 && frontier.length; depth++) {
+    const rows = await db
+      .select({ parent: s.agentSession.parentSessionId })
+      .from(s.agentSession)
+      .where(
+        and(
+          eq(s.agentSession.organizationId, organizationId),
+          inArray(s.agentSession.id, frontier),
+          isNotNull(s.agentSession.parentSessionId),
+        ),
+      );
+    frontier = rows.map((r) => r.parent!).filter((id) => !found.has(id));
+    for (const id of frontier) found.add(id);
+  }
+  return [...found];
+}
+
 const sessionClaims = (
   db: Database,
   organizationId: string,
@@ -62,8 +89,12 @@ export async function renewSessionClaims(
   now = new Date(),
 ) {
   if (!sessionIds.length) return 0;
+  const ids = [
+    ...sessionIds,
+    ...(await continuedSessions(db, organizationId, sessionIds)),
+  ];
   // Cheap check outside the lock: most heartbeats renew nothing.
-  const due = (await sessionClaims(db, organizationId, sessionIds)).filter(
+  const due = (await sessionClaims(db, organizationId, ids)).filter(
     (c) =>
       c.state === "active" &&
       c.leaseExpiresAt.getTime() - now.getTime() < RENEW_WHEN_LEFT_MS,
@@ -137,8 +168,12 @@ export async function followSessionWaiting(
   // Cheap check outside the lock: most status changes change no claim.
   const current = await session(db);
   if (!current) return 0;
-  const stale = (await sessionClaims(db, organizationId, [sessionId])).filter(
-    (c) => differs(c, current.status === "waiting"),
+  const ids = [
+    sessionId,
+    ...(await continuedSessions(db, organizationId, [sessionId])),
+  ];
+  const stale = (await sessionClaims(db, organizationId, ids)).filter((c) =>
+    differs(c, current.status === "waiting"),
   );
   if (!stale.length) return 0;
   return db.transaction(async (tx) => {
@@ -152,7 +187,7 @@ export async function followSessionWaiting(
         .where(
           and(
             eq(s.workItemClaim.organizationId, organizationId),
-            eq(s.workItemClaim.agentSessionId, sessionId),
+            inArray(s.workItemClaim.agentSessionId, ids),
             inArray(s.workItemClaim.state, ["starting", "active", "waiting"]),
           ),
         )
@@ -200,6 +235,9 @@ export type SessionEnd = {
  * claim is kept, its lease extended to the delivery hold, until the
  * Definition of Done moves the item to Done. Idempotent: a claim that
  * already ended, or a completion already recorded, changes nothing.
+ * A continuation's end, however it ended, holds the claim of the completed
+ * session it continues for that session's work again: a continuation's
+ * progress reports may have shortened its lease.
  */
 export async function followSessionEnd(
   db: Database,
@@ -209,13 +247,19 @@ export async function followSessionEnd(
   const { organizationId } = end;
   return db.transaction(async (tx) => {
     await lock(tx, organizationId);
+    const continued = await continuedSessions(tx, organizationId, [
+      end.sessionId,
+    ]);
     const claims = await tx
       .select()
       .from(s.workItemClaim)
       .where(
         and(
           eq(s.workItemClaim.organizationId, organizationId),
-          eq(s.workItemClaim.agentSessionId, end.sessionId),
+          inArray(s.workItemClaim.agentSessionId, [
+            end.sessionId,
+            ...continued,
+          ]),
           inArray(s.workItemClaim.state, ["starting", "active", "waiting"]),
         ),
       );
@@ -228,10 +272,25 @@ export async function followSessionEnd(
         organizationId,
         claim.projectId,
       );
-      if (end.status === "completed")
+      if (claim.agentSessionId !== end.sessionId)
         outcomes.push({
           claimId: claim.id,
-          outcome: await holdForDelivery(tx, claim, end, now),
+          outcome: await holdForDelivery(
+            tx,
+            claim,
+            `A session continuing this work ${end.status === "completed" ? "completed" : `was ${end.status}`}; the claim holds the item until its Definition of Done passes.`,
+            now,
+          ),
+        });
+      else if (end.status === "completed")
+        outcomes.push({
+          claimId: claim.id,
+          outcome: await holdForDelivery(
+            tx,
+            claim,
+            `The session completed; the claim holds the item until its Definition of Done passes${end.detail ? `: ${end.detail.slice(0, 300)}` : "."}`,
+            now,
+          ),
         });
       else {
         await releaseForSession(tx, claim, end, roster, now);
@@ -247,7 +306,7 @@ export async function followSessionEnd(
 async function holdForDelivery(
   tx: Tx,
   claim: ClaimRow,
-  end: SessionEnd,
+  note: string,
   now: Date,
 ): Promise<"held"> {
   const holdUntil = new Date(now.getTime() + DELIVERY_HOLD_MS);
@@ -255,7 +314,6 @@ async function holdForDelivery(
   if (claim.leaseExpiresAt.getTime() >= holdUntil.getTime() - 60 * 60_000)
     return "held";
   requireStep(claimMachine, claim.state, "renew");
-  const note = `The session completed; the claim holds the item until its Definition of Done passes${end.detail ? `: ${end.detail.slice(0, 300)}` : "."}`;
   await tx
     .update(s.workItemClaim)
     .set({

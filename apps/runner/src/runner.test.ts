@@ -317,6 +317,33 @@ void test("a session's worktree comes from the cache, commits are pushed to its 
   assert.equal(nothing.branch, null);
   await removeWorkspace(second);
 
+  // A session that continues it (same branch, a new session) builds on the
+  // pushed commits and pushes on top of them, so its pull request updates.
+  const continued = await prepareWorkspace(work, "session-2", repository);
+  await writeFile(
+    join(continued.path, "partial.ts"),
+    "export const partial = true;\n",
+  );
+  const more = await deliverWorkspace(
+    continued,
+    { name: "Forge", email: "forge@agents.lictory.invalid" },
+    "Partial refunds\n\nRefs PAY-1",
+  );
+  assert.equal(more.branch, "lictory/pay-1-abc");
+  assert.equal(more.commits, 1);
+  // Its diff is its own work, not the earlier session's again.
+  assert.deepEqual(more.files, [
+    { path: "partial.ts", kind: "add", additions: 1, deletions: 0 },
+  ]);
+  assert.deepEqual(more.diff?.match(/^diff --git .*$/gm), [
+    "diff --git a/partial.ts b/partial.ts",
+  ]);
+  assert.equal(
+    await git(origin, "log", "--format=%s", "lictory/pay-1-abc"),
+    "Partial refunds\nRefunds\nseed",
+  );
+  await removeWorkspace(continued);
+
   // Many files: the list drops its line counts to fit one event, and the
   // diff takes what room is left.
   const third = await prepareWorkspace(work, "session-1c", repository);

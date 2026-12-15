@@ -48,6 +48,7 @@ import {
   cancelSession,
   claimSession,
   completeRun,
+  continueSession,
   readInputs,
   recoverExpiredSessions,
   startRun,
@@ -961,6 +962,129 @@ void test("dispatched work: one session per claim, reported, asks, resumes and h
     await noteFor(crypto.randomUUID()),
     "Pull request #7 was merged by Autopilot · policy set by Ada.",
   );
+});
+
+void test("a continuation works within the claim of the session it continues: it renews it, hears its answers and holds it again as it ends", async () => {
+  const f = await fixture();
+  const story = await agreedStory(f);
+  await setAutonomyPolicy(
+    db,
+    { userId: f.ada },
+    {
+      organizationId: f.organizationId,
+      projectId: f.projectId,
+      policy: {
+        ...defaultAutonomyPolicy,
+        level: "build",
+        implementerAgentIds: [f.agent.id],
+        reportingChannelId: f.channelId,
+      },
+    },
+  );
+  assert.equal((await runDispatcher(db)).started, 1);
+  const claim = await claimOf(story);
+  const [parent] = await f.sessions();
+  const first = await claimAndStart(f.runner);
+  await completeRun(db, f.runner, parent!.id, {
+    leaseToken: first.assignment.leaseToken,
+    outcome: "completed",
+    summary: "Opened the pull request.",
+    lastSeq: 0,
+  });
+  const holding = (c: { leaseExpiresAt: Date }) =>
+    c.leaseExpiresAt.getTime() > Date.now() + DELIVERY_HOLD_MS - 60 * 60_000;
+  assert.ok(holding(await claimOf(story)));
+
+  // Ada asks for more: the claim keeps naming the completed session.
+  const child = await continueSession(
+    db,
+    { userId: f.ada },
+    {
+      organizationId: f.organizationId,
+      sessionId: parent!.id,
+      text: "Also handle partial refunds.",
+    },
+  );
+  const { assignment, principal } = await claimAndStart(f.runner);
+  assert.equal(assignment.sessionId, child.id);
+  assert.equal(principal.agent?.sessionId, child.id);
+  // Its earlier task names the claim; reporting progress on it shortens
+  // the hold to a lease, which the continuation's heartbeats renew.
+  await invoke(context(principal), "reportProgress", {
+    organizationId: f.organizationId,
+    claimId: claim.id,
+    note: "Partial refunds next.",
+  });
+  assert.ok(!holding(await claimOf(story)));
+  await db
+    .update(s.workItemClaim)
+    .set({ leaseExpiresAt: new Date(Date.now() + 60_000) })
+    .where(eq(s.workItemClaim.id, claim.id));
+  await heartbeat(db, f.runner, {
+    os: "linux",
+    arch: "x64",
+    version: "0.1.0",
+    hostname: "build-1",
+    harnesses: [{ id: "claude-code", version: "2.1.0" }],
+    maxSessions: 4,
+    isolation: "host",
+    sessions: [{ sessionId: child.id, leaseToken: assignment.leaseToken }],
+  });
+  assert.ok(
+    (await claimOf(story)).leaseExpiresAt.getTime() > Date.now() + 10 * 60_000,
+  );
+  // A question it asks on the claim is answered to it, not to the
+  // completed session.
+  const asked = (await invoke(context(principal), "askQuestion", {
+    organizationId: f.organizationId,
+    claimId: claim.id,
+    question: "Does a partial refund reuse the original ID too?",
+    section: "Behavior",
+    quote: "reuse the original transaction ID",
+  })) as { threadId: string };
+  await f.run(
+    {
+      type: "replyToThread",
+      workItemId: story,
+      threadId: asked.threadId,
+      messageId: crypto.randomUUID(),
+      body: "Yes, partial refunds reuse it as well.",
+    },
+    f.bo,
+  );
+  await f.run(
+    {
+      type: "setThreadState",
+      workItemId: story,
+      threadId: asked.threadId,
+      resolved: true,
+      blocking: true,
+    },
+    f.bo,
+  );
+  const answered = (id: string) =>
+    f
+      .inputs(id)
+      .then(
+        (inputs) =>
+          inputs.filter((i) =>
+            String((i.data as { key?: string }).key).startsWith("question:"),
+          ).length,
+      );
+  assert.equal(await answered(child.id), 1);
+  assert.equal(await answered(parent!.id), 0);
+
+  // However the continuation ends, the claim holds the item again for the
+  // work already done; it is never released for it.
+  await cancelSession(
+    db,
+    { userId: f.ada },
+    { organizationId: f.organizationId, sessionId: child.id },
+  );
+  const after = await claimOf(story);
+  assert.equal(after.agentSessionId, parent!.id);
+  assert.ok(["active", "waiting"].includes(after.state), after.state);
+  assert.ok(holding(after));
 });
 
 void test("a claim waits on people while its session waits on a person's approval, and works again after the answer", async () => {

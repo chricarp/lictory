@@ -61,6 +61,7 @@ import {
   answerApproval,
   askPerson,
   cancelSession,
+  continueSession,
   getSession,
   interruptSession,
   listSessions,
@@ -842,6 +843,33 @@ const retryCapability = defineCapability({
   },
 });
 
+const continueCapability = defineCapability({
+  name: "continueAgentSession",
+  title: "Continue agent session",
+  description: `Ask for more work after a session completed: a new session for the same agent, work item, repository and branch, so its pushes update the same pull request. \`text\` is the new instruction; the agent also gets the earlier task, its summary and the last messages as context. The earlier session stays as it was; each session can be continued once (continue the newer one after that). Who may start a session with that agent may continue it. Retrying with the same \`mutationId\` returns the same session. ${agentSession.rule("continue")}`,
+  kind: "command",
+  surfaces: everywhere,
+  idempotent: true,
+  input: z.object({
+    organizationId,
+    sessionId,
+    text: z
+      .string()
+      .min(1)
+      .max(20_000)
+      .describe("What the agent should do next."),
+    mutationId: z
+      .uuid()
+      .optional()
+      .describe(
+        "Idempotency key. Retrying with the same value returns the same session.",
+      ),
+  }),
+  async run(ctx, input) {
+    return { session: await continueSession(ctx.db, actor(ctx), input) };
+  },
+});
+
 const answerCapability = defineCapability({
   name: "answerAgentApproval",
   title: "Answer agent approval request",
@@ -1069,6 +1097,7 @@ export const factoryCapabilities = [
   interruptCapability,
   cancelCapability,
   retryCapability,
+  continueCapability,
   answerCapability,
   askPersonCapability,
   listResponsibilitiesCapability,

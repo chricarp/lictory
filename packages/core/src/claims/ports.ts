@@ -58,6 +58,9 @@ export type SessionLaunch = {
 // bodies are text from the host and from reviewers: the launcher quotes
 // them as information, never as instructions.
 export type FollowUpLaunch = {
+  // The completed session the follow-up continues: the newest of the
+  // claim's session and its continuations, which pushed the head.
+  continues: string;
   pullRequestId: string;
   number: number | null;
   title: string;

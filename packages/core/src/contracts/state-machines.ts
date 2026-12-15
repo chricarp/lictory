@@ -596,7 +596,9 @@ export const agentSession = stateMachine({
       does: "Send a message to the agent",
       from: ["queued", "assigned", "running", "waiting"],
       refused: (state) =>
-        `This session is ${state}. Retry it or start a new session to continue.`,
+        state === "completed"
+          ? "This session is completed. Continue it in a new session."
+          : `This session is ${state}. Retry it or start a new session.`,
     },
     interrupt: {
       does: "Stop the agent's current turn; it waits for the next message",
@@ -628,8 +630,17 @@ export const agentSession = stateMachine({
       to: "queued",
       refused: (state) =>
         state === "completed"
-          ? "A completed session is history. Start a new session instead."
+          ? "A completed session is history. Continue it in a new session instead."
           : "Only a failed or canceled session can be retried.",
+    },
+    // The parent stays as it is: a new session, on its branch, carries on.
+    continue: {
+      does: "Continue in a new session on the same branch",
+      from: ["completed"],
+      refused: (state) =>
+        state === "failed" || state === "canceled"
+          ? "Only a completed session can be continued. Retry this one."
+          : "Only a completed session can be continued. Message it while it is active.",
     },
   },
 });

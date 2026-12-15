@@ -102,8 +102,80 @@ export async function projectSession(tx: Tx, row: SessionRow) {
     row.organizationId,
     "session",
     row.id,
-    sessionEntity(row, approvals),
+    sessionEntity(row, approvals, await continuationOf(tx, row)),
   );
+  // A continuation that starts, fails, is canceled or is retried changes
+  // whether the session it continues can be continued again.
+  if (
+    row.parentSessionId &&
+    (["queued", "failed", "canceled"] as const).some((x) => x === row.status)
+  ) {
+    const [parent] = await tx
+      .select()
+      .from(s.agentSession)
+      .where(
+        and(
+          eq(s.agentSession.organizationId, row.organizationId),
+          eq(s.agentSession.id, row.parentSessionId),
+        ),
+      );
+    if (parent) await projectSession(tx, parent);
+  }
+}
+
+// A continuation counts until it fails or is canceled: then the session it
+// continued can be continued again.
+const continuing = sql`${s.agentSession.status} not in ('failed', 'canceled')`;
+
+// The session that continues this one, if any. Only a completed session
+// can be continued, so only its projection looks.
+export async function continuationOf(
+  tx: Tx | Database,
+  row: SessionRow,
+): Promise<string | null> {
+  if (row.status !== "completed") return null;
+  return (
+    (await continuationsOf(tx, row.organizationId, [row.id])).get(row.id) ??
+    null
+  );
+}
+
+// The sessions that continue these ones, by the session they continue.
+export async function continuationsOf(
+  tx: Tx | Database,
+  organizationId: string,
+  sessionIds: string[],
+) {
+  if (!sessionIds.length) return new Map<string, string>();
+  const rows = await tx
+    .select({ id: s.agentSession.id, parent: s.agentSession.parentSessionId })
+    .from(s.agentSession)
+    .where(
+      and(
+        eq(s.agentSession.organizationId, organizationId),
+        inArray(s.agentSession.parentSessionId, sessionIds),
+        continuing,
+      ),
+    );
+  return new Map(rows.map((r) => [r.parent!, r.id]));
+}
+
+// The session that carries on this one's work: itself while it is live,
+// else the live continuation (of a continuation…), locked. A claim names the
+// session that took it; what it says reaches the session working now.
+export async function workingSession(tx: Tx, session: SessionRow) {
+  let current = session;
+  for (let depth = 0; depth < 50 && current.status === "completed"; depth++) {
+    const next = (
+      await continuationsOf(tx, current.organizationId, [current.id])
+    ).get(current.id);
+    const child = next
+      ? await lockSession(tx, current.organizationId, next)
+      : undefined;
+    if (!child) break;
+    current = child;
+  }
+  return current;
 }
 
 // A responsibility with its latest firing.

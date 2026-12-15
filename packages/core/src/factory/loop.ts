@@ -46,6 +46,7 @@ import {
 } from "@lictory/core/factory/session-cards";
 import {
   sendSessionMessageIn,
+  continueSession,
   startSession,
   startSessionIn,
 } from "@lictory/core/factory/sessions";
@@ -63,6 +64,7 @@ import {
   projectSession,
   revokeSessionTokens,
   updateSession,
+  workingSession,
   type SessionRow,
 } from "@lictory/core/factory/store";
 import { stableId } from "@lictory/core/factory/thread-ids";
@@ -313,43 +315,54 @@ const launcher = (db: Database): AgentSessionLauncher => ({
       if (!channel || channel.archivedAt) channelId = null;
     }
     const { followUp } = request;
+    // Started by the policy, under its claim (a follow-up's too); the owner
+    // stays accountable.
+    const startedByPolicy = {
+      level: policy.level === "autopilot" ? "autopilot" : "build",
+      setById: policy.setById,
+      claimId: request.claimId,
+    } as const;
     try {
-      const session = await startSession(
-        db,
-        { userId: request.ownerId },
-        {
-          organizationId: request.organizationId,
-          agentId: request.agentId,
-          ...(followUp
-            ? {
-                prompt: followUpPrompt(request, followUp),
-                context: followUpContext(followUp),
-                title:
-                  `${request.itemKey}: follow up on ${followUp.number ? `#${followUp.number}` : "the pull request"}`.slice(
-                    0,
-                    200,
-                  ),
-                repositoryId: followUp.repositoryId,
-                branch: followUp.branch,
-                baseBranch: followUp.baseBranch,
-              }
-            : {
-                prompt: dispatchPrompt(request, item?.title ?? request.itemKey),
-                title: `${request.itemKey}: ${item?.title ?? "dispatched work"}`,
-              }),
-          workItemId: request.workItemId,
-          sessionId,
-          channelId,
-          // Started by the policy, under its claim (a follow-up's too);
-          // the owner stays accountable.
-          startedByPolicy: {
-            level: policy.level === "autopilot" ? "autopilot" : "build",
-            setById: policy.setById,
-            claimId: request.claimId,
-          },
-        },
-        { trustedChannel: true },
-      );
+      const session = followUp
+        ? // A follow-up continues the session that pushed the pull request
+          // (the newest of the claim's chain), the one way a session starts
+          // on an earlier session's branch: it cannot run beside a
+          // person's continuation, and it learns what it did before.
+          await continueSession(
+            db,
+            { userId: request.ownerId },
+            {
+              organizationId: request.organizationId,
+              sessionId: followUp.continues,
+              text: followUpPrompt(request, followUp),
+            },
+            {
+              sessionId,
+              title:
+                `${request.itemKey}: follow up on ${followUp.number ? `#${followUp.number}` : "the pull request"}`.slice(
+                  0,
+                  200,
+                ),
+              context: followUpContext(followUp),
+              startedByPolicy,
+              channel: { channelId },
+            },
+          )
+        : await startSession(
+            db,
+            { userId: request.ownerId },
+            {
+              organizationId: request.organizationId,
+              agentId: request.agentId,
+              prompt: dispatchPrompt(request, item?.title ?? request.itemKey),
+              title: `${request.itemKey}: ${item?.title ?? "dispatched work"}`,
+              workItemId: request.workItemId,
+              sessionId,
+              channelId,
+              startedByPolicy,
+            },
+            { trustedChannel: true },
+          );
       return { started: true, sessionId: session.id };
     } catch (error) {
       // Two dispatchers started the same session at once: the other one's
@@ -368,6 +381,15 @@ const launcher = (db: Database): AgentSessionLauncher => ({
         if (existing) return { started: true, sessionId: existing.id };
       }
       if (!(error instanceof DomainError)) throw error;
+      // A person continued the session first: the follow-up waits for that
+      // session to end, and the head it pushes is followed up then.
+      if (error.kind === "already_continued")
+        return {
+          started: false,
+          reason:
+            "a person continued the agent's session on this branch first; the follow-up waits until that session ends.",
+          retryable: true,
+        };
       // Retrying fixes a missing runner or a busy moment, not a refusal of
       // who may run the agent.
       return {
@@ -629,9 +651,16 @@ async function mergedPull(
   };
 }
 
+// The session a claim event is for: the claim's, or the session continuing
+// it now (docs/internals/claims.md#claims-follow-their-session).
 async function claimSessionOf(tx: Tx, event: SessionResumeEvent) {
   if (!event.agentSessionId) return undefined;
-  return lockSession(tx, event.organizationId, event.agentSessionId);
+  const session = await lockSession(
+    tx,
+    event.organizationId,
+    event.agentSessionId,
+  );
+  return session ? workingSession(tx, session) : undefined;
 }
 
 const resumer = (): SessionResumer => ({

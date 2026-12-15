@@ -15,6 +15,7 @@ import {
 import {
   publishSessionPullRequest,
   recordSessionPullRequest,
+  recordContinuedPullRequest,
   recordSessionPullRequestRefused,
   recordSessionRepository,
   startSession,
@@ -164,7 +165,7 @@ async function openSessionPullRequest(
     .filter(Boolean)
     .join("\n\n");
   try {
-    await createCodeService(db, options).openSessionPullRequest(
+    const opened = await createCodeService(db, options).openSessionPullRequest(
       sessionActor(completion),
       {
         organizationId: completion.organizationId,
@@ -179,6 +180,32 @@ async function openSessionPullRequest(
         body,
       },
     );
+    // Another session's pull request is open on the branch: a continuation
+    // shows the one it pushed to.
+    if (opened.outcome === "skipped") {
+      const [pr] = await db
+        .select()
+        .from(s.codePullRequest)
+        .where(
+          and(
+            eq(s.codePullRequest.organizationId, completion.organizationId),
+            eq(s.codePullRequest.id, opened.pullRequestId),
+          ),
+        );
+      if (pr)
+        await recordContinuedPullRequest(
+          db,
+          completion.organizationId,
+          completion.sessionId,
+          {
+            id: pr.id,
+            number: pr.number,
+            title: pr.title,
+            url: pr.webUrl,
+            agentSessionId: pr.agentSessionId,
+          },
+        );
+    }
   } catch (error) {
     if (!(error instanceof DomainError)) throw error;
     // The owner lost access, the repository stopped serving the project:

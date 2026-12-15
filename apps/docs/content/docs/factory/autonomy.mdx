@@ -86,7 +86,10 @@ only if the agent's person can work with the project's code.
    Done. On **Build** and **Autopilot**, when required checks fail on the
    head commit or a reviewer requests changes, the implementer agent gets a
    follow-up session on the same branch; its commits update the pull
-   request. One per head commit, at most three per claim. After that the
+   request. The follow-up continues the agent's last session. If you
+   **Continue…** that session yourself first, the follow-up waits until
+   yours ends, and yours does not count toward the three. One per head
+   commit, at most three per claim. After that the
    queue shows **Follow-ups held** with **Retry**, and the claim keeps the
    item until a person pushes a fix, releases the claim or retries.
 4. On **Build** a person merges. On **Autopilot**, when CI passed on the head

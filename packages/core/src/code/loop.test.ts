@@ -39,6 +39,7 @@ import {
 import {
   claimSession,
   completeRun,
+  continueSession,
   sessionWorkspace,
   startRun,
   startSession,
@@ -734,6 +735,54 @@ void test("a pushed branch becomes one pull request, linked to the item and the 
   assert.deepEqual(await codeProjectionDrift(db, f.organizationId), []);
 });
 
+void test("a continued session pushes to its parent's branch and updates that pull request instead of opening a second", async () => {
+  const f = await fixture();
+  const item = await f.task("Refunds over the API");
+  await startSession(
+    db,
+    { userId: f.ada },
+    {
+      organizationId: f.organizationId,
+      agentId: f.forge.id,
+      prompt: "Implement the refund endpoint.",
+      workItemId: item,
+    },
+  );
+  const parent = await implement(f, f.repos.pay);
+  const [pr] = await f.pullRequests();
+  assert.equal(pr!.agentSessionId, parent.sessionId);
+  const child = await continueSession(
+    db,
+    { userId: f.ada },
+    {
+      organizationId: f.organizationId,
+      sessionId: parent.sessionId,
+      text: "Also handle partial refunds.",
+    },
+  );
+  // Same repository and branch: the runner checks out what was pushed.
+  const continued = await implement(f, f.repos.pay);
+  assert.equal(continued.sessionId, child.id);
+  assert.equal(continued.branch, parent.branch);
+  assert.equal(
+    (await f.session(child.id)).repositoryId,
+    (await f.session(parent.sessionId)).repositoryId,
+  );
+  const prs = await f.pullRequests();
+  assert.deepEqual(
+    prs.map((p) => p.id),
+    [pr!.id],
+  );
+  assert.equal(
+    (await f.writes()).filter((w) => w.kind === "open_pull_request").length,
+    1,
+  );
+  // Its page shows the pull request it pushed to.
+  const after = await f.session(child.id);
+  assert.equal(after.pullRequestId, pr!.id);
+  assert.equal(after.pullRequestUrl, pr!.webUrl);
+});
+
 void test("a pull request Lictory cannot open is explained in the session's log and thread and on the item, once", async () => {
   const f = await fixture();
   const item = await f.task("Refunds over the API");
@@ -1020,7 +1069,12 @@ void test("Build: failing checks and the reviewer's requested changes send the i
   assert.equal(followUp.workItemId, story.workItemId);
   assert.equal(followUp.repositoryId, pr.repositoryId);
   assert.equal(followUp.branch, pr.headBranch);
-  assert.equal(followUp.baseBranch, pr.baseBranch);
+  // It continues the session that pushed the head, the one way a session
+  // starts on an earlier session's branch: it learns what it did before.
+  const pushedBy = await f.session(implemented.sessionId);
+  assert.equal(followUp.parentSessionId, implemented.sessionId);
+  assert.equal(followUp.baseBranch, pushedBy.baseBranch);
+  assert.match(String(followUp.context), /<<<earlier-session\nTask:/);
   assert.equal(followUp.threadRootMessageId, sessionCardId(followUp.id));
   // The task is Lictory's; the reviewer's words and the check names are
   // quoted as information, never part of it.
@@ -1088,6 +1142,20 @@ void test("Build: failing checks and the reviewer's requested changes send the i
     ).length,
     0,
   );
+  // Nobody else starts on the branch meanwhile: the session it continues
+  // is continued already.
+  await assert.rejects(
+    continueSession(
+      db,
+      { userId: f.ada },
+      {
+        organizationId: f.organizationId,
+        sessionId: implemented.sessionId,
+        text: "Also log the retried id.",
+      },
+    ),
+    /already continued/,
+  );
 
   // The follow-up works on the same branch and completes: its commits
   // update the pull request, no second one opens, and the claim holds the
@@ -1129,6 +1197,71 @@ void test("Build: failing checks and the reviewer's requested changes send the i
   });
   await f.ci(f.repos.pay, pr.number, moved, "success");
   assert.equal((await runDispatcher(db)).followUps, 0);
+
+  // Ada continues the follow-up. While her session waits for a runner, a
+  // red head sends nobody to the branch.
+  const byAda = await continueSession(
+    db,
+    { userId: f.ada },
+    {
+      organizationId: f.organizationId,
+      sessionId: followUp.id,
+      text: "Also log the retried id.",
+    },
+  );
+  const redHead = async (sha: string) => {
+    host.updatePullRequest(f.repos.pay.externalId, pr.number, {
+      headSha: sha,
+    });
+    await f.deliver("pull_request", {
+      action: "synchronize",
+      repository: host.repositoryPayload(f.repos.pay.externalId),
+      pull_request: { number: pr.number },
+    });
+    await f.ci(f.repos.pay, pr.number, sha, "failure");
+  };
+  await redHead(host.pushBranch(f.repos.pay.externalId, pr.headBranch));
+  assert.equal((await runDispatcher(db)).followUps, 0);
+  // Her session pushes a head that fails too: the next follow-up continues
+  // her session, and hers used no round.
+  const second = await claimAndStart(f.runner, f.forge.id);
+  assert.equal(second.assignment.sessionId, byAda.id);
+  const pushed = host.pushBranch(f.repos.pay.externalId, pr.headBranch);
+  await completeRun(db, f.runner, byAda.id, {
+    leaseToken: second.assignment.leaseToken,
+    outcome: "completed",
+    summary: "Logged the retried id.",
+    branch: pr.headBranch,
+    lastSeq: 0,
+  });
+  await f.outbox.processDue();
+  assert.equal((await f.pullRequests()).length, 1);
+  await redHead(pushed);
+  assert.equal((await runDispatcher(db)).followUps, 1);
+  const [next] = (await f.sessions()).filter(
+    (x) => x.parentSessionId === byAda.id,
+  );
+  assert.ok(next, "the follow-up continues Ada's session");
+  assert.equal(next.branch, pr.headBranch);
+  const counted = await db
+    .select()
+    .from(s.activity)
+    .where(
+      and(
+        eq(s.activity.workItemId, story.workItemId),
+        eq(s.activity.action, "claim_follow_up"),
+      ),
+    )
+    .orderBy(asc(s.activity.createdAt));
+  assert.deepEqual(
+    counted.map((r) => r.detail?.round),
+    [1, 2],
+  );
+  const [followed] = await db
+    .select()
+    .from(s.workItemClaim)
+    .where(eq(s.workItemClaim.id, claim!.id));
+  assert.equal(followed!.agentSessionId, next.id);
   assert.deepEqual(await codeProjectionDrift(db, f.organizationId), []);
 });
 

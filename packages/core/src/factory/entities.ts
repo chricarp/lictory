@@ -291,7 +291,12 @@ export type ApprovalEntity = ReturnType<typeof approvalEntity>;
 
 const PROMPT_PREVIEW = 4000;
 
-export function sessionEntity(row: SessionRow, approvals: ApprovalRow[]) {
+export function sessionEntity(
+  row: SessionRow,
+  approvals: ApprovalRow[],
+  // The session that continues this one (its child), when known.
+  continuedById: string | null = null,
+) {
   return {
     type: "session" as const,
     id: row.id,
@@ -319,6 +324,9 @@ export function sessionEntity(row: SessionRow, approvals: ApprovalRow[]) {
     branch: row.branch,
     channelId: row.channelId,
     threadRootMessageId: row.threadRootMessageId,
+    // Continues → this session ← continued by: both ways on its page.
+    parentSessionId: row.parentSessionId ?? null,
+    continuedById,
     resultSummary: row.resultSummary,
     // Ended with no repository after changing files: none of it was kept.
     discardedFiles: row.discardedFiles ?? null,

@@ -192,6 +192,7 @@ declared machine `agentSession` in `contracts/state-machines.ts`:
 ```text
 queued → assigned → running ⇄ waiting → completed | failed | canceled
 failed | canceled → (retry) → queued
+completed → (continue) → a new session; the completed one stays completed
 assigned | running | waiting → (lease lost) → queued | failed
 assigned | running → (over its work limit) → failed
 ```
@@ -199,8 +200,8 @@ assigned | running → (over its work limit) → failed
 Commands refuse with `requireStep`, the browser offers with `allows`, and
 capability descriptions take their state sentences from `rule`. Runners take
 the automatic steps (assign, start, wait, resume, finish, requeue; the
-lease sweep takes overrun); people
-send messages, interrupt, cancel, retry and answer approvals. `waiting`
+lease sweep takes overrun); people send messages, interrupt, cancel, retry,
+continue and answer approvals. `waiting`
 means the agent waits on a person: an approval request or question it
 raised, or its next message. When the agent's turn ends, the harness waits
 a short grace (four seconds) for another message; if none comes, the
@@ -242,6 +243,54 @@ unclaimed item the dispatcher may hand to another session. Its Retry opens
 the project's Factory queue, where retrying dispatches the item again under
 a new claim. A review session a policy started holds no claim and retries
 as any other.
+
+A completed session is history: it takes no messages and is not retried.
+To ask for more, a person **continues** it (`continueSession`): a new
+session for the same agent, work item, repository, base branch and
+**branch**, whose `parent_session_id` names the completed one. Its task is
+the person's new instruction (their message); the earlier task, the agent's
+summary and the last messages are Lictory's context, quoted as information
+(`continuedContext`). If the earlier session ended while its question (or
+another request) was still open, the quote ends with that question and the
+agent is told to ask it again with `askPerson` if the new instruction
+leaves it open, so a question is never lost to a continuation; one that
+waited and failed (above) is retried, not continued. The dispatcher's
+follow-ups on a red pull request start the same way
+([claims](claims.md#follow-ups)): continuing is the one way a session
+starts on an earlier session's branch. The runner checks out the branch the earlier session
+pushed (below), and the pushed continuation updates the branch's open pull
+request instead of opening a second (Code skips opening one when another
+session's pull request is open on the branch). It is authorized as starting
+a session with that agent on that item, and it posts in the earlier
+session's thread when the person may post there. The earlier session is
+never reopened or rewritten. At most one session that did not fail or get
+canceled continues it (a partial unique index), so the next instruction
+continues the newer session and two runs never push to one branch. The
+reverse is canceling the new session: a failed or canceled continuation no
+longer counts, the earlier session can be continued again with a better
+instruction, and the failed one is then not retried. Each page links to
+the other ("Continues earlier session", "Continued in newer session"; the
+earlier session's projection carries `continuedById`, refreshed when its
+continuation starts, fails, is canceled or retried). When Code skips
+opening a pull request because an earlier session of the chain has one
+open on the branch, the continuation records that pull request
+(`recordContinuedPullRequest`, "Pushed to pull request #12"). Failed and
+canceled sessions are retried, not continued: their claims were released,
+and a runner pushes only a finished run. Work that was not kept is started
+again with a repository instead.
+
+A continuation is a session of its own in every other respect. Its harness
+starts a new conversation (Claude Code, Codex, Gemini CLI and OpenCode
+alike; each resumes only the conversation of its own run on a steering
+message): the agent reads the quoted context and the branch, not the
+earlier transcript, which another runner may hold (handing a harness's
+session files over is not built). Its answers come before other messages
+and a wait nobody answers fails it, as for any session. It waits on, and
+its notices go to, the person who continued it. Its [usage](#usage) is
+its own run's: the earlier session's figures stay on the earlier session,
+and the agent's week counts each session once. It takes a place among its
+agent's sessions at once and gets a fresh work limit ([limits](#limits)):
+the earlier session's work ended when it completed.
 
 A queued session that no online runner may take (none reports its agent's
 harness, none is online, or the only ones are other people's personal
@@ -312,6 +361,10 @@ agent's other changes). Hosted sessions keep their own budgets
   waits for a later run without using a round; one dispatcher run's
   follow-ups and reservations share the count. A dispatched session held
   in the queue by the limit keeps its claim like one waiting for a runner.
+  A session started while its agent is at the limit says so in its log
+  ("Forge works at most 3 sessions at once and is at that limit, so this
+  one starts when one of them ends."); a continuation counts like any
+  other session.
 
 Harnesses get no turn limit: Claude Code's `--max-turns` counts turns of
 one prompt, while a session takes several prompts over one process, and
@@ -489,8 +542,8 @@ Model keys and code host credentials never live on a runner.
 Each session works in its own `git worktree` of a bare repository cache on
 the runner, on the session's branch (`lictory/<item key>-<title slug>-<id>`
 for an item, as Code suggests branch names so key detection links it, else
-`lictory/<handle>-<id>`; a retry continues from the branch if an earlier
-attempt pushed it). Session
+`lictory/<handle>-<id>`; a retry, or a session that continues another,
+starts from the branch if it was pushed). Session
 files (the MCP configuration) live in `.lictory/` inside the worktree and are
 excluded from git. When the harness finishes, the runner commits what was
 left uncommitted (as the agent, with the work item key in the message so
