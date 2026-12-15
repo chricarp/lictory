@@ -41,7 +41,11 @@ claim back with `alreadyHeld` instead of a conflict; nothing moves twice.
 60–3600 seconds, or any `reportProgress`). A starting claim gets 10 minutes.
 The dispatcher sweeps claims whose lease ended and releases them
 (`expired`); until the sweep, the holder can still renew. A new claim of the
-same item sweeps an expired one first.
+same item sweeps an expired one first. A claim whose session is still
+queued (every runner busy, or none online) is renewed before either sweep
+(`renewQueuedSessionClaims`): waiting for a runner is not a failed
+attempt. It still ends with its session (canceled, failed), when a
+person releases it, or by its lease once the session is no longer queued.
 
 **People do not claim.** Claims are agents' leases (`agent_required`
 otherwise); people assign items to themselves. Litto does not claim delivery
@@ -240,14 +244,20 @@ an item's delivery scope, so accepted work is dispatched within seconds
 rather than at the next round). It only visits organizations with live
 claims or a project on Build or Autopilot. Per organization, under its lock:
 
-1. Expire claims whose lease ended; return their items.
+1. Renew the claims of sessions still queued, then expire claims whose
+   lease ended and return their items.
 2. Follow the Definition of Done of claimed items (completions, Autopilot
    merges).
 3. Plan [follow-ups](#follow-ups) on claimed items whose pull request
    fails.
 4. For each Build or Autopilot project: reserve claimable items in rank
    order up to `maxConcurrentSessions`, each for the least busy implementer,
-   as `starting` claims. Work a person owns stays theirs: an item assigned
+   as `starting` claims. Only implementers an online runner can run are
+   chosen (the `AgentDirectory`'s `runnable`: the runner side's own rule,
+   `runnerCanRun`); with none, nothing is reserved and the items wait in the
+   queue rather than being started and backed off. Runner capacity is not
+   counted: the policy's limit is the cap, and a session queued behind busy
+   runners keeps its claim until a slot frees. Work a person owns stays theirs: an item assigned
    to someone goes only to an implementer acting for that person, so the
    dispatcher never takes a colleague's assigned work (a person can still
    start a session on any item they may work on). Unassigned children of an
@@ -281,9 +291,10 @@ back (`claims/follow-up.ts`), so the factory does not stop where a person
 would push a fix. A claim gets a follow-up when, at a dispatcher run:
 
 - its project is on **Build or Autopilot** and the policy still names its
-  agent as an implementer it can start (Assist: people start every session,
-  by hand as before);
-- the claim is `active` and its session has ended (none runs or waits);
+  agent as an implementer it can start, which an online runner can run
+  (Assist: people start every session, by hand as before);
+- the claim is `active` and its session has completed (none is queued,
+  runs or waits);
 - the item has exactly **one open pull request**, opened by that agent's
   session, not a draft, with no required check still running on its head;
 - and the head has **failing required checks**, or a current review
@@ -298,8 +309,11 @@ round; the failing check names and review bodies are quoted in its context
 as information, never as instructions, and grant nothing beyond the
 agent's scope. Its commits update the same pull request (Code opens nothing
 for another session's branch). The started session becomes the claim's
-session, so the claim follows it: kept for delivery when it completes,
-released when it fails or a person cancels it.
+session, so the claim follows it: renewed while it is queued for a runner
+(like a first dispatch, waiting is not a failure, plans no other follow-up
+and uses no round), kept for delivery when it completes, released when it
+fails or a person cancels it. Like any dispatched session, a failed or
+canceled follow-up is retried from the factory queue, not in place.
 
 - **One per claim and head.** The session id derives from the claim, the
   pull request and its head, and the item's history records the round

@@ -34,14 +34,22 @@ export const claimWaitsOnPeople = (claim: ClaimFacts) =>
   claim.waitingThreadIds.length > 0 ||
   Boolean(claim.sessionWaitingSince);
 
+// A claim whose session is still queued, when the caller knows: it waits
+// for a runner slot, or, with `noRunner`, for any runner that can run it.
+export type ClaimQueued = { noRunner: boolean } | null | undefined;
+
 // The claim's state. `decider` is the person who answers the agent's
 // session (its owner): a session waiting on an approval reads "Waiting on
 // Ada". Questions on the specification wait on whoever resolves them, so
-// they read "Waiting on people".
+// they read "Waiting on people". A queued session reads "Queued" (or "No
+// runner"), never "Running".
 export function claimState(
   claim: ClaimFacts,
   decider?: string | null,
+  queued?: ClaimQueued,
 ): SessionState {
+  if (queued && claim.state === "active" && !claim.sessionWaitingSince)
+    return sessionState({ status: "queued" }, { noRunner: queued.noRunner });
   if (claim.state !== "waiting" && claim.sessionWaitingSince)
     return sessionState({ status: "waiting" }, { claim, decider });
   return sessionState(null, { claim });
@@ -67,8 +75,9 @@ export function leaseLeftLabel(
 export function claimBadgeLabel(
   claim: ClaimFacts & Pick<ClaimEntity, "agentName">,
   decider?: string | null,
+  queued?: ClaimQueued,
 ) {
-  const { label } = claimState(claim, decider);
+  const { label } = claimState(claim, decider, queued);
   return `${claim.agentName} · ${label.charAt(0).toLowerCase()}${label.slice(1)}`;
 }
 

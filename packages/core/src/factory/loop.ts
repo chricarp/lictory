@@ -48,6 +48,11 @@ import {
   startSession,
   startSessionIn,
 } from "@lictory/core/factory/sessions";
+import {
+  agentEntity,
+  runnerCanRun,
+  runnerEntity,
+} from "@lictory/core/factory/entities";
 import { signalFactory } from "@lictory/core/factory/signals";
 import {
   appendEvents,
@@ -120,7 +125,7 @@ function plainMessage(body: string) {
 // ------------------------------------------------------ claims' ports
 
 const claimAgents: ClaimAgentDirectory = {
-  agents: async (tx, organizationId) => {
+  agents: async (tx, organizationId, now = new Date()) => {
     const rows = await tx
       .select()
       .from(s.agent)
@@ -131,6 +136,18 @@ const claimAgents: ClaimAgentDirectory = {
           inArray(s.agent.kind, ["runner", "hosted", "external"]),
         ),
       );
+    const runners = (
+      await tx
+        .select()
+        .from(s.runner)
+        .where(
+          and(
+            eq(s.runner.organizationId, organizationId),
+            eq(s.runner.hosted, false),
+            isNull(s.runner.revokedAt),
+          ),
+        )
+    ).map(runnerEntity);
     return rows.map((a) => ({
       id: a.id,
       name: a.name,
@@ -138,6 +155,16 @@ const claimAgents: ClaimAgentDirectory = {
       projectIds: a.projectIds ?? null,
       // Dispatched work is code work: a hosted agent has no repository.
       dispatchable: a.kind === "runner",
+      // The runner side's own rule (`runnerCanRun`) for the session a
+      // dispatch starts, which asks for the agent's default runner if any.
+      runnable: runners.some((runner) =>
+        runnerCanRun(
+          runner,
+          agentEntity(a),
+          { requestedRunnerId: a.defaultRunnerId },
+          now.getTime(),
+        ),
+      ),
     }));
   },
 };
@@ -294,10 +321,12 @@ const launcher = (db: Database): AgentSessionLauncher => ({
           workItemId: request.workItemId,
           sessionId,
           channelId,
-          // Started by the policy; the owner stays accountable.
+          // Started by the policy, under its claim (a follow-up's too);
+          // the owner stays accountable.
           startedByPolicy: {
             level: policy.level === "autopilot" ? "autopilot" : "build",
             setById: policy.setById,
+            claimId: request.claimId,
           },
         },
         { trustedChannel: true },

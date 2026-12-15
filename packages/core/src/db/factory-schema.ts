@@ -331,10 +331,13 @@ export const agentSession = pgTable(
       .references(() => user.id),
     // Set when an autonomy policy started the session (the dispatcher, or
     // Code's reviewer dispatch): the policy level and the administrator who
-    // set it, to whom the start is attributed.
+    // set it, to whom the start is attributed. `claimId`: the dispatcher's
+    // claim the session works under (absent on review sessions and on
+    // sessions started before it was recorded).
     startedByPolicy: jsonb("started_by_policy").$type<{
       level: "build" | "autopilot";
       setById: string;
+      claimId?: string;
     }>(),
     // Set when one of the agent's responsibilities started the session:
     // which one, at which version, and the person who set it

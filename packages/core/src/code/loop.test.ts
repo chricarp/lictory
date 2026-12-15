@@ -1015,10 +1015,6 @@ void test("Build: failing checks and the reviewer's requested changes send the i
   assert.equal(followUp.repositoryId, pr.repositoryId);
   assert.equal(followUp.branch, pr.headBranch);
   assert.equal(followUp.baseBranch, pr.baseBranch);
-  assert.deepEqual(followUp.startedByPolicy, {
-    level: "build",
-    setById: f.ada,
-  });
   assert.equal(followUp.threadRootMessageId, sessionCardId(followUp.id));
   // The task is Lictory's; the reviewer's words and the check names are
   // quoted as information, never part of it.
@@ -1037,6 +1033,55 @@ void test("Build: failing checks and the reviewer's requested changes send the i
     .where(eq(s.workItemClaim.workItemId, story.workItemId));
   assert.equal(claim!.state, "active");
   assert.equal(claim!.agentSessionId, followUp.id);
+  // Started under the claim: retried from the queue, not in place.
+  assert.deepEqual(followUp.startedByPolicy, {
+    level: "build",
+    setById: f.ada,
+    claimId: claim!.id,
+  });
+
+  // No runner slot frees for longer than a lease: the queued follow-up
+  // keeps the claim, and waiting neither starts a second follow-up nor
+  // uses a round, although the runner is online and the head still red.
+  const later = new Date(Date.now() + 40 * 60_000);
+  await db
+    .update(s.runner)
+    .set({ lastSeenAt: later })
+    .where(eq(s.runner.id, f.runner.id));
+  assert.equal((await runDispatcher(db, { now: () => later })).followUps, 0);
+  const [waited] = await db
+    .select()
+    .from(s.workItemClaim)
+    .where(eq(s.workItemClaim.id, claim!.id));
+  assert.equal(waited!.state, "active");
+  assert.equal(waited!.agentSessionId, followUp.id);
+  assert.ok(waited!.leaseExpiresAt.getTime() > later.getTime() + 10 * 60_000);
+  const queued = (await f.sessions()).filter(
+    (x) => x.agentId === f.forge.id && x.id !== implemented.sessionId,
+  );
+  assert.deepEqual(
+    queued.map((x) => [x.id, x.status]),
+    [[followUp.id, "queued"]],
+  );
+  const rounds = await db
+    .select()
+    .from(s.activity)
+    .where(
+      and(
+        eq(s.activity.workItemId, story.workItemId),
+        eq(s.activity.action, "claim_follow_up"),
+      ),
+    );
+  assert.equal(rounds.length, 1);
+  assert.equal(
+    (
+      await db
+        .select()
+        .from(s.dispatchBackoff)
+        .where(eq(s.dispatchBackoff.workItemId, story.workItemId))
+    ).length,
+    0,
+  );
 
   // The follow-up works on the same branch and completes: its commits
   // update the pull request, no second one opens, and the claim holds the

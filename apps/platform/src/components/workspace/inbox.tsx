@@ -323,7 +323,9 @@ export function WaitingRowView({ row }: { row: WaitingRow }) {
           // shown like the Review and Answer of the rows beside it (row
           // actions appear only on hover, and a phone has none).
           chips={
-            agentSession.allows(session.status, "retry") && (
+            agentSession.allows(session.status, "retry") &&
+            // A dispatched session is retried from the Factory queue.
+            !session.startedByPolicy?.claimId && (
               <RetrySession sessionId={session.id} />
             )
           }

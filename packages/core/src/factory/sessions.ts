@@ -76,7 +76,7 @@ import {
   updateSession,
   type SessionRow,
 } from "@lictory/core/factory/store";
-import { sessionCardId } from "@lictory/core/factory/thread-ids";
+import { sessionCardId, stableId } from "@lictory/core/factory/thread-ids";
 import { readChannelAccess } from "@lictory/core/channels/access";
 import { platformUrl } from "@lictory/core/lib/auth-base-url";
 import { paths as appPaths } from "@lictory/core/lib/paths";
@@ -316,7 +316,11 @@ export type StartSessionInput = {
   // Server callers only (never a capability's input): what Lictory tells
   // the agent besides the task, and the autonomy policy that started it.
   context?: string | null;
-  startedByPolicy?: { level: "build" | "autopilot"; setById: string } | null;
+  startedByPolicy?: {
+    level: "build" | "autopilot";
+    setById: string;
+    claimId?: string;
+  } | null;
   // One of the agent's responsibilities started it (its owner is the
   // requester): shown as "Triage new issues · set by Ada".
   startedByResponsibility?: StartedByResponsibility | null;
@@ -843,6 +847,26 @@ export async function cancelSession(
   });
 }
 
+// Whether the dispatcher started this session under one of its claims: the
+// claim it recorded, or, for sessions started before that was recorded,
+// the session id the launcher derives from the claim.
+async function workedUnderClaim(tx: Tx, session: SessionRow) {
+  if (!session.startedByPolicy) return false;
+  if (session.startedByPolicy.claimId) return true;
+  if (!session.workItemId) return false;
+  const claims = await tx
+    .select({ id: s.workItemClaim.id })
+    .from(s.workItemClaim)
+    .where(
+      and(
+        eq(s.workItemClaim.organizationId, session.organizationId),
+        eq(s.workItemClaim.workItemId, session.workItemId),
+        eq(s.workItemClaim.source, "dispatcher"),
+      ),
+    );
+  return claims.some((c) => stableId("claim-session", c.id) === session.id);
+}
+
 export async function retrySession(
   db: Database,
   actor: SessionActor,
@@ -856,6 +880,16 @@ export async function retrySession(
       input.sessionId,
     );
     requireStep(agentSession, session.status, "retry");
+    // A dispatched session's claim ended with it (failed or canceled):
+    // running it again would work on an unclaimed item the dispatcher may
+    // hand to another session. The item is dispatched again instead, under
+    // a new claim. Review sessions a policy started hold no claim and retry
+    // as any session.
+    if (await workedUnderClaim(tx, session))
+      throw new DomainError(
+        "conflict",
+        `The ${session.startedByPolicy?.level === "autopilot" ? "Autopilot" : "Build"} policy dispatched this session. Retry it in the project's Factory queue to dispatch the item again.`,
+      );
     await assertCanStart(tx, actor.userId, agent);
     const name = await memberName(tx, actor.userId);
     // The new run starts over from the task. The earlier run's inputs stay
