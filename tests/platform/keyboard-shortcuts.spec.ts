@@ -278,7 +278,8 @@ test("shortcuts work after client navigation and do not leak into menus, hidden 
   await expect(rows.nth(1)).not.toHaveAttribute("data-focused", "true");
 
   // 5. J/K move the cursor and X selects the highlighted row; in a picker's
-  // search field X is typed and Escape closes only the picker.
+  // search field X is typed, and Escape clears that text, then closes the
+  // picker, before it clears the selection.
   await page.locator("#main").focus();
   await page.keyboard.press("j");
   await page.keyboard.press("j");
@@ -298,6 +299,9 @@ test("shortcuts work after client navigation and do not leak into menus, hidden 
   await expect(people).toBeFocused();
   await page.keyboard.press("x");
   await expect(people).toHaveValue("x");
+  await expect(bar).toContainText("2 selected");
+  await page.keyboard.press("Escape");
+  await expect(people).toHaveValue("");
   await expect(bar).toContainText("2 selected");
   await page.keyboard.press("Escape");
   await expect(people).toBeHidden();
