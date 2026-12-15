@@ -19,6 +19,8 @@ and [coding agent / MCP guide](https://docs.lictory.com/integrations/agents).
 - [Development runbook](./operations/development.md): setup, daily commands,
   tests and the full verification sequence
 - [Contributing](../CONTRIBUTING.md): what a pull request needs
+- [Agent-first SDLC plan](./operations/agent-first-sdlc.md): phased steps,
+  each with its check, so agents verify their own work
 - [Third-party notices](../THIRD_PARTY_NOTICES.md): bundled materials and dependency reports
 
 ## Internals
