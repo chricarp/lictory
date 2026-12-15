@@ -716,6 +716,7 @@ const agents = (f: Fixture): FactoryAgent[] => [
     ownerId: f.ada,
     projectIds: null,
     dispatchable: true,
+    runnable: true,
   },
   {
     id: "anvil",
@@ -723,6 +724,7 @@ const agents = (f: Fixture): FactoryAgent[] => [
     ownerId: f.ada,
     projectIds: null,
     dispatchable: true,
+    runnable: true,
   },
   {
     id: "lens",
@@ -730,6 +732,7 @@ const agents = (f: Fixture): FactoryAgent[] => [
     ownerId: f.ada,
     projectIds: null,
     dispatchable: false,
+    runnable: false,
   },
   {
     id: "bo-bot",
@@ -737,6 +740,7 @@ const agents = (f: Fixture): FactoryAgent[] => [
     ownerId: f.bo,
     projectIds: null,
     dispatchable: true,
+    runnable: true,
   },
 ];
 

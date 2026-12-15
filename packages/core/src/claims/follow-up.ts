@@ -52,8 +52,9 @@ export type DispatchPolicy = {
 };
 
 // What an autonomy policy may start in one project: the agents it names
-// that can still work there (dispatchable, in scope, their owner changes
-// properties), and how starts are attributed. Null for Assist, an
+// that can still work there (dispatchable, an online runner may take their
+// sessions, in scope, their owner changes properties), and how starts are
+// attributed. Null for Assist, an
 // archived project or a policy with no such agent.
 export function dispatchPolicy(
   row: PolicyRow,
@@ -70,6 +71,10 @@ export function dispatchPolicy(
       (a): a is FactoryAgent =>
         Boolean(a) &&
         a!.dispatchable &&
+        // No online runner can take its session: starting one would only
+        // move the item to started (or spend a follow-up round) while
+        // nothing works on it.
+        a!.runnable &&
         (!a!.projectIds || a!.projectIds.includes(project.id)) &&
         capabilitiesOf(roster.disciplines, a!.ownerId, project.id)
           .changeProperties,
@@ -183,7 +188,7 @@ export async function planFollowUps(
       ),
     );
   if (!policyRows.length) return [];
-  const agents = await claimPorts().agents.agents(tx, organizationId);
+  const agents = await claimPorts().agents.agents(tx, organizationId, now);
   const policies = new Map(
     policyRows.flatMap((row) => {
       const p = dispatchPolicy(row, roster, agents);

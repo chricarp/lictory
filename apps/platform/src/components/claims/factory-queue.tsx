@@ -155,15 +155,28 @@ function Queue({ project }: { project: Project }) {
     return { claimed, waiting, agreement, claimable, blocked };
   }, [items, claims, verdictOf, project.id]);
   const live = groups.claimed.length + groups.waiting.length;
-  // A claim whose session no online runner can take waits silently
-  // otherwise: its row says so.
-  const noRunner = (claim: ClaimEntity) => {
-    if (claim.state !== "starting" || !claim.agentSessionId) return false;
-    const session = sessions.find((s) => s.id === claim.agentSessionId);
-    return Boolean(
-      session &&
-      waitsForRunner(session, agentById.get(session.agentId), runners),
-    );
+  // A claim whose session is still queued waits for a runner slot, or for
+  // a runner at all when no online runner can take it: its row says so
+  // instead of counting down a lease.
+  const queuedOf = (claim: ClaimEntity) => {
+    const session = claim.agentSessionId
+      ? sessions.find((s) => s.id === claim.agentSessionId)
+      : undefined;
+    if (session?.status !== "queued") return null;
+    return {
+      noRunner: waitsForRunner(
+        session,
+        agentById.get(session.agentId),
+        runners,
+      ),
+    };
+  };
+  const queuedLine = (claim: ClaimEntity) => {
+    const queued = queuedOf(claim);
+    if (!queued) return null;
+    return queued.noRunner
+      ? `Queued: no online runner can run ${agentById.get(claim.agentId)?.name ?? "its agent"}`
+      : "Queued for a runner";
   };
   // Work a person owns stays theirs: the dispatcher gives an assigned item
   // only to an implementer acting for its assignee.
@@ -437,13 +450,12 @@ function Queue({ project }: { project: Project }) {
                         className="shrink-0"
                       />
                       <span className="min-w-0 truncate">
-                        {noRunner(claim)
-                          ? `Queued: no online runner can run ${agentById.get(claim.agentId)?.name ?? "its agent"}`
-                          : claim.lastProgress
+                        {queuedLine(claim) ??
+                          (claim.lastProgress
                             ? `${claim.lastProgress} · ${relativeTime(claim.lastProgressAt ?? claim.claimedAt)}`
                             : claim.state === "active"
                               ? `Lease ends in ${leaseLeftLabel(claim)}`
-                              : `Claimed ${relativeTime(claim.claimedAt)}`}
+                              : `Claimed ${relativeTime(claim.claimedAt)}`)}
                       </span>
                     </>
                   }
@@ -454,7 +466,11 @@ function Queue({ project }: { project: Project }) {
                           Follow-ups held
                         </StatusChip>
                       )}
-                      <ClaimBadge claim={claim} assigneeId={item.assigneeId} />
+                      <ClaimBadge
+                        claim={claim}
+                        assigneeId={item.assigneeId}
+                        queued={queuedOf(claim)}
+                      />
                     </>
                   }
                   actions={

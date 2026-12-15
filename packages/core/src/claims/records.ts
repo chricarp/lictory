@@ -17,6 +17,9 @@ import { queueClaimEvent } from "@lictory/core/agent-events/producers";
 // frees the item soon.
 export const CLAIM_LEASE_MS = 15 * 60_000;
 export const STARTING_LEASE_MS = 10 * 60_000;
+// Leases are renewed at most this often: heartbeats come every few seconds,
+// the dispatcher runs every minute, the lease lasts fifteen minutes.
+export const RENEW_WHEN_LEFT_MS = CLAIM_LEASE_MS - 5 * 60_000;
 
 export type ClaimRow = typeof s.workItemClaim.$inferSelect;
 
