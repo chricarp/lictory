@@ -58,6 +58,7 @@ export const IssueRow = memo(function IssueRow({
   pages,
   showEstimate = true,
   menu,
+  menuTarget = false,
 }: {
   item: WorkItem;
   project: Project | undefined;
@@ -92,6 +93,8 @@ export const IssueRow = memo(function IssueRow({
   showEstimate?: boolean;
   // The list's item menu (right-click, Shift+F10).
   menu?: ItemMenu;
+  // The open item menu acts on this row (it, or the selection it is in).
+  menuTarget?: boolean;
 }) {
   const delivery = useDelivery();
   const type = typeOf(delivery, item);
@@ -136,8 +139,10 @@ export const IssueRow = memo(function IssueRow({
         data-item-id={item.id}
         data-focused={focused || undefined}
         data-selected={checked || undefined}
+        data-menu-target={menuTarget || undefined}
         className={cn(
           "group relative border-b px-3 py-1.5 text-[13px] last:border-b-0",
+          menuTarget && "ring-2 ring-ring ring-inset",
           selected
             ? "bg-card shadow-(--shadow-border)"
             : checked && focused
@@ -219,8 +224,10 @@ export const IssueRow = memo(function IssueRow({
       data-item-id={item.id}
       data-focused={focused || undefined}
       data-selected={checked || undefined}
+      data-menu-target={menuTarget || undefined}
       className={cn(
         "group relative flex items-center gap-2 border-b px-3 text-[13px] last:border-b-0",
+        menuTarget && "ring-2 ring-ring ring-inset",
         hint ? "min-h-14" : "h-10",
         selected
           ? "bg-card shadow-(--shadow-border)"

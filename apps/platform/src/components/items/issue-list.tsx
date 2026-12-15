@@ -5,7 +5,10 @@ import { DropdownItem, dropdownItemClass } from "@lictory/ui/dropdown";
 import { useItemPageCounts } from "@lictory/platform/components/knowledge/store";
 import { LoadingState } from "@lictory/ui/spinner";
 import { useSingleKeyShortcuts } from "@lictory/platform/lib/session";
-import { canListHandleKey } from "@lictory/platform/lib/shortcuts";
+import {
+  canListHandleKey,
+  isItemMenuKey,
+} from "@lictory/platform/lib/shortcuts";
 import {
   usePathname,
   useRouter,
@@ -67,6 +70,7 @@ import { useShell } from "@lictory/platform/components/workspace/shell";
 import { IssueRow } from "@lictory/platform/components/items/issue-row";
 import {
   ItemContextMenu,
+  menuScope,
   openItemMenu,
   useItemMenu,
 } from "@lictory/platform/components/items/item-context-menu";
@@ -418,6 +422,16 @@ export function IssueList({
       canBulk ? (bulkFlight ?? selectedInOrder(order, selection.ids)) : [],
     [canBulk, bulkFlight, order, selection.ids],
   );
+  // The row the item menu is open on, and the rows it acts on (the whole
+  // selection when the row is one of several selected), highlighted.
+  const [menuItemId, setMenuItemId] = useState<string | null>(null);
+  const menuTargets = useMemo(
+    () =>
+      new Set(
+        menuItemId ? menuScope(menuItemId, { items: selectedItems }) : [],
+      ),
+    [menuItemId, selectedItems],
+  );
   // The row focus returns to when the bar closes under it.
   const lastToggled = useRef<string | null>(null);
   const toggleRowSelect = useCallback(
@@ -492,6 +506,13 @@ export function IssueList({
     },
     [project, bulkBusy, selectedItems, mutateConfirmed],
   );
+  const menuSelection = useMemo(
+    () =>
+      canBulk && project && selectedItems.length > 0
+        ? { items: selectedItems, project, busy: bulkBusy, onRun: runBulk }
+        : undefined,
+    [canBulk, project, selectedItems, bulkBusy, runBulk],
+  );
   const announce = useAnnounce();
   const barWasOpen = useRef(false);
   useEffect(() => {
@@ -536,8 +557,7 @@ export function IssueList({
       // The menu key and Shift+F10 open the highlighted row's menu, from
       // wherever the list takes keys (a row's own trigger opens itself).
       if (
-        (event.key === "ContextMenu" ||
-          (event.shiftKey && event.key === "F10")) &&
+        isItemMenuKey(event) &&
         cursorShown &&
         focus &&
         !target?.closest(`[data-item-menu="${CSS.escape(focus)}"]`)
@@ -1229,6 +1249,7 @@ export function IssueList({
                       pages={pageCounts.get(item.id)}
                       showEstimate={showEstimate}
                       menu={itemMenu}
+                      menuTarget={menuTargets.has(item.id)}
                     />
                   ))}
                 </ul>
@@ -1237,7 +1258,11 @@ export function IssueList({
           </ul>
         )}
       </div>
-      <ItemContextMenu menu={itemMenu} />
+      <ItemContextMenu
+        menu={itemMenu}
+        selection={menuSelection}
+        onOpen={setMenuItemId}
+      />
       {previewed && previewedItem && (
         <ItemPreviewCard
           item={previewedItem}

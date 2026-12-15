@@ -48,16 +48,21 @@ import {
 } from "@lictory/core/lib/work-items";
 import {
   iterationLabel,
+  iterationNoun,
   type WorkItem,
 } from "@lictory/core/contracts/protocol";
-import { useWorkspace } from "@lictory/platform/components/workspace/provider";
-import { useAgents } from "@lictory/platform/components/claims/claims";
+import type { Project } from "@lictory/core/lib/work-items";
 import {
-  StartSessionDialog,
-  startableAgents,
-} from "@lictory/platform/components/factory/start-session";
+  useCanWrite,
+  useWorkspace,
+} from "@lictory/platform/components/workspace/provider";
+import { useShell } from "@lictory/platform/components/workspace/shell";
+import { useAgents } from "@lictory/platform/components/claims/claims";
+import { startableAgents } from "@lictory/platform/components/factory/start-session";
 import { PriorityIcon } from "@lictory/platform/components/items/icons";
 import { StatusIcon } from "@lictory/platform/components/items/status";
+import type { BulkRun } from "@lictory/platform/components/items/bulk-action-bar";
+import { noIterationLabel } from "@lictory/platform/components/items/delivery-properties";
 import type { RankMove } from "@lictory/platform/components/delivery/move";
 
 // The row or card a right-click (or Shift+F10, or the menu key) opened the
@@ -72,6 +77,29 @@ export type ItemMenuTarget = {
 };
 
 export type ItemMenu = MenuController<ItemMenuTarget>;
+
+// A list's selection of several items (bulk actions). A menu opened on a
+// selected row acts on the whole selection, through the bulk bar's own
+// commands; on a row outside it, on that row alone.
+export type ItemMenuSelection = {
+  items: WorkItem[];
+  project: Project;
+  busy: boolean;
+  onRun: BulkRun;
+};
+
+// The items a menu opened on `itemId` acts on: the selection when the row
+// is one of several selected, else the row alone.
+export function menuScope(
+  itemId: string,
+  selection: Pick<ItemMenuSelection, "items"> | undefined,
+) {
+  return selection &&
+    selection.items.length > 1 &&
+    selection.items.some((i) => i.id === itemId)
+    ? selection.items.map((i) => i.id)
+    : [itemId];
+}
 
 // One menu per surface; each row connects to it with `ItemMenuArea`.
 export function useItemMenu(): ItemMenu {
@@ -162,16 +190,28 @@ export function ItemMenuArea({
 }
 
 // The item menu of a list, board or backlog: the item's own properties and
-// actions, as its page offers them to the person.
-export function ItemContextMenu({ menu }: { menu: ItemMenu }) {
+// actions, as its page offers them to the person. In a list with several
+// items selected, a selected row's menu changes them all. `onOpen` hears the
+// row the menu is open on (null once it closes), so the list can highlight
+// what the menu acts on.
+export function ItemContextMenu({
+  menu,
+  selection,
+  onOpen,
+}: {
+  menu: ItemMenu;
+  selection?: ItemMenuSelection;
+  onOpen?: (itemId: string | null) => void;
+}) {
   const { items, projects } = useWorkspace();
   // Loaded with the surface, so "Start agent…" is there when the menu opens.
   const agents = useAgents();
-  const [startingAgent, setStartingAgent] = useState<string>();
   // What had focus in the row when the menu opened (the row link, or a
   // control in it), to return to.
   const opener = useRef<Element | null>(null);
   const label = (target: ItemMenuTarget | undefined) => {
+    if (target && menuScope(target.itemId, selection).length > 1)
+      return `Actions for ${selection!.items.length} selected items`;
     const item = target && items.find((i) => i.id === target.itemId);
     if (!item) return "Item actions";
     const project = projects.find((p) => p.id === item.projectId);
@@ -183,6 +223,11 @@ export function ItemContextMenu({ menu }: { menu: ItemMenu }) {
         controller={menu}
         onOpenChange={(open) => {
           if (open) opener.current = document.activeElement;
+          onOpen?.(open ? (menu.getPayload()?.itemId ?? null) : null);
+        }}
+        onPayloadChange={(payload) => {
+          const itemId = (payload as ItemMenuTarget | undefined)?.itemId;
+          if (itemId) onOpen?.(itemId);
         }}
       >
         <MenuContent
@@ -204,23 +249,18 @@ export function ItemContextMenu({ menu }: { menu: ItemMenu }) {
             />
           )}
         >
-          {(state) =>
-            state.payload ? (
-              <ItemMenuItems
-                target={state.payload as ItemMenuTarget}
-                agents={agents}
-                onStartAgent={setStartingAgent}
-              />
-            ) : null
-          }
+          {(state) => {
+            const target = state.payload as ItemMenuTarget | undefined;
+            if (!target) return null;
+            return selection &&
+              menuScope(target.itemId, selection).length > 1 ? (
+              <SelectionMenuItems selection={selection} />
+            ) : (
+              <ItemMenuItems target={target} agents={agents} />
+            );
+          }}
         </MenuContent>
       </Menu>
-      {startingAgent && (
-        <StartSessionDialog
-          workItemId={startingAgent}
-          onClose={() => setStartingAgent(undefined)}
-        />
-      )}
     </>
   );
 }
@@ -263,12 +303,11 @@ function copy(text: string, done: string) {
 function ItemMenuItems({
   target,
   agents,
-  onStartAgent,
 }: {
   target: ItemMenuTarget;
   agents: ReturnType<typeof useAgents>;
-  onStartAgent: (itemId: string) => void;
 }) {
+  const { openStartSession } = useShell();
   const {
     items,
     projects,
@@ -331,23 +370,12 @@ function ItemMenuItems({
       : undefined;
   const noIteration =
     project?.iterationMode === "automatic" ? "No cycle" : "No sprint";
-  // The project's people (the item page searches everyone), you first.
-  const inProject = new Set(
-    directory.projectMembers
-      .filter((m) => m.projectId === item.projectId)
-      .map((m) => m.userId),
+  const people = projectPeople(
+    directory,
+    item.projectId,
+    userId,
+    new Set([item.assigneeId]),
   );
-  const people = directory.members
-    .filter(
-      (m) =>
-        !inProject.size ||
-        inProject.has(m.id) ||
-        m.id === userId ||
-        m.id === item.assigneeId,
-    )
-    .sort((a, b) =>
-      a.id === userId ? -1 : b.id === userId ? 1 : a.name.localeCompare(b.name),
-    );
   const { rank } = target;
   return (
     <>
@@ -506,7 +534,14 @@ function ItemMenuItems({
         </MenuItem>
       )}
       {canStartAgent && (
-        <MenuItem onSelect={() => onStartAgent(item.id)}>
+        <MenuItem
+          onSelect={() => {
+            // The shell's dialog (as from the item page) hands focus back
+            // to the row when it closes.
+            rowLink(item.id)?.focus({ preventScroll: true });
+            openStartSession(item.id);
+          }}
+        >
           <Bot aria-hidden />
           Start agent…
         </MenuItem>
@@ -523,6 +558,240 @@ function ItemMenuItems({
             {item.archivedAt ? "Restore" : "Archive"}
           </MenuItem>
         </>
+      )}
+    </>
+  );
+}
+
+// The project's people (the item page and the bulk bar search everyone),
+// you first, and anyone already assigned.
+function projectPeople(
+  directory: ReturnType<typeof useWorkspace>["directory"],
+  projectId: string,
+  userId: string,
+  assigned: ReadonlySet<string | null>,
+) {
+  const inProject = new Set(
+    directory.projectMembers
+      .filter((m) => m.projectId === projectId)
+      .map((m) => m.userId),
+  );
+  return directory.members
+    .filter(
+      (m) =>
+        !inProject.size ||
+        inProject.has(m.id) ||
+        m.id === userId ||
+        assigned.has(m.id),
+    )
+    .sort((a, b) =>
+      a.id === userId ? -1 : b.id === userId ? 1 : a.name.localeCompare(b.name),
+    );
+}
+
+// What every selected item has in common, for the radio groups' checks.
+function shared<T>(items: readonly WorkItem[], read: (item: WorkItem) => T) {
+  const first = items[0] && read(items[0]);
+  return items.every((item) => read(item) === first) ? first : undefined;
+}
+
+// A menu opened on a row of a selection: the bulk bar's changes, with the
+// bar's commands and checks (the list offers the selection only to people
+// who may change properties). Archived items take no property changes until
+// restored, as in the bar.
+function SelectionMenuItems({ selection }: { selection: ItemMenuSelection }) {
+  const { delivery, directory, userId, memberName } = useWorkspace();
+  const online = useCanWrite();
+  const { items, project, busy, onRun } = selection;
+  const disabled = busy || !online;
+  const active = items.filter((item) => !item.archivedAt);
+  const archived = items.filter((item) => item.archivedAt);
+  const update =
+    (
+      patch: Partial<
+        Pick<WorkItem, "statusId" | "priority" | "assigneeId" | "iterationId">
+      >,
+    ) =>
+    (item: WorkItem) => ({
+      type: "updateWorkItem" as const,
+      workItemId: item.id,
+      ...patch,
+    });
+  const people = projectPeople(
+    directory,
+    project.id,
+    userId,
+    new Set(active.map((item) => item.assigneeId)),
+  );
+  const iterations =
+    project.iterationMode === "off"
+      ? undefined
+      : [...delivery.iterations.values()]
+          .filter((i) => i.projectId === project.id && i.state !== "completed")
+          .sort((a, b) => a.number - b.number);
+  const iterationTitle = iterationNoun(project.iterationMode);
+  const noIteration = noIterationLabel(project.iterationMode);
+  return (
+    <>
+      {active.length > 0 && (
+        <>
+          <MenuSub>
+            <MenuSubTrigger disabled={disabled}>
+              <CircleDashed aria-hidden />
+              Status
+            </MenuSubTrigger>
+            <MenuSubContent>
+              <MenuRadioGroup
+                value={shared(active, (item) => item.statusId) ?? ""}
+                onValueChange={(statusId) =>
+                  onRun(
+                    active,
+                    {
+                      type: "status",
+                      label: delivery.statuses.get(statusId)?.name ?? "status",
+                    },
+                    update({ statusId }),
+                  )
+                }
+              >
+                {activeStatuses(delivery, project.id).map((s) => (
+                  <MenuRadioItem key={s.id} value={s.id}>
+                    <StatusIcon category={s.category} color={s.color} />
+                    {s.name}
+                  </MenuRadioItem>
+                ))}
+              </MenuRadioGroup>
+            </MenuSubContent>
+          </MenuSub>
+          <MenuSub>
+            <MenuSubTrigger disabled={disabled}>
+              <UserRound aria-hidden />
+              Assignee
+            </MenuSubTrigger>
+            <MenuSubContent>
+              <MenuRadioGroup
+                value={
+                  shared(active, (item) => item.assigneeId ?? "none") ?? ""
+                }
+                onValueChange={(value) => {
+                  const assigneeId = value === "none" ? null : value;
+                  onRun(
+                    active,
+                    {
+                      type: "assignee",
+                      label: assigneeId ? memberName(assigneeId) : null,
+                    },
+                    update({ assigneeId }),
+                  );
+                }}
+              >
+                <MenuRadioItem value="none">Unassigned</MenuRadioItem>
+                {people.map((m) => (
+                  <MenuRadioItem key={m.id} value={m.id}>
+                    {m.id === userId ? `${m.name} (you)` : m.name}
+                  </MenuRadioItem>
+                ))}
+              </MenuRadioGroup>
+            </MenuSubContent>
+          </MenuSub>
+          <MenuSub>
+            <MenuSubTrigger disabled={disabled}>
+              <SignalHigh aria-hidden />
+              Priority
+            </MenuSubTrigger>
+            <MenuSubContent>
+              <MenuRadioGroup
+                value={shared(active, (item) => item.priority) ?? ""}
+                onValueChange={(priority) =>
+                  onRun(
+                    active,
+                    {
+                      type: "priority",
+                      label:
+                        priorityMeta[priority as WorkItem["priority"]].label,
+                    },
+                    update({ priority: priority as WorkItem["priority"] }),
+                  )
+                }
+              >
+                {priorityOrder.map((p) => (
+                  <MenuRadioItem key={p} value={p}>
+                    <PriorityIcon priority={p} />
+                    {priorityMeta[p].label}
+                  </MenuRadioItem>
+                ))}
+              </MenuRadioGroup>
+            </MenuSubContent>
+          </MenuSub>
+          {iterations && (
+            <MenuSub>
+              <MenuSubTrigger disabled={disabled}>
+                <Repeat aria-hidden />
+                {iterationTitle}
+              </MenuSubTrigger>
+              <MenuSubContent>
+                <MenuRadioGroup
+                  value={
+                    shared(active, (item) => item.iterationId ?? "none") ?? ""
+                  }
+                  onValueChange={(value) => {
+                    const iterationId = value === "none" ? null : value;
+                    const iteration = iterationId
+                      ? delivery.iterations.get(iterationId)
+                      : undefined;
+                    onRun(
+                      active,
+                      {
+                        type: "iteration",
+                        label: iteration
+                          ? iterationLabel(iteration, project.iterationMode)
+                          : null,
+                        noun: iterationTitle.toLowerCase(),
+                      },
+                      update({ iterationId }),
+                    );
+                  }}
+                >
+                  <MenuRadioItem value="none">{noIteration}</MenuRadioItem>
+                  {iterations.map((i) => (
+                    <MenuRadioItem key={i.id} value={i.id}>
+                      {iterationLabel(i, project.iterationMode)}
+                    </MenuRadioItem>
+                  ))}
+                </MenuRadioGroup>
+              </MenuSubContent>
+            </MenuSub>
+          )}
+          <MenuSeparator />
+          <MenuItem
+            disabled={disabled}
+            onSelect={() =>
+              onRun(active, { type: "archive" }, (item) => ({
+                type: "archiveWorkItem",
+                workItemId: item.id,
+                archived: true,
+              }))
+            }
+          >
+            <Archive aria-hidden />
+            Archive
+          </MenuItem>
+        </>
+      )}
+      {archived.length > 0 && (
+        <MenuItem
+          disabled={disabled}
+          onSelect={() =>
+            onRun(archived, { type: "restore" }, (item) => ({
+              type: "archiveWorkItem",
+              workItemId: item.id,
+              archived: false,
+            }))
+          }
+        >
+          <ArchiveRestore aria-hidden />
+          Restore
+        </MenuItem>
       )}
     </>
   );
