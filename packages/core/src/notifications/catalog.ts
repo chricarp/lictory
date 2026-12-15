@@ -274,12 +274,36 @@ export const notificationKinds = {
     inApp: true,
     email: true,
   },
+  agent_session_waiting: {
+    category: "agents",
+    label: "An agent waits for your message",
+    description:
+      "An agent session you started waits for your next message. It always appears in Waiting on you.",
+    inApp: true,
+    email: true,
+  },
   agent_session_finished: {
     category: "agents",
     label: "Agent session finished",
     description: "An agent session you started completed or failed.",
     inApp: true,
     email: false,
+  },
+  responsibility_failed: {
+    category: "agents",
+    label: "A responsibility did not run",
+    description:
+      "A responsibility you set was refused or could not start its session.",
+    inApp: true,
+    email: true,
+  },
+  dispatch_held: {
+    category: "agents",
+    label: "Dispatch on hold",
+    description:
+      "The dispatcher stopped retrying an item of a project whose autonomy policy you set.",
+    inApp: true,
+    email: true,
   },
   // Lictory Channels. Ordinary channel traffic notifies nobody unless the
   // member chose "all messages" for the channel; delivered only to people
@@ -350,13 +374,16 @@ export function isNotificationKind(kind: string): kind is NotificationKind {
 }
 
 // Kinds whose live state is an entry of the Inbox's Waiting on you: an agent's
-// question waits there, with its Approve and Deny, until someone answers it.
-// Their notifications still email and wake agents, but the Updates feed
+// question waits there, with its Approve and Deny, until someone answers it,
+// and a session waiting for its requester's next message until they send it.
+// Their notifications still email (an approval request also wakes agents),
+// but the Updates feed
 // neither lists nor counts them, so one ask is never two rows and never a
 // stale unread dot. Updates keeps the outcome (the session finished or
 // failed). See docs/internals/notifications.md#inbox.
 export const waitingKinds: readonly NotificationKind[] = [
   "agent_approval_requested",
+  "agent_session_waiting",
 ];
 
 const isRequired = (kind: NotificationKind) =>

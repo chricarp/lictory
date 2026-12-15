@@ -1,11 +1,10 @@
 import { useMemo } from "react";
 import { GitMerge, GitPullRequest } from "lucide-react";
 import { useWorkspace } from "@lictory/platform/components/workspace/provider";
-import {
-  useCodeHosts,
-  useCodeList,
-} from "@lictory/platform/components/code/store";
+import { useCodeList } from "@lictory/platform/components/code/store";
+import { pullRequestsWaitingLabel } from "@lictory/platform/components/code/attention";
 import { codePaths } from "@lictory/platform/components/code/parts";
+import { useWaitingOnYou } from "@lictory/platform/components/workspace/inbox";
 import {
   SidebarLink,
   useNavActive,
@@ -19,18 +18,21 @@ import type {
 } from "@lictory/platform/components/shell/nav-registry";
 
 // The Code module's entry in the shell's nav registry: pull requests, issues
-// and repositories of the connected code hosts. Its badge counts the open
-// pull requests that ask the signed-in person for a review (by their code
-// host login). Before any host is connected the section still links to the
-// Code page, which explains how to connect one.
+// and repositories of the connected code hosts. Pull requests waiting on the
+// signed-in person (review requests and ready-to-merge agent pull requests)
+// already count in the Inbox's Waiting on you (and therefore in the desktop
+// dock), so Code shows a quiet dot saying which part of that total is here,
+// mirroring Factory and never double-counting. Before any host is connected
+// the section still links to the Code page, which explains how to connect
+// one.
 
 function useCodeBadge(): NavBadge | null {
-  const { myLogins } = useCodeHosts();
-  const { rows } = useCodeList("codePullRequest", "open");
-  const count = rows.filter((p) =>
-    p.requestedReviewers.some((r) => myLogins.has(r.toLowerCase())),
+  const waiting = useWaitingOnYou();
+  const pullRequests = waiting.filter(
+    (row) => row.kind === "pullRequest",
   ).length;
-  return count ? { count, label: "reviews requested", tone: "strong" } : null;
+  const dot = pullRequestsWaitingLabel(pullRequests, waiting.length);
+  return dot ? { count: 0, label: "", dot, tone: "quiet" } : null;
 }
 
 function CodeSection({ badge }: NavSectionProps) {

@@ -49,6 +49,7 @@ type Call = {
   env: Record<string, string | undefined>;
   signal?: string;
   cleaned?: boolean;
+  stray?: number;
 };
 
 const recordedEnv = [
@@ -86,9 +87,11 @@ function fixture(t: TestContext, { docker = true } = {}) {
   const bin = join(base, "bin");
   const calls = join(base, "calls.jsonl");
   mkdirSync(bin);
-  // One recorder behind every name. FAKE_FAIL and FAKE_HANG pick a call by
-  // its command line; FAKE_PROBE decides whether Chromium launches.
+  // One recorder behind every name. FAKE_FAIL, FAKE_HANG, FAKE_STUBBORN and
+  // FAKE_STRAY pick a call by its command line; FAKE_PROBE decides whether
+  // Chromium launches.
   const recorder = `#!${process.execPath}
+import { spawn } from "node:child_process";
 import { appendFileSync, existsSync, readFileSync } from "node:fs";
 import { basename } from "node:path";
 const calls = ${JSON.stringify(calls)};
@@ -115,7 +118,15 @@ if (name === "node") {
     process.exit(1);
   }
 }
-if (matches(process.env.FAKE_HANG)) {
+if (matches(process.env.FAKE_STRAY)) {
+  // Like a test worker spinning in native code: deaf to SIGINT, in the step's group.
+  const stray = spawn("sh", ["-c", "trap '' INT TERM; exec sleep 120"], { stdio: "ignore" });
+  record({ stray: stray.pid });
+}
+if (matches(process.env.FAKE_STUBBORN)) {
+  for (const signal of ["SIGINT", "SIGTERM"]) process.on(signal, () => record({ signal }));
+  setInterval(() => {}, 1000);
+} else if (matches(process.env.FAKE_HANG)) {
   for (const signal of ["SIGINT", "SIGTERM"])
     process.on(signal, () => {
       // Cleanup that takes a while, like the browser suite dropping its database.
@@ -170,6 +181,14 @@ if (matches(process.env.FAKE_HANG)) {
   return { start, read, until };
 }
 
+const alive = (pid: number) => {
+  try {
+    process.kill(pid, 0);
+    return true;
+  } catch {
+    return false;
+  }
+};
 const commandLine = (call: Call) => [call.name, ...call.args].join(" ");
 const steps = (calls: Call[]) =>
   calls.filter((call) => call.name !== "docker" && call.name !== "node");
@@ -312,6 +331,64 @@ void test("Ctrl-C stops the running step first, then removes the services", asyn
   assert.ok(!calls.some((call) => commandLine(call) === "bun run db:check"));
   assert.match(output, /STOP {2}check/);
   assert.match(output, /Continue from check: bun run verify --from check/);
+});
+
+// A test worker spinning in native code never reaches bun test's per-test
+// timeout; the step's limit stops it once, so Bun names the file, and ends
+// what is left of its process group.
+void test("a domain suite still running at its limit is interrupted once and fails", async (t) => {
+  const machine = fixture(t);
+  const { code, output } = await machine.start([], {
+    FAKE_HANG: "bun run test:domain",
+    FAKE_STRAY: "bun run test:domain",
+    VERIFY_TEST_DOMAIN_LIMIT_SECONDS: "2",
+  }).exited;
+  assert.equal(code, 1, output);
+  const calls = machine.read();
+  const signals = calls.filter(
+    (call) => commandLine(call) === "bun run test:domain" && call.signal,
+  );
+  assert.deepEqual(
+    signals.map((call) => [call.signal, Boolean(call.cleaned)]),
+    [
+      ["SIGINT", false],
+      ["SIGINT", true],
+    ],
+  );
+  const stray = calls.find((call) => call.stray)!.stray!;
+  const deadline = Date.now() + 5000;
+  while (alive(stray) && Date.now() < deadline)
+    await new Promise((resolve) => setTimeout(resolve, 50));
+  assert.ok(!alive(stray), "the step's group is ended");
+  assert.ok(!calls.some((call) => commandLine(call).includes("playwright")));
+  assert.ok(calls.at(-1)!.args.includes("down"));
+  assert.match(output, /bun run test:domain is still running after 2s/);
+  assert.match(output, /FAIL {2}test:domain +\ds/);
+  assert.match(output, /Stopped after 2s\. The test file still running/);
+  assert.match(output, /Rerun this step: +bun run verify --only test:domain/);
+});
+
+void test("a domain suite that ignores the interruption is forced", async (t) => {
+  const machine = fixture(t);
+  const { code, output } = await machine.start(["--only", "test:domain"], {
+    FAKE_STUBBORN: "bun run test:domain",
+    VERIFY_TEST_DOMAIN_LIMIT_SECONDS: "1",
+  }).exited;
+  assert.equal(code, 1, output);
+  assert.match(output, /`bun run test:domain` exited 137/);
+  assert.ok(machine.read().at(-1)!.args.includes("down"));
+});
+
+void test("refuses a test:domain limit that is not a whole number of seconds", async (t) => {
+  for (const setting of ["20m", "0", "-5", "99999999"]) {
+    const machine = fixture(t);
+    const { code, output } = await machine.start([], {
+      VERIFY_TEST_DOMAIN_LIMIT_SECONDS: setting,
+    }).exited;
+    assert.equal(code, 64, output);
+    assert.match(output, /VERIFY_TEST_DOMAIN_LIMIT_SECONDS/);
+    assert.deepEqual(machine.read(), []);
+  }
 });
 
 void test("services it cannot remove fail the run, even when every step passed", async (t) => {

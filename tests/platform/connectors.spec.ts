@@ -133,7 +133,7 @@ test("an administrator connects an MCP server, chooses its tools and gives it to
       panel.getByText("export_users (asks first), query_events"),
     ).toBeVisible();
     await expect(
-      page.getByText(/organization's token, not yours/),
+      page.getByText(/Connectors use the organization's token/),
     ).toBeVisible();
     const give = page.getByRole("checkbox", {
       name: "Give Ledger Product analytics",

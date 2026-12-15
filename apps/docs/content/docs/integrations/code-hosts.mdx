@@ -15,8 +15,9 @@ links between code and work.
 ### Connect the code host (organization administrators)
 
 In **Organization settings → Code hosts**, choose **Connect a host** and pick
-GitHub, GitLab or Bitbucket. **How to set up** lists what to create on the
-host and which permissions to give it.
+GitHub, GitLab or Bitbucket. **How to set up** links to the
+[credential](#credentials) to create on the host and the permissions to give
+it.
 
 - **GitHub** (github.com or GitHub Enterprise Server): a **GitHub App**
   (recommended) or a fine-grained personal access token.
@@ -79,6 +80,67 @@ name another repository of the project.
 
 </Step>
 </Steps>
+
+## Credentials
+
+### GitHub App
+
+1. In GitHub, open your organization's **Settings → Developer settings →
+   GitHub Apps → New GitHub App** (for a personal account: your own
+   **Settings → Developer settings**).
+2. **Homepage URL**: your Lictory address. Leave the webhook inactive: Lictory
+   shows its URL and secret after connecting.
+3. **Repository permissions**: Contents read and write, Pull requests read and
+   write, Issues read and write, Checks read, Commit statuses read, Metadata
+   read.
+4. Subscribe to the events listed under **GitHub webhook settings** in
+   Lictory's connect form.
+5. Create the app and note its **App ID**. Generate a private key (`.pem`),
+   then **Install App** on the repositories Lictory should see. The
+   installation ID is the number at the end of the installation's address
+   (`…/installations/12345678`).
+
+### GitHub fine-grained token
+
+1. In GitHub, open **Settings → Developer settings → Personal access tokens →
+   Fine-grained tokens → Generate new token**.
+2. **Resource owner**: your organization. **Repository access**: the
+   repositories Lictory should see.
+3. **Permissions**: Contents read and write, Pull requests read and write,
+   Issues read and write, Commit statuses read, Checks read (when offered),
+   Metadata read.
+
+Agent sessions receive this token as is; a GitHub App gives them
+one-repository tokens that expire within an hour.
+
+### GitLab access token
+
+1. Create a group access token (**Group → Settings → Access tokens**), a
+   project access token, or a personal access token of a bot account.
+2. **Scope**: `api` (`read_api` only for a read-only mirror). **Role**:
+   Developer, or Maintainer to merge into protected branches.
+
+Self-managed GitLab on a private network: an operator lists its host name in
+`CODE_HOST_PRIVATE_HOSTS` first (see [self-managed hosts](#self-managed-hosts)).
+
+### Bitbucket access or API token
+
+1. Create a repository, project or workspace access token (its **settings →
+   Access tokens**), or an Atlassian API token with Bitbucket scopes
+   (**Atlassian account → Security → API tokens**). With an API token, enter
+   your Atlassian account email too.
+2. **Scopes**: repository write, pull request write, issue write, pipeline
+   read. For API tokens: `read:repository`, `write:repository`,
+   `read:pullrequest`, `write:pullrequest`, `read:issue`, `write:issue`,
+   `read:pipeline`.
+
+### Bitbucket OAuth consumer
+
+1. In Bitbucket, open **Workspace settings → OAuth consumers → Add consumer**
+   and tick **This is a private consumer**. **Callback URL**: your Lictory
+   address.
+2. **Permissions**: Account read, Repositories write, Pull requests write,
+   Issues write, Pipelines read.
 
 ## Code on a work item
 

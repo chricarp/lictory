@@ -112,7 +112,7 @@ export function ProjectDefinitionOfDone({
       id="done"
       icon={<ListChecks />}
       title="Definition of Done"
-      description="When every check passes, the item moves to Done and records the revision it delivered."
+      description="Passing every check moves the item to Done."
       footer={
         stored
           ? `Version ${stored.version}, set by ${memberName(stored.updatedById)} ${relativeTime(stored.updatedAt)}`

@@ -472,14 +472,25 @@ const codexSandboxes: Record<RunnerConfig["codexSandbox"], string> = {
 };
 
 // What agents may do on this machine without asking, from config.json
-// (claudePermissionMode, codexSandbox, isolation).
-function posture(config: RunnerConfig) {
+// (claudePermissionMode, codexSandbox, isolation) and, for OpenCode and
+// Gemini CLI, from their adapters when they are installed.
+function posture(config: RunnerConfig, installed: string[]) {
   return [
     config.isolation === "container"
       ? `Isolation container: sessions run in ${config.containerImage ?? "(no image set)"}, network ${config.containerNetwork}`
       : "Isolation host: sessions run on this machine as this account, with its files and credentials",
     `Claude Code permission mode ${config.claudePermissionMode}: ${claudeModes[config.claudePermissionMode]}`,
     `Codex sandbox ${config.codexSandbox}: ${codexSandboxes[config.codexSandbox]}`,
+    ...(installed.includes("opencode")
+      ? [
+          "OpenCode: edits files in the worktree and runs any command without asking, unless its permission rules deny it; a rule that would ask a person refuses",
+        ]
+      : []),
+    ...(installed.includes("gemini")
+      ? [
+          "Gemini CLI approval mode yolo: edits files in the worktree and runs any command without asking",
+        ]
+      : []),
   ];
 }
 
@@ -532,7 +543,13 @@ async function doctor(args: string[]) {
     });
   const detected = await detectHarnesses(harnesses, probeConfig);
   const reportHarnesses = async () => {
-    for (const id of ["claude-code", "codex", "lictory"]) {
+    for (const id of [
+      "claude-code",
+      "codex",
+      "opencode",
+      "gemini",
+      "lictory",
+    ]) {
       const found = detected.find((d) => d.id === id);
       if (!found) {
         say(`· info ${id} not found`);
@@ -558,7 +575,7 @@ async function doctor(args: string[]) {
     }
     if (!detected.some((d) => d.id !== "lictory"))
       say(
-        "· info Only the built-in agent can run here. For coding agents, install Claude Code or Codex.",
+        "· info Only the built-in agent can run here. For coding agents, install Claude Code, Codex, OpenCode 2 or Gemini CLI.",
       );
   };
   // Not registered: still preflight harnesses, then exit with the same code
@@ -606,7 +623,11 @@ async function doctor(args: string[]) {
     }
   }
   await reportHarnesses();
-  for (const line of posture(config)) say(`· info ${line}`);
+  for (const line of posture(
+    config,
+    detected.map((d) => d.id),
+  ))
+    say(`· info ${line}`);
   const work = workDirectory(config);
   await mkdir(work, { recursive: true }).catch(() => undefined);
   const writable = await access(work, constants.W_OK).then(

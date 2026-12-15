@@ -430,7 +430,10 @@ files (the MCP configuration) live in `.lictory/` inside the worktree and are
 excluded from git. When the harness finishes, the runner commits what was
 left uncommitted (as the agent, with the work item key in the message so
 Code links it), pushes the branch and reports it; a failed push keeps the
-worktree and fails the session with the path.
+worktree and fails the session with the path. Its last `file_change` event
+lists every changed file with its added and removed lines, and the unified
+diff of the whole files that fit the event's size limit (credentials hidden);
+the session page opens each file to its diff.
 
 A runner registered with container isolation starts one Docker container per
 session (`containerImage`, which the operator chooses and should pin by
@@ -466,8 +469,39 @@ mcp_servers.lictory.url`, `bearer_token_env_var`) is not verified against
   a live server.
 - **Lictory (built in)**: the AI SDK tool loop through the model proxy with
   worktree-confined tools.
-- OpenCode and Gemini CLI are known harness ids without adapters yet; a
-  runner never reports them.
+- **OpenCode** (2.x): `opencode run --standalone --format json`, the message
+  on standard input, `--session <sessionID>` for follow-up messages; one
+  process per turn (`harness/turns.ts`), SIGINT interrupts. Per-run
+  configuration in `OPENCODE_CONFIG_CONTENT` (honored only by the private
+  `--standalone` server): the session instructions as an `instructions` file
+  in the scratch directory, the `lictory` MCP server with
+  `{env:LICTORY_SESSION_TOKEN}` and `codemode: false`, and an
+  `external_directory` deny rule. `run` rejects what a rule would ask, so no
+  approval requests; otherwise OpenCode's default rules allow every edit and
+  command. Heartbeats report `rules`. OpenCode 1 (other config and
+  output) is not reported. Readiness from `opencode auth list --format json`.
+- **Gemini CLI**: `gemini --prompt=<text> --output-format stream-json
+--approval-mode yolo`, `--resume <session_id>` for follow-up messages; one
+  process per turn, SIGINT interrupts (exit 130). Headless Gemini CLI denies
+  whatever would need approval, so it runs in `yolo` (reported as such).
+  MCP servers come only from settings files: the adapter merges `lictory`
+  into the worktree's `.gemini/settings.json` (`$LICTORY_SESSION_TOKEN` in
+  the header; comments in a repository's file are tolerated). The agent can
+  swap these files for links at any time, so each is opened once without
+  following a link, checked on the handle (a regular file with one name,
+  inside the worktree) and read and written through it. The file is hidden
+  from git (a self-ignoring `.gemini/.gitignore` of this worktree for a new
+  file, `--skip-worktree` for a tracked one) and restored at the end,
+  keeping an edit the agent made to it (without
+  `lictory`) for the runner to commit. A system settings file would not
+  touch the worktree, but Gemini CLI loads one only when root owns it.
+  `GEMINI_CLI_TRUST_WORKSPACE=true` so the worktree's settings apply. No
+  sign-in probe (Gemini CLI has no status command; unsigned runs exit 41).
+- Both: a turn interrupted before the harness named its session starts a
+  new one, so the next message carries the first prompt again.
+- Both were built from each tool's source and documentation (OpenCode
+  2.5.1, Gemini CLI 0.73.0) and tested against stand-in binaries; no live
+  model run.
 - A scripted test harness (`lictory-runner start --test-harness`) stands in
   for every harness in tests.
 
@@ -495,7 +529,16 @@ same for both workplaces. Code: `packages/core/src/factory/hosted/`.
   as over MCP with the session's token (owner ∩ scope, never a decision,
   never a browser-only operation), the organization filled in, plus
   `ask_person` (a question as an approval request; the session waits) and
-  `finish` (the summary). New capabilities appear by themselves.
+  `finish` (the summary). New capabilities appear by themselves. Every step
+  carries every tool's schema, so families an agent rarely needs
+  (`toolFamilies` in `hosted/tools.ts`: administration, planning, page
+  management, notifications, other agents, Intelligence context,
+  attachments, the event feed) are left out until the model calls
+  `load_tools` with a family; from its next step the run shows them. A write
+  agent's first step carries about half of its tools. Loaded families are
+  read from the run's own `load_tools` calls, so a resumed step is shown what
+  the model was; a call to a tool of an unloaded family is not run and its
+  result names the family to load.
 - **Prompt.** The runner principles for a workplace with no shell, then the
   owner's instructions, then the session's `context` (where it was asked;
   the briefing).

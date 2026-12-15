@@ -539,7 +539,8 @@ export class SessionRun {
           );
           if (delivered.files.length)
             this.events.push("file_change", {
-              changes: delivered.files.slice(0, 200),
+              changes: delivered.files,
+              ...(delivered.diff ? { diff: delivered.diff } : {}),
             });
           if (delivered.branch) {
             branch = delivered.branch;

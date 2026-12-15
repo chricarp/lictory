@@ -354,7 +354,7 @@ When every check passes, the item moves to done and records which version of the
 
 ## How Lictory runs agents
 
-Lictory’s Factory module works this way. \`lictory-runner\` is one binary for Linux, macOS and Windows (x64 and arm64). An organization admin creates a one-time registration token for an organization runner, or any member registers a personal runner for their own agents. The runner connects out over HTTPS, runs Claude Code, Codex or Lictory’s built-in agent in a separate git worktree per session, with a short-lived, repository-scoped code host token for each; the built-in agent’s model calls go through the server.
+Lictory’s Factory module works this way. \`lictory-runner\` is one binary for Linux, macOS and Windows (x64 and arm64). An organization admin creates a one-time registration token for an organization runner, or any member registers a personal runner for their own agents. The runner connects out over HTTPS, runs Claude Code, Codex, OpenCode, Gemini CLI or Lictory’s built-in agent in a separate git worktree per session, with a short-lived, repository-scoped code host token for each; the built-in agent’s model calls go through the server.
 
 Each session has a thread where people answer its questions and approve its requests; the Factory view shows its event log and diff, with controls to interrupt, cancel or retry. Agents claim only items the readiness policy allows to start, and items reach done through the Definition of Done. Each project chooses Assist, Build or Autopilot; specification approvals always stay with people.`,
   },

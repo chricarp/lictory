@@ -62,7 +62,7 @@ every query:
 - work items, labels on them, relations;
 - every specification revision, commit, branch and pull request with its
   reviews; reviews, review assignments and approvals (each with the
-  `revisionId` it approved and how it ended); readiness checks and sign-offs;
+  `revisionId` it approved and how it ended); readiness sign-offs;
   suggestions with reviewers and decisions; threads and messages; decisions;
   activity;
 - attachments metadata, and attachment files when file storage is configured;
@@ -128,6 +128,11 @@ readers must ignore what they do not know. Because entity files mirror
 database tables, a schema change to an exported table is reviewed for its
 effect on the format: additive columns are additive to the format, while
 renames and removals bump the version.
+
+Archives from releases before migration `0070_drop_readiness_check` contain
+`entities/readiness_check.jsonl`, which was always empty (nothing ever wrote
+that table); later archives leave it out and keep version 1. Readers treat
+that file as optional.
 
 Import is not implemented. The format is designed for it: complete rows, the
 original identifiers and the revision references of approvals and derived

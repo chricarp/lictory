@@ -207,7 +207,9 @@ function ProjectBoard({ project }: { project: Project }) {
   const assignees = params.get("assignee")?.split(",").filter(Boolean) ?? [];
   const typeFilter = params.get("type")?.split(",").filter(Boolean) ?? [];
   const statuses = activeStatuses(delivery, project.id);
-  const [showCanceled, setShowCanceled] = useState(false);
+  const showCanceled = params.get("canceled") === "1";
+  const setShowCanceled = (show: boolean) =>
+    setParam("canceled", show ? "1" : undefined);
   const columns = statuses.filter(
     (s) => showCanceled || s.category !== "canceled",
   );
