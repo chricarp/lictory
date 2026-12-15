@@ -361,6 +361,10 @@ agent's other changes). Hosted sessions keep their own budgets
   waits for a later run without using a round; one dispatcher run's
   follow-ups and reservations share the count. A dispatched session held
   in the queue by the limit keeps its claim like one waiting for a runner.
+  A session started while its agent is at the limit says so in its log
+  ("Forge works at most 3 sessions at once and is at that limit, so this
+  one starts when one of them ends."); a continuation counts like any
+  other session.
 
 Harnesses get no turn limit: Claude Code's `--max-turns` counts turns of
 one prompt, while a session takes several prompts over one process, and
