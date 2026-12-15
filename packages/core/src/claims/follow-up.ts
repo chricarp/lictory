@@ -1,12 +1,4 @@
-import {
-  and,
-  asc,
-  eq,
-  inArray,
-  ne,
-  notInArray,
-  type SQL,
-} from "drizzle-orm";
+import { and, asc, eq, inArray, ne, notInArray, type SQL } from "drizzle-orm";
 import * as s from "@lictory/core/db/schema";
 import { capabilitiesOf } from "@lictory/core/contracts/protocol";
 import type { DirectoryProjection } from "@lictory/core/contracts/projection";

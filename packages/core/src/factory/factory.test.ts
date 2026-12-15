@@ -1422,11 +1422,11 @@ void test("a continuation carries a question its session ended without an answer
   assert.deepEqual(Object.values((await sessionRow(parent.id)).usage ?? {}), [
     first,
   ]);
-  const { since: _since, ...week } = (await invoke(
-    web(ownerId),
-    "getAgentUsage",
-    { organizationId, agentId: agent.id },
-  )) as { since: string };
+  const { since, ...week } = (await invoke(web(ownerId), "getAgentUsage", {
+    organizationId,
+    agentId: agent.id,
+  })) as { since: string };
+  assert.ok(Date.parse(since) < Date.now());
   assert.deepEqual(week, {
     sessions: 2,
     reported: 2,

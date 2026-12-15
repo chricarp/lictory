@@ -367,7 +367,11 @@ export type StartSessionInput = {
 
 // How many sessions of an agent take a runner slot now, on every runner
 // together: what its limit of sessions at once counts.
-async function workingSessions(tx: Tx, organizationId: string, agentId: string) {
+async function workingSessions(
+  tx: Tx,
+  organizationId: string,
+  agentId: string,
+) {
   const [row] = await tx
     .select({ count: sql<number>`count(*)::int` })
     .from(s.agentSession)
