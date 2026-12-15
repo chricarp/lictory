@@ -1,4 +1,4 @@
-import { useId, useMemo, useState } from "react";
+import { useEffect, useId, useMemo, useRef, useState } from "react";
 import {
   CalendarClock,
   CircleAlert,
@@ -11,6 +11,7 @@ import {
   Play,
   Plus,
   Repeat,
+  RotateCcw,
   Trash2,
 } from "lucide-react";
 import { Textarea } from "@ui-sdk/react/textarea";
@@ -58,12 +59,13 @@ import { useCodeHosts } from "@lictory/platform/components/code/store";
 import { useChannels } from "@lictory/platform/components/channels/store";
 import { factoryPaths } from "@lictory/platform/components/factory/paths";
 import { useFactory } from "@lictory/platform/components/factory/store";
+import { InlineError } from "@lictory/platform/components/workspace/settings-section";
 
 // An agent's responsibilities (docs/internals/agents-at-work.md): the
 // standing tasks it performs without being asked, on a schedule or when
 // something happens. Everyone reads them (they are the agent's job
-// description); its owner adds, changes, pauses, runs and removes them, in
-// place, without a dialog.
+// description) and their recent runs; its owner adds, changes, pauses,
+// runs, removes and restores them, in place, without a dialog.
 
 // The agents that hold responsibilities: those that run sessions.
 const holdsResponsibilities = (agent: Pick<AgentEntity, "kind">) =>
@@ -131,14 +133,23 @@ export function AgentResponsibilities({ agent }: { agent: AgentEntity }) {
   const { userId } = useWorkspace();
   const { responsibilities } = useFactory();
   const [editing, setEditing] = useState<string | null>(null);
-  const own = useMemo(
-    () =>
-      responsibilities.filter((r) => r.agentId === agent.id && !r.archivedAt),
-    [responsibilities, agent.id],
-  );
+  const [showRemoved, setShowRemoved] = useState(false);
+  // The one being restored: focus follows it to its row when it returns.
+  const restoring = useRef<string | null>(null);
+  const removedId = useId();
+  const { own, removed } = useMemo(() => {
+    const all = responsibilities.filter((r) => r.agentId === agent.id);
+    return {
+      own: all.filter((r) => !r.archivedAt),
+      removed: all.filter((r) => r.archivedAt),
+    };
+  }, [responsibilities, agent.id]);
   if (!holdsResponsibilities(agent)) return null;
   const owner = agent.ownerId === userId;
   const canAdd = owner && !agent.archivedAt;
+  // Removed ones are their owner's to restore; everyone else reads the
+  // current job description.
+  const restorable = canAdd ? removed : [];
   return (
     <section id="responsibilities" className="scroll-mt-4">
       <Panel
@@ -147,18 +158,30 @@ export function AgentResponsibilities({ agent }: { agent: AgentEntity }) {
         // A zero count reads as "no rows"; the form for a new one is a row.
         count={own.length > 0 ? own.length : undefined}
         actions={
-          canAdd &&
-          editing !== "new" && (
-            <Button size="sm" variant="ghost" onClick={() => setEditing("new")}>
-              <Plus className="size-3.5" aria-hidden /> Add
-            </Button>
-          )
+          <>
+            {restorable.length > 0 && (
+              <Button
+                size="sm"
+                variant="ghost"
+                aria-expanded={showRemoved}
+                aria-controls={showRemoved ? removedId : undefined}
+                onClick={() => setShowRemoved((v) => !v)}
+              >
+                Removed ({restorable.length})
+              </Button>
+            )}
+            {canAdd && editing !== "new" && (
+              <Button
+                size="sm"
+                variant="ghost"
+                onClick={() => setEditing("new")}
+              >
+                <Plus className="size-3.5" aria-hidden /> Add
+              </Button>
+            )}
+          </>
         }
-        empty={
-          owner
-            ? "No standing tasks. Add one to have it act on a schedule or when something happens."
-            : undefined
-        }
+        empty={owner ? "No responsibilities" : undefined}
       >
         {editing === "new" && (
           <li className="px-3.5 py-3">
@@ -180,8 +203,34 @@ export function AgentResponsibilities({ agent }: { agent: AgentEntity }) {
               responsibility={responsibility}
               owner={owner && !agent.archivedAt}
               onEdit={() => setEditing(responsibility.id)}
+              takeFocus={() => {
+                if (restoring.current !== responsibility.id) return false;
+                restoring.current = null;
+                return true;
+              }}
             />
           ),
+        )}
+        {showRemoved && restorable.length > 0 && (
+          <li className="bg-muted/30">
+            <ul id={removedId} aria-label="Removed" className="divide-y">
+              {restorable.map((responsibility) => (
+                <RemovedRow
+                  key={responsibility.id}
+                  responsibility={responsibility}
+                  onRestore={() => {
+                    restoring.current = responsibility.id;
+                  }}
+                  onRestored={(ok) => {
+                    if (!ok) restoring.current = null;
+                    // Closes with its last row, so the next removal does
+                    // not open it unasked.
+                    else if (restorable.length === 1) setShowRemoved(false);
+                  }}
+                />
+              ))}
+            </ul>
+          </li>
         )}
       </Panel>
     </section>
@@ -209,15 +258,20 @@ function ResponsibilityRow({
   responsibility,
   owner,
   onEdit,
+  takeFocus,
 }: {
   responsibility: ResponsibilityEntity;
   owner: boolean;
   onEdit: () => void;
+  // True once, when this row is the one just restored.
+  takeFocus: () => boolean;
 }) {
   const { organization, memberName } = useWorkspace();
   const { byId: channelById } = useChannels();
   const names = useTriggerNames();
   const [running, setRunning] = useState(false);
+  const [showRuns, setShowRuns] = useState(false);
+  const runsId = useId();
   const state = responsibilityState({
     state: responsibility.state,
     archivedAt: responsibility.archivedAt,
@@ -249,6 +303,9 @@ function ResponsibilityRow({
   };
   return (
     <li
+      ref={(row) => {
+        if (row && takeFocus()) row.querySelector("button")?.focus();
+      }}
       data-responsibility={responsibility.id}
       className="flex flex-col gap-1.5 px-3.5 py-3 sm:flex-row sm:items-start sm:gap-3"
     >
@@ -277,30 +334,7 @@ function ResponsibilityRow({
         <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-muted-foreground">
           {last ? (
             <span className="flex min-w-0 items-center gap-1.5" data-last-run>
-              <StatusChip
-                tone={firingMeta[last.status].tone}
-                icon={firingMeta[last.status].icon}
-                title={last.trigger}
-              >
-                {firingMeta[last.status].label}
-              </StatusChip>
-              <time dateTime={last.at} title={absoluteTime(last.at)}>
-                {relativeTime(last.at)}
-              </time>
-              {last.sessionId ? (
-                <Link
-                  className="underline underline-offset-2"
-                  href={factoryPaths.session(organization.slug, last.sessionId)}
-                >
-                  Session
-                </Link>
-              ) : (
-                last.reason && (
-                  <span className="min-w-0 truncate" title={last.reason}>
-                    {last.reason}
-                  </span>
-                )
-              )}
+              <FiringSummary firing={last} />
             </span>
           ) : (
             <span>Not run yet</span>
@@ -317,7 +351,27 @@ function ResponsibilityRow({
               </time>
             </span>
           )}
+          {last && (
+            <button
+              type="button"
+              aria-expanded={showRuns}
+              aria-controls={showRuns ? runsId : undefined}
+              aria-label={`Runs of ${responsibility.title}`}
+              className="rounded-sm underline underline-offset-2 focus-ring outline-none hover:text-foreground"
+              onClick={() => setShowRuns((v) => !v)}
+            >
+              Runs
+            </button>
+          )}
         </div>
+        {showRuns && last && (
+          <RecentRuns
+            id={runsId}
+            responsibility={responsibility}
+            // A new run, or the last one settling, reloads the list.
+            latest={`${last.id}:${last.status}`}
+          />
+        )}
       </div>
       {owner && (
         <div className="flex shrink-0 items-center gap-1">
@@ -386,6 +440,171 @@ function ResponsibilityRow({
             </MenuContent>
           </Menu>
         </div>
+      )}
+    </li>
+  );
+}
+
+// One run: how it went, when, and its session or why it did not start.
+function FiringSummary({
+  firing,
+  wrap = false,
+}: {
+  firing: FiringEntity;
+  wrap?: boolean;
+}) {
+  const { organization } = useWorkspace();
+  const meta = firingMeta[firing.status];
+  return (
+    <>
+      <StatusChip tone={meta.tone} icon={meta.icon} title={firing.trigger}>
+        {meta.label}
+      </StatusChip>
+      <time dateTime={firing.at} title={absoluteTime(firing.at)}>
+        {relativeTime(firing.at)}
+      </time>
+      {firing.sessionId ? (
+        <Link
+          className="underline underline-offset-2"
+          href={factoryPaths.session(organization.slug, firing.sessionId)}
+        >
+          Session
+        </Link>
+      ) : (
+        firing.reason && (
+          <span
+            className={cn("min-w-0", wrap ? "break-words" : "truncate")}
+            title={firing.reason}
+          >
+            {firing.reason}
+          </span>
+        )
+      )}
+    </>
+  );
+}
+
+const RUNS_SHOWN = 10;
+
+// A responsibility's recent runs, newest first, read when opened.
+function RecentRuns({
+  id,
+  responsibility,
+  latest,
+}: {
+  id: string;
+  responsibility: ResponsibilityEntity;
+  latest: string;
+}) {
+  const { organization } = useWorkspace();
+  const [firings, setFirings] = useState<FiringEntity[]>();
+  const [error, setError] = useState<string>();
+  useEffect(() => {
+    let live = true;
+    callCapability<{ firings: FiringEntity[] }>("listResponsibilityFirings", {
+      organizationId: organization.id,
+      responsibilityId: responsibility.id,
+      limit: RUNS_SHOWN,
+    }).then(
+      (result) => {
+        if (!live) return;
+        setFirings(result.firings);
+        setError(undefined);
+      },
+      (e: Error) => live && setError(`Runs did not load. ${e.message}`),
+    );
+    return () => {
+      live = false;
+    };
+  }, [organization.id, responsibility.id, latest]);
+  if (error) return <InlineError>{error}</InlineError>;
+  if (!firings) return null;
+  return (
+    <ol
+      id={id}
+      aria-label={`Runs of ${responsibility.title}`}
+      data-runs
+      className="mt-1 space-y-1 border-l pl-3 text-xs text-muted-foreground"
+    >
+      {firings.map((firing) => (
+        <li
+          key={firing.id}
+          data-run
+          className="flex min-w-0 flex-wrap items-center gap-x-1.5 gap-y-0.5"
+        >
+          <FiringSummary firing={firing} wrap />
+        </li>
+      ))}
+    </ol>
+  );
+}
+
+// A removed responsibility, for its owner to restore (it comes back paused).
+function RemovedRow({
+  responsibility,
+  onRestore,
+  onRestored,
+}: {
+  responsibility: ResponsibilityEntity;
+  onRestore: () => void;
+  onRestored: (ok: boolean) => void;
+}) {
+  const { organization } = useWorkspace();
+  const names = useTriggerNames();
+  const [pending, setPending] = useState(false);
+  const state = responsibilityState({
+    state: responsibility.state,
+    archivedAt: responsibility.archivedAt,
+  });
+  const restore = async () => {
+    setPending(true);
+    onRestore();
+    const result = await call(
+      "setResponsibilityArchived",
+      {
+        organizationId: organization.id,
+        responsibilityId: responsibility.id,
+        archived: false,
+      },
+      "It was not restored",
+    );
+    setPending(false);
+    onRestored(Boolean(result));
+  };
+  return (
+    <li
+      data-removed-responsibility={responsibility.id}
+      className="flex items-center gap-3 px-3.5 py-2.5"
+    >
+      <div className="min-w-0 flex-1">
+        <p className="truncate text-[13px] font-medium text-muted-foreground">
+          {responsibility.title}
+        </p>
+        <p className="truncate text-xs text-muted-foreground">
+          {describeTrigger(responsibility.trigger, names(responsibility))}
+          {responsibility.archivedAt && (
+            <>
+              {" · removed "}
+              <time
+                dateTime={responsibility.archivedAt}
+                title={absoluteTime(responsibility.archivedAt)}
+              >
+                {relativeTime(responsibility.archivedAt)}
+              </time>
+            </>
+          )}
+        </p>
+      </div>
+      {machine.allows(state, "restore") && (
+        <Button
+          size="sm"
+          variant="ghost"
+          disabled={pending}
+          aria-label={`Restore ${responsibility.title}`}
+          onClick={() => void restore()}
+        >
+          <RotateCcw className="size-3.5" aria-hidden /> Restore
+        </Button>
       )}
     </li>
   );

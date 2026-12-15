@@ -50,6 +50,13 @@ import { useOpenPullRequestsByItem } from "@lictory/platform/components/code/sto
 import { useProject } from "@lictory/platform/components/workspace/project-gate";
 import { useShell } from "@lictory/platform/components/workspace/shell";
 import {
+  ItemContextMenu,
+  ItemMenuArea,
+  useItemMenu,
+  type ItemMenu,
+  type ItemMenuTarget,
+} from "@lictory/platform/components/items/item-context-menu";
+import {
   MoveMenu,
   refocusMoved,
 } from "@lictory/platform/components/delivery/move-menu";
@@ -124,6 +131,7 @@ function ProjectBacklog({ project }: { project: Project }) {
   const canPlan = canManage(project.id) || capabilities.changeProperties;
   const teamFilter = useTeamFilter(project);
   const peek = useItemPeek();
+  const itemMenu = useItemMenu();
   const iterations = [...delivery.iterations.values()]
     .filter((i) => i.projectId === project.id)
     .sort((a, b) => a.number - b.number);
@@ -302,6 +310,14 @@ function ProjectBacklog({ project }: { project: Project }) {
                   onDragEnd={() => {
                     setDrag(undefined);
                     setOver(undefined);
+                  }}
+                  menu={{
+                    menu: itemMenu,
+                    rank: {
+                      index,
+                      count: rows.length,
+                      onRank: (to) => rank(rows, item, to),
+                    },
                   }}
                   actions={
                     capabilities.changeProperties && (
@@ -599,6 +615,7 @@ function ProjectBacklog({ project }: { project: Project }) {
         </div>
       </div>
       <ItemPeek project={project} peek={peek} />
+      <ItemContextMenu menu={itemMenu} />
     </div>
   );
 }
@@ -854,6 +871,7 @@ export function BacklogRow({
   onOpen,
   pullRequests,
   specification = true,
+  menu,
 }: {
   item: WorkItem;
   label: string;
@@ -874,6 +892,8 @@ export function BacklogRow({
   selected?: boolean;
   // Plain clicks preview the item instead of following the link.
   onOpen?: (event: React.MouseEvent, id: string) => void;
+  // The backlog's item menu, with the row's place in its section.
+  menu?: { menu: ItemMenu } & Omit<ItemMenuTarget, "itemId">;
 }) {
   const { delivery, projects, items } = useWorkspace();
   const project = projects.find((p) => p.id === item.projectId);
@@ -885,7 +905,10 @@ export function BacklogRow({
     : undefined;
   const claim = useLiveClaims().get(item.id);
   return (
-    <div
+    <ItemMenuArea
+      menu={menu?.menu}
+      target={{ itemId: item.id, rank: menu?.rank }}
+      render={<div />}
       data-row={item.id}
       data-peek-item
       draggable={draggable}
@@ -1022,6 +1045,6 @@ export function BacklogRow({
       {actions && (
         <span className="relative z-10 flex items-center gap-1">{actions}</span>
       )}
-    </div>
+    </ItemMenuArea>
   );
 }

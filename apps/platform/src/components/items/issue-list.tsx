@@ -6,6 +6,10 @@ import { useItemPageCounts } from "@lictory/platform/components/knowledge/store"
 import { LoadingState } from "@lictory/ui/spinner";
 import { useSingleKeyShortcuts } from "@lictory/platform/lib/session";
 import {
+  canListHandleKey,
+  isItemMenuKey,
+} from "@lictory/platform/lib/shortcuts";
+import {
   usePathname,
   useRouter,
   useSearchParams,
@@ -64,6 +68,12 @@ import type { IllustrationKind } from "@lictory/ui/state-illustration";
 import { useWorkspace } from "@lictory/platform/components/workspace/provider";
 import { useShell } from "@lictory/platform/components/workspace/shell";
 import { IssueRow } from "@lictory/platform/components/items/issue-row";
+import {
+  ItemContextMenu,
+  menuScope,
+  openItemMenu,
+  useItemMenu,
+} from "@lictory/platform/components/items/item-context-menu";
 import {
   RefinementIcon,
   StatusIcon,
@@ -161,8 +171,9 @@ export function IssueList({
   const canCreate =
     capabilities.editSpecifications || capabilities.changeProperties;
   const router = useRouter();
-  // J, K and O can be turned off; the arrow keys and Enter always work.
+  // J, K, O and X can be turned off; the arrow keys and Enter always work.
   const singleKey = useSingleKeyShortcuts();
+  const itemMenu = useItemMenu();
   // Filters, sort, grouping and the archived toggle are URL state.
   const searchParams = useSearchParams();
   const pathname = usePathname();
@@ -249,6 +260,7 @@ export function IssueList({
   const [cursorShown, setCursorShown] = useState(true);
   // The element that had focus when j/k last moved the cursor.
   const navigatedFrom = useRef<HTMLElement | null>(null);
+  const containerRef = useRef<HTMLDivElement>(null);
   const listRef = useRef<HTMLUListElement>(null);
   const { previewed, target: previewTarget } = useItemPreview();
   const previewedItem = previewed
@@ -410,6 +422,16 @@ export function IssueList({
       canBulk ? (bulkFlight ?? selectedInOrder(order, selection.ids)) : [],
     [canBulk, bulkFlight, order, selection.ids],
   );
+  // The row the item menu is open on, and the rows it acts on (the whole
+  // selection when the row is one of several selected), highlighted.
+  const [menuItemId, setMenuItemId] = useState<string | null>(null);
+  const menuTargets = useMemo(
+    () =>
+      new Set(
+        menuItemId ? menuScope(menuItemId, { items: selectedItems }) : [],
+      ),
+    [menuItemId, selectedItems],
+  );
   // The row focus returns to when the bar closes under it.
   const lastToggled = useRef<string | null>(null);
   const toggleRowSelect = useCallback(
@@ -484,6 +506,13 @@ export function IssueList({
     },
     [project, bulkBusy, selectedItems, mutateConfirmed],
   );
+  const menuSelection = useMemo(
+    () =>
+      canBulk && project && selectedItems.length > 0
+        ? { items: selectedItems, project, busy: bulkBusy, onRun: runBulk }
+        : undefined,
+    [canBulk, project, selectedItems, bulkBusy, runBulk],
+  );
   const announce = useAnnounce();
   const barWasOpen = useRef(false);
   useEffect(() => {
@@ -515,16 +544,28 @@ export function IssueList({
   }
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => {
-      const target = event.target as HTMLElement | null;
       if (
-        target &&
-        (target.tagName === "INPUT" ||
-          target.tagName === "TEXTAREA" ||
-          target.isContentEditable)
+        !canListHandleKey(
+          event,
+          listRef.current,
+          document,
+          containerRef.current,
+        )
       )
         return;
-      if (document.querySelector('[role="dialog"], [data-popover]')) return;
-      if (event.metaKey || event.ctrlKey || event.altKey) return;
+      const target = event.target as HTMLElement | null;
+      // The menu key and Shift+F10 open the highlighted row's menu, from
+      // wherever the list takes keys (a row's own trigger opens itself).
+      if (
+        isItemMenuKey(event) &&
+        cursorShown &&
+        focus &&
+        !target?.closest(`[data-item-menu="${CSS.escape(focus)}"]`)
+      ) {
+        event.preventDefault();
+        openItemMenu(itemMenu, focus);
+        return;
+      }
       // Enter activates the focused control (search toggle, menus, links),
       // unless j/k moved the cursor while that control kept focus: a row link
       // focused by the click that opened its item must not swallow Enter.
@@ -597,6 +638,7 @@ export function IssueList({
     canBulk,
     bulkBusy,
     selection.ids.size,
+    itemMenu,
   ]);
   useEffect(() => {
     // Focus moving anywhere ends the Enter override: Enter then activates
@@ -820,7 +862,7 @@ export function IssueList({
     </>
   );
   return (
-    <div className="relative flex h-full min-h-0 flex-col">
+    <div ref={containerRef} className="relative flex h-full min-h-0 flex-col">
       {compact ? (
         // Beside an open item, whose title is the page's heading.
         <header className="flex h-11 shrink-0 items-center gap-2 border-b px-3">
@@ -1206,6 +1248,8 @@ export function IssueList({
                       preview={compact ? previewTarget : undefined}
                       pages={pageCounts.get(item.id)}
                       showEstimate={showEstimate}
+                      menu={itemMenu}
+                      menuTarget={menuTargets.has(item.id)}
                     />
                   ))}
                 </ul>
@@ -1214,6 +1258,11 @@ export function IssueList({
           </ul>
         )}
       </div>
+      <ItemContextMenu
+        menu={itemMenu}
+        selection={menuSelection}
+        onOpen={setMenuItemId}
+      />
       {previewed && previewedItem && (
         <ItemPreviewCard
           item={previewedItem}
