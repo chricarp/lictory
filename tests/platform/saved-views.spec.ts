@@ -100,3 +100,97 @@ test("a filtered list is saved as a view, survives a reload and opens from the s
   // The filtered list can be saved again, and focus is there.
   await expect(page.getByRole("button", { name: "Save view" })).toBeFocused();
 });
+
+test("an open view keeps Back, selection, the item menu and J/K/X of the list, and shows changed filters as modified", async ({
+  page,
+}) => {
+  const ws = await seedWorkspace({
+    name: "View lists",
+    key: "VWL",
+    users: ["Lee Lists"],
+  });
+  const tasks = ["Prune old exports", "Renew the TLS bundle", "Index refunds"];
+  for (const title of tasks) await seedItem(ws, { type: "Task", title });
+  await seedItem(ws, { type: "Story", title: story });
+  await page.setViewportSize({ width: 1440, height: 1000 });
+  await signIn(page, ws.owner.email);
+
+  // Save the Task rows in a fixed order as "Chores".
+  await page.goto(ws.projectPath("/items?sort=number&group=0"));
+  await page
+    .getByRole("navigation", { name: "Item types" })
+    .getByRole("link", { name: "Task", exact: true })
+    .click();
+  await page.getByRole("button", { name: "Save view" }).click();
+  const dialog = page.getByRole("dialog", { name: "Save view" });
+  await dialog.getByRole("textbox", { name: "Name" }).fill("Chores");
+  await dialog.getByRole("button", { name: "Save", exact: true }).click();
+  await expect(dialog).toHaveCount(0);
+
+  // Opening the view from the sidebar is a navigation: Back returns to the
+  // list as it was, Forward to the view.
+  await page.goto(ws.projectPath("/items"));
+  const list = page.getByRole("main");
+  await expect(list.getByRole("link", { name: story })).toBeVisible();
+  const sidebar = page.getByRole("navigation", {
+    name: "Workspace",
+    exact: true,
+  });
+  const views = sidebar.getByRole("button", { name: "Views", exact: true });
+  if ((await views.getAttribute("aria-expanded")) === "false")
+    await views.click();
+  await sidebar.getByRole("link", { name: "Chores", exact: true }).click();
+  const heading = page.getByRole("heading", { level: 1 });
+  await expect(heading).toHaveText("Chores");
+  await expect(list.getByRole("link", { name: story })).toHaveCount(0);
+  await page.goBack();
+  await expect(heading).toHaveText("All items");
+  await expect(page).not.toHaveURL(/[?&]view=/);
+  await expect(list.getByRole("link", { name: story })).toBeVisible();
+  await page.goForward();
+  await expect(heading).toHaveText("Chores");
+
+  // J/K move the cursor, X selects, the bulk bar and the selection's menu
+  // work as on the plain list, and none of it changes the view.
+  const rows = page.locator("[data-item-row]");
+  await expect(rows).toHaveCount(3);
+  const bar = page.getByRole("region", { name: "Bulk actions" });
+  await page.mouse.move(0, 0);
+  await page.keyboard.press("j");
+  await page.keyboard.press("j");
+  await expect(rows.nth(1)).toHaveAttribute("data-focused");
+  await page.keyboard.press("k");
+  await expect(rows.nth(0)).toHaveAttribute("data-focused");
+  await page.keyboard.press("x");
+  await page.keyboard.press("j");
+  await page.keyboard.press("x");
+  await expect(bar).toContainText("2 selected");
+  await rows.nth(0).click({ button: "right" });
+  const menu = page.getByRole("menu", { name: "Actions for 2 selected items" });
+  await expect(menu).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(menu).toBeHidden();
+  await expect(bar).toContainText("2 selected");
+  await page.keyboard.press("Escape");
+  await expect(bar).toBeHidden();
+  await expect(page.getByText("Modified", { exact: true })).toHaveCount(0);
+  await expect(page).toHaveURL(/[?&]view=/);
+
+  // Changing a filter keeps the view's name but marks it modified; Reset
+  // brings back its filters and hands focus to its menu.
+  await page
+    .getByRole("navigation", { name: "Item types" })
+    .getByRole("link", { name: "All types", exact: true })
+    .click();
+  await expect(list.getByRole("link", { name: story })).toBeVisible();
+  await expect(heading).toHaveText("Chores");
+  await expect(page.getByText("Modified", { exact: true })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Save view" })).toBeVisible();
+  await page.getByRole("button", { name: "Reset view" }).click();
+  await expect(list.getByRole("link", { name: story })).toHaveCount(0);
+  await expect(page.getByText("Modified", { exact: true })).toHaveCount(0);
+  await expect(page.getByRole("button", { name: "Save view" })).toHaveCount(0);
+  await expect(
+    page.getByRole("button", { name: "View options: Chores" }),
+  ).toBeFocused();
+});

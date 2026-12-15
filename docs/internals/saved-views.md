@@ -57,9 +57,13 @@ does not know, values it no longer accepts and type, team, label and
 milestone ids the project no longer has are dropped. It is never evaluated
 as anything else, and the path is always the project's item list.
 
-"Save view" appears in the list header while the list differs from the
-default or from the open view; the open view's menu renames, shares or stops
-sharing, and deletes it (with a confirmation). Saved views are listed under
+Opening a view is a navigation, so Back returns to the filters before it;
+changing a filter replaces the history entry, like any filter change on the
+list. While the filters differ from the open view, the header marks it
+"Modified" and offers Reset (back to the view's filters) and "Save view"
+(a new view; a view's stored query never changes). "Save view" also appears
+on an unnamed list that differs from the default. The open view's menu
+renames, shares or stops sharing, and deletes it (with a confirmation). Saved views are listed under
 the project's Views in the sidebar and in the command palette.
 
 Boards, sessions, Code and the Inbox have no saved views; a `kind` column

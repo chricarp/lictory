@@ -7,7 +7,13 @@ import {
   useState,
 } from "react";
 import { useQuery } from "@rocicorp/zero/react";
-import { Bookmark, BookmarkPlus, MoreHorizontal, Users } from "lucide-react";
+import {
+  Bookmark,
+  BookmarkPlus,
+  MoreHorizontal,
+  RotateCcw,
+  Users,
+} from "lucide-react";
 import { queries } from "@lictory/zero/queries";
 import { canCurateProjectLists } from "@lictory/core/contracts/protocol";
 import { paths } from "@lictory/core/lib/paths";
@@ -146,9 +152,9 @@ const failed = (title: string) => (e: unknown) =>
 // Beside the list's own controls: "Save view" while the list shows
 // something other than its default or the open view, and the open view's
 // menu.
-export function SavedViewActions({ project }: { project: Project }) {
-  const { organization } = useWorkspace();
-  const router = useRouter();
+// The open view, the list's query as it would be saved, and whether the
+// list differs from the open view (or, with none open, from the default).
+function useListAgainstView(project: Project) {
   const params = useSearchParams();
   const view = useOpenView(project);
   const known = useKnownListValues();
@@ -160,8 +166,28 @@ export function SavedViewActions({ project }: { project: Project }) {
     known(project.id),
   );
   const saved = view ? opened(view) : "";
-  // The default list (no query) is not worth a view.
-  const changed = Boolean(current) && current !== saved;
+  return {
+    view,
+    current,
+    saved,
+    // Without a view, the default list (no query) is not worth saving.
+    changed: view ? current !== saved : Boolean(current),
+  };
+}
+
+export function SavedViewActions({ project }: { project: Project }) {
+  const { organization } = useWorkspace();
+  const router = useRouter();
+  const params = useSearchParams();
+  const { view, current, saved, changed } = useListAgainstView(project);
+  // Back to the open view's own filters, in place like a filter change.
+  const reset = () => {
+    const next = new URLSearchParams(saved);
+    if (view) next.set("view", view.id);
+    router.replace(paths.items(organization.slug, project.key, next), {
+      scroll: false,
+    });
+  };
   const [dialog, setDialog] = useState<"save" | "rename" | "delete" | null>(
     null,
   );
@@ -199,7 +225,21 @@ export function SavedViewActions({ project }: { project: Project }) {
   };
   return (
     <>
-      {changed && (
+      {view && changed && (
+        <Button
+          variant="ghost"
+          size="sm"
+          aria-label="Reset view"
+          onClick={() => {
+            focusNext.current = { to: "menu", viewId: view.id };
+            reset();
+          }}
+        >
+          <RotateCcw className="size-3.5" aria-hidden />
+          <span className="max-sm:hidden">Reset</span>
+        </Button>
+      )}
+      {changed && current && (
         <Button
           id={saveId}
           variant="ghost"
@@ -251,14 +291,20 @@ export function SavedViewActions({ project }: { project: Project }) {
   );
 }
 
-// "Shared" beside the item count of a shared view.
+// Beside the item count: "Shared" for a shared view, and "Modified" while
+// the list's filters differ from the open view's.
 export function SavedViewMeta({ project }: { project: Project }) {
-  const view = useOpenView(project);
-  if (!view?.shared) return null;
+  const { view, changed } = useListAgainstView(project);
+  if (!view) return null;
   return (
-    <StatusChip tone="neutral" icon={<Users />}>
-      Shared
-    </StatusChip>
+    <>
+      {view.shared && (
+        <StatusChip tone="neutral" icon={<Users />}>
+          Shared
+        </StatusChip>
+      )}
+      {changed && <StatusChip tone="neutral">Modified</StatusChip>}
+    </>
   );
 }
 
