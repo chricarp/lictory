@@ -5,6 +5,7 @@ import { DropdownItem, dropdownItemClass } from "@lictory/ui/dropdown";
 import { useItemPageCounts } from "@lictory/platform/components/knowledge/store";
 import { LoadingState } from "@lictory/ui/spinner";
 import { useSingleKeyShortcuts } from "@lictory/platform/lib/session";
+import { canListHandleKey } from "@lictory/platform/lib/shortcuts";
 import {
   usePathname,
   useRouter,
@@ -166,7 +167,7 @@ export function IssueList({
   const canCreate =
     capabilities.editSpecifications || capabilities.changeProperties;
   const router = useRouter();
-  // J, K and O can be turned off; the arrow keys and Enter always work.
+  // J, K, O and X can be turned off; the arrow keys and Enter always work.
   const singleKey = useSingleKeyShortcuts();
   const itemMenu = useItemMenu();
   // Filters, sort, grouping and the archived toggle are URL state.
@@ -255,6 +256,7 @@ export function IssueList({
   const [cursorShown, setCursorShown] = useState(true);
   // The element that had focus when j/k last moved the cursor.
   const navigatedFrom = useRef<HTMLElement | null>(null);
+  const containerRef = useRef<HTMLDivElement>(null);
   const listRef = useRef<HTMLUListElement>(null);
   const { previewed, target: previewTarget } = useItemPreview();
   const previewedItem = previewed
@@ -521,18 +523,18 @@ export function IssueList({
   }
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => {
-      const target = event.target as HTMLElement | null;
       if (
-        target &&
-        (target.tagName === "INPUT" ||
-          target.tagName === "TEXTAREA" ||
-          target.isContentEditable)
+        !canListHandleKey(
+          event,
+          listRef.current,
+          document,
+          containerRef.current,
+        )
       )
         return;
-      if (document.querySelector('[role="dialog"], [data-popover]')) return;
-      if (event.metaKey || event.ctrlKey || event.altKey) return;
-      // The menu key and Shift+F10 open the highlighted row's menu, wherever
-      // the browser's focus is.
+      const target = event.target as HTMLElement | null;
+      // The menu key and Shift+F10 open the highlighted row's menu, from
+      // wherever the list takes keys (a row's own trigger opens itself).
       if (
         (event.key === "ContextMenu" ||
           (event.shiftKey && event.key === "F10")) &&
@@ -840,7 +842,7 @@ export function IssueList({
     </>
   );
   return (
-    <div className="relative flex h-full min-h-0 flex-col">
+    <div ref={containerRef} className="relative flex h-full min-h-0 flex-col">
       {compact ? (
         // Beside an open item, whose title is the page's heading.
         <header className="flex h-11 shrink-0 items-center gap-2 border-b px-3">
