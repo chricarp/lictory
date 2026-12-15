@@ -1,4 +1,12 @@
-import { and, asc, eq, inArray, ne } from "drizzle-orm";
+import {
+  and,
+  asc,
+  eq,
+  inArray,
+  ne,
+  notInArray,
+  type SQL,
+} from "drizzle-orm";
 import * as s from "@lictory/core/db/schema";
 import { capabilitiesOf } from "@lictory/core/contracts/protocol";
 import type { DirectoryProjection } from "@lictory/core/contracts/projection";
@@ -197,31 +205,25 @@ export async function planFollowUps(
   );
   // Agents the policy still names, whose last session completed: one that
   // runs or waits is still at work, and a failed or canceled one releases
-  // the claim (followSessionEnd), which a follow-up must not outrun.
+  // the claim (followSessionEnd), which a follow-up must not outrun. The
+  // last session is the newest of the claim's session and the sessions
+  // continuing it (a person's continuation, an earlier follow-up): while
+  // one of them is queued or at work, nothing else starts on the branch.
   const named = claims.filter(
     (c) =>
       c.agentSessionId &&
       policies.get(c.projectId)?.implementers.some((a) => a.id === c.agentId),
   );
   if (!named.length) return [];
-  const unfinished = new Set(
-    (
-      await tx
-        .select({ id: s.agentSession.id })
-        .from(s.agentSession)
-        .where(
-          and(
-            eq(s.agentSession.organizationId, organizationId),
-            inArray(
-              s.agentSession.id,
-              named.map((c) => c.agentSessionId!),
-            ),
-            ne(s.agentSession.status, "completed"),
-          ),
-        )
-    ).map((r) => r.id),
+  const last = await newestSessions(
+    tx,
+    organizationId,
+    named.map((c) => c.agentSessionId!),
   );
-  const idle = named.filter((c) => !unfinished.has(c.agentSessionId!));
+  const idle = named.filter((c) => {
+    const session = last.get(c.agentSessionId!);
+    return !session || session.status === "completed";
+  });
   if (!idle.length) return [];
   const itemIds = idle.map((c) => c.workItemId);
   const [backoff, history, items, evidence] = await Promise.all([
@@ -286,12 +288,19 @@ export async function planFollowUps(
     const pr = open[0]!;
     // Only the agent's own pull request, ready for review, once CI on its
     // head finished.
+    // The branch the claim's sessions pushed: a follow-up continues the
+    // last of them there, and never another branch.
+    const session = last.get(claim.agentSessionId!);
     if (
       !pr.headSha ||
       !pr.branch ||
       pr.draft ||
       pr.agentId !== claim.agentId ||
-      pr.checks.pending.length
+      pr.checks.pending.length ||
+      (session &&
+        (session.branch !== pr.branch.head ||
+          (session.repositoryId !== null &&
+            session.repositoryId !== pr.branch.repositoryId)))
     )
       continue;
     const past = historyOf(
@@ -321,6 +330,7 @@ export async function planFollowUps(
     const item = items.find((i) => i.id === claim.workItemId);
     const policy = policies.get(claim.projectId)!;
     const followUp: FollowUpLaunch = {
+      continues: session?.id ?? claim.agentSessionId!,
       pullRequestId: pr.id,
       number: pr.number ?? null,
       title: pr.title,
@@ -352,6 +362,57 @@ export async function planFollowUps(
     });
   }
   return plans;
+}
+
+// The newest session of each chain: the session itself, or the session
+// continuing it (of a continuation…), by the session the chain starts
+// from. A continuation that failed or was canceled continues nothing: its
+// parent can be continued again. Missing sessions are left out.
+async function newestSessions(
+  tx: Tx,
+  organizationId: string,
+  sessionIds: string[],
+) {
+  const sessions = (where: SQL | undefined) =>
+    tx
+      .select({
+        id: s.agentSession.id,
+        parent: s.agentSession.parentSessionId,
+        status: s.agentSession.status,
+        branch: s.agentSession.branch,
+        repositoryId: s.agentSession.repositoryId,
+      })
+      .from(s.agentSession)
+      .where(and(eq(s.agentSession.organizationId, organizationId), where));
+  const newest = new Map(
+    (await sessions(inArray(s.agentSession.id, sessionIds))).map((row) => [
+      row.id,
+      row,
+    ]),
+  );
+  // Only a completed session can be continued, so only those are followed.
+  let open = [...newest.keys()];
+  for (let depth = 0; depth < 50 && open.length; depth++) {
+    const ends = open.filter((id) => newest.get(id)!.status === "completed");
+    if (!ends.length) break;
+    const next = await sessions(
+      and(
+        inArray(
+          s.agentSession.parentSessionId,
+          ends.map((id) => newest.get(id)!.id),
+        ),
+        notInArray(s.agentSession.status, ["failed", "canceled"]),
+      ),
+    );
+    open = [];
+    for (const id of ends) {
+      const child = next.find((n) => n.parent === newest.get(id)!.id);
+      if (!child) continue;
+      newest.set(id, child);
+      open.push(id);
+    }
+  }
+  return newest;
 }
 
 // Every round is used and the pull request still fails: the claim keeps

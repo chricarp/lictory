@@ -248,7 +248,14 @@ session for the same agent, work item, repository, base branch and
 **branch**, whose `parent_session_id` names the completed one. Its task is
 the person's new instruction (their message); the earlier task, the agent's
 summary and the last messages are Lictory's context, quoted as information
-(`continuedContext`). The runner checks out the branch the earlier session
+(`continuedContext`). If the earlier session ended while its question (or
+another request) was still open, the quote ends with that question and the
+agent is told to ask it again with `askPerson` if the new instruction
+leaves it open, so a question is never lost to a continuation; one that
+waited and failed (above) is retried, not continued. The dispatcher's
+follow-ups on a red pull request start the same way
+([claims](claims.md#follow-ups)): continuing is the one way a session
+starts on an earlier session's branch. The runner checks out the branch the earlier session
 pushed (below), and the pushed continuation updates the branch's open pull
 request instead of opening a second (Code skips opening one when another
 session's pull request is open on the branch). It is authorized as starting
@@ -268,10 +275,20 @@ open on the branch, the continuation records that pull request
 (`recordContinuedPullRequest`, "Pushed to pull request #12"). Failed and
 canceled sessions are retried, not continued: their claims were released,
 and a runner pushes only a finished run. Work that was not kept is started
-again with a repository instead. The harness's own conversation is not restored: the agent reads the
-quoted context and the branch, not the earlier transcript (resuming Claude
-Code's or Codex's session would need the runner to keep and hand over the
-harness's session files, on the same runner, and is not built).
+again with a repository instead.
+
+A continuation is a session of its own in every other respect. Its harness
+starts a new conversation (Claude Code, Codex, Gemini CLI and OpenCode
+alike; each resumes only the conversation of its own run on a steering
+message): the agent reads the quoted context and the branch, not the
+earlier transcript, which another runner may hold (handing a harness's
+session files over is not built). Its answers come before other messages
+and a wait nobody answers fails it, as for any session. It waits on, and
+its notices go to, the person who continued it. Its [usage](#usage) is
+its own run's: the earlier session's figures stay on the earlier session,
+and the agent's week counts each session once. It takes a place among its
+agent's sessions at once and gets a fresh work limit ([limits](#limits)):
+the earlier session's work ended when it completed.
 
 A queued session that no online runner may take (none reports its agent's
 harness, none is online, or the only ones are other people's personal

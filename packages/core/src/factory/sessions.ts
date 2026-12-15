@@ -1083,6 +1083,15 @@ async function continuedContext(
             : "A person";
       return [`${author}: ${clip(text, CONTINUED_MESSAGE)}`];
     });
+  // What it asked last, if the session ended before anyone answered (a
+  // runner that completed anyway): kept, so the question is not lost.
+  const [asked] = await tx
+    .select({ title: s.agentApproval.title, status: s.agentApproval.status })
+    .from(s.agentApproval)
+    .where(eq(s.agentApproval.sessionId, parent.id))
+    .orderBy(desc(s.agentApproval.createdAt))
+    .limit(1);
+  const unanswered = asked?.status === "expired" ? asked.title.trim() : null;
   return [
     parent.branch && (parent.repositoryId ?? parent.repositoryUrl)
       ? `You continue an earlier session of yours on its branch, ${parent.branch}: your worktree starts from what it pushed.`
@@ -1098,16 +1107,46 @@ async function continuedContext(
       ? clip(parent.resultSummary.trim(), CONTINUED_SUMMARY)
       : "(none)",
     ...(messages.length ? ["", "Its last messages:", ...messages] : []),
+    ...(unanswered
+      ? [
+          "",
+          "It ended before anyone answered what you asked:",
+          clip(unanswered, CONTINUED_MESSAGE),
+        ]
+      : []),
     "earlier-session>>>",
+    ...(unanswered
+      ? [
+          "",
+          `If the new task does not answer that question and you still need the answer, ask it again with ${agent.kind === "hosted" ? "ask_person" : "askPerson"}.`,
+        ]
+      : []),
   ].join("\n");
 }
 
-// A person continues a completed session: a new session for the same
-// agent, item, repository and branch, whose task is the person's new
-// instruction, so its pushes land on the earlier session's pull request.
-// The earlier session is never reopened or changed, and at most one session
-// continues it (a later one continues the newer session). Authorized as
-// starting a session with that agent on that item.
+// What a server caller (the dispatcher's follow-up launcher) sets on a
+// continuation besides the task; never a capability's input.
+export type ContinuationOptions = {
+  // A stable id: a second launch returns the session the first started.
+  sessionId?: string;
+  title?: string;
+  // Told after the earlier session's quote.
+  context?: string;
+  startedByPolicy?: StartSessionInput["startedByPolicy"];
+  // The channel the caller chose (the policy's reporting channel), instead
+  // of the earlier session's thread.
+  channel?: { channelId: string | null };
+};
+
+// Continues a completed session: a new session for the same agent, item,
+// repository and branch, so its pushes land on the earlier session's pull
+// request. A person's continuation's task is their new instruction; the
+// dispatcher's follow-ups (claims/follow-up.ts) start the same way. This is
+// the one way to start a session on an earlier session's branch. The
+// earlier session is never reopened or changed, and at most one session
+// continues it (a later one continues the newer session), so two runs never
+// push to one branch. Authorized as starting a session with that agent on
+// that item.
 export async function continueSession(
   db: Database,
   actor: SessionActor,
@@ -1117,6 +1156,7 @@ export async function continueSession(
     text: string;
     mutationId?: string;
   },
+  server: ContinuationOptions = {},
 ) {
   return writeAndPublish(db, input.organizationId, async (tx, publish) => {
     const { organizationId } = input;
@@ -1133,9 +1173,9 @@ export async function continueSession(
     assertAgentProject(actor.agent, parent.projectId);
     const agent = await agentOf(tx, parent);
     await assertCanStart(tx, actor.userId, agent);
-    const sessionId = input.mutationId
-      ? derivedId(input.mutationId)
-      : crypto.randomUUID();
+    const sessionId =
+      server.sessionId ??
+      (input.mutationId ? derivedId(input.mutationId) : crypto.randomUUID());
     // A retried continue returns the session it created.
     const [again] = await tx
       .select()
@@ -1173,7 +1213,7 @@ export async function continueSession(
     // session of a thread, so the conversation carries on in one place.
     let thread: { channelId: string; threadRootMessageId: string } | null =
       null;
-    if (parent.channelId && parent.threadRootMessageId) {
+    if (!server.channel && parent.channelId && parent.threadRootMessageId) {
       const access = await readChannelAccess(
         tx,
         organizationId,
@@ -1206,20 +1246,27 @@ export async function continueSession(
         organizationId,
         agentId: parent.agentId,
         prompt: input.text,
-        title: parent.title,
+        title: server.title ?? parent.title,
         workItemId: parent.workItemId,
         repositoryUrl: parent.repositoryUrl,
         repositoryId: parent.repositoryId,
         baseBranch: parent.baseBranch,
         branch: parent.branch,
-        channelId: thread?.channelId ?? null,
+        channelId: server.channel
+          ? server.channel.channelId
+          : (thread?.channelId ?? null),
         threadRootMessageId: thread?.threadRootMessageId ?? null,
         maxAttempts: parent.maxAttempts,
-        context: await continuedContext(tx, parent, agent),
+        context: [
+          await continuedContext(tx, parent, agent),
+          ...(server.context ? [server.context] : []),
+        ].join("\n\n"),
+        startedByPolicy: server.startedByPolicy ?? null,
         parentSessionId: parent.id,
         sessionId,
       },
       publish,
+      { trustedChannel: Boolean(server.channel) },
     );
     // The earlier session's page links to it ("Continued by").
     await projectSession(tx, parent);

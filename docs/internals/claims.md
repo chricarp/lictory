@@ -293,21 +293,34 @@ would push a fix. A claim gets a follow-up when, at a dispatcher run:
 - its project is on **Build or Autopilot** and the policy still names its
   agent as an implementer it can start, which an online runner can run
   (Assist: people start every session, by hand as before);
-- the claim is `active` and its session has completed (none is queued,
+- the claim is `active` and its session has completed, and so has the
+  newest session continuing it, if a person continued it (none is queued,
   runs or waits);
 - the item has exactly **one open pull request**, opened by that agent's
-  session, not a draft, with no required check still running on its head;
+  session on the branch the claim's sessions pushed, not a draft, with no
+  required check still running on its head;
 - and the head has **failing required checks**, or a current review
   recorded in Lictory (the reviewer agent's or a person's) that **requests
   changes**, or the host's decision is "changes requested".
 
-The follow-up is a session for the same agent, as its owner, on the pull
+The follow-up [continues](factory.md#agent-sessions) the session that
+pushed the head (`continueSession`, the one way a session starts on an
+earlier session's branch): the same agent, as its owner, on the pull
 request's branch and repository, attributed to the policy and the
 administrator who set it, reporting to the policy's channel like any
 dispatched session. Its task names the pull request, the head and the
-round; the failing check names and review bodies are quoted in its context
-as information, never as instructions, and grant nothing beyond the
-agent's scope. Its commits update the same pull request (Code opens nothing
+round; its context quotes the earlier session, then the failing check names
+and review bodies, all as information, never as instructions, granting
+nothing beyond the agent's scope. Because a session is continued once, a
+follow-up and a person's continuation never run on the branch together:
+while a person's continuation is queued or at work, no follow-up is
+planned; a person who continues the session first makes the follow-up's
+start back off ("a person continued the agent's session on this branch
+first"); and once a follow-up started, the session it continues is
+continued already, so the person continues the follow-up when it ends. A
+person's continuation is not a round: rounds count only the dispatcher's
+`claim_follow_up` entries, so the head that continuation pushes is followed
+up like any other. Its commits update the same pull request (Code opens nothing
 for another session's branch). The started session becomes the claim's
 session, so the claim follows it: renewed while it is queued for a runner
 (like a first dispatch, waiting is not a failure, plans no other follow-up

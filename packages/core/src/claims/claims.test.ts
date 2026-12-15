@@ -1419,6 +1419,8 @@ void test("follow-ups: failing checks and requested changes send the agent back 
   assert.equal(first.agentId, "forge");
   assert.equal(first.ownerId, f.ada);
   assert.deepEqual(first.followUp, {
+    // The claim's session pushed the head (no session row here).
+    continues: "session-1",
     pullRequestId: "pr-7",
     number: 7,
     title: "acme/payments#7 Reuse transaction IDs",
@@ -1553,6 +1555,7 @@ void test("follow-ups: none while the session runs, for someone else's pull requ
     prompt: "Implement it",
     workItemId: spec,
     status: "running",
+    branch: "lictory/pay-1-reuse-ids",
   } as typeof s.agentSession.$inferInsert);
   evidence = { connected: true, pullRequests: [agentPr("h1", red(["test"]))] };
   await runDispatcher(db);
@@ -1565,11 +1568,18 @@ void test("follow-ups: none while the session runs, for someone else's pull requ
   assert.equal(followUps().length, 0);
   await sessionStatus(claim.agentSessionId!, "completed");
 
-  // A pull request a person opened, a draft, or two open ones.
+  // A pull request a person opened, a draft, two open ones, or one on a
+  // branch the claim's session did not push.
   for (const pullRequests of [
     [agentPr("h1", { ...red(["test"]), agentId: null, openedByAgent: false })],
     [agentPr("h1", { ...red(["test"]), draft: true })],
     [agentPr("h1", red(["test"])), { ...agentPr("x1"), id: "pr-8" }],
+    [
+      agentPr("h1", {
+        ...red(["test"]),
+        branch: { repositoryId: "repo-1", head: "lictory/other", base: "main" },
+      }),
+    ],
   ]) {
     evidence = { connected: true, pullRequests };
     await runDispatcher(db);
@@ -1581,6 +1591,28 @@ void test("follow-ups: none while the session runs, for someone else's pull requ
   await buildPolicy(f, "assist");
   await runDispatcher(db);
   assert.equal(followUps().length, 0);
+
+  // A person continued the claim's session on its branch: while that
+  // session is queued or at work, the dispatcher sends nobody there.
+  await buildPolicy(f);
+  const continued = crypto.randomUUID();
+  await db.insert(s.agentSession).values({
+    id: continued,
+    organizationId: f.organizationId,
+    agentId: "forge",
+    requestedById: f.ada,
+    title: "Implement",
+    prompt: "Also handle partial refunds",
+    workItemId: spec,
+    status: "running",
+    branch: "lictory/pay-1-reuse-ids",
+    parentSessionId: claim.agentSessionId,
+  } as typeof s.agentSession.$inferInsert);
+  await runDispatcher(db);
+  assert.equal(followUps().length, 0);
+  // It completed with the head still red: the follow-up continues it, and
+  // the person's continuation used no round.
+  await sessionStatus(continued, "completed");
   // Back on Build, but a person canceled the follow-up before the
   // dispatcher linked it: the claim keeps its session and says why, and
   // the item is held until someone retries.
@@ -1597,6 +1629,8 @@ void test("follow-ups: none while the session runs, for someone else's pull requ
   await buildPolicy(f);
   await runDispatcher(db);
   assert.equal(followUps().length, 1);
+  assert.equal(followUps()[0]!.followUp?.continues, continued);
+  assert.equal(followUps()[0]!.followUp?.round, 1);
   const refused = await f.claimRow(claim.id);
   assert.equal(refused.agentSessionId, "session-1");
   assert.match(String(refused.lastProgress), /#7: its session was canceled/);

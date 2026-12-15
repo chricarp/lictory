@@ -1334,6 +1334,106 @@ void test("continuing a completed session starts a new one on its branch, linked
   );
 });
 
+void test("a continuation carries a question its session ended without an answer, counts its own usage and waits on whoever continued it", async () => {
+  const ownerId = await user("Ada");
+  const memberId = await user("Grace");
+  const organizationId = await organization(ownerId, [memberId]);
+  const agent = await createAgent(ownerId, organizationId, { shared: true });
+  const machineRow = await runner(ownerId, organizationId, false);
+  const parent = await start(ownerId, organizationId, agent.id);
+  const lease = (await claimSession(db, machineRow))!;
+  await startRun(db, machineRow, parent.id, lease.leaseToken);
+  const token = (await authenticateAccessToken(db, lease.lictory.token))!;
+  await invoke(
+    context({
+      userId: token.userId,
+      surface: "mcp",
+      tokenId: token.tokenId,
+      agent: token.agent,
+    }),
+    "askPerson",
+    { organizationId, question: "Refund in the original currency?" },
+  );
+  assert.equal((await sessionRow(parent.id)).status, "waiting");
+  // A runner that completes anyway (one without the wait for answers):
+  // the question expires with the run.
+  const first = { inputTokens: 10_000, outputTokens: 800, turns: 3 };
+  await completeRun(db, machineRow, parent.id, {
+    leaseToken: lease.leaseToken,
+    outcome: "completed",
+    summary: "Refunds in the account's currency.",
+    lastSeq: 0,
+    usage: first,
+  });
+
+  // Grace continues it. The question is not lost: the agent reads it in
+  // the quote and is told to ask again if her instruction leaves it open.
+  const { session: child } = (await invoke(
+    web(memberId),
+    "continueAgentSession",
+    { organizationId, sessionId: parent.id, text: "Also partial refunds." },
+  )) as { session: SessionEntity };
+  const assignment = (await claimSession(db, machineRow))!;
+  assert.equal(assignment.sessionId, child.id);
+  assert.ok(
+    assignment.prompt.includes(
+      [
+        "It ended before anyone answered what you asked:",
+        "Refund in the original currency?",
+        "earlier-session>>>",
+        "",
+        "If the new task does not answer that question and you still need the answer, ask it again with askPerson.",
+      ].join("\n"),
+    ),
+    assignment.prompt,
+  );
+  await startRun(db, machineRow, child.id, assignment.leaseToken);
+
+  // It waits on Grace, who continued it, like any session she starts.
+  await appendRunnerEvents(db, machineRow, child.id, assignment.leaseToken, [
+    {
+      seq: 1,
+      type: "status",
+      data: { phase: "awaiting_message", message: "Waiting." },
+    },
+  ]);
+  const waiting = (
+    await db
+      .select()
+      .from(s.notificationEvent)
+      .where(eq(s.notificationEvent.organizationId, organizationId))
+  )
+    .flatMap((e) => e.notices)
+    .filter((n) => n.kind === "agent_session_waiting");
+  assert.deepEqual(
+    waiting.map((n) => [n.userIds, n.detail?.sessionId]),
+    [[[memberId], child.id]],
+  );
+
+  // Its usage is its own: the earlier session's stays, and the agent's
+  // week counts each once.
+  const second = { inputTokens: 4_000, outputTokens: 200, turns: 1 };
+  await completeRun(db, machineRow, child.id, {
+    leaseToken: assignment.leaseToken,
+    outcome: "completed",
+    lastSeq: 1,
+    usage: second,
+  });
+  assert.deepEqual(Object.values((await sessionRow(parent.id)).usage ?? {}), [
+    first,
+  ]);
+  const { since: _since, ...week } = (await invoke(
+    web(ownerId),
+    "getAgentUsage",
+    { organizationId, agentId: agent.id },
+  )) as { since: string };
+  assert.deepEqual(week, {
+    sessions: 2,
+    reported: 2,
+    usage: { inputTokens: 14_000, outputTokens: 1_000, turns: 4 },
+  });
+});
+
 void test("a canceled continuation frees the session it continued; failed and canceled sessions are retried, not continued", async () => {
   const ownerId = await user("Ada");
   const organizationId = await organization(ownerId);
