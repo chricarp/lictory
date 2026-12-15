@@ -513,6 +513,12 @@ async function implement(f: Fixture, repo: { externalId: string }) {
 
 void test("the workspace is the session's repository, else the project's default, else its first, with a credential for it", async () => {
   const f = await fixture();
+  // Every session claimed here stays working: more than Forge's default
+  // limit of sessions at once.
+  await db
+    .update(s.agent)
+    .set({ maxConcurrentSessions: 10 })
+    .where(eq(s.agent.id, f.forge.id));
   const item = await f.task("Refunds over the API");
   const start = (input: { repositoryId?: string; agentId?: string } = {}) =>
     startSession(

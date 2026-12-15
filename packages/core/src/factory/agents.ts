@@ -11,6 +11,7 @@ import {
 } from "@lictory/core/domain/service";
 import {
   agentEntity,
+  SESSION_LIMITS,
   type SteeringVersion,
 } from "@lictory/core/factory/entities";
 import { harnessIds, type HarnessId } from "@lictory/core/factory/protocol";
@@ -343,6 +344,9 @@ export async function updateAgent(
   changes: Partial<Omit<AgentInput, "kind" | "instructions">> & {
     // Where it works: an agent moves between a runner and Lictory.
     kind?: "runner" | "hosted";
+    // Limits of its runner sessions (docs/internals/factory.md#limits).
+    maxWorkMinutes?: number;
+    maxConcurrentSessions?: number;
   },
 ) {
   return factoryWrite(db, organizationId, async (tx) => {
@@ -395,6 +399,30 @@ export async function updateAgent(
       { ...changes, kind: kind as AgentInput["kind"] },
       current,
     );
+    const limit = (
+      value: number | undefined,
+      min: number,
+      max: number,
+      problem: string,
+    ) => {
+      if (
+        value !== undefined &&
+        !(Number.isInteger(value) && value >= min && value <= max)
+      )
+        throw new DomainError("validation", problem);
+    };
+    limit(
+      changes.maxWorkMinutes,
+      SESSION_LIMITS.workMinutes.min,
+      SESSION_LIMITS.workMinutes.max,
+      `Set the work limit between ${SESSION_LIMITS.workMinutes.min} and ${SESSION_LIMITS.workMinutes.max} minutes.`,
+    );
+    limit(
+      changes.maxConcurrentSessions,
+      SESSION_LIMITS.concurrent.min,
+      SESSION_LIMITS.concurrent.max,
+      `Set the sessions at once between ${SESSION_LIMITS.concurrent.min} and ${SESSION_LIMITS.concurrent.max}.`,
+    );
     const [row] = await tx
       .update(s.agent)
       .set({
@@ -425,6 +453,15 @@ export async function updateAgent(
           projectIds: changes.projectIds?.length ? changes.projectIds : null,
         }),
         ...(changes.shared !== undefined && { shared: changes.shared }),
+        // Only runner sessions have these limits.
+        ...(changes.maxWorkMinutes !== undefined &&
+          kind === "runner" && {
+            maxWorkMinutes: changes.maxWorkMinutes,
+          }),
+        ...(changes.maxConcurrentSessions !== undefined &&
+          kind === "runner" && {
+            maxConcurrentSessions: changes.maxConcurrentSessions,
+          }),
         ...(changes.defaultRunnerId !== undefined &&
           kind === "runner" && {
             defaultRunnerId: changes.defaultRunnerId,
@@ -442,6 +479,9 @@ export async function updateAgent(
     const homeChanged =
       row!.homeProjectId !== current.homeProjectId ||
       row!.homeTeamId !== current.homeTeamId;
+    const limitsChanged =
+      row!.maxWorkMinutes !== current.maxWorkMinutes ||
+      row!.maxConcurrentSessions !== current.maxConcurrentSessions;
     await recordAuditEvent(tx, {
       organizationId,
       actor: { id: userId },
@@ -464,6 +504,20 @@ export async function updateAgent(
                   teamId: current.homeTeamId,
                 },
                 to: { projectId: row!.homeProjectId, teamId: row!.homeTeamId },
+              },
+            }
+          : {}),
+        ...(limitsChanged
+          ? {
+              limits: {
+                from: {
+                  maxWorkMinutes: current.maxWorkMinutes,
+                  maxConcurrentSessions: current.maxConcurrentSessions,
+                },
+                to: {
+                  maxWorkMinutes: row!.maxWorkMinutes,
+                  maxConcurrentSessions: row!.maxConcurrentSessions,
+                },
               },
             }
           : {}),

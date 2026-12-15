@@ -108,6 +108,13 @@ export const agent = pgTable(
     defaultRunnerId: text("default_runner_id").references(() => runner.id, {
       onDelete: "set null",
     }),
+    // Limits of its runner sessions (docs/internals/factory.md#limits): how
+    // long one may work (time waiting on a person does not count) and how
+    // many it works at once. Its owner raises them.
+    maxWorkMinutes: integer("max_work_minutes").notNull().default(120),
+    maxConcurrentSessions: integer("max_concurrent_sessions")
+      .notNull()
+      .default(3),
     createdById: text("created_by_id")
       .notNull()
       .references(() => user.id),
@@ -126,6 +133,10 @@ export const agent = pgTable(
     check("agent_handle_format", sql`${t.handle} ~ '^[a-z][a-z0-9_]{2,29}$'`),
     check("agent_name_present", sql`length(trim(${t.name})) > 0`),
     check("agent_role_length", sql`length(${t.role}) <= 60`),
+    check(
+      "agent_session_limits",
+      sql`${t.maxWorkMinutes} between 5 and 1440 and ${t.maxConcurrentSessions} between 1 and 20`,
+    ),
     check(
       "agent_home_team_project",
       sql`${t.homeTeamId} is null or ${t.homeProjectId} is not null`,
@@ -391,6 +402,11 @@ export const agentSession = pgTable(
     error: text("error"),
     attempts: integer("attempts").notNull().default(0),
     maxAttempts: integer("max_attempts").notNull().default(3),
+    // Working time (assigned or running; waiting on a person does not
+    // count): seconds of earlier stretches, and when the current one began
+    // (null while it is not working). Kept by store.ts's updateSession.
+    workedSeconds: integer("worked_seconds").notNull().default(0),
+    workingSince: timestamp("working_since", { withTimezone: true }),
     leaseToken: text("lease_token"),
     leaseExpiresAt: timestamp("lease_expires_at", { withTimezone: true }),
     // Last event sequence written, and the runner's last accepted batch

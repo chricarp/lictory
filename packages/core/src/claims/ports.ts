@@ -22,6 +22,9 @@ export type FactoryAgent = {
   projectIds: string[] | null;
   // Runner agents can be dispatched; external MCP agents claim by themselves.
   dispatchable: boolean;
+  // More sessions it can take before its limit of sessions at once (its
+  // queued and working ones count); a dispatcher starts no more than this.
+  spareSessions: number;
   // An online runner may take its sessions now (its harness, its owner's
   // runner if personal). Capacity is left out: a full runner takes the
   // session when a slot frees. The dispatcher reserves work only for these.

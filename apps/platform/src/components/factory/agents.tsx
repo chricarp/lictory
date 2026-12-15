@@ -3,7 +3,10 @@ import { useSearchParams } from "@lictory/platform/lib/navigation";
 import { Archive, Check, Pencil, Play, Plus, RotateCcw } from "lucide-react";
 import { Textarea } from "@ui-sdk/react/textarea";
 import { callCapability } from "@lictory/core/capabilities/client";
-import type { AgentEntity } from "@lictory/core/factory/entities";
+import {
+  SESSION_LIMITS,
+  type AgentEntity,
+} from "@lictory/core/factory/entities";
 import { harnessIds, harnessLabels } from "@lictory/core/factory/protocol";
 import { cn } from "@lictory/core/lib/utils";
 import { Button } from "@lictory/ui/button";
@@ -417,6 +420,12 @@ export function AgentDialog({
   const [defaultRunnerId, setDefaultRunnerId] = useState(
     agent?.defaultRunnerId ?? "",
   );
+  const [maxWorkMinutes, setMaxWorkMinutes] = useState(
+    String(agent?.maxWorkMinutes ?? 120),
+  );
+  const [maxConcurrentSessions, setMaxConcurrentSessions] = useState(
+    String(agent?.maxConcurrentSessions ?? 3),
+  );
   const [error, setError] = useState<string | null>(null);
   // A new agent starts on the roles; editing goes straight to the form.
   const [step, setStep] = useState<"role" | "form">(
@@ -456,6 +465,8 @@ export function AgentDialog({
     model: useId(),
     instructions: useId(),
     runner: useId(),
+    workLimit: useId(),
+    concurrent: useId(),
     shared: useId(),
   };
   const projects = directory.projects.filter((p) => !p.archivedAt);
@@ -490,6 +501,12 @@ export function AgentDialog({
           agentId: agent.id,
           ...(kind !== agent.kind && kind !== "external" ? { kind } : {}),
           ...fields,
+          ...(kind === "runner"
+            ? {
+                maxWorkMinutes: Number(maxWorkMinutes),
+                maxConcurrentSessions: Number(maxConcurrentSessions),
+              }
+            : {}),
         });
       else {
         await callCapability("createAgent", {
@@ -765,6 +782,45 @@ export function AgentDialog({
                     </DropdownSelectOption>
                   ))}
                 </DropdownSelect>
+              </div>
+            )}
+            {agent && kind === "runner" && (
+              <div className="grid gap-3 sm:grid-cols-2">
+                <div className="space-y-1.5">
+                  <label htmlFor={ids.workLimit} className={label}>
+                    Work limit{" "}
+                    <span className="font-normal text-muted-foreground">
+                      (minutes)
+                    </span>
+                  </label>
+                  <Input
+                    id={ids.workLimit}
+                    type="number"
+                    inputMode="numeric"
+                    required
+                    min={SESSION_LIMITS.workMinutes.min}
+                    max={SESSION_LIMITS.workMinutes.max}
+                    step={1}
+                    value={maxWorkMinutes}
+                    onChange={(e) => setMaxWorkMinutes(e.target.value)}
+                  />
+                </div>
+                <div className="space-y-1.5">
+                  <label htmlFor={ids.concurrent} className={label}>
+                    Sessions at once
+                  </label>
+                  <Input
+                    id={ids.concurrent}
+                    type="number"
+                    inputMode="numeric"
+                    required
+                    min={SESSION_LIMITS.concurrent.min}
+                    max={SESSION_LIMITS.concurrent.max}
+                    step={1}
+                    value={maxConcurrentSessions}
+                    onChange={(e) => setMaxConcurrentSessions(e.target.value)}
+                  />
+                </div>
               </div>
             )}
             {/* Steering changes later are versioned on the agent's page. */}

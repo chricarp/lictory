@@ -322,7 +322,7 @@ export function workerJobs(
           limit: FACTORY_LEASE_BATCH,
         });
         return {
-          more: counts.requeued + counts.failed === FACTORY_LEASE_BATCH,
+          more: counts.requeued + counts.failed >= FACTORY_LEASE_BATCH,
           counts,
         };
       },
