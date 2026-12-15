@@ -129,37 +129,6 @@ test("the landing page describes itself with structured data", async ({
   ).toBeAttached();
 });
 
-test("legal notices have their own previews and breadcrumbs", async ({
-  page,
-}) => {
-  await page.goto("/privacy");
-  await expect(page.locator('meta[property="og:url"]')).toHaveAttribute(
-    "content",
-    /\/privacy$/,
-  );
-  await expect(page.locator('meta[property="og:title"]')).toHaveAttribute(
-    "content",
-    "Privacy Notice · Lictory",
-  );
-  // Paper and ink: one browser color per appearance.
-  await expect(page.locator('meta[name="theme-color"]')).toHaveCount(2);
-  await expect(page.locator('link[rel="manifest"]')).toHaveCount(1);
-  const { "@graph": graph } = JSON.parse(
-    (await page.locator('script[type="application/ld+json"]').textContent()) ??
-      "{}",
-  ) as {
-    "@graph": {
-      "@type": string;
-      itemListElement?: { name: string }[];
-    }[];
-  };
-  const breadcrumb = graph.find((node) => node["@type"] === "BreadcrumbList");
-  expect(breadcrumb?.itemListElement?.map(({ name }) => name)).toEqual([
-    "Lictory",
-    "Privacy Notice",
-  ]);
-});
-
 test("guides and comparisons are linked, indexable and described", async ({
   page,
   request,

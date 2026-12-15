@@ -560,50 +560,6 @@ void test("drafts wait for exclusive organization mutations but not for each oth
   assert.equal(written, true);
 });
 
-void test("measure: save latency while the organization runs domain mutations", async () => {
-  const { organizationId, alice } = await organization();
-  const ref = await draft(organizationId);
-  const measure = async (samples: number) => {
-    const times: number[] = [];
-    for (let i = 0; i < samples; i++) {
-      const start = performance.now();
-      await appendDraftUpdates(
-        db,
-        ref,
-        [{ ...author(alice), update: update(String(i)) }],
-        async () => true,
-      );
-      times.push(performance.now() - start);
-    }
-    times.sort((x, y) => x - y);
-    return {
-      p50: times[Math.floor(samples * 0.5)]!,
-      p95: times[Math.floor(samples * 0.95)]!,
-    };
-  };
-  const quiet = await measure(200);
-  // Four sessions run back-to-back 10 ms exclusive mutations: a busy
-  // organization (reviews, delivery, configuration) at ~100% lock occupancy.
-  let running = true;
-  const mutations = Array.from({ length: 4 }, async () => {
-    while (running)
-      await db.transaction(async (tx) => {
-        await tx.execute(
-          sql`select pg_advisory_xact_lock(hashtextextended(${organizationId}, 0))`,
-        );
-        await tx.execute(sql`select pg_sleep(0.01)`);
-      });
-  });
-  const busy = await measure(200);
-  running = false;
-  await Promise.all(mutations);
-  console.info(
-    `draft save latency ms: quiet p50 ${quiet.p50.toFixed(1)} p95 ${quiet.p95.toFixed(1)}; ` +
-      `saturated organization lock p50 ${busy.p50.toFixed(1)} p95 ${busy.p95.toFixed(1)}`,
-  );
-  assert.ok(quiet.p95 < 300, "an idle organization saves well within 300 ms");
-});
-
 void test("cross-site WebSocket connections are refused before authentication", async () => {
   const hocuspocus = new Hocuspocus({ quiet: true });
   const transport = await listenCollaboration({

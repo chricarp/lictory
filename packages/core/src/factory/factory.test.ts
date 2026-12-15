@@ -1254,6 +1254,102 @@ void test("an agent waiting for a person's next message waits on them, and a ret
   setSessionThreadPublisher(null);
 });
 
+void test("a session waiting for its requester's next message tells them once per wait and is waiting on them everywhere", async () => {
+  const ownerId = await user("Ada");
+  const memberId = await user("Grace");
+  const otherId = await user("Linus");
+  const organizationId = await organization(ownerId, [memberId, otherId]);
+  const agent = await createAgent(ownerId, organizationId, { shared: true });
+  const machineRow = await runner(ownerId, organizationId, false);
+  const session = await start(memberId, organizationId, agent.id);
+  const lease = (await claimSession(db, machineRow))!;
+  await startRun(db, machineRow, session.id, lease.leaseToken);
+  const awaiting = (seq: number) => ({
+    seq,
+    type: "status",
+    data: {
+      phase: "awaiting_message",
+      message: "Waiting for the next message.",
+    },
+  });
+  const notices = async () =>
+    (
+      await db
+        .select()
+        .from(s.notificationEvent)
+        .where(eq(s.notificationEvent.organizationId, organizationId))
+    )
+      .flatMap((e) => e.notices)
+      .filter((n) => n.kind === "agent_session_waiting");
+  await appendRunnerEvents(db, machineRow, session.id, lease.leaseToken, [
+    event(1, "Which currency first?"),
+    awaiting(2),
+  ]);
+  assert.equal((await sessionRow(session.id)).status, "waiting");
+  // The requester hears it, not the agent's owner.
+  const [told] = await notices();
+  assert.deepEqual(told?.userIds, [memberId]);
+  assert.equal(told?.detail?.sessionId, session.id);
+  assert.equal(
+    describeNotification(
+      { kind: "agent_session_waiting", detail: told.detail ?? {} },
+      "Lictory",
+    ).headline,
+    "Forge waits for your next message",
+  );
+  // Still the same wait: no second notice.
+  await appendRunnerEvents(db, machineRow, session.id, lease.leaseToken, [
+    awaiting(3),
+  ]);
+  assert.equal((await notices()).length, 1);
+  // Home's and the Inbox's Waiting on you list it for the requester and the
+  // agent's owner (`waitsOnMe`); so does listAgentApprovalsWaiting.
+  const waiting = async (userId: string) =>
+    (
+      (await invoke(web(userId), "listAgentApprovalsWaiting", {
+        organizationId,
+      })) as { approvals: { sessionId: string; approvalId: string | null }[] }
+    ).approvals;
+  assert.deepEqual(
+    (await waiting(memberId)).map((w) => [w.sessionId, w.approvalId]),
+    [[session.id, null]],
+  );
+  assert.equal((await waiting(ownerId)).length, 1);
+  assert.deepEqual(await waiting(otherId), []);
+  // Answered, it works and leaves; the next wait is told again.
+  await appendRunnerEvents(db, machineRow, session.id, lease.leaseToken, [
+    { seq: 4, type: "status", data: { phase: "working" } },
+  ]);
+  assert.deepEqual(await waiting(memberId), []);
+  await appendRunnerEvents(db, machineRow, session.id, lease.leaseToken, [
+    event(5, "And the rounding?"),
+    awaiting(6),
+  ]);
+  assert.equal((await notices()).length, 2);
+  // One batch can answer a wait and start the next: told again.
+  await appendRunnerEvents(db, machineRow, session.id, lease.leaseToken, [
+    { seq: 7, type: "status", data: { phase: "working" } },
+    event(8, "Banker's rounding, then?"),
+    awaiting(9),
+  ]);
+  assert.equal((await notices()).length, 3);
+  // A question with an approval request asks for itself, and is listed once
+  // per request rather than also as a wait.
+  await appendRunnerEvents(db, machineRow, session.id, lease.leaseToken, [
+    { seq: 10, type: "status", data: { phase: "working" } },
+    {
+      seq: 11,
+      type: "approval_request",
+      data: { requestId: "tool-1", title: "Run the migration", tool: "Bash" },
+    },
+    awaiting(12),
+  ]);
+  assert.equal((await notices()).length, 3);
+  const [asked] = await waiting(memberId);
+  assert.ok(asked?.approvalId);
+  assert.equal((await waiting(memberId)).length, 1);
+});
+
 void test("approval requests are answered only by the requester or the agent's owner", async () => {
   const ownerId = await user("Ada");
   const memberId = await user("Grace");

@@ -1521,6 +1521,8 @@ export async function appendRunnerEvents(
       expected++;
     }
     let status = session.status;
+    // A wait for the next message began in this batch (and is still on).
+    let startedWait = false;
     let summary = session.resultSummary;
     const approvals: string[] = [];
     // Each request's place in the log, so the thread hears it in order.
@@ -1580,14 +1582,17 @@ export async function appendRunnerEvents(
         if (
           phase === runnerPhases.awaitingMessage &&
           (status === "assigned" || status === "running")
-        )
+        ) {
           status = "waiting";
-        else if (
+          startedWait = true;
+        } else if (
           phase === runnerPhases.working &&
           status === "waiting" &&
           !(await pendingApprovals(tx, session.id))
-        )
+        ) {
           status = "running";
+          startedWait = false;
+        }
       }
       stored.push({ type: event.type, data: event.data, at: when });
     }
@@ -1674,6 +1679,26 @@ export async function appendRunnerEvents(
     // Waiting on a message (or working again) changes the card and the claim.
     if (!approvals.length && row.status !== session.status)
       publish(threadEvent(row, "status"));
+    // Waiting for its requester's next message asks them once per wait (an
+    // approval request asks for itself, above). A batch can answer one wait
+    // and start the next (working, a reply, waiting again).
+    if (!approvals.length && row.status === "waiting" && startedWait) {
+      const agent = await agentOf(tx, row);
+      await queueNotifications(tx, row.organizationId, [
+        {
+          userIds: [row.requestedById],
+          kind: "agent_session_waiting",
+          actorId: null,
+          detail: {
+            sessionId: row.id,
+            sessionTitle: row.title,
+            agentId: agent.id,
+            agentName: agent.name,
+          },
+          dedupeKey: `agent-session-waiting:${row.id}:${row.eventSequence}`,
+        },
+      ]);
+    }
     // The thread hears the agent's answers and its requests in the order it
     // said them (an answer to a steer, then the request that followed), so
     // the conversation reads in order; events publish one after the other.
@@ -2258,7 +2283,10 @@ export async function takeHostedSession(
   });
 }
 
-// Sessions waiting on this person: approval requests they may answer.
+// Sessions waiting on this person (they started it or own its agent), by
+// the rule Home's and the Inbox's Waiting on you use: one entry per
+// approval request they may answer, and one for a session that waits for
+// the next message with nothing to approve (`approvalId` null).
 export async function waitingOn(
   db: Database,
   userId: string,
@@ -2267,26 +2295,37 @@ export async function waitingOn(
   await authorize(db, userId, organizationId);
   const rows = await db
     .select({ session: s.agentSession, approval: s.agentApproval })
-    .from(s.agentApproval)
-    .innerJoin(s.agentSession, eq(s.agentSession.id, s.agentApproval.sessionId))
+    .from(s.agentSession)
     .innerJoin(s.agent, eq(s.agent.id, s.agentSession.agentId))
-    .where(
+    .leftJoin(
+      s.agentApproval,
       and(
         eq(s.agentApproval.organizationId, organizationId),
+        eq(s.agentApproval.sessionId, s.agentSession.id),
         eq(s.agentApproval.status, "pending"),
+      ),
+    )
+    .where(
+      and(
+        eq(s.agentSession.organizationId, organizationId),
+        eq(s.agentSession.status, "waiting"),
         or(
           eq(s.agentSession.requestedById, userId),
           eq(s.agent.ownerId, userId),
         ),
       ),
     )
-    .orderBy(asc(s.agentApproval.createdAt))
+    .orderBy(
+      asc(
+        sql`coalesce(${s.agentApproval.createdAt}, ${s.agentSession.updatedAt})`,
+      ),
+    )
     .limit(100);
   return rows.map(({ session, approval }) => ({
     sessionId: session.id,
     title: session.title,
-    approvalId: approval.id,
-    question: approval.title,
-    askedAt: approval.createdAt.toISOString(),
+    approvalId: approval?.id ?? null,
+    question: approval?.title ?? null,
+    askedAt: (approval?.createdAt ?? session.updatedAt).toISOString(),
   }));
 }

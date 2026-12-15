@@ -1,8 +1,7 @@
 # Documentation site (`docs.lictory.com`)
 
 Follow root `AGENTS.md`. `content/docs/reference/` is generated
-(`bun run mcp:docs`); `apps/marketing/src/lib/writing.test.ts` checks the
-copy rules.
+(`bun run mcp:docs`).
 
 <!-- BEGIN:nextjs-agent-rules -->
 

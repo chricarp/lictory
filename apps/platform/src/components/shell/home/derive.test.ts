@@ -4,7 +4,13 @@ import type {
   StatusCategory,
   WorkItem,
 } from "@lictory/core/contracts/protocol";
+import type { AutonomyLevel } from "@lictory/core/claims/contracts";
+import type { CodePullRequestEntity } from "@lictory/core/code/entities";
 import { deliveryIndex, type Project } from "@lictory/core/lib/work-items";
+import {
+  codePullRequestAttention,
+  pullRequestsWaitingLabel,
+} from "@lictory/platform/components/code/attention";
 import {
   inFlight,
   readyToStart,
@@ -381,5 +387,434 @@ void test("recent outcomes are my delivered work and my agents' finished session
       10,
     ).rows.map((r) => r.key),
     [`item:${delivered.id}`, "session:finished"],
+  );
+});
+
+let prSequence = 0;
+function pullRequest(
+  overrides: Partial<CodePullRequestEntity> = {},
+): CodePullRequestEntity {
+  prSequence += 1;
+  return {
+    type: "codePullRequest",
+    id: `pr-${prSequence}`,
+    organizationId: "org-1",
+    repositoryId: "repo-1",
+    repositoryFullName: "acme/payments",
+    provider: "github",
+    number: prSequence,
+    title: `Pull request ${prSequence}`,
+    bodyExcerpt: "",
+    state: "open",
+    draft: false,
+    authorLogin: "teammate",
+    authorIsBot: false,
+    headBranch: `branch-${prSequence}`,
+    headSha: `sha-${prSequence}`,
+    baseBranch: "main",
+    reviewDecision: "none",
+    requestedReviewers: [],
+    approvedBy: [],
+    mergeable: true,
+    checks: { state: "success", runs: [] },
+    webUrl: `https://github.com/acme/payments/pull/${prSequence}`,
+    mergedAt: null,
+    mergedByLogin: null,
+    closedAt: null,
+    hostCreatedAt: "2026-11-01T00:00:00Z",
+    hostUpdatedAt: `2026-11-0${(prSequence % 9) + 1}T00:00:00Z`,
+    openedById: null,
+    openedVia: null,
+    agentId: null,
+    agentSessionId: null,
+    agentAuthored: false,
+    mergeRequestedById: null,
+    mergedVia: null,
+    reviews: [],
+    links: [],
+    ...overrides,
+  };
+}
+
+void test("code pull requests join waiting on you under Reviews and Your work", () => {
+  const rows = waitingOnYou({
+    items: [
+      {
+        reason: "Review requested",
+        weight: 0,
+        item: { id: "i1", updatedAt: "2026-11-03" },
+      },
+    ],
+    pages: [
+      {
+        reason: "ready_to_merge" as const,
+        pullRequest: { id: "p1", updatedAt: "2026-11-04" },
+      },
+    ],
+    requests: [],
+    pullRequests: [
+      {
+        reason: "ready_to_merge" as const,
+        pullRequest: { id: "c1", hostUpdatedAt: "2026-11-05" },
+      },
+      {
+        reason: "review_requested" as const,
+        pullRequest: { id: "c2", hostUpdatedAt: "2026-11-06" },
+      },
+    ],
+  });
+  assert.deepEqual(
+    rows.map((r) => r.key),
+    ["pr:c2", "item:i1:Review requested", "pr:c1", "page:p1"],
+  );
+  assert.deepEqual(rows.map(waitingGroup), [
+    "reviews",
+    "reviews",
+    "yours",
+    "yours",
+  ]);
+  assert.equal(
+    waitingKinds(rows),
+    "1 pull request to review · 1 review · 1 pull request ready to merge · 1 page change",
+  );
+  const plural = waitingOnYou({
+    items: [],
+    pages: [],
+    requests: [],
+    pullRequests: [
+      {
+        reason: "review_requested" as const,
+        pullRequest: { id: "c3", hostUpdatedAt: "2026-11-02" },
+      },
+      {
+        reason: "review_requested" as const,
+        pullRequest: { id: "c4", hostUpdatedAt: "2026-11-01" },
+      },
+      {
+        reason: "ready_to_merge" as const,
+        pullRequest: { id: "c5", hostUpdatedAt: "2026-11-02" },
+      },
+      {
+        reason: "ready_to_merge" as const,
+        pullRequest: { id: "c6", hostUpdatedAt: "2026-11-01" },
+      },
+    ],
+  });
+  assert.equal(
+    waitingKinds(plural),
+    "2 pull requests to review · 2 pull requests ready to merge",
+  );
+});
+
+void test("codePullRequestAttention surfaces review requests until the person reviews the head", () => {
+  const requested = pullRequest({
+    requestedReviewers: ["AdaLovelace"],
+    checks: { state: "pending", runs: [] },
+  });
+  const draft = pullRequest({
+    draft: true,
+    requestedReviewers: ["adalovelace"],
+  });
+  const merged = pullRequest({
+    state: "merged",
+    requestedReviewers: ["adalovelace"],
+  });
+  const reviewedByMeOnHead = pullRequest({
+    headSha: "head-2",
+    requestedReviewers: ["adalovelace"],
+    reviews: [
+      {
+        id: "r1",
+        decision: "approve",
+        headSha: "head-2",
+        current: true,
+        reviewerId: me,
+        agentId: null,
+        agentName: null,
+        agentSessionId: null,
+        body: "",
+        createdAt: "2026-11-05T00:00:00Z",
+      },
+    ],
+  });
+  // An agent's review or an earlier head's review does not answer my request.
+  const reviewedByAgentOrOlderHead = pullRequest({
+    headSha: "head-2",
+    requestedReviewers: ["adalovelace"],
+    reviews: [
+      {
+        id: "r2",
+        decision: "approve",
+        headSha: "head-2",
+        current: true,
+        reviewerId: me,
+        agentId: "hawk",
+        agentName: "Hawk",
+        agentSessionId: "s-hawk",
+        body: "",
+        createdAt: "2026-11-05T00:00:00Z",
+      },
+      {
+        id: "r3",
+        decision: "approve",
+        headSha: "head-1",
+        current: false,
+        reviewerId: me,
+        agentId: null,
+        agentName: null,
+        agentSessionId: null,
+        body: "",
+        createdAt: "2026-11-04T00:00:00Z",
+      },
+    ],
+  });
+  const result = codePullRequestAttention({
+    pullRequests: [
+      requested,
+      draft,
+      merged,
+      reviewedByMeOnHead,
+      reviewedByAgentOrOlderHead,
+    ],
+    userId: me,
+    myLogins: new Set(["AdaLovelace"]),
+    agentOwner: () => undefined,
+    repositoryProjectIds: () => [],
+    autonomyLevel: () => "assist",
+    canMergeProject: () => false,
+  });
+  assert.deepEqual(
+    result.map((e) => [e.pullRequest.id, e.reason]),
+    [
+      [requested.id, "review_requested"],
+      [reviewedByAgentOrOlderHead.id, "review_requested"],
+    ],
+  );
+});
+
+void test("codePullRequestAttention surfaces green unblocked agent PRs for owners and Build mergers", () => {
+  const myAgentPr = pullRequest({
+    agentId: "forge",
+    agentAuthored: true,
+    openedById: me,
+    links: [
+      { workItemId: "w1", projectId: "assist-proj", source: "agent_session" },
+    ],
+  });
+  // Agent transferred away from me: follows current owner, not openedById.
+  const transferredAgentPr = pullRequest({
+    agentId: "transferred",
+    agentAuthored: true,
+    openedById: me,
+    links: [
+      { workItemId: "w2", projectId: "assist-proj", source: "agent_session" },
+    ],
+  });
+  // Agent owner without merge permission in the repository's projects cannot
+  // merge it in Lictory, so it does not wait as ready to merge.
+  const myAgentNoMergePerm = pullRequest({
+    repositoryId: "repo-build-ro",
+    agentId: "forge",
+    agentAuthored: true,
+    openedById: me,
+    links: [
+      { workItemId: "w2b", projectId: "build-ro", source: "agent_session" },
+    ],
+  });
+  const myAgentUnlinkedRepo = pullRequest({
+    repositoryId: "repo-none",
+    agentId: "forge",
+    agentAuthored: true,
+    openedById: me,
+  });
+  // Someone else's agent in a Build project where I may merge.
+  const buildPr = pullRequest({
+    repositoryId: "repo-build",
+    agentId: "graces-agent",
+    agentAuthored: true,
+    openedById: "grace",
+    links: [
+      { workItemId: "w3", projectId: "build-proj", source: "agent_session" },
+    ],
+  });
+  // An unlinked agent PR falls back to its repository's projects for Build.
+  const unlinkedBuildPr = pullRequest({
+    repositoryId: "repo-build",
+    agentId: "graces-agent",
+    agentAuthored: true,
+    openedById: "grace",
+  });
+  // Human PR in a Build project without a review request does not wait on me.
+  const humanBuildPr = pullRequest({
+    repositoryId: "repo-build",
+    links: [{ workItemId: "w4", projectId: "build-proj", source: "key" }],
+  });
+  // Agent PR in a Build project where I cannot merge does not wait on me.
+  const buildNoPermPr = pullRequest({
+    repositoryId: "repo-build-ro",
+    agentId: "graces-agent",
+    agentAuthored: true,
+    openedById: "grace",
+    links: [
+      { workItemId: "w5", projectId: "build-ro", source: "agent_session" },
+    ],
+  });
+  // PR linked to Assist in a shared repo also serving Build stays Assist.
+  const assistInSharedRepo = pullRequest({
+    repositoryId: "repo-shared",
+    agentId: "graces-agent",
+    agentAuthored: true,
+    openedById: "grace",
+    links: [
+      { workItemId: "w6", projectId: "assist-proj", source: "agent_session" },
+    ],
+  });
+  // Autopilot merges linked agent PRs automatically; does not wait to merge
+  // (whether identified by agentId or agentSessionId alone).
+  const autopilotPr = pullRequest({
+    agentId: "forge",
+    agentSessionId: "s-auto",
+    agentAuthored: true,
+    openedById: me,
+    links: [
+      { workItemId: "w7", projectId: "auto-proj", source: "agent_session" },
+    ],
+  });
+  const autopilotSessionOnlyPr = pullRequest({
+    agentId: null,
+    agentSessionId: "s-auto-only",
+    agentAuthored: true,
+    openedById: me,
+    links: [
+      { workItemId: "w7b", projectId: "auto-proj", source: "agent_session" },
+    ],
+  });
+  // Blockers suppress ready_to_merge.
+  const checksPending = pullRequest({
+    agentId: "forge",
+    agentAuthored: true,
+    checks: { state: "pending", runs: [] },
+  });
+  const checksNone = pullRequest({
+    agentId: "forge",
+    agentAuthored: true,
+    checks: { state: "none", runs: [] },
+  });
+  const checksFailed = pullRequest({
+    agentId: "forge",
+    agentAuthored: true,
+    checks: { state: "failure", runs: [] },
+  });
+  const conflicting = pullRequest({
+    agentId: "forge",
+    agentAuthored: true,
+    mergeable: false,
+  });
+  const hostChangesRequested = pullRequest({
+    agentId: "forge",
+    agentAuthored: true,
+    reviewDecision: "changes_requested",
+  });
+  const lictoryChangesRequested = pullRequest({
+    agentId: "forge",
+    agentAuthored: true,
+    headSha: "sha-blocked",
+    reviews: [
+      {
+        id: "r-chg",
+        decision: "request_changes",
+        headSha: "sha-blocked",
+        current: true,
+        reviewerId: "grace",
+        agentId: "hawk",
+        agentName: "Hawk",
+        agentSessionId: "s-rev",
+        body: "Fix edge case",
+        createdAt: "2026-11-05T00:00:00Z",
+      },
+    ],
+  });
+  // Both review requested and my green agent PR: appears once as review_requested.
+  const bothReviewAndReady = pullRequest({
+    agentId: "forge",
+    agentAuthored: true,
+    requestedReviewers: ["ada"],
+  });
+
+  const autonomy: Record<string, AutonomyLevel> = {
+    "assist-proj": "assist",
+    "build-proj": "build",
+    "build-ro": "build",
+    "auto-proj": "autopilot",
+  };
+  const owners: Record<string, string> = {
+    forge: me,
+    transferred: "grace",
+    "graces-agent": "grace",
+  };
+  const repoProjects: Record<string, string[]> = {
+    "repo-1": ["assist-proj"],
+    "repo-build": ["build-proj"],
+    "repo-build-ro": ["build-ro"],
+    "repo-shared": ["assist-proj", "build-proj"],
+  };
+
+  const result = codePullRequestAttention({
+    pullRequests: [
+      myAgentPr,
+      transferredAgentPr,
+      myAgentNoMergePerm,
+      myAgentUnlinkedRepo,
+      buildPr,
+      unlinkedBuildPr,
+      humanBuildPr,
+      buildNoPermPr,
+      assistInSharedRepo,
+      autopilotPr,
+      autopilotSessionOnlyPr,
+      checksPending,
+      checksNone,
+      checksFailed,
+      conflicting,
+      hostChangesRequested,
+      lictoryChangesRequested,
+      bothReviewAndReady,
+    ],
+    userId: me,
+    myLogins: new Set(["ada"]),
+    agentOwner: (id) => owners[id],
+    repositoryProjectIds: (id) => repoProjects[id] ?? [],
+    autonomyLevel: (id) => autonomy[id] ?? "assist",
+    canMergeProject: (id) => id === "assist-proj" || id === "build-proj",
+  });
+
+  assert.deepEqual(
+    result.map((e) => [e.pullRequest.id, e.reason]),
+    [
+      [myAgentPr.id, "ready_to_merge"],
+      [buildPr.id, "ready_to_merge"],
+      [unlinkedBuildPr.id, "ready_to_merge"],
+      [bothReviewAndReady.id, "review_requested"],
+    ],
+  );
+});
+
+void test("pullRequestsWaitingLabel expresses the Code slice of the Waiting on you total", () => {
+  assert.equal(pullRequestsWaitingLabel(0, 3), null);
+  assert.equal(
+    pullRequestsWaitingLabel(1, 1),
+    "1 waiting on you, a pull request",
+  );
+  assert.equal(
+    pullRequestsWaitingLabel(2, 2),
+    "2 waiting on you, all pull requests",
+  );
+  assert.equal(
+    pullRequestsWaitingLabel(1, 4),
+    "1 of the 4 waiting on you is a pull request",
+  );
+  assert.equal(
+    pullRequestsWaitingLabel(2, 5),
+    "2 of the 5 waiting on you are pull requests",
   );
 });

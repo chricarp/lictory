@@ -436,9 +436,9 @@ A window of a session's event log, oldest first. Pass `before` (a sequence) to r
 
 ### `listAgentApprovalsWaiting`
 
-**List approval requests waiting on me.** Query (read tokens too)
+**List agent sessions waiting on me.** Query (read tokens too)
 
-Questions agent sessions asked that you may answer (you started the session or own the agent).
+Agent sessions waiting on you (you started the session or own the agent): one entry per approval request you may answer, and one with `approvalId` null for a session waiting for the next message (answer it with [sendAgentSessionMessage](/reference/mcp/factory#sendagentsessionmessage)).
 
 | Field            | Type   | Required | Description                                           |
 | ---------------- | ------ | -------- | ----------------------------------------------------- |

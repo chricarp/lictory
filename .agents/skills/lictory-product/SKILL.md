@@ -123,8 +123,9 @@ Errors name the problem, partial success and the fix:
 
 ## Documentation and pull requests
 
-Durable concepts go in `docs/internals/`, runbooks in `docs/operations/`;
-document concepts, not lists of files, endpoints or fields. One coherent
-problem per pull request; fill in the affected surfaces of
-`.github/pull_request_template.md`; add `## Release notes` when user-facing
-behavior changes or an upgrade needs action; attach screenshots for UI.
+Durable concepts go in `docs/internals/`, runbooks in `docs/operations/`,
+each linked from `docs/README.md`; document concepts, not lists of files,
+endpoints or fields. One coherent problem per pull request; fill in the
+affected surfaces of `.github/pull_request_template.md`; add `## Release notes`
+when user-facing behavior changes or an upgrade needs action; attach
+screenshots for UI.

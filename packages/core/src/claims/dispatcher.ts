@@ -1,12 +1,15 @@
 import { and, asc, eq, inArray, ne, sql } from "drizzle-orm";
 import * as s from "@lictory/core/db/schema";
-import { capabilitiesOf } from "@lictory/core/contracts/protocol";
 import { claim as claimMachine } from "@lictory/core/contracts/state-machines";
 import { claimability } from "@lictory/core/claims/claimability";
 import {
-  effectiveAutonomy,
-  policyStarter,
-} from "@lictory/core/claims/contracts";
+  dispatchPolicy,
+  followUpKey,
+  planFollowUps,
+  settleFollowUp,
+  type DispatchPolicy,
+  type FollowUpPlan,
+} from "@lictory/core/claims/follow-up";
 import {
   claimPorts,
   type SessionLaunchResult,
@@ -44,7 +47,8 @@ import { PROTOCOL } from "@lictory/core/contracts/protocol";
 // its lock: expire claims whose lease ran out, follow the Definition of Done
 // of claimed work (completions and Autopilot merges), then reserve claimable
 // items in rank order for Build and Autopilot projects up to their
-// concurrency limit. Sessions are launched outside any transaction and each
+// concurrency limit, and plan follow-ups on claimed work whose pull request
+// fails (claims/follow-up.ts). Sessions are launched outside any transaction and each
 // launch is settled in its own. A reservation is a claim, so the database's
 // one-live-claim-per-item index makes a second session for one item
 // impossible, whichever worker runs.
@@ -59,7 +63,7 @@ type Reservation = {
   ownerId: string;
   // The policy that dispatched it and the administrator who set it: the
   // start is attributed to them, the owner stays accountable.
-  policy: { level: "build" | "autopilot"; setById: string; label: string };
+  policy: DispatchPolicy;
 };
 
 // Organizations with something for the dispatcher to do: live claims, or a
@@ -92,32 +96,10 @@ async function reserve(
   const agents = await claimPorts().agents.agents(tx, organizationId);
   const reservations: Reservation[] = [];
   for (const row of policies) {
-    const policy = effectiveAutonomy(row);
-    const project = roster.projects.find((p) => p.id === row.projectId);
-    if (!project || project.archivedAt) continue;
     // Agents the policy names that can still start work here.
-    const implementers = policy.implementerAgentIds
-      .map((id) => agents.find((a) => a.id === id))
-      .filter(
-        (a): a is NonNullable<typeof a> =>
-          Boolean(a) &&
-          a!.dispatchable &&
-          (!a!.projectIds || a!.projectIds.includes(project.id)) &&
-          capabilitiesOf(roster.disciplines, a!.ownerId, project.id)
-            .changeProperties,
-      );
-    if (!implementers.length) continue;
-    const level = row.level === "autopilot" ? "autopilot" : "build";
-    const dispatchedBy = {
-      level,
-      setById: row.updatedById,
-      label: policyStarter(
-        { level, setById: row.updatedById },
-        roster.members.find((m) => m.id === row.updatedById)?.name ??
-          roster.formerMembers.find((m) => m.id === row.updatedById)?.name ??
-          "a former member",
-      ),
-    } as const;
+    const dispatching = dispatchPolicy(row, roster, agents);
+    if (!dispatching) continue;
+    const { policy, project, implementers, dispatchedBy } = dispatching;
     // A project whose agents are all busy has nothing to start: its live
     // claims are counted before the project is read.
     const live = (
@@ -263,7 +245,7 @@ async function settle(
       claim.workItemId,
       reason,
       now,
-      { hold },
+      { hold, notify: true },
     );
     await recordActivity(tx, {
       organizationId,
@@ -448,6 +430,32 @@ async function reconcileClaims(tx: Tx, organizationId: string, now: Date) {
   return ended;
 }
 
+// Outside any transaction, like a first start; the session's id derives
+// from the claim and the pull request's head, so a retry finds it.
+async function launchFollowUp(
+  plan: FollowUpPlan,
+): Promise<SessionLaunchResult> {
+  try {
+    return await claimPorts().launcher.launch({
+      organizationId: plan.organizationId,
+      projectId: plan.projectId,
+      workItemId: plan.workItemId,
+      itemKey: plan.itemKey,
+      claimId: plan.claimId,
+      agentId: plan.agentId,
+      ownerId: plan.ownerId,
+      idempotencyKey: followUpKey(plan),
+      followUp: plan.followUp,
+    });
+  } catch (error) {
+    return {
+      started: false,
+      reason: `The session could not be started: ${error instanceof Error ? error.message : String(error)}`,
+      retryable: true,
+    };
+  }
+}
+
 export type DispatchResult = {
   organizations: number;
   expired: number;
@@ -456,6 +464,7 @@ export type DispatchResult = {
   reserved: number;
   started: number;
   refused: number;
+  followUps: number;
   failedOrganizations: number;
 };
 
@@ -475,13 +484,14 @@ export async function runDispatcher(
     reserved: 0,
     started: 0,
     refused: 0,
+    followUps: 0,
     failedOrganizations: 0,
   };
   for (const organizationId of await activeOrganizations(db)) {
     if (options.signal?.aborted) break;
     result.organizations++;
     try {
-      const reservations = await db.transaction(async (tx) => {
+      const planned = await db.transaction(async (tx) => {
         await lock(tx, organizationId);
         const now = clock();
         const roster = await organizationDirectory(tx, organizationId);
@@ -510,8 +520,12 @@ export async function runDispatcher(
         );
         result.completed += followed.completed;
         result.merges += followed.merges;
-        return reserve(tx, organizationId, now);
+        return {
+          followUps: await planFollowUps(tx, organizationId, roster, now),
+          reservations: await reserve(tx, organizationId, now),
+        };
       });
+      const { reservations, followUps } = planned;
       result.reserved += reservations.length;
       for (const reservation of reservations) {
         let launched: SessionLaunchResult;
@@ -537,6 +551,14 @@ export async function runDispatcher(
           settle(tx, reservation, launched, clock()),
         );
         if (settled === "started") result.started++;
+        else if (settled === "refused") result.refused++;
+      }
+      for (const plan of followUps) {
+        const launched = await launchFollowUp(plan);
+        const settled = await db.transaction((tx) =>
+          settleFollowUp(tx, plan, launched, clock()),
+        );
+        if (settled === "started") result.followUps++;
         else if (settled === "refused") result.refused++;
       }
     } catch (error) {

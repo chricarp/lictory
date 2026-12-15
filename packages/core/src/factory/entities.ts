@@ -233,6 +233,10 @@ export function withoutAsking(
       default:
         return null;
     }
+  if (harness === "opencode" && permissions === "rules")
+    return "Never asks: it edits files in its worktree and runs any command, unless the machine's or repository's OpenCode permission rules deny it. A rule that would ask a person refuses instead.";
+  if (harness === "gemini" && permissions === "yolo")
+    return "Never asks: it edits files in its worktree and runs any command without a person's approval.";
   if (harness === "lictory")
     return "Never asks: it edits files in its worktree and runs commands there without a person's approval.";
   return null;
