@@ -49,6 +49,11 @@ import {
   startSession,
   startSessionIn,
 } from "@lictory/core/factory/sessions";
+import {
+  agentEntity,
+  runnerCanRun,
+  runnerEntity,
+} from "@lictory/core/factory/entities";
 import { signalFactory } from "@lictory/core/factory/signals";
 import {
   appendEvents,
@@ -121,7 +126,7 @@ function plainMessage(body: string) {
 // ------------------------------------------------------ claims' ports
 
 const claimAgents: ClaimAgentDirectory = {
-  agents: async (tx, organizationId) => {
+  agents: async (tx, organizationId, now = new Date()) => {
     const rows = await tx
       .select()
       .from(s.agent)
@@ -145,6 +150,18 @@ const claimAgents: ClaimAgentDirectory = {
         ),
       )
       .groupBy(s.agentSession.agentId);
+    const runners = (
+      await tx
+        .select()
+        .from(s.runner)
+        .where(
+          and(
+            eq(s.runner.organizationId, organizationId),
+            eq(s.runner.hosted, false),
+            isNull(s.runner.revokedAt),
+          ),
+        )
+    ).map(runnerEntity);
     return rows.map((a) => ({
       id: a.id,
       name: a.name,
@@ -156,6 +173,16 @@ const claimAgents: ClaimAgentDirectory = {
         0,
         a.maxConcurrentSessions -
           (open.find((o) => o.agentId === a.id)?.count ?? 0),
+      ),
+      // The runner side's own rule (`runnerCanRun`) for the session a
+      // dispatch starts, which asks for the agent's default runner if any.
+      runnable: runners.some((runner) =>
+        runnerCanRun(
+          runner,
+          agentEntity(a),
+          { requestedRunnerId: a.defaultRunnerId },
+          now.getTime(),
+        ),
       ),
     }));
   },
@@ -313,10 +340,12 @@ const launcher = (db: Database): AgentSessionLauncher => ({
           workItemId: request.workItemId,
           sessionId,
           channelId,
-          // Started by the policy; the owner stays accountable.
+          // Started by the policy, under its claim (a follow-up's too);
+          // the owner stays accountable.
           startedByPolicy: {
             level: policy.level === "autopilot" ? "autopilot" : "build",
             setById: policy.setById,
+            claimId: request.claimId,
           },
         },
         { trustedChannel: true },
@@ -1282,6 +1311,9 @@ async function publish(db: Database, event: SessionThreadEvent) {
   // The claim the session worked under follows it.
   if (event.kind === "status" && TERMINAL.includes(session.status))
     await followSessionEnd(db, {
+      overran:
+        session.status === "failed" &&
+        (await overranWorkLimit(db, session)),
       organizationId: session.organizationId,
       sessionId: session.id,
       status: session.status as "completed" | "failed" | "canceled",
@@ -1292,6 +1324,27 @@ async function publish(db: Database, event: SessionThreadEvent) {
             ? session.resultSummary
             : null,
     });
+}
+
+// Whether a failed session stopped at its agent's work limit: the sweep
+// that stops it records the whole stretch it worked.
+async function overranWorkLimit(
+  db: Database,
+  session: typeof s.agentSession.$inferSelect,
+) {
+  const [agent] = await db
+    .select({ kind: s.agent.kind, maxWorkMinutes: s.agent.maxWorkMinutes })
+    .from(s.agent)
+    .where(
+      and(
+        eq(s.agent.organizationId, session.organizationId),
+        eq(s.agent.id, session.agentId),
+      ),
+    );
+  return (
+    agent?.kind === "runner" &&
+    session.workedSeconds >= agent.maxWorkMinutes * 60
+  );
 }
 
 /** Installs the factory loop's implementations (process start, tests). */

@@ -5,7 +5,9 @@ import { claimability } from "@lictory/core/claims/claimability";
 import {
   dispatchPolicy,
   followUpKey,
+  dispatchAgents,
   planFollowUps,
+  type DispatchAgents,
   settleFollowUp,
   type DispatchPolicy,
   type FollowUpPlan,
@@ -31,6 +33,7 @@ import {
   projectClaims,
   projectFacts,
   recordDispatchFailure,
+  renewQueuedSessionClaims,
 } from "@lictory/core/claims/service";
 import { requireStep } from "@lictory/core/domain/errors";
 import {
@@ -81,6 +84,7 @@ async function reserve(
   tx: Tx,
   organizationId: string,
   now: Date,
+  { agents, spare }: DispatchAgents,
 ): Promise<Reservation[]> {
   const policies = await tx
     .select()
@@ -93,10 +97,6 @@ async function reserve(
     );
   if (!policies.length) return [];
   const roster = await organizationDirectory(tx, organizationId);
-  const agents = await claimPorts().agents.agents(tx, organizationId);
-  // An agent at its limit of sessions at once takes no more, in any
-  // project: its work would wait in the queue while another could take it.
-  const spare = new Map(agents.map((a) => [a.id, a.spareSessions]));
   const reservations: Reservation[] = [];
   for (const row of policies) {
     // Agents the policy names that can still start work here.
@@ -501,6 +501,8 @@ export async function runDispatcher(
         await lock(tx, organizationId);
         const now = clock();
         const roster = await organizationDirectory(tx, organizationId);
+        // A dispatched session waiting for a runner slot keeps its claim.
+        await renewQueuedSessionClaims(tx, organizationId, now);
         result.expired += await expireStaleClaims(
           tx,
           organizationId,
@@ -526,9 +528,18 @@ export async function runDispatcher(
         );
         result.completed += followed.completed;
         result.merges += followed.merges;
+        // Follow-ups and new work draw on one count of the sessions each
+        // agent can still take; claimed work goes first.
+        const agents = await dispatchAgents(tx, organizationId, now);
         return {
-          followUps: await planFollowUps(tx, organizationId, roster, now),
-          reservations: await reserve(tx, organizationId, now),
+          followUps: await planFollowUps(
+            tx,
+            organizationId,
+            roster,
+            now,
+            agents,
+          ),
+          reservations: await reserve(tx, organizationId, now, agents),
         };
       });
       const { reservations, followUps } = planned;

@@ -4,6 +4,7 @@ import { claim as claimMachine } from "@lictory/core/contracts/state-machines";
 import { claimOrganizationEntities } from "@lictory/core/claims/projections";
 import {
   CLAIM_LEASE_MS,
+  RENEW_WHEN_LEFT_MS,
   claimDetail,
   endClaim,
   recordActivity,
@@ -36,10 +37,6 @@ import { signalWork } from "@lictory/core/jobs/signal";
 // merged, checks, sign-offs). The claim holds the item that long before its
 // lease ends; a person releases it sooner when the work is abandoned.
 export const DELIVERY_HOLD_MS = 7 * 24 * 60 * 60_000;
-
-// Renewed at most this often: heartbeats come every few seconds, the lease
-// lasts fifteen minutes.
-const RENEW_WHEN_LEFT_MS = CLAIM_LEASE_MS - 5 * 60_000;
 
 const sessionClaims = (
   db: Database,
@@ -190,6 +187,10 @@ export type SessionEnd = {
   status: "completed" | "failed" | "canceled";
   // Why it failed, or the agent's summary.
   detail: string | null;
+  // It failed after working longer than its agent allows
+  // (docs/internals/factory.md#limits). Another attempt would run into the
+  // same limit, so dispatched work is held at once rather than retried.
+  overran?: boolean;
 };
 
 /**
@@ -311,7 +312,9 @@ async function releaseForSession(
     derivedMutationId(claim.id, "session-ended"),
   );
   // A failed session is a failed attempt; a canceled one was a person's
-  // call, so the dispatcher waits for someone to retry.
+  // call, so the dispatcher waits for someone to retry. One that ran over
+  // its work limit would only run over it again: held at once, and the
+  // policy's administrator is told, as for any failure retrying can't fix.
   if (claim.source === "dispatcher")
     await recordDispatchFailure(
       tx,
@@ -321,7 +324,9 @@ async function releaseForSession(
         ? `${claim.agentName}'s session failed${note ? `: ${note}` : "."}`
         : `${claim.agentName}'s session was canceled. Retry to dispatch it again.`,
       now,
-      { hold: end.status === "canceled" },
+      end.overran
+        ? { hold: true, notify: true }
+        : { hold: end.status === "canceled" },
     );
   await recordActivity(tx, {
     organizationId: claim.organizationId,
