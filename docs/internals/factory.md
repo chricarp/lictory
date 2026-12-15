@@ -193,11 +193,13 @@ declared machine `agentSession` in `contracts/state-machines.ts`:
 queued → assigned → running ⇄ waiting → completed | failed | canceled
 failed | canceled → (retry) → queued
 assigned | running | waiting → (lease lost) → queued | failed
+assigned | running → (over its work limit) → failed
 ```
 
 Commands refuse with `requireStep`, the browser offers with `allows`, and
 capability descriptions take their state sentences from `rule`. Runners take
-the automatic steps (assign, start, wait, resume, finish, requeue); people
+the automatic steps (assign, start, wait, resume, finish, requeue; the
+lease sweep takes overrun); people
 send messages, interrupt, cancel, retry and answer approvals. `waiting`
 means the agent waits on a person: an approval request or question it
 raised, or its next message. When the agent's turn ends, the harness waits
@@ -272,6 +274,48 @@ organization when no work item is named, and a mention in a channel homed in
 a project with exactly one repository works there (below). A session whose
 work was not kept offers to start the same task again, in Start session with
 its agent, prompt and item; Retry stays for failed and canceled sessions.
+
+### Limits
+
+A runner agent's sessions have two limits, on the agent
+(`max_work_minutes`, default 120, and `max_concurrent_sessions`, default
+3); its owner changes them in the agent's Edit dialog (audited with the
+agent's other changes). Hosted sessions keep their own budgets
+([hosted sessions](#hosted-sessions)).
+
+- **Work limit.** A session works while it is assigned or running; time
+  waiting on a person and time in the queue do not count. `updateSession`
+  (`factory/store.ts`) keeps the clock with every status change:
+  `working_since` starts a stretch, and leaving the working states adds it
+  to `worked_seconds`. Time spent on earlier attempts counts (a runner lost
+  mid-session does not reset it); a retry starts it at zero. The
+  `factory-leases` job (`recoverExpiredSessions`) fails a session past its
+  agent's limit through the `overrun` step: its lease is cleared, so the
+  runner's next write or heartbeat stops the harness; its run's token and
+  approval requests end, its claim ends like any failed session's, and the
+  person who started it gets the finished notice. Dispatched work it stopped
+  is held rather than retried into the same limit; the policy's
+  administrator hears it once (`dispatch_held`). What the run used is kept
+  up to the runner's last report ([usage](#usage)). The error reads
+  "Stopped after 2 h of work. Retry starts it over; raise the limit on
+  Forge's page." The sweep re-checks each session under its row lock, so a
+  session fails once.
+- **Sessions at once.** `claimSession` skips the queued sessions of an agent
+  already working its limit (assigned or running, on every runner
+  together), whoever started them: a person, a mention, a responsibility or
+  the dispatcher. They wait in the queue; nothing fails. Claims of one
+  agent's sessions lock the agent row and count again, so runners claiming
+  at once never exceed it. The dispatcher reserves no item for an implementer
+  whose queued and working sessions already reach its limit
+  (`spareSessions` on the claims port), so the item goes to another
+  implementer or waits unclaimed. A follow-up for an agent at its limit
+  waits for a later run without using a round; one dispatcher run's
+  follow-ups and reservations share the count. A dispatched session held
+  in the queue by the limit keeps its claim like one waiting for a runner.
+
+Harnesses get no turn limit: Claude Code's `--max-turns` counts turns of
+one prompt, while a session takes several prompts over one process, and
+Codex has none. The work limit stops a session whatever its harness.
 
 ### Approval requests
 

@@ -33,6 +33,7 @@ import {
   MAX_NOTE,
   rememberNote,
 } from "@lictory/core/factory/memory";
+import { SESSION_LIMITS } from "@lictory/core/factory/entities";
 import { harnessIds, USAGE_DAYS } from "@lictory/core/factory/protocol";
 import {
   RESPONSIBILITY_MAX_PER_HOUR,
@@ -235,7 +236,7 @@ const updateAgentCapability = defineCapability({
   name: "updateAgent",
   title: "Update agent",
   description:
-    "Change an agent you own: its name, handle, role, home, where it works (`hosted` in Lictory or on a `runner`, once it has no sessions in progress), harness, model or scope. Its steering changes with setAgentSteering.",
+    "Change an agent you own: its name, handle, role, home, where it works (`hosted` in Lictory or on a `runner`, once it has no sessions in progress), harness, model, scope or the limits of its runner sessions. Its steering changes with setAgentSteering.",
   kind: "command",
   surfaces: webOnly,
   humanOnly: { reason: "membership", where: agentsWhere },
@@ -245,6 +246,24 @@ const updateAgentCapability = defineCapability({
     agentId,
     kind: z.enum(["runner", "hosted"]).optional(),
     ...z.object(agentFields).partial().shape,
+    maxWorkMinutes: z
+      .number()
+      .int()
+      .min(SESSION_LIMITS.workMinutes.min)
+      .max(SESSION_LIMITS.workMinutes.max)
+      .optional()
+      .describe(
+        "Minutes one runner session may work before it fails; time waiting on a person does not count.",
+      ),
+    maxConcurrentSessions: z
+      .number()
+      .int()
+      .min(SESSION_LIMITS.concurrent.min)
+      .max(SESSION_LIMITS.concurrent.max)
+      .optional()
+      .describe(
+        "Runner sessions it works at once on every runner together; more wait in the queue.",
+      ),
   }),
   async run(ctx, { organizationId, agentId, ...changes }) {
     return {

@@ -257,7 +257,10 @@ claims or a project on Build or Autopilot. Per organization, under its lock:
    `runnerCanRun`); with none, nothing is reserved and the items wait in the
    queue rather than being started and backed off. Runner capacity is not
    counted: the policy's limit is the cap, and a session queued behind busy
-   runners keeps its claim until a slot frees. Work a person owns stays theirs: an item assigned
+   runners keeps its claim until a slot frees. Nor is an implementer chosen
+   once its queued and working sessions reach its own limit of sessions at
+   once (`spareSessions`, [factory limits](factory.md#limits)); follow-ups
+   (step 3) draw on the same count first. Work a person owns stays theirs: an item assigned
    to someone goes only to an implementer acting for that person, so the
    dispatcher never takes a colleague's assigned work (a person can still
    start a session on any item they may work on). Unassigned children of an
@@ -295,6 +298,8 @@ would push a fix. A claim gets a follow-up when, at a dispatcher run:
   (Assist: people start every session, by hand as before);
 - the claim is `active` and its session has completed (none is queued,
   runs or waits);
+- the agent is not working its [limit of sessions at once](factory.md#limits)
+  (otherwise a later run sends it back, and no round is used meanwhile);
 - the item has exactly **one open pull request**, opened by that agent's
   session, not a draft, with no required check still running on its head;
 - and the head has **failing required checks**, or a current review
@@ -388,7 +393,9 @@ exclusive lock its shared-lock writes never upgrade to).
 lease (at most every five minutes). `followSessionEnd` releases the claim of
 a failed (`session_failed`, a failed dispatch attempt) or canceled
 (`session_canceled`, held until someone retries) session and returns the
-item; a completed session's claim stays, with a seven-day delivery hold
+item; a dispatched session stopped at its agent's work limit (`overran`)
+would only run into it again, so its item is held at once and the policy's
+administrator told (`dispatch_held`); a completed session's claim stays, with a seven-day delivery hold
 (`DELIVERY_HOLD_MS`), until the Definition of Done completes it. Both are
 idempotent; a lost call falls back to the lease.
 `followSessionWaiting` mirrors whether the session waits on a person (an

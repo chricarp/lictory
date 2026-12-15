@@ -28,6 +28,7 @@ import { intelligenceMayReadSlack } from "@lictory/core/channels/slack/ai-access
 import { parseReferenceTarget } from "@lictory/core/contracts/references";
 import { DomainError, requireStep } from "@lictory/core/domain/errors";
 import type { Actor, Database, Tx } from "@lictory/core/domain/service";
+import { SLOT_STATUSES } from "@lictory/core/factory/entities";
 import {
   sessionRepositoryNamed,
   setSessionLeaseListener,
@@ -136,6 +137,19 @@ const claimAgents: ClaimAgentDirectory = {
           inArray(s.agent.kind, ["runner", "hosted", "external"]),
         ),
       );
+    const open = await tx
+      .select({
+        agentId: s.agentSession.agentId,
+        count: sql<number>`count(*)::int`,
+      })
+      .from(s.agentSession)
+      .where(
+        and(
+          eq(s.agentSession.organizationId, organizationId),
+          inArray(s.agentSession.status, ["queued", ...SLOT_STATUSES]),
+        ),
+      )
+      .groupBy(s.agentSession.agentId);
     const runners = (
       await tx
         .select()
@@ -155,6 +169,11 @@ const claimAgents: ClaimAgentDirectory = {
       projectIds: a.projectIds ?? null,
       // Dispatched work is code work: a hosted agent has no repository.
       dispatchable: a.kind === "runner",
+      spareSessions: Math.max(
+        0,
+        a.maxConcurrentSessions -
+          (open.find((o) => o.agentId === a.id)?.count ?? 0),
+      ),
       // The runner side's own rule (`runnerCanRun`) for the session a
       // dispatch starts, which asks for the agent's default runner if any.
       runnable: runners.some((runner) =>
@@ -1292,6 +1311,8 @@ async function publish(db: Database, event: SessionThreadEvent) {
   // The claim the session worked under follows it.
   if (event.kind === "status" && TERMINAL.includes(session.status))
     await followSessionEnd(db, {
+      overran:
+        session.status === "failed" && (await overranWorkLimit(db, session)),
       organizationId: session.organizationId,
       sessionId: session.id,
       status: session.status as "completed" | "failed" | "canceled",
@@ -1302,6 +1323,27 @@ async function publish(db: Database, event: SessionThreadEvent) {
             ? session.resultSummary
             : null,
     });
+}
+
+// Whether a failed session stopped at its agent's work limit: the sweep
+// that stops it records the whole stretch it worked.
+async function overranWorkLimit(
+  db: Database,
+  session: typeof s.agentSession.$inferSelect,
+) {
+  const [agent] = await db
+    .select({ kind: s.agent.kind, maxWorkMinutes: s.agent.maxWorkMinutes })
+    .from(s.agent)
+    .where(
+      and(
+        eq(s.agent.organizationId, session.organizationId),
+        eq(s.agent.id, session.agentId),
+      ),
+    );
+  return (
+    agent?.kind === "runner" &&
+    session.workedSeconds >= agent.maxWorkMinutes * 60
+  );
 }
 
 /** Installs the factory loop's implementations (process start, tests). */

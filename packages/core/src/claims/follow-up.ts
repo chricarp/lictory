@@ -94,6 +94,27 @@ export function dispatchPolicy(
   return { policy, project, implementers, dispatchedBy };
 }
 
+// The agents a dispatcher run may start sessions for, and how many more
+// each can take before its limit of sessions at once (its queued and
+// working sessions count; docs/internals/factory.md#limits). A run's
+// follow-ups and new reservations draw on the same count.
+export type DispatchAgents = {
+  agents: FactoryAgent[];
+  spare: Map<string, number>;
+};
+
+export async function dispatchAgents(
+  tx: Tx,
+  organizationId: string,
+  now: Date,
+): Promise<DispatchAgents> {
+  const agents = await claimPorts().agents.agents(tx, organizationId, now);
+  return {
+    agents,
+    spare: new Map(agents.map((a) => [a.id, a.spareSessions])),
+  };
+}
+
 export type FollowUpPlan = {
   claimId: string;
   organizationId: string;
@@ -164,6 +185,7 @@ export async function planFollowUps(
   organizationId: string,
   roster: Roster,
   now: Date,
+  { agents, spare }: DispatchAgents,
 ): Promise<FollowUpPlan[]> {
   const claims = await tx
     .select()
@@ -188,7 +210,6 @@ export async function planFollowUps(
       ),
     );
   if (!policyRows.length) return [];
-  const agents = await claimPorts().agents.agents(tx, organizationId, now);
   const policies = new Map(
     policyRows.flatMap((row) => {
       const p = dispatchPolicy(row, roster, agents);
@@ -339,6 +360,10 @@ export async function planFollowUps(
       await holdFollowUps(tx, claim, followUp, policy.dispatchedBy, now);
       continue;
     }
+    // An agent working its limit of sessions at once is sent back on a
+    // later run, once a session ends: the round is not used meanwhile.
+    if ((spare.get(claim.agentId) ?? 0) <= 0) continue;
+    spare.set(claim.agentId, (spare.get(claim.agentId) ?? 0) - 1);
     plans.push({
       claimId: claim.id,
       organizationId,
