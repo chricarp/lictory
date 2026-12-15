@@ -866,8 +866,8 @@ function KeyboardSection() {
               id="single-key-shortcuts-hint"
               className="block text-[13px] leading-5 text-muted-foreground"
             >
-              C, /, [, G then a letter, J, K and O. Turn them off if you use
-              speech input.
+              ?, C, /, [, G then a letter, J, K, O and X. Turn them off if you
+              use speech input.
             </span>
           </span>
           <Switch
