@@ -1,5 +1,6 @@
 import { useState } from "react";
 import {
+  Bot,
   CircleAlert,
   CircleCheck,
   CircleDashed,
@@ -45,6 +46,8 @@ import {
 } from "@lictory/platform/components/factory/store";
 import { useAnnounceChange } from "@lictory/platform/components/shell/announcer";
 import { useWorkspace } from "@lictory/platform/components/workspace/provider";
+import { useShell } from "@lictory/platform/components/workspace/shell";
+import { startableAgents } from "@lictory/platform/components/factory/start-session-defaults";
 import {
   leaseLeft,
   leaseLeftLabel,
@@ -310,21 +313,26 @@ export function ClaimPanel() {
           )}
         </div>
       ) : verdict.claimable ? (
-        <p className="flex items-start gap-1.5 text-[13px]">
-          <CircleCheck
-            aria-hidden
-            className="mt-0.5 size-4 shrink-0 text-success"
-          />
-          <span>
-            Agents can claim this now.
-            {policy.level !== "assist" && (
-              <span className="text-muted-foreground">
-                {" "}
-                {autonomyLevelMeta[policy.level].label} dispatches it.
-              </span>
-            )}
-          </span>
-        </p>
+        <div className="space-y-2">
+          <p className="flex items-start gap-1.5 text-[13px]">
+            <CircleCheck
+              aria-hidden
+              className="mt-0.5 size-4 shrink-0 text-success"
+            />
+            <span>
+              Agents can claim this now.
+              {policy.level !== "assist" && (
+                <span className="text-muted-foreground">
+                  {" "}
+                  {autonomyLevelMeta[policy.level].label} dispatches it.
+                </span>
+              )}
+            </span>
+          </p>
+          {!readOnly && !item.archivedAt && (
+            <StartAgentAction itemId={item.id} userId={userId} />
+          )}
+        </div>
       ) : (
         <ul className="space-y-1.5">
           {verdict.reasons.map((reason) => (
@@ -363,6 +371,28 @@ export function ClaimPanel() {
         />
       )}
     </section>
+  );
+}
+
+function StartAgentAction({
+  itemId,
+  userId,
+}: {
+  itemId: string;
+  userId: string;
+}) {
+  const { openStartSession } = useShell();
+  const agents = useAgents();
+  if (startableAgents(agents.values(), userId).length === 0) return null;
+  return (
+    <Button
+      size="sm"
+      variant="outline"
+      onClick={() => openStartSession(itemId)}
+    >
+      <Bot className="size-3.5" aria-hidden />
+      Start agent
+    </Button>
   );
 }
 
@@ -418,7 +448,7 @@ export function ReleaseDialog({
   return (
     <Dialog
       title="Release this claim?"
-      description={`${agent} stops holding the item. It returns to its status before the claim and is not dispatched again until retried. The agent's session keeps running.`}
+      description={`The item returns to its earlier status and waits for a retry; ${agent}'s session keeps running.`}
       onClose={onClose}
       onSubmit={() => void release()}
       footer={

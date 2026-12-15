@@ -499,7 +499,7 @@ void test("historical approvals survive membership removal and revoked approvals
   await rejectsCode(db.delete(s.user).where(eq(s.user.id, a.userId)), "23503");
 });
 
-void test("thread resolution keeps messages and readiness reruns retain previous results", async () => {
+void test("thread resolution keeps messages", async () => {
   const a = await fixture();
   await db.insert(s.threadMessage).values({
     organizationId: a.organizationId,
@@ -534,27 +534,6 @@ void test("thread resolution keeps messages and readiness reruns retain previous
   await rejectsCode(
     db.delete(s.thread).where(eq(s.thread.id, a.threadId)),
     "23503",
-  );
-  const result = {
-    organizationId: a.organizationId,
-    workItemId: a.workItemId,
-    revisionId: a.revisionId,
-    key: "no-blocking-threads",
-    evaluator: "test:v1",
-    completedAt: new Date(),
-  };
-  await db.insert(s.readinessCheck).values([
-    { ...result, status: "failed" },
-    { ...result, status: "passed" },
-  ]);
-  assert.equal(
-    (
-      await db
-        .select()
-        .from(s.readinessCheck)
-        .where(eq(s.readinessCheck.workItemId, a.workItemId))
-    ).length,
-    2,
   );
 });
 

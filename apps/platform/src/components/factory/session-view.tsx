@@ -33,7 +33,6 @@ import { Button } from "@lictory/ui/button";
 import { Menu, MenuContent, MenuItem, MenuTrigger } from "@lictory/ui/menu";
 import { LoadingState } from "@lictory/ui/spinner";
 import { toast } from "@lictory/ui/toast";
-import { Tooltip } from "@lictory/ui/tooltip";
 import { Link, useParams } from "@lictory/platform/lib/navigation";
 import { useWorkspace } from "@lictory/platform/components/workspace/provider";
 import { PageHeader } from "@lictory/platform/components/shell/page-header";
@@ -224,26 +223,22 @@ export function SessionView() {
             {/* Laptops: labelled buttons. Phones: one labelled menu, so
                 the title keeps the bar. */}
             {canInterrupt && (
-              <Tooltip label={INTERRUPT_HINT} side="bottom">
-                <Button
-                  variant="secondary"
-                  className="max-md:hidden"
-                  onClick={interrupt}
-                >
-                  <Hand className="size-3.5" aria-hidden /> Interrupt
-                </Button>
-              </Tooltip>
+              <Button
+                variant="secondary"
+                className="max-md:hidden"
+                onClick={interrupt}
+              >
+                <Hand className="size-3.5" aria-hidden /> Interrupt
+              </Button>
             )}
             {canCancel && (
-              <Tooltip label={CANCEL_HINT} side="bottom">
-                <Button
-                  variant="secondary"
-                  className="max-md:hidden"
-                  onClick={cancel}
-                >
-                  <CircleStop className="size-3.5" aria-hidden /> Cancel…
-                </Button>
-              </Tooltip>
+              <Button
+                variant="secondary"
+                className="max-md:hidden"
+                onClick={cancel}
+              >
+                <CircleStop className="size-3.5" aria-hidden /> Cancel…
+              </Button>
             )}
             {(canInterrupt || canCancel) && (
               <Menu>
@@ -263,25 +258,13 @@ export function SessionView() {
                   {canInterrupt && (
                     <MenuItem onSelect={() => void interrupt()}>
                       <Hand className="size-3.5 text-muted-foreground" />{" "}
-                      <span>
-                        Interrupt
-                        <span className="block text-xs text-muted-foreground">
-                          It stops and waits for you
-                        </span>
-                      </span>
+                      Interrupt
                     </MenuItem>
                   )}
                   {canCancel && (
                     <MenuItem onSelect={() => void cancel()}>
                       <CircleStop className="size-3.5 text-muted-foreground" />{" "}
-                      <span>
-                        Cancel session…
-                        <span className="block text-xs text-muted-foreground">
-                          {underClaim
-                            ? "It ends; its claim is released"
-                            : "It ends; Retry starts it over"}
-                        </span>
-                      </span>
+                      Cancel session…
                     </MenuItem>
                   )}
                 </MenuContent>
@@ -303,17 +286,15 @@ export function SessionView() {
               </Button>
             )}
             {steer && allows("retry") && !underClaim && (
-              <Tooltip label={RETRY_HINT} side="bottom">
-                {/* On phones an icon, so the session's title keeps the
-                    room; the word stays its name. */}
-                <Button
-                  className="max-sm:size-8 max-sm:px-0"
-                  onClick={act("retryAgentSession", "Retrying")}
-                >
-                  <RotateCcw className="size-3.5" aria-hidden />{" "}
-                  <span className="max-sm:sr-only">Retry</span>
-                </Button>
-              </Tooltip>
+              /* On phones an icon, so the session's title keeps the room;
+                 the word stays its name. */
+              <Button
+                className="max-sm:size-8 max-sm:px-0"
+                onClick={act("retryAgentSession", "Retrying")}
+              >
+                <RotateCcw className="size-3.5" aria-hidden />{" "}
+                <span className="max-sm:sr-only">Retry</span>
+              </Button>
             )}
           </>
         }
@@ -613,11 +594,6 @@ export function SessionView() {
     </div>
   );
 }
-
-const INTERRUPT_HINT =
-  "Stops the current turn; it waits for your next message.";
-const CANCEL_HINT = "Ends the session. Retry starts it over.";
-const RETRY_HINT = "Runs it again from the task, with your earlier messages.";
 
 function Meta({
   icon,

@@ -74,6 +74,9 @@ type PromotionResult = {
   promotionId: string;
   kind: ChannelPromotionKind;
   workItemId: string;
+  // The work item's key ("PAY-12"), so the caller can link it before it
+  // has synchronized.
+  key: string | null;
   decisionId: string | null;
   threadId: string | null;
   cardMessageId: string | null;
@@ -167,7 +170,8 @@ export async function promoteMessage(
     const decisionId = target.kind === "decision" ? ids.decisionId : null;
     const threadId = target.kind === "discussion" ? ids.threadId : null;
     const promotionId = crypto.randomUUID();
-    const label = await objectLabel(tx, source.organizationId, workItemId);
+    const key = await itemKey(tx, source.organizationId, workItemId);
+    const label = key ?? "work item";
     const root = message.threadRootId ?? message.id;
     const reference =
       target.kind === "decision"
@@ -211,6 +215,7 @@ export async function promoteMessage(
       promotionId,
       kind: target.kind,
       workItemId,
+      key,
       decisionId,
       threadId,
       cardMessageId: card.id,
@@ -239,6 +244,7 @@ async function existingPromotion(
     promotionId: row.id,
     kind: row.kind,
     workItemId: row.workItemId,
+    key: await itemKey(tx, organizationId, row.workItemId),
     decisionId: row.decisionId,
     threadId: row.threadId,
     cardMessageId: row.cardMessageId,
@@ -433,7 +439,7 @@ async function defaultProposalType(
   return chosen.id;
 }
 
-async function objectLabel(tx: Tx, organizationId: string, workItemId: string) {
+async function itemKey(tx: Tx, organizationId: string, workItemId: string) {
   const [row] = await tx
     .select({ number: s.workItem.number, key: s.project.key })
     .from(s.workItem)
@@ -450,5 +456,5 @@ async function objectLabel(tx: Tx, organizationId: string, workItemId: string) {
         eq(s.workItem.id, workItemId),
       ),
     );
-  return row ? `${row.key}-${row.number}` : "work item";
+  return row ? `${row.key}-${row.number}` : null;
 }

@@ -121,14 +121,48 @@ const requestSchema = z.object({
   params: z.record(z.string(), z.unknown()).optional(),
 });
 
+// Zod spells out what a standard `format` already says (a 170-character
+// UUID pattern on every id and retry key) and the safe-integer bounds of
+// every integer. Clients pay for the tool list in every model call, and the
+// server validates with the Zod schema whatever the client checks, so both
+// are left out: about a tenth of a write agent's tool list.
+const STANDARD_FORMATS = new Set([
+  "uuid",
+  "date",
+  "date-time",
+  "time",
+  "email",
+]);
+function compact(node: unknown): unknown {
+  if (Array.isArray(node)) return node.map(compact);
+  if (!node || typeof node !== "object") return node;
+  const out: Record<string, unknown> = {};
+  for (const [key, value] of Object.entries(node)) {
+    if (
+      key === "pattern" &&
+      STANDARD_FORMATS.has((node as { format?: string }).format ?? "")
+    )
+      continue;
+    if (
+      (key === "maximum" && value === Number.MAX_SAFE_INTEGER) ||
+      (key === "minimum" && value === Number.MIN_SAFE_INTEGER)
+    )
+      continue;
+    out[key] = compact(value);
+  }
+  return out;
+}
+
 const schemaCache = new Map<string, Record<string, unknown>>();
 export function inputSchemaOf(capability: AnyCapability) {
   let schema = schemaCache.get(capability.name);
   if (!schema) {
-    const json = z.toJSONSchema(capability.input, {
-      io: "input",
-      unrepresentable: "any",
-    }) as Record<string, unknown>;
+    const json = compact(
+      z.toJSONSchema(capability.input, {
+        io: "input",
+        unrepresentable: "any",
+      }),
+    ) as Record<string, unknown>;
     delete json.$schema;
     const properties = json.properties as
       Record<string, Record<string, unknown>> | undefined;

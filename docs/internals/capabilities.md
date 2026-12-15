@@ -186,7 +186,17 @@ Clients authenticate with `Authorization: Bearer lct_…`: an agent's token
 from its Connection section in Factory → Agents, or a personal access token
 created in Account settings (the 401 says both). Only a SHA-256 hash is stored; tokens are `read` or
 `write`, may expire and are revoked immediately. Requests with a foreign
-`Origin` are refused.
+`Origin` are refused. Each token has a token bucket of JSON-RPC messages (300
+at once, refilled at 5 per second; a batch counts each message, and a batch
+of more than 300 is refused with `413`) in each API process, like the runner
+protocol's; over it, the answer is `429` with `Retry-After` and a JSON-RPC
+error naming the wait. With several replicas a
+token can reach that rate on each: the limit stops runaway loops, it is not a
+quota.
+
+Tool schemas leave out what a standard `format` already says (the UUID
+pattern of every id and retry key) and the safe-integer bounds of integers;
+the server validates every call with the full Zod schema.
 
 Agents are woken instead of polling by the [agent event](agent-events.md)
 feed: `listEvents` and `waitForEvents` (a 25-second long-poll), or MCP Events

@@ -168,7 +168,6 @@ export function OrganizationAgents() {
       id="agents"
       icon={<Bot />}
       title="Agents"
-      description="They work beside people, each via the person accountable for it."
       action={
         <Button
           size="sm"

@@ -21,6 +21,7 @@ import type {
   CodeConnectionEntity,
   CodeRepositoryEntity,
 } from "@lictory/core/code/entities";
+import type { DocsPage } from "@lictory/core/lib/docs-links";
 import { relativeTime } from "@lictory/core/lib/work-items";
 import { Button } from "@lictory/ui/button";
 import { CommandBlock, CopyValue } from "@lictory/ui/command-block";
@@ -176,9 +177,8 @@ function WebhookDetails({
           <WebhookSettings provider={connection.provider} />
         </>
       ) : (
-        <p className="text-xs text-muted-foreground">
-          Content type JSON. Events: pull requests and their reviews, pushes,
-          issues, comments, checks and statuses (or pipelines on GitLab).
+        <p className="text-xs">
+          <LearnMore page="codeHostWebhook">How to add the webhook</LearnMore>
         </p>
       )}
     </SettingsBody>
@@ -979,7 +979,6 @@ function WebhookSettings({ provider }: { provider: Provider }) {
   return (
     <CommandBlock
       label={`${providerLabels[provider]} webhook settings`}
-      caption={`Webhook settings to choose on ${providerLabels[provider]}`}
       copyLabel={`Copy the ${providerLabels[provider]} webhook settings`}
     >
       {webhookSettings[provider]}
@@ -987,8 +986,14 @@ function WebhookSettings({ provider }: { provider: Provider }) {
   );
 }
 
-// Exactly what to create on each host, so an administrator does not have to
-// guess scopes.
+// What to create on each host is on the documentation page; a GitHub App
+// subscribes to its events when it is created, so their list comes along.
+const setupPages: Record<Provider, Partial<Record<AuthKind, DocsPage>>> = {
+  github: { github_app: "githubApp", token: "githubToken" },
+  gitlab: { token: "gitlabToken" },
+  bitbucket: { token: "bitbucketToken", oauth_consumer: "bitbucketOAuth" },
+};
+
 function SetupInstructions({
   provider,
   authKind,
@@ -996,57 +1001,16 @@ function SetupInstructions({
   provider: Provider;
   authKind: AuthKind;
 }) {
-  let steps: ReactNode[];
-  if (provider === "github" && authKind === "github_app")
-    steps = [
-      "In GitHub, open your organization's Settings → Developer settings → GitHub Apps → New GitHub App (for a personal account: your Settings → Developer settings).",
-      "Homepage URL: this Lictory address. Leave the webhook inactive; Lictory shows its URL and secret after connecting.",
-      "Repository permissions: Contents read and write, Pull requests read and write, Issues read and write, Checks read, Commit statuses read, Metadata read.",
-      "Subscribe to the events in the webhook settings below.",
-      "Create the app, note its App ID, generate a private key (.pem), then Install App on the repositories Lictory should see.",
-    ];
-  else if (provider === "github")
-    steps = [
-      "In GitHub, open Settings → Developer settings → Personal access tokens → Fine-grained tokens → Generate new token.",
-      "Resource owner: your organization. Repository access: the repositories Lictory should see.",
-      "Permissions: Contents read and write, Pull requests read and write, Issues read and write, Commit statuses read, Checks read (when offered), Metadata read.",
-      "After connecting, add the webhook Lictory shows once, with the settings below, to your GitHub organization (Organization settings → Webhooks, needs an organization owner) or, on a personal account, to each repository.",
-      "Agent sessions receive this long-lived token as is; a GitHub App gives them one-repository tokens that expire within an hour.",
-    ];
-  else if (provider === "gitlab")
-    steps = [
-      "Create a group access token (Group → Settings → Access tokens), a project access token, or a personal access token of a bot account.",
-      "Scope: api (read_api only for a read-only mirror). Role: Developer, or Maintainer to merge into protected branches.",
-      "After connecting, add the webhook (Group or Project → Settings → Webhooks): the URL and secret token Lictory shows, with the settings below.",
-      "Self-managed GitLab on a private network: an operator must list its host name in CODE_HOST_PRIVATE_HOSTS first.",
-    ];
-  else if (authKind === "oauth_consumer")
-    steps = [
-      "In Bitbucket, open Workspace settings → OAuth consumers → Add consumer and tick “This is a private consumer”. Callback URL: this Lictory address.",
-      "Permissions: Account read, Repositories write, Pull requests write, Issues write, Pipelines read.",
-      "After connecting, add the webhook in each repository (Repository settings → Webhooks → Add webhook): the URL and secret Lictory shows, with the settings below.",
-    ];
-  else
-    steps = [
-      "Create a repository, project or workspace access token (its settings → Access tokens), or an Atlassian API token with Bitbucket scopes (Atlassian account → Security → API tokens) and enter your account email with it.",
-      "Scopes: repository write, pull request write, issue write, pipeline read (read:repository, write:repository, read:pullrequest, write:pullrequest, read:issue, write:issue, read:pipeline for API tokens).",
-      "After connecting, add the webhook in each repository (Repository settings → Webhooks → Add webhook): the URL and secret Lictory shows, with the settings below.",
-    ];
   return (
-    <Collapsible className="rounded-lg border bg-card">
-      <CollapsibleTrigger className="flex w-full items-center gap-2 rounded-lg px-3 py-2 text-left text-[13px] font-medium hover:bg-muted data-panel-open:rounded-b-none">
-        How to set up {providerLabels[provider]}
-      </CollapsibleTrigger>
-      <CollapsiblePanel>
-        <ol className="list-decimal space-y-1.5 px-3 pt-1 pb-3 pl-7 text-xs leading-5 text-muted-foreground">
-          {steps.map((step, index) => (
-            <li key={index}>{step}</li>
-          ))}
-        </ol>
-        <div className="px-3 pb-3">
-          <WebhookSettings provider={provider} />
-        </div>
-      </CollapsiblePanel>
-    </Collapsible>
+    <div className="grid gap-2">
+      <p className="text-xs">
+        <LearnMore page={setupPages[provider][authKind] ?? "codeHosts"}>
+          {`How to set up ${providerLabels[provider]}`}
+        </LearnMore>
+      </p>
+      {provider === "github" && authKind === "github_app" && (
+        <WebhookSettings provider={provider} />
+      )}
+    </div>
   );
 }

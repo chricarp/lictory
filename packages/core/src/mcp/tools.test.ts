@@ -72,3 +72,13 @@ void test("idempotentHint holds only for calls that are safe to repeat as sent",
   // A command that is safe to repeat as it is keeps the hint.
   assert.equal(tool("reactToChannelMessage").annotations.idempotentHint, true);
 });
+
+void test("tool schemas leave out what a standard format or the integer type already says", () => {
+  const tools = JSON.stringify(listCapabilities("mcp").map(toolOf));
+  // A UUID's format stands for its pattern; ids are still validated.
+  assert.ok(tools.includes('"format":"uuid"'));
+  assert.ok(!tools.includes("[0-9a-fA-F]{8}"));
+  assert.ok(!tools.includes(String(Number.MAX_SAFE_INTEGER)));
+  // Patterns that carry meaning stay.
+  assert.ok(tools.includes('"pattern"'));
+});

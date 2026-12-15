@@ -70,8 +70,6 @@ function AiPolicySection() {
       id="ai"
       icon={<IntelligenceMark />}
       title="Lictory Intelligence"
-      description="Where Litto, AI reviews and hosted agents send your content."
-      footer="Instance administrators choose the provider and model."
     >
       <SettingsBody className="text-[13px]">
         {/* The facts, as rows instead of prose. */}
