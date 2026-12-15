@@ -535,7 +535,8 @@ export const agentSession = stateMachine({
     waiting:
       "The agent waits on a person: a decision it asked for, or the next message.",
     completed: "The agent finished; its result is a claim, not proof.",
-    failed: "Stopped by an error or after its runner was lost too often.",
+    failed:
+      "Stopped by an error, after its runner was lost too often, or after working longer than its agent allows.",
     canceled: "Stopped by a person.",
   },
   steps: {
@@ -583,6 +584,13 @@ export const agentSession = stateMachine({
       to: ["queued", "failed"],
       automatic: true,
       refused: "This session is not held by a runner.",
+    },
+    overrun: {
+      does: "Fail after working longer than its agent allows",
+      from: ["assigned", "running"],
+      to: "failed",
+      automatic: true,
+      refused: "Only a working session can run over its limit.",
     },
     sendMessage: {
       does: "Send a message to the agent",

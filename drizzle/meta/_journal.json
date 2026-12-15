@@ -509,8 +509,15 @@
     {
       "idx": 72,
       "version": "7",
-      "when": 1797297750103,
-      "tag": "0072_agent_session_parent",
+      "when": 1797295070438,
+      "tag": "0072_session_limits",
+      "breakpoints": true
+    },
+    {
+      "idx": 73,
+      "version": "7",
+      "when": 1797298104321,
+      "tag": "0073_agent_session_parent",
       "breakpoints": true
     }
   ]

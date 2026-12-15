@@ -107,6 +107,9 @@ export function agentEntity(row: AgentRow) {
     projectIds: row.projectIds ?? null,
     shared: row.shared,
     defaultRunnerId: row.defaultRunnerId,
+    // Limits of its runner sessions (docs/internals/factory.md#limits).
+    maxWorkMinutes: row.maxWorkMinutes,
+    maxConcurrentSessions: row.maxConcurrentSessions,
     createdAt: row.createdAt.toISOString(),
     updatedAt: row.updatedAt.toISOString(),
     archivedAt: iso(row.archivedAt),
@@ -253,6 +256,12 @@ export const SLOT_STATUSES = [
 ] as const satisfies readonly SessionStatus[];
 export const takesSlot = (status: SessionStatus) =>
   (SLOT_STATUSES as readonly SessionStatus[]).includes(status);
+
+// Bounds of an agent's session limits (the database checks them too).
+export const SESSION_LIMITS = {
+  workMinutes: { min: 5, max: 24 * 60 },
+  concurrent: { min: 1, max: 20 },
+} as const;
 
 // Whether a request asks a permission a person can approve: it names the
 // action (the tool, with its input, as a harness's permission prompt states

@@ -154,6 +154,7 @@ export const toolFamilies = {
       "interruptAgentSession",
       "cancelAgentSession",
       "retryAgentSession",
+      "continueAgentSession",
       "listRunners",
       "listResponsibilities",
       "listResponsibilityFirings",

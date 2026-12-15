@@ -6,6 +6,8 @@ import {
   responsibilityEntity,
   runnerEntity,
   sessionEntity,
+  SLOT_STATUSES,
+  takesSlot,
 } from "@lictory/core/factory/entities";
 import {
   boundEvent,
@@ -237,14 +239,35 @@ export async function lockSession(
   return row;
 }
 
+// A status change also keeps the session's working time: a stretch begins
+// when it starts taking a slot (assigned, running) and is added to
+// `worked_seconds` when it stops (waiting, queued again, or ended). `now` is
+// when the change happened. A write that sets the working time itself (a
+// retry starts over) is taken as given.
 export async function updateSession(
   tx: Tx,
   id: string,
   values: Partial<typeof s.agentSession.$inferInsert>,
+  now = new Date(),
 ) {
+  const working = inArray(s.agentSession.status, [...SLOT_STATUSES]);
+  const at = sql`${now.toISOString()}::timestamptz`;
+  const clock =
+    values.status === undefined ||
+    values.workedSeconds !== undefined ||
+    values.workingSince !== undefined
+      ? {}
+      : takesSlot(values.status)
+        ? {
+            workingSince: sql`case when ${working} then coalesce(${s.agentSession.workingSince}, ${at}) else ${at} end`,
+          }
+        : {
+            workedSeconds: sql`${s.agentSession.workedSeconds} + case when ${working} and ${s.agentSession.workingSince} is not null then greatest(0, floor(extract(epoch from (${at} - ${s.agentSession.workingSince}))))::int else 0 end`,
+            workingSince: null,
+          };
   const [row] = await tx
     .update(s.agentSession)
-    .set({ ...values, updatedAt: new Date() })
+    .set({ ...values, ...clock, updatedAt: new Date() })
     .where(eq(s.agentSession.id, id))
     .returning();
   return row!;

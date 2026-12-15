@@ -1,5 +1,5 @@
 {
-  "id": "cb306a82-c465-4944-848f-3ac2525e7ce5",
+  "id": "c29b11bb-eb5a-44cb-854b-86dc2b534ecf",
   "prevId": "3604e51e-e661-404b-948d-c93e5541f3c1",
   "version": "7",
   "dialect": "postgresql",
@@ -14681,6 +14681,20 @@
           "primaryKey": false,
           "notNull": false
         },
+        "max_work_minutes": {
+          "name": "max_work_minutes",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "default": 120
+        },
+        "max_concurrent_sessions": {
+          "name": "max_concurrent_sessions",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "default": 3
+        },
         "created_by_id": {
           "name": "created_by_id",
           "type": "text",
@@ -14821,6 +14835,10 @@
         "agent_role_length": {
           "name": "agent_role_length",
           "value": "length(\"agent\".\"role\") <= 60"
+        },
+        "agent_session_limits": {
+          "name": "agent_session_limits",
+          "value": "\"agent\".\"max_work_minutes\" between 5 and 1440 and \"agent\".\"max_concurrent_sessions\" between 1 and 20"
         },
         "agent_home_team_project": {
           "name": "agent_home_team_project",
@@ -15727,12 +15745,6 @@
           "primaryKey": false,
           "notNull": false
         },
-        "parent_session_id": {
-          "name": "parent_session_id",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false
-        },
         "result_summary": {
           "name": "result_summary",
           "type": "text",
@@ -15782,6 +15794,19 @@
           "primaryKey": false,
           "notNull": true,
           "default": 3
+        },
+        "worked_seconds": {
+          "name": "worked_seconds",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "default": 0
+        },
+        "working_since": {
+          "name": "working_since",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": false
         },
         "lease_token": {
           "name": "lease_token",
@@ -15973,22 +15998,6 @@
           "concurrently": false,
           "method": "btree",
           "with": {}
-        },
-        "agent_session_parent_unique": {
-          "name": "agent_session_parent_unique",
-          "columns": [
-            {
-              "expression": "parent_session_id",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            }
-          ],
-          "isUnique": true,
-          "where": "\"agent_session\".\"status\" not in ('failed', 'canceled')",
-          "concurrently": false,
-          "method": "btree",
-          "with": {}
         }
       },
       "foreignKeys": {
@@ -16051,15 +16060,6 @@
           "tableFrom": "agent_session",
           "tableTo": "project",
           "columnsFrom": ["project_id"],
-          "columnsTo": ["id"],
-          "onDelete": "set null",
-          "onUpdate": "no action"
-        },
-        "agent_session_parent_session_id_agent_session_id_fk": {
-          "name": "agent_session_parent_session_id_agent_session_id_fk",
-          "tableFrom": "agent_session",
-          "tableTo": "agent_session",
-          "columnsFrom": ["parent_session_id"],
           "columnsTo": ["id"],
           "onDelete": "set null",
           "onUpdate": "no action"
