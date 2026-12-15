@@ -165,7 +165,20 @@ export const shortcuts: readonly Shortcut[] = [
     scope: "list",
     singleKey: false,
   },
+  {
+    id: "list-item-menu",
+    keys: ["Shift+F10"],
+    fallbackKeys: ["ContextMenu"],
+    label: "Item actions",
+    scope: "list",
+    singleKey: false,
+  },
 ];
+
+// The list's "Item actions" keys: Shift+F10 or the context menu key.
+export function isItemMenuKey(event: Pick<KeyboardEvent, "key" | "shiftKey">) {
+  return event.key === "ContextMenu" || (event.shiftKey && event.key === "F10");
+}
 
 export const CHORD_TIMEOUT_MS = 1200;
 
@@ -444,6 +457,12 @@ export function formatKeyLabel(
       return { text: "/", spoken: "Slash" };
     case "[":
       return { text: "[", spoken: "Left bracket" };
+    case "Shift+F10":
+      return mac
+        ? { text: "⇧F10", spoken: "Shift F10" }
+        : { text: "Shift F10" };
+    case "ContextMenu":
+      return { text: "Menu", spoken: "Menu key" };
     default:
       return { text: key.length === 1 ? key.toUpperCase() : key };
   }
