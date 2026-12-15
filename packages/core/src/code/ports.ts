@@ -67,6 +67,7 @@ export type PullRequestEvidence = {
   mergedAt: Date | null;
   draft: boolean;
   headSha: string;
+  headBranch: string;
   baseBranch: string;
   reviewDecision: "approved" | "changes_requested" | "review_required" | "none";
   approvedBy: string[];
@@ -171,6 +172,27 @@ function claimsEvidence(
           ) ?? null)
         : null),
     authorLogin: pr.authorLogin,
+    branch: {
+      repositoryId: pr.repositoryId,
+      head: pr.headBranch,
+      base: pr.baseBranch,
+    },
+    draft: pr.draft,
+    agentId: pr.agentId,
+    changesRequested: context.reviews
+      .filter(
+        (r) =>
+          r.pullRequestId === pr.pullRequestId &&
+          r.headSha === pr.headSha &&
+          r.decision === "request_changes",
+      )
+      .map((r) => ({
+        agentId: r.agentId,
+        agentName: r.agentName,
+        userId: r.reviewerId,
+        body: r.body,
+      })),
+    hostChangesRequested: pr.reviewDecision === "changes_requested",
   };
 }
 
@@ -218,6 +240,7 @@ export function createCodeEvidence(db: Database | Tx) {
       mergedAt: p.mergedAt,
       draft: p.draft,
       headSha: p.headSha,
+      headBranch: p.headBranch,
       baseBranch: p.baseBranch,
       reviewDecision: p.reviewDecision,
       approvedBy: p.approvedBy,

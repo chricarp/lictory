@@ -20,11 +20,22 @@ import { adminRoutes } from "@lictory/api/routes/admin";
 import { runnerRoutes } from "@lictory/api/routes/runner";
 import { codeWebhookRoutes } from "@lictory/api/routes/code";
 import { slackRoutes } from "@lictory/api/routes/slack";
+import { tokenBuckets } from "@lictory/api/token-bucket";
 import { createZeroEndpoints, validApiKey } from "@lictory/api/zero/server";
 
-function rpcError(status: number, message: string, headers?: HeadersInit) {
+function rpcError(
+  status: number,
+  message: string,
+  headers?: HeadersInit,
+  data?: unknown,
+  id: string | number | null = null,
+) {
   return Response.json(
-    { jsonrpc: "2.0", id: null, error: { code: -32000, message } },
+    {
+      jsonrpc: "2.0",
+      id,
+      error: { code: -32000, message, ...(data === undefined ? {} : { data }) },
+    },
     { status, headers },
   );
 }
@@ -35,8 +46,16 @@ const mcpChallenge = {
     'Bearer realm="lictory", error="invalid_token", error_description="Use an agent\'s token from Factory > Agents > the agent > Connection, or a personal access token from Account settings > Access tokens."',
 };
 
+// JSON-RPC messages per access token on /api/mcp.
+export const MCP_RATE = { capacity: 300, refillPerSecond: 5 };
+
 export function createApp(options: { draining?: () => boolean } = {}) {
   const app = new Hono();
+
+  // Per access token, counted in JSON-RPC messages (a batch counts each),
+  // so a looping client cannot hammer the write path; a busy agent stays far
+  // below it. In-process, like the runner protocol's buckets.
+  const mcpRequests = tokenBuckets(MCP_RATE);
 
   app.get("/healthz", (c) => c.text("ok"));
   // Ready while the database answers and the process is not draining.
@@ -77,9 +96,37 @@ export function createApp(options: { draining?: () => boolean } = {}) {
         mcpChallenge,
       );
     let payload: unknown;
+    let parsed = true;
     try {
       payload = await request.json();
     } catch {
+      parsed = false;
+    }
+    const cost = Array.isArray(payload) ? payload.length : 1;
+    if (cost > MCP_RATE.capacity)
+      return rpcError(
+        413,
+        `A batch holds at most ${MCP_RATE.capacity} messages; this one has ${cost}. Split it.`,
+      );
+    const taken = mcpRequests.take(token.tokenId, { cost });
+    if (!taken.ok) {
+      // A single request's error answers its id.
+      const id = (payload as { id?: unknown } | null)?.id;
+      return rpcError(
+        429,
+        `Too many requests with this access token (at most ${MCP_RATE.capacity} at once, then ${MCP_RATE.refillPerSecond} a second). Retry after ${taken.retryAfter} ${taken.retryAfter === 1 ? "second" : "seconds"}.`,
+        {
+          "Retry-After": String(taken.retryAfter),
+          "Cache-Control": "no-store",
+        },
+        { retryAfterSeconds: taken.retryAfter },
+        !Array.isArray(payload) &&
+          (typeof id === "string" || typeof id === "number")
+          ? id
+          : null,
+      );
+    }
+    if (!parsed)
       return Response.json(
         {
           jsonrpc: "2.0",
@@ -88,7 +135,6 @@ export function createApp(options: { draining?: () => boolean } = {}) {
         },
         { status: 400 },
       );
-    }
     const ctx = serverContext(
       {
         userId: token.userId,

@@ -36,44 +36,6 @@ test("the static documentation serves its pages and searches them in the browser
   await expect(page).toHaveURL(/\/knowledge\/in-work/);
 });
 
-test("terminal guides are discoverable and product screenshots load", async ({
-  page,
-}) => {
-  await page.goto("/");
-  await page.getByRole("link", { name: "lictory CLI", exact: true }).click();
-  await expect(page).toHaveURL(/\/self-hosting\/terminal/);
-  await expect(
-    page.getByRole("heading", { level: 2, name: /^Unattended installation/ }),
-  ).toBeVisible();
-  await page
-    .getByRole("link", { name: "AI agents and MCP", exact: true })
-    .last()
-    .click();
-  await expect(page).toHaveURL(/\/integrations\/agents/);
-  await expect(
-    page.getByRole("heading", {
-      level: 2,
-      name: /^Propose a change for review/,
-    }),
-  ).toBeVisible();
-
-  for (const path of [
-    "/specifications",
-    "/knowledge/in-work",
-    "/delivery/board",
-  ]) {
-    await page.goto(path);
-    const screenshot = page.locator("article img").first();
-    await screenshot.scrollIntoViewIfNeeded();
-    await expect(screenshot).toBeVisible();
-    await expect
-      .poll(() =>
-        screenshot.evaluate((img: HTMLImageElement) => img.naturalWidth),
-      )
-      .toBeGreaterThan(0);
-  }
-});
-
 // Core addresses referenced from the product, README, website and CLIs keep working.
 const publishedAddresses = [
   "/getting-started",

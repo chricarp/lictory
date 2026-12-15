@@ -10,6 +10,7 @@ export type ShellContextValue = {
   toast: (text: string, action?: { label: string; href: string }) => void;
   openPalette: (query?: string) => void;
   openCreate: (options?: QuickCreateOptions) => void;
+  openStartSession: (workItemId?: string) => void;
   setCurrentItem: (item: WorkItem | undefined) => void;
   currentItem: WorkItem | undefined;
   // The project in context: named by the route, or the last one visited.

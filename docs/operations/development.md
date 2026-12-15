@@ -544,6 +544,11 @@ output unfiltered. Around them it:
   when Chromium already launches on this machine (proof that its system
   libraries are installed); otherwise it runs the command as written, and
   `sudo` may ask for your password;
+- interrupts `test:domain` once when it still runs after 20 minutes (about 7
+  is usual on 8 cores), so `bun test` names the file that was still running
+  ("Interrupted while still running"), and fails the step. A test worker
+  spinning in native code never reaches the per-test timeout.
+  `VERIFY_TEST_DOMAIN_LIMIT_SECONDS` sets another limit;
 - removes everything it created (the containers and their data, or with
   `--postgres` its database and that database's replication slots), also when
   a step fails or you press Ctrl-C. A second Ctrl-C stops the running step at

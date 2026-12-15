@@ -281,6 +281,17 @@ test("a person runs an agent on their own runner, steers it and approves what it
     .filter({ hasText: "Add a changelog for refunds." });
   await expect(row.getByText(/^ran \d+(s|m)/)).toBeVisible();
   await expect(row.getByText(/^Started /).last()).toBeVisible();
+  // The filter is in the address, so Back from the session returns to it.
+  await expect(page).toHaveURL(/\/factory\/sessions\?status=completed$/);
+  await page
+    .getByRole("link", { name: "Add a changelog for refunds." })
+    .click();
+  await expect(page).toHaveURL(/\/factory\/sessions\/[^/?]+$/);
+  await page.goBack();
+  await expect(page.getByRole("radio", { name: "Completed" })).toBeChecked();
+  await expect(
+    page.getByRole("link", { name: "Add a changelog for refunds." }),
+  ).toBeVisible();
   await page.getByRole("radio", { name: "Failed" }).click();
   await expect(page.getByText("No failed sessions")).toBeVisible();
   // The runner's log says how the session ended, not only that it did.

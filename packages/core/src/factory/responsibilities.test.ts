@@ -29,6 +29,11 @@ import type {
   SessionEntity,
 } from "@lictory/core/factory/entities";
 import { processResponsibilities } from "@lictory/core/factory/responsibilities";
+import { drainNotifications } from "@lictory/core/notifications/drain.test-helper";
+import {
+  describeNotification,
+  notificationHref,
+} from "@lictory/core/notifications/format";
 import {
   authenticateRunner,
   registerRunner,
@@ -601,6 +606,89 @@ void test("firings that cannot start are recorded with the reason, and paused on
   assert.equal(firing.status, "started");
   assert.match(firing.key, /^manual:/);
   assert.equal(firing.trigger, "Triggered by: Ada ran it by hand.");
+});
+
+void test("a responsibility that does not run tells the person who set it once per run of identical outcomes", async () => {
+  const f = await fixture();
+  // No runner runs Codex here.
+  const codex = await f.agent(f.ada, { harness: "codex" });
+  const duty = await f.give(
+    codex.id,
+    { kind: "event", event: "item.created" },
+    { allowOverlap: true },
+  );
+  const told = async () =>
+    db
+      .select()
+      .from(s.notification)
+      .where(
+        and(
+          eq(s.notification.organizationId, f.organizationId),
+          eq(s.notification.kind, "responsibility_failed"),
+        ),
+      );
+  const fire = async () => {
+    await f.createItem(f.bo);
+    await processResponsibilities(db);
+    await drainNotifications(db);
+  };
+  await fire();
+  const [first] = await told();
+  assert.equal(first?.userId, f.ada);
+  assert.equal(first?.detail.responsibilityId, duty.id);
+  assert.match(String(first?.detail.reason), /No runner can run Codex/);
+  const view = { kind: first.kind, detail: first.detail };
+  assert.equal(
+    describeNotification(view, "Lictory").headline,
+    "Scout did not run “Triage new work”",
+  );
+  assert.equal(
+    notificationHref("acme", view),
+    `/acme/factory/agents/${codex.id}#responsibilities`,
+  );
+  // The same refusal again: recorded on the firing, not told twice.
+  await fire();
+  assert.equal(
+    (await f.firings(duty.id)).filter((x) => x.status === "refused").length,
+    2,
+  );
+  assert.equal((await told()).length, 1);
+  // A runner that has Codex: it runs. When that runner goes away, the
+  // refusal is news again.
+  const { token } = (await invoke(web(f.ada), "createRunnerRegistration", {
+    organizationId: f.organizationId,
+    personal: false,
+  })) as { token: string };
+  const registered = await registerRunner(db, {
+    os: "linux",
+    arch: "x64",
+    version: "0.1.0",
+    hostname: "build-2",
+    harnesses: [{ id: "codex", version: "1.0.0" }],
+    maxSessions: 4,
+    isolation: "host",
+    token,
+    name: "build-2",
+  });
+  await fire();
+  assert.equal((await f.firings(duty.id))[0]?.status, "started");
+  assert.equal((await told()).length, 1);
+  await db
+    .update(s.runner)
+    .set({ revokedAt: new Date() })
+    .where(eq(s.runner.id, registered.runnerId));
+  await fire();
+  assert.equal((await f.firings(duty.id))[0]?.status, "refused");
+  assert.equal((await told()).length, 2);
+  // Another reason is news too.
+  await invoke(web(f.ada), "setAgentArchived", {
+    organizationId: f.organizationId,
+    agentId: codex.id,
+    archived: true,
+  });
+  await fire();
+  assert.match(String((await f.firings(duty.id))[0]?.reason), /is archived/);
+  assert.equal((await told()).length, 3);
 });
 
 void test("work item, message and session events are queued only while something listens, and only for what counts", async () => {

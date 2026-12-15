@@ -24,7 +24,7 @@ ARG PREVIOUS_PROXY_IMAGE=no-previous-assets
 FROM --platform=$BUILDPLATFORM oven/bun:1.4.5-slim@sha256:b780593f3e10918cbdaec3d5a08d52224b9198069a65eb47812085c2ec007643 AS bun
 
 # ---------------------------------------------------------------- build stages
-FROM --platform=$BUILDPLATFORM node:24.22-trixie-slim@sha256:4d00acb4bcc42c454c4eb801526f7ad7f772ea3bd4fd168c5cc2e384abcbb9d4 AS source
+FROM --platform=$BUILDPLATFORM node:24.23-trixie-slim@sha256:83079001d4ca6bf276035aa1c7b819b9542fc87a858a4fdc52ccc014bbf92143 AS source
 COPY --from=bun /usr/local/bin/bun /usr/local/bin/bun
 ENV NEXT_TELEMETRY_DISABLED=1 DO_NOT_TRACK=1 CI=1
 WORKDIR /src
@@ -115,7 +115,7 @@ FROM oven/bun:1.4.5-slim@sha256:b780593f3e10918cbdaec3d5a08d52224b9198069a65eb47
 # then keeps only the files the API, worker and collaboration bundles load
 # (traced like Next.js standalone output) and checks that the native packages
 # load.
-FROM node:24.22-trixie-slim@sha256:4d00acb4bcc42c454c4eb801526f7ad7f772ea3bd4fd168c5cc2e384abcbb9d4 AS server-dependencies
+FROM node:24.23-trixie-slim@sha256:83079001d4ca6bf276035aa1c7b819b9542fc87a858a4fdc52ccc014bbf92143 AS server-dependencies
 COPY --from=bun-target /usr/local/bin/bun /usr/local/bin/bun
 WORKDIR /src
 COPY --from=server-build /manifests/ ./
@@ -130,7 +130,7 @@ RUN node deploy/docker/trace-runtime.mjs /deps \
       apps/api/dist/index.js apps/api/dist/admin.js apps/worker/dist/index.js \
       apps/collaboration/dist/index.js
 
-FROM node:24.22-trixie-slim@sha256:4d00acb4bcc42c454c4eb801526f7ad7f772ea3bd4fd168c5cc2e384abcbb9d4 AS marketing-dependencies
+FROM node:24.23-trixie-slim@sha256:83079001d4ca6bf276035aa1c7b819b9542fc87a858a4fdc52ccc014bbf92143 AS marketing-dependencies
 WORKDIR /deps
 COPY --from=marketing-build /out/.sharp-version /tmp/sharp-version
 # Next.js traces sharp (image optimization) with the build machine's binary;
@@ -150,7 +150,7 @@ FROM ${PREVIOUS_PROXY_IMAGE} AS previous-assets
 # ------------------------------------------------------------ runtime images
 # API, worker and collaboration service: node apps/api/dist/index.js |
 # node apps/worker/dist/index.js | node apps/collaboration/dist/index.js
-FROM node:24.22-trixie-slim@sha256:4d00acb4bcc42c454c4eb801526f7ad7f772ea3bd4fd168c5cc2e384abcbb9d4 AS api
+FROM node:24.23-trixie-slim@sha256:83079001d4ca6bf276035aa1c7b819b9542fc87a858a4fdc52ccc014bbf92143 AS api
 # Preserve the project and bundled-source notices in distributed images.
 COPY LICENSE THIRD_PARTY_NOTICES.md /usr/share/licenses/lictory/
 COPY LICENSES /usr/share/licenses/lictory/bundled/
@@ -167,7 +167,7 @@ HEALTHCHECK --start-interval=1s --interval=10s --timeout=5s --start-period=30s -
   CMD ["node", "-e", "fetch('http://127.0.0.1:'+(process.env.PORT||3002)+'/readyz').then(r=>process.exit(r.ok?0:1),()=>process.exit(1))"]
 CMD ["node", "--enable-source-maps", "apps/api/dist/index.js"]
 
-FROM node:24.22-trixie-slim@sha256:4d00acb4bcc42c454c4eb801526f7ad7f772ea3bd4fd168c5cc2e384abcbb9d4 AS marketing
+FROM node:24.23-trixie-slim@sha256:83079001d4ca6bf276035aa1c7b819b9542fc87a858a4fdc52ccc014bbf92143 AS marketing
 # Preserve the project and bundled-source notices in distributed images.
 COPY LICENSE THIRD_PARTY_NOTICES.md /usr/share/licenses/lictory/
 COPY LICENSES /usr/share/licenses/lictory/bundled/
@@ -182,7 +182,7 @@ HEALTHCHECK --start-interval=1s --interval=15s --timeout=5s --start-period=20s -
 CMD ["node", "apps/marketing/server.js"]
 
 # Runs pending migrations once and exits (deploy/compose.production.yaml `migrate`).
-FROM node:24.22-trixie-slim@sha256:4d00acb4bcc42c454c4eb801526f7ad7f772ea3bd4fd168c5cc2e384abcbb9d4 AS migrate
+FROM node:24.23-trixie-slim@sha256:83079001d4ca6bf276035aa1c7b819b9542fc87a858a4fdc52ccc014bbf92143 AS migrate
 # Preserve the project and bundled-source notices in distributed images.
 COPY LICENSE THIRD_PARTY_NOTICES.md /usr/share/licenses/lictory/
 COPY LICENSES /usr/share/licenses/lictory/bundled/

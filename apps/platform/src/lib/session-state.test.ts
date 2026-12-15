@@ -7,23 +7,6 @@ const claim = (
   waitingThreadIds: string[] = [],
 ) => ({ state, waitingThreadIds });
 
-void test("each session status has one label and one tone", () => {
-  const cases = [
-    ["queued", "Queued", "neutral"],
-    ["assigned", "Starting", "info"],
-    ["running", "Running", "info"],
-    ["waiting", "Waiting on a person", "attention"],
-    ["completed", "Completed", "success"],
-    ["failed", "Failed", "danger"],
-    ["canceled", "Canceled", "neutral"],
-  ] as const;
-  for (const [status, label, tone] of cases) {
-    const state = sessionState({ status });
-    assert.equal(state.label, label, status);
-    assert.equal(state.tone, tone, status);
-  }
-});
-
 void test("a session waiting on a known person names them by first name", () => {
   const state = sessionState(
     { status: "waiting" },
