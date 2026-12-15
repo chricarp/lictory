@@ -137,6 +137,7 @@ test("a person runs an agent on their own runner, steers it and approves what it
   // It opens on its page.
   await expect(page.getByRole("heading", { name: "Forge" })).toBeVisible();
   await expect(page.getByText("@forge")).toBeVisible();
+  const agentPage = page.url();
   await page.getByRole("link", { name: "Back to agents" }).click();
 
   // Start a session from the overview.
@@ -250,6 +251,10 @@ test("a person runs an agent on their own runner, steers it and approves what it
     page.getByText("Added CHANGES.md describing refunds over the API.").first(),
   ).toBeVisible();
   await expect(page.getByText("CHANGES.md").first()).toBeVisible();
+  // What the run used, as the harness reported it.
+  await expect(
+    page.getByText("41K tokens · 12 turns · $0.42", { exact: true }),
+  ).toBeVisible();
   await expect(page.getByLabel("Message the agent")).toBeHidden();
   // Not a dead end: the same task starts again, with a repository to pick.
   await page
@@ -281,6 +286,17 @@ test("a person runs an agent on their own runner, steers it and approves what it
     .filter({ hasText: "Add a changelog for refunds." });
   await expect(row.getByText(/^ran \d+(s|m)/)).toBeVisible();
   await expect(row.getByText(/^Started /).last()).toBeVisible();
+  // The filter is in the address, so Back from the session returns to it.
+  await expect(page).toHaveURL(/\/factory\/sessions\?status=completed$/);
+  await page
+    .getByRole("link", { name: "Add a changelog for refunds." })
+    .click();
+  await expect(page).toHaveURL(/\/factory\/sessions\/[^/?]+$/);
+  await page.goBack();
+  await expect(page.getByRole("radio", { name: "Completed" })).toBeChecked();
+  await expect(
+    page.getByRole("link", { name: "Add a changelog for refunds." }),
+  ).toBeVisible();
   await page.getByRole("radio", { name: "Failed" }).click();
   await expect(page.getByText("No failed sessions")).toBeVisible();
   // The runner's log says how the session ended, not only that it did.
@@ -289,4 +305,11 @@ test("a person runs an agent on their own runner, steers it and approves what it
     .toMatch(
       /Session \S+ completed after .+ \(no repository linked: nothing pushed\)\./,
     );
+  // The agent's page sums its sessions of the week.
+  await page.goto(agentPage);
+  await expect(
+    page
+      .getByRole("complementary", { name: "About Forge" })
+      .getByText("41K tokens · 12 turns · $0.42", { exact: true }),
+  ).toBeVisible();
 });

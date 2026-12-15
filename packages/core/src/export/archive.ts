@@ -73,7 +73,6 @@ const entities: { table: PgTable; omit?: string[] }[] = [
   { table: s.reviewAssignment },
   { table: s.approval },
   { table: s.readinessSignOff },
-  { table: s.readinessCheck },
   { table: s.suggestion },
   { table: s.suggestionReviewer },
   { table: s.suggestionDecision },

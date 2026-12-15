@@ -313,7 +313,6 @@ export const deletionOrder: readonly PgTable[] = [
   s.specificationDraftSeed,
   s.specificationDraft,
   s.specificationBranch,
-  s.readinessCheck,
   s.readinessSignOff,
   s.specificationCommit,
   s.specificationRevision,

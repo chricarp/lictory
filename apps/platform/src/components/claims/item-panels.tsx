@@ -1,5 +1,6 @@
 import { useState } from "react";
 import {
+  Bot,
   CircleAlert,
   CircleCheck,
   CircleDashed,
@@ -45,6 +46,8 @@ import {
 } from "@lictory/platform/components/factory/store";
 import { useAnnounceChange } from "@lictory/platform/components/shell/announcer";
 import { useWorkspace } from "@lictory/platform/components/workspace/provider";
+import { useShell } from "@lictory/platform/components/workspace/shell";
+import { startableAgents } from "@lictory/platform/components/factory/start-session-defaults";
 import {
   leaseLeft,
   leaseLeftLabel,
@@ -99,6 +102,16 @@ function ClaimSessionState({
 }) {
   const { session } = useSession(sessionId);
   const ended = session && !activeStatuses.includes(session.status);
+  // Still queued: it waits for a runner, so no lease counts down.
+  if (session?.status === "queued")
+    return (
+      <>
+        <ClaimStateLine claim={claim} state={state} />
+        <p className="text-xs text-muted-foreground">
+          <StartingSession sessionId={sessionId} />
+        </p>
+      </>
+    );
   if (!ended)
     return (
       <>
@@ -123,15 +136,18 @@ function ClaimSessionState({
   );
 }
 
-// A claim's session before it runs: starting, or queued with no online
-// runner that can run its agent (it would otherwise wait silently).
+// A claim's session before it runs: starting, queued for a runner slot, or
+// queued with no online runner that can run its agent (it would otherwise
+// wait silently).
 function StartingSession({ sessionId }: { sessionId: string }) {
   const { organization } = useWorkspace();
   const { session } = useSession(sessionId);
   const { runners, agentById } = useFactory();
   const agent = session ? agentById.get(session.agentId) : undefined;
   if (!session || !waitsForRunner(session, agent, runners))
-    return "Session starting";
+    return session?.status === "queued"
+      ? "Queued for a runner"
+      : "Session starting";
   return (
     <>
       Queued: no online runner can run {agent?.name}.{" "}
@@ -156,6 +172,23 @@ export function ClaimPanel() {
   const { organization, canManage, items, directory, memberName } =
     useWorkspace();
   const claim = useLiveClaims().get(item.id);
+  const { sessions, runners, agentById } = useFactory();
+  // Its session still queued: the claim reads Queued (or No runner), here
+  // and in what is announced.
+  const queuedSession = claim?.agentSessionId
+    ? sessions.find(
+        (s) => s.id === claim.agentSessionId && s.status === "queued",
+      )
+    : undefined;
+  const queued = queuedSession
+    ? {
+        noRunner: waitsForRunner(
+          queuedSession,
+          agentById.get(queuedSession.agentId),
+          runners,
+        ),
+      }
+    : null;
   const label = useAgentLabel();
   const verdict = useClaimability()(item);
   const { policy } = useAutonomy(project.id);
@@ -164,7 +197,9 @@ export function ClaimPanel() {
   // announced while the item is open.
   useAnnounceChange(
     item.id,
-    claim ? `${claim.agentName}\u0000${claimState(claim).label}` : "",
+    claim
+      ? `${claim.agentName}\u0000${claimState(claim, null, queued).label}`
+      : "",
     (previous, next) => {
       const [agent, state] = next.split("\u0000");
       if (!next) return `${previous.split("\u0000")[0]} released the item`;
@@ -191,7 +226,7 @@ export function ClaimPanel() {
     return other && key ? `${key}-${other.number}` : undefined;
   };
   const owner = claim ? memberName(claim.ownerId) : "";
-  const state = claim ? claimState(claim, owner) : null;
+  const state = claim ? claimState(claim, owner, queued) : null;
   return (
     <section
       aria-label="Agent claim"
@@ -278,21 +313,26 @@ export function ClaimPanel() {
           )}
         </div>
       ) : verdict.claimable ? (
-        <p className="flex items-start gap-1.5 text-[13px]">
-          <CircleCheck
-            aria-hidden
-            className="mt-0.5 size-4 shrink-0 text-success"
-          />
-          <span>
-            Agents can claim this now.
-            {policy.level !== "assist" && (
-              <span className="text-muted-foreground">
-                {" "}
-                {autonomyLevelMeta[policy.level].label} dispatches it.
-              </span>
-            )}
-          </span>
-        </p>
+        <div className="space-y-2">
+          <p className="flex items-start gap-1.5 text-[13px]">
+            <CircleCheck
+              aria-hidden
+              className="mt-0.5 size-4 shrink-0 text-success"
+            />
+            <span>
+              Agents can claim this now.
+              {policy.level !== "assist" && (
+                <span className="text-muted-foreground">
+                  {" "}
+                  {autonomyLevelMeta[policy.level].label} dispatches it.
+                </span>
+              )}
+            </span>
+          </p>
+          {!readOnly && !item.archivedAt && (
+            <StartAgentAction itemId={item.id} userId={userId} />
+          )}
+        </div>
       ) : (
         <ul className="space-y-1.5">
           {verdict.reasons.map((reason) => (
@@ -331,6 +371,28 @@ export function ClaimPanel() {
         />
       )}
     </section>
+  );
+}
+
+function StartAgentAction({
+  itemId,
+  userId,
+}: {
+  itemId: string;
+  userId: string;
+}) {
+  const { openStartSession } = useShell();
+  const agents = useAgents();
+  if (startableAgents(agents.values(), userId).length === 0) return null;
+  return (
+    <Button
+      size="sm"
+      variant="outline"
+      onClick={() => openStartSession(itemId)}
+    >
+      <Bot className="size-3.5" aria-hidden />
+      Start agent
+    </Button>
   );
 }
 
@@ -386,7 +448,7 @@ export function ReleaseDialog({
   return (
     <Dialog
       title="Release this claim?"
-      description={`${agent} stops holding the item. It returns to its status before the claim and is not dispatched again until retried. The agent's session keeps running.`}
+      description={`The item returns to its earlier status and waits for a retry; ${agent}'s session keeps running.`}
       onClose={onClose}
       onSubmit={() => void release()}
       footer={

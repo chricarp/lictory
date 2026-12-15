@@ -1,0 +1,450 @@
+import { paths } from "@lictory/core/lib/paths";
+
+export type ShortcutScope = "global" | "navigation" | "list";
+
+export type ShellShortcutAction =
+  | { type: "toggle-palette" }
+  | { type: "open-palette" }
+  | { type: "create-item" }
+  | { type: "toggle-sidebar" }
+  | { type: "toggle-shortcuts" }
+  | { type: "navigate"; href: (orgSlug: string) => string };
+
+export type Shortcut = {
+  id: string;
+  // Modifier combos start with "Mod" (e.g. ["Mod", "k"]); sequences list each
+  // key in order (e.g. ["g", "h"]).
+  keys: readonly string[];
+  // Always-on alternative unaffected by the single-key preference (WCAG 2.1.4).
+  fallbackKeys?: readonly string[];
+  label: string;
+  scope: ShortcutScope;
+  singleKey: boolean;
+  action?: ShellShortcutAction;
+};
+
+export const shortcutScopes: readonly { id: ShortcutScope; label: string }[] = [
+  { id: "global", label: "Workspace" },
+  { id: "navigation", label: "Navigation" },
+  { id: "list", label: "Work item list" },
+];
+
+// Single source of truth for workspace shortcuts; read by the shell keydown
+// handler and the shortcuts reference dialog.
+export const shortcuts: readonly Shortcut[] = [
+  {
+    id: "command-palette",
+    keys: ["Mod", "k"],
+    label: "Command palette",
+    scope: "global",
+    singleKey: false,
+    action: { type: "toggle-palette" },
+  },
+  {
+    id: "search",
+    keys: ["/"],
+    label: "Search",
+    scope: "global",
+    singleKey: true,
+    action: { type: "open-palette" },
+  },
+  {
+    id: "toggle-litto",
+    keys: ["Mod", "j"],
+    label: "Toggle Litto",
+    scope: "global",
+    singleKey: false,
+  },
+  {
+    id: "create-item",
+    keys: ["c"],
+    label: "Create work item",
+    scope: "global",
+    singleKey: true,
+    action: { type: "create-item" },
+  },
+  {
+    id: "toggle-sidebar",
+    keys: ["["],
+    label: "Toggle sidebar",
+    scope: "global",
+    singleKey: true,
+    action: { type: "toggle-sidebar" },
+  },
+  {
+    id: "shortcuts",
+    keys: ["?"],
+    label: "Keyboard shortcuts",
+    scope: "global",
+    singleKey: true,
+    action: { type: "toggle-shortcuts" },
+  },
+  {
+    id: "go-home",
+    keys: ["g", "h"],
+    label: "Go to Home",
+    scope: "navigation",
+    singleKey: true,
+    action: { type: "navigate", href: paths.org },
+  },
+  {
+    id: "go-inbox",
+    keys: ["g", "i"],
+    label: "Go to Inbox",
+    scope: "navigation",
+    singleKey: true,
+    action: { type: "navigate", href: paths.inbox },
+  },
+  {
+    id: "go-channels",
+    keys: ["g", "c"],
+    label: "Go to Channels",
+    scope: "navigation",
+    singleKey: true,
+    action: { type: "navigate", href: paths.channels },
+  },
+  {
+    id: "go-factory",
+    keys: ["g", "f"],
+    label: "Go to Factory",
+    scope: "navigation",
+    singleKey: true,
+    action: { type: "navigate", href: paths.factory },
+  },
+  {
+    id: "go-code",
+    keys: ["g", "d"],
+    label: "Go to Code",
+    scope: "navigation",
+    singleKey: true,
+    action: { type: "navigate", href: paths.code },
+  },
+  {
+    id: "go-spaces",
+    keys: ["g", "s"],
+    label: "Go to Spaces",
+    scope: "navigation",
+    singleKey: true,
+    action: { type: "navigate", href: paths.spaces },
+  },
+  {
+    id: "list-next",
+    keys: ["j"],
+    fallbackKeys: ["ArrowDown"],
+    label: "Next item",
+    scope: "list",
+    singleKey: true,
+  },
+  {
+    id: "list-previous",
+    keys: ["k"],
+    fallbackKeys: ["ArrowUp"],
+    label: "Previous item",
+    scope: "list",
+    singleKey: true,
+  },
+  {
+    id: "list-open",
+    keys: ["o"],
+    fallbackKeys: ["Enter"],
+    label: "Open item",
+    scope: "list",
+    singleKey: true,
+  },
+  {
+    id: "list-select",
+    keys: ["x"],
+    label: "Select item",
+    scope: "list",
+    singleKey: true,
+  },
+  {
+    id: "list-clear-selection",
+    keys: ["Escape"],
+    label: "Clear selection",
+    scope: "list",
+    singleKey: false,
+  },
+];
+
+export const CHORD_TIMEOUT_MS = 1200;
+
+export type ShortcutPrefix = {
+  key: string;
+  at: number;
+};
+
+export type DisplayedShortcut = {
+  id: string;
+  label: string;
+  scope: ShortcutScope;
+  bindings: readonly (readonly string[])[];
+};
+
+export function visibleShortcuts(singleKey: boolean): DisplayedShortcut[] {
+  const result: DisplayedShortcut[] = [];
+  for (const shortcut of shortcuts) {
+    const bindings: (readonly string[])[] = [];
+    if (!shortcut.singleKey || singleKey) bindings.push(shortcut.keys);
+    if (shortcut.fallbackKeys) bindings.push(shortcut.fallbackKeys);
+    if (bindings.length > 0) {
+      result.push({
+        id: shortcut.id,
+        label: shortcut.label,
+        scope: shortcut.scope,
+        bindings,
+      });
+    }
+  }
+  return result;
+}
+
+type ElementLike = {
+  tagName?: string;
+  isContentEditable?: boolean;
+  parentElement?: ElementLike | null;
+  closest?: (selector: string) => unknown;
+  contains?: (other: unknown) => boolean;
+};
+
+function asElement(target: EventTarget | null): ElementLike | null {
+  if (!target || typeof target !== "object") return null;
+  const candidate = target as ElementLike;
+  if (typeof candidate.closest === "function") return candidate;
+  if (
+    candidate.parentElement &&
+    typeof candidate.parentElement.closest === "function"
+  )
+    return candidate.parentElement;
+  return null;
+}
+
+// Single-key shortcuts must not intercept typing or typeahead inside menus,
+// listboxes and comboboxes.
+const BLOCKED_TARGET_SELECTOR = [
+  '[contenteditable="true"]',
+  '[contenteditable=""]',
+  '[role="menu"]',
+  '[role="menubar"]',
+  '[role="menuitem"]',
+  '[role="menuitemcheckbox"]',
+  '[role="menuitemradio"]',
+  '[role="listbox"]',
+  '[role="option"]',
+  '[role="combobox"]',
+  '[role="textbox"]',
+  '[role="searchbox"]',
+  '[role="spinbutton"]',
+].join(", ");
+
+export function isShellShortcutBlocked(target: EventTarget | null): boolean {
+  const el = asElement(target);
+  if (!el) return false;
+  const tag = el.tagName?.toUpperCase();
+  if (tag === "INPUT" || tag === "TEXTAREA" || tag === "SELECT") return true;
+  if (el.isContentEditable) return true;
+  return Boolean(el.closest?.(BLOCKED_TARGET_SELECTOR));
+}
+
+export type KeyEventLike = Pick<
+  KeyboardEvent,
+  | "key"
+  | "metaKey"
+  | "ctrlKey"
+  | "altKey"
+  | "shiftKey"
+  | "isComposing"
+  | "defaultPrevented"
+  | "target"
+>;
+
+export type ShellShortcutMatch =
+  | { kind: "action"; action: ShellShortcutAction; clearPrefix: boolean }
+  | { kind: "prefix"; key: string }
+  | { kind: "none"; clearPrefix: boolean };
+
+const shellShortcuts = shortcuts.filter(
+  (s): s is Shortcut & { action: ShellShortcutAction } =>
+    s.action !== undefined,
+);
+const modShellShortcuts = shellShortcuts.filter(
+  (s) => s.keys.length === 2 && s.keys[0] === "Mod",
+);
+const chordShellShortcuts = shellShortcuts.filter(
+  (s) => s.keys.length === 2 && s.keys[0] !== "Mod",
+);
+const singleShellShortcuts = shellShortcuts.filter((s) => s.keys.length === 1);
+const chordPrefixes = new Set(chordShellShortcuts.map((s) => s.keys[0]!));
+const helpShortcut = singleShellShortcuts.find(
+  (s) => s.action.type === "toggle-shortcuts",
+);
+
+export function matchShellShortcut(
+  event: KeyEventLike,
+  state: {
+    singleKey: boolean;
+    prefix: ShortcutPrefix | null;
+    now: number;
+    hasOpenDialog: boolean;
+    shortcutsOpen: boolean;
+  },
+): ShellShortcutMatch {
+  if (event.isComposing) return { kind: "none", clearPrefix: false };
+
+  // Modifier shortcuts always work, even when single-key shortcuts are off.
+  if ((event.metaKey || event.ctrlKey) && !event.altKey) {
+    const key = event.key.toLowerCase();
+    for (const shortcut of modShellShortcuts) {
+      if (shortcut.keys[1] === key) {
+        return {
+          kind: "action",
+          action: shortcut.action,
+          clearPrefix: true,
+        };
+      }
+    }
+    return { kind: "none", clearPrefix: false };
+  }
+
+  if (event.altKey) return { kind: "none", clearPrefix: false };
+  if (!state.singleKey) return { kind: "none", clearPrefix: true };
+  if (event.defaultPrevented) return { kind: "none", clearPrefix: true };
+  if (isShellShortcutBlocked(event.target)) {
+    return { kind: "none", clearPrefix: true };
+  }
+
+  // While a modal dialog is open, only `?` closes the shortcuts dialog itself.
+  if (state.hasOpenDialog) {
+    if (state.shortcutsOpen && helpShortcut?.keys[0] === event.key) {
+      return {
+        kind: "action",
+        action: { type: "toggle-shortcuts" },
+        clearPrefix: true,
+      };
+    }
+    return { kind: "none", clearPrefix: true };
+  }
+
+  const activePrefix =
+    state.prefix && state.now - state.prefix.at < CHORD_TIMEOUT_MS
+      ? state.prefix.key
+      : null;
+
+  if (activePrefix) {
+    const second = event.key.toLowerCase();
+    const chord = chordShellShortcuts.find(
+      (s) => s.keys[0] === activePrefix && s.keys[1] === second,
+    );
+    if (chord) {
+      return { kind: "action", action: chord.action, clearPrefix: true };
+    }
+  }
+
+  if (!event.shiftKey && chordPrefixes.has(event.key)) {
+    return { kind: "prefix", key: event.key };
+  }
+
+  const single = singleShellShortcuts.find((s) => s.keys[0] === event.key);
+  if (single) {
+    return { kind: "action", action: single.action, clearPrefix: true };
+  }
+
+  return { kind: "none", clearPrefix: Boolean(state.prefix) };
+}
+
+export function isElementVisible(element: HTMLElement | null): boolean {
+  if (!element?.isConnected) return false;
+  if (typeof element.checkVisibility === "function") {
+    return element.checkVisibility({ visibilityProperty: true });
+  }
+  return element.getClientRects().length > 0;
+}
+
+const ARROW_OWNING_SELECTOR = [
+  "button",
+  "select",
+  '[role="button"]',
+  '[role="tab"]',
+  '[role^="menuitem"]',
+  '[role="option"]',
+  '[role="radio"]',
+  '[role="combobox"]',
+  '[role="listbox"]',
+  '[role="menu"]',
+].join(", ");
+
+export function canListHandleKey(
+  event: Pick<
+    KeyboardEvent,
+    | "key"
+    | "metaKey"
+    | "ctrlKey"
+    | "altKey"
+    | "isComposing"
+    | "defaultPrevented"
+    | "target"
+  >,
+  list: HTMLElement | null,
+  doc: Pick<Document, "body" | "documentElement" | "querySelector">,
+  container?: HTMLElement | null,
+): boolean {
+  if (event.defaultPrevented || event.isComposing) return false;
+  if (event.metaKey || event.ctrlKey || event.altKey) return false;
+  if (!isElementVisible(list)) return false;
+  if (isShellShortcutBlocked(event.target)) return false;
+  if (
+    doc.querySelector('[role="dialog"], [role="alertdialog"], [data-popover]')
+  )
+    return false;
+
+  const targetEl = asElement(event.target);
+  const scope = container ?? list!;
+  const inList = Boolean(
+    targetEl && scope.contains(targetEl as unknown as Node),
+  );
+  // After client navigation or clicking non-interactive page space, focus sits
+  // on `#main` (which wraps the list) rather than `document.body`.
+  const containsList = Boolean(targetEl?.contains?.(list!));
+  const onBody =
+    !targetEl ||
+    targetEl === (doc.body as unknown) ||
+    targetEl === (doc.documentElement as unknown);
+  if (!inList && !containsList && !onBody) return false;
+
+  if (
+    (event.key === "ArrowDown" || event.key === "ArrowUp") &&
+    targetEl?.closest?.(ARROW_OWNING_SELECTOR)
+  ) {
+    return false;
+  }
+
+  return true;
+}
+
+export function formatKeyLabel(
+  key: string,
+  mac: boolean,
+): { text: string; spoken?: string } {
+  switch (key) {
+    case "Mod":
+      return mac
+        ? { text: "⌘", spoken: "Command" }
+        : { text: "Ctrl", spoken: "Control" };
+    case "ArrowDown":
+      return { text: "↓", spoken: "Down arrow" };
+    case "ArrowUp":
+      return { text: "↑", spoken: "Up arrow" };
+    case "Enter":
+      return { text: "↵", spoken: "Enter" };
+    case "Escape":
+      return { text: "Esc", spoken: "Escape" };
+    case "?":
+      return { text: "?", spoken: "Question mark" };
+    case "/":
+      return { text: "/", spoken: "Slash" };
+    case "[":
+      return { text: "[", spoken: "Left bracket" };
+    default:
+      return { text: key.length === 1 ? key.toUpperCase() : key };
+  }
+}

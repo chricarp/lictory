@@ -33,7 +33,6 @@ import { Button } from "@lictory/ui/button";
 import { Menu, MenuContent, MenuItem, MenuTrigger } from "@lictory/ui/menu";
 import { LoadingState } from "@lictory/ui/spinner";
 import { toast } from "@lictory/ui/toast";
-import { Tooltip } from "@lictory/ui/tooltip";
 import { Link, useParams } from "@lictory/platform/lib/navigation";
 import { useWorkspace } from "@lictory/platform/components/workspace/provider";
 import { PageHeader } from "@lictory/platform/components/shell/page-header";
@@ -53,7 +52,10 @@ import {
   useSessionDuration,
   useSessionStateOf,
 } from "@lictory/platform/components/factory/parts";
-import { formatDuration } from "@lictory/platform/components/factory/overview-blocks";
+import {
+  formatDuration,
+  formatUsage,
+} from "@lictory/platform/components/factory/overview-blocks";
 import {
   useFactory,
   useSession,
@@ -173,6 +175,9 @@ export function SessionView() {
   const project = item
     ? projects.find((p) => p.id === item.projectId)
     : undefined;
+  // Dispatched under a claim: it is retried from the queue, and canceling
+  // releases the claim.
+  const underClaim = Boolean(session.startedByPolicy?.claimId);
   const allows = (step: Parameters<typeof agentSession.allows>[1]) =>
     agentSession.allows(session.status, step);
   const act = (name: string, label: string) => async () => {
@@ -221,26 +226,22 @@ export function SessionView() {
             {/* Laptops: labelled buttons. Phones: one labelled menu, so
                 the title keeps the bar. */}
             {canInterrupt && (
-              <Tooltip label={INTERRUPT_HINT} side="bottom">
-                <Button
-                  variant="secondary"
-                  className="max-md:hidden"
-                  onClick={interrupt}
-                >
-                  <Hand className="size-3.5" aria-hidden /> Interrupt
-                </Button>
-              </Tooltip>
+              <Button
+                variant="secondary"
+                className="max-md:hidden"
+                onClick={interrupt}
+              >
+                <Hand className="size-3.5" aria-hidden /> Interrupt
+              </Button>
             )}
             {canCancel && (
-              <Tooltip label={CANCEL_HINT} side="bottom">
-                <Button
-                  variant="secondary"
-                  className="max-md:hidden"
-                  onClick={cancel}
-                >
-                  <CircleStop className="size-3.5" aria-hidden /> Cancel…
-                </Button>
-              </Tooltip>
+              <Button
+                variant="secondary"
+                className="max-md:hidden"
+                onClick={cancel}
+              >
+                <CircleStop className="size-3.5" aria-hidden /> Cancel…
+              </Button>
             )}
             {(canInterrupt || canCancel) && (
               <Menu>
@@ -260,40 +261,43 @@ export function SessionView() {
                   {canInterrupt && (
                     <MenuItem onSelect={() => void interrupt()}>
                       <Hand className="size-3.5 text-muted-foreground" />{" "}
-                      <span>
-                        Interrupt
-                        <span className="block text-xs text-muted-foreground">
-                          It stops and waits for you
-                        </span>
-                      </span>
+                      Interrupt
                     </MenuItem>
                   )}
                   {canCancel && (
                     <MenuItem onSelect={() => void cancel()}>
                       <CircleStop className="size-3.5 text-muted-foreground" />{" "}
-                      <span>
-                        Cancel session…
-                        <span className="block text-xs text-muted-foreground">
-                          It ends; Retry starts it over
-                        </span>
-                      </span>
+                      Cancel session…
                     </MenuItem>
                   )}
                 </MenuContent>
               </Menu>
             )}
-            {steer && allows("retry") && (
-              <Tooltip label={RETRY_HINT} side="bottom">
-                {/* On phones an icon, so the session's title keeps the
-                    room; the word stays its name. */}
-                <Button
-                  className="max-sm:size-8 max-sm:px-0"
-                  onClick={act("retryAgentSession", "Retrying")}
-                >
-                  <RotateCcw className="size-3.5" aria-hidden />{" "}
-                  <span className="max-sm:sr-only">Retry</span>
-                </Button>
-              </Tooltip>
+            {/* A dispatched session's claim ended with it: the item is
+                dispatched again from the queue, under a new claim. */}
+            {steer && allows("retry") && underClaim && project && (
+              <Button
+                className="max-sm:size-8 max-sm:px-0"
+                render={
+                  <Link
+                    href={paths.factoryQueue(organization.slug, project.key)}
+                  />
+                }
+              >
+                <RotateCcw className="size-3.5" aria-hidden />{" "}
+                <span className="max-sm:sr-only">Retry in queue</span>
+              </Button>
+            )}
+            {steer && allows("retry") && !underClaim && (
+              /* On phones an icon, so the session's title keeps the room;
+                 the word stays its name. */
+              <Button
+                className="max-sm:size-8 max-sm:px-0"
+                onClick={act("retryAgentSession", "Retrying")}
+              >
+                <RotateCcw className="size-3.5" aria-hidden />{" "}
+                <span className="max-sm:sr-only">Retry</span>
+              </Button>
             )}
           </>
         }
@@ -304,7 +308,9 @@ export function SessionView() {
           className="flex shrink-0 flex-wrap items-center gap-2 border-b bg-destructive/5 px-4 py-2.5 text-[13px] sm:px-6"
         >
           <span className="mr-auto">
-            Cancel this session? It ends now; Retry starts it over.
+            {underClaim
+              ? "Cancel this session? It ends now and its claim is released."
+              : "Cancel this session? It ends now; Retry starts it over."}
           </span>
           <Button variant="ghost" onClick={() => setConfirmingCancel(false)}>
             Keep it running
@@ -350,6 +356,9 @@ export function SessionView() {
                 : "running for "}
             {formatDuration(ran)}
           </span>
+        )}
+        {session.usage && (
+          <span className="tabular-nums">{formatUsage(session.usage)}</span>
         )}
         {itemKey && (
           <Link
@@ -591,11 +600,6 @@ export function SessionView() {
     </div>
   );
 }
-
-const INTERRUPT_HINT =
-  "Stops the current turn; it waits for your next message.";
-const CANCEL_HINT = "Ends the session. Retry starts it over.";
-const RETRY_HINT = "Runs it again from the task, with your earlier messages.";
 
 function Meta({
   icon,

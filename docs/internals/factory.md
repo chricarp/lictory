@@ -222,13 +222,20 @@ run over from the original prompt with fresh attempts. The earlier run's
 inputs stay behind (`input_cursor`), so its cancel, interrupts and approval
 answers are not replayed, but the messages people sent it are its steering:
 they are added again, in order, after the cursor (marked `carried`, so a
-later retry sends each once), and nobody has to repeat them.
+later retry sends each once), and nobody has to repeat them. A session the
+dispatcher started under a claim (`startedByPolicy.claimId`) is not retried
+as a session: its claim ended with it, so the run would work on an
+unclaimed item the dispatcher may hand to another session. Its Retry opens
+the project's Factory queue, where retrying dispatches the item again under
+a new claim. A review session a policy started holds no claim and retries
+as any other.
 
 A queued session that no online runner may take (none reports its agent's
 harness, none is online, or the only ones are other people's personal
 runners) would wait silently; the Factory, the session card, the item's
 claim and the project's queue say "No runner" instead, by the claim's own
-rule (`waitsForRunner` in `factory/entities.ts`).
+rule (`waitsForRunner` in `factory/entities.ts`). A dispatched session
+queued behind busy runners reads "Queued", and its claim waits with it.
 
 A failed session waits on the person who started it (a policy's session is
 requested by the agent's owner): it is in their Waiting on you and on Home for a
@@ -326,9 +333,9 @@ behind NAT and proxies. Bodies are JSON (schemas in
 | `claim`                  | Long-poll (≤ 25 s) for an assignment                      |
 | `sessions/:id/workspace` | Repository, branch and brokered credentials               |
 | `sessions/:id/start`     | The workspace is ready: assigned → running                |
-| `sessions/:id/events`    | An event batch (≤ 200 events, ≤ 512 KiB)                  |
+| `sessions/:id/events`    | An event batch (≤ 200 events, ≤ 512 KiB), usage so far    |
 | `sessions/:id/inputs`    | Long-poll (≤ 25 s) for steering inputs after a cursor     |
-| `sessions/:id/complete`  | The result: completed or failed, summary, branch          |
+| `sessions/:id/complete`  | The result: completed or failed, summary, branch, usage   |
 | `sessions/:id/release`   | Shutting down: back to the queue without using an attempt |
 | `sessions/:id/model`     | Model calls of the built-in harness (NDJSON stream)       |
 
@@ -360,6 +367,20 @@ resent after a lost response adds nothing), the first new one must follow
 it, and a gap is refused with `sequence_gap` and the stored sequence, from
 which the runner resends. Completion states the last sequence, so a result
 is never recorded with events missing.
+
+### Usage
+
+A runner sends what its run consumed with event batches (totals so far,
+when the harness reports them), the completion and a release: input tokens
+(cached input included), output tokens, turns as the harness counts them,
+the model, and a cost only when the harness itself prices the run (Claude
+Code and OpenCode do; Codex, Gemini CLI and the built-in harness do not).
+Lictory never estimates a price. The session keeps one total per run, keyed by the run's session
+token, and each report replaces the run's earlier one, so a resent batch or
+completion never counts twice; a retry or a requeued claim is a new run.
+Hosted sessions record each model step's tokens the same way. The session's
+summary shows the runs' sum; `getAgentUsage` sums an agent's sessions of the
+last 7 days.
 
 ## Credential brokering and the workspace
 
@@ -401,7 +422,10 @@ files (the MCP configuration) live in `.lictory/` inside the worktree and are
 excluded from git. When the harness finishes, the runner commits what was
 left uncommitted (as the agent, with the work item key in the message so
 Code links it), pushes the branch and reports it; a failed push keeps the
-worktree and fails the session with the path.
+worktree and fails the session with the path. Its last `file_change` event
+lists every changed file with its added and removed lines, and the unified
+diff of the whole files that fit the event's size limit (credentials hidden);
+the session page opens each file to its diff.
 
 A runner registered with container isolation starts one Docker container per
 session (`containerImage`, which the operator chooses and should pin by
@@ -437,8 +461,39 @@ mcp_servers.lictory.url`, `bearer_token_env_var`) is not verified against
   a live server.
 - **Lictory (built in)**: the AI SDK tool loop through the model proxy with
   worktree-confined tools.
-- OpenCode and Gemini CLI are known harness ids without adapters yet; a
-  runner never reports them.
+- **OpenCode** (2.x): `opencode run --standalone --format json`, the message
+  on standard input, `--session <sessionID>` for follow-up messages; one
+  process per turn (`harness/turns.ts`), SIGINT interrupts. Per-run
+  configuration in `OPENCODE_CONFIG_CONTENT` (honored only by the private
+  `--standalone` server): the session instructions as an `instructions` file
+  in the scratch directory, the `lictory` MCP server with
+  `{env:LICTORY_SESSION_TOKEN}` and `codemode: false`, and an
+  `external_directory` deny rule. `run` rejects what a rule would ask, so no
+  approval requests; otherwise OpenCode's default rules allow every edit and
+  command. Heartbeats report `rules`. OpenCode 1 (other config and
+  output) is not reported. Readiness from `opencode auth list --format json`.
+- **Gemini CLI**: `gemini --prompt=<text> --output-format stream-json
+--approval-mode yolo`, `--resume <session_id>` for follow-up messages; one
+  process per turn, SIGINT interrupts (exit 130). Headless Gemini CLI denies
+  whatever would need approval, so it runs in `yolo` (reported as such).
+  MCP servers come only from settings files: the adapter merges `lictory`
+  into the worktree's `.gemini/settings.json` (`$LICTORY_SESSION_TOKEN` in
+  the header; comments in a repository's file are tolerated). The agent can
+  swap these files for links at any time, so each is opened once without
+  following a link, checked on the handle (a regular file with one name,
+  inside the worktree) and read and written through it. The file is hidden
+  from git (a self-ignoring `.gemini/.gitignore` of this worktree for a new
+  file, `--skip-worktree` for a tracked one) and restored at the end,
+  keeping an edit the agent made to it (without
+  `lictory`) for the runner to commit. A system settings file would not
+  touch the worktree, but Gemini CLI loads one only when root owns it.
+  `GEMINI_CLI_TRUST_WORKSPACE=true` so the worktree's settings apply. No
+  sign-in probe (Gemini CLI has no status command; unsigned runs exit 41).
+- Both: a turn interrupted before the harness named its session starts a
+  new one, so the next message carries the first prompt again.
+- Both were built from each tool's source and documentation (OpenCode
+  2.5.1, Gemini CLI 0.73.0) and tested against stand-in binaries; no live
+  model run.
 - A scripted test harness (`lictory-runner start --test-harness`) stands in
   for every harness in tests.
 
@@ -466,7 +521,16 @@ same for both workplaces. Code: `packages/core/src/factory/hosted/`.
   as over MCP with the session's token (owner ∩ scope, never a decision,
   never a browser-only operation), the organization filled in, plus
   `ask_person` (a question as an approval request; the session waits) and
-  `finish` (the summary). New capabilities appear by themselves.
+  `finish` (the summary). New capabilities appear by themselves. Every step
+  carries every tool's schema, so families an agent rarely needs
+  (`toolFamilies` in `hosted/tools.ts`: administration, planning, page
+  management, notifications, other agents, Intelligence context,
+  attachments, the event feed) are left out until the model calls
+  `load_tools` with a family; from its next step the run shows them. A write
+  agent's first step carries about half of its tools. Loaded families are
+  read from the run's own `load_tools` calls, so a resumed step is shown what
+  the model was; a call to a tool of an unloaded family is not run and its
+  result names the family to load.
 - **Prompt.** The runner principles for a workplace with no shell, then the
   owner's instructions, then the session's `context` (where it was asked;
   the briefing).
@@ -555,7 +619,7 @@ claimed work moves by evidence.
 
 | Port                        | Owner    | Factory's implementation                                                                                                                                                                                                                                                                              |
 | --------------------------- | -------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `AgentDirectory` (claims)   | Claims   | The organization's runner and external agents, not archived; runner agents are dispatchable.                                                                                                                                                                                                          |
+| `AgentDirectory` (claims)   | Claims   | The organization's runner and external agents, not archived; runner agents are dispatchable, and runnable while an online runner may take their sessions (`runnerCanRun`, with the agent's default runner).                                                                                           |
 | `AgentSessionLauncher`      | Claims   | `startSession` as the agent's owner, outside any transaction. The session id derives from the claim id (`stableId("claim-session", claimId)`), so a second launch of one reservation returns the first session; it never claims again. Refusals that retrying cannot fix are not retryable.           |
 | `SessionResumer`            | Claims   | In the claims transaction: announces a question (`question_asked`), tells the session an answer (`question_resolved`, with the discussion's replies quoted as untrusted data) or an ended claim (`claim_ended`), each once per key; a claim that ends before a runner started its session cancels it. |
 | `AgentDirectory` (channels) | Channels | Agents by id and handle prefix; the acting agent of a call whose token is bound to an agent (an external agent's token or a session's); `mentioned` and `replied` (below).                                                                                                                            |

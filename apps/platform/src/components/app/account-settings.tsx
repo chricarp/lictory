@@ -233,10 +233,7 @@ export function AccountSettings(props: AccountSettingsProps) {
           <SessionsSection sessionCount={props.sessionCount} />
         </SettingsGroup>
 
-        <SettingsGroup
-          title="Integrations"
-          description="Scripts and tools that act as you. Agents with their own name and scope live in each organization's Factory › Agents."
-        >
+        <SettingsGroup title="Integrations">
           <AgentAccessSection />
           <EventWebhooksSection />
         </SettingsGroup>
@@ -350,12 +347,7 @@ function ProfileSection({ user }: Pick<AccountSettingsProps, "user">) {
 function HandleSection({ handle }: { handle: string }) {
   const [saved, setSaved] = useState<string | null>(null);
   return (
-    <SettingsSection
-      id="handle"
-      icon={<AtSign />}
-      title="Handle"
-      description="Unique across Lictory. Used to mention you."
-    >
+    <SettingsSection id="handle" icon={<AtSign />} title="Handle">
       <SettingsBody>
         <div className="max-w-sm space-y-2">
           <HandleForm
@@ -400,7 +392,6 @@ function EmailSection({ user }: Pick<AccountSettingsProps, "user">) {
       id="email"
       icon={<Mail />}
       title="Email"
-      description="A change takes effect once the new address is confirmed."
       action={
         user.emailVerified ? (
           <Badge tone="good">Verified</Badge>
@@ -536,12 +527,11 @@ function SetPasswordSection({ email }: { email: string }) {
       id="password"
       icon={<KeyRound />}
       title="Password"
-      description="Add one to also sign in with your email address."
       action={<Badge>Not set</Badge>}
     >
       <SettingsBody className="flex flex-wrap items-center justify-between gap-3">
         <p className="max-w-md text-[13px] leading-5 text-muted-foreground">
-          We email you a link to choose one. Setting it signs out every session.
+          Setting one signs out every session.
         </p>
         <div className="flex items-center gap-3">
           <Status tone={sent ? "success" : "error"}>{message}</Status>
@@ -589,7 +579,7 @@ function ConnectionsSection({
     if (connected && isSocialProvider(connected))
       return {
         tone: "success",
-        text: `${label(connected)} connected. You can now sign in with it.`,
+        text: `${label(connected)} connected.`,
       };
     return null;
   });
@@ -648,7 +638,7 @@ function ConnectionsSection({
     }
     setMessage({
       tone: "success",
-      text: `${label(provider)} disconnected. You can connect it again at any time.`,
+      text: `${label(provider)} disconnected.`,
     });
     void accountChanged();
   }
@@ -658,7 +648,6 @@ function ConnectionsSection({
       id="connections"
       icon={<Link2 />}
       title="Connected accounts"
-      description="Only an account with the same email address can be connected."
       footer={
         message ? (
           <Status tone={message.tone}>{message.text}</Status>
@@ -684,13 +673,12 @@ function ConnectionsSection({
                   <span className="font-medium">{label(provider)}</span>
                   {account && <Badge tone="good">Connected</Badge>}
                 </div>
-                <p className="text-xs text-muted-foreground">
-                  {!account
-                    ? "Not connected."
-                    : canDisconnect
-                      ? "Used to sign in."
-                      : "Your only way to sign in. Set a password before disconnecting it."}
-                </p>
+                {account && !canDisconnect && (
+                  <p className="text-xs text-muted-foreground">
+                    Your only way to sign in. Set a password before
+                    disconnecting it.
+                  </p>
+                )}
               </div>
               {account ? (
                 <Button
@@ -761,12 +749,7 @@ function AppearanceSection() {
   }
 
   return (
-    <SettingsSection
-      id="appearance"
-      icon={<Palette />}
-      title="Appearance"
-      description="System follows your device."
-    >
+    <SettingsSection id="appearance" icon={<Palette />} title="Appearance">
       <SettingsBody className="space-y-5">
         <div className="space-y-2">
           <p id="appearance-mode-label" className="text-[13px] font-medium">
@@ -883,8 +866,8 @@ function KeyboardSection() {
               id="single-key-shortcuts-hint"
               className="block text-[13px] leading-5 text-muted-foreground"
             >
-              C, /, [, G then a letter, J, K and O. Turn them off if you use
-              speech input.
+              ?, C, /, [, G then a letter, J, K, O and X. Turn them off if you
+              use speech input.
             </span>
           </span>
           <Switch
@@ -962,9 +945,7 @@ function SessionsSection({
     >
       <SettingsBody className="flex flex-wrap items-center justify-between gap-3">
         <p className="max-w-md text-[13px] leading-5 text-muted-foreground">
-          {others > 0
-            ? `Signs out ${others} other ${others === 1 ? "session" : "sessions"}; this browser stays signed in.`
-            : "This browser is the only active session."}
+          {others > 0 ? "This browser stays signed in." : "No other sessions."}
         </p>
         <div className="flex items-center gap-3">
           <Status tone={message?.startsWith("Other") ? "success" : "error"}>
@@ -1016,7 +997,7 @@ function DeleteSection({ hasPassword }: { hasPassword: boolean }) {
       id="delete"
       icon={<Trash2 className="text-destructive" />}
       title="Delete account"
-      description="Removes your sign-in methods, email address, photo and memberships, and signs out every session. This cannot be undone."
+      description="Removes your sign-in methods, email address, photo and memberships. This cannot be undone."
       action={
         !open ? (
           <Button size="sm" variant="danger" onClick={() => setOpen(true)}>
@@ -1039,11 +1020,7 @@ function DeleteSection({ hasPassword }: { hasPassword: boolean }) {
                 autoFocus
                 required
               />
-            ) : (
-              <p className="text-[13px] text-muted-foreground">
-                Confirm below to permanently delete this account.
-              </p>
-            )}
+            ) : null}
             <InlineError>{error ?? undefined}</InlineError>
             <div className="flex gap-2 pt-1">
               <Button type="submit" variant="danger" disabled={pending}>
@@ -1065,10 +1042,10 @@ function DeleteSection({ hasPassword }: { hasPassword: boolean }) {
       ) : (
         <SettingsBody>
           <p className="text-[13px] text-muted-foreground">
-            You lose access to every organization. Your name stays on what you
-            contributed, shown as a former member. If you are an organization’s
-            only owner, make another member an owner or delete it first; once
-            your account is gone, nobody can cancel its scheduled deletion.
+            Your name stays on what you contributed, as a former member. If you
+            are an organization’s only owner, make another member an owner or
+            delete it first; once you are gone, nobody can cancel its scheduled
+            deletion.
           </p>
         </SettingsBody>
       )}

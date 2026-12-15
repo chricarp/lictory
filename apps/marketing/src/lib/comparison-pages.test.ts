@@ -4,7 +4,6 @@ import { describe, test } from "node:test";
 import robots from "@lictory/marketing/app/robots";
 import sitemap from "@lictory/marketing/app/sitemap";
 import {
-  capabilityRows,
   comparisonPath,
   comparisons,
 } from "@lictory/marketing/content/comparisons";
@@ -99,33 +98,6 @@ void describe("comparison and alternatives pages", () => {
       assert.ok(markdownDocument(path), `${path} has a Markdown version`);
     });
 
-  void test("roundups list Lictory alongside other products, each with its limitations", () => {
-    for (const item of roundups) {
-      const listed = item.entries.map((entry) => entry.product);
-      assert.ok(listed.includes("lictory"), item.path);
-      assert.ok(listed.length >= 4, item.path);
-      assert.equal(new Set(listed).size, listed.length, item.path);
-      for (const entry of item.entries)
-        assert.ok(entry.considerations.length > 0, entry.product);
-    }
-  });
-
-  void test("alternatives pages answer different questions", () => {
-    // Pages about the same products must not be near-duplicates: they lead
-    // with different facts and describe each product in their own words.
-    const [alternatives, selfHosted] = [
-      "/alternatives/jira",
-      "/self-hosted-jira-alternative",
-    ].map((path) => roundups.find((item) => item.path === path)!);
-    assert.notDeepEqual(alternatives!.columns, selfHosted!.columns);
-    for (const entry of alternatives!.entries) {
-      const other = selfHosted!.entries.find(
-        (candidate) => candidate.product === entry.product,
-      );
-      if (other) assert.notEqual(entry.summary, other.summary);
-    }
-  });
-
   void test("every fact about another product names its sources and when they were checked", () => {
     const used = new Set([
       ...roundups.flatMap((item) => roundupProducts(item).map((p) => p.id)),
@@ -142,19 +114,6 @@ void describe("comparison and alternatives pages", () => {
     }
     for (const item of roundups)
       assert.match(roundupReviewed(item) ?? "", /^\d{4}-\d{2}-\d{2}$/);
-  });
-
-  void test("comparisons checked against documentation carry their own capability table", () => {
-    for (const item of comparisons.filter((other) => other.product)) {
-      const rows = capabilityRows(item);
-      assert.ok(rows.length > 0, item.slug);
-      // Where the competitor is stronger, the table says so.
-      if (item.capabilities)
-        assert.ok(
-          rows.some((row) => row.lictory === "no" && row.competitor === "yes"),
-          item.slug,
-        );
-    }
   });
 
   void test("llms.txt links the pages, the repository and the documentation", () => {

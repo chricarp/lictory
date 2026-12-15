@@ -3,6 +3,7 @@ import {
   type Assignment,
   type MachineReport,
   type SessionInput,
+  type SessionUsage,
   type WorkspaceResponse,
 } from "@lictory/core/factory/protocol";
 import { RUNNER_VERSION } from "@lictory/runner/config";
@@ -185,10 +186,11 @@ export class RunnerClient {
     return {
       start: (leaseToken: string) =>
         this.post<{ status: string }>(path("start"), { leaseToken }),
-      events: (leaseToken: string, events: unknown[]) =>
+      events: (leaseToken: string, events: unknown[], usage?: SessionUsage) =>
         this.post<{ acked: number; status: string }>(path("events"), {
           leaseToken,
           events,
+          ...(usage ? { usage } : {}),
         }),
       inputs: (
         leaseToken: string,
@@ -210,9 +212,13 @@ export class RunnerClient {
         error?: string;
         branch?: string;
         lastSeq: number;
+        usage?: SessionUsage;
       }) => this.post<{ status: string }>(path("complete"), body),
-      release: (leaseToken: string) =>
-        this.post<{ status: string }>(path("release"), { leaseToken }),
+      release: (leaseToken: string, usage?: SessionUsage) =>
+        this.post<{ status: string }>(path("release"), {
+          leaseToken,
+          ...(usage ? { usage } : {}),
+        }),
       model: (leaseToken: string, call: unknown, signal?: AbortSignal) =>
         this.raw(path("model"), { leaseToken, call }, signal),
     };

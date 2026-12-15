@@ -78,13 +78,13 @@ export function HostedRunnerPanel({
     (s) => s.runnerId === hosted.id && takesSlot(s.status),
   ).length;
   return (
-    <Panel title="Lictory" count={1}>
+    <Panel title="Lictory">
       <ListRow
         leading={
           <Sparkles className="size-4 text-muted-foreground" aria-hidden />
         }
         title={hosted.name}
-        meta="Runs agents that work in Lictory. Nothing to install."
+        meta="Runs agents that work in Lictory"
         chips={
           <span className="text-xs text-muted-foreground tabular-nums">
             {busy} of {hosted.maxSessions} sessions

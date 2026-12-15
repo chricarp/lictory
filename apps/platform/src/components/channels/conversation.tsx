@@ -482,7 +482,7 @@ function Conversation({ channel }: { channel: Channel }) {
         <PromoteDialog
           kind={promoting.kind}
           message={promoting.message}
-          channelId={channel.id}
+          channel={channel}
           onClose={() => setPromoting(undefined)}
         />
       )}

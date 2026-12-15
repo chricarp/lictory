@@ -9,6 +9,7 @@ import {
   identifier,
   projectTeams,
   typeOf,
+  type Project,
 } from "@lictory/core/lib/work-items";
 import {
   estimateOptions,
@@ -134,6 +135,12 @@ export function TeamPicker({
   );
 }
 
+// "No sprint", like "No priority": "Backlog" is also a workflow status, and
+// the two sat two rows apart meaning different things.
+export function noIterationLabel(mode: Project["iterationMode"]) {
+  return mode === "automatic" ? "No cycle" : "No sprint";
+}
+
 export function IterationPicker({
   item,
   onChange,
@@ -151,9 +158,7 @@ export function IterationPicker({
   const options = [...delivery.iterations.values()]
     .filter((i) => i.projectId === project.id && i.state !== "completed")
     .sort((a, b) => a.number - b.number);
-  // "No sprint", like "No priority": "Backlog" is also a workflow status,
-  // and the two sat two rows apart meaning different things.
-  const none = project.iterationMode === "automatic" ? "No cycle" : "No sprint";
+  const none = noIterationLabel(project.iterationMode);
   const content = (
     <>
       <Repeat className="size-3.5 text-muted-foreground" />

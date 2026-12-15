@@ -83,7 +83,12 @@ only if the agent's person can work with the project's code.
    recorded in Lictory for that commit and posted, signed, on the pull
    request. An agent never reviews its own pull request.
 3. CI reports to the code host; its webhook updates the item's Definition of
-   Done.
+   Done. On **Build** and **Autopilot**, when required checks fail on the
+   head commit or a reviewer requests changes, the implementer agent gets a
+   follow-up session on the same branch; its commits update the pull
+   request. One per head commit, at most three per claim. After that the
+   queue shows **Follow-ups held** with **Retry**, and the claim keeps the
+   item until a person pushes a fix, releases the claim or retries.
 4. On **Build** a person merges. On **Autopilot**, when CI passed on the head
    commit, the reviewer agent approved it and every other check passed,
    Lictory merges it once, as **Autopilot · policy set by** the administrator
@@ -139,7 +144,8 @@ person's decision at every level.
 
 If the dispatcher cannot start a session (no runner online, for example), it
 retries after 5, 20 and 80 minutes, then holds the item. The queue shows
-**Dispatch held** with **Retry**.
+**Dispatch held** with **Retry**, and the administrator who set the policy
+is notified.
 
 ## Definition of Done
 

@@ -400,6 +400,60 @@ void test("a hosted agent works with Lictory's tools as itself, within its scope
   assert.equal(data(audit[0]!).text, "I will write it down in Payments.");
 });
 
+void test("rarely used tools reach the model once it loads their family", async () => {
+  const f = await fixture();
+  const { model, prompts } = scripted([
+    {
+      calls: [
+        {
+          name: "createIteration",
+          input: {
+            projectId: f.pay,
+            iterationId: crypto.randomUUID(),
+            name: "Sprint 1",
+            goal: null,
+            startsAt: "2026-12-14",
+            endsAt: "2026-12-27",
+          },
+        },
+        { name: "load_tools", input: { families: ["planning"] } },
+      ],
+    },
+    { calls: [{ name: "finish", input: { summary: "Ready to plan." } }] },
+  ]);
+  const session = await f.start();
+  assert.deepEqual(await work(model), { claimed: 1, completed: 1 });
+
+  const [first, second] = [toolNames(prompts[0]!), toolNames(prompts[1]!)];
+  assert.ok(!first.includes("createIteration") && first.includes("load_tools"));
+  assert.ok(first.includes("createWorkItem"));
+  assert.ok(second.includes("createIteration"));
+  assert.ok(second.length > first.length);
+  // A tool of an unloaded family is not run, even with a valid input; its
+  // answer is recorded with the call, so no later settle can run it.
+  const log = await f.events(session.id);
+  const results = log
+    .filter((e) => e.type === "tool_result")
+    .map((e) => String(data(e).output));
+  const refused = log.findIndex(
+    (e) =>
+      e.type === "tool_result" &&
+      String(data(e).output).includes("createIteration is one"),
+  );
+  assert.equal(log[refused - 1]!.type, "tool_call");
+  assert.equal(data(log[refused - 1]!).name, "createIteration");
+  assert.match(
+    results[0]!,
+    /createIteration is one of the planning tools: call load_tools/,
+  );
+  assert.match(results[1]!, /^Loaded .*createIteration/);
+  const iterations = await db
+    .select()
+    .from(s.iteration)
+    .where(eq(s.iteration.organizationId, f.organizationId));
+  assert.equal(iterations.length, 0);
+});
+
 void test("a hosted agent is refused a repository or a runner", async () => {
   const f = await fixture();
   await assert.rejects(
@@ -436,6 +490,17 @@ void test("ask_person waits on the person; their answer resumes the session wher
   assert.deepEqual(await work(model), { claimed: 1, parked: 1 });
   let row = await f.session(session.id);
   assert.equal(row.status, "waiting");
+  // What the run used so far is kept with the parked session (the mock
+  // model reports one input and one output token per step).
+  const used = () =>
+    Object.values(row.usage ?? {}).map(
+      ({ inputTokens, outputTokens, turns }) => ({
+        inputTokens,
+        outputTokens,
+        turns,
+      }),
+    );
+  assert.deepEqual(used(), [{ inputTokens: 1, outputTokens: 1, turns: 1 }]);
   // Parked: no lease to expire, and nothing for a worker to do.
   assert.equal(row.leaseExpiresAt, null);
   assert.equal(await nextHostedWork(db), null);
@@ -465,6 +530,8 @@ void test("ask_person waits on the person; their answer resumes the session wher
   assert.match(said(prompts[1]!), /Ada answered: Yes, partial refunds too\./);
   // One attempt: waiting used none.
   assert.equal(row.attempts, 1);
+  // The resumed run adds its step to the same run's total.
+  assert.deepEqual(used(), [{ inputTokens: 2, outputTokens: 2, turns: 2 }]);
 });
 
 void test("a mention starts a hosted session; its summary is posted to the thread and the card follows", async () => {
