@@ -19,7 +19,9 @@ to:
   handle and the profile photo;
 - personal data that is not history: private assistant conversations, the
   notification inbox, the agent events addressed to them, notification
-  preferences, watched items and records of what their agents called;
+  preferences, watched items, personal [saved views](./saved-views.md)
+  (shared ones stay with their project) and records of what their agents
+  called;
 - organization, project, discipline and team memberships, and named access to
   [spaces](./spaces.md#access) (with the effective access derived from them).
 

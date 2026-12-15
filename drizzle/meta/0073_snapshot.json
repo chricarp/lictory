@@ -1,5 +1,5 @@
 {
-  "id": "1e578391-618f-4f69-98c2-8f57e79fc774",
+  "id": "520d52cf-36f4-4adb-913f-1b500cbf20fd",
   "prevId": "c29b11bb-eb5a-44cb-854b-86dc2b534ecf",
   "version": "7",
   "dialect": "postgresql",
@@ -15745,12 +15745,6 @@
           "primaryKey": false,
           "notNull": false
         },
-        "parent_session_id": {
-          "name": "parent_session_id",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false
-        },
         "result_summary": {
           "name": "result_summary",
           "type": "text",
@@ -16004,22 +15998,6 @@
           "concurrently": false,
           "method": "btree",
           "with": {}
-        },
-        "agent_session_parent_unique": {
-          "name": "agent_session_parent_unique",
-          "columns": [
-            {
-              "expression": "parent_session_id",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            }
-          ],
-          "isUnique": true,
-          "where": "\"agent_session\".\"status\" not in ('failed', 'canceled')",
-          "concurrently": false,
-          "method": "btree",
-          "with": {}
         }
       },
       "foreignKeys": {
@@ -16082,15 +16060,6 @@
           "tableFrom": "agent_session",
           "tableTo": "project",
           "columnsFrom": ["project_id"],
-          "columnsTo": ["id"],
-          "onDelete": "set null",
-          "onUpdate": "no action"
-        },
-        "agent_session_parent_session_id_agent_session_id_fk": {
-          "name": "agent_session_parent_session_id_agent_session_id_fk",
-          "tableFrom": "agent_session",
-          "tableTo": "agent_session",
-          "columnsFrom": ["parent_session_id"],
           "columnsTo": ["id"],
           "onDelete": "set null",
           "onUpdate": "no action"
@@ -22921,6 +22890,135 @@
         "connector_tool_disabled_reason": {
           "name": "connector_tool_disabled_reason",
           "value": "\"connector_tool\".\"disabled_reason\" is null or \"connector_tool\".\"disabled_reason\" in ('removed', 'changed')"
+        }
+      },
+      "isRLSEnabled": false
+    },
+    "public.saved_view": {
+      "name": "saved_view",
+      "schema": "",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "text",
+          "primaryKey": true,
+          "notNull": true
+        },
+        "organization_id": {
+          "name": "organization_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "project_id": {
+          "name": "project_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "owner_id": {
+          "name": "owner_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "name": {
+          "name": "name",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "query": {
+          "name": "query",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "shared": {
+          "name": "shared",
+          "type": "boolean",
+          "primaryKey": false,
+          "notNull": true,
+          "default": false
+        },
+        "created_at": {
+          "name": "created_at",
+          "type": "timestamp",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        },
+        "updated_at": {
+          "name": "updated_at",
+          "type": "timestamp",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        }
+      },
+      "indexes": {
+        "saved_view_project_idx": {
+          "name": "saved_view_project_idx",
+          "columns": [
+            {
+              "expression": "organization_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "project_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        }
+      },
+      "foreignKeys": {
+        "saved_view_organization_id_organization_id_fk": {
+          "name": "saved_view_organization_id_organization_id_fk",
+          "tableFrom": "saved_view",
+          "tableTo": "organization",
+          "columnsFrom": ["organization_id"],
+          "columnsTo": ["id"],
+          "onDelete": "restrict",
+          "onUpdate": "no action"
+        },
+        "saved_view_owner_id_user_id_fk": {
+          "name": "saved_view_owner_id_user_id_fk",
+          "tableFrom": "saved_view",
+          "tableTo": "user",
+          "columnsFrom": ["owner_id"],
+          "columnsTo": ["id"],
+          "onDelete": "restrict",
+          "onUpdate": "no action"
+        },
+        "saved_view_organization_id_project_id_project_organization_id_id_fk": {
+          "name": "saved_view_organization_id_project_id_project_organization_id_id_fk",
+          "tableFrom": "saved_view",
+          "tableTo": "project",
+          "columnsFrom": ["organization_id", "project_id"],
+          "columnsTo": ["organization_id", "id"],
+          "onDelete": "restrict",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "policies": {},
+      "checkConstraints": {
+        "saved_view_name_length": {
+          "name": "saved_view_name_length",
+          "value": "char_length(\"saved_view\".\"name\") between 1 and 80"
+        },
+        "saved_view_query_length": {
+          "name": "saved_view_query_length",
+          "value": "char_length(\"saved_view\".\"query\") <= 2000"
         }
       },
       "isRLSEnabled": false

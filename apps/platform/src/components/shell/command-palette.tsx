@@ -72,6 +72,11 @@ import {
 } from "@lictory/platform/components/shell/nav-registry";
 import { StatusIcon } from "@lictory/platform/components/items/status";
 import { TypeIcon, storyGlyph } from "@lictory/platform/components/items/icons";
+import {
+  SavedViewIcon,
+  useSavedViewHref,
+  useSavedViews,
+} from "@lictory/platform/components/items/saved-views";
 import { useWorkspace } from "@lictory/platform/components/workspace/provider";
 import { useShell } from "@lictory/platform/components/workspace/shell";
 import { useAgents } from "@lictory/platform/components/claims/claims";
@@ -198,6 +203,8 @@ export function CommandPalette({
     : dockStore;
   const agents = useAgents();
   const canStartAgent = startableAgents(agents.values(), userId).length > 0;
+  const savedViews = useSavedViews();
+  const savedViewHref = useSavedViewHref();
   const [query, setQuery] = useState(initialQuery);
   const inputRef = useRef<HTMLInputElement>(null);
   // Opened by a tap, the dialog would keep focus on itself to hold back the
@@ -596,6 +603,19 @@ export function CommandPalette({
             run: () => go(paths.view(org, p.key, v.id)),
           });
     }
+    for (const v of savedViews) {
+      const project = projectOf(v.projectId);
+      const href = savedViewHref(v);
+      if (project && href)
+        list.push({
+          id: `saved-view-${v.id}`,
+          label: `${project.name} · ${v.name}`,
+          group: "Views",
+          icon: <SavedViewIcon view={v} className="size-4" />,
+          keywords: "saved view filter",
+          run: () => go(href),
+        });
+    }
     return list;
   }, [
     currentItem,
@@ -621,6 +641,9 @@ export function CommandPalette({
     directory.organizations,
     organization.id,
     pathname,
+    savedViews,
+    savedViewHref,
+    projectOf,
   ]);
   const q = query.trim().toLowerCase();
   const parsed = parseIdentifier(query);

@@ -1,7 +1,7 @@
 import { and, eq, isNull } from "drizzle-orm";
 import * as s from "@lictory/core/db/schema";
 import {
-  canManageProject,
+  canCurateProjectLists,
   capabilitiesOf,
   type Directory,
   type KnowledgeCommand,
@@ -130,11 +130,7 @@ function requireContextManager(
   ctx: KnowledgeCommandContext,
   projectId: string,
 ) {
-  if (
-    !canManageProject(ctx.roster, ctx.userId, ctx.admin, projectId) &&
-    !capabilitiesOf(ctx.roster.disciplines, ctx.userId, projectId)
-      .changeProperties
-  )
+  if (!canCurateProjectLists(ctx.roster, ctx.userId, ctx.admin, projectId))
     fail(
       "Project administrators and members whose discipline can change item properties manage this project's context pages.",
       "forbidden",

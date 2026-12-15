@@ -20,7 +20,7 @@ import type {
 // the Factory's and Channels' publication migrations): read projections, the
 // membership columns that authorize every synced query, Lictory Spaces'
 // projections and effective access, Code projections, Factory projections and session events,
-// and Lictory Channels' synchronization-shaped rows. Other domain tables are
+// Lictory Channels' synchronization-shaped rows and saved views. Other domain tables are
 // never synced.
 
 const member = table("member")
@@ -375,6 +375,32 @@ const channelMirrorRelationships = relationships(
   }),
 );
 
+// Saved views (drizzle/0074_saved_views_zero_publication.sql): a name and an
+// item list's query string. The `savedViews` query returns only my own
+// views and the shared ones, through organization membership.
+const savedView = table("savedView")
+  .from("saved_view")
+  .columns({
+    id: string(),
+    organizationId: string().from("organization_id"),
+    projectId: string().from("project_id"),
+    ownerId: string().from("owner_id"),
+    name: string(),
+    query: string(),
+    shared: boolean(),
+    createdAt: number().from("created_at"),
+    updatedAt: number().from("updated_at"),
+  })
+  .primaryKey("id");
+
+const savedViewRelationships = relationships(savedView, ({ many }) => ({
+  members: many({
+    sourceField: ["organizationId"],
+    destSchema: member,
+    destField: ["organizationId"],
+  }),
+}));
+
 const memberRelationships = relationships(member, ({ many }) => ({
   // Filtered to the `organizationProfile` row by the memberships query.
   organization: many({
@@ -463,6 +489,7 @@ export const schema = createSchema({
     channelPromotion,
     channelExternalLink,
     channelMirror,
+    savedView,
   ],
   relationships: [
     memberRelationships,
@@ -480,6 +507,7 @@ export const schema = createSchema({
     channelPromotionRelationships,
     channelExternalLinkRelationships,
     channelMirrorRelationships,
+    savedViewRelationships,
   ],
 });
 

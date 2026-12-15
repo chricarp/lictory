@@ -8,6 +8,11 @@ import { IssueList } from "@lictory/platform/components/items/issue-list";
 import { TypeIcon } from "@lictory/platform/components/items/icons";
 import { useWorkspace } from "@lictory/platform/components/workspace/provider";
 import { useProject } from "@lictory/platform/components/workspace/project-gate";
+import {
+  SavedViewActions,
+  SavedViewMeta,
+  useOpenView,
+} from "@lictory/platform/components/items/saved-views";
 
 // Every configured type shares this catalog. Hierarchy is an item property,
 // never a hard-coded navigation destination.
@@ -20,6 +25,8 @@ export function AllItemsPage() {
     [items, project.id],
   );
   const types = enabledTypes(delivery, project.id);
+  // A saved view opens this list with its query (`view` names it).
+  const view = useOpenView(project);
   // Filters travel with the item so the list beside it stays the same.
   const hrefFor = useCallback(
     (item: WorkItem) =>
@@ -42,7 +49,19 @@ export function AllItemsPage() {
     <IssueList
       items={scoped}
       project={project}
-      title="All items"
+      title={view?.name ?? "All items"}
+      breadcrumbs={
+        view
+          ? [
+              {
+                label: "All items",
+                href: paths.items(organization.slug, project.key),
+              },
+            ]
+          : undefined
+      }
+      header={<SavedViewMeta project={project} />}
+      actions={<SavedViewActions project={project} />}
       hrefFor={hrefFor}
       groupBy="status"
       createKind="story"

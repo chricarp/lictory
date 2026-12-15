@@ -49,6 +49,7 @@ const entities: { table: PgTable; omit?: string[] }[] = [
   { table: s.teamMember },
   { table: s.label },
   { table: s.milestone },
+  { table: s.savedView },
   { table: s.workItemType },
   { table: s.projectWorkItemType },
   { table: s.workflowStatus },

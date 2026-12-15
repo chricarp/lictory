@@ -670,6 +670,27 @@ const commandDocs: Record<CommandType, CommandDoc> = {
     description:
       "Your notifications for one channel: `all` messages, `mentions` (the default for channels: mentions and replies in threads you take part in) or `none` (muted; unread mentions are still counted).",
   },
+  saveView: {
+    title: "Save view",
+    description:
+      "Save a project's item list as a named view: `query` is the list's URL query without “?” (filters `status`, `refinement`, `type`, `team`, `priority`, `assignee`, `epic`, `label`, `milestone` as comma-separated values; `blocked=1`, `review=1`, `q`, `sort`, `group`, `archived=1`). The view starts personal; share it with `setViewShared`.",
+  },
+  renameView: {
+    title: "Rename view",
+    description:
+      "Rename a saved view: your own personal view, or a view shared with its project (project administrators and members whose discipline can change item properties).",
+  },
+  setViewShared: {
+    title: "Share view",
+    description:
+      "Share your saved view with its project (`shared: true`) or stop sharing a shared one (`shared: false`, which keeps it as its author's personal view). Project administrators and members whose discipline can change item properties do this.",
+  },
+  deleteView: {
+    title: "Delete view",
+    description:
+      "Delete a saved view: your own personal view, or a view shared with its project (project administrators and members whose discipline can change item properties).",
+    destructive: true,
+  },
 };
 
 // Identifiers of entities a command creates are UUIDs chosen by the caller,

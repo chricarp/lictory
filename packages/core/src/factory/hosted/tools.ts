@@ -124,6 +124,10 @@ export const toolFamilies = {
       "replyToPageThread",
     ],
   },
+  views: {
+    description: "saved views of a project's item list",
+    tools: ["saveView", "renameView", "setViewShared", "deleteView"],
+  },
   notifications: {
     description:
       "your owner's notifications, watched work items and notification preferences",

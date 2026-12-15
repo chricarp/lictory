@@ -655,7 +655,7 @@ same for both workplaces. Code: `packages/core/src/factory/hosted/`.
   `finish` (the summary). New capabilities appear by themselves. Every step
   carries every tool's schema, so families an agent rarely needs
   (`toolFamilies` in `hosted/tools.ts`: administration, planning, page
-  management, notifications, other agents, Intelligence context,
+  management, saved views, notifications, other agents, Intelligence context,
   attachments, the event feed) are left out until the model calls
   `load_tools` with a family; from its next step the run shows them. A write
   agent's first step carries about half of its tools. Loaded families are
