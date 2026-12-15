@@ -342,6 +342,8 @@ void test("a hosted agent works with Lictory's tools as itself, within its scope
   assert.ok(tools.includes("createWorkItem"));
   assert.ok(tools.includes("ask_person") && tools.includes("finish"));
   assert.ok(!tools.includes("answerAgentApproval"));
+  // It asks with its own ask_person, not the runner agents' askPerson.
+  assert.ok(!tools.includes("askPerson"));
   assert.ok(!tools.includes("listOrganizations"));
   // The organization is filled in, never the model's to choose.
   const create = prompts[0]!.tools!.find((t) => t.name === "createWorkItem")!;

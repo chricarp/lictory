@@ -1567,6 +1567,169 @@ void test("a request naming no action is a question: answered in words, never ap
   assert.equal((await sessionRow(session.id)).status, "running");
 });
 
+// A runner agent asks through its session token: the same question a
+// harness raises, so a person answers it in words and the runner hands the
+// answer to the agent. Asking never decides anything.
+void test("a runner agent asks a person with its session token; the session waits and the answer is the person's", async () => {
+  const ownerId = await user("Ada");
+  const memberId = await user("Grace");
+  const organizationId = await organization(ownerId, [memberId]);
+  const agent = await createAgent(ownerId, organizationId, { shared: true });
+  const machineRow = await runner(ownerId, organizationId, false);
+  const session = await start(memberId, organizationId, agent.id);
+  const lease = (await claimSession(db, machineRow))!;
+  const token = (await authenticateAccessToken(db, lease.lictory.token))!;
+  const asSession = context({
+    userId: token.userId,
+    surface: "mcp",
+    tokenId: token.tokenId,
+    agent: token.agent,
+  });
+  const ask = (
+    ctx: CapabilityContext,
+    question = "Refund in the original currency?",
+  ) =>
+    invoke(ctx, "askPerson", {
+      organizationId,
+      question,
+      why: "The specification names amounts but no currency.",
+    });
+  // Only a running session waits on a person.
+  await refused(ask(asSession), "conflict", "invalid_state");
+  await startRun(db, machineRow, session.id, lease.leaseToken);
+  // People, and agent tokens not bound to a session, have nothing to wait.
+  await refused(ask(context({ userId: ownerId, surface: "mcp" })), "forbidden");
+  await refused(
+    ask(context(await agentPrincipal(ownerId, organizationId, agent.id))),
+    "forbidden",
+  );
+  const before = await readInputs(
+    db,
+    machineRow,
+    session.id,
+    lease.leaseToken,
+    0,
+  );
+  assert.equal(before.waitingOnAnswer, false);
+  await ask(asSession);
+  assert.equal((await sessionRow(session.id)).status, "waiting");
+  // One open request at a time.
+  await refused(ask(asSession, "And the rounding?"), "conflict");
+  const [approval] = await db
+    .select()
+    .from(s.agentApproval)
+    .where(eq(s.agentApproval.sessionId, session.id));
+  assert.equal(approval!.title, "Refund in the original currency?");
+  assert.ok(approval!.requestKey.startsWith("question:"));
+  // The requester and the agent's owner are asked, as for a harness's request.
+  const queued = await db
+    .select()
+    .from(s.notificationEvent)
+    .where(eq(s.notificationEvent.organizationId, organizationId));
+  const asked = queued
+    .flatMap((e) => e.notices)
+    .find((n) => n.kind === "agent_approval_requested");
+  assert.deepEqual(new Set(asked?.userIds), new Set([memberId, ownerId]));
+  assert.equal(asked?.detail?.approvalId, approval!.id);
+  assert.equal(asked?.detail?.question, "Refund in the original currency?");
+  // One notice, and it names the question: a wait for the answer is not
+  // also a wait for the next message, even when the runner reports one.
+  await appendRunnerEvents(db, machineRow, session.id, lease.leaseToken, [
+    {
+      seq: 1,
+      type: "status",
+      data: { phase: "awaiting_message", message: "Waiting for the answer." },
+    },
+  ]);
+  assert.deepEqual(
+    (
+      await db
+        .select()
+        .from(s.notificationEvent)
+        .where(eq(s.notificationEvent.organizationId, organizationId))
+    )
+      .flatMap((e) => e.notices)
+      .map((n) => n.kind)
+      .filter((kind) => kind.startsWith("agent_")),
+    ["agent_approval_requested"],
+  );
+  // Waiting on you lists the question once.
+  assert.deepEqual(
+    (
+      (await invoke(web(memberId), "listAgentApprovalsWaiting", {
+        organizationId,
+      })) as { approvals: { sessionId: string; approvalId: string | null }[] }
+    ).approvals.map((w) => [w.sessionId, w.approvalId]),
+    [[session.id, approval!.id]],
+  );
+  // The runner learns that the agent waits on an answer.
+  const waiting = await readInputs(
+    db,
+    machineRow,
+    session.id,
+    lease.leaseToken,
+    0,
+  );
+  assert.equal(waiting.waitingOnAnswer, true);
+  const answer = (ctx: CapabilityContext, decision: string, note?: string) =>
+    invoke(ctx, "answerAgentApproval", {
+      organizationId,
+      sessionId: session.id,
+      approvalId: approval!.id,
+      decision,
+      ...(note === undefined ? {} : { note }),
+    });
+  // A question is never approved, and the agent cannot answer itself.
+  await refused(answer(web(memberId), "approve"), "validation");
+  await refused(answer(asSession, "answer", "Yes"), "forbidden", "human_only");
+  await answer(web(memberId), "answer", "Yes, in the original currency.");
+  assert.equal((await sessionRow(session.id)).status, "running");
+  const [answered] = await db
+    .select()
+    .from(s.agentApproval)
+    .where(eq(s.agentApproval.id, approval!.id));
+  assert.equal(answered!.status, "answered");
+  assert.equal(answered!.decidedById, memberId);
+  const inbox = await readInputs(
+    db,
+    machineRow,
+    session.id,
+    lease.leaseToken,
+    0,
+  );
+  assert.equal(inbox.waitingOnAnswer, false);
+  const heard = inbox.inputs.find((i) => i.kind === "approval_answer")!;
+  assert.equal(heard.data.requestId, approval!.requestKey);
+  assert.equal(heard.data.title, "Refund in the original currency?");
+  assert.equal(heard.data.note, "Yes, in the original currency.");
+  assert.equal(heard.data.byName, "Grace");
+  // A read-only agent asks too: asking changes nothing people work on.
+  const reader = await createAgent(ownerId, organizationId, {
+    access: "read",
+  });
+  const readSession = await start(ownerId, organizationId, reader.id);
+  const readLease = (await claimSession(db, machineRow))!;
+  assert.equal(readLease.sessionId, readSession.id);
+  await startRun(db, machineRow, readSession.id, readLease.leaseToken);
+  const readToken = (await authenticateAccessToken(
+    db,
+    readLease.lictory.token,
+  ))!;
+  assert.equal(readToken.access, "read");
+  await invoke(
+    context({
+      userId: readToken.userId,
+      surface: "mcp",
+      tokenId: readToken.tokenId,
+      agent: readToken.agent,
+      access: readToken.access,
+    }),
+    "askPerson",
+    { organizationId, question: "Which release does this go into?" },
+  );
+  assert.equal((await sessionRow(readSession.id)).status, "waiting");
+});
+
 void test("the model proxy serves only running built-in sessions once a model is connected", async () => {
   const ownerId = await user("Ada");
   const organizationId = await organization(ownerId);
