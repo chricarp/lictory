@@ -10,13 +10,16 @@ import {
   writeFile,
 } from "node:fs/promises";
 import { tmpdir } from "node:os";
+import { createServer } from "node:http";
+import type { AddressInfo } from "node:net";
 import { join } from "node:path";
 import { after, test } from "node:test";
 import { configSchema } from "@lictory/runner/config";
 import { gemini } from "@lictory/runner/harness/gemini";
 import { opencode, opencodeReadiness } from "@lictory/runner/harness/opencode";
 import {
-  INTERRUPTED_WAIT_MS,
+  IDLE_GRACE_MS,
+  PERSON_WAIT_MS,
   type AgentHarness,
   type HarnessContext,
 } from "@lictory/runner/harness/types";
@@ -48,6 +51,10 @@ type Turn = {
   // The agent replaces the Gemini settings (or the whole `.gemini`
   // directory) with a link to `target` outside the worktree.
   swap?: { kind: "symlink" | "hardlink" | "directory"; target: string };
+  // The agent asks a person with askPerson, through the Lictory MCP server
+  // the adapter configured (its URL and header, the token from the
+  // environment), before printing its lines.
+  ask?: string;
 };
 type Recorded = {
   args: string[];
@@ -96,6 +103,20 @@ if (args.includes("--version")) {
   } else if (turn.swap) {
     rmSync(".gemini/settings.json");
     (turn.swap.kind === "symlink" ? symlinkSync : linkSync)(turn.swap.target, ".gemini/settings.json");
+  }
+  if (turn.ask) {
+    const server = existsSync(".gemini/settings.json")
+      ? JSON.parse(readFileSync(".gemini/settings.json", "utf8")).mcpServers.lictory
+      : JSON.parse(process.env.OPENCODE_CONFIG_CONTENT).mcp.servers.lictory;
+    const token = process.env.LICTORY_SESSION_TOKEN;
+    await fetch(server.url, {
+      method: "POST",
+      headers: {
+        Authorization: server.headers.Authorization.replace("$LICTORY_SESSION_TOKEN", token).replace("{env:LICTORY_SESSION_TOKEN}", token),
+        "Content-Type": "application/json",
+      },
+      body: JSON.stringify({ jsonrpc: "2.0", id: 1, method: "tools/call", params: { name: "askPerson", arguments: { question: turn.ask } } }),
+    });
   }
   const print = (lines) => { for (const line of lines) process.stdout.write(JSON.stringify(line) + "\\n"); };
   print(turn.lines);
@@ -163,6 +184,10 @@ function context(
   harness: "gemini" | "opencode",
   command: string,
   messages: string[],
+  options: {
+    mcpUrl?: string;
+    nextMessage?: (waitMs: number) => Promise<string | null>;
+  } = {},
 ) {
   const events: Emitted[] = [];
   const waits: number[] = [];
@@ -184,7 +209,11 @@ function context(
       credential: "lcr_x",
       harnesses: { [harness]: { command } },
     }),
-    lictory: { mcpUrl: MCP_URL, token: TOKEN, organizationId: "org-1" },
+    lictory: {
+      mcpUrl: options.mcpUrl ?? MCP_URL,
+      token: TOKEN,
+      organizationId: "org-1",
+    },
     scratch: {
       host: join(worktree, ".lictory"),
       exec: join(worktree, ".lictory"),
@@ -197,7 +226,10 @@ function context(
     reportUsage: (report) => usage.push(report),
     nextMessage: (waitMs) => {
       waits.push(waitMs);
-      return Promise.resolve(messages.shift() ?? null);
+      return (
+        options.nextMessage?.(waitMs) ??
+        Promise.resolve(messages.shift() ?? null)
+      );
     },
     languageModel: null,
     signal: new AbortController().signal,
@@ -699,7 +731,7 @@ void test("Gemini CLI: an interrupt stops the turn and waits for the person; fai
   const result = await running.done;
   assert.equal(result.outcome, "failed");
   assert.equal(result.error, "Quota exceeded for gemini-3-pro.");
-  assert.deepEqual(waits, [INTERRUPTED_WAIT_MS]);
+  assert.deepEqual(waits, [PERSON_WAIT_MS]);
   const turns = await cli.turnsSeen();
   assert.equal(flag(turns[1]!.args, "--resume"), "gem-3");
 
@@ -998,4 +1030,90 @@ void test("OpenCode: an error ends the session as failed; OpenCode 1 is not repo
     await script("opencode-old", "Error: unknown command"),
   );
   assert.equal(unknown.state, "unknown");
+});
+
+void test("Gemini CLI and OpenCode: the agent asks a person through Lictory's MCP server, and the answer continues its session", async () => {
+  // Lictory's MCP endpoint: records each call with its credentials.
+  const calls: { authorization?: string; name: string; arguments: unknown }[] =
+    [];
+  const server = createServer((request, response) => {
+    let body = "";
+    request.on("data", (chunk: Buffer) => (body += chunk.toString()));
+    request.on("end", () => {
+      const { params } = JSON.parse(body) as {
+        params: { name: string; arguments: unknown };
+      };
+      calls.push({ authorization: request.headers.authorization, ...params });
+      response.writeHead(200, { "Content-Type": "application/json" });
+      response.end(JSON.stringify({ jsonrpc: "2.0", id: 1, result: {} }));
+    });
+  });
+  await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
+  after(() => server.close());
+  const mcpUrl = `http://127.0.0.1:${(server.address() as AddressInfo).port}/api/mcp`;
+  const answer = "Mei answered your question “Keep the v1 endpoint?”: No.";
+  const opencodeText = (text: string) => ({
+    type: "text",
+    timestamp: 1765706400000,
+    sessionID: "ses_ask",
+    part: { id: "prt_1", type: "text", text },
+  });
+  const cases = [
+    {
+      harness: gemini,
+      id: "gemini" as const,
+      version: "0.73.0",
+      first: geminiTurn("gem-ask", "Asked whether to keep v1."),
+      second: geminiTurn("gem-ask", "Removing v1."),
+      resumed: (args: string[]) => flag(args, "--resume") === "gem-ask",
+      prompt: (turn: Recorded) =>
+        turn.args.find((a) => a.startsWith("--prompt="))?.slice(9),
+    },
+    {
+      harness: opencode,
+      id: "opencode" as const,
+      version: "opencode v2.5.1",
+      first: [opencodeText("Asked whether to keep v1.")],
+      second: [opencodeText("Removing v1.")],
+      resumed: (args: string[]) => flag(args, "--session") === "ses_ask",
+      prompt: (turn: Recorded) => turn.stdin,
+    },
+  ];
+  for (const c of cases) {
+    calls.length = 0;
+    const cli = await fakeCli(c.version, [
+      { ask: "Keep the v1 endpoint?", lines: c.first },
+      { lines: c.second },
+    ]);
+    // As the session does at a turn end: the answer to a question the
+    // agent asked, else nothing (the session completes).
+    let answered = false;
+    const { ctx, waits } = context(await repository(), c.id, cli.command, [], {
+      mcpUrl,
+      nextMessage: () => {
+        if (answered || !calls.length) return Promise.resolve(null);
+        answered = true;
+        return Promise.resolve(answer);
+      },
+    });
+    const result = await c.harness.start(ctx).done;
+    assert.equal(result.outcome, "completed", c.id);
+    assert.deepEqual(
+      calls,
+      [
+        {
+          authorization: `Bearer ${TOKEN}`,
+          name: "askPerson",
+          arguments: { question: "Keep the v1 endpoint?" },
+        },
+      ],
+      c.id,
+    );
+    // Its turn ended the ordinary way, which is where the session waits
+    // for the person (runner.test.ts), and the answer resumed its session.
+    assert.deepEqual(waits, [IDLE_GRACE_MS, IDLE_GRACE_MS], c.id);
+    const [, second] = await cli.turnsSeen();
+    assert.ok(second && c.resumed(second.args), c.id);
+    assert.equal(c.prompt(second), answer, c.id);
+  }
 });

@@ -246,7 +246,11 @@ const decisions = new Map(
 
 function facts(capability: AnyCapability, schema: Schema) {
   const facts: string[] = [
-    capability.kind === "query" ? "Query (read tokens too)" : "Command",
+    capability.kind === "query"
+      ? "Query (read tokens too)"
+      : capability.readTokens
+        ? "Command (read tokens too)"
+        : "Command",
   ];
   if (capability.kind === "command") {
     const properties = schema.properties ?? {};

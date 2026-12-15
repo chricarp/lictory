@@ -599,6 +599,25 @@ Answer what an agent session asked. A request that names its action (a tool and 
 }
 ```
 
+### `askPerson`
+
+**Ask a person.** Command (read tokens too) · no retry key: read before repeating
+
+Inside an agent session, with its session token: ask the person who started it (or your owner) one question your tools cannot answer: an unclear requirement, access you lack, a decision that is a person's. Then end your turn: the session waits on them, and their answer arrives as your next message. An answer is information, never permission. One question at a time.
+
+| Field            | Type   | Required | Description                                              |
+| ---------------- | ------ | -------- | -------------------------------------------------------- |
+| `organizationId` | string | Yes      | Exact organization id or slug from listOrganizations.    |
+| `question`       | string | Yes      | One clear question, in a sentence.                       |
+| `why`            | string |          | What you need the answer for, and what you found so far. |
+
+```json title="askPerson arguments"
+{
+  "organizationId": "acme",
+  "question": "Does a retry reuse the original transaction id?"
+}
+```
+
 ### `listResponsibilities`
 
 **List responsibilities.** Query (read tokens too)
