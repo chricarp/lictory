@@ -1118,7 +1118,7 @@ void test("Gemini CLI and OpenCode: the agent asks a person through Lictory's MC
   }
 });
 
-// A continuation (docs/internals/factory.md#continuing-a-session) is a new
+// A continuation (docs/internals/factory.md#agent-sessions) is a new
 // session: like Claude Code and Codex, the harness starts a conversation of
 // its own on the earlier session's branch, and reads the earlier session in
 // the quoted context of its task. It never resumes the earlier session's

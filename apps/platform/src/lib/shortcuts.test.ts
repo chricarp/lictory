@@ -123,6 +123,7 @@ void test("shortcuts declare every shell, navigation and list binding in one pla
     "list-open",
     "list-select",
     "list-clear-selection",
+    "list-item-menu",
   ]) {
     assert.ok(ids.has(required), `missing shortcut ${required}`);
   }
@@ -155,6 +156,11 @@ void test("visibleShortcuts respects WCAG 2.1.4 single-key preference", () => {
     modOnly.find((s) => s.id === "list-clear-selection")?.bindings,
     [["Escape"]],
   );
+  // The item menu's keys are not single keys: always listed.
+  assert.deepEqual(modOnly.find((s) => s.id === "list-item-menu")?.bindings, [
+    ["Shift+F10"],
+    ["ContextMenu"],
+  ]);
 });
 
 void test("matchShellShortcut handles Mod+K, ?, C, /, [, and G chords", () => {
