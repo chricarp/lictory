@@ -32,6 +32,7 @@ import {
   FileText,
   FolderKanban,
   KanbanSquare,
+  Keyboard,
   Library,
   ListOrdered,
   Monitor,
@@ -164,9 +165,11 @@ const versionLabel = (r: KnowledgeResult) =>
 export function CommandPalette({
   initialQuery,
   onClose,
+  onOpenShortcuts,
 }: {
   initialQuery: string;
   onClose: () => void;
+  onOpenShortcuts: () => void;
 }) {
   const router = useRouter();
   const {
@@ -377,6 +380,17 @@ export function CommandPalette({
         icon: <Bell className="size-4" />,
         keywords: "email notifications digest inbox",
         run: () => go(paths.notificationSettings(org)),
+      },
+      {
+        id: "keyboard-shortcuts",
+        label: "Keyboard shortcuts",
+        group: "Help",
+        icon: <Keyboard className="size-4" />,
+        keywords: "shortcuts keys hotkeys bindings reference help ?",
+        run: () => {
+          onClose();
+          onOpenShortcuts();
+        },
       },
     );
     // Each section of organization settings and of the Factory, so "audit",
@@ -591,6 +605,7 @@ export function CommandPalette({
     capabilitiesIn,
     mutate,
     onClose,
+    onOpenShortcuts,
     openCreate,
     openStartSession,
     projects,

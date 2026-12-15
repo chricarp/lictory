@@ -5,6 +5,7 @@ import { DropdownItem, dropdownItemClass } from "@lictory/ui/dropdown";
 import { useItemPageCounts } from "@lictory/platform/components/knowledge/store";
 import { LoadingState } from "@lictory/ui/spinner";
 import { useSingleKeyShortcuts } from "@lictory/platform/lib/session";
+import { canListHandleKey } from "@lictory/platform/lib/shortcuts";
 import {
   usePathname,
   useRouter,
@@ -161,7 +162,7 @@ export function IssueList({
   const canCreate =
     capabilities.editSpecifications || capabilities.changeProperties;
   const router = useRouter();
-  // J, K and O can be turned off; the arrow keys and Enter always work.
+  // J, K, O and X can be turned off; the arrow keys and Enter always work.
   const singleKey = useSingleKeyShortcuts();
   // Filters, sort, grouping and the archived toggle are URL state.
   const searchParams = useSearchParams();
@@ -249,6 +250,7 @@ export function IssueList({
   const [cursorShown, setCursorShown] = useState(true);
   // The element that had focus when j/k last moved the cursor.
   const navigatedFrom = useRef<HTMLElement | null>(null);
+  const containerRef = useRef<HTMLDivElement>(null);
   const listRef = useRef<HTMLUListElement>(null);
   const { previewed, target: previewTarget } = useItemPreview();
   const previewedItem = previewed
@@ -515,16 +517,16 @@ export function IssueList({
   }
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => {
-      const target = event.target as HTMLElement | null;
       if (
-        target &&
-        (target.tagName === "INPUT" ||
-          target.tagName === "TEXTAREA" ||
-          target.isContentEditable)
+        !canListHandleKey(
+          event,
+          listRef.current,
+          document,
+          containerRef.current,
+        )
       )
         return;
-      if (document.querySelector('[role="dialog"], [data-popover]')) return;
-      if (event.metaKey || event.ctrlKey || event.altKey) return;
+      const target = event.target as HTMLElement | null;
       // Enter activates the focused control (search toggle, menus, links),
       // unless j/k moved the cursor while that control kept focus: a row link
       // focused by the click that opened its item must not swallow Enter.
@@ -820,7 +822,7 @@ export function IssueList({
     </>
   );
   return (
-    <div className="relative flex h-full min-h-0 flex-col">
+    <div ref={containerRef} className="relative flex h-full min-h-0 flex-col">
       {compact ? (
         // Beside an open item, whose title is the page's heading.
         <header className="flex h-11 shrink-0 items-center gap-2 border-b px-3">

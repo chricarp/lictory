@@ -27,8 +27,8 @@ export const authSchemaOptions = {
         defaultValue: "lictory",
         input: false,
       },
-      // Single-character keyboard shortcuts (C, /, [, G chords, J/K/O) on or
-      // off for this person (WCAG 2.1.4). Set only through the preferences
+      // Single-character keyboard shortcuts (?, C, /, [, G chords, J/K/O/X)
+      // on or off for this person (WCAG 2.1.4). Set only through the preferences
       // endpoint; shortcuts with Ctrl, Cmd or Alt are not affected.
       singleKeyShortcuts: {
         type: "boolean",

@@ -31,6 +31,7 @@ import {
   projectClaims,
   projectFacts,
   recordDispatchFailure,
+  renewQueuedSessionClaims,
 } from "@lictory/core/claims/service";
 import { requireStep } from "@lictory/core/domain/errors";
 import {
@@ -93,7 +94,7 @@ async function reserve(
     );
   if (!policies.length) return [];
   const roster = await organizationDirectory(tx, organizationId);
-  const agents = await claimPorts().agents.agents(tx, organizationId);
+  const agents = await claimPorts().agents.agents(tx, organizationId, now);
   const reservations: Reservation[] = [];
   for (const row of policies) {
     // Agents the policy names that can still start work here.
@@ -495,6 +496,8 @@ export async function runDispatcher(
         await lock(tx, organizationId);
         const now = clock();
         const roster = await organizationDirectory(tx, organizationId);
+        // A dispatched session waiting for a runner slot keeps its claim.
+        await renewQueuedSessionClaims(tx, organizationId, now);
         result.expired += await expireStaleClaims(
           tx,
           organizationId,
