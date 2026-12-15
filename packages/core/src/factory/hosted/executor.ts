@@ -53,12 +53,18 @@ import {
   replayable,
   runCapability,
 } from "@lictory/core/factory/hosted/tools";
-import { limits, runnerPhases } from "@lictory/core/factory/protocol";
+import {
+  limits,
+  runnerPhases,
+  tokenCount,
+  type SessionUsage,
+} from "@lictory/core/factory/protocol";
 import { heartbeat, type RunnerRow } from "@lictory/core/factory/runners";
 import {
   appendRunnerEvents,
   completeRun,
   parkHostedSession,
+  runUsage,
   startRun,
 } from "@lictory/core/factory/sessions";
 import type { SessionRow } from "@lictory/core/factory/store";
@@ -128,6 +134,9 @@ export async function runHostedSession(
   const config = options.config ?? hostedConfig();
   const started = Date.now();
   let sequence = work.session.runnerSequence;
+  // The run's usage after this execution's latest model step; every write
+  // after it carries it (the stored total survives parking).
+  let usage: SessionUsage | undefined;
 
   // The lease: renewed while the session runs; a cancel (or a lost lease)
   // aborts the step in flight. Writes are fenced by the lease anyway.
@@ -207,7 +216,15 @@ export async function runHostedSession(
       data: event.data,
     }));
     try {
-      return await appendRunnerEvents(db, runner, sessionId, leaseToken, batch);
+      return await appendRunnerEvents(
+        db,
+        runner,
+        sessionId,
+        leaseToken,
+        batch,
+        undefined,
+        usage,
+      );
     } catch (error) {
       sequence -= batch.length;
       if (isLeaseLost(error)) throw new Lost();
@@ -225,6 +242,7 @@ export async function runHostedSession(
         summary: text.summary?.slice(0, limits.text),
         error: text.error?.slice(0, 4000),
         lastSeq: sequence,
+        usage,
       });
     } catch (error) {
       if (isLeaseLost(error)) throw new Lost();
@@ -238,7 +256,14 @@ export async function runHostedSession(
   };
   const park = async () => {
     try {
-      await parkHostedSession(db, runner, sessionId, leaseToken);
+      await parkHostedSession(
+        db,
+        runner,
+        sessionId,
+        leaseToken,
+        undefined,
+        usage,
+      );
     } catch (error) {
       if (isLeaseLost(error)) throw new Lost();
       throw error;
@@ -374,6 +399,17 @@ export async function runHostedSession(
             : `The model call failed: ${error instanceof Error ? error.message : String(error)}`,
         );
       }
+      // This execution's latest total, or the stored one when it has
+      // none yet (a step's usage may still wait for its first write).
+      const before = usage ?? runUsage(session);
+      usage = {
+        inputTokens: (before?.inputTokens ?? 0) + step.usage.inputTokens,
+        outputTokens: (before?.outputTokens ?? 0) + step.usage.outputTokens,
+        turns: (before?.turns ?? 0) + 1,
+        ...((step.usage.model ?? before?.model)
+          ? { model: step.usage.model ?? before?.model }
+          : {}),
+      };
       const calls: ToolCall[] = [];
       const events: { type: string; data: Record<string, unknown> }[] = [];
       if (step.reasoning.trim())
@@ -858,7 +894,17 @@ async function modelStep(input: {
       "unavailable",
       "The AI provider cut the agent's answer short. Retry the session.",
     );
-  return { text, reasoning, calls };
+  // Lictory prices nothing: tokens and the model only.
+  const [total, response] = await Promise.all([
+    result.totalUsage,
+    result.response,
+  ]);
+  const usage = {
+    inputTokens: tokenCount(total.inputTokens),
+    outputTokens: tokenCount(total.outputTokens),
+    model: response.modelId ? response.modelId.slice(0, 200) : undefined,
+  };
+  return { text, reasoning, calls, usage };
 }
 
 // The model sees a connector tool's description and input, never its

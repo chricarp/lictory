@@ -11,6 +11,7 @@ import {
   type HarnessRun,
 } from "@lictory/runner/harness/types";
 import { sessionInstructions, summarize } from "@lictory/runner/harness/shared";
+import { tokenCount, type SessionUsage } from "@lictory/core/factory/protocol";
 
 // Claude Code through its streaming JSON mode (verified against
 // `claude` 2.1.331):
@@ -39,12 +40,28 @@ type Block = {
   content?: unknown;
   is_error?: boolean;
 };
+type TurnUsage = {
+  input_tokens?: number;
+  cache_creation_input_tokens?: number;
+  cache_read_input_tokens?: number;
+  output_tokens?: number;
+};
+type ModelUsage = {
+  inputTokens?: number;
+  cacheCreationInputTokens?: number;
+  cacheReadInputTokens?: number;
+  outputTokens?: number;
+};
 type Message = {
   type: string;
   subtype?: string;
   message?: { content?: Block[] | string };
   result?: string;
   is_error?: boolean;
+  usage?: TurnUsage;
+  modelUsage?: Record<string, ModelUsage>;
+  num_turns?: number;
+  total_cost_usd?: number;
   request_id?: string;
   request?: {
     subtype?: string;
@@ -67,6 +84,72 @@ function resultText(content: unknown): string {
       )
       .join("\n");
   return content === undefined ? "" : JSON.stringify(content);
+}
+
+// The run's usage from Claude Code's `result` messages (verified against
+// `claude` 2.1.346): `total_cost_usd` and `modelUsage` are the process's
+// totals so far, while `usage` and `num_turns` cover that turn alone.
+// Input tokens include cache reads and writes. A result that omits a
+// field (an interrupted turn) keeps what earlier results said; null until
+// a result reports anything.
+export function claudeUsage() {
+  let turns = 0;
+  const summed = { input: 0, output: 0 };
+  let totals: { input: number; output: number; model?: string } | null = null;
+  let cost: number | undefined;
+  let reported = false;
+  return (message: Message): SessionUsage | null => {
+    if (message.type !== "result") return null;
+    if (message.num_turns !== undefined) reported = true;
+    turns += tokenCount(message.num_turns);
+    if (message.usage) {
+      reported = true;
+      const turn = message.usage;
+      summed.input +=
+        tokenCount(turn.input_tokens) +
+        tokenCount(turn.cache_creation_input_tokens) +
+        tokenCount(turn.cache_read_input_tokens);
+      summed.output += tokenCount(turn.output_tokens);
+    }
+    const models = Object.entries(message.modelUsage ?? {});
+    if (models.length) {
+      reported = true;
+      let most = -1;
+      const next: { input: number; output: number; model?: string } = {
+        input: 0,
+        output: 0,
+      };
+      for (const [name, usage] of models) {
+        const input =
+          tokenCount(usage.inputTokens) +
+          tokenCount(usage.cacheCreationInputTokens) +
+          tokenCount(usage.cacheReadInputTokens);
+        const output = tokenCount(usage.outputTokens);
+        next.input += input;
+        next.output += output;
+        if (input + output > most) {
+          most = input + output;
+          next.model = name.slice(0, 200) || undefined;
+        }
+      }
+      totals = next;
+    }
+    const price = message.total_cost_usd;
+    if (typeof price === "number" && Number.isFinite(price) && price >= 0) {
+      reported = true;
+      cost = price;
+    }
+    if (!reported) return null;
+    // The process's totals when it gave them; turns' sums otherwise.
+    const model = totals?.model;
+    return {
+      inputTokens: Math.max(totals?.input ?? 0, summed.input),
+      outputTokens: Math.max(totals?.output ?? 0, summed.output),
+      turns,
+      ...(model ? { model } : {}),
+      ...(cost !== undefined ? { costUsd: cost } : {}),
+    };
+  };
 }
 
 export const claudeCode: AgentHarness = {
@@ -137,6 +220,7 @@ function startClaude(ctx: HarnessContext): HarnessRun {
     { name: string; input: Record<string, unknown> }
   >();
   const approvals = new Map<string, Message["request"]>();
+  const trackUsage = claudeUsage();
   let child: ReturnType<HarnessContext["exec"]["spawn"]> | undefined;
   let sent = 0;
   let results = 0;
@@ -258,6 +342,8 @@ function startClaude(ctx: HarnessContext): HarnessRun {
       }
       case "result": {
         results++;
+        const usage = trackUsage(message);
+        if (usage) ctx.reportUsage(usage);
         if (message.subtype === "success")
           lastResult = message.result ?? lastResult;
         else if (message.subtype !== "error_during_execution" || !interrupted)
