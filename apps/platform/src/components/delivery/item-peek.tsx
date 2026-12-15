@@ -15,7 +15,7 @@ import {
   type ReactNode,
 } from "react";
 import { Progress } from "@ui-sdk/react/progress";
-import { ArrowUpRight, CircleAlert, MessageSquare, X } from "lucide-react";
+import { ArrowUpRight, Bot, CircleAlert, MessageSquare, X } from "lucide-react";
 import { cn } from "@lictory/core/lib/utils";
 import { paths } from "@lictory/core/lib/paths";
 import {
@@ -32,6 +32,9 @@ import {
 } from "@lictory/core/contracts/protocol";
 import { Button } from "@lictory/ui/button";
 import { useWorkspace } from "@lictory/platform/components/workspace/provider";
+import { useShell } from "@lictory/platform/components/workspace/shell";
+import { useAgents } from "@lictory/platform/components/claims/claims";
+import { startableAgents } from "@lictory/platform/components/factory/start-session-defaults";
 import {
   IssueStatus,
   RefinementIcon,
@@ -136,7 +139,9 @@ export function ItemPeek({
       if (
         ref.current?.contains(target) ||
         target.closest("[data-peek-item],[data-popover],[data-slot='toast']") ||
-        document.querySelector("[data-popover]")
+        document.querySelector(
+          "[role='dialog']:not([data-slot='toast']),[data-popover]",
+        )
       )
         return;
       close();
@@ -252,9 +257,14 @@ function PeekContent({
     relations,
     delivery,
     organization,
+    userId,
     mutate,
     capabilitiesIn,
   } = useWorkspace();
+  const { openStartSession } = useShell();
+  const agents = useAgents();
+  const canStartAgent =
+    !item.archivedAt && startableAgents(agents.values(), userId).length > 0;
   const type = typeOf(delivery, item);
   const id = identifier(project, item.number);
   const pages = useItemPageCounts().get(item.id);
@@ -300,15 +310,27 @@ function PeekContent({
       <PeekHeader
         onClose={peek.close}
         actions={
-          <Button
-            variant="ghost"
-            size="sm"
-            title="Open the full item page"
-            render={<Link href={href} />}
-          >
-            Open
-            <ArrowUpRight className="size-3.5" />
-          </Button>
+          <>
+            {canStartAgent && (
+              <Button
+                variant="ghost"
+                size="sm"
+                onClick={() => openStartSession(item.id)}
+              >
+                <Bot className="size-3.5" aria-hidden />
+                Start agent
+              </Button>
+            )}
+            <Button
+              variant="ghost"
+              size="sm"
+              title="Open the full item page"
+              render={<Link href={href} />}
+            >
+              Open
+              <ArrowUpRight className="size-3.5" />
+            </Button>
+          </>
         }
       >
         <TypeIcon type={type} className="size-3.5 rounded-[3px]" />

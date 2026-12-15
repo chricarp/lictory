@@ -53,6 +53,23 @@ installer (or pass `--token-stdin` / `LICTORY_RUNNER_TOKEN` to
 `lictory-runner register`). When run as root on Linux with `--service`, the
 installer installs a system service (`--system`) automatically.
 
+A release published before runner downloads existed has no runner files, so
+the download answers 404. Build the same runner from that release's tag with
+[Bun](https://bun.sh) and git:
+
+```sh title="Build from source and register"
+git clone --depth 1 --branch v<server release> https://github.com/chricarp/lictory.git && cd lictory
+bun install --frozen-lockfile
+bun run --cwd apps/runner build linux-x64   # or linux-arm64, darwin-arm64, darwin-x64
+mkdir -p ~/.local/bin && cp apps/runner/dist/lictory-runner-linux-x64 ~/.local/bin/lictory-runner
+~/.local/bin/lictory-runner register --url https://lictory.example.com --token lrt_…
+~/.local/bin/lictory-runner install-service --enable
+```
+
+On Windows, build `windows-x64` (or `windows-arm64`) and run
+`.\apps\runner\dist\lictory-runner-windows-x64.exe register …`, then
+`install-service`.
+
 The installer puts `lictory-runner` in `/usr/local/bin` when it can write
 there, otherwise in `~/.local/bin` (`--dir` chooses another directory); on
 Windows in `%LOCALAPPDATA%\Programs\lictory-runner`, which it adds to your
@@ -89,9 +106,19 @@ To install the newest stable release by hand, or download a binary for
 another machine, see [lictory.com/download](https://lictory.com/download#runner).
 
 Install the harnesses its agents use on the same machine: Claude Code
-(`claude`) or Codex (`codex`), signed in with your own subscription or API
-key. The built-in agent needs nothing on the machine: it uses the server's
-configured language model.
+(`claude`), Codex (`codex`), OpenCode 2 (`opencode`; OpenCode 1 is not
+supported) or Gemini CLI (`gemini`),
+signed in with your own subscription or API key. The built-in agent needs
+nothing on the machine: it uses the server's configured language model.
+
+OpenCode and Gemini CLI never ask a person during a session: both edit files
+in the worktree and run any command. OpenCode still applies the machine's and
+repository's OpenCode permission rules, and refuses what a rule would ask
+about. Gemini CLI runs in its `yolo` approval mode. For a Gemini CLI session the
+runner adds Lictory's MCP server to the worktree's `.gemini/settings.json`
+(keeping the repository's own servers), keeps that change out of commits and
+restores the file when the session ends; a change the agent made to the file
+stays.
 
 ## Commands
 
@@ -131,10 +158,12 @@ one machine, register each with its own `LICTORY_RUNNER_HOME`.
 
 `start`, `status` and `doctor` agree on these codes. `doctor` runs git and
 harness preflight checks even before registration, and checks `claude auth
-status` / `codex login status` for installed harnesses on the host (sign in as
-the service account, or pass API keys in the service environment; skipped in
-container isolation). It finishes with what agents may do without asking
-(`claudePermissionMode`, `codexSandbox`, isolation).
+status` / `codex login status` / `opencode auth list` for installed harnesses
+on the host (sign in as the service account, or pass API keys in the service
+environment; skipped in container isolation). Gemini CLI has no status
+command: a session that is not signed in fails with its reason. `doctor`
+finishes with what agents may do without asking (`claudePermissionMode`,
+`codexSandbox`, isolation, and the fixed modes of OpenCode and Gemini CLI).
 
 Neither service restarts a revoked runner. On Linux, systemd restarts after
 failures except codes 2 and 64 (`RestartPreventExitStatus`). On macOS, launchd

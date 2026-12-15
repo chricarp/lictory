@@ -109,7 +109,8 @@ const workplaces = [
   {
     name: "On a runner",
     touches: "A git worktree, shell commands, code branches and pull requests",
-    needs: "lictory-runner with Claude Code, Codex or the built-in agent",
+    needs:
+      "lictory-runner with Claude Code, Codex, OpenCode, Gemini CLI or the built-in agent",
     forJobs: "Developer, Reviewer and repository automation",
   },
   {

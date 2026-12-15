@@ -5,6 +5,7 @@ import {
   desc,
   eq,
   gt,
+  gte,
   inArray,
   isNull,
   lt,
@@ -55,10 +56,13 @@ import {
   limits,
   runnerEventSchema,
   runnerPhases,
+  sumUsage,
+  USAGE_DAYS,
   type Assignment,
   type HarnessId,
   type RunnerEvent,
   type SessionInput,
+  type SessionUsage,
 } from "@lictory/core/factory/protocol";
 import { steeringText } from "@lictory/core/factory/agents";
 import { composeBriefing } from "@lictory/core/factory/briefing";
@@ -78,7 +82,7 @@ import {
   updateSession,
   type SessionRow,
 } from "@lictory/core/factory/store";
-import { sessionCardId } from "@lictory/core/factory/thread-ids";
+import { sessionCardId, stableId } from "@lictory/core/factory/thread-ids";
 import { readChannelAccess } from "@lictory/core/channels/access";
 import { platformUrl } from "@lictory/core/lib/auth-base-url";
 import { paths as appPaths } from "@lictory/core/lib/paths";
@@ -318,7 +322,11 @@ export type StartSessionInput = {
   // Server callers only (never a capability's input): what Lictory tells
   // the agent besides the task, and the autonomy policy that started it.
   context?: string | null;
-  startedByPolicy?: { level: "build" | "autopilot"; setById: string } | null;
+  startedByPolicy?: {
+    level: "build" | "autopilot";
+    setById: string;
+    claimId?: string;
+  } | null;
   // One of the agent's responsibilities started it (its owner is the
   // requester): shown as "Triage new issues · set by Ada".
   startedByResponsibility?: StartedByResponsibility | null;
@@ -854,6 +862,26 @@ export async function cancelSession(
   });
 }
 
+// Whether the dispatcher started this session under one of its claims: the
+// claim it recorded, or, for sessions started before that was recorded,
+// the session id the launcher derives from the claim.
+async function workedUnderClaim(tx: Tx, session: SessionRow) {
+  if (!session.startedByPolicy) return false;
+  if (session.startedByPolicy.claimId) return true;
+  if (!session.workItemId) return false;
+  const claims = await tx
+    .select({ id: s.workItemClaim.id })
+    .from(s.workItemClaim)
+    .where(
+      and(
+        eq(s.workItemClaim.organizationId, session.organizationId),
+        eq(s.workItemClaim.workItemId, session.workItemId),
+        eq(s.workItemClaim.source, "dispatcher"),
+      ),
+    );
+  return claims.some((c) => stableId("claim-session", c.id) === session.id);
+}
+
 export async function retrySession(
   db: Database,
   actor: SessionActor,
@@ -867,6 +895,16 @@ export async function retrySession(
       input.sessionId,
     );
     requireStep(agentSession, session.status, "retry");
+    // A dispatched session's claim ended with it (failed or canceled):
+    // running it again would work on an unclaimed item the dispatcher may
+    // hand to another session. The item is dispatched again instead, under
+    // a new claim. Review sessions a policy started hold no claim and retry
+    // as any session.
+    if (await workedUnderClaim(tx, session))
+      throw new DomainError(
+        "conflict",
+        `The ${session.startedByPolicy?.level === "autopilot" ? "Autopilot" : "Build"} policy dispatched this session. Retry it in the project's Factory queue to dispatch the item again.`,
+      );
     await assertCanStart(tx, actor.userId, agent);
     // A continuation that failed or was canceled while the session it
     // continues was continued again: two runs would push to one branch.
@@ -1399,6 +1437,39 @@ export async function listSessions(
   );
 }
 
+// What an agent's sessions of the last `USAGE_DAYS` days (by when they
+// were started) consumed, as their harnesses reported it. Sessions whose
+// harness reports nothing count only in `sessions`.
+export async function agentUsage(
+  db: Database,
+  actor: SessionActor,
+  input: { organizationId: string; agentId: string },
+  now = new Date(),
+) {
+  await authorize(db, actor.userId, input.organizationId);
+  const since = new Date(now.getTime() - USAGE_DAYS * 24 * 60 * 60_000);
+  const rows = await db
+    .select({ usage: s.agentSession.usage })
+    .from(s.agentSession)
+    .where(
+      and(
+        eq(s.agentSession.organizationId, input.organizationId),
+        eq(s.agentSession.agentId, input.agentId),
+        gte(s.agentSession.createdAt, since),
+        // A project-limited agent sees sessions of its projects only.
+        actor.agent?.projectIds
+          ? inArray(s.agentSession.projectId, [...actor.agent.projectIds])
+          : undefined,
+      ),
+    );
+  return {
+    since: since.toISOString(),
+    sessions: rows.length,
+    reported: rows.filter((r) => r.usage && Object.keys(r.usage).length).length,
+    usage: sumUsage(rows.flatMap((r) => Object.values(r.usage ?? {}))),
+  };
+}
+
 // ----------------------------------------------------------- runner side
 
 const leaseLost = () =>
@@ -1695,6 +1766,7 @@ export async function appendRunnerEvents(
   leaseToken: string,
   rawEvents: unknown[],
   now = new Date(),
+  usage?: SessionUsage,
 ) {
   if (rawEvents.length > limits.batchEvents)
     throw new DomainError(
@@ -1715,6 +1787,8 @@ export async function appendRunnerEvents(
       expected++;
     }
     let status = session.status;
+    // A wait for the next message began in this batch (and is still on).
+    let startedWait = false;
     let summary = session.resultSummary;
     const approvals: string[] = [];
     // Each request's place in the log, so the thread hears it in order.
@@ -1774,14 +1848,17 @@ export async function appendRunnerEvents(
         if (
           phase === runnerPhases.awaitingMessage &&
           (status === "assigned" || status === "running")
-        )
+        ) {
           status = "waiting";
-        else if (
+          startedWait = true;
+        } else if (
           phase === runnerPhases.working &&
           status === "waiting" &&
           !(await pendingApprovals(tx, session.id))
-        )
+        ) {
           status = "running";
+          startedWait = false;
+        }
       }
       stored.push({ type: event.type, data: event.data, at: when });
     }
@@ -1837,6 +1914,7 @@ export async function appendRunnerEvents(
       ...(status !== session.status && session.status === "assigned"
         ? { startedAt: now }
         : {}),
+      ...withRunUsage(session, usage),
     });
     await projectSession(tx, row);
     if (approvals.length) {
@@ -1867,6 +1945,26 @@ export async function appendRunnerEvents(
     // Waiting on a message (or working again) changes the card and the claim.
     if (!approvals.length && row.status !== session.status)
       publish(threadEvent(row, "status"));
+    // Waiting for its requester's next message asks them once per wait (an
+    // approval request asks for itself, above). A batch can answer one wait
+    // and start the next (working, a reply, waiting again).
+    if (!approvals.length && row.status === "waiting" && startedWait) {
+      const agent = await agentOf(tx, row);
+      await queueNotifications(tx, row.organizationId, [
+        {
+          userIds: [row.requestedById],
+          kind: "agent_session_waiting",
+          actorId: null,
+          detail: {
+            sessionId: row.id,
+            sessionTitle: row.title,
+            agentId: agent.id,
+            agentName: agent.name,
+          },
+          dedupeKey: `agent-session-waiting:${row.id}:${row.eventSequence}`,
+        },
+      ]);
+    }
     // The thread hears the agent's answers and its requests in the order it
     // said them (an answer to a steer, then the request that followed), so
     // the conversation reads in order; events publish one after the other.
@@ -1948,6 +2046,20 @@ export async function sessionStatusForRunner(
   return row?.runnerId === runner.id ? row : undefined;
 }
 
+// The session's usage with the current run's report in place of the one
+// before it: a run reports its totals so far, so a report resent or
+// repeated by a later batch replaces, never adds. A run is one claim,
+// named by the session token it was issued.
+export function runUsage(session: SessionRow) {
+  return session.usage?.[runKey(session)];
+}
+const runKey = (session: SessionRow) =>
+  session.accessTokenId ?? `attempt-${session.attempts}`;
+function withRunUsage(session: SessionRow, usage: SessionUsage | undefined) {
+  if (!usage) return {};
+  return { usage: { ...session.usage, [runKey(session)]: usage } };
+}
+
 // The distinct files a session's log says it changed; null for none.
 async function changedFileCount(tx: Tx, sessionId: string) {
   const rows = await tx
@@ -1980,6 +2092,7 @@ export async function completeRun(
     error?: string;
     branch?: string;
     lastSeq: number;
+    usage?: SessionUsage;
   },
   now = new Date(),
 ) {
@@ -2031,6 +2144,7 @@ export async function completeRun(
         leaseToken: null,
         leaseExpiresAt: null,
         completedAt: now,
+        ...withRunUsage(session, body.usage),
       });
       await projectSession(tx, row);
       await notifyFinished(tx, row);
@@ -2072,6 +2186,7 @@ export async function releaseRun(
   sessionId: string,
   leaseToken: string,
   now = new Date(),
+  usage?: SessionUsage,
 ) {
   return writeAndPublish(db, runner.organizationId, async (tx, publish) => {
     const session = await leased(tx, runner, sessionId, leaseToken, now);
@@ -2097,6 +2212,8 @@ export async function releaseRun(
       eventSequence,
       assignedAt: null,
       startedAt: null,
+      // What the handed-back run used stays with the session.
+      ...withRunUsage(session, usage),
     });
     await projectSession(tx, row);
     await signalFactory(tx, { organizationId: row.organizationId });
@@ -2432,6 +2549,7 @@ export async function parkHostedSession(
   sessionId: string,
   leaseToken: string,
   now = new Date(),
+  usage?: SessionUsage,
 ) {
   if (!runner.hosted)
     throw new DomainError("validation", "Only Lictory parks its sessions.");
@@ -2444,6 +2562,12 @@ export async function parkHostedSession(
         leaseExpiresAt: null,
       })
       .where(eq(s.agentSession.id, session.id));
+    // A step's usage not yet written with an event is kept with it.
+    if (usage)
+      await projectSession(
+        tx,
+        await updateSession(tx, session.id, withRunUsage(session, usage)),
+      );
     return { status: session.status };
   });
 }
@@ -2483,7 +2607,10 @@ export async function takeHostedSession(
   });
 }
 
-// Sessions waiting on this person: approval requests they may answer.
+// Sessions waiting on this person (they started it or own its agent), by
+// the rule Home's and the Inbox's Waiting on you use: one entry per
+// approval request they may answer, and one for a session that waits for
+// the next message with nothing to approve (`approvalId` null).
 export async function waitingOn(
   db: Database,
   userId: string,
@@ -2492,26 +2619,37 @@ export async function waitingOn(
   await authorize(db, userId, organizationId);
   const rows = await db
     .select({ session: s.agentSession, approval: s.agentApproval })
-    .from(s.agentApproval)
-    .innerJoin(s.agentSession, eq(s.agentSession.id, s.agentApproval.sessionId))
+    .from(s.agentSession)
     .innerJoin(s.agent, eq(s.agent.id, s.agentSession.agentId))
-    .where(
+    .leftJoin(
+      s.agentApproval,
       and(
         eq(s.agentApproval.organizationId, organizationId),
+        eq(s.agentApproval.sessionId, s.agentSession.id),
         eq(s.agentApproval.status, "pending"),
+      ),
+    )
+    .where(
+      and(
+        eq(s.agentSession.organizationId, organizationId),
+        eq(s.agentSession.status, "waiting"),
         or(
           eq(s.agentSession.requestedById, userId),
           eq(s.agent.ownerId, userId),
         ),
       ),
     )
-    .orderBy(asc(s.agentApproval.createdAt))
+    .orderBy(
+      asc(
+        sql`coalesce(${s.agentApproval.createdAt}, ${s.agentSession.updatedAt})`,
+      ),
+    )
     .limit(100);
   return rows.map(({ session, approval }) => ({
     sessionId: session.id,
     title: session.title,
-    approvalId: approval.id,
-    question: approval.title,
-    askedAt: approval.createdAt.toISOString(),
+    approvalId: approval?.id ?? null,
+    question: approval?.title ?? null,
+    askedAt: (approval?.createdAt ?? session.updatedAt).toISOString(),
   }));
 }

@@ -1,3 +1,0 @@
-ALTER TABLE "agent_session" ADD COLUMN "parent_session_id" text;--> statement-breakpoint
-ALTER TABLE "agent_session" ADD CONSTRAINT "agent_session_parent_session_id_agent_session_id_fk" FOREIGN KEY ("parent_session_id") REFERENCES "public"."agent_session"("id") ON DELETE set null ON UPDATE no action;--> statement-breakpoint
-CREATE UNIQUE INDEX "agent_session_parent_unique" ON "agent_session" USING btree ("parent_session_id") WHERE "agent_session"."status" not in ('failed', 'canceled');

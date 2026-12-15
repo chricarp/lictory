@@ -6,6 +6,7 @@ import {
   mkdir,
   mkdtemp,
   readFile,
+  rename,
   rm,
   symlink,
   writeFile,
@@ -13,7 +14,11 @@ import {
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { after, test } from "node:test";
-import type { Assignment, RunnerEvent } from "@lictory/core/factory/protocol";
+import {
+  boundEvent,
+  type Assignment,
+  type RunnerEvent,
+} from "@lictory/core/factory/protocol";
 import {
   ProtocolError,
   describeNetworkError,
@@ -43,7 +48,10 @@ import type {
   AgentHarness,
   HarnessContext,
 } from "@lictory/runner/harness/types";
-import { claudeReadiness } from "@lictory/runner/harness/claude-code";
+import {
+  claudeReadiness,
+  claudeUsage,
+} from "@lictory/runner/harness/claude-code";
 import { codexReadiness } from "@lictory/runner/harness/codex";
 import { hostExec, run } from "@lictory/runner/process";
 import {
@@ -178,6 +186,7 @@ void test("a session's worktree comes from the cache, commits are pushed to its 
   );
   await git(seed, "init", "--quiet", "--initial-branch", "main");
   await writeFile(join(seed, "README.md"), "# Payments\n");
+  await writeFile(join(seed, "CHANGES.md"), "- Charges\n");
   await git(seed, "add", ".");
   await git(
     seed,
@@ -208,23 +217,81 @@ void test("a session's worktree comes from the cache, commits are pushed to its 
     join(first.path, "refunds.ts"),
     "export const refunds = true;\n",
   );
+  await writeFile(join(first.path, "README.md"), "# Refunds\n\nRetries.\n");
+  await rename(join(first.path, "CHANGES.md"), join(first.path, "HISTORY.md"));
+  await writeFile(join(first.path, "logo.png"), Buffer.from([0, 1, 2, 0, 255]));
+  await writeFile(
+    join(first.path, "fixtures.json"),
+    `${JSON.stringify(
+      Array.from({ length: 2000 }, (_, i) => ({ id: i })),
+      null,
+      1,
+    )}\n`,
+  );
+  // One line too long to read whole hides no other file.
+  await writeFile(join(first.path, "a.min.js"), `${"x".repeat(1_100_000)}\n`);
+  await writeFile(
+    join(first.path, "señal.ts"),
+    "export const token = 'tok-9f8e7d';\n",
+  );
   // Session files are never committed.
   await writeFile(join(first.scratch, "mcp.json"), "{}");
   const delivered = await deliverWorkspace(
     first,
     { name: "Forge", email: "forge@agents.lictory.invalid" },
     "Refunds\n\nRefs PAY-1",
+    // The token brokered for the push is hidden in the diff.
+    {
+      ...repository,
+      auth: {
+        username: "x-access-token",
+        password: "tok-9f8e7d",
+        expiresAt: null,
+      },
+    },
   );
   assert.equal(delivered.branch, "lictory/pay-1-abc");
   assert.equal(delivered.commits, 1);
-  assert.deepEqual(delivered.files, [{ path: "refunds.ts", kind: "add" }]);
+  assert.deepEqual(delivered.files, [
+    { path: "HISTORY.md", kind: "rename", additions: 0, deletions: 0 },
+    { path: "README.md", kind: "modify", additions: 3, deletions: 1 },
+    { path: "a.min.js", kind: "add", additions: 1, deletions: 0 },
+    { path: "fixtures.json", kind: "add", additions: 6002, deletions: 0 },
+    { path: "logo.png", kind: "add" },
+    { path: "refunds.ts", kind: "add", additions: 1, deletions: 0 },
+    { path: "señal.ts", kind: "add", additions: 1, deletions: 0 },
+  ]);
+  // Whole files only: the large ones are left out, the binary one says so,
+  // and the event fits its limit without being cut.
+  const diff = delivered.diff ?? "";
+  assert.deepEqual(diff.match(/^diff --git .*$/gm), [
+    "diff --git a/CHANGES.md b/HISTORY.md",
+    "diff --git a/README.md b/README.md",
+    "diff --git a/logo.png b/logo.png",
+    "diff --git a/refunds.ts b/refunds.ts",
+    "diff --git a/señal.ts b/señal.ts",
+  ]);
+  assert.match(diff, /^\+# Refunds$/m);
+  assert.match(diff, /^-# Payments$/m);
+  assert.match(diff, /^Binary files \/dev\/null and b\/logo.png differ$/m);
+  assert.match(diff, /^\+export const token = '\*\*\*';$/m);
+  assert.doesNotMatch(diff, /tok-9f8e7d/);
+  const event = { changes: delivered.files, diff };
+  assert.deepEqual(boundEvent(event), event);
   assert.match(
     await git(origin, "log", "--format=%an %s", "lictory/pay-1-abc"),
     /^Forge Refunds/,
   );
   assert.equal(
-    await git(origin, "ls-tree", "--name-only", "lictory/pay-1-abc"),
-    "README.md\nrefunds.ts",
+    await git(
+      origin,
+      "-c",
+      "core.quotePath=false",
+      "ls-tree",
+      "--name-only",
+      "lictory/pay-1-abc",
+    ),
+    "HISTORY.md\nREADME.md\na.min.js\nfixtures.json\nlogo.png\nrefunds.ts\nseñal.ts",
   );
   await removeWorkspace(first);
 
@@ -257,12 +324,41 @@ void test("a session's worktree comes from the cache, commits are pushed to its 
   );
   assert.equal(more.branch, "lictory/pay-1-abc");
   assert.equal(more.commits, 1);
-  assert.deepEqual(more.files, [{ path: "partial.ts", kind: "add" }]);
+  // Its diff is its own work, not the earlier session's again.
+  assert.deepEqual(more.files, [
+    { path: "partial.ts", kind: "add", additions: 1, deletions: 0 },
+  ]);
+  assert.deepEqual(more.diff?.match(/^diff --git .*$/gm), [
+    "diff --git a/partial.ts b/partial.ts",
+  ]);
   assert.equal(
     await git(origin, "log", "--format=%s", "lictory/pay-1-abc"),
     "Partial refunds\nRefunds\nseed",
   );
   await removeWorkspace(continued);
+
+  // Many files: the list drops its line counts to fit one event, and the
+  // diff takes what room is left.
+  const third = await prepareWorkspace(work, "session-1c", repository);
+  for (let i = 0; i < 200; i++)
+    await writeFile(
+      join(
+        third.path,
+        `refund-step-${String(i).padStart(3, "0")}-${"x".repeat(20)}.ts`,
+      ),
+      `export const step = ${i};\n`,
+    );
+  const many = await deliverWorkspace(
+    third,
+    { name: "Forge", email: "forge@agents.lictory.invalid" },
+    "Refund steps",
+  );
+  assert.equal(many.files.length, 200);
+  assert.ok(many.files.every((f) => f.additions === undefined));
+  assert.ok(many.diff?.startsWith("diff --git a/refund-step-000-"));
+  const large = { changes: many.files, diff: many.diff };
+  assert.deepEqual(boundEvent(large), large);
+  await removeWorkspace(third);
 });
 
 void test("the scripted harness walks its script with steering and approval", async () => {
@@ -303,6 +399,7 @@ void test("the scripted harness walks its script with steering and approval", as
         );
     },
     emitText: () => undefined,
+    reportUsage: () => undefined,
     nextMessage: () => Promise.resolve(messages.shift() ?? null),
     languageModel: null,
     signal: new AbortController().signal,
@@ -744,6 +841,7 @@ void test("the scripted harness's interrupt stops the step and waits for the nex
       if (type === "message") said.push(String(data.text));
     },
     emitText: () => undefined,
+    reportUsage: () => undefined,
     nextMessage: (waitMs) => {
       waits.push(waitMs);
       // Interrupting while it already waits for a message changes nothing.
@@ -1008,4 +1106,137 @@ void test("the runner reports what each harness may do without asking, from its 
       ["codex", "workspace-write"],
     ],
   );
+});
+
+void test("Claude Code's results become the run's usage: process totals for tokens and cost, turns summed", () => {
+  const track = claudeUsage();
+  // Two turns as `claude` 2.1.346 reports them: `modelUsage` and
+  // `total_cost_usd` grow over the process, `usage` and `num_turns` do not.
+  assert.deepEqual(
+    track({
+      type: "result",
+      subtype: "success",
+      num_turns: 1,
+      total_cost_usd: 0.0028,
+      usage: {
+        input_tokens: 2,
+        cache_creation_input_tokens: 12_352,
+        cache_read_input_tokens: 24_934,
+        output_tokens: 3,
+      },
+      modelUsage: {
+        "claude-haiku-5-5": {
+          inputTokens: 1_209,
+          outputTokens: 17,
+          cacheReadInputTokens: 24_934,
+          cacheCreationInputTokens: 12_352,
+        },
+      },
+    }),
+    {
+      inputTokens: 38_495,
+      outputTokens: 17,
+      turns: 1,
+      model: "claude-haiku-5-5",
+      costUsd: 0.0028,
+    },
+  );
+  assert.deepEqual(
+    track({
+      type: "result",
+      subtype: "success",
+      num_turns: 1,
+      total_cost_usd: 0.0074,
+      usage: { input_tokens: 2, output_tokens: 24 },
+      modelUsage: {
+        "claude-haiku-5-5": {
+          inputTokens: 1_211,
+          outputTokens: 41,
+          cacheReadInputTokens: 53_178,
+          cacheCreationInputTokens: 33_610,
+        },
+      },
+    }),
+    {
+      inputTokens: 87_999,
+      outputTokens: 41,
+      turns: 2,
+      model: "claude-haiku-5-5",
+      costUsd: 0.0074,
+    },
+  );
+  // An interrupted turn's result without totals keeps the earlier ones.
+  assert.deepEqual(
+    track({
+      type: "result",
+      subtype: "error_during_execution",
+      modelUsage: {},
+    }),
+    {
+      inputTokens: 87_999,
+      outputTokens: 41,
+      turns: 2,
+      model: "claude-haiku-5-5",
+      costUsd: 0.0074,
+    },
+  );
+  // Other messages carry no usage, and a result that reports nothing is
+  // no usage either (never zeros).
+  assert.equal(track({ type: "assistant" }), null);
+  assert.equal(
+    claudeUsage()({ type: "result", subtype: "error_during_execution" }),
+    null,
+  );
+  // A version without `modelUsage` or a cost: turns' usage summed, no
+  // cost invented.
+  const older = claudeUsage();
+  older({ type: "result", num_turns: 2, usage: { input_tokens: 10 } });
+  assert.deepEqual(
+    older({ type: "result", num_turns: 1, usage: { output_tokens: 5 } }),
+    { inputTokens: 10, outputTokens: 5, turns: 3 },
+  );
+});
+
+void test("the usage a harness reports reaches the server with events and the completion", async () => {
+  const usage = { inputTokens: 900, outputTokens: 40, turns: 2 };
+  const harness = fakeHarnesses([
+    { say: "Working." },
+    { usage },
+    { sleep: 50 },
+    { say: "Done." },
+  ]).find((h) => h.id === "claude-code")!;
+  const sent: unknown[] = [];
+  let completed: { usage?: unknown } | undefined;
+  const session = {
+    workspace: () => Promise.resolve({ repository: null }),
+    start: () => Promise.resolve({ status: "running" }),
+    events: (_lease: string, batch: { seq: number }[], reported?: unknown) => {
+      sent.push(reported);
+      return Promise.resolve({
+        acked: batch.at(-1)?.seq ?? 0,
+        status: "running",
+      });
+    },
+    inputs: async () => {
+      await new Promise((resolve) => setTimeout(resolve, 20));
+      return { status: "running", inputs: [] };
+    },
+    complete: (body: { usage?: unknown }) => {
+      completed = body;
+      return Promise.resolve({ status: "completed" });
+    },
+    release: () => Promise.resolve({ status: "queued" }),
+  };
+  const run = new SessionRun(assignment, {
+    client: { session: () => session } as unknown as RunnerClient,
+    config,
+    harness,
+    workDir: join(scratch, "usage"),
+    log: () => undefined,
+  });
+  assert.equal((await run.run()).outcome, "completed");
+  assert.deepEqual(completed?.usage, usage);
+  // A batch after the report carries it; none before it invents one.
+  assert.deepEqual(sent.at(-1), usage);
+  assert.ok(sent.every((u) => u === undefined || u === usage));
 });

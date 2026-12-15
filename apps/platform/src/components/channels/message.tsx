@@ -267,10 +267,7 @@ export const ChannelMessage = memo(function ChannelMessage({
               </Tooltip>
             )}
             {message.via && (
-              <span
-                className="text-xs text-muted-foreground"
-                title="Sent by an agent acting for this person"
-              >
+              <span className="text-xs text-muted-foreground">
                 via {message.via}
               </span>
             )}

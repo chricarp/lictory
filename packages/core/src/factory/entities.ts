@@ -1,6 +1,6 @@
 import type * as s from "@lictory/core/db/schema";
 import type { HarnessId, Isolation } from "@lictory/core/factory/protocol";
-import { ONLINE_SECONDS } from "@lictory/core/factory/protocol";
+import { ONLINE_SECONDS, sumUsage } from "@lictory/core/factory/protocol";
 
 // The Factory's synchronized projections (`factory_entity.data`), as the
 // browser reads them. Built only from these functions, so credentials and
@@ -233,6 +233,10 @@ export function withoutAsking(
       default:
         return null;
     }
+  if (harness === "opencode" && permissions === "rules")
+    return "Never asks: it edits files in its worktree and runs any command, unless the machine's or repository's OpenCode permission rules deny it. A rule that would ask a person refuses instead.";
+  if (harness === "gemini" && permissions === "yolo")
+    return "Never asks: it edits files in its worktree and runs any command without a person's approval.";
   if (harness === "lictory")
     return "Never asks: it edits files in its worktree and runs commands there without a person's approval.";
   return null;
@@ -322,6 +326,9 @@ export function sessionEntity(
     error: row.error,
     attempts: row.attempts,
     maxAttempts: row.maxAttempts,
+    // What its runs consumed together, as their harnesses reported it;
+    // null when none reported usage.
+    usage: sumUsage(Object.values(row.usage ?? {})),
     eventCount: row.eventSequence,
     // Pending questions only; answered ones are in the event log.
     approvals: approvals

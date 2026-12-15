@@ -14,6 +14,7 @@ import {
   agentActivity,
   failedForMe,
   formatDuration,
+  formatUsage,
   overviewBlocks,
   sessionDuration,
   waitsOnMe,
@@ -273,4 +274,30 @@ void test("a session's duration is its running time, not its time in the queue",
   assert.equal(formatDuration(300), "under 1s");
   assert.equal(formatDuration(72 * 60_000), "1h 12m");
   assert.equal(formatDuration(51 * 3_600_000), "2d 3h");
+});
+
+void test("usage reads as tokens, turns and the harness's own cost", () => {
+  assert.equal(
+    formatUsage({
+      inputTokens: 38_400,
+      outputTokens: 2_600,
+      turns: 12,
+      costUsd: 0.42,
+    }),
+    "41K tokens · 12 turns · $0.42",
+  );
+  // No cost reported: none shown, never a zero.
+  assert.equal(
+    formatUsage({ inputTokens: 1_250_000, outputTokens: 0, turns: 1 }),
+    "1.3M tokens · 1 turn",
+  );
+  assert.equal(
+    formatUsage({
+      inputTokens: 900,
+      outputTokens: 20,
+      turns: 2,
+      costUsd: 0.003,
+    }),
+    "920 tokens · 2 turns · under $0.01",
+  );
 });

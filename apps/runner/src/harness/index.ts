@@ -2,12 +2,19 @@ import type { HarnessId } from "@lictory/core/factory/protocol";
 import type { RunnerConfig } from "@lictory/runner/config";
 import { claudeCode } from "@lictory/runner/harness/claude-code";
 import { codex } from "@lictory/runner/harness/codex";
+import { gemini } from "@lictory/runner/harness/gemini";
 import { lictoryHarness } from "@lictory/runner/harness/lictory";
+import { opencode } from "@lictory/runner/harness/opencode";
 import type { AgentHarness } from "@lictory/runner/harness/types";
 
-// The harnesses this runner can run. OpenCode and Gemini CLI are known to
-// the server but have no adapter yet, so a runner never reports them.
-export const harnesses: AgentHarness[] = [claudeCode, codex, lictoryHarness];
+// The harnesses this runner can run.
+export const harnesses: AgentHarness[] = [
+  claudeCode,
+  codex,
+  opencode,
+  gemini,
+  lictoryHarness,
+];
 
 export async function detectHarnesses(
   available: AgentHarness[],

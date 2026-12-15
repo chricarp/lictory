@@ -1,5 +1,5 @@
 import { createHash } from "node:crypto";
-import { and, asc, desc, eq, inArray, isNull, sql } from "drizzle-orm";
+import { and, asc, desc, eq, inArray, isNull, lt, sql } from "drizzle-orm";
 import * as s from "@lictory/core/db/schema";
 import {
   PROTOCOL,
@@ -40,6 +40,7 @@ import {
 } from "@lictory/core/claims/projections";
 import {
   CLAIM_LEASE_MS,
+  RENEW_WHEN_LEFT_MS,
   claimDetail,
   endClaim,
   liveClaimOf,
@@ -48,6 +49,7 @@ import {
 } from "@lictory/core/claims/records";
 import { isTopLevel } from "@lictory/core/lib/work-items";
 import { mentionToken } from "@lictory/core/notifications/mentions";
+import { queueNotifications } from "@lictory/core/notifications/events";
 import { DomainError, requireStep } from "@lictory/core/domain/errors";
 import { recordAuditEvent } from "@lictory/core/domain/audit";
 import { writeProjections } from "@lictory/core/domain/projections";
@@ -508,14 +510,16 @@ const BACKOFF_MAX_MS = 6 * 60 * 60_000;
 const HELD_UNTIL = new Date("9999-12-31T00:00:00Z");
 
 // Records a failed start of a dispatcher claim: exponential backoff, and a
-// hold after repeated failures or a failure retrying cannot fix.
+// hold after repeated failures or a failure retrying cannot fix. `hold`
+// holds at once: a person's call (they took the item back or canceled its
+// session), or, with `notify`, a failure retrying cannot fix.
 export async function recordDispatchFailure(
   tx: Tx,
   organizationId: string,
   workItemId: string,
   reason: string,
   now: Date,
-  options: { hold?: boolean } = {},
+  options: { hold?: boolean; notify?: boolean } = {},
 ) {
   const [current] = await tx
     .select()
@@ -547,7 +551,72 @@ export async function recordDispatchFailure(
       target: [s.dispatchBackoff.organizationId, s.dispatchBackoff.workItemId],
       set: values,
     });
+  // Failures hold it until someone retries: the administrator who set the
+  // policy hears once per hold. A person's own call holds it silently.
+  if (
+    held &&
+    !(current && isHeld(current)) &&
+    (!options.hold || options.notify)
+  )
+    await notifyDispatchHeld(tx, organizationId, workItemId, reason, failures);
   return { failures, held, nextAttemptAt };
+}
+
+async function notifyDispatchHeld(
+  tx: Tx,
+  organizationId: string,
+  workItemId: string,
+  reason: string,
+  failures: number,
+) {
+  const [item] = await tx
+    .select({
+      number: s.workItem.number,
+      title: s.workItem.title,
+      projectId: s.workItem.projectId,
+      teamId: s.workItem.teamId,
+      projectKey: s.project.key,
+      policySetById: s.autonomyPolicy.updatedById,
+    })
+    .from(s.workItem)
+    .innerJoin(
+      s.project,
+      and(
+        eq(s.project.organizationId, s.workItem.organizationId),
+        eq(s.project.id, s.workItem.projectId),
+      ),
+    )
+    .innerJoin(
+      s.autonomyPolicy,
+      and(
+        eq(s.autonomyPolicy.organizationId, s.workItem.organizationId),
+        eq(s.autonomyPolicy.projectId, s.workItem.projectId),
+      ),
+    )
+    .where(
+      and(
+        eq(s.workItem.organizationId, organizationId),
+        eq(s.workItem.id, workItemId),
+      ),
+    );
+  if (!item) return;
+  await queueNotifications(tx, organizationId, [
+    {
+      userIds: [item.policySetById],
+      kind: "dispatch_held",
+      actorId: null,
+      projectId: item.projectId,
+      teamId: item.teamId,
+      workItemId,
+      detail: {
+        itemKey: `${item.projectKey}-${item.number}`,
+        title: item.title,
+        projectKey: item.projectKey,
+        failures,
+        reason: reason.slice(0, 300),
+      },
+    },
+  ]);
 }
 
 export const isHeld = (row: { nextAttemptAt: Date }) =>
@@ -648,6 +717,69 @@ export async function expireClaim(
     },
     at: now,
   });
+}
+
+/**
+ * Renews the claims whose session is still queued: it waits for a runner
+ * slot (every runner busy, or none online), and waiting is not a failed
+ * attempt. Called under the organization lock before anything expires
+ * stale claims (the dispatcher's sweep, a new claim of the item). Only a
+ * live session that no runner holds yet keeps its claim this way; once a
+ * runner holds it, its heartbeats renew the claim (`renewSessionClaims`),
+ * and a session that ended or is gone renews nothing, so its claim's lease
+ * runs out.
+ */
+export async function renewQueuedSessionClaims(
+  tx: Tx,
+  organizationId: string,
+  now: Date,
+) {
+  const due = await tx
+    .select({ claim: s.workItemClaim })
+    .from(s.workItemClaim)
+    .innerJoin(
+      s.agentSession,
+      and(
+        eq(s.agentSession.organizationId, s.workItemClaim.organizationId),
+        eq(s.agentSession.id, s.workItemClaim.agentSessionId),
+      ),
+    )
+    .where(
+      and(
+        eq(s.workItemClaim.organizationId, organizationId),
+        eq(s.workItemClaim.state, "active"),
+        eq(s.agentSession.status, "queued"),
+        lt(
+          s.workItemClaim.leaseExpiresAt,
+          new Date(now.getTime() + RENEW_WHEN_LEFT_MS),
+        ),
+      ),
+    );
+  for (const { claim } of due) requireStep(claimMachine, claim.state, "renew");
+  for (const projectId of new Set(due.map((d) => d.claim.projectId))) {
+    const before = await claimOrganizationEntities(
+      tx,
+      organizationId,
+      projectId,
+    );
+    await tx
+      .update(s.workItemClaim)
+      .set({ leaseExpiresAt: new Date(now.getTime() + CLAIM_LEASE_MS) })
+      .where(
+        and(
+          eq(s.workItemClaim.organizationId, organizationId),
+          eq(s.workItemClaim.projectId, projectId),
+          inArray(
+            s.workItemClaim.id,
+            due
+              .filter((d) => d.claim.projectId === projectId)
+              .map((d) => d.claim.id),
+          ),
+        ),
+      );
+    await projectClaims(tx, organizationId, projectId, before);
+  }
+  return due.length;
 }
 
 // Expires every starting or active claim of the organization whose lease
@@ -751,7 +883,9 @@ export async function claimItem(
           ),
         );
       if (!row) throw new DomainError("not_found", "This item is unavailable.");
-      // A claim whose lease ran out no longer holds the item.
+      // A claim whose lease ran out no longer holds the item; one whose
+      // session still waits for a runner keeps it.
+      await renewQueuedSessionClaims(tx, organizationId, now);
       const held = await liveClaimOf(tx, organizationId, input.workItemId);
       if (held && isExpired(held, now)) {
         const before = await claimOrganizationEntities(
@@ -2486,6 +2620,7 @@ export async function dispatchState(
           failures: s.dispatchBackoff.failures,
           nextAttemptAt: s.dispatchBackoff.nextAttemptAt,
           lastError: s.dispatchBackoff.lastError,
+          updatedAt: s.dispatchBackoff.updatedAt,
         })
         .from(s.dispatchBackoff)
         .innerJoin(
@@ -2508,6 +2643,7 @@ export async function dispatchState(
           held: isHeld(r),
           nextAttemptAt: r.nextAttemptAt.toISOString(),
           lastError: r.lastError,
+          updatedAt: r.updatedAt.toISOString(),
         })),
       };
     },

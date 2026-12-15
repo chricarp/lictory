@@ -33,7 +33,7 @@ import {
   MAX_NOTE,
   rememberNote,
 } from "@lictory/core/factory/memory";
-import { harnessIds } from "@lictory/core/factory/protocol";
+import { harnessIds, USAGE_DAYS } from "@lictory/core/factory/protocol";
 import {
   RESPONSIBILITY_MAX_PER_HOUR,
   responsibilityEvents,
@@ -55,6 +55,7 @@ import {
   revokeRunner,
 } from "@lictory/core/factory/runners";
 import {
+  agentUsage,
   answerApproval,
   cancelSession,
   continueSession,
@@ -621,6 +622,16 @@ const listSessionsCapability = defineCapability({
   },
 });
 
+const agentUsageCapability = defineCapability({
+  name: "getAgentUsage",
+  title: "Get agent usage",
+  description: `What an agent's sessions of the last ${USAGE_DAYS} days consumed, as their harnesses reported it: input tokens (cached input included), output tokens, turns, and a cost only when the harness priced every run. \`sessions\` counts every session in the window, \`reported\` those whose harness reported usage.`,
+  kind: "query",
+  surfaces: everywhere,
+  input: z.object({ organizationId, agentId }),
+  run: (ctx, input) => agentUsage(ctx.db, actor(ctx), input),
+});
+
 const getSessionCapability = defineCapability({
   name: "getAgentSession",
   title: "Get agent session",
@@ -669,9 +680,9 @@ const sessionEventsCapability = defineCapability({
 
 const waitingCapability = defineCapability({
   name: "listAgentApprovalsWaiting",
-  title: "List approval requests waiting on me",
+  title: "List agent sessions waiting on me",
   description:
-    "Questions agent sessions asked that you may answer (you started the session or own the agent).",
+    "Agent sessions waiting on you (you started the session or own the agent): one entry per approval request you may answer, and one with `approvalId` null for a session waiting for the next message (answer it with sendAgentSessionMessage).",
   kind: "query",
   surfaces: everywhere,
   input: z.object({ organizationId }),
@@ -1039,6 +1050,7 @@ export const factoryCapabilities = [
   revokeRunnerCapability,
   listSessionsCapability,
   getSessionCapability,
+  agentUsageCapability,
   sessionEventsCapability,
   waitingCapability,
   startSessionCapability,

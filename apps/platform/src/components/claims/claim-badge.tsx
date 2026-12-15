@@ -12,6 +12,7 @@ import {
   claimFor,
   claimShownState,
   claimState,
+  type ClaimQueued,
 } from "@lictory/platform/components/claims/claim-state";
 import {
   useAgents,
@@ -27,9 +28,12 @@ export function ClaimBadge({
   claim,
   assigneeId,
   withAgent = true,
+  queued,
   className,
 }: {
   claim: ClaimEntity;
+  // Its session is still queued (the queue knows sessions; boards do not).
+  queued?: ClaimQueued;
   // Whose item it is, when an agent holds work assigned to someone else.
   assigneeId?: string | null;
   // Name the agent ("Forge · waiting on Ada"); off where an owner line
@@ -39,9 +43,9 @@ export function ClaimBadge({
 }) {
   const { memberName } = useWorkspace();
   const owner = memberName(claim.ownerId);
-  const state = claimState(claim, owner);
+  const state = claimState(claim, owner, queued);
   const forWhom = claimFor(claim, assigneeId, memberName);
-  const label = withAgent ? claimBadgeLabel(claim, owner) : state.label;
+  const label = withAgent ? claimBadgeLabel(claim, owner, queued) : state.label;
   const meaning = `${claim.agentName} via ${owner}${forWhom ? `, ${forWhom}` : ""}. ${state.label}: ${state.meaning}`;
   return (
     <span

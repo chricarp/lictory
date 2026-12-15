@@ -1,5 +1,5 @@
 {
-  "id": "53209569-784e-4e15-ac2a-4b37ffa24795",
+  "id": "71f1cca9-95f8-465a-a1e4-f2e5c2ff9ba7",
   "prevId": "6597fd79-d105-4123-8220-8226ce4ae788",
   "version": "7",
   "dialect": "postgresql",
@@ -3728,174 +3728,6 @@
       },
       "policies": {},
       "checkConstraints": {},
-      "isRLSEnabled": false
-    },
-    "public.readiness_check": {
-      "name": "readiness_check",
-      "schema": "",
-      "columns": {
-        "id": {
-          "name": "id",
-          "type": "text",
-          "primaryKey": true,
-          "notNull": true
-        },
-        "organization_id": {
-          "name": "organization_id",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "work_item_id": {
-          "name": "work_item_id",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "revision_id": {
-          "name": "revision_id",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "key": {
-          "name": "key",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "status": {
-          "name": "status",
-          "type": "check_status",
-          "typeSchema": "public",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "'pending'"
-        },
-        "blocking": {
-          "name": "blocking",
-          "type": "boolean",
-          "primaryKey": false,
-          "notNull": true,
-          "default": false
-        },
-        "evaluated_by_id": {
-          "name": "evaluated_by_id",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "evaluator": {
-          "name": "evaluator",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "explanation": {
-          "name": "explanation",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "metadata": {
-          "name": "metadata",
-          "type": "jsonb",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "created_at": {
-          "name": "created_at",
-          "type": "timestamp",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "now()"
-        },
-        "completed_at": {
-          "name": "completed_at",
-          "type": "timestamp",
-          "primaryKey": false,
-          "notNull": false
-        }
-      },
-      "indexes": {
-        "readiness_check_revision_key_idx": {
-          "name": "readiness_check_revision_key_idx",
-          "columns": [
-            {
-              "expression": "organization_id",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            },
-            {
-              "expression": "work_item_id",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            },
-            {
-              "expression": "revision_id",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            },
-            {
-              "expression": "key",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            },
-            {
-              "expression": "created_at",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            }
-          ],
-          "isUnique": false,
-          "concurrently": false,
-          "method": "btree",
-          "with": {}
-        }
-      },
-      "foreignKeys": {
-        "readiness_check_organization_id_organization_id_fk": {
-          "name": "readiness_check_organization_id_organization_id_fk",
-          "tableFrom": "readiness_check",
-          "tableTo": "organization",
-          "columnsFrom": ["organization_id"],
-          "columnsTo": ["id"],
-          "onDelete": "restrict",
-          "onUpdate": "no action"
-        },
-        "readiness_check_evaluated_by_id_user_id_fk": {
-          "name": "readiness_check_evaluated_by_id_user_id_fk",
-          "tableFrom": "readiness_check",
-          "tableTo": "user",
-          "columnsFrom": ["evaluated_by_id"],
-          "columnsTo": ["id"],
-          "onDelete": "restrict",
-          "onUpdate": "no action"
-        },
-        "readiness_check_organization_id_work_item_id_revision_id_specification_revision_organization_id_work_item_id_id_fk": {
-          "name": "readiness_check_organization_id_work_item_id_revision_id_specification_revision_organization_id_work_item_id_id_fk",
-          "tableFrom": "readiness_check",
-          "tableTo": "specification_revision",
-          "columnsFrom": ["organization_id", "work_item_id", "revision_id"],
-          "columnsTo": ["organization_id", "work_item_id", "id"],
-          "onDelete": "restrict",
-          "onUpdate": "no action"
-        }
-      },
-      "compositePrimaryKeys": {},
-      "uniqueConstraints": {},
-      "policies": {},
-      "checkConstraints": {
-        "readiness_completion_consistent": {
-          "name": "readiness_completion_consistent",
-          "value": "(\"readiness_check\".\"status\" IN ('pending', 'running') AND \"readiness_check\".\"completed_at\" IS NULL) OR (\"readiness_check\".\"status\" IN ('passed', 'failed', 'error', 'skipped') AND \"readiness_check\".\"completed_at\" IS NOT NULL)"
-        }
-      },
       "isRLSEnabled": false
     },
     "public.readiness_revision": {
@@ -15895,12 +15727,6 @@
           "primaryKey": false,
           "notNull": false
         },
-        "parent_session_id": {
-          "name": "parent_session_id",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false
-        },
         "result_summary": {
           "name": "result_summary",
           "type": "text",
@@ -16135,22 +15961,6 @@
           "concurrently": false,
           "method": "btree",
           "with": {}
-        },
-        "agent_session_parent_unique": {
-          "name": "agent_session_parent_unique",
-          "columns": [
-            {
-              "expression": "parent_session_id",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            }
-          ],
-          "isUnique": true,
-          "where": "\"agent_session\".\"status\" not in ('failed', 'canceled')",
-          "concurrently": false,
-          "method": "btree",
-          "with": {}
         }
       },
       "foreignKeys": {
@@ -16213,15 +16023,6 @@
           "tableFrom": "agent_session",
           "tableTo": "project",
           "columnsFrom": ["project_id"],
-          "columnsTo": ["id"],
-          "onDelete": "set null",
-          "onUpdate": "no action"
-        },
-        "agent_session_parent_session_id_agent_session_id_fk": {
-          "name": "agent_session_parent_session_id_agent_session_id_fk",
-          "tableFrom": "agent_session",
-          "tableTo": "agent_session",
-          "columnsFrom": ["parent_session_id"],
           "columnsTo": ["id"],
           "onDelete": "set null",
           "onUpdate": "no action"
@@ -23077,11 +22878,6 @@
       "name": "approval_status",
       "schema": "public",
       "values": ["granted", "revoked", "stale"]
-    },
-    "public.check_status": {
-      "name": "check_status",
-      "schema": "public",
-      "values": ["pending", "running", "passed", "failed", "error", "skipped"]
     },
     "public.estimate_scale": {
       "name": "estimate_scale",

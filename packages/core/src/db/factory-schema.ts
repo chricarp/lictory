@@ -20,6 +20,7 @@ import type {
   StartedByResponsibility,
 } from "@lictory/core/contracts/responsibilities";
 import type { SessionBriefingRecord } from "@lictory/core/factory/entities";
+import type { SessionUsage } from "@lictory/core/factory/protocol";
 
 // The Factory: agents, the runners that execute their sessions and the
 // sessions themselves (docs/internals/factory.md). Domain rows here are never
@@ -332,10 +333,13 @@ export const agentSession = pgTable(
       .references(() => user.id),
     // Set when an autonomy policy started the session (the dispatcher, or
     // Code's reviewer dispatch): the policy level and the administrator who
-    // set it, to whom the start is attributed.
+    // set it, to whom the start is attributed. `claimId`: the dispatcher's
+    // claim the session works under (absent on review sessions and on
+    // sessions started before it was recorded).
     startedByPolicy: jsonb("started_by_policy").$type<{
       level: "build" | "autopilot";
       setById: string;
+      claimId?: string;
     }>(),
     // Set when one of the agent's responsibilities started the session:
     // which one, at which version, and the person who set it
@@ -384,6 +388,11 @@ export const agentSession = pgTable(
     // workspace was discarded as it ended, so that work was not kept.
     // Null when it had a repository or changed nothing.
     discardedFiles: integer("discarded_files"),
+    // What each run consumed, as its harness reported it, keyed by the
+    // run's session token id (a run is one claim; a hosted session keeps
+    // its run across parking). Replaced, never added to, so a resent report
+    // counts once. Null until a harness reports usage.
+    usage: jsonb("usage").$type<Record<string, SessionUsage>>(),
     // The code pull request the session opened (owned by Code).
     pullRequestId: text("pull_request_id"),
     pullRequestUrl: text("pull_request_url"),

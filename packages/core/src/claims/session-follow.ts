@@ -4,6 +4,7 @@ import { claim as claimMachine } from "@lictory/core/contracts/state-machines";
 import { claimOrganizationEntities } from "@lictory/core/claims/projections";
 import {
   CLAIM_LEASE_MS,
+  RENEW_WHEN_LEFT_MS,
   claimDetail,
   endClaim,
   recordActivity,
@@ -36,10 +37,6 @@ import { signalWork } from "@lictory/core/jobs/signal";
 // merged, checks, sign-offs). The claim holds the item that long before its
 // lease ends; a person releases it sooner when the work is abandoned.
 export const DELIVERY_HOLD_MS = 7 * 24 * 60 * 60_000;
-
-// Renewed at most this often: heartbeats come every few seconds, the lease
-// lasts fifteen minutes.
-const RENEW_WHEN_LEFT_MS = CLAIM_LEASE_MS - 5 * 60_000;
 
 // The sessions these ones continue, up the chain: a continuation works
 // within the claim of the completed session it continues, which keeps

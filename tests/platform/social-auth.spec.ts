@@ -187,7 +187,9 @@ for (const {
     const providerRow = connections
       .locator("div.flex.items-center.gap-3")
       .filter({ hasText: label });
-    await expect(connections).toContainText("Not connected.");
+    await expect(
+      providerRow.getByRole("button", { name: "Connect", exact: true }),
+    ).toBeVisible();
 
     const authorize = await interceptProvider(page, host);
     await providerRow
@@ -219,7 +221,9 @@ for (const {
       .getByRole("button", { name: "Disconnect", exact: true })
       .click();
     await expect(connections).toContainText(`${label} disconnected.`);
-    await expect(connections).toContainText("Not connected.");
+    await expect(
+      providerRow.getByRole("button", { name: "Connect", exact: true }),
+    ).toBeVisible();
     const remaining = await withDb((db) =>
       db
         .select({ providerId: s.account.providerId })

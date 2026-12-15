@@ -24,7 +24,6 @@ import { toast } from "@lictory/ui/toast";
 import { Actor } from "@lictory/platform/components/identity/actor";
 import { useItem } from "@lictory/platform/components/items/item-context";
 import { useWorkspace } from "@lictory/platform/components/workspace/provider";
-import { useSuggestionState } from "@lictory/platform/components/review/suggestions";
 import { SpecDiff } from "@lictory/platform/components/review/spec-diff";
 import {
   useSpecDiscussions,
@@ -49,6 +48,41 @@ async function waitFor<T>(read: () => T | undefined): Promise<T | undefined> {
 
 const short = (text: string, max: number) =>
   text.length > max ? `${text.slice(0, max - 1).trimEnd()}…` : text;
+
+// Everything a suggestion card needs to know about where a suggestion stands.
+function useSuggestionState(suggestion: EntityOf<"suggestion">) {
+  const {
+    current,
+    suggestionReviewers,
+    suggestionDecisions,
+    suggestionThreads,
+  } = useItem();
+  const reviewers = suggestionReviewers.filter(
+    (r) => r.suggestionId === suggestion.id && !r.withdrawnAt,
+  );
+  const decisions = suggestionDecisions.filter(
+    (d) => d.suggestionId === suggestion.id && !d.supersededAt,
+  );
+  const approvals = decisions.filter(
+    (d) =>
+      d.decision === "approved" &&
+      d.version === suggestion.version &&
+      reviewers.some((r) => r.userId === d.reviewerId),
+  );
+  const blocking = suggestionThreads.filter(
+    (t) =>
+      t.suggestionId === suggestion.id && t.status === "open" && t.blocking,
+  );
+  const settled = !suggestionMachine.allows(suggestion.status, "update");
+  const outdated =
+    !settled && Boolean(current) && suggestion.revisionId !== current!.id;
+  return {
+    reviewers,
+    approvals,
+    blocking,
+    outdated,
+  };
+}
 
 // Suggestions people can act on: open ones, and my own drafts.
 export function useOpenSuggestions() {

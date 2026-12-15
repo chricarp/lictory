@@ -22,10 +22,15 @@ export type FactoryAgent = {
   projectIds: string[] | null;
   // Runner agents can be dispatched; external MCP agents claim by themselves.
   dispatchable: boolean;
+  // An online runner may take its sessions now (its harness, its owner's
+  // runner if personal). Capacity is left out: a full runner takes the
+  // session when a slot frees. The dispatcher reserves work only for these.
+  runnable: boolean;
 };
 
 export type AgentDirectory = {
-  agents(tx: Tx, organizationId: string): Promise<FactoryAgent[]>;
+  // `now`: the caller's clock, for whether a runner is online (`runnable`).
+  agents(tx: Tx, organizationId: string, now?: Date): Promise<FactoryAgent[]>;
 };
 
 // What the dispatcher asks the Factory module to start. The claim is already
@@ -40,6 +45,33 @@ export type SessionLaunch = {
   ownerId: string;
   // Stable per claim: launching the same claim twice must start one session.
   idempotencyKey: string;
+  // A follow-up on the claim's open pull request (claims/follow-up.ts):
+  // the session works on the pull request's branch. Absent for a first
+  // start.
+  followUp?: FollowUpLaunch;
+};
+
+// Why the agent is sent back to its pull request. Check names and review
+// bodies are text from the host and from reviewers: the launcher quotes
+// them as information, never as instructions.
+export type FollowUpLaunch = {
+  pullRequestId: string;
+  number: number | null;
+  title: string;
+  url: string | null;
+  headSha: string;
+  repositoryId: string;
+  branch: string;
+  baseBranch: string;
+  // This follow-up's number and the most the claim gets.
+  round: number;
+  rounds: number;
+  failingChecks: string[];
+  // Reviews of the head recorded in Lictory that request changes.
+  changesRequested: { by: string; body: string }[];
+  // Someone requested changes on the code host (which says neither for
+  // which commit nor why).
+  hostChangesRequested: boolean;
 };
 export type SessionLaunchResult =
   | { started: true; sessionId: string }
@@ -138,6 +170,24 @@ export type CodePullRequestEvidence = {
   // host author's login as theirs; else only the host login is known.
   authorId?: string | null;
   authorLogin?: string | null;
+  // For a follow-up session (claims/follow-up.ts); optional like the
+  // fields above. The branch it merges from, in which repository, into
+  // which base.
+  branch?: { repositoryId: string; head: string; base: string } | null;
+  draft?: boolean;
+  // The Factory agent whose session opened it.
+  agentId?: string | null;
+  // Current reviews of the head commit recorded in Lictory that request
+  // changes (an agent's or a person's), with their bodies as written.
+  changesRequested?: {
+    agentId: string | null;
+    agentName: string | null;
+    userId: string | null;
+    body: string;
+  }[];
+  // The host's review decision is "changes requested". Hosts do not say
+  // for which commit, and Lictory does not mirror the review's text.
+  hostChangesRequested?: boolean;
 };
 export type CodeEvidence =
   | { connected: false; explanation: string }

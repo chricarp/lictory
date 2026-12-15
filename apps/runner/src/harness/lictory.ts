@@ -13,6 +13,7 @@ import {
   type HarnessRun,
 } from "@lictory/runner/harness/types";
 import { sessionInstructions } from "@lictory/runner/harness/shared";
+import { tokenCount, type SessionUsage } from "@lictory/core/factory/protocol";
 
 // Lictory's built-in harness: the AI SDK's tool loop on the runner, against
 // the organization's model through the server's model proxy. Its tools are
@@ -267,6 +268,7 @@ function startBuiltIn(ctx: HarnessContext): HarnessRun {
   const waiting = new AbortController();
   const messages: ModelMessage[] = [];
   let lastText = "";
+  const usage: SessionUsage = { inputTokens: 0, outputTokens: 0, turns: 0 };
 
   const runTurn = async (prompt: string) => {
     const model = ctx.languageModel;
@@ -322,8 +324,16 @@ function startBuiltIn(ctx: HarnessContext): HarnessRun {
               : String(part.error),
           isError: true,
         });
-      else if (part.type === "finish-step") text = text ? `${text}\n` : text;
-      else if (part.type === "error") failure ??= part.error;
+      else if (part.type === "finish-step") {
+        text = text ? `${text}\n` : text;
+        // Each step is one model call through the proxy; nothing is priced.
+        usage.inputTokens += tokenCount(part.usage.inputTokens);
+        usage.outputTokens += tokenCount(part.usage.outputTokens);
+        usage.turns++;
+        if (part.response.modelId)
+          usage.model = part.response.modelId.slice(0, 200);
+        ctx.reportUsage({ ...usage });
+      } else if (part.type === "error") failure ??= part.error;
     }
     turn = null;
     if (text.trim()) lastText = text.trim();

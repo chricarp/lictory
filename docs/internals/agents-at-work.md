@@ -223,6 +223,12 @@ its status is one of:
 | `refused` | it cannot run, with the reason (owner left, archived, no runner for it) |
 | `failed`  | starting it failed three times                                          |
 
+A refused or failed firing tells the person who set the responsibility
+(`responsibility_failed`, with the reason, linking to the agent's
+responsibilities), once per run of identical outcomes: not when the firing
+settled before it, skipped ones aside, ended with the same status and
+reason. A firing that starts its session ends the run.
+
 The session's id derives from the firing, so a retried start never makes a
 second session. A pull request opened by a Lictory session is recognized
 when the event is matched (by its recorded session or its branch), since
