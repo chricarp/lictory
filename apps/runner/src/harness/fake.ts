@@ -1,7 +1,7 @@
 import { mkdir, readFile, writeFile } from "node:fs/promises";
 import { dirname, join } from "node:path";
 import { z } from "zod";
-import { harnessIds } from "@lictory/core/factory/protocol";
+import { harnessIds, sessionUsage } from "@lictory/core/factory/protocol";
 import { callLictoryTool } from "@lictory/runner/harness/shared";
 import {
   IDLE_GRACE_MS,
@@ -68,6 +68,8 @@ const baseStep = z.union([
     }),
   }),
   z.object({ summary: z.string() }),
+  // The run's usage so far, as a harness reports it (totals).
+  z.object({ usage: sessionUsage }),
 ]);
 // Steps that depend on what the session was asked (one script for every
 // session of a runner): `then` when the prompt matches the pattern, else
@@ -119,6 +121,15 @@ export const defaultScript: FakeScript = [
     },
   },
   { summary: "Added CHANGES.md describing refunds over the API." },
+  {
+    usage: {
+      inputTokens: 38_400,
+      outputTokens: 2_600,
+      turns: 12,
+      model: "claude-test",
+      costUsd: 0.42,
+    },
+  },
 ];
 
 export async function loadScript(source: string) {
@@ -262,7 +273,7 @@ function startFake(ctx: HarnessContext, script: FakeScript): HarnessRun {
       else if ("summary" in item) {
         summary = item.summary;
         ctx.emit("summary", { text: item.summary });
-      }
+      } else if ("usage" in item) ctx.reportUsage(item.usage);
     }
     await afterInterrupt();
     return { outcome: "completed", summary };

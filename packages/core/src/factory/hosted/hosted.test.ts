@@ -492,6 +492,17 @@ void test("ask_person waits on the person; their answer resumes the session wher
   assert.deepEqual(await work(model), { claimed: 1, parked: 1 });
   let row = await f.session(session.id);
   assert.equal(row.status, "waiting");
+  // What the run used so far is kept with the parked session (the mock
+  // model reports one input and one output token per step).
+  const used = () =>
+    Object.values(row.usage ?? {}).map(
+      ({ inputTokens, outputTokens, turns }) => ({
+        inputTokens,
+        outputTokens,
+        turns,
+      }),
+    );
+  assert.deepEqual(used(), [{ inputTokens: 1, outputTokens: 1, turns: 1 }]);
   // Parked: no lease to expire, and nothing for a worker to do.
   assert.equal(row.leaseExpiresAt, null);
   assert.equal(await nextHostedWork(db), null);
@@ -521,6 +532,8 @@ void test("ask_person waits on the person; their answer resumes the session wher
   assert.match(said(prompts[1]!), /Ada answered: Yes, partial refunds too\./);
   // One attempt: waiting used none.
   assert.equal(row.attempts, 1);
+  // The resumed run adds its step to the same run's total.
+  assert.deepEqual(used(), [{ inputTokens: 2, outputTokens: 2, turns: 2 }]);
 });
 
 void test("a mention starts a hosted session; its summary is posted to the thread and the card follows", async () => {

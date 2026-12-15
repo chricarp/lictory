@@ -2,6 +2,7 @@ import {
   runnerPhases,
   type Assignment,
   type SessionInput,
+  type SessionUsage,
 } from "@lictory/core/factory/protocol";
 import {
   ProtocolError,
@@ -154,6 +155,8 @@ export class SessionRun {
   private readonly events: EventStream;
   private cursor: number;
   private summary: string | undefined;
+  // The run's usage so far, as the harness last reported it.
+  private usage: SessionUsage | undefined;
 
   constructor(
     readonly assignment: Assignment,
@@ -176,7 +179,11 @@ export class SessionRun {
     const api = deps.client.session(assignment.sessionId);
     this.events = new EventStream(
       async (batch) => {
-        const result = await api.events(assignment.leaseToken, batch);
+        const result = await api.events(
+          assignment.leaseToken,
+          batch,
+          this.usage,
+        );
         if (!result)
           throw new Error("The server did not acknowledge the events.");
         return result;
@@ -468,6 +475,9 @@ export class SessionRun {
         },
         emit: this.emit,
         emitText: (type, delta) => this.events.pushText(type, delta),
+        reportUsage: (usage) => {
+          this.usage = usage;
+        },
         nextMessage: (waitMs, signal) => this.nextMessage(waitMs, signal),
         languageModel: assignment.modelProxy
           ? proxyModel(
@@ -494,7 +504,7 @@ export class SessionRun {
         return { outcome: this.reason };
       if (this.reason === "shutdown") {
         await this.events.close();
-        await api.release(lease).catch(() => undefined);
+        await api.release(lease, this.usage).catch(() => undefined);
         return { outcome: "returned" };
       }
       this.state = "finishing";
@@ -578,6 +588,7 @@ export class SessionRun {
           error: result.error?.slice(0, 4000),
           branch,
           lastSeq: this.events.lastSeq,
+          usage: this.usage,
         }),
       ).catch((error: unknown) => {
         reported = false;

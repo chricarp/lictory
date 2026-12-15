@@ -19,6 +19,7 @@ import {
   boundEvent,
   type Assignment,
   type RunnerEvent,
+  type SessionUsage,
 } from "@lictory/core/factory/protocol";
 import {
   ProtocolError,
@@ -54,7 +55,10 @@ import {
   type AgentHarness,
   type HarnessContext,
 } from "@lictory/runner/harness/types";
-import { claudeReadiness } from "@lictory/runner/harness/claude-code";
+import {
+  claudeReadiness,
+  claudeUsage,
+} from "@lictory/runner/harness/claude-code";
 import { codexReadiness } from "@lictory/runner/harness/codex";
 import { hostExec, run } from "@lictory/runner/process";
 import {
@@ -375,6 +379,7 @@ void test("the scripted harness walks its script with steering and approval", as
         );
     },
     emitText: () => undefined,
+    reportUsage: () => undefined,
     nextMessage: () => Promise.resolve(messages.shift() ?? null),
     languageModel: null,
     signal: new AbortController().signal,
@@ -982,6 +987,7 @@ void test("the built-in harness ends its turn once it asked, and the answer star
     });
     const waits: number[] = [];
     const replies = ["Mei answered your question: Yes.", null];
+    const usage: SessionUsage[] = [];
     const run = lictoryHarness.start({
       sessionId: "s",
       prompt: "Implement refunds",
@@ -994,6 +1000,7 @@ void test("the built-in harness ends its turn once it asked, and the answer star
       scratch: { host: worktree, exec: worktree },
       emit: () => undefined,
       emitText: () => undefined,
+      reportUsage: (report) => usage.push(report),
       nextMessage: (waitMs) => {
         waits.push(waitMs);
         return Promise.resolve(replies.shift() ?? null);
@@ -1012,6 +1019,19 @@ void test("the built-in harness ends its turn once it asked, and the answer star
       [["askPerson", "Refund in the original currency?"]],
     );
     assert.ok(waits.every((ms) => ms <= IDLE_GRACE_MS));
+    // Usage counts the model calls on both sides of the wait once each, and
+    // nothing for the wait itself: totals, the last one for the whole run.
+    assert.deepEqual(
+      usage.map(({ inputTokens, outputTokens, turns }) => ({
+        inputTokens,
+        outputTokens,
+        turns,
+      })),
+      [
+        { inputTokens: 1, outputTokens: 1, turns: 1 },
+        { inputTokens: 2, outputTokens: 2, turns: 2 },
+      ],
+    );
   } finally {
     lictory.close();
   }
@@ -1273,6 +1293,7 @@ void test("the scripted harness's interrupt stops the step and waits for the nex
       if (type === "message") said.push(String(data.text));
     },
     emitText: () => undefined,
+    reportUsage: () => undefined,
     nextMessage: (waitMs) => {
       waits.push(waitMs);
       // Interrupting while it already waits for a message changes nothing.
@@ -1537,4 +1558,137 @@ void test("the runner reports what each harness may do without asking, from its 
       ["codex", "workspace-write"],
     ],
   );
+});
+
+void test("Claude Code's results become the run's usage: process totals for tokens and cost, turns summed", () => {
+  const track = claudeUsage();
+  // Two turns as `claude` 2.1.346 reports them: `modelUsage` and
+  // `total_cost_usd` grow over the process, `usage` and `num_turns` do not.
+  assert.deepEqual(
+    track({
+      type: "result",
+      subtype: "success",
+      num_turns: 1,
+      total_cost_usd: 0.0028,
+      usage: {
+        input_tokens: 2,
+        cache_creation_input_tokens: 12_352,
+        cache_read_input_tokens: 24_934,
+        output_tokens: 3,
+      },
+      modelUsage: {
+        "claude-haiku-5-5": {
+          inputTokens: 1_209,
+          outputTokens: 17,
+          cacheReadInputTokens: 24_934,
+          cacheCreationInputTokens: 12_352,
+        },
+      },
+    }),
+    {
+      inputTokens: 38_495,
+      outputTokens: 17,
+      turns: 1,
+      model: "claude-haiku-5-5",
+      costUsd: 0.0028,
+    },
+  );
+  assert.deepEqual(
+    track({
+      type: "result",
+      subtype: "success",
+      num_turns: 1,
+      total_cost_usd: 0.0074,
+      usage: { input_tokens: 2, output_tokens: 24 },
+      modelUsage: {
+        "claude-haiku-5-5": {
+          inputTokens: 1_211,
+          outputTokens: 41,
+          cacheReadInputTokens: 53_178,
+          cacheCreationInputTokens: 33_610,
+        },
+      },
+    }),
+    {
+      inputTokens: 87_999,
+      outputTokens: 41,
+      turns: 2,
+      model: "claude-haiku-5-5",
+      costUsd: 0.0074,
+    },
+  );
+  // An interrupted turn's result without totals keeps the earlier ones.
+  assert.deepEqual(
+    track({
+      type: "result",
+      subtype: "error_during_execution",
+      modelUsage: {},
+    }),
+    {
+      inputTokens: 87_999,
+      outputTokens: 41,
+      turns: 2,
+      model: "claude-haiku-5-5",
+      costUsd: 0.0074,
+    },
+  );
+  // Other messages carry no usage, and a result that reports nothing is
+  // no usage either (never zeros).
+  assert.equal(track({ type: "assistant" }), null);
+  assert.equal(
+    claudeUsage()({ type: "result", subtype: "error_during_execution" }),
+    null,
+  );
+  // A version without `modelUsage` or a cost: turns' usage summed, no
+  // cost invented.
+  const older = claudeUsage();
+  older({ type: "result", num_turns: 2, usage: { input_tokens: 10 } });
+  assert.deepEqual(
+    older({ type: "result", num_turns: 1, usage: { output_tokens: 5 } }),
+    { inputTokens: 10, outputTokens: 5, turns: 3 },
+  );
+});
+
+void test("the usage a harness reports reaches the server with events and the completion", async () => {
+  const usage = { inputTokens: 900, outputTokens: 40, turns: 2 };
+  const harness = fakeHarnesses([
+    { say: "Working." },
+    { usage },
+    { sleep: 50 },
+    { say: "Done." },
+  ]).find((h) => h.id === "claude-code")!;
+  const sent: unknown[] = [];
+  let completed: { usage?: unknown } | undefined;
+  const session = {
+    workspace: () => Promise.resolve({ repository: null }),
+    start: () => Promise.resolve({ status: "running" }),
+    events: (_lease: string, batch: { seq: number }[], reported?: unknown) => {
+      sent.push(reported);
+      return Promise.resolve({
+        acked: batch.at(-1)?.seq ?? 0,
+        status: "running",
+      });
+    },
+    inputs: async () => {
+      await new Promise((resolve) => setTimeout(resolve, 20));
+      return { status: "running", inputs: [] };
+    },
+    complete: (body: { usage?: unknown }) => {
+      completed = body;
+      return Promise.resolve({ status: "completed" });
+    },
+    release: () => Promise.resolve({ status: "queued" }),
+  };
+  const run = new SessionRun(assignment, {
+    client: { session: () => session } as unknown as RunnerClient,
+    config,
+    harness,
+    workDir: join(scratch, "usage"),
+    log: () => undefined,
+  });
+  assert.equal((await run.run()).outcome, "completed");
+  assert.deepEqual(completed?.usage, usage);
+  // A batch after the report carries it; none before it invents one.
+  assert.deepEqual(sent.at(-1), usage);
+  assert.ok(sent.every((u) => u === undefined || u === usage));
 });

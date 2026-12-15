@@ -52,7 +52,10 @@ import {
   useSessionDuration,
   useSessionStateOf,
 } from "@lictory/platform/components/factory/parts";
-import { formatDuration } from "@lictory/platform/components/factory/overview-blocks";
+import {
+  formatDuration,
+  formatUsage,
+} from "@lictory/platform/components/factory/overview-blocks";
 import {
   useFactory,
   useSession,
@@ -333,6 +336,9 @@ export function SessionView() {
                 : "running for "}
             {formatDuration(ran)}
           </span>
+        )}
+        {session.usage && (
+          <span className="tabular-nums">{formatUsage(session.usage)}</span>
         )}
         {itemKey && (
           <Link

@@ -142,10 +142,11 @@ export const toolFamilies = {
   },
   agents: {
     description:
-      "other agents' sessions, runners, responsibilities and the dispatcher",
+      "other agents' sessions and what they used, runners, responsibilities and the dispatcher",
     tools: [
       "listAgentSessions",
       "getAgentSession",
+      "getAgentUsage",
       "listAgentSessionEvents",
       "listAgentApprovalsWaiting",
       "startAgentSession",

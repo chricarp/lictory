@@ -9,6 +9,7 @@ import type {
 } from "@lictory/runner/harness/types";
 import { sessionInstructions, summarize } from "@lictory/runner/harness/shared";
 import { runTurns, workspacePath } from "@lictory/runner/harness/turns";
+import { tokenCount, type SessionUsage } from "@lictory/core/factory/protocol";
 
 // OpenCode 2 through `opencode run` (checked against the source and
 // documentation of OpenCode 2.5.1; no live model run):
@@ -52,6 +53,14 @@ type Line = {
     text?: string;
     tool?: string;
     state?: State;
+    messageID?: string;
+    cost?: number;
+    tokens?: {
+      input?: number;
+      output?: number;
+      reasoning?: number;
+      cache?: { read?: number; write?: number };
+    };
   };
   error?: { message?: string; data?: { message?: string } };
 };
@@ -62,6 +71,52 @@ const fileStatus: Record<string, "add" | "delete" | "modify"> = {
   deleted: "delete",
   modified: "modify",
 };
+
+// The run's usage from OpenCode's `step_finish` lines (checked against the
+// source of OpenCode 2.5.1): each covers one model call (step) alone, so
+// steps add up, a step reported again (by its message) replacing its
+// earlier report. `tokens.input` leaves out cache reads and writes, and
+// `output` leaves out reasoning, so both are added back. The cost is
+// OpenCode's own (the provider's charge or its price catalog); a zero
+// means it had no price, so none is reported then. Null until a step
+// finishes.
+export function opencodeUsage(model: string | null) {
+  const steps = new Map<
+    string,
+    { input: number; output: number; cost: number }
+  >();
+  return (line: Line): SessionUsage | null => {
+    const part = line.part;
+    if (line.type !== "step_finish" || !part?.tokens) return null;
+    const t = part.tokens;
+    steps.set(part.messageID ?? `step-${steps.size}`, {
+      input:
+        tokenCount(t.input) +
+        tokenCount(t.cache?.read) +
+        tokenCount(t.cache?.write),
+      output: tokenCount(t.output) + tokenCount(t.reasoning),
+      cost:
+        typeof part.cost === "number" && Number.isFinite(part.cost)
+          ? Math.max(0, part.cost)
+          : 0,
+    });
+    let input = 0;
+    let output = 0;
+    let cost = 0;
+    for (const step of steps.values()) {
+      input += step.input;
+      output += step.output;
+      cost += step.cost;
+    }
+    return {
+      inputTokens: input,
+      outputTokens: output,
+      turns: steps.size,
+      ...(model ? { model: model.slice(0, 200) } : {}),
+      ...(cost > 0 ? { costUsd: cost } : {}),
+    };
+  };
+}
 
 export const opencode: AgentHarness = {
   id: "opencode",
@@ -148,6 +203,7 @@ function startOpencode(ctx: HarnessContext): HarnessRun {
   });
   let sessionId: string | null = null;
   let lastMessage = "";
+  const trackUsage = opencodeUsage(ctx.model);
 
   const tool = (part: NonNullable<Line["part"]>) => {
     const callId = part.id ?? "";
@@ -236,6 +292,8 @@ function startOpencode(ctx: HarnessContext): HarnessRun {
         return;
       }
       if (line.sessionID) sessionId = line.sessionID;
+      const usage = trackUsage(line);
+      if (usage) ctx.reportUsage(usage);
       const part = line.part;
       switch (line.type) {
         case "text":

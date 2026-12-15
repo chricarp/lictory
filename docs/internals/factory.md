@@ -355,9 +355,9 @@ behind NAT and proxies. Bodies are JSON (schemas in
 | `claim`                  | Long-poll (≤ 25 s) for an assignment                      |
 | `sessions/:id/workspace` | Repository, branch and brokered credentials               |
 | `sessions/:id/start`     | The workspace is ready: assigned → running                |
-| `sessions/:id/events`    | An event batch (≤ 200 events, ≤ 512 KiB)                  |
+| `sessions/:id/events`    | An event batch (≤ 200 events, ≤ 512 KiB), usage so far    |
 | `sessions/:id/inputs`    | Long-poll (≤ 25 s) for steering inputs after a cursor     |
-| `sessions/:id/complete`  | The result: completed or failed, summary, branch          |
+| `sessions/:id/complete`  | The result: completed or failed, summary, branch, usage   |
 | `sessions/:id/release`   | Shutting down: back to the queue without using an attempt |
 | `sessions/:id/model`     | Model calls of the built-in harness (NDJSON stream)       |
 
@@ -389,6 +389,20 @@ resent after a lost response adds nothing), the first new one must follow
 it, and a gap is refused with `sequence_gap` and the stored sequence, from
 which the runner resends. Completion states the last sequence, so a result
 is never recorded with events missing.
+
+### Usage
+
+A runner sends what its run consumed with event batches (totals so far,
+when the harness reports them), the completion and a release: input tokens
+(cached input included), output tokens, turns as the harness counts them,
+the model, and a cost only when the harness itself prices the run (Claude
+Code and OpenCode do; Codex, Gemini CLI and the built-in harness do not).
+Lictory never estimates a price. The session keeps one total per run, keyed by the run's session
+token, and each report replaces the run's earlier one, so a resent batch or
+completion never counts twice; a retry or a requeued claim is a new run.
+Hosted sessions record each model step's tokens the same way. The session's
+summary shows the runs' sum; `getAgentUsage` sums an agent's sessions of the
+last 7 days.
 
 ## Credential brokering and the workspace
 
@@ -499,6 +513,11 @@ mcp_servers.lictory.url`, `bearer_token_env_var`) is not verified against
   sign-in probe (Gemini CLI has no status command; unsigned runs exit 41).
 - Both: a turn interrupted before the harness named its session starts a
   new one, so the next message carries the first prompt again.
+- Both raise no approval requests, but their agents ask a person: they call
+  `askPerson` on the `lictory` MCP server (Gemini CLI trusts it; OpenCode's
+  default rules allow MCP tools) and end the turn. The turn end waits like
+  any harness's ([asking a person](#approval-requests)), and the answer
+  resumes the harness's own session as the next message.
 - Both were built from each tool's source and documentation (OpenCode
   2.5.1, Gemini CLI 0.73.0) and tested against stand-in binaries; no live
   model run.
