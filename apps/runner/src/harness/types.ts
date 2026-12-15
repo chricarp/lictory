@@ -1,6 +1,6 @@
 import type { ChildProcess } from "node:child_process";
 import type { LanguageModelV4 } from "@ai-sdk/provider";
-import type { HarnessId } from "@lictory/core/factory/protocol";
+import type { HarnessId, SessionUsage } from "@lictory/core/factory/protocol";
 import type { EventType } from "@lictory/runner/events";
 import type { RunnerConfig } from "@lictory/runner/config";
 
@@ -45,6 +45,9 @@ export type HarnessContext = {
   scratch: { host: string; exec: string };
   emit(type: EventType, data: Record<string, unknown>): void;
   emitText(type: "message" | "reasoning", delta: string): void;
+  // The run's usage so far, whenever the harness reports it: totals, not
+  // increments (each report replaces the one before).
+  reportUsage(usage: SessionUsage): void;
   // The next steering message, or null after `waitMs` without one (or
   // when `signal` aborts, leaving queued messages in place).
   nextMessage(waitMs: number, signal?: AbortSignal): Promise<string | null>;

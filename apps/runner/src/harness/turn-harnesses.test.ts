@@ -20,6 +20,7 @@ import {
   type AgentHarness,
   type HarnessContext,
 } from "@lictory/runner/harness/types";
+import type { SessionUsage } from "@lictory/core/factory/protocol";
 import { hostExec } from "@lictory/runner/process";
 
 // Gemini CLI and OpenCode against stand-in binaries that print their
@@ -165,6 +166,7 @@ function context(
 ) {
   const events: Emitted[] = [];
   const waits: number[] = [];
+  const usage: SessionUsage[] = [];
   let onText: (() => void) | null = null;
   const ctx: HarnessContext = {
     sessionId: "s-1",
@@ -192,6 +194,7 @@ function context(
       events.push([`text:${type}`, { delta }]);
       onText?.();
     },
+    reportUsage: (report) => usage.push(report),
     nextMessage: (waitMs) => {
       waits.push(waitMs);
       return Promise.resolve(messages.shift() ?? null);
@@ -203,7 +206,7 @@ function context(
   const firstText = new Promise<void>((resolve) => {
     onText = resolve;
   });
-  return { ctx, events, waits, firstText };
+  return { ctx, events, waits, usage, firstText };
 }
 
 const at = "2026-12-14T10:00:00.000Z";
@@ -349,13 +352,22 @@ void test("Gemini CLI: a session runs headless, its stream becomes session event
     },
     { lines: geminiTurn("gem-1", "Renamed it.") },
   ]);
-  const { ctx, events, waits } = context(worktree, "gemini", cli.command, [
-    "Also rename the helper",
-  ]);
+  const { ctx, events, waits, usage } = context(
+    worktree,
+    "gemini",
+    cli.command,
+    ["Also rename the helper"],
+  );
   assert.equal(await detect(gemini, "gemini", cli.command), "0.73.0");
 
   const result = await gemini.start(ctx).done;
   assert.deepEqual(result, { outcome: "completed", summary: "Renamed it." });
+  // Each turn's process counts its own calls, so the turns add up; Gemini
+  // CLI prices nothing.
+  assert.deepEqual(usage, [
+    { inputTokens: 0, outputTokens: 0, turns: 1, model: "gemini-3-pro" },
+    { inputTokens: 8, outputTokens: 2, turns: 2, model: "gemini-3-pro" },
+  ]);
 
   const [first, second] = await cli.turnsSeen();
   assert.ok(first && second);
@@ -795,7 +807,19 @@ void test("OpenCode: a session runs with its own configuration, its JSON lines b
           type: "step_finish",
           timestamp: 1765706400000,
           sessionID: "ses_1",
-          part: { id: "prt_3", type: "step-finish", reason: "stop" },
+          part: {
+            id: "prt_3",
+            messageID: "msg_1",
+            type: "step-finish",
+            reason: "stop",
+            cost: 0.25,
+            tokens: {
+              input: 100,
+              output: 20,
+              reasoning: 5,
+              cache: { read: 1_000, write: 50 },
+            },
+          },
         },
       ],
     },
@@ -807,15 +831,51 @@ void test("OpenCode: a session runs with its own configuration, its JSON lines b
           sessionID: "ses_1",
           part: { id: "prt_4", type: "text", text: "Renamed it." },
         },
+        {
+          type: "step_finish",
+          timestamp: 1765706400000,
+          sessionID: "ses_1",
+          part: {
+            id: "prt_5",
+            messageID: "msg_2",
+            type: "step-finish",
+            reason: "stop",
+            cost: 0.5,
+            tokens: { input: 10, output: 4, reasoning: 0, cache: {} },
+          },
+        },
+        // Reported again for the same message (a reconciled step): it
+        // replaces, never adds.
+        {
+          type: "step_finish",
+          timestamp: 1765706400000,
+          sessionID: "ses_1",
+          part: {
+            id: "prt_6",
+            messageID: "msg_2",
+            type: "step-finish",
+            reason: "stop",
+            cost: 0.5,
+            tokens: { input: 10, output: 4, reasoning: 0, cache: {} },
+          },
+        },
       ],
     },
   ]);
   assert.equal(await detect(opencode, "opencode", cli.command), "2.5.1");
-  const { ctx, events } = context(worktree, "opencode", cli.command, [
+  const { ctx, events, usage } = context(worktree, "opencode", cli.command, [
     "Also rename the helper",
   ]);
   const result = await opencode.start(ctx).done;
   assert.deepEqual(result, { outcome: "completed", summary: "Renamed it." });
+  // One step per model call; cache and reasoning tokens are added back,
+  // and the cost is OpenCode's own.
+  assert.deepEqual(usage.at(-1), {
+    inputTokens: 1_160,
+    outputTokens: 29,
+    turns: 2,
+    costUsd: 0.75,
+  });
 
   const [first, second] = await cli.turnsSeen();
   assert.ok(first && second);

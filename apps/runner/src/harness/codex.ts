@@ -9,6 +9,7 @@ import {
   type HarnessRun,
 } from "@lictory/runner/harness/types";
 import { sessionInstructions } from "@lictory/runner/harness/shared";
+import { tokenCount } from "@lictory/core/factory/protocol";
 
 // Codex through `codex exec --json` (verified against codex-cli 0.171.0):
 // each turn is one process printing JSONL events (`thread.started` with
@@ -47,6 +48,7 @@ type Line = {
   item?: Item;
   error?: { message?: string };
   message?: string;
+  usage?: { input_tokens?: number; output_tokens?: number };
 };
 
 const fileKind = (kind: string) =>
@@ -105,6 +107,7 @@ function startCodex(ctx: HarnessContext): HarnessRun {
   let interrupted = false;
   let stopped = false;
   let lastMessage = "";
+  let turns = 0;
   const waiting = new AbortController();
 
   const common = () => [
@@ -141,7 +144,19 @@ function startCodex(ctx: HarnessContext): HarnessRun {
         }
         if (line.type === "thread.started" && line.thread_id)
           threadId = line.thread_id;
-        else if (line.type === "turn.failed" || line.type === "error")
+        else if (line.type === "turn.completed") {
+          // The thread's totals so far (verified against codex-cli
+          // 0.174.0: a resumed turn reports the earlier turns' tokens
+          // too); input includes cached input. Codex prices nothing.
+          turns++;
+          if (line.usage)
+            ctx.reportUsage({
+              inputTokens: tokenCount(line.usage.input_tokens),
+              outputTokens: tokenCount(line.usage.output_tokens),
+              turns,
+              ...(ctx.model ? { model: ctx.model.slice(0, 200) } : {}),
+            });
+        } else if (line.type === "turn.failed" || line.type === "error")
           error =
             line.error?.message ?? line.message ?? "Codex reported an error.";
         else if (

@@ -34,7 +34,7 @@ import {
   rememberNote,
 } from "@lictory/core/factory/memory";
 import { SESSION_LIMITS } from "@lictory/core/factory/entities";
-import { harnessIds } from "@lictory/core/factory/protocol";
+import { harnessIds, USAGE_DAYS } from "@lictory/core/factory/protocol";
 import {
   RESPONSIBILITY_MAX_PER_HOUR,
   responsibilityEvents,
@@ -56,6 +56,7 @@ import {
   revokeRunner,
 } from "@lictory/core/factory/runners";
 import {
+  agentUsage,
   answerApproval,
   cancelSession,
   getSession,
@@ -639,6 +640,16 @@ const listSessionsCapability = defineCapability({
   },
 });
 
+const agentUsageCapability = defineCapability({
+  name: "getAgentUsage",
+  title: "Get agent usage",
+  description: `What an agent's sessions of the last ${USAGE_DAYS} days consumed, as their harnesses reported it: input tokens (cached input included), output tokens, turns, and a cost only when the harness priced every run. \`sessions\` counts every session in the window, \`reported\` those whose harness reported usage.`,
+  kind: "query",
+  surfaces: everywhere,
+  input: z.object({ organizationId, agentId }),
+  run: (ctx, input) => agentUsage(ctx.db, actor(ctx), input),
+});
+
 const getSessionCapability = defineCapability({
   name: "getAgentSession",
   title: "Get agent session",
@@ -1030,6 +1041,7 @@ export const factoryCapabilities = [
   revokeRunnerCapability,
   listSessionsCapability,
   getSessionCapability,
+  agentUsageCapability,
   sessionEventsCapability,
   waitingCapability,
   startSessionCapability,

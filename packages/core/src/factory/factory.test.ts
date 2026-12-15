@@ -36,6 +36,7 @@ import {
   modelAccess,
   readInputs,
   recoverExpiredSessions,
+  releaseRun,
   startRun,
 } from "@lictory/core/factory/sessions";
 import {
@@ -824,6 +825,140 @@ void test("event batches are idempotent by sequence, bounded and gap-checked", a
   });
   assert.equal(done.status, "completed");
   assert.equal(done.resultSummary, "Added the refund endpoint.");
+});
+
+void test("a session records what each run used; a repeated report counts once", async () => {
+  const ownerId = await user("Ada");
+  const outsiderId = await user("Eve");
+  const organizationId = await organization(ownerId);
+  await organization(outsiderId);
+  const agent = await createAgent(ownerId, organizationId);
+  const machineRow = await runner(ownerId, organizationId, false);
+  const session = await start(ownerId, organizationId, agent.id);
+  const projected = async () => {
+    const [row] = await db
+      .select({ data: s.factoryEntity.data })
+      .from(s.factoryEntity)
+      .where(eq(s.factoryEntity.key, `session:${session.id}`));
+    return (row!.data as SessionEntity).usage;
+  };
+  assert.equal(session.usage, null);
+
+  // The first run reports totals with its events; each report replaces
+  // the one before, and a batch resent after a lost response adds nothing.
+  const first = (await claimSession(db, machineRow))!;
+  await startRun(db, machineRow, session.id, first.leaseToken);
+  const early = { inputTokens: 1_000, outputTokens: 100, turns: 1 };
+  const later = { inputTokens: 5_000, outputTokens: 400, turns: 3 };
+  const batch = [event(1)];
+  for (const usage of [early, early])
+    await appendRunnerEvents(
+      db,
+      machineRow,
+      session.id,
+      first.leaseToken,
+      batch,
+      undefined,
+      usage,
+    );
+  assert.deepEqual(await projected(), early);
+  await appendRunnerEvents(
+    db,
+    machineRow,
+    session.id,
+    first.leaseToken,
+    [event(2)],
+    undefined,
+    later,
+  );
+  assert.deepEqual(await projected(), later);
+
+  // The runner shuts down and hands the session back with its total; the
+  // next claim reuses the attempt number but is a new run, whose
+  // completion adds to it.
+  const handedBack = { inputTokens: 6_000, outputTokens: 500, turns: 4 };
+  await releaseRun(
+    db,
+    machineRow,
+    session.id,
+    first.leaseToken,
+    undefined,
+    handedBack,
+  );
+  assert.deepEqual(await projected(), handedBack);
+  const expired = new Date();
+  const second = (await claimSession(db, machineRow, expired))!;
+  assert.equal(second.attempt, first.attempt);
+  await startRun(db, machineRow, session.id, second.leaseToken, expired);
+  const finished = {
+    inputTokens: 20_000,
+    outputTokens: 1_500,
+    turns: 6,
+    model: "claude-test",
+    costUsd: 0.25,
+  };
+  const body = {
+    leaseToken: second.leaseToken,
+    outcome: "completed" as const,
+    lastSeq: 0,
+    usage: finished,
+  };
+  const done = await completeRun(db, machineRow, session.id, body, expired);
+  // The first run reported no cost, so the session's total has none.
+  const total = { inputTokens: 26_000, outputTokens: 2_000, turns: 10 };
+  assert.deepEqual(done.usage, total);
+  assert.deepEqual(await projected(), total);
+  // A completion sent again (its answer lost) is refused and adds nothing.
+  await refused(
+    completeRun(db, machineRow, session.id, body, expired),
+    "conflict",
+    "lease_lost",
+  );
+  assert.deepEqual(await projected(), total);
+  assert.equal(
+    Object.keys((await sessionRow(session.id)).usage ?? {}).length,
+    2,
+  );
+
+  // The agent page's week: this session, another that reported nothing,
+  // and none from before the window.
+  await start(ownerId, organizationId, agent.id);
+  const old = await start(ownerId, organizationId, agent.id);
+  await db
+    .update(s.agentSession)
+    .set({
+      createdAt: new Date(Date.now() - 8 * 24 * 60 * 60_000),
+      usage: { old: finished },
+    })
+    .where(eq(s.agentSession.id, old.id));
+  const { since, ...week } = (await invoke(web(ownerId), "getAgentUsage", {
+    organizationId,
+    agentId: agent.id,
+  })) as { since: string };
+  assert.ok(Date.parse(since) < Date.now() - 6 * 24 * 60 * 60_000);
+  assert.deepEqual(week, { sessions: 2, reported: 1, usage: total });
+  // Another organization's member reads nothing of it.
+  await refused(
+    invoke(web(outsiderId), "getAgentUsage", {
+      organizationId,
+      agentId: agent.id,
+    }),
+    "forbidden",
+  );
+  // An agent limited to a project reads only that project's sessions
+  // (these have none).
+  const scout = await createAgent(ownerId, organizationId);
+  await invoke(web(ownerId), "updateAgent", {
+    organizationId,
+    agentId: scout.id,
+    projectIds: [await project(ownerId, organizationId, "USE")],
+  });
+  const scoped = await agentPrincipal(ownerId, organizationId, scout.id);
+  const seen = (await invoke(context(scoped), "getAgentUsage", {
+    organizationId,
+    agentId: agent.id,
+  })) as { sessions: number; reported: number; usage: unknown };
+  assert.deepEqual([seen.sessions, seen.reported, seen.usage], [0, 0, null]);
 });
 
 void test("a session with no repository that changed files ends with its work recorded as not kept", async () => {

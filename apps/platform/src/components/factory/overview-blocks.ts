@@ -3,6 +3,7 @@ import type {
   SessionEntity,
   SessionStatus,
 } from "@lictory/core/factory/entities";
+import type { SessionUsage } from "@lictory/core/factory/protocol";
 
 // The Factory overview's blocks. Every session is in exactly one:
 // - needsYou: it waits on a person and I am the one who answers (I started
@@ -163,6 +164,25 @@ export function agentsWaitingLabel(agents: number, total: number) {
       ? "1 waiting on you, from an agent"
       : `${agents} waiting on you, all from agents`;
   return `${agents} of the ${total} waiting on you ${agents === 1 ? "is" : "are"} from agents`;
+}
+
+const compact = new Intl.NumberFormat("en", {
+  notation: "compact",
+  maximumFractionDigits: 1,
+});
+
+// "41K tokens · 12 turns · $0.42": what a session (or an agent's week)
+// consumed. The cost only when the harness priced it.
+export function formatUsage(usage: SessionUsage) {
+  const tokens = usage.inputTokens + usage.outputTokens;
+  const cost = usage.costUsd;
+  return [
+    `${compact.format(tokens)} ${tokens === 1 ? "token" : "tokens"}`,
+    `${usage.turns} ${usage.turns === 1 ? "turn" : "turns"}`,
+    ...(cost === undefined
+      ? []
+      : [cost > 0 && cost < 0.01 ? "under $0.01" : `$${cost.toFixed(2)}`]),
+  ].join(" · ");
 }
 
 // "45s", "4m", "1h 12m", "2d 3h": precise enough to compare runs. A run
