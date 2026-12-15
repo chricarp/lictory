@@ -155,6 +155,8 @@ test("an open view keeps Back, selection, the item menu and J/K/X of the list, a
   const rows = page.locator("[data-item-row]");
   await expect(rows).toHaveCount(3);
   const bar = page.getByRole("region", { name: "Bulk actions" });
+  // The list takes keys once focus is on the page, not in the sidebar.
+  await heading.click();
   await page.mouse.move(0, 0);
   await page.keyboard.press("j");
   await page.keyboard.press("j");
