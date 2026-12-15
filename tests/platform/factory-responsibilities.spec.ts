@@ -6,9 +6,10 @@ import { test, expect } from "@playwright/test";
 import { eq } from "drizzle-orm";
 import * as s from "@lictory/core/db/schema";
 import { createAgent } from "@lictory/core/factory/agents";
+import { createResponsibility } from "@lictory/core/factory/responsibilities";
 import { createRunnerRegistration } from "@lictory/core/factory/runners";
 import type { FakeScript } from "@lictory/runner/harness/fake";
-import { seedWorkspace, signIn, withDb } from "../helpers/seed";
+import { newPerson, seedWorkspace, signIn, withDb } from "../helpers/seed";
 
 // An agent's responsibilities (docs/internals/agents-at-work.md): its owner
 // gives it a standing task on a schedule, in place on the agent's page, and
@@ -80,7 +81,7 @@ test("an owner gives an agent a scheduled responsibility and runs it now", async
   await signIn(page, seeded.owner.email);
   await page.goto(`/${seeded.slug}/factory/agents/${agent.id}`);
   const section = page.locator("#responsibilities");
-  await expect(section).toContainText("No standing tasks");
+  await expect(section).toContainText("No responsibilities");
 
   // Add it in place: a name, the task and a schedule in its own zone.
   await section.getByRole("button", { name: "Add" }).click();
@@ -130,6 +131,14 @@ test("an owner gives an agent a scheduled responsibility and runs it now", async
   await row.getByRole("button", { name: "Run now" }).click();
   const last = row.locator("[data-last-run]");
   await expect(last).toContainText("Ran", { timeout: 15_000 });
+  // Its runs list the same run, with its session.
+  await row.getByRole("button", { name: "Runs of Morning digest" }).click();
+  const runs = row.getByRole("list", { name: "Runs of Morning digest" });
+  await expect(runs.getByRole("listitem")).toHaveCount(1);
+  await expect(runs.getByRole("link", { name: "Session" })).toHaveAttribute(
+    "href",
+    /\/factory\/sessions\//,
+  );
   await last.getByRole("link", { name: "Session" }).click();
   await expect(page).toHaveURL(/\/factory\/sessions\//);
   const meta = page.locator("[data-session-meta]");
@@ -155,4 +164,121 @@ test("an owner gives an agent a scheduled responsibility and runs it now", async
     version: 1,
     setById: seeded.owner.id,
   });
+});
+
+test("an owner sees a responsibility's runs, removes it and restores it", async ({
+  page,
+  browser,
+}) => {
+  const seeded = await seedWorkspace({
+    name: "Restore",
+    key: "RST",
+    users: ["Ada", "Bo"],
+  });
+  // No runner has Codex, so each run is refused with the reason.
+  const agent = await withDb((db) =>
+    createAgent(db, seeded.owner.id, seeded.organizationId, {
+      name: "Sweeper",
+      handle: `sweeper${crypto.randomUUID().slice(0, 6)}`,
+      kind: "runner",
+      harness: "codex",
+      access: "write",
+    }),
+  );
+  await withDb((db) =>
+    createResponsibility(
+      db,
+      { userId: seeded.owner.id },
+      {
+        organizationId: seeded.organizationId,
+        agentId: agent.id,
+        title: "Nightly sweep",
+        task: "Close stale branches.",
+        trigger: {
+          kind: "schedule",
+          cadence: "daily",
+          at: "02:00",
+          timezone: "UTC",
+        },
+      },
+    ),
+  );
+
+  await signIn(page, seeded.owner.email);
+  await page.goto(`/${seeded.slug}/factory/agents/${agent.id}`);
+  const section = page.locator("#responsibilities");
+  const row = section.locator("[data-responsibility]");
+  await expect(row).toHaveCount(1);
+
+  // Each refused run also says so in a toast; close it so it covers nothing.
+  const runNow = async () => {
+    await row.getByRole("button", { name: "Run now" }).click();
+    const toast = page.locator('[data-slot="toast"]', {
+      hasText: "Couldn't start",
+    });
+    await toast.getByRole("button", { name: "Close toast" }).click();
+    await expect(toast).toHaveCount(0);
+  };
+
+  // Two runs by hand; the list of runs follows the newest.
+  await runNow();
+  await expect(row.locator("[data-last-run]")).toContainText("Couldn't start");
+  const toggle = row.getByRole("button", { name: "Runs of Nightly sweep" });
+  await toggle.click();
+  await expect(toggle).toHaveAttribute("aria-expanded", "true");
+  const runs = row.getByRole("list", { name: "Runs of Nightly sweep" });
+  await expect(runs.getByRole("listitem")).toHaveCount(1);
+  await expect(runs).toContainText("No runner can run Codex");
+  await runNow();
+  await expect(runs.getByRole("listitem")).toHaveCount(2);
+
+  // Remove: it leaves the list and waits under Removed.
+  await row
+    .getByRole("button", { name: "More actions for Nightly sweep" })
+    .click();
+  await page.getByRole("menuitem", { name: "Remove" }).click();
+  await expect(row).toHaveCount(0);
+  const removed = section.getByRole("button", { name: "Removed (1)" });
+  await removed.click();
+  await expect(removed).toHaveAttribute("aria-expanded", "true");
+  await expect(
+    section.getByRole("list", { name: "Removed" }).getByRole("listitem"),
+  ).toHaveCount(1);
+
+  // Restore: it comes back paused, with its runs, and focus goes with it.
+  await section.getByRole("button", { name: "Restore Nightly sweep" }).click();
+  await expect(row).toHaveCount(1);
+  await expect(
+    row.getByRole("button", { name: "Runs of Nightly sweep" }),
+  ).toBeFocused();
+  await expect(row).toContainText("Paused");
+  await expect(section.getByRole("button", { name: /^Removed/ })).toHaveCount(
+    0,
+  );
+  await expect(row.locator("[data-last-run]")).toContainText("Couldn't start");
+  await row
+    .getByRole("button", { name: "More actions for Nightly sweep" })
+    .click();
+  await expect(page.getByRole("menuitem", { name: "Resume" })).toBeVisible();
+
+  // Removing it again leaves the disclosure closed, and another member
+  // reads the job description without what was removed.
+  await page.getByRole("menuitem", { name: "Remove" }).click();
+  await expect(row).toHaveCount(0);
+  await expect(
+    section.getByRole("button", { name: "Removed (1)" }),
+  ).toHaveAttribute("aria-expanded", "false");
+  const bo = await newPerson(browser);
+  await signIn(bo.page, seeded.users[1]!.email);
+  await bo.page.goto(`/${seeded.slug}/factory/agents/${agent.id}`);
+  await expect(
+    bo.page.getByRole("heading", { level: 1, name: agent.name }),
+  ).toBeVisible();
+  await expect(bo.page.getByRole("button", { name: /^Removed/ })).toHaveCount(
+    0,
+  );
+  await expect(
+    bo.page.getByRole("button", { name: "Restore Nightly sweep" }),
+  ).toHaveCount(0);
+  await bo.context.close();
 });
