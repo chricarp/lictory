@@ -18,6 +18,7 @@ import type {
 } from "@lictory/runner/harness/types";
 import { sessionInstructions, summarize } from "@lictory/runner/harness/shared";
 import { runTurns, workspacePath } from "@lictory/runner/harness/turns";
+import { tokenCount, type SessionUsage } from "@lictory/core/factory/protocol";
 
 // Gemini CLI through its headless mode (checked against the source and
 // documentation of @google/gemini-cli 0.73.0; no live model run):
@@ -59,6 +60,8 @@ type Line = {
   error?: { type?: string; message?: string };
   severity?: string;
   message?: string;
+  model?: string;
+  stats?: { input_tokens?: number; output_tokens?: number };
 };
 
 const SETTINGS = ".gemini/settings.json";
@@ -75,6 +78,25 @@ export const gemini: AgentHarness = {
     return startGemini(ctx);
   },
 };
+
+// The run's usage from Gemini CLI's `result` stats (checked against
+// @google/gemini-cli 0.73.0): each turn's process counts only its own model
+// calls (a headless `--resume` does not restore earlier totals), so turns
+// add up. `input_tokens` includes cached input; `output_tokens` is the
+// visible output (the stream does not count thinking). Gemini CLI prices
+// nothing. Null until a turn reports stats.
+export function geminiUsage() {
+  const usage: SessionUsage = { inputTokens: 0, outputTokens: 0, turns: 0 };
+  return (line: Line): SessionUsage | null => {
+    if (line.type === "init" && line.model)
+      usage.model = line.model.slice(0, 200);
+    if (line.type !== "result" || !line.stats) return null;
+    usage.inputTokens += tokenCount(line.stats.input_tokens);
+    usage.outputTokens += tokenCount(line.stats.output_tokens);
+    usage.turns++;
+    return { ...usage };
+  };
+}
 
 // Settings files may carry comments (Gemini CLI strips them): removes
 // `//` and `/* */` comments outside strings.
@@ -413,6 +435,7 @@ function startGemini(ctx: HarnessContext): HarnessRun {
   let text = "";
   let lastMessage = "";
   let lastError: string | null = null;
+  const trackUsage = geminiUsage();
   let restore: (() => Promise<void>) | null = null;
 
   const endMessage = () => {
@@ -456,6 +479,8 @@ function startGemini(ctx: HarnessContext): HarnessRun {
       } catch {
         return;
       }
+      const usage = trackUsage(line);
+      if (usage) ctx.reportUsage(usage);
       switch (line.type) {
         case "init":
           if (line.session_id) sessionId = line.session_id;

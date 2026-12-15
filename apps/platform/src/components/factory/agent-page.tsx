@@ -28,6 +28,8 @@ import { PageHeader } from "@lictory/platform/components/shell/page-header";
 import { Panel } from "@lictory/platform/components/shell/panel";
 import { ListRow } from "@lictory/platform/components/shell/list-row";
 import { callCapability } from "@lictory/core/capabilities/client";
+import { USAGE_DAYS, type SessionUsage } from "@lictory/core/factory/protocol";
+import { formatUsage } from "@lictory/platform/components/factory/overview-blocks";
 import {
   Actor,
   AgentAvatar,
@@ -74,6 +76,19 @@ export function AgentPage() {
   const back = { label: "Back to agents", href: factoryPaths.agents(org) };
   const own = useMemo(
     () => sessions.filter((s) => s.agentId === agentId).slice(0, 10),
+    [sessions, agentId],
+  );
+  // Changes when one of the agent's synchronized sessions moves or reports
+  // usage, so the week's totals are read again then (never polled).
+  const usageVersion = useMemo(
+    () =>
+      sessions
+        .filter((s) => s.agentId === agentId)
+        .map(
+          (s) =>
+            `${s.id}:${s.status}:${s.usage ? s.usage.inputTokens + s.usage.outputTokens : 0}`,
+        )
+        .join(),
     [sessions, agentId],
   );
 
@@ -272,7 +287,7 @@ export function AgentPage() {
             aria-label={`About ${agent.name}`}
             className="min-w-0 space-y-6"
           >
-            <About agent={agent} />
+            <About agent={agent} usageVersion={usageVersion} />
             {agentUsesConnectors(agent.kind) && (
               <AgentConnectors agent={agent} />
             )}
@@ -293,8 +308,16 @@ export function AgentPage() {
 }
 
 // Who is accountable for the agent and what it may reach.
-function About({ agent }: { agent: AgentEntity }) {
+function About({
+  agent,
+  usageVersion,
+}: {
+  agent: AgentEntity;
+  usageVersion: string;
+}) {
   const { directory } = useWorkspace();
+  const works = agent.kind === "runner" || agent.kind === "hosted";
+  const week = useAgentUsage(works ? agent : null, usageVersion);
   const owner = directory.members.find((m) => m.id === agent.ownerId);
   const projects = agent.projectIds
     ?.map((id) => directory.projects.find((p) => p.id === id))
@@ -342,6 +365,18 @@ function About({ agent }: { agent: AgentEntity }) {
           ],
         ] as [string, ReactNode][])
       : []),
+    ...(week?.usage
+      ? ([
+          [
+            `Last ${USAGE_DAYS} days`,
+            <span key="usage" className="tabular-nums">
+              {formatUsage(week.usage)}
+              {week.reported < week.sessions &&
+                ` · ${week.reported} of ${week.sessions} sessions`}
+            </span>,
+          ],
+        ] as [string, ReactNode][])
+      : []),
   ];
   return (
     <Panel title="About" icon={<Info />}>
@@ -362,6 +397,39 @@ function About({ agent }: { agent: AgentEntity }) {
       </li>
     </Panel>
   );
+}
+
+type AgentUsage = {
+  sessions: number;
+  reported: number;
+  usage: SessionUsage | null;
+};
+
+// What the agent's sessions of the last days consumed, read again whenever
+// `version` changes; null until read, or when it could not be.
+function useAgentUsage(agent: AgentEntity | null, version: string) {
+  const { organization } = useWorkspace();
+  // Kept with the agent it is for, so another agent's never shows.
+  const [read, setRead] = useState<{
+    agentId: string;
+    usage: AgentUsage | null;
+  } | null>(null);
+  const agentId = agent?.id;
+  useEffect(() => {
+    if (!agentId) return;
+    let live = true;
+    callCapability<AgentUsage>("getAgentUsage", {
+      organizationId: organization.id,
+      agentId,
+    }).then(
+      (usage) => live && setRead({ agentId, usage }),
+      () => live && setRead({ agentId, usage: null }),
+    );
+    return () => {
+      live = false;
+    };
+  }, [organization.id, agentId, version]);
+  return agentId && read?.agentId === agentId ? read.usage : null;
 }
 
 // The work items the agent holds now, from the same live claims the item
