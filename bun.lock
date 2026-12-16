@@ -111,6 +111,7 @@
         "react-markdown": "^10.1.0",
       },
       "devDependencies": {
+        "esbuild": "0.28.2",
         "wrangler": "4.171.1",
       },
     },

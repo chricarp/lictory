@@ -1,5 +1,5 @@
 import type { BaseLayoutProps } from "fumadocs-ui/layouts/shared";
-import { PrivacyPreferencesButton } from "@lictory/ui/consent/consent-ui";
+import { PrivacyPreferencesButton } from "@lictory/docs/components/consent/site-consent";
 
 import { Wordmark } from "@lictory/docs/components/wordmark";
 import { site } from "@lictory/docs/lib/site";
