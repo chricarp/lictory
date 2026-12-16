@@ -7,7 +7,7 @@ import {
   type DraftAccess,
   type DraftAccessMany,
   type DraftRef,
-} from "@lictory/core/spaces/drafts";
+} from "@lictory/core/spaces/draft-grants";
 
 // What the collaboration service needs from the domain: which draft epoch a
 // document name means, and whether a person may read or write it. The

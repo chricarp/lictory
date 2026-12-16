@@ -6,7 +6,7 @@ import {
   type DraftAccess,
   type DraftAccessMany,
   type DraftRef,
-} from "@lictory/core/spaces/drafts";
+} from "@lictory/core/spaces/draft-grants";
 import { SPECIFICATION_DRAFT_PREFIX } from "@lictory/core/spaces/collaboration-protocol";
 
 // What the collaboration service needs to know about live drafts of
