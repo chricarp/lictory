@@ -303,15 +303,25 @@ export async function appendDraftUpdates(
       if (!(await authorMayWrite(tx, author, ref, canEdit))) denied.add(key);
     const draft = await currentDraft(tx, ref, true);
     const t = tablesOf(ref);
-    const accepted = entries.filter((e) => !denied.has(authorKey(e)));
+    // One row per author: what an author sent in this batch is stored as one
+    // merged update (a retried batch merges to the same bytes, so it is
+    // still stored once).
+    const byAuthor = new Map<string, Uint8Array[]>();
+    for (const entry of entries) {
+      if (denied.has(authorKey(entry))) continue;
+      const updates = byAuthor.get(entry.userId) ?? [];
+      updates.push(entry.update);
+      byAuthor.set(entry.userId, updates);
+    }
     let sequence = draft.sequence;
-    for (const entry of accepted) {
-      const digest = createHash("sha256").update(entry.update).digest();
+    for (const [authorId, updates] of byAuthor) {
+      const update = mergeMany(updates);
+      const digest = createHash("sha256").update(update).digest();
       const inserted = await tx.execute(
         sql`insert into ${t.update}
               (organization_id, draft_id, epoch, sequence, author_id, digest, "update")
               values (${ref.organizationId}, ${ref.draftId}, ${ref.epoch}, ${sequence + 1},
-                      ${entry.userId}, ${digest}, ${Buffer.from(entry.update)})
+                      ${authorId}, ${digest}, ${Buffer.from(update)})
               on conflict (draft_id, epoch, digest) do nothing
               returning sequence`,
       );

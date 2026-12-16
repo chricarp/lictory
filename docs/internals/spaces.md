@@ -356,8 +356,12 @@ every document change in that hook, so:
 - other editors only ever receive edits the database holds, and the author's
   "Saved" (no unsynced changes left) means stored;
 - each loaded draft has one writer that groups everything arriving while its
-  previous transaction is in flight into the next one (group commit): a busy
-  page costs one transaction per database round trip, not one per keystroke;
+  previous transaction is in flight into the next one (group commit),
+  including the updates an editor's connection has already queued behind the
+  one being stored (each is still applied and acknowledged only in its own
+  turn), and stores what one author sent in a transaction as one merged row:
+  a busy page costs one transaction per database round trip and one row per
+  author, not one per keystroke;
 - a database failure is retried with backoff while the edits stay unsaved and
   private; after a bounded time the connection is reset and the client
   reconnects and offers its unsaved changes again (the Yjs sync exchange sends

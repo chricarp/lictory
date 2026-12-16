@@ -315,6 +315,8 @@ void test("a burst of keystrokes is stored in one transaction, each still before
     // One write transaction (one access check) for the first keystroke and
     // one for the nineteen that queued behind it, instead of twenty.
     assert.ok(writes.checks <= 2, `${writes.checks} write transactions`);
+    // And one log row per author and transaction.
+    assert.ok((await logOf(ref)).length <= 2);
   } finally {
     writes.delayMs = 0;
     a.provider.destroy();
