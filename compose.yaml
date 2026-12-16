@@ -113,6 +113,9 @@ services:
       ZERO_ENABLE_CRUD_MUTATIONS: "false"
       ZERO_AUTH_REVALIDATE_INTERVAL_SECONDS: "60"
       ZERO_NUM_SYNC_WORKERS: "1"
+      # The only zero-cache on this database: restarts take the replication
+      # slot over at once (Zero waits 20 s for another task by default).
+      ZERO_UPSTREAM_PG_RESUME_ORPHANED_SLOT_GRACE_PERIOD_MS: "0"
       ZERO_ADMIN_PASSWORD: development
       ZERO_ENABLE_TELEMETRY: "false"
       ZERO_LOG_LEVEL: warn

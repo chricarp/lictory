@@ -294,6 +294,10 @@ services:
       ZERO_CVR_MAX_CONNS: ${ZERO_CVR_MAX_CONNS:-8}
       ZERO_INITIAL_SYNC_TABLE_COPY_WORKERS: "2"
       ZERO_AUTO_RESET: "true"
+      # One zero-cache per database, and Compose stops the old container
+      # before it starts the new one: nothing else can be reconnecting to the
+      # replication slot, so take it over at once instead of after 20 s.
+      ZERO_UPSTREAM_PG_RESUME_ORPHANED_SLOT_GRACE_PERIOD_MS: "0"
       ZERO_ENABLE_TELEMETRY: "false"
       ZERO_LOG_FORMAT: json
       ZERO_LOG_LEVEL: ${ZERO_LOG_LEVEL:-info}
