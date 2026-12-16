@@ -688,9 +688,7 @@ export const workItem = pgTable(
     ),
     index("work_item_team_idx").on(t.organizationId, t.teamId),
     index("work_item_iteration_idx").on(t.organizationId, t.iterationId),
-    index("work_item_creator_idx").on(t.organizationId, t.createdById),
     index("work_item_parent_idx").on(t.organizationId, t.parentId),
-    index("work_item_assignee_idx").on(t.organizationId, t.assigneeId),
     index("work_item_milestone_idx").on(t.organizationId, t.milestoneId),
   ],
 );
