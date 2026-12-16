@@ -693,14 +693,17 @@ export async function applyProjectCommand(
         )
       )
         fail(`${project.name} already has a status named “${c.name}”.`);
-      await tx
-        .update(s.workflowStatus)
-        .set({
-          ...(c.name !== undefined ? { name: c.name } : {}),
-          ...(c.color !== undefined ? { color: c.color } : {}),
-          ...(c.category !== undefined ? { category: c.category } : {}),
-        })
-        .where(where(s.workflowStatus, status.id));
+      const changes = {
+        ...(c.name !== undefined ? { name: c.name } : {}),
+        ...(c.color !== undefined ? { color: c.color } : {}),
+        ...(c.category !== undefined ? { category: c.category } : {}),
+      };
+      // A move alone (`beforeId`) changes positions only.
+      if (Object.keys(changes).length)
+        await tx
+          .update(s.workflowStatus)
+          .set(changes)
+          .where(where(s.workflowStatus, status.id));
       if (c.category !== undefined && c.category !== status.category)
         await recordScopeForCategoryChange(
           tx,
