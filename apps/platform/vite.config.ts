@@ -97,6 +97,12 @@ function preloadSansFont(): Plugin {
   };
 }
 
+// The entry's own modules: the route table names every page's chunk.
+const routeTable = /[\\/]apps[\\/]platform[\\/]src[\\/](?:main|router)\.tsx$/;
+// Shared first-party code: the platform's lib and routes, the kit and core.
+const sharedSource =
+  /[\\/](?:apps[\\/]platform[\\/]src[\\/](?:lib|routes)|packages[\\/](?:ui|core)[\\/]src)[\\/]/;
+
 // Brotli and gzip copies of every compressible file, made once at build time
 // at the highest levels instead of on every response: the proxy serves them
 // (file_server precompressed in deploy/proxy/Caddyfile) and keeps on-the-fly
@@ -232,6 +238,44 @@ export default defineConfig(({ mode }) => {
       // reporting service consumes them.
       sourcemap: false,
       target: "es2022",
+      rolldownOptions: {
+        output: {
+          // A file's name carries a hash of its content and of the names it
+          // imports, so a change renames every file that imports the changed
+          // one. Shared code therefore stays out of the entry, which names
+          // every page's chunk (router.tsx): a release that changes one page
+          // renames that page and the small entry, and returning visitors
+          // keep the rest. Libraries change only with dependency updates.
+          codeSplitting: {
+            groups: [
+              // Libraries the first page needs.
+              {
+                name: "vendor",
+                tags: ["$initial"],
+                test: /[\\/]node_modules[\\/]/,
+                priority: 3,
+              },
+              // Zero's client: every signed-in page, never the sign-in page.
+              {
+                name: "zero",
+                test: /[\\/]node_modules[\\/]@rocicorp[\\/]zero[\\/]/,
+                priority: 2,
+              },
+              // The app's own code the first page needs, apart from the route
+              // table.
+              {
+                name: "boot",
+                tags: ["$initial"],
+                test: (id) =>
+                  !id.includes("node_modules") &&
+                  !routeTable.test(id) &&
+                  sharedSource.test(id),
+                priority: 1,
+              },
+            ],
+          },
+        },
+      },
     },
   };
 });
