@@ -2,7 +2,7 @@ import type { ReactNode } from "react";
 
 import { Link } from "@lictory/platform/lib/navigation";
 import { siteUrl } from "@lictory/platform/lib/site";
-import { PrivacyPreferencesButton } from "@lictory/ui/consent/consent-ui";
+import { PrivacyPreferencesButton } from "@lictory/platform/routes/consent";
 import { LogoMark } from "@lictory/ui/logo";
 import { cn } from "@lictory/core/lib/utils";
 
