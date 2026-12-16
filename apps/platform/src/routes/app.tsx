@@ -1,4 +1,3 @@
-import type { ReactNode } from "react";
 import { Outlet, useLoaderData } from "@tanstack/react-router";
 import { parseAppearance, parseTheme } from "@lictory/core/lib/appearance";
 import { paths } from "@lictory/core/lib/paths";
@@ -113,9 +112,4 @@ export function InvitationPage() {
       <Invitation id={id} />
     </>
   );
-}
-
-// Old organization-scoped account links.
-export function RedirectTo({ href }: { href: string }): ReactNode {
-  return <Redirect href={href} />;
 }

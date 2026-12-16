@@ -21,6 +21,13 @@ setWorkspacePathMatcher(isWorkspacePath);
 // their own once rendered.
 for (const title of document.head.querySelectorAll("title")) title.remove();
 
+// Every layout and page is its own chunk, which the router would request
+// only after the session check. The first page's chunks start now, beside
+// it. A failed one reloads the page like any chunk (lib/load-recovery).
+const [firstRoutes] = router.getMatchedRoutes(window.location.pathname);
+for (const route of firstRoutes)
+  Promise.resolve(router.loadRouteChunk(route)).catch(() => undefined);
+
 const root = document.getElementById("root");
 if (!root) throw new Error("The page is missing its root element.");
 createRoot(root).render(

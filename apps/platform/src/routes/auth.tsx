@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import { Outlet } from "@tanstack/react-router";
 import { safeCallbackPath } from "@lictory/core/lib/paths";
 import { oauthErrorMessage } from "@lictory/core/lib/oauth-errors";
 import { Button } from "@lictory/ui/button";
@@ -7,6 +8,7 @@ import { StateIllustration } from "@lictory/ui/state-illustration";
 import {
   AuthFooter,
   AuthHeading,
+  AuthLayout,
   AuthLink,
 } from "@lictory/platform/components/auth/auth-layout";
 import { ForgotPasswordForm } from "@lictory/platform/components/auth/forgot-password-form";
@@ -31,6 +33,14 @@ import {
 
 // Account flows: public pages inside the auth layout. Every destination after
 // a step comes from `callbackUrl`/`next` and is limited to this app.
+
+export function AuthRouteLayout() {
+  return (
+    <AuthLayout>
+      <Outlet />
+    </AuthLayout>
+  );
+}
 
 function useCallbackPath(name = "callbackUrl") {
   return safeCallbackPath(useSearchParams().get(name));

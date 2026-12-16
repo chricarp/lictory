@@ -13,35 +13,29 @@ import {
   ListSkeleton,
   SettingsSectionSkeleton,
 } from "@lictory/ui/skeleton";
-import { AuthLayout } from "@lictory/platform/components/auth/auth-layout";
-import { ProjectGate } from "@lictory/platform/components/workspace/project-gate";
-import { SplitView } from "@lictory/platform/components/items/split-view";
 import {
   loadSession,
   ServerUnreachableError,
   type Session,
 } from "@lictory/platform/lib/session";
+import { Redirect } from "@lictory/platform/lib/navigation";
 import { LoadingScreen, RootLayout } from "@lictory/platform/routes/root";
-import {
-  AppIndex,
-  AppLayout,
-  InvitationPage,
-  NewOrganizationPage,
-  RedirectTo,
-  loadInvitations,
-} from "@lictory/platform/routes/app";
-import {
-  NotificationsRedirect,
-  OrganizationLayout,
-  OrganizationNotFound,
-  ProjectIndexRedirect,
-  UnknownProjectRoute,
-} from "@lictory/platform/routes/organization";
 import {
   RootError,
   WorkspaceError,
   WorkspaceNotFound,
 } from "@lictory/platform/routes/errors";
+
+// Only the route tree, the root layout and the session check load with the
+// entry: every layout and page, including the signed-in shell (Zero, the
+// sidebar, the workspace providers), is its own chunk, so the sign-in page
+// downloads none of it. Layout chunks load in parallel with the session
+// check; their pending components are the ones each route already shows.
+const appModule = () => import("@lictory/platform/routes/app");
+const organizationModule = () =>
+  import("@lictory/platform/routes/organization");
+const projectModule = () => import("@lictory/platform/routes/project");
+const authModule = () => import("@lictory/platform/routes/auth");
 
 // URL map (app host): /{org}/... workspace, /account, /new-organization,
 // /invitation, /admin (instance administration), account flows at the top
@@ -105,11 +99,7 @@ const authRoute = createRoute({
       slowSession: quick === stillChecking,
     };
   },
-  component: () => (
-    <AuthLayout>
-      <Outlet />
-    </AuthLayout>
-  ),
+  component: lazyRouteComponent(authModule, "AuthRouteLayout"),
   pendingComponent: LoadingScreen,
   // Past the grace period the form renders: no loading screen in between.
   pendingMs: authGraceMs * 2,
@@ -152,10 +142,7 @@ const authPage = (path: string, name: string, signedOutOnly = false) =>
     getParentRoute: () => authRoute,
     path,
     beforeLoad: signedOutOnly ? redirectSignedIn : undefined,
-    component: lazyRouteComponent(
-      () => import("@lictory/platform/routes/auth"),
-      name as "SignInPage",
-    ),
+    component: lazyRouteComponent(authModule, name as "SignInPage"),
   });
 const signInRoute = authPage("/sign-in", "SignInPage", true);
 const signUpRoute = authPage("/sign-up", "SignUpPage", true);
@@ -186,10 +173,7 @@ const welcomeRoute = createRoute({
       // eslint-disable-next-line @typescript-eslint/only-throw-error -- router redirects are thrown
       throw redirect({ href: next, replace: true });
   },
-  component: lazyRouteComponent(
-    () => import("@lictory/platform/routes/auth"),
-    "WelcomePage",
-  ),
+  component: lazyRouteComponent(authModule, "WelcomePage"),
   pendingComponent: LoadingScreen,
 });
 
@@ -216,16 +200,16 @@ const appRoute = createRoute({
         replace: true,
       });
   },
-  component: AppLayout,
+  component: lazyRouteComponent(appModule, "AppLayout"),
   errorComponent: WorkspaceError,
   pendingComponent: LoadingScreen,
 });
 const appIndexRoute = createRoute({
   getParentRoute: () => appRoute,
   path: "/",
-  loader: loadInvitations,
+  loader: () => appModule().then((module) => module.loadInvitations()),
   staleTime: 0,
-  component: AppIndex,
+  component: lazyRouteComponent(appModule, "AppIndex"),
 });
 const accountRoute = createRoute({
   getParentRoute: () => appRoute,
@@ -239,12 +223,12 @@ const accountRoute = createRoute({
 const newOrganizationRoute = createRoute({
   getParentRoute: () => appRoute,
   path: "/new-organization",
-  component: NewOrganizationPage,
+  component: lazyRouteComponent(appModule, "NewOrganizationPage"),
 });
 const invitationRoute = createRoute({
   getParentRoute: () => appRoute,
   path: "/invitation",
-  component: InvitationPage,
+  component: lazyRouteComponent(appModule, "InvitationPage"),
 });
 // Instance administration (instance administrators; the API authorizes).
 const adminRoute = createRoute({
@@ -276,8 +260,11 @@ const adminSectionRoute = createRoute({
 const orgRoute = createRoute({
   getParentRoute: () => appRoute,
   path: "/$org",
-  component: OrganizationLayout,
-  notFoundComponent: OrganizationNotFound,
+  component: lazyRouteComponent(organizationModule, "OrganizationLayout"),
+  notFoundComponent: lazyRouteComponent(
+    organizationModule,
+    "OrganizationNotFound",
+  ),
   pendingComponent: () => <DocumentSkeleton headerBar />,
 });
 // Home: what waits on me and what the factory is doing.
@@ -294,13 +281,13 @@ const orgAccountRoute = createRoute({
   getParentRoute: () => orgRoute,
   path: "/account",
   // Personal settings live outside organization routing.
-  component: () => <RedirectTo href="/account" />,
+  component: () => <Redirect href="/account" />,
 });
 const notificationsRoute = createRoute({
   getParentRoute: () => orgRoute,
   path: "/notifications",
   // Notifications live in the Inbox ("Updates").
-  component: NotificationsRedirect,
+  component: lazyRouteComponent(organizationModule, "NotificationsRedirect"),
 });
 const inboxRoute = createRoute({
   getParentRoute: () => orgRoute,
@@ -524,28 +511,20 @@ const codePullRequestRoute = createRoute({
 const projectRoute = createRoute({
   getParentRoute: () => orgRoute,
   path: "/$project",
-  component: () => (
-    <ProjectGate>
-      <Outlet />
-    </ProjectGate>
-  ),
+  component: lazyRouteComponent(projectModule, "ProjectLayout"),
   pendingComponent: ListSkeleton,
 });
 const projectIndexRoute = createRoute({
   getParentRoute: () => projectRoute,
   path: "/",
-  component: ProjectIndexRedirect,
+  component: lazyRouteComponent(organizationModule, "ProjectIndexRedirect"),
 });
 // Every item type shares one address. The list lives in the layout; the
 // index shows the catalog, `$id` the item beside its originating queue.
 const itemsRoute = createRoute({
   getParentRoute: () => projectRoute,
   path: "/items",
-  component: () => (
-    <SplitView>
-      <Outlet />
-    </SplitView>
-  ),
+  component: lazyRouteComponent(projectModule, "ItemsLayout"),
   pendingComponent: ListSkeleton,
 });
 const itemsIndexRoute = createRoute({
@@ -686,7 +665,7 @@ const projectSettingsSectionRoute = createRoute({
 const unknownProjectRoute = createRoute({
   getParentRoute: () => projectRoute,
   path: "/$",
-  component: UnknownProjectRoute,
+  component: lazyRouteComponent(organizationModule, "UnknownProjectRoute"),
 });
 
 const routeTree = rootRoute.addChildren([
