@@ -533,6 +533,13 @@
       "when": 1797299042171,
       "tag": "0075_agent_session_parent",
       "breakpoints": true
+    },
+    {
+      "idx": 76,
+      "version": "7",
+      "when": 1797388890490,
+      "tag": "0076_work_item_hot_updates",
+      "breakpoints": true
     }
   ]
 }

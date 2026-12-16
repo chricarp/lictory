@@ -681,11 +681,6 @@ export const workItem = pgTable(
       "work_item_estimate_range",
       sql`${t.estimate} IS NULL OR ${t.estimate} BETWEEN 0 AND 1000`,
     ),
-    index("work_item_project_idx").on(
-      t.organizationId,
-      t.projectId,
-      t.updatedAt,
-    ),
     index("work_item_project_rank_idx").on(
       t.organizationId,
       t.projectId,
