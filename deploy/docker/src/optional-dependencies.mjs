@@ -16,6 +16,12 @@ import { dirname, join } from "node:path";
 export const bundledOptional = {
   "@hocuspocus/server": ["bufferutil", "utf-8-validate"],
   crossws: ["bufferutil", "utf-8-validate"],
+  // The server bundles (service-bundle.mjs) carry ws, with the same optional
+  // peers, and @ai-sdk/mistral, whose realtime client imports livekit-client
+  // only when used.
+  "@lictory/api": ["bufferutil", "utf-8-validate", "livekit-client"],
+  "@lictory/worker": ["bufferutil", "utf-8-validate", "livekit-client"],
+  "@lictory/collaboration": ["bufferutil", "utf-8-validate", "livekit-client"],
 };
 
 /** The package a bare specifier names, or undefined for relative, absolute
