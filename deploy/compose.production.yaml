@@ -357,11 +357,7 @@ services:
     # Loopback-only status endpoint: unhealthy when a job run is stuck or the
     # worker is shutting down (failing jobs are reported by deploy/monitor).
     healthcheck:
-      test:
-        - CMD
-        - node
-        - -e
-        - fetch('http://127.0.0.1:3003/healthz').then(r=>process.exit(r.ok?0:1),()=>process.exit(1))
+      test: ["CMD", "lictory-healthcheck", "/healthz", "3003"]
       interval: 30s
       timeout: 5s
       start_interval: 1s
@@ -395,11 +391,7 @@ services:
       COLLABORATION_PORT: "3004"
       NODE_OPTIONS: --max-old-space-size=${COLLABORATION_HEAP_MB:-256}
     healthcheck:
-      test:
-        - CMD
-        - node
-        - -e
-        - fetch('http://127.0.0.1:3004/readyz').then(r=>process.exit(r.ok?0:1),()=>process.exit(1))
+      test: ["CMD", "lictory-healthcheck", "/readyz", "3004"]
       interval: 10s
       timeout: 5s
       start_interval: 1s

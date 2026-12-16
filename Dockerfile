@@ -167,10 +167,12 @@ COPY --from=server-build /src/apps/collaboration/dist ./apps/collaboration/dist
 # The API renders the SPA's index.html as the document; the proxy serves every
 # other file of the build (apps/api/src/routes/public.ts).
 COPY --from=platform-build /src/apps/platform/dist/index.html ./platform/index.html
+# The health checks of the three services (bash, not a Node start).
+COPY --chmod=0755 deploy/docker/healthcheck /usr/local/bin/lictory-healthcheck
 USER node
 EXPOSE 3002
 HEALTHCHECK --start-interval=1s --interval=10s --timeout=5s --start-period=30s --retries=3 \
-  CMD ["node", "-e", "fetch('http://127.0.0.1:'+(process.env.PORT||3002)+'/readyz').then(r=>process.exit(r.ok?0:1),()=>process.exit(1))"]
+  CMD ["lictory-healthcheck", "/readyz"]
 CMD ["node", "--enable-source-maps", "apps/api/dist/index.js"]
 
 FROM node:24.23-trixie-slim@sha256:83079001d4ca6bf276035aa1c7b819b9542fc87a858a4fdc52ccc014bbf92143 AS marketing
