@@ -1,4 +1,3 @@
-import { auth } from "@lictory/core/lib/auth";
 import { matchesPlatformOrigin } from "@lictory/core/lib/auth-base-url";
 import {
   CapabilityError,
@@ -8,6 +7,7 @@ import {
 import { toCapabilityError } from "@lictory/core/capabilities/errors";
 import { invoke } from "@lictory/core/capabilities/registry";
 import { serverContext } from "@lictory/core/capabilities/server";
+import { requestSession } from "@lictory/core/lib/session-lookup";
 
 // Helpers for browser-facing routes: the signed-in session is the principal,
 // and cookie-authenticated writes must be same-origin.
@@ -22,7 +22,7 @@ export async function webPrincipal(
   request: Request,
   message = "Sign in again to continue.",
 ): Promise<Principal> {
-  const session = await auth.api.getSession({ headers: request.headers });
+  const session = await requestSession(request.headers);
   if (!session) throw new CapabilityError("unauthorized", message);
   return { userId: session.user.id, surface: "web" };
 }

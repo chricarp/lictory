@@ -38,3 +38,18 @@ void test("a request costs what it carries", () => {
   // More than the bucket holds is the caller's to refuse.
   assert.throws(() => limit.take("b", { now, cost: 11 }));
 });
+
+void test("the number of keys is bounded; the least recently used key goes first", () => {
+  const limit = tokenBuckets({ capacity: 1, refillPerSecond: 1 / 60 }, 3);
+  const now = 4_000_000;
+  for (const key of ["a", "b", "c"])
+    assert.equal(limit.take(key, { now }).ok, true);
+  // "a" is used again (refused), so "b" is now the least recently used.
+  assert.equal(limit.take("a", { now }).ok, false);
+  assert.equal(limit.take("d", { now }).ok, true);
+  assert.equal(limit.size, 3);
+  // "b" was dropped and starts full; "a" kept its state.
+  assert.equal(limit.take("b", { now }).ok, true);
+  assert.equal(limit.take("a", { now }).ok, false);
+  assert.equal(limit.size, 3);
+});

@@ -196,7 +196,11 @@ quota.
 
 Tool schemas leave out what a standard `format` already says (the UUID
 pattern of every id and retry key) and the safe-integer bounds of integers;
-the server validates every call with the full Zod schema.
+the server validates every call with the full Zod schema. The tool list
+depends only on the kind of token (read or write, person or agent, agent
+limited to projects), so each variant is built, serialized and compressed
+once per process. Responses of 1 kB or more are sent with gzip when the
+client accepts it; the reverse proxy leaves `/api/mcp` uncompressed.
 
 Agents are woken instead of polling by the [agent event](agent-events.md)
 feed: `listEvents` and `waitForEvents` (a 25-second long-poll), or MCP Events

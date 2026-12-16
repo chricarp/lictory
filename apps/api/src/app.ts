@@ -10,7 +10,8 @@ import { trackCommitted } from "@lictory/core/capabilities/workspace";
 import { db } from "@lictory/core/db";
 import { auth } from "@lictory/core/lib/auth";
 import { matchesPlatformOrigin } from "@lictory/core/lib/auth-base-url";
-import { handleMcpHttp } from "@lictory/core/mcp/server";
+import { requestSession } from "@lictory/core/lib/session-lookup";
+import { encodeMcpResponse, handleMcpHttp } from "@lictory/core/mcp/server";
 import { limit, MB, sameOriginWrites } from "@lictory/api/middleware";
 import { eventRoutes } from "@lictory/api/routes/events";
 import { intelligenceRoutes } from "@lictory/api/routes/intelligence";
@@ -151,9 +152,18 @@ export function createApp(options: { draining?: () => boolean } = {}) {
       headers: request.headers,
     });
     if (body === null) return new Response(null, { status });
-    return Response.json(body, {
+    const encoded = encodeMcpResponse(
+      body,
+      request.headers.get("accept-encoding"),
+    );
+    return new Response(encoded.body, {
       status,
-      headers: { "Cache-Control": "no-store" },
+      headers: {
+        "Content-Type": "application/json",
+        "Cache-Control": "no-store",
+        Vary: "Accept-Encoding",
+        ...(encoded.encoding ? { "Content-Encoding": encoded.encoding } : {}),
+      },
     });
   });
   // No server-initiated streams or sessions.
@@ -185,7 +195,7 @@ export function createApp(options: { draining?: () => boolean } = {}) {
   });
   const zeroSession = async (request: Request, key: string | undefined) => {
     if (!validApiKey(key, request.headers.get("x-api-key"))) return null;
-    return (await auth.api.getSession({ headers: request.headers }))?.user.id;
+    return (await requestSession(request.headers))?.user.id;
   };
   app.post("/api/zero/query", limit(1 * MB), async (c) => {
     const userID = await zeroSession(c.req.raw, process.env.ZERO_QUERY_API_KEY);
