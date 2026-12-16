@@ -201,6 +201,9 @@ async function organizationProfile(
 export type KnownDirectory = {
   directory: DirectoryProjection;
   profile: OrganizationProfile;
+  // The stored directory and profile rows, read in the same transaction
+  // when nothing since could have written them.
+  stored?: { key: string; data: unknown }[];
 };
 
 async function directoryRows(
@@ -254,18 +257,19 @@ export async function writeDirectoryProjection(
 ) {
   const [rows, stored] = await Promise.all([
     directoryRows(tx, organizationId, known),
-    tx
-      .select({ key: s.syncEntity.key, data: s.syncEntity.data })
-      .from(s.syncEntity)
-      .where(
-        and(
-          eq(s.syncEntity.organizationId, organizationId),
-          inArray(s.syncEntity.key, [
-            directoryKey(organizationId),
-            organizationProfileKey(organizationId),
-          ]),
+    known?.stored ??
+      tx
+        .select({ key: s.syncEntity.key, data: s.syncEntity.data })
+        .from(s.syncEntity)
+        .where(
+          and(
+            eq(s.syncEntity.organizationId, organizationId),
+            inArray(s.syncEntity.key, [
+              directoryKey(organizationId),
+              organizationProfileKey(organizationId),
+            ]),
+          ),
         ),
-      ),
   ]);
   // A deleted organization cascades its projections away.
   if (!rows.length) return false;

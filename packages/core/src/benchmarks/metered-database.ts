@@ -1,6 +1,7 @@
 import { drizzle } from "drizzle-orm/postgres-js";
 import postgres from "postgres";
 import * as schema from "@lictory/core/db/schema";
+import { batchMarker } from "@lictory/core/db/compiled-reads";
 import { preparedStatements } from "@lictory/core/db/prepared-statements";
 import type { Database } from "@lictory/core/domain/service";
 
@@ -23,6 +24,20 @@ export type StatementCounts = {
 
 type Sql = postgres.Sql | postgres.TransactionSql;
 
+// A statement of several compiled reads returns one row holding each read's
+// rows: those are the rows read.
+function readsInBatch(rows: unknown[]) {
+  return rows.reduce<number>(
+    (sum, row) =>
+      sum +
+      Object.values(row as Record<string, unknown>).reduce<number>(
+        (inner, value) => inner + (Array.isArray(value) ? value.length : 0),
+        0,
+      ),
+    0,
+  );
+}
+
 export function meteredDatabase(url: string, options: { max?: number } = {}) {
   const counts: StatementCounts = {
     statements: 0,
@@ -39,7 +54,10 @@ export function meteredDatabase(url: string, options: { max?: number } = {}) {
     onnotice: () => undefined,
     debug: (_connection, query, parameters) => {
       counts.statements++;
-      const text = query.trim().toLowerCase();
+      const text = query
+        .trim()
+        .toLowerCase()
+        .replace(/^\/\*.*?\*\/\s*/, "");
       if (text === "begin") inTransaction.clear();
       if (text.startsWith("select") || text.startsWith("with")) counts.reads++;
       texts.add(query);
@@ -63,7 +81,10 @@ export function meteredDatabase(url: string, options: { max?: number } = {}) {
               reject?: (error: unknown) => unknown,
             ) =>
               then((rows: unknown) => {
-                if (!counted && Array.isArray(rows)) counts.rows += rows.length;
+                if (!counted && Array.isArray(rows))
+                  counts.rows += String(args[0]).startsWith(batchMarker)
+                    ? readsInBatch(rows)
+                    : rows.length;
                 counted = true;
                 return resolve ? resolve(rows) : rows;
               }, reject)) as typeof query.then;

@@ -11,13 +11,25 @@ import {
   ne,
   or,
   sql,
+  type Placeholder,
   type Table,
 } from "drizzle-orm";
 import type { PostgresJsDatabase } from "drizzle-orm/postgres-js";
 import type { AnyPgColumn } from "drizzle-orm/pg-core";
 import * as s from "@lictory/core/db/schema";
 import { anyOf } from "@lictory/core/db/any-of";
-import { ScopeReads } from "@lictory/core/domain/scope-reads";
+import {
+  compiledRead,
+  readAll,
+  readOne,
+  type RowsOf,
+} from "@lictory/core/db/compiled-reads";
+import {
+  entry,
+  fetchEntries,
+  ScopeReads,
+  type Entry,
+} from "@lictory/core/domain/scope-reads";
 import { typeLevels } from "@lictory/core/lib/work-items";
 import {
   PROTOCOL,
@@ -97,7 +109,11 @@ import {
   writeProjections,
   type KnownDirectory,
 } from "@lictory/core/domain/projections";
-import type { DirectoryProjection } from "@lictory/core/contracts/projection";
+import {
+  directoryKey,
+  organizationProfileKey,
+  type DirectoryProjection,
+} from "@lictory/core/contracts/projection";
 import {
   applyBranchCommand,
   branchCommands,
@@ -111,7 +127,8 @@ import {
   openSpecificationDraft,
   requireOpenDraft,
   sealedSpecificationDraft,
-  specificationDraftEntities,
+  draftEntity,
+  type ProjectedDraftRow,
 } from "@lictory/core/domain/specification-drafts";
 import { signalSpaceAccess } from "@lictory/core/spaces/signals";
 import { becameMergeable } from "@lictory/core/contracts/merge-readiness";
@@ -123,6 +140,7 @@ import {
   aiRunEntities,
   aiRunEntity,
   applyAiCommand,
+  recentRuns,
   invalidateItemReviews,
   runsById,
   scheduleActionRuns,
@@ -155,8 +173,10 @@ import { logoUrl, type LogoKind } from "@lictory/core/branding/logo";
 import {
   claimOrganizationEntities,
   doneEvaluationEntities,
+  liveClaimEntities,
   syncDoneProjections,
 } from "@lictory/core/claims/projections";
+import { liveClaimStates } from "@lictory/core/claims/contracts";
 import { claimQuestionResolved } from "@lictory/core/claims/questions";
 import {
   followItemClaim,
@@ -204,45 +224,66 @@ function serializeSuggestion(row: SuggestionRow): Entity {
 // Membership counts only while the organization's two-factor requirement is
 // met (see two-factor-policy.ts) and the organization is not scheduled for
 // deletion (organization-access.ts); one query answers all three.
+const membershipRead = compiledRead("membership", (q, p) =>
+  q
+    .select({
+      member: s.member,
+      requireTwoFactor: s.organizationSecurityPolicy.requireTwoFactor,
+      twoFactorEnabled: s.user.twoFactorEnabled,
+      deleteAfter: s.organizationDeletion.deleteAfter,
+      organizationName: s.organization.name,
+    })
+    .from(s.member)
+    .innerJoin(s.user, eq(s.user.id, s.member.userId))
+    .innerJoin(s.organization, eq(s.organization.id, s.member.organizationId))
+    .leftJoin(
+      s.organizationSecurityPolicy,
+      eq(s.organizationSecurityPolicy.organizationId, s.member.organizationId),
+    )
+    .leftJoin(
+      s.organizationDeletion,
+      eq(s.organizationDeletion.organizationId, s.member.organizationId),
+    )
+    .where(
+      and(
+        eq(s.member.organizationId, p.organizationId!),
+        eq(s.member.userId, p.userId!),
+      ),
+    ),
+);
 export async function authorize(
   tx: Database | Tx,
   userId: string,
   organizationId: string,
 ) {
+  return admitted(
+    await readOne(tx, membershipRead, { organizationId, userId }),
+  );
+}
+// The start of a writer that keeps receipts of its own outside
+// `applyMutation` (claims), after it took the lock: membership, the receipt
+// of `mutationId` and the shared directory in one statement.
+export async function writerPreamble(
+  tx: Tx,
+  userId: string,
+  organizationId: string,
+  mutationId: string,
+) {
+  const [memberships, receipts, ...shared] = await readAll(
+    tx,
+    [membershipRead, receiptRead, ...directoryReads],
+    { organizationId, userId, mutationId },
+  );
+  return {
+    membership: admitted(memberships),
+    receipt: receipts[0],
+    roster: assembleDirectory(shared),
+  };
+}
+
+function admitted(rows: (typeof membershipRead)["row"][]) {
   const row = requireValue(
-    (
-      await tx
-        .select({
-          member: s.member,
-          requireTwoFactor: s.organizationSecurityPolicy.requireTwoFactor,
-          twoFactorEnabled: s.user.twoFactorEnabled,
-          deleteAfter: s.organizationDeletion.deleteAfter,
-          organizationName: s.organization.name,
-        })
-        .from(s.member)
-        .innerJoin(s.user, eq(s.user.id, s.member.userId))
-        .innerJoin(
-          s.organization,
-          eq(s.organization.id, s.member.organizationId),
-        )
-        .leftJoin(
-          s.organizationSecurityPolicy,
-          eq(
-            s.organizationSecurityPolicy.organizationId,
-            s.member.organizationId,
-          ),
-        )
-        .leftJoin(
-          s.organizationDeletion,
-          eq(s.organizationDeletion.organizationId, s.member.organizationId),
-        )
-        .where(
-          and(
-            eq(s.member.organizationId, organizationId),
-            eq(s.member.userId, userId),
-          ),
-        )
-    )[0],
+    rows[0],
     "You are not a member of this organization.",
     "forbidden",
   );
@@ -269,56 +310,14 @@ export async function directory(
   // and deletion lock in the same transaction (`authorize`).
   options: { accessChecked?: boolean } = {},
 ) {
-  const memberOf = db
-    .select({ id: s.member.organizationId })
-    .from(s.member)
-    .where(eq(s.member.userId, userId));
-  const [joined, logos, colors] = await Promise.all([
-    db
-      .select({
-        id: s.organization.id,
-        name: s.organization.name,
-        slug: s.organization.slug,
-        role: s.member.role,
-      })
-      .from(s.organization)
-      .innerJoin(
-        s.member,
-        and(
-          eq(s.member.organizationId, s.organization.id),
-          eq(s.member.userId, userId),
-        ),
-      ),
-    db
-      .select({
-        organizationId: s.organizationLogo.organizationId,
-        kind: s.organizationLogo.kind,
-        sha256: s.organizationLogo.sha256,
-      })
-      .from(s.organizationLogo)
-      .where(inArray(s.organizationLogo.organizationId, memberOf)),
-    db
-      .select({
-        organizationId: s.organizationBranding.organizationId,
-        brandColor: s.organizationBranding.brandColor,
-      })
-      .from(s.organizationBranding)
-      .where(inArray(s.organizationBranding.organizationId, memberOf)),
-  ]);
-  const organizations = joined.map((o) => {
-    const url = (kind: LogoKind) => {
-      const logo = logos.find(
-        (l) => l.organizationId === o.id && l.kind === kind,
-      );
-      return logo ? logoUrl(o.id, kind, logo.sha256) : null;
-    };
-    return {
-      ...o,
-      logos: { mark: url("mark"), full: url("full"), icon: url("icon") },
-      brandColor:
-        colors.find((c) => c.organizationId === o.id)?.brandColor ?? null,
-    };
-  });
+  const [joined, logos, colors, ...shared] = await readAll(
+    db,
+    organizationId
+      ? [...userOrganizationReads, ...directoryReads]
+      : userOrganizationReads,
+    { userId, organizationId: organizationId ?? null },
+  );
+  const organizations = userOrganizations(joined, logos, colors);
   if (!organizationId)
     return {
       organizations,
@@ -344,34 +343,100 @@ export async function directory(
     await assertOrganizationAccess(db, userId, organizationId);
   return {
     organizations,
-    ...(await organizationDirectory(db, organizationId)),
+    ...assembleDirectory(shared as DirectoryRows),
   };
 }
 
-// The organization's shared directory: everything but the per-user
-// organization list. Synchronized as the `directory` projection.
-export async function organizationDirectory(
-  db: Database | Tx,
-  organizationId: string,
-): Promise<DirectoryProjection> {
-  // Independent reads are issued together; inside a transaction postgres.js
-  // pipelines them on one connection, so the directory costs one round trip.
-  const [
-    projectRows,
-    memberRows,
-    formerMemberRows,
-    projectMemberRows,
-    disciplineMembers,
-    disciplineRows,
-    configurationRows,
-    readinessRows,
-  ] = await Promise.all([
-    db
+// The organizations a person belongs to, with their branding: the per-user
+// part of `directory`.
+const userOrganizationReads = [
+  compiledRead("organizations", (q, p) =>
+    q
+      .select({
+        id: s.organization.id,
+        name: s.organization.name,
+        slug: s.organization.slug,
+        role: s.member.role,
+      })
+      .from(s.organization)
+      .innerJoin(
+        s.member,
+        and(
+          eq(s.member.organizationId, s.organization.id),
+          eq(s.member.userId, p.userId!),
+        ),
+      ),
+  ),
+  compiledRead("organizationLogos", (q, p) =>
+    q
+      .select({
+        organizationId: s.organizationLogo.organizationId,
+        kind: s.organizationLogo.kind,
+        sha256: s.organizationLogo.sha256,
+      })
+      .from(s.organizationLogo)
+      .where(
+        inArray(
+          s.organizationLogo.organizationId,
+          q
+            .select({ id: s.member.organizationId })
+            .from(s.member)
+            .where(eq(s.member.userId, p.userId!)),
+        ),
+      ),
+  ),
+  compiledRead("organizationColors", (q, p) =>
+    q
+      .select({
+        organizationId: s.organizationBranding.organizationId,
+        brandColor: s.organizationBranding.brandColor,
+      })
+      .from(s.organizationBranding)
+      .where(
+        inArray(
+          s.organizationBranding.organizationId,
+          q
+            .select({ id: s.member.organizationId })
+            .from(s.member)
+            .where(eq(s.member.userId, p.userId!)),
+        ),
+      ),
+  ),
+] as const;
+type UserOrganizationRows = RowsOf<typeof userOrganizationReads>;
+function userOrganizations(
+  joined: UserOrganizationRows[0],
+  logos: UserOrganizationRows[1],
+  colors: UserOrganizationRows[2],
+) {
+  return joined.map((o) => {
+    const url = (kind: LogoKind) => {
+      const logo = logos.find(
+        (l) => l.organizationId === o.id && l.kind === kind,
+      );
+      return logo ? logoUrl(o.id, kind, logo.sha256) : null;
+    };
+    return {
+      ...o,
+      logos: { mark: url("mark"), full: url("full"), icon: url("icon") },
+      brandColor:
+        colors.find((c) => c.organizationId === o.id)?.brandColor ?? null,
+    };
+  });
+}
+
+// The reads the organization's shared directory is made of, sent as one
+// statement (`compiled-reads.ts`).
+const directoryReads = [
+  compiledRead("directory.projects", (q, p) =>
+    q
       .select()
       .from(s.project)
-      .where(eq(s.project.organizationId, organizationId))
+      .where(eq(s.project.organizationId, p.organizationId!))
       .orderBy(asc(s.project.createdAt), asc(s.project.id)),
-    db
+  ),
+  compiledRead("directory.members", (q, p) =>
+    q
       .select({
         id: s.user.id,
         name: s.user.name,
@@ -383,39 +448,142 @@ export async function organizationDirectory(
       })
       .from(s.member)
       .innerJoin(s.user, eq(s.member.userId, s.user.id))
-      .where(eq(s.member.organizationId, organizationId))
+      .where(eq(s.member.organizationId, p.organizationId!))
       .orderBy(asc(s.user.name), asc(s.user.email), asc(s.user.id)),
-    db
+  ),
+  compiledRead("directory.formerMembers", (q, p) =>
+    q
       .select({ id: s.user.id, name: s.user.name })
       .from(s.formerMember)
       .innerJoin(s.user, eq(s.formerMember.userId, s.user.id))
-      .where(eq(s.formerMember.organizationId, organizationId))
+      .where(eq(s.formerMember.organizationId, p.organizationId!))
       .orderBy(asc(s.user.name), asc(s.user.id)),
-    db
+  ),
+  compiledRead("directory.projectMembers", (q, p) =>
+    q
       .select()
       .from(s.projectMember)
-      .where(eq(s.projectMember.organizationId, organizationId))
+      .where(eq(s.projectMember.organizationId, p.organizationId!))
       .orderBy(
         asc(s.projectMember.createdAt),
         asc(s.projectMember.projectId),
         asc(s.projectMember.userId),
       ),
-    db
+  ),
+  compiledRead("directory.disciplineMembers", (q, p) =>
+    q
       .select()
       .from(s.disciplineMember)
-      .where(eq(s.disciplineMember.organizationId, organizationId)),
-    db
+      .where(eq(s.disciplineMember.organizationId, p.organizationId!)),
+  ),
+  compiledRead("directory.disciplines", (q, p) =>
+    q
       .select()
       .from(s.discipline)
-      .where(eq(s.discipline.organizationId, organizationId))
+      .where(eq(s.discipline.organizationId, p.organizationId!))
       .orderBy(asc(s.discipline.createdAt), asc(s.discipline.id)),
-    deliveryDirectoryRows(db, organizationId),
-    db
+  ),
+  compiledRead("directory.teams", (q, p) =>
+    q
+      .select()
+      .from(s.team)
+      .where(eq(s.team.organizationId, p.organizationId!))
+      .orderBy(asc(s.team.createdAt), asc(s.team.name), asc(s.team.id)),
+  ),
+  compiledRead("directory.teamMembers", (q, p) =>
+    q
+      .select()
+      .from(s.teamMember)
+      .where(eq(s.teamMember.organizationId, p.organizationId!)),
+  ),
+  compiledRead("directory.projectTypes", (q, p) =>
+    q
+      .select({
+        projectId: s.projectWorkItemType.projectId,
+        typeId: s.projectWorkItemType.typeId,
+      })
+      .from(s.projectWorkItemType)
+      .where(eq(s.projectWorkItemType.organizationId, p.organizationId!))
+      .orderBy(
+        asc(s.projectWorkItemType.projectId),
+        asc(s.projectWorkItemType.typeId),
+      ),
+  ),
+  compiledRead("directory.statuses", (q, p) =>
+    q
+      .select()
+      .from(s.workflowStatus)
+      .where(eq(s.workflowStatus.organizationId, p.organizationId!))
+      .orderBy(
+        asc(s.workflowStatus.position),
+        asc(s.workflowStatus.createdAt),
+        asc(s.workflowStatus.id),
+      ),
+  ),
+  compiledRead("directory.types", (q, p) =>
+    q
+      .select()
+      .from(s.workItemType)
+      .where(eq(s.workItemType.organizationId, p.organizationId!))
+      .orderBy(
+        asc(s.workItemType.position),
+        asc(s.workItemType.createdAt),
+        asc(s.workItemType.id),
+      ),
+  ),
+  // Completed iterations are bounded to the most recent per project;
+  // reports for older ones are fetched on demand.
+  compiledRead("directory.iterations", (q, p) =>
+    q
+      .select()
+      .from(s.iteration)
+      .where(
+        and(
+          eq(s.iteration.organizationId, p.organizationId!),
+          or(
+            sql`${s.iteration.state} <> 'completed'`,
+            sql`${s.iteration.number} > (select coalesce(max(i2.number), 0) - 12 from ${s.iteration} i2 where i2.organization_id = ${s.iteration.organizationId} and i2.project_id = ${s.iteration.projectId} and i2.state = 'completed')`,
+          ),
+        ),
+      )
+      .orderBy(asc(s.iteration.projectId), asc(s.iteration.number)),
+  ),
+  compiledRead("directory.readiness", (q, p) =>
+    q
       .selectDistinctOn([s.readinessRevision.projectId])
       .from(s.readinessRevision)
-      .where(eq(s.readinessRevision.organizationId, organizationId))
+      .where(eq(s.readinessRevision.organizationId, p.organizationId!))
       .orderBy(s.readinessRevision.projectId, desc(s.readinessRevision.number)),
-  ]);
+  ),
+] as const;
+type DirectoryRows = RowsOf<typeof directoryReads>;
+
+// The organization's shared directory: everything but the per-user
+// organization list. Synchronized as the `directory` projection.
+export async function organizationDirectory(
+  db: Database | Tx,
+  organizationId: string,
+): Promise<DirectoryProjection> {
+  return assembleDirectory(
+    await readAll(db, directoryReads, { organizationId }),
+  );
+}
+
+function assembleDirectory([
+  projectRows,
+  memberRows,
+  formerMemberRows,
+  projectMemberRows,
+  disciplineMembers,
+  disciplineRows,
+  teamRows,
+  teamMembers,
+  projectTypes,
+  statuses,
+  typeRows,
+  iterationRows,
+  readinessRows,
+]: DirectoryRows): DirectoryProjection {
   const projects = projectRows.map((row) =>
     serialize("project", row),
   ) as Directory["projects"];
@@ -457,7 +625,10 @@ export async function organizationDirectory(
       .sort(),
     archivedAt: d.archivedAt?.toISOString() ?? null,
   }));
-  const configuration = deliveryDirectory(configurationRows, memberIds);
+  const configuration = deliveryDirectory(
+    { teamRows, teamMembers, projectTypes, statuses, typeRows, iterationRows },
+    memberIds,
+  );
   const latestReadiness = new Map(readinessRows.map((r) => [r.projectId, r]));
   return {
     projects,
@@ -501,82 +672,6 @@ export function readinessRevisionSummary(
 
 // Delivery configuration is small and read on every sync, like disciplines,
 // so its commands need no entity changes: the refreshed directory carries them.
-async function deliveryDirectoryRows(
-  db: Database | Tx,
-  organizationId: string,
-) {
-  const [
-    teamRows,
-    teamMembers,
-    projectTypes,
-    statuses,
-    typeRows,
-    iterationRows,
-  ] = await Promise.all([
-    db
-      .select()
-      .from(s.team)
-      .where(eq(s.team.organizationId, organizationId))
-      .orderBy(asc(s.team.createdAt), asc(s.team.name), asc(s.team.id)),
-    db
-      .select()
-      .from(s.teamMember)
-      .where(eq(s.teamMember.organizationId, organizationId)),
-    db
-      .select({
-        projectId: s.projectWorkItemType.projectId,
-        typeId: s.projectWorkItemType.typeId,
-      })
-      .from(s.projectWorkItemType)
-      .where(eq(s.projectWorkItemType.organizationId, organizationId))
-      .orderBy(
-        asc(s.projectWorkItemType.projectId),
-        asc(s.projectWorkItemType.typeId),
-      ),
-    db
-      .select()
-      .from(s.workflowStatus)
-      .where(eq(s.workflowStatus.organizationId, organizationId))
-      .orderBy(
-        asc(s.workflowStatus.position),
-        asc(s.workflowStatus.createdAt),
-        asc(s.workflowStatus.id),
-      ),
-    db
-      .select()
-      .from(s.workItemType)
-      .where(eq(s.workItemType.organizationId, organizationId))
-      .orderBy(
-        asc(s.workItemType.position),
-        asc(s.workItemType.createdAt),
-        asc(s.workItemType.id),
-      ),
-    // Completed iterations are bounded to the most recent per project; reports
-    // for older ones are fetched on demand.
-    db
-      .select()
-      .from(s.iteration)
-      .where(
-        and(
-          eq(s.iteration.organizationId, organizationId),
-          or(
-            sql`${s.iteration.state} <> 'completed'`,
-            sql`${s.iteration.number} > (select coalesce(max(i2.number), 0) - 12 from ${s.iteration} i2 where i2.organization_id = ${s.iteration.organizationId} and i2.project_id = ${s.iteration.projectId} and i2.state = 'completed')`,
-          ),
-        ),
-      )
-      .orderBy(asc(s.iteration.projectId), asc(s.iteration.number)),
-  ]);
-  return {
-    teamRows,
-    teamMembers,
-    projectTypes,
-    statuses,
-    typeRows,
-    iterationRows,
-  };
-}
-
 function deliveryDirectory(
   {
     teamRows,
@@ -585,7 +680,14 @@ function deliveryDirectory(
     statuses,
     typeRows,
     iterationRows,
-  }: Awaited<ReturnType<typeof deliveryDirectoryRows>>,
+  }: {
+    teamRows: DirectoryRows[6];
+    teamMembers: DirectoryRows[7];
+    projectTypes: DirectoryRows[8];
+    statuses: DirectoryRows[9];
+    typeRows: DirectoryRows[10];
+    iterationRows: DirectoryRows[11];
+  },
   memberIds: Set<string>,
 ) {
   const iso = (d: Date | null) => d?.toISOString() ?? null;
@@ -894,44 +996,61 @@ type ItemConfiguration = {
   latestReadiness: Map<string, ReadinessPolicyRevision>;
   disciplineNames: Map<string, string>;
 };
-async function itemConfiguration(
-  tx: Tx,
-  organizationId: string,
-  reads?: ScopeReads,
-): Promise<ItemConfiguration> {
-  const read = scopeRead(reads, { organizationId });
-  const [typeRows, categoryRows, readinessRows, disciplineRows] =
-    await Promise.all([
-      read("types", null, [s.workItemType], () =>
-        tx
-          .select()
-          .from(s.workItemType)
-          .where(eq(s.workItemType.organizationId, organizationId)),
-      ),
-      read("categories", null, [s.workflowStatus], () =>
-        tx
-          .select({
-            id: s.workflowStatus.id,
-            category: s.workflowStatus.category,
-          })
-          .from(s.workflowStatus)
-          .where(eq(s.workflowStatus.organizationId, organizationId)),
-      ),
-      // Readiness revisions are few per project: latest ones and those
-      // pinned items keep are both needed.
-      read("readinessRevisions", null, [s.readinessRevision], () =>
-        tx
-          .select()
-          .from(s.readinessRevision)
-          .where(eq(s.readinessRevision.organizationId, organizationId)),
-      ),
-      read("disciplineNames", null, [s.discipline], () =>
-        tx
-          .select({ id: s.discipline.id, name: s.discipline.name })
-          .from(s.discipline)
-          .where(eq(s.discipline.organizationId, organizationId)),
-      ),
-    ]);
+// The reads of the organization's configuration that summaries and
+// readiness depend on.
+const configurationEntries = {
+  types: entry(
+    compiledRead("configuration.types", (q, p) =>
+      q
+        .select()
+        .from(s.workItemType)
+        .where(eq(s.workItemType.organizationId, p.organizationId!)),
+    ),
+    [s.workItemType],
+  ),
+  categories: entry(
+    compiledRead("configuration.categories", (q, p) =>
+      q
+        .select({
+          id: s.workflowStatus.id,
+          category: s.workflowStatus.category,
+        })
+        .from(s.workflowStatus)
+        .where(eq(s.workflowStatus.organizationId, p.organizationId!)),
+    ),
+    [s.workflowStatus],
+  ),
+  // Readiness revisions are few per project: latest ones and those pinned
+  // items keep are both needed.
+  readinessRevisions: entry(
+    compiledRead("configuration.readinessRevisions", (q, p) =>
+      q
+        .select()
+        .from(s.readinessRevision)
+        .where(eq(s.readinessRevision.organizationId, p.organizationId!)),
+    ),
+    [s.readinessRevision],
+  ),
+  disciplineNames: entry(
+    compiledRead("configuration.disciplineNames", (q, p) =>
+      q
+        .select({ id: s.discipline.id, name: s.discipline.name })
+        .from(s.discipline)
+        .where(eq(s.discipline.organizationId, p.organizationId!)),
+    ),
+    [s.discipline],
+  ),
+};
+function assembleConfiguration({
+  types: typeRows,
+  categories: categoryRows,
+  readinessRevisions: readinessRows,
+  disciplineNames: disciplineRows,
+}: {
+  [K in keyof typeof configurationEntries]: NonNullable<
+    (typeof configurationEntries)[K]["read"]["row"]
+  >[];
+}): ItemConfiguration {
   const latestReadiness = new Map<string, ReadinessRevisionRow>();
   for (const r of readinessRows)
     if ((latestReadiness.get(r.projectId)?.number ?? 0) < r.number)
@@ -990,194 +1109,163 @@ function knownDirectory(
   };
 }
 
-// Everything a list, inbox or readiness evaluation needs about a set of items.
-// Lists and readiness need only each item's current revision; the full history
-// (with its content) is loaded only for `historyFor`, the items being opened.
-async function loadItemContext(
-  tx: Tx,
-  organizationId: string,
-  items: ItemRow[],
-  historyFor: string[] = [],
-  // The organization's configuration when the caller already holds it.
-  known?: ItemConfiguration,
-  reads?: ScopeReads,
-) {
-  const read = scopeRead(reads, { organizationId });
-  const ids = items.map((i) => i.id);
-  const historyIds = historyFor.filter((id) => ids.includes(id));
-  const baselineIds = [
-    ...new Set(
-      items.flatMap((item) =>
-        [item.committedRevisionId, item.deliveredRevisionId].filter(
-          (id): id is string => Boolean(id),
-        ),
-      ),
-    ),
-  ];
-  const [base, baselineRows] = await Promise.all([
-    known ?? itemConfiguration(tx, organizationId, reads),
-    baselineIds.length
-      ? read("baselines", baselineIds, [s.specificationRevision], () =>
-          tx
-            .select({
-              id: s.specificationRevision.id,
-              number: s.specificationRevision.number,
-            })
-            .from(s.specificationRevision)
-            .where(
-              and(
-                eq(s.specificationRevision.organizationId, organizationId),
-                anyOf(s.specificationRevision.id, baselineIds),
-              ),
-            ),
-        )
-      : Promise.resolve([]),
-  ]);
-  // A directory lists each project's latest readiness checks only; items
-  // still pinned to earlier ones name them.
-  const pinnedIds = [
-    ...new Set(
-      items.flatMap((item) =>
-        item.readinessRevisionId &&
-        !base.readinessRevisions.has(item.readinessRevisionId)
-          ? [item.readinessRevisionId]
-          : [],
-      ),
-    ),
-  ];
-  const pinned = pinnedIds.length
-    ? await read("pinnedReadiness", pinnedIds, [s.readinessRevision], () =>
-        tx
-          .select({
-            id: s.readinessRevision.id,
-            number: s.readinessRevision.number,
-            rules: s.readinessRevision.rules,
-          })
-          .from(s.readinessRevision)
-          .where(
-            and(
-              eq(s.readinessRevision.organizationId, organizationId),
-              anyOf(s.readinessRevision.id, pinnedIds),
-            ),
+const revisionColumns = {
+  id: s.specificationRevision.id,
+  organizationId: s.specificationRevision.organizationId,
+  workItemId: s.specificationRevision.workItemId,
+  number: s.specificationRevision.number,
+  title: s.specificationRevision.title,
+  content: s.specificationRevision.content,
+  changeSummary: s.specificationRevision.changeSummary,
+  authorId: s.specificationRevision.authorId,
+  createdAt: s.specificationRevision.createdAt,
+};
+// Rows of these tables that belong to the items `p.itemIds`.
+const ofItems = (
+  t: { organizationId: AnyPgColumn; workItemId: AnyPgColumn },
+  p: Record<string, Placeholder>,
+) =>
+  and(eq(t.organizationId, p.organizationId!), anyOf(t.workItemId, p.itemIds!));
+// The reads an item context is made of, for the items `p.itemIds`: their
+// revisions (the full history of `p.historyIds`), discussions, suggestions,
+// reviews, approvals, labels, sign-offs and latest Intelligence review, the
+// revision numbers of their baselines (`p.baselineIds`) and the readiness
+// checks they are pinned to (`p.pinnedIds`).
+const itemContextEntries = {
+  baselines: entry(
+    compiledRead("context.baselines", (q, p) =>
+      q
+        .select({
+          id: s.specificationRevision.id,
+          number: s.specificationRevision.number,
+        })
+        .from(s.specificationRevision)
+        .where(
+          and(
+            eq(s.specificationRevision.organizationId, p.organizationId!),
+            anyOf(s.specificationRevision.id, p.baselineIds!),
           ),
-      )
-    : [];
-  const configuration = {
-    ...base,
-    readinessRevisions: pinned.length
-      ? new Map([
-          ...base.readinessRevisions,
-          ...pinned.map((r) => [r.id, r] as const),
-        ])
-      : base.readinessRevisions,
-    baselineNumbers: new Map(baselineRows.map((r) => [r.id, r.number])),
-  };
-  if (ids.length === 0)
-    return indexItemContext({
-      ...configuration,
-      revisions: new Map<string, RevisionRow[]>(),
-      threads: [] as ThreadRow[],
-      suggestions: [] as SuggestionRow[],
-      suggestionReviewers: [] as SuggestionReviewerRow[],
-      suggestionDecisions: [] as SuggestionDecisionRow[],
-      reviews: [] as ReviewRow[],
-      assignments: [] as AssignmentRow[],
-      approvals: [] as ApprovalRow[],
-      labels: [] as (typeof s.workItemLabel.$inferSelect)[],
-      signOffs: [] as SignOffRow[],
-      intelligenceReviews: [] as IntelligenceReviewRow[],
-    });
-  const where = (t: { organizationId: AnyPgColumn; workItemId: AnyPgColumn }) =>
-    and(eq(t.organizationId, organizationId), anyOf(t.workItemId, ids));
-  const revisionColumns = {
-    id: s.specificationRevision.id,
-    organizationId: s.specificationRevision.organizationId,
-    workItemId: s.specificationRevision.workItemId,
-    number: s.specificationRevision.number,
-    title: s.specificationRevision.title,
-    content: s.specificationRevision.content,
-    changeSummary: s.specificationRevision.changeSummary,
-    authorId: s.specificationRevision.authorId,
-    createdAt: s.specificationRevision.createdAt,
-  };
-  const [
-    currentRevisions,
-    history,
-    threads,
-    suggestions,
-    suggestionReviewers,
-    suggestionDecisions,
-    reviews,
-    assignments,
-    approvals,
-    labels,
-    signOffs,
-    intelligenceReviews,
-  ] = await Promise.all([
-    read("currentRevisions", ids, [s.specificationRevision], () =>
-      tx
+        ),
+    ),
+    [s.specificationRevision],
+  ),
+  pinned: entry(
+    compiledRead("context.pinnedReadiness", (q, p) =>
+      q
+        .select({
+          id: s.readinessRevision.id,
+          number: s.readinessRevision.number,
+          rules: s.readinessRevision.rules,
+        })
+        .from(s.readinessRevision)
+        .where(
+          and(
+            eq(s.readinessRevision.organizationId, p.organizationId!),
+            anyOf(s.readinessRevision.id, p.pinnedIds!),
+          ),
+        ),
+    ),
+    [s.readinessRevision],
+  ),
+  currentRevisions: entry(
+    compiledRead("context.currentRevisions", (q, p) =>
+      q
         .selectDistinctOn([s.specificationRevision.workItemId], revisionColumns)
         .from(s.specificationRevision)
-        .where(where(s.specificationRevision))
+        .where(ofItems(s.specificationRevision, p))
         .orderBy(
           s.specificationRevision.workItemId,
           desc(s.specificationRevision.number),
         ),
     ),
-    historyIds.length
-      ? read("history", historyIds, [s.specificationRevision], () =>
-          tx
-            .select(revisionColumns)
-            .from(s.specificationRevision)
-            .where(
-              and(
-                eq(s.specificationRevision.organizationId, organizationId),
-                anyOf(s.specificationRevision.workItemId, historyIds),
-              ),
-            )
-            .orderBy(desc(s.specificationRevision.number)),
+    [s.specificationRevision],
+  ),
+  history: entry(
+    compiledRead("context.history", (q, p) =>
+      q
+        .select(revisionColumns)
+        .from(s.specificationRevision)
+        .where(
+          and(
+            eq(s.specificationRevision.organizationId, p.organizationId!),
+            anyOf(s.specificationRevision.workItemId, p.historyIds!),
+          ),
         )
-      : Promise.resolve([] as RevisionRow[]),
-    read("threads", ids, [s.thread], () =>
-      tx.select().from(s.thread).where(where(s.thread)),
+        .orderBy(desc(s.specificationRevision.number)),
     ),
-    read("suggestions", ids, [s.suggestion], () =>
-      tx.select().from(s.suggestion).where(where(s.suggestion)),
+    [s.specificationRevision],
+  ),
+  threads: entry(
+    compiledRead("context.threads", (q, p) =>
+      q.select().from(s.thread).where(ofItems(s.thread, p)),
     ),
-    read("suggestionReviewers", ids, [s.suggestionReviewer], () =>
-      tx.select().from(s.suggestionReviewer).where(where(s.suggestionReviewer)),
+    [s.thread],
+  ),
+  suggestions: entry(
+    compiledRead("context.suggestions", (q, p) =>
+      q.select().from(s.suggestion).where(ofItems(s.suggestion, p)),
     ),
-    read("suggestionDecisions", ids, [s.suggestionDecision], () =>
-      tx.select().from(s.suggestionDecision).where(where(s.suggestionDecision)),
+    [s.suggestion],
+  ),
+  suggestionReviewers: entry(
+    compiledRead("context.suggestionReviewers", (q, p) =>
+      q
+        .select()
+        .from(s.suggestionReviewer)
+        .where(ofItems(s.suggestionReviewer, p)),
     ),
-    read("reviews", ids, [s.review], () =>
-      tx.select().from(s.review).where(where(s.review)),
+    [s.suggestionReviewer],
+  ),
+  suggestionDecisions: entry(
+    compiledRead("context.suggestionDecisions", (q, p) =>
+      q
+        .select()
+        .from(s.suggestionDecision)
+        .where(ofItems(s.suggestionDecision, p)),
     ),
-    read("assignments", ids, [s.reviewAssignment, s.review], () =>
-      tx
+    [s.suggestionDecision],
+  ),
+  reviews: entry(
+    compiledRead("context.reviews", (q, p) =>
+      q.select().from(s.review).where(ofItems(s.review, p)),
+    ),
+    [s.review],
+  ),
+  assignments: entry(
+    compiledRead("context.assignments", (q, p) =>
+      q
         .select()
         .from(s.reviewAssignment)
         .where(
           and(
-            eq(s.reviewAssignment.organizationId, organizationId),
+            eq(s.reviewAssignment.organizationId, p.organizationId!),
             inArray(
               s.reviewAssignment.reviewId,
-              tx
+              q
                 .select({ id: s.review.id })
                 .from(s.review)
-                .where(where(s.review)),
+                .where(ofItems(s.review, p)),
             ),
           ),
         ),
     ),
-    read("approvals", ids, [s.approval], () =>
-      tx.select().from(s.approval).where(where(s.approval)),
+    [s.reviewAssignment, s.review],
+  ),
+  approvals: entry(
+    compiledRead("context.approvals", (q, p) =>
+      q.select().from(s.approval).where(ofItems(s.approval, p)),
     ),
-    read("itemLabels", ids, [s.workItemLabel], () =>
-      tx.select().from(s.workItemLabel).where(where(s.workItemLabel)),
+    [s.approval],
+  ),
+  labels: entry(
+    compiledRead("context.itemLabels", (q, p) =>
+      q.select().from(s.workItemLabel).where(ofItems(s.workItemLabel, p)),
     ),
-    read("signOffs", ids, [s.readinessSignOff, s.specificationRevision], () =>
-      tx
+    [s.workItemLabel],
+  ),
+  signOffs: entry(
+    compiledRead("context.signOffs", (q, p) =>
+      q
         .select({
           workItemId: s.readinessSignOff.workItemId,
           checkId: s.readinessSignOff.checkId,
@@ -1199,17 +1287,20 @@ async function loadItemContext(
         )
         .where(
           and(
-            where(s.readinessSignOff),
+            ofItems(s.readinessSignOff, p),
             isNull(s.readinessSignOff.withdrawnAt),
           ),
         )
         .orderBy(asc(s.readinessSignOff.createdAt)),
     ),
-    // The latest completed Lictory Intelligence review of each item: only the
-    // revision it analysed and the severities of its findings about the item,
-    // never the findings themselves.
-    read("intelligenceReviews", ids, [s.aiRun], () =>
-      tx
+    [s.readinessSignOff, s.specificationRevision],
+  ),
+  // The latest completed Lictory Intelligence review of each item: only the
+  // revision it analysed and the severities of its findings about the item,
+  // never the findings themselves.
+  intelligenceReviews: entry(
+    compiledRead("context.intelligenceReviews", (q, p) =>
+      q
         .selectDistinctOn([s.aiRun.workItemId], {
           id: s.aiRun.id,
           workItemId: s.aiRun.workItemId,
@@ -1228,32 +1319,141 @@ async function loadItemContext(
         .from(s.aiRun)
         .where(
           and(
-            where(s.aiRun),
+            ofItems(s.aiRun, p),
             eq(s.aiRun.kind, "item_review"),
             eq(s.aiRun.status, "completed"),
           ),
         )
         .orderBy(s.aiRun.workItemId, desc(s.aiRun.createdAt)),
     ),
-  ]);
+    [s.aiRun],
+  ),
+};
+type ItemContextRows = {
+  [K in keyof typeof itemContextEntries]: NonNullable<
+    (typeof itemContextEntries)[K]["read"]["row"]
+  >[];
+};
+
+// What an item context reads for these items, with the values it reads
+// with: the context of every item, the history of `historyFor`, and the
+// configuration unless the caller holds it.
+function itemContextPlan(
+  items: ItemRow[],
+  historyFor: string[],
+  known?: ItemConfiguration,
+) {
+  const ids = items.map((i) => i.id);
+  const historyIds = historyFor.filter((id) => ids.includes(id));
+  const baselineIds = [
+    ...new Set(
+      items.flatMap((item) =>
+        [item.committedRevisionId, item.deliveredRevisionId].filter(
+          (id): id is string => Boolean(id),
+        ),
+      ),
+    ),
+  ];
+  // A directory lists each project's latest readiness checks only; items
+  // still pinned to earlier ones name them. Without a known configuration
+  // every revision is read anyway.
+  const pinnedIds = known
+    ? [
+        ...new Set(
+          items.flatMap((item) =>
+            item.readinessRevisionId &&
+            !known.readinessRevisions.has(item.readinessRevisionId)
+              ? [item.readinessRevisionId]
+              : [],
+          ),
+        ),
+      ]
+    : [];
+  const e = itemContextEntries;
+  const some = ids.length > 0;
+  return {
+    entries: {
+      ...(known ? {} : configurationEntries),
+      baselines: baselineIds.length > 0 && e.baselines,
+      pinned: pinnedIds.length > 0 && e.pinned,
+      currentRevisions: some && e.currentRevisions,
+      history: historyIds.length > 0 && e.history,
+      threads: some && e.threads,
+      suggestions: some && e.suggestions,
+      suggestionReviewers: some && e.suggestionReviewers,
+      suggestionDecisions: some && e.suggestionDecisions,
+      reviews: some && e.reviews,
+      assignments: some && e.assignments,
+      approvals: some && e.approvals,
+      labels: some && e.labels,
+      signOffs: some && e.signOffs,
+      intelligenceReviews: some && e.intelligenceReviews,
+    } as Record<string, Entry<unknown> | false>,
+    values: { itemIds: ids, historyIds, baselineIds, pinnedIds },
+  };
+}
+
+// The item context from its rows (`itemContextPlan`).
+function assembleItemContext(
+  rows: Record<string, unknown[]>,
+  known?: ItemConfiguration,
+) {
+  const r = rows as ItemContextRows &
+    Partial<Parameters<typeof assembleConfiguration>[0]>;
+  const base =
+    known ??
+    assembleConfiguration(r as Parameters<typeof assembleConfiguration>[0]);
+  const configuration = {
+    ...base,
+    readinessRevisions: r.pinned.length
+      ? new Map([
+          ...base.readinessRevisions,
+          ...r.pinned.map((x) => [x.id, x] as const),
+        ])
+      : base.readinessRevisions,
+    baselineNumbers: new Map(r.baselines.map((x) => [x.id, x.number])),
+  };
   const revisions = new Map<string, RevisionRow[]>();
-  for (const r of currentRevisions) revisions.set(r.workItemId, [r]);
-  for (const [workItemId, rows] of groupBy(history, (r) => r.workItemId))
-    revisions.set(workItemId, rows);
+  for (const x of r.currentRevisions) revisions.set(x.workItemId, [x]);
+  for (const [workItemId, history] of groupBy(r.history, (x) => x.workItemId))
+    revisions.set(workItemId, history);
   return indexItemContext({
     ...configuration,
     revisions,
-    threads,
-    suggestions,
-    suggestionReviewers,
-    suggestionDecisions,
-    reviews,
-    assignments,
-    approvals,
-    labels,
-    signOffs,
-    intelligenceReviews,
+    threads: r.threads,
+    suggestions: r.suggestions,
+    suggestionReviewers: r.suggestionReviewers,
+    suggestionDecisions: r.suggestionDecisions,
+    reviews: r.reviews,
+    assignments: r.assignments,
+    approvals: r.approvals,
+    labels: r.labels,
+    signOffs: r.signOffs,
+    intelligenceReviews: r.intelligenceReviews,
   });
+}
+
+// Everything a list, inbox or readiness evaluation needs about a set of items.
+// Lists and readiness need only each item's current revision; the full history
+// (with its content) is loaded only for `historyFor`, the items being opened.
+// One statement (`compiled-reads.ts`).
+async function loadItemContext(
+  tx: Tx,
+  organizationId: string,
+  items: ItemRow[],
+  historyFor: string[] = [],
+  // The organization's configuration when the caller already holds it.
+  known?: ItemConfiguration,
+  reads?: ScopeReads,
+) {
+  const plan = itemContextPlan(items, historyFor, known);
+  return assembleItemContext(
+    await fetchEntries(tx, reads, plan.entries, {
+      organizationId,
+      ...plan.values,
+    }),
+    known,
+  );
 }
 function groupBy<T>(rows: T[], key: (row: T) => string) {
   const groups = new Map<string, T[]>();
@@ -1610,30 +1810,566 @@ function scopeRead(reads: ScopeReads | undefined, scope: object) {
       : Promise.resolve(run());
 }
 
-// The entities of a scope, and with a selection the readiness of every
-// selected item (the command's own item's is among the entities as well).
-async function readScope(
-  tx: Tx,
-  scope: Pick<Scope, "organizationId" | "projectId">,
+// The reads of a selection (`ScopeSelection`): its items and their
+// children, pull requests and reviews, the item context, and the detail of
+// the items in `p.detail`, keyed by `p.selected` and sent as one statement.
+const selectionEntries = {
+  items: entry(
+    compiledRead("selection.items", (q, p) =>
+      q
+        .select()
+        .from(s.workItem)
+        .where(
+          and(
+            eq(s.workItem.organizationId, p.organizationId!),
+            eq(s.workItem.projectId, p.projectId!),
+            anyOf(s.workItem.id, p.selected!),
+          ),
+        )
+        .orderBy(asc(s.workItem.createdAt)),
+    ),
+    [s.workItem],
+  ),
+  // Summaries count an item's children.
+  children: entry(
+    compiledRead("selection.children", (q, p) =>
+      q
+        .select()
+        .from(s.workItem)
+        .where(
+          and(
+            eq(s.workItem.organizationId, p.organizationId!),
+            anyOf(s.workItem.parentId, p.selected!),
+          ),
+        ),
+    ),
+    [s.workItem],
+  ),
+  pullRequests: entry(
+    compiledRead("selection.pullRequests", (q, p) =>
+      q
+        .select()
+        .from(s.specificationPullRequest)
+        .where(selectedPullRequests(p)),
+    ),
+    [s.specificationPullRequest],
+  ),
+  pullRequestReviews: entry(
+    compiledRead("selection.pullRequestReviews", (q, p) =>
+      q
+        .select()
+        .from(s.pullRequestReview)
+        .where(
+          and(
+            eq(s.pullRequestReview.organizationId, p.organizationId!),
+            inArray(
+              s.pullRequestReview.pullRequestId,
+              q
+                .select({ id: s.specificationPullRequest.id })
+                .from(s.specificationPullRequest)
+                .where(selectedPullRequests(p)),
+            ),
+          ),
+        ),
+    ),
+    [s.pullRequestReview, s.specificationPullRequest],
+  ),
+  labels: entry(
+    compiledRead("selection.labels", (q, p) =>
+      q
+        .select()
+        .from(s.label)
+        .where(
+          and(
+            eq(s.label.organizationId, p.organizationId!),
+            eq(s.label.projectId, p.projectId!),
+          ),
+        ),
+    ),
+    [s.label],
+  ),
+  milestones: entry(
+    compiledRead("selection.milestones", (q, p) =>
+      q
+        .select()
+        .from(s.milestone)
+        .where(
+          and(
+            eq(s.milestone.organizationId, p.organizationId!),
+            eq(s.milestone.projectId, p.projectId!),
+          ),
+        ),
+    ),
+    [s.milestone],
+  ),
+  // A relation is projected in the project of the item it leaves.
+  relations: entry(
+    compiledRead("selection.relations", (q, p) =>
+      q
+        .select({
+          relation: s.workItemRelation,
+          projectId: s.workItem.projectId,
+        })
+        .from(s.workItemRelation)
+        .innerJoin(
+          s.workItem,
+          and(
+            eq(s.workItem.organizationId, s.workItemRelation.organizationId),
+            eq(s.workItem.id, s.workItemRelation.fromId),
+          ),
+        )
+        .where(
+          and(
+            eq(s.workItemRelation.organizationId, p.organizationId!),
+            or(
+              anyOf(s.workItemRelation.id, p.relationIds!),
+              anyOf(s.workItemRelation.fromId, p.relationFromIds!),
+            ),
+          ),
+        )
+        .orderBy(asc(s.workItemRelation.createdAt)),
+    ),
+    [s.workItemRelation, s.workItem],
+  ),
+  // The project's live claims (`claimOrganizationEntities`): a command on
+  // one item can move the claim of another.
+  claims: entry(
+    compiledRead("selection.claims", (q, p) =>
+      q
+        .select()
+        .from(s.workItemClaim)
+        .where(
+          and(
+            eq(s.workItemClaim.organizationId, p.organizationId!),
+            inArray(s.workItemClaim.state, [...liveClaimStates]),
+            eq(s.workItemClaim.projectId, p.projectId!),
+          ),
+        )
+        .orderBy(asc(s.workItemClaim.createdAt)),
+    ),
+    [s.workItemClaim],
+  ),
+};
+function selectedPullRequests(p: Record<string, Placeholder>) {
+  return and(
+    eq(s.specificationPullRequest.organizationId, p.organizationId!),
+    isNull(s.specificationPullRequest.deletedAt),
+    anyOf(s.specificationPullRequest.workItemId, p.selected!),
+  );
+}
+
+// The reads that depend on rows a scope read first, by the ids those rows
+// name, for a selection and a whole project alike.
+const dependentEntries = {
+  // Result hashes need the commit graph of items with an open pull request
+  // (`p.openItems`).
+  pullRequestBranches: entry(
+    compiledRead("scope.pullRequestBranches", (q, p) =>
+      q
+        .select()
+        .from(s.specificationBranch)
+        .where(
+          and(
+            eq(s.specificationBranch.organizationId, p.organizationId!),
+            anyOf(s.specificationBranch.workItemId, p.openItems!),
+            isNull(s.specificationBranch.deletedAt),
+          ),
+        ),
+    ),
+    [s.specificationBranch],
+  ),
+  pullRequestCommits: entry(
+    compiledRead("scope.pullRequestCommits", (q, p) =>
+      q
+        .select()
+        .from(s.specificationCommit)
+        .where(
+          and(
+            eq(s.specificationCommit.organizationId, p.organizationId!),
+            anyOf(s.specificationCommit.workItemId, p.openItems!),
+          ),
+        ),
+    ),
+    [s.specificationCommit],
+  ),
+  // Pending pull request reviewers expand disciplines to their members:
+  // read only when there are reviews to expand.
+  disciplineMembers: entry(
+    compiledRead("scope.disciplineMembers", (q, p) =>
+      q
+        .select()
+        .from(s.disciplineMember)
+        .where(eq(s.disciplineMember.organizationId, p.organizationId!)),
+    ),
+    [s.disciplineMember],
+  ),
+  // The open questions of the live claims `p.claimIds`.
+  claimQuestions: entry(
+    compiledRead("scope.claimQuestions", (q, p) =>
+      q
+        .select({
+          claimId: s.claimQuestion.claimId,
+          threadId: s.claimQuestion.threadId,
+        })
+        .from(s.claimQuestion)
+        .where(
+          and(
+            eq(s.claimQuestion.organizationId, p.organizationId!),
+            anyOf(s.claimQuestion.claimId, p.claimIds!),
+            isNull(s.claimQuestion.resolvedAt),
+          ),
+        )
+        .orderBy(asc(s.claimQuestion.askedAt), asc(s.claimQuestion.id)),
+    ),
+    [s.claimQuestion],
+  ),
+  // The messages of the discussions `p.threadIds`.
+  messages: entry(
+    compiledRead("scope.messages", (q, p) =>
+      q
+        .select()
+        .from(s.threadMessage)
+        .where(
+          and(
+            eq(s.threadMessage.organizationId, p.organizationId!),
+            anyOf(s.threadMessage.threadId, p.threadIds!),
+          ),
+        )
+        .orderBy(asc(s.threadMessage.createdAt), asc(s.threadMessage.id)),
+    ),
+    [s.threadMessage],
+  ),
+};
+
+// The item-scope detail of the items `p.detail`, read alike for a selection
+// and a whole project.
+const detailEntries = {
+  branches: entry(
+    compiledRead("detail.branches", (q, p) =>
+      q
+        .select()
+        .from(s.specificationBranch)
+        .where(
+          and(
+            eq(s.specificationBranch.organizationId, p.organizationId!),
+            anyOf(s.specificationBranch.workItemId, p.detail!),
+            isNull(s.specificationBranch.deletedAt),
+          ),
+        ),
+    ),
+    [s.specificationBranch],
+  ),
+  commits: entry(
+    compiledRead("detail.commits", (q, p) =>
+      q
+        .select()
+        .from(s.specificationCommit)
+        .where(
+          and(
+            eq(s.specificationCommit.organizationId, p.organizationId!),
+            anyOf(s.specificationCommit.workItemId, p.detail!),
+          ),
+        ),
+    ),
+    [s.specificationCommit],
+  ),
+  activity: entry(
+    compiledRead("detail.activity", (q, p) =>
+      q
+        .select()
+        .from(s.activity)
+        .where(
+          and(
+            eq(s.activity.organizationId, p.organizationId!),
+            anyOf(s.activity.workItemId, p.detail!),
+          ),
+        )
+        .orderBy(asc(s.activity.createdAt)),
+    ),
+    [s.activity],
+  ),
+  decisions: entry(
+    compiledRead("detail.decisions", (q, p) =>
+      q
+        .select()
+        .from(s.decision)
+        .where(
+          and(
+            eq(s.decision.organizationId, p.organizationId!),
+            anyOf(s.decision.workItemId, p.detail!),
+          ),
+        )
+        .orderBy(asc(s.decision.createdAt)),
+    ),
+    [s.decision],
+  ),
+  // Recent Lictory Intelligence runs of one item (`aiRunEntities`).
+  runs: entry(
+    compiledRead("detail.runs", (q, p) =>
+      q
+        .select()
+        .from(s.aiRun)
+        .where(
+          and(
+            eq(s.aiRun.organizationId, p.organizationId!),
+            anyOf(s.aiRun.workItemId, p.detail!),
+          ),
+        )
+        .orderBy(desc(s.aiRun.createdAt))
+        .limit(recentRuns),
+    ),
+    [s.aiRun],
+  ),
+  // The items' open drafts, without their stored document. The stored
+  // sequence advances with every typing batch and is never projected; only
+  // whether stored edits exist beyond the last saved cut (`draftEntity`).
+  drafts: entry(
+    compiledRead("detail.drafts", (q, p) =>
+      q
+        .select({
+          id: s.specificationDraft.id,
+          organizationId: s.specificationDraft.organizationId,
+          workItemId: s.specificationDraft.workItemId,
+          branchId: s.specificationDraft.branchId,
+          epoch: s.specificationDraft.epoch,
+          committedSequence: s.specificationDraft.committedSequence,
+          sequence: s.specificationDraft.sequence,
+          baseRevisionId: s.specificationDraft.baseRevisionId,
+          baseCommitId: s.specificationDraft.baseCommitId,
+        })
+        .from(s.specificationDraft)
+        .where(
+          and(
+            eq(s.specificationDraft.organizationId, p.organizationId!),
+            anyOf(s.specificationDraft.workItemId, p.detail!),
+            isNull(s.specificationDraft.fencedAt),
+          ),
+        )
+        .orderBy(
+          asc(s.specificationDraft.createdAt),
+          asc(s.specificationDraft.id),
+        ),
+    ),
+    [s.specificationDraft],
+  ),
+};
+
+// The discussions whose messages a scope projects: those of the items in
+// detail, leaving out discussions on deleted pull requests.
+function detailThreadIds(
+  threads: ThreadRow[],
+  pullRequests: { id: string; workItemId: string }[],
   workItemIds: string[],
-  selection?: ScopeSelection,
-  // The command's reads, for the snapshot after it to reuse what did not
-  // change (`scope-reads.ts`).
-  reads?: ScopeReads,
-  // Every item's readiness as well, for a whole project.
-  options: { readiness?: boolean } = {},
-): Promise<{
-  entities: Entity[];
-  readiness: Map<string, EntityOf<"readiness">>;
-}> {
-  const { organizationId, projectId } = scope;
-  const selected = selection?.itemIds;
-  const none = Promise.resolve([] as never[]);
+) {
+  const inDetail = new Set(workItemIds);
+  const active = new Set(
+    pullRequests.filter((p) => inDetail.has(p.workItemId)).map((p) => p.id),
+  );
+  return threads
+    .filter(
+      (t) =>
+        inDetail.has(t.workItemId) &&
+        (!t.pullRequestId || active.has(t.pullRequestId)),
+    )
+    .map((t) => t.id);
+}
+
+// The dependent reads (`dependentEntries`) for the pull requests, reviews
+// and discussions read first.
+function dependentPlan(
+  pullRequests: ScopeRows["pullRequests"],
+  prReviews: ScopeRows["prReviews"],
+  threadIds: string[],
+) {
+  const openItems = [
+    ...new Set(
+      pullRequests.filter((p) => p.status === "open").map((p) => p.workItemId),
+    ),
+  ];
+  const d = dependentEntries;
+  return {
+    entries: {
+      pullRequestBranches: openItems.length > 0 && d.pullRequestBranches,
+      pullRequestCommits: openItems.length > 0 && d.pullRequestCommits,
+      disciplineMembers: prReviews.length > 0 && d.disciplineMembers,
+      messages: threadIds.length > 0 && d.messages,
+    },
+    values: { openItems, threadIds },
+  };
+}
+
+type ClaimRow = typeof s.workItemClaim.$inferSelect;
+// The rows a scope's entities are computed from.
+type ScopeRows = {
+  projects: (typeof s.project.$inferSelect)[];
+  // A selection's live claims, when it reads them.
+  claims?: {
+    rows: ClaimRow[];
+    questions: { claimId: string; threadId: string }[];
+  };
+  items: ItemRow[];
+  childRows: ItemRow[];
+  pullRequests: (typeof s.specificationPullRequest.$inferSelect)[];
+  prReviews: (typeof s.pullRequestReview.$inferSelect)[];
+  labels: (typeof s.label.$inferSelect)[];
+  milestones: (typeof s.milestone.$inferSelect)[];
+  relations: (typeof s.workItemRelation.$inferSelect & {
+    projectId: string;
+  })[];
+  ctx: ItemContext;
+  prBranches: (typeof s.specificationBranch.$inferSelect)[];
+  prCommits: (typeof s.specificationCommit.$inferSelect)[];
+  disciplineMemberships: (typeof s.disciplineMember.$inferSelect)[];
+  detail: DetailRows;
+};
+type DetailRows = {
+  branchRows: (typeof s.specificationBranch.$inferSelect)[];
+  commitRows: (typeof s.specificationCommit.$inferSelect)[];
+  messages: (typeof s.threadMessage.$inferSelect)[];
+  activity: (typeof s.activity.$inferSelect)[];
+  decisions: (typeof s.decision.$inferSelect)[];
+  // Undefined when read by `aiRunEntities` (several items).
+  runs?: (typeof s.aiRun.$inferSelect)[];
+  drafts: ProjectedDraftRow[];
+};
+
+// A selection's rows: one statement, and a second only for what depends on
+// the rows read first (`dependentEntries`, baselines and pinned readiness
+// checks).
+async function selectionRows(
+  tx: Tx,
+  organizationId: string,
+  projectId: string,
+  workItemIds: string[],
+  selection: ScopeSelection,
+  reads: ScopeReads | undefined,
+): Promise<ScopeRows> {
+  const selected = selection.itemIds;
+  const some = selected.length > 0;
+  const relationIds = selection.relations?.ids ?? [];
+  const relationFromIds = selection.relations?.fromIds ?? [];
+  const e = selectionEntries;
+  const d = detailEntries;
+  const detail = workItemIds.length > 0;
+  const rows = await fetchEntries(
+    tx,
+    reads,
+    {
+      items: some && e.items,
+      children: some && e.children,
+      pullRequests: some && e.pullRequests,
+      pullRequestReviews: some && e.pullRequestReviews,
+      labels: selection.labels && e.labels,
+      milestones: selection.milestones && e.milestones,
+      relations:
+        (relationIds.length > 0 || relationFromIds.length > 0) && e.relations,
+      claims: selection.claims && e.claims,
+      // The context of the selected items (`itemContextEntries`): those that
+      // do not exist read nothing.
+      currentRevisions: some && itemContextEntries.currentRevisions,
+      threads: some && itemContextEntries.threads,
+      suggestions: some && itemContextEntries.suggestions,
+      suggestionReviewers: some && itemContextEntries.suggestionReviewers,
+      suggestionDecisions: some && itemContextEntries.suggestionDecisions,
+      reviews: some && itemContextEntries.reviews,
+      assignments: some && itemContextEntries.assignments,
+      approvals: some && itemContextEntries.approvals,
+      itemLabels: some && itemContextEntries.labels,
+      signOffs: some && itemContextEntries.signOffs,
+      intelligenceReviews: some && itemContextEntries.intelligenceReviews,
+      history: detail && itemContextEntries.history,
+      branches: detail && d.branches,
+      commits: detail && d.commits,
+      activity: detail && d.activity,
+      decisions: detail && d.decisions,
+      runs: workItemIds.length === 1 && d.runs,
+      drafts: detail && d.drafts,
+    },
+    {
+      organizationId,
+      projectId,
+      selected,
+      itemIds: selected,
+      historyIds: workItemIds,
+      detail: workItemIds,
+      relationIds,
+      relationFromIds,
+    },
+  );
+  const items = rows.items as ItemRow[];
+  const pullRequests = rows.pullRequests as ScopeRows["pullRequests"];
+  const prReviews = rows.pullRequestReviews as ScopeRows["prReviews"];
+  const claims = rows.claims as ClaimRow[];
+  const claimIds = claims.map((c) => c.id);
+  const context = itemContextPlan(items, workItemIds, selection.configuration);
+  const dependent = dependentPlan(
+    pullRequests,
+    prReviews,
+    detailThreadIds(rows.threads, pullRequests, workItemIds),
+  );
+  const more = await fetchEntries(
+    tx,
+    reads,
+    {
+      baselines: context.entries.baselines!,
+      pinned: context.entries.pinned!,
+      ...dependent.entries,
+      claimQuestions: claimIds.length > 0 && dependentEntries.claimQuestions,
+    },
+    { organizationId, ...context.values, ...dependent.values, claimIds },
+  );
+  const ctx = assembleItemContext(
+    {
+      ...rows,
+      labels: rows.itemLabels,
+      baselines: more.baselines,
+      pinned: more.pinned,
+    },
+    selection.configuration,
+  );
+  return {
+    projects: [selection.project],
+    claims: selection.claims
+      ? { rows: claims, questions: more.claimQuestions }
+      : undefined,
+    items,
+    childRows: rows.children,
+    pullRequests,
+    prReviews,
+    labels: rows.labels,
+    milestones: rows.milestones,
+    relations: (
+      rows.relations as {
+        relation: typeof s.workItemRelation.$inferSelect;
+        projectId: string;
+      }[]
+    ).map((row) => ({ ...row.relation, projectId: row.projectId })),
+    ctx,
+    prBranches: more.pullRequestBranches,
+    prCommits: more.pullRequestCommits,
+    disciplineMemberships: more.disciplineMembers,
+    detail: {
+      branchRows: rows.branches,
+      commitRows: rows.commits,
+      messages: more.messages,
+      activity: rows.activity,
+      decisions: rows.decisions,
+      runs: workItemIds.length === 1 ? rows.runs : undefined,
+      drafts: rows.drafts,
+    },
+  };
+}
+
+// The rows of a whole project, or with no project of the organization:
+// read in the order their dependencies allow.
+async function wholeScopeRows(
+  tx: Tx,
+  organizationId: string,
+  projectId: string | undefined,
+  workItemIds: string[],
+  reads: ScopeReads | undefined,
+): Promise<ScopeRows> {
   const read = scopeRead(reads, { organizationId, projectId });
-  const entity = (type: Entity["type"], row: object) =>
-    reads
-      ? reads.entity(row, type, () => serialize(type, row))
-      : serialize(type, row);
   const projectFilter = <
     T extends { organizationId: AnyPgColumn; projectId: AnyPgColumn },
   >(
@@ -1653,244 +2389,218 @@ async function readScope(
     and(
       eq(s.specificationPullRequest.organizationId, organizationId),
       isNull(s.specificationPullRequest.deletedAt),
-      selected
-        ? anyOf(s.specificationPullRequest.workItemId, selected)
-        : projectId
-          ? inArray(s.specificationPullRequest.workItemId, scopeItemIds())
-          : undefined,
+      projectId
+        ? inArray(s.specificationPullRequest.workItemId, scopeItemIds())
+        : undefined,
     );
-  // A relation is projected in the project of the item it leaves.
-  const relationIds = selection?.relations?.ids ?? [];
-  const relationFromIds = selection?.relations?.fromIds ?? [];
   const [
     projects,
+    items,
+    pullRequests,
+    prReviews,
+    labels,
+    milestones,
+    relationRows,
+    detail,
+  ] = await Promise.all([
+    read("project", null, [s.project], () =>
+      tx
+        .select()
+        .from(s.project)
+        .where(
+          and(
+            eq(s.project.organizationId, organizationId),
+            projectId ? eq(s.project.id, projectId) : undefined,
+          ),
+        ),
+    ),
+    read("items", null, [s.workItem], () =>
+      tx
+        .select()
+        .from(s.workItem)
+        .where(projectFilter(s.workItem))
+        .orderBy(asc(s.workItem.createdAt)),
+    ),
+    read("pullRequests", null, [s.specificationPullRequest, s.workItem], () =>
+      tx.select().from(s.specificationPullRequest).where(scopePullRequests()),
+    ),
+    read(
+      "pullRequestReviews",
+      null,
+      [s.pullRequestReview, s.specificationPullRequest, s.workItem],
+      () =>
+        tx
+          .select()
+          .from(s.pullRequestReview)
+          .where(
+            and(
+              eq(s.pullRequestReview.organizationId, organizationId),
+              inArray(
+                s.pullRequestReview.pullRequestId,
+                tx
+                  .select({ id: s.specificationPullRequest.id })
+                  .from(s.specificationPullRequest)
+                  .where(scopePullRequests()),
+              ),
+            ),
+          ),
+    ),
+    read("labels", null, [s.label], () =>
+      tx.select().from(s.label).where(projectFilter(s.label)),
+    ),
+    read("milestones", null, [s.milestone], () =>
+      tx.select().from(s.milestone).where(projectFilter(s.milestone)),
+    ),
+    read("relations", null, [s.workItemRelation, s.workItem], () =>
+      tx
+        .select()
+        .from(s.workItemRelation)
+        .where(
+          and(
+            eq(s.workItemRelation.organizationId, organizationId),
+            projectId
+              ? inArray(s.workItemRelation.fromId, scopeItemIds())
+              : undefined,
+          ),
+        )
+        .orderBy(asc(s.workItemRelation.createdAt)),
+    ),
+    detailRows(tx, organizationId, workItemIds, reads),
+  ]);
+  if (projectId) requireValue(projects[0]);
+  const context = itemContextPlan(items, workItemIds);
+  const dependent = dependentPlan(pullRequests, prReviews, []);
+  const rows = await fetchEntries(
+    tx,
+    reads,
+    { ...context.entries, ...dependent.entries },
+    { organizationId, ...context.values, ...dependent.values },
+  );
+  const ctx = assembleItemContext(rows);
+  // Messages need the discussions just read.
+  const threadIds = detailThreadIds(ctx.threads, pullRequests, workItemIds);
+  const { messages } = await fetchEntries(
+    tx,
+    reads,
+    { messages: threadIds.length > 0 && dependentEntries.messages },
+    { organizationId, threadIds },
+  );
+  const itemProject = new Map(items.map((i) => [i.id, i.projectId]));
+  return {
+    projects,
+    items,
+    childRows: [],
+    pullRequests,
+    prReviews,
+    labels,
+    milestones,
+    relations: relationRows.flatMap((r) => {
+      const fromProject = itemProject.get(r.fromId);
+      return fromProject ? [{ ...r, projectId: fromProject }] : [];
+    }),
+    ctx,
+    prBranches: rows.pullRequestBranches,
+    prCommits: rows.pullRequestCommits,
+    disciplineMemberships: rows.disciplineMembers,
+    detail: { ...detail, messages },
+  };
+}
+
+async function detailRows(
+  tx: Tx,
+  organizationId: string,
+  workItemIds: string[],
+  reads: ScopeReads | undefined,
+): Promise<DetailRows> {
+  if (!workItemIds.length)
+    return {
+      branchRows: [],
+      commitRows: [],
+      messages: [],
+      activity: [],
+      decisions: [],
+      runs: [],
+      drafts: [],
+    };
+  const d = detailEntries;
+  const single = workItemIds.length === 1;
+  const rows = await fetchEntries(
+    tx,
+    reads,
+    {
+      branches: d.branches,
+      commits: d.commits,
+      activity: d.activity,
+      decisions: d.decisions,
+      runs: single && d.runs,
+      drafts: d.drafts,
+    },
+    { organizationId, detail: workItemIds },
+  );
+  return {
+    branchRows: rows.branches,
+    commitRows: rows.commits,
+    // Read with the discussions (`wholeScopeRows`).
+    messages: [],
+    activity: rows.activity,
+    decisions: rows.decisions,
+    runs: single ? rows.runs : undefined,
+    drafts: rows.drafts,
+  };
+}
+
+// The entities of a scope, and with a selection the readiness of every
+// selected item (the command's own item's is among the entities as well).
+async function readScope(
+  tx: Tx,
+  scope: Pick<Scope, "organizationId" | "projectId">,
+  workItemIds: string[],
+  selection?: ScopeSelection,
+  // The command's reads, for the snapshot after it to reuse what did not
+  // change (`scope-reads.ts`).
+  reads?: ScopeReads,
+  // Every item's readiness as well, for a whole project.
+  options: { readiness?: boolean } = {},
+): Promise<{
+  entities: Entity[];
+  readiness: Map<string, EntityOf<"readiness">>;
+}> {
+  const { organizationId, projectId } = scope;
+  const entity = (type: Entity["type"], row: object) =>
+    reads
+      ? reads.entity(row, type, () => serialize(type, row))
+      : serialize(type, row);
+  const {
+    projects,
+    claims,
     items,
     childRows,
     pullRequests,
     prReviews,
     labels,
     milestones,
-    relationRows,
-  ] = await Promise.all([
-    selection
-      ? [selection.project]
-      : read("project", null, [s.project], () =>
-          tx
-            .select()
-            .from(s.project)
-            .where(
-              and(
-                eq(s.project.organizationId, organizationId),
-                projectId ? eq(s.project.id, projectId) : undefined,
-              ),
-            ),
-        ),
-    selected && !selected.length
-      ? none
-      : read("items", selected ?? null, [s.workItem], () =>
-          tx
-            .select()
-            .from(s.workItem)
-            .where(
-              and(
-                projectFilter(s.workItem),
-                selected ? anyOf(s.workItem.id, selected) : undefined,
-              ),
-            )
-            .orderBy(asc(s.workItem.createdAt)),
-        ),
-    // Summaries count an item's children; a whole project already holds them.
-    selected?.length
-      ? read("children", selected, [s.workItem], () =>
-          tx
-            .select()
-            .from(s.workItem)
-            .where(
-              and(
-                eq(s.workItem.organizationId, organizationId),
-                anyOf(s.workItem.parentId, selected),
-              ),
-            ),
-        )
-      : none,
-    selected && !selected.length
-      ? none
-      : read(
-          "pullRequests",
-          selected ?? null,
-          // With a selection, by item; otherwise every item of the project.
-          selected
-            ? [s.specificationPullRequest]
-            : [s.specificationPullRequest, s.workItem],
-          () =>
-            tx
-              .select()
-              .from(s.specificationPullRequest)
-              .where(scopePullRequests()),
-        ),
-    selected && !selected.length
-      ? none
-      : read(
-          "pullRequestReviews",
-          selected ?? null,
-          selected
-            ? [s.pullRequestReview, s.specificationPullRequest]
-            : [s.pullRequestReview, s.specificationPullRequest, s.workItem],
-          () =>
-            tx
-              .select()
-              .from(s.pullRequestReview)
-              .where(
-                and(
-                  eq(s.pullRequestReview.organizationId, organizationId),
-                  inArray(
-                    s.pullRequestReview.pullRequestId,
-                    tx
-                      .select({ id: s.specificationPullRequest.id })
-                      .from(s.specificationPullRequest)
-                      .where(scopePullRequests()),
-                  ),
-                ),
-              ),
-        ),
-    selection && !selection.labels
-      ? none
-      : read("labels", null, [s.label], () =>
-          tx.select().from(s.label).where(projectFilter(s.label)),
-        ),
-    selection && !selection.milestones
-      ? none
-      : read("milestones", null, [s.milestone], () =>
-          tx.select().from(s.milestone).where(projectFilter(s.milestone)),
-        ),
-    selection
-      ? relationIds.length || relationFromIds.length
-        ? read(
-            "relations",
-            { relationIds, relationFromIds },
-            [s.workItemRelation, s.workItem],
-            () =>
-              tx
-                .select({
-                  relation: s.workItemRelation,
-                  projectId: s.workItem.projectId,
-                })
-                .from(s.workItemRelation)
-                .innerJoin(
-                  s.workItem,
-                  and(
-                    eq(
-                      s.workItem.organizationId,
-                      s.workItemRelation.organizationId,
-                    ),
-                    eq(s.workItem.id, s.workItemRelation.fromId),
-                  ),
-                )
-                .where(
-                  and(
-                    eq(s.workItemRelation.organizationId, organizationId),
-                    or(
-                      relationIds.length
-                        ? anyOf(s.workItemRelation.id, relationIds)
-                        : undefined,
-                      relationFromIds.length
-                        ? anyOf(s.workItemRelation.fromId, relationFromIds)
-                        : undefined,
-                    ),
-                  ),
-                )
-                .orderBy(asc(s.workItemRelation.createdAt))
-                .then((rows) =>
-                  rows.map((row) => ({
-                    ...row.relation,
-                    projectId: row.projectId,
-                  })),
-                ),
-          )
-        : none
-      : read("relations", null, [s.workItemRelation, s.workItem], () =>
-          tx
-            .select()
-            .from(s.workItemRelation)
-            .where(
-              and(
-                eq(s.workItemRelation.organizationId, organizationId),
-                projectId
-                  ? inArray(s.workItemRelation.fromId, scopeItemIds())
-                  : undefined,
-              ),
-            )
-            .orderBy(asc(s.workItemRelation.createdAt))
-            .then((rows) => rows.map((row) => ({ ...row, projectId: "" }))),
-        ),
-  ]);
-  if (projectId) requireValue(projects[0]);
+    relations,
+    ctx,
+    prBranches,
+    prCommits,
+    disciplineMemberships,
+    detail,
+  } = selection
+    ? await selectionRows(
+        tx,
+        organizationId,
+        projectId!,
+        workItemIds,
+        selection,
+        reads,
+      )
+    : await wholeScopeRows(tx, organizationId, projectId, workItemIds, reads);
   // The rows summaries are computed from: the scope's items and, for a
   // selection, their children.
   const known = new Set(items.map((item) => item.id));
   const family = selection
     ? [...items, ...childRows.filter((child) => !known.has(child.id))]
     : items;
-  // Result hashes need the commit graph of items with an open pull request.
-  const openPrItemIds = [
-    ...new Set(
-      pullRequests.filter((p) => p.status === "open").map((p) => p.workItemId),
-    ),
-  ];
-  const [ctx, prBranches, prCommits, disciplineMemberships] = await Promise.all(
-    [
-      loadItemContext(
-        tx,
-        organizationId,
-        items,
-        workItemIds,
-        selection?.configuration,
-        reads,
-      ),
-      openPrItemIds.length
-        ? read("prBranches", openPrItemIds, [s.specificationBranch], () =>
-            tx
-              .select()
-              .from(s.specificationBranch)
-              .where(
-                and(
-                  eq(s.specificationBranch.organizationId, organizationId),
-                  anyOf(s.specificationBranch.workItemId, openPrItemIds),
-                  isNull(s.specificationBranch.deletedAt),
-                ),
-              ),
-          )
-        : Promise.resolve([]),
-      openPrItemIds.length
-        ? read("prCommits", openPrItemIds, [s.specificationCommit], () =>
-            tx
-              .select()
-              .from(s.specificationCommit)
-              .where(
-                and(
-                  eq(s.specificationCommit.organizationId, organizationId),
-                  anyOf(s.specificationCommit.workItemId, openPrItemIds),
-                ),
-              ),
-          )
-        : Promise.resolve([]),
-      prReviews.length
-        ? read("disciplineMembers", null, [s.disciplineMember], () =>
-            tx
-              .select()
-              .from(s.disciplineMember)
-              .where(eq(s.disciplineMember.organizationId, organizationId)),
-          )
-        : Promise.resolve([]),
-    ],
-  );
-  const itemProject = new Map(items.map((i) => [i.id, i.projectId]));
-  const relations = selection
-    ? relationRows
-    : relationRows.flatMap((r) => {
-        const fromProject = itemProject.get(r.fromId);
-        return fromProject ? [{ ...r, projectId: fromProject }] : [];
-      });
   const openPullRequests = groupBy(
     pullRequests.filter((p) => p.status === "open"),
     (p) => p.workItemId,
@@ -1945,14 +2655,8 @@ async function readScope(
     // all the same: a command can move the claim of another item than its
     // own. Policies and definitions have their own writers.
     ...(selection
-      ? selection.claims
-        ? await claimOrganizationEntities(
-            tx,
-            organizationId,
-            projectId,
-            "claims",
-            reads,
-          )
+      ? claims
+        ? liveClaimEntities(organizationId, claims.rows, claims.questions)
         : []
       : await claimOrganizationEntities(
           tx,
@@ -1982,74 +2686,18 @@ async function readScope(
       inDetail.has(t.workItemId) &&
       (!t.pullRequestId || activePrIds.has(t.pullRequestId)),
   );
-  const threadIds = threads.map((t) => t.id);
-  const [branchRows, commitRows, messages, activity, runs, decisions] =
-    await Promise.all([
-      read("branches", workItemIds, [s.specificationBranch], () =>
-        tx
-          .select()
-          .from(s.specificationBranch)
-          .where(
-            and(
-              eq(s.specificationBranch.organizationId, organizationId),
-              anyOf(s.specificationBranch.workItemId, workItemIds),
-              isNull(s.specificationBranch.deletedAt),
-            ),
-          ),
-      ),
-      read("commits", workItemIds, [s.specificationCommit], () =>
-        tx
-          .select()
-          .from(s.specificationCommit)
-          .where(
-            and(
-              eq(s.specificationCommit.organizationId, organizationId),
-              anyOf(s.specificationCommit.workItemId, workItemIds),
-            ),
-          ),
-      ),
-      threadIds.length
-        ? read("messages", threadIds, [s.threadMessage], () =>
-            tx
-              .select()
-              .from(s.threadMessage)
-              .where(
-                and(
-                  eq(s.threadMessage.organizationId, organizationId),
-                  anyOf(s.threadMessage.threadId, threadIds),
-                ),
-              )
-              .orderBy(asc(s.threadMessage.createdAt), asc(s.threadMessage.id)),
-          )
-        : Promise.resolve([]),
-      read("activity", workItemIds, [s.activity], () =>
-        tx
-          .select()
-          .from(s.activity)
-          .where(
-            and(
-              eq(s.activity.organizationId, organizationId),
-              anyOf(s.activity.workItemId, workItemIds),
-            ),
-          )
-          .orderBy(asc(s.activity.createdAt)),
-      ),
-      Promise.all(
-        workItemIds.map((id) => aiRunEntities(tx, organizationId, id, reads)),
-      ).then((perItem) => perItem.flat()),
-      read("decisions", workItemIds, [s.decision], () =>
-        tx
-          .select()
-          .from(s.decision)
-          .where(
-            and(
-              eq(s.decision.organizationId, organizationId),
-              anyOf(s.decision.workItemId, workItemIds),
-            ),
-          )
-          .orderBy(asc(s.decision.createdAt)),
-      ),
-    ]);
+  const runs = detail.runs
+    ? detail.runs.map((row) =>
+        reads
+          ? reads.entity(row, "aiRun", () => aiRunEntity(row))
+          : aiRunEntity(row),
+      )
+    : (
+        await Promise.all(
+          workItemIds.map((id) => aiRunEntities(tx, organizationId, id, reads)),
+        )
+      ).flat();
+  const { branchRows, commitRows, messages, activity, decisions } = detail;
   const reviews = ctx.reviews.filter((r) => inDetail.has(r.workItemId));
   const reviewIds = new Set(reviews.map((r) => r.id));
   for (const [type, rows] of [
@@ -2105,16 +2753,18 @@ async function readScope(
         currentRevisionId: ctx.revisions.get(item.id)?.[0]?.id ?? null,
       })),
       reads,
+      claims?.rows,
     )),
   );
   entities.push(...runs);
   entities.push(
-    ...(await specificationDraftEntities(
-      tx,
-      organizationId,
-      workItemIds,
-      reads,
-    )),
+    ...detail.drafts
+      .filter((row) => inDetail.has(row.workItemId))
+      .map((row) =>
+        reads
+          ? reads.entity(row, "specDraft", () => draftEntity(row))
+          : draftEntity(row),
+      ),
   );
   return { entities, readiness: readinessOf };
 }
@@ -2323,6 +2973,67 @@ export type MutationOutcome = {
 };
 export type MutationEffects = { applied?(outcome: MutationOutcome): void };
 
+const receiptRead = compiledRead("receipt", (q, p) =>
+  q
+    .select()
+    .from(s.syncMutation)
+    .where(
+      and(
+        eq(s.syncMutation.organizationId, p.organizationId!),
+        eq(s.syncMutation.id, p.mutationId!),
+      ),
+    ),
+);
+// The item a command names (`p.workItemId`, null for none) and its open
+// project: the command's own (`p.projectId`) or the item's.
+const commandItemRead = compiledRead("commandItem", (q, p) =>
+  q
+    .select()
+    .from(s.workItem)
+    .where(
+      and(
+        eq(s.workItem.organizationId, p.organizationId!),
+        eq(s.workItem.id, p.workItemId!),
+      ),
+    ),
+);
+const commandProjectRead = compiledRead("commandProject", (q, p) =>
+  q
+    .select()
+    .from(s.project)
+    .where(
+      and(
+        eq(s.project.organizationId, p.organizationId!),
+        eq(
+          s.project.id,
+          sql`coalesce(${p.projectId}, (${q
+            .select({ projectId: s.workItem.projectId })
+            .from(s.workItem)
+            .where(
+              and(
+                eq(s.workItem.organizationId, p.organizationId!),
+                eq(s.workItem.id, p.workItemId!),
+              ),
+            )}))`,
+        ),
+        isNull(s.project.archivedAt),
+      ),
+    ),
+);
+
+// The stored directory and organization profile rows (`p.directoryKeys`).
+const storedDirectoryRead = compiledRead("storedDirectory", (q, p) =>
+  q
+    .select({ key: s.syncEntity.key, data: s.syncEntity.data })
+    .from(s.syncEntity)
+    .where(
+      and(
+        eq(s.syncEntity.organizationId, p.organizationId!),
+        anyOf(s.syncEntity.key, p.directoryKeys!),
+      ),
+    ),
+);
+
 // A check run inside the transaction of every applied mutation, after its
 // projections are written. The test suites install one that compares the
 // stored projections with a full rebuild (LICTORY_AUDIT_PROJECTIONS, see
@@ -2351,6 +3062,7 @@ export async function applyMutation(
   // The directory as read at the start, when the command changed none of its
   // inputs: it is then compared with the stored row without being read again.
   let unchangedDirectory: KnownDirectory | undefined;
+  let stored: KnownDirectory["stored"];
   let snapshots: {
     before: Entity[];
     after: Entity[];
@@ -2363,21 +3075,54 @@ export async function applyMutation(
     const fingerprint = createHash("sha256")
       .update(JSON.stringify(c))
       .digest("hex");
-    const [membership, receipts, roster] = await Promise.all([
-      authorize(tx, userId, organizationId),
-      tx
-        .select()
-        .from(s.syncMutation)
-        .where(
-          and(
-            eq(s.syncMutation.organizationId, organizationId),
-            eq(s.syncMutation.id, mutation.id),
-          ),
-        ),
-      // `authorize`, issued with it, holds the member to the two-factor
-      // requirement and the deletion lock.
-      directory(tx, userId, organizationId, { accessChecked: true }),
-    ]);
+    // Membership, the receipt, the directory and the item and project the
+    // command names in one statement: the membership row holds the member to
+    // the two-factor requirement and the deletion lock (`admitted`).
+    const named = {
+      projectId: "projectId" in c ? c.projectId : null,
+      workItemId:
+        !("projectId" in c) && "workItemId" in c ? c.workItemId : null,
+    };
+    const [
+      memberships,
+      receipts,
+      commandItems,
+      commandProjects,
+      storedDirectory,
+      joined,
+      logos,
+      colors,
+      ...shared
+    ] = await readAll(
+      tx,
+      [
+        membershipRead,
+        receiptRead,
+        commandItemRead,
+        commandProjectRead,
+        storedDirectoryRead,
+        ...userOrganizationReads,
+        ...directoryReads,
+      ],
+      {
+        organizationId,
+        userId,
+        mutationId: mutation.id,
+        directoryKeys: [
+          directoryKey(organizationId),
+          organizationProfileKey(organizationId),
+        ],
+        ...named,
+      },
+    );
+    // Commands that write no directory input compare these with the
+    // directory they read here: nothing in between writes them.
+    stored = storedDirectory;
+    const membership = admitted(memberships);
+    const roster: Directory = {
+      organizations: userOrganizations(joined, logos, colors),
+      ...assembleDirectory(shared),
+    };
     const previous = receipts[0];
     if (previous) {
       replayed = true;
@@ -2633,19 +3378,7 @@ export async function applyMutation(
     if ("projectId" in c) projectId = c.projectId;
     else {
       workItemId = c.workItemId;
-      item = requireValue(
-        (
-          await tx
-            .select()
-            .from(s.workItem)
-            .where(
-              and(
-                eq(s.workItem.organizationId, organizationId),
-                eq(s.workItem.id, workItemId),
-              ),
-            )
-        )[0],
-      );
+      item = requireValue(commandItems[0]);
       if (item.archivedAt && c.type !== "archiveWorkItem")
         throw new DomainError(
           "conflict",
@@ -2669,20 +3402,7 @@ export async function applyMutation(
       c.type === "createProject" ? null : projectId,
     );
     if (c.type !== "createProject")
-      projectRow = requireValue(
-        (
-          await tx
-            .select()
-            .from(s.project)
-            .where(
-              and(
-                eq(s.project.organizationId, organizationId),
-                eq(s.project.id, projectId),
-                isNull(s.project.archivedAt),
-              ),
-            )
-        )[0],
-      );
+      projectRow = requireValue(commandProjects[0]);
     if (c.type === "createWorkItem") workItemId = c.workItemId;
     // Work item capabilities come from the disciplines held in this
     // project; organization administration grants none of them.
@@ -5628,7 +6348,11 @@ export async function applyMutation(
   // projection is rewritten only when it differs. The organization lock is
   // already held.
   if (!replayed)
-    await writeDirectoryProjection(tx, organizationId, unchangedDirectory);
+    await writeDirectoryProjection(
+      tx,
+      organizationId,
+      unchangedDirectory && { ...unchangedDirectory, stored },
+    );
   if (!replayed) await mutationAudit?.(tx, organizationId);
   effects.applied?.({ userId, mutation, replayed, ...snapshots });
   return result;
@@ -5803,7 +6527,9 @@ export async function scopeChanges(
         ),
       )
       .then((rows) => requireValue(rows[0])),
-    itemConfiguration(tx, organizationId),
+    fetchEntries(tx, undefined, configurationEntries, { organizationId }).then(
+      assembleConfiguration,
+    ),
   ]);
   const selection: ScopeSelection = {
     itemIds: item.parentId ? [workItemId, item.parentId] : [workItemId],

@@ -251,6 +251,13 @@ subqueries included: a read that names too few hands back a stale value, which
 the audited suite below catches. Without the counters (`track_counts` off)
 every read runs again.
 
+The reads of a snapshot and of the command preamble (membership, receipt,
+directory) are compiled once per process and sent together as one statement
+(`packages/core/src/db/compiled-reads.ts`), each read's rows aggregated as
+JSON and mapped back as Drizzle maps them. A snapshot of a few items is one
+statement, plus one for what depends on the rows it read (baselines, pinned
+readiness checks, open pull requests' commit graph, discussion messages).
+
 A writer outside the command boundary that changes one item's own rows (the
 Lictory Intelligence runner) takes the same pair of snapshots, over the item
 and its parent, through `scopeChanges`. Readiness checks that follow a change
