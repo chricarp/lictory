@@ -231,7 +231,10 @@ change, so that a command costs what it touches, not the size of its project.
   change. A child with active children cannot be archived, so nothing further
   down moves.
 - Creating a project compares the whole project, as project configuration
-  commands do.
+  commands do. Those that write no input of an item's projections (creating
+  a status, renaming or recoloring one, creating and editing teams and
+  iterations) compare the project row alone: items carry status, team and
+  iteration ids, and the directory carries what the ids name.
 
 The directory is compared with its stored row after every mutation. Commands
 that write none of its inputs (item, Spaces, knowledge and Channels commands)

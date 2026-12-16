@@ -42,6 +42,7 @@ import {
   type Entity,
   type EntityOf,
   type Mutation,
+  type ProjectConfigurationCommand,
   type ReadinessCheck,
   type ReadinessRevision,
   type Scope,
@@ -2508,17 +2509,43 @@ export async function applyMutation(
       // Configuration (workflow categories, disciplines, readiness checks)
       // feeds every item's readiness, which lives in each item's scope: read
       // with the project's snapshot, and after the command from the reads
-      // of what it did not change (`scope-reads.ts`).
+      // of what it did not change (`scope-reads.ts`). A command that changes
+      // nothing an item's entities are computed from compares the project
+      // alone, so its cost does not follow the project's size.
       const reads = new ScopeReads();
-      const beforeScope = await readScope(tx, scope, [], undefined, reads, {
-        readiness: true,
+      const itemsFixed = leavesItemsUnchanged(c);
+      const projectAlone = async (): Promise<{
+        entities: Entity[];
+        readiness: Map<string, EntityOf<"readiness">>;
+      }> => ({
+        entities: (
+          await reads.read("configuredProject", scope, [s.project], () =>
+            tx
+              .select()
+              .from(s.project)
+              .where(
+                and(
+                  eq(s.project.organizationId, organizationId),
+                  eq(s.project.id, c.projectId),
+                ),
+              ),
+          )
+        ).map((row) => serialize("project", row)),
+        readiness: new Map(),
       });
+      const beforeScope = itemsFixed
+        ? await projectAlone()
+        : await readScope(tx, scope, [], undefined, reads, {
+            readiness: true,
+          });
       await reads.begin(tx);
       const before = beforeScope.entities;
       const readinessBefore = beforeScope.readiness;
       const readAfter = async () => {
         await reads.compare(tx);
-        return readScope(tx, scope, [], undefined, reads, { readiness: true });
+        return itemsFixed
+          ? projectAlone()
+          : readScope(tx, scope, [], undefined, reads, { readiness: true });
       };
       await applyProjectCommand(
         tx,
@@ -2589,13 +2616,14 @@ export async function applyMutation(
       );
       // Workflow changes can move items into or out of progress, which is
       // where the Definition of Done is evaluated (docs/internals/claims.md).
-      await syncDoneProjections(
-        tx,
-        organizationId,
-        after
-          .filter((e) => e.type === "workItem" && e.projectId === c.projectId)
-          .map((e) => e.id),
-      );
+      if (!itemsFixed)
+        await syncDoneProjections(
+          tx,
+          organizationId,
+          after
+            .filter((e) => e.type === "workItem" && e.projectId === c.projectId)
+            .map((e) => e.id),
+        );
       return receipt(tx, organizationId, mutation.id, userId, fingerprint);
     }
     let projectId: string;
@@ -5860,6 +5888,28 @@ export async function executeMutation(
       // Observability cannot turn a committed mutation into an apparent failure.
     }
   return result;
+}
+
+// Project configuration commands that change nothing any item's entities
+// (summary, readiness, claims, Definition of Done) are computed from: a
+// status's name, color or place (items name their status by id; readiness
+// and Done follow its category), a new status (no item has it yet), teams
+// and iterations (items name them by id; moving items between iterations is
+// `startIteration` and `completeIteration`). The projection audit
+// (LICTORY_AUDIT_PROJECTIONS) compares every one of them with a rebuild.
+function leavesItemsUnchanged(c: ProjectConfigurationCommand) {
+  switch (c.type) {
+    case "updateStatus":
+      return c.category === undefined;
+    case "createStatus":
+    case "createTeam":
+    case "updateTeam":
+    case "createIteration":
+    case "updateIteration":
+      return true;
+    default:
+      return false;
+  }
 }
 
 // Project configuration commands that change who edits the project's and
