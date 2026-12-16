@@ -5,6 +5,7 @@ import { migrate } from "drizzle-orm/postgres-js/migrator";
 import postgres from "postgres";
 import { meteredDatabase } from "@lictory/core/benchmarks/metered-database";
 import { writePathFixture } from "@lictory/core/benchmarks/write-path";
+import { listClaimable } from "@lictory/core/claims/service";
 import {
   noEffects,
   type CapabilityContext,
@@ -18,14 +19,14 @@ import * as s from "@lictory/core/db/schema";
 import type { AgentScope } from "@lictory/core/factory/authority";
 
 // The reads agents make most (getWorkspace, listWorkItems, getWorkItem,
-// listLabels, listMilestones, getInsights) are served
+// listLabels, listMilestones, getInsights, listClaimableItems) are served
 // from the stored read projections. This holds them to two things as the
 // project grows:
 //
 // - they answer exactly what their previous implementation answered, which
 //   recomputed the directory and read the whole project
-//   (`workspace-reads.previous.test-helper.ts`): the same fields and
-//   order, the same errors;
+//   (`workspace-reads.previous.test-helper.ts`, the claims service's
+//   `listClaimable`): the same fields and order, the same errors;
 // - they cost a fixed number of statements, whatever the size of the
 //   project. A read over budget fails with its measured numbers. Lower a
 //   budget when a read gets cheaper. READ_PATH_BUDGET_PRINT=1 prints them.
@@ -47,12 +48,14 @@ const budget: Record<string, number> = {
   "getWorkItem workItemId key": 4,
   listLabels: 3,
   listMilestones: 3,
+  listClaimableItems: 3,
 };
 
 // Reads whose rows grow with the project, in one statement still: a title
 // search matches every item's title (id, number, title and key, not the
-// item).
-const growsWithProject = new Set(["listWorkItems query"]);
+// item), and claimable work weighs every item of the project against its
+// blockers and claims.
+const growsWithProject = new Set(["listWorkItems query", "listClaimableItems"]);
 
 const adminUrl =
   process.env.SCHEMA_TEST_DATABASE_URL ??
@@ -98,6 +101,8 @@ async function answer(run: () => Promise<unknown>): Promise<Answer> {
 function previous(principal: Principal, name: string, input: unknown) {
   const parsed = getCapability(name, "mcp")!.input.parse(input) as never;
   const ctx = context(principal);
+  if (name === "listClaimableItems")
+    return () => listClaimable(db, principal.userId, parsed);
   const capability =
     previousWorkspaceReads[name as keyof typeof previousWorkspaceReads];
   return () =>
@@ -319,6 +324,26 @@ async function cases(organizationId: string, projectId: string) {
       tool: "getInsights",
       input: { ...o, topic: "delivery", teamId: crypto.randomUUID() },
     },
+    {
+      name: "listClaimableItems",
+      tool: "listClaimableItems",
+      input: { ...o, projectId },
+    },
+    {
+      name: "listClaimableItems all",
+      tool: "listClaimableItems",
+      input: { ...o, projectId, all: true },
+    },
+    {
+      name: "listClaimableItems organization",
+      tool: "listClaimableItems",
+      input: { ...o, all: true, limit: 7 },
+    },
+    {
+      name: "listClaimableItems unknown project",
+      tool: "listClaimableItems",
+      input: { ...o, projectId: crypto.randomUUID() },
+    },
   ];
   return { list, items, projectKey: project!.key };
 }
@@ -403,6 +428,10 @@ void test("agent reads answer as before and cost the same at any project size", 
       projectId: fixture.projectId,
     });
     await measure("listMilestones", "listMilestones", {
+      ...o,
+      projectId: fixture.projectId,
+    });
+    await measure("listClaimableItems", "listClaimableItems", {
       ...o,
       projectId: fixture.projectId,
     });
@@ -493,6 +522,7 @@ void test("projection reads stay inside the caller's organization and an agent's
     ["listWorkItems", {}],
     ["getWorkspace", {}],
     ["listLabels", { projectId: b.projectId }],
+    ["listClaimableItems", {}],
   ] as const)
     assert.equal(
       refused(
@@ -549,6 +579,8 @@ void test("projection reads stay inside the caller's organization and an agent's
     ["listWorkItems", { projectId: a.projectId }],
     ["listWorkItems", {}],
     ["listLabels", { projectId: a.projectId }],
+    ["listClaimableItems", { projectId: a.projectId }],
+    ["listClaimableItems", {}],
     ["getInsights", { topic: "delivery", projectId: a.projectId }],
   ] as const)
     assert.equal(

@@ -1,4 +1,26 @@
+import {
+  and,
+  eq,
+  inArray,
+  isNotNull,
+  isNull,
+  type Placeholder,
+} from "drizzle-orm";
+import type { AnyPgColumn, QueryBuilder } from "drizzle-orm/pg-core";
 import type postgres from "postgres";
+import {
+  claimability,
+  type ClaimabilityFacts,
+  type ClaimabilityItem,
+  type LinkedPullRequestFact,
+} from "@lictory/core/claims/claimability";
+import type { ClaimEntity } from "@lictory/core/claims/contracts";
+import { claimPorts } from "@lictory/core/claims/ports";
+import { isHeld, type ClaimableEntry } from "@lictory/core/claims/service";
+import { anyOf } from "@lictory/core/db/any-of";
+import { compiledRead, readAll } from "@lictory/core/db/compiled-reads";
+import * as s from "@lictory/core/db/schema";
+import { isTopLevel } from "@lictory/core/lib/work-items";
 import {
   directoryKey,
   organizationProfileKey,
@@ -68,6 +90,7 @@ async function memberRole(
   return (await authorize(db, userId, organizationId)).role;
 }
 
+type Placeholders = Record<string, Placeholder>;
 type KeyedPart = { part: number; key: string | null; data: unknown };
 
 // The stored directory, with this server's AI configuration as `directory()`
@@ -444,4 +467,284 @@ export async function readItemPage(
     .sort((a, b) => Number(a.key) - Number(b.key))
     .map((r) => r.data as EntityOf<"workItem">);
   return { directory, total, items };
+}
+
+// ------------------------------------------------------ claimable work
+
+// What `listClaimableItems` judges, in one statement: the directory, the
+// summaries and live claims of the project (or of every project), the
+// `blocks` relations into its items, the blocking items themselves (they
+// may sit in another project) and dispatch backoffs.
+function claimableReads(oneProject: boolean) {
+  const inScope = (projectId: AnyPgColumn, p: Placeholders) =>
+    oneProject ? eq(projectId, p.projectId!) : isNotNull(projectId);
+  const blocks = (q: QueryBuilder, p: Placeholders) =>
+    q
+      .select({
+        fromId: s.workItemRelation.fromId,
+        toId: s.workItemRelation.toId,
+      })
+      .from(s.workItemRelation)
+      .innerJoin(
+        s.workItem,
+        and(
+          eq(s.workItem.organizationId, s.workItemRelation.organizationId),
+          eq(s.workItem.id, s.workItemRelation.toId),
+        ),
+      )
+      .where(
+        and(
+          eq(s.workItemRelation.organizationId, p.organizationId!),
+          eq(s.workItemRelation.kind, "blocks"),
+          inScope(s.workItem.projectId, p),
+        ),
+      );
+  const tag = oneProject ? "project" : "organization";
+  return [
+    compiledRead(`claimable.${tag}.directory`, (q, p) =>
+      q
+        .select({ data: s.syncEntity.data })
+        .from(s.syncEntity)
+        .where(
+          and(
+            eq(s.syncEntity.organizationId, p.organizationId!),
+            eq(s.syncEntity.key, p.directoryKey!),
+          ),
+        ),
+    ),
+    compiledRead(`claimable.${tag}.rows`, (q, p) =>
+      q
+        .select({ data: s.syncEntity.data })
+        .from(s.syncEntity)
+        .where(
+          and(
+            eq(s.syncEntity.organizationId, p.organizationId!),
+            isNull(s.syncEntity.workItemId),
+            inScope(s.syncEntity.projectId, p),
+            anyOf(s.syncEntity.type, p.types!),
+          ),
+        ),
+    ),
+    compiledRead(`claimable.${tag}.blocks`, blocks),
+    compiledRead(`claimable.${tag}.blockers`, (q, p) =>
+      q
+        .select()
+        .from(s.workItem)
+        .where(
+          and(
+            eq(s.workItem.organizationId, p.organizationId!),
+            inArray(
+              s.workItem.id,
+              q
+                .select({ id: s.workItemRelation.fromId })
+                .from(s.workItemRelation)
+                .innerJoin(
+                  s.workItem,
+                  and(
+                    eq(
+                      s.workItem.organizationId,
+                      s.workItemRelation.organizationId,
+                    ),
+                    eq(s.workItem.id, s.workItemRelation.toId),
+                  ),
+                )
+                .where(
+                  and(
+                    eq(s.workItemRelation.organizationId, p.organizationId!),
+                    eq(s.workItemRelation.kind, "blocks"),
+                    inScope(s.workItem.projectId, p),
+                  ),
+                ),
+            ),
+          ),
+        ),
+    ),
+    compiledRead(`claimable.${tag}.backoffs`, (q, p) =>
+      q
+        .select()
+        .from(s.dispatchBackoff)
+        .where(eq(s.dispatchBackoff.organizationId, p.organizationId!)),
+    ),
+  ] as const;
+}
+const projectClaimableReads = claimableReads(true);
+const organizationClaimableReads = claimableReads(false);
+
+// `listClaimableItems`: items agents can claim now (or, with `all`, every
+// candidate with the reasons it cannot be claimed yet), in rank order, per
+// project. Answers as the claims service's `listClaimable` (which computes
+// each project's snapshot), from the stored summaries and claims.
+export async function readClaimable(
+  db: Database,
+  userId: string,
+  input: {
+    organizationId: string;
+    projectId?: string;
+    all?: boolean;
+    limit?: number;
+  },
+  verified?: VerifiedMembership,
+) {
+  const { organizationId } = input;
+  await memberRole(db, userId, organizationId, verified);
+  const [stored, rows, blocks, blockerRows, backoffs] = await readAll(
+    db,
+    input.projectId === undefined
+      ? organizationClaimableReads
+      : projectClaimableReads,
+    {
+      organizationId,
+      projectId: input.projectId,
+      directoryKey: directoryKey(organizationId),
+      types: ["workItem", "claim"],
+    },
+  );
+  if (!stored[0]) throw directoryMissing();
+  const roster = stored[0].data as unknown as DirectoryProjection;
+  const projects = roster.projects.filter(
+    (p) => !p.archivedAt && (!input.projectId || p.id === input.projectId),
+  );
+  if (input.projectId && !roster.projects.some((p) => p.id === input.projectId))
+    throw new DomainError("not_found", "This project is unavailable.");
+  const entities = rows
+    .map((r) => r.data as unknown as Entity)
+    .sort(snapshotOrder);
+  const now = new Date();
+  const statuses = new Map(roster.statuses.map((x) => [x.id, x]));
+  const types = new Map(roster.types.map((t) => [t.id, t]));
+  const keys = new Map(roster.projects.map((p) => [p.id, p.key]));
+  const key = (item: { projectId: string; number: number }) =>
+    `${keys.get(item.projectId) ?? "?"}-${item.number}`;
+  const backoffOf = new Map(backoffs.map((b) => [b.workItemId, b]));
+  const judged = projects.map((project) => {
+    const items = entities.filter(
+      (e): e is EntityOf<"workItem"> =>
+        e.type === "workItem" && e.projectId === project.id,
+    );
+    const claims = entities.filter(
+      (e): e is ClaimEntity => e.type === "claim" && e.projectId === project.id,
+    );
+    const byId = new Map<string, ClaimabilityItem>(items.map((i) => [i.id, i]));
+    // `blocks` relations into this project's items; blocking items of other
+    // projects count by their status, as their rows hold it.
+    const blocking = blocks.filter((b) => byId.has(b.toId));
+    for (const row of blockerRows)
+      if (!byId.has(row.id) && blocking.some((b) => b.fromId === row.id))
+        byId.set(row.id, {
+          id: row.id,
+          projectId: row.projectId,
+          typeId: row.typeId,
+          parentId: row.parentId,
+          number: row.number,
+          statusId: row.statusId,
+          refinementState: row.refinementState,
+          committedRevisionId: row.committedRevisionId,
+          committedRevisionNumber: null,
+          revisionId: "",
+          revisionNumber: 0,
+          readinessPassed: 0,
+          readinessTotal: 0,
+          archivedAt: row.archivedAt?.toISOString() ?? null,
+        });
+    const blockersOf = new Map<string, string[]>();
+    for (const b of blocking)
+      blockersOf.set(b.toId, [...(blockersOf.get(b.toId) ?? []), b.fromId]);
+    const live = new Map(claims.map((c) => [c.workItemId, c]));
+    const facts: ClaimabilityFacts = {
+      project,
+      item: (id) => byId.get(id),
+      key,
+      category: (id) => statuses.get(id)?.category,
+      statusName: (id) => statuses.get(id)?.name,
+      hasSpecification: (id) => types.get(id)?.hasSpecification ?? false,
+      container: (id) => {
+        const type = types.get(id);
+        return type ? isTopLevel(type) : false;
+      },
+      blockers: (id) => blockersOf.get(id) ?? [],
+      liveClaim: (id) => live.get(id),
+      hasStartedStatus: roster.statuses.some(
+        (x) =>
+          x.projectId === project.id &&
+          x.category === "started" &&
+          !x.archivedAt,
+      ),
+      now,
+    };
+    return { project, items, facts };
+  });
+  // Linked pull requests only matter for work otherwise claimable, so the
+  // code evidence is read for those items alone, in one read.
+  const candidates = judged.flatMap(({ items, facts }) =>
+    items
+      .filter((item) => claimability(item, facts).claimable)
+      .map((item) => item.id),
+  );
+  if (candidates.length) {
+    const evidence = await claimPorts().evidence.evidence(
+      db as unknown as Tx,
+      organizationId,
+      candidates,
+    );
+    const name = (id: string) =>
+      roster.members.find((m) => m.id === id)?.name ??
+      roster.formerMembers.find((m) => m.id === id)?.name;
+    const linked = new Map<string, LinkedPullRequestFact[]>();
+    for (const [itemId, code] of evidence)
+      if (code.connected)
+        linked.set(
+          itemId,
+          code.pullRequests.flatMap((pr) =>
+            pr.openedByAgent === undefined
+              ? []
+              : [
+                  {
+                    number: pr.number ?? null,
+                    state: pr.state,
+                    openedByAgent: pr.openedByAgent,
+                    author:
+                      (pr.authorId ? name(pr.authorId) : undefined) ??
+                      pr.authorLogin ??
+                      null,
+                    unlinkedLogin: !pr.authorId && !!pr.authorLogin,
+                  },
+                ],
+          ),
+        );
+    for (const { facts } of judged)
+      facts.linkedPullRequests = (id) => linked.get(id) ?? [];
+  }
+  const entries: ClaimableEntry[] = [];
+  for (const { project, items, facts } of judged)
+    for (const item of [...items].sort((a, b) =>
+      a.rank < b.rank ? -1 : a.rank > b.rank ? 1 : 0,
+    )) {
+      const verdict = claimability(item, facts);
+      if (verdict.stage === "outside") continue;
+      if (!input.all && !verdict.claimable) continue;
+      const backoff = backoffOf.get(item.id);
+      entries.push({
+        workItemId: item.id,
+        key: facts.key(item),
+        title: item.title,
+        projectId: project.id,
+        typeId: item.typeId,
+        statusId: item.statusId,
+        rank: item.rank,
+        stage: verdict.stage,
+        claimable: verdict.claimable,
+        reasons: verdict.reasons,
+        revisionNumber: item.revisionNumber,
+        committedRevisionNumber: item.committedRevisionNumber ?? null,
+        dispatch: backoff
+          ? {
+              failures: backoff.failures,
+              held: isHeld(backoff),
+              nextAttemptAt: backoff.nextAttemptAt.toISOString(),
+              lastError: backoff.lastError,
+            }
+          : null,
+      });
+    }
+  return { items: entries.slice(0, input.limit ?? 200) };
 }

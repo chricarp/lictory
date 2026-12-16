@@ -11,7 +11,6 @@ import {
   claimItem,
   definitionOfDoneOf,
   dispatchState,
-  listClaimable,
   listLiveClaims,
   overrideDoneCheck,
   releaseClaim,
@@ -24,6 +23,7 @@ import {
 } from "@lictory/core/claims/service";
 import { claim } from "@lictory/core/contracts/state-machines";
 import type { Actor } from "@lictory/core/domain/service";
+import { readClaimable } from "@lictory/core/domain/agent-reads";
 import {
   defineCapability,
   everywhere,
@@ -79,7 +79,8 @@ const listClaimableItems = defineCapability({
       .describe("Include items that cannot be claimed yet, with reasons."),
     limit: z.number().int().min(1).max(500).optional(),
   }),
-  run: (ctx, input) => listClaimable(ctx.db, ctx.principal.userId, input),
+  run: (ctx, input) =>
+    readClaimable(ctx.db, ctx.principal.userId, input, ctx.membership),
 });
 
 const listClaims = defineCapability({
