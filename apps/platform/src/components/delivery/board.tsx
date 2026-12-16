@@ -19,6 +19,7 @@ import {
   type ReactNode,
 } from "react";
 import { hideUntilFound, useRowWindow } from "@lictory/ui/row-window";
+import { RowBlock } from "@lictory/ui/row-block";
 import {
   ArrowLeft,
   ChevronLeft,
@@ -1303,45 +1304,66 @@ function ColumnCards({
   const { organization } = useWorkspace();
   const keys = useMemo(() => cards.map((c) => c.id), [cards]);
   const estimate = useCallback(() => CARD_ESTIMATE, []);
-  const { listRef, drawn, height, measure } = useRowWindow({
+  const { listRef, blocks, drawn, height, measure } = useRowWindow({
     keys,
     estimate,
     keep: [drag ? keys.indexOf(drag) : -1, dropAt, dropAt && dropAt - 1],
     gap: CARD_GAP,
   });
+  const drawCard = (item: WorkItem, index: number) => {
+    if (!drawn(index))
+      return (
+        <CardPlaceholder
+          key={item.id}
+          index={index}
+          height={height(index)}
+          text={`${label(item)} ${item.title}`}
+        />
+      );
+    const data = card(item);
+    return (
+      <div key={item.id} ref={measure(item.id)}>
+        {dropAt === index && <DropLine />}
+        <BoardCard
+          item={item}
+          index={index}
+          count={cards.length}
+          laneKey={laneKey}
+          status={status}
+          columns={columns}
+          delivery={delivery}
+          orgSlug={organization.slug}
+          dragging={drag === item.id}
+          canMove={canMove}
+          actions={actions}
+          {...data}
+        />
+      </div>
+    );
+  };
+  const drawnCards: ReactNode[] = [];
+  for (const block of blocks) {
+    if (block.open) {
+      for (let index = block.start; index < block.end; index++)
+        drawnCards.push(drawCard(cards[index]!, index));
+      continue;
+    }
+    const inBlock = cards.slice(block.start, block.end);
+    drawnCards.push(
+      <RowBlock
+        key={`block-${block.start}`}
+        as="div"
+        start={block.start}
+        height={block.height}
+        heights={inBlock.map((_, i) => height(block.start + i))}
+        texts={inBlock.map((item) => `${label(item)} ${item.title}`)}
+        className={blockClass}
+      />,
+    );
+  }
   return (
     <div ref={listRef} className="flex min-h-12 flex-col gap-1.5">
-      {cards.map((item, index) => {
-        if (!drawn(index))
-          return (
-            <CardPlaceholder
-              key={item.id}
-              index={index}
-              height={height(index)}
-              text={`${label(item)} ${item.title}`}
-            />
-          );
-        const data = card(item);
-        return (
-          <div key={item.id} ref={measure(item.id)}>
-            {dropAt === index && <DropLine />}
-            <BoardCard
-              item={item}
-              index={index}
-              count={cards.length}
-              laneKey={laneKey}
-              status={status}
-              columns={columns}
-              delivery={delivery}
-              orgSlug={organization.slug}
-              dragging={drag === item.id}
-              canMove={canMove}
-              actions={actions}
-              {...data}
-            />
-          </div>
-        );
-      })}
+      {drawnCards}
       {children}
     </div>
   );
@@ -1351,6 +1373,7 @@ function ColumnCards({
 const CARD_ESTIMATE = 98;
 // The column's gap-1.5 between cards.
 const CARD_GAP = 6;
+const blockClass = "shrink-0 overflow-hidden px-3 text-[13px]";
 
 const CardPlaceholder = memo(function CardPlaceholder({
   index,

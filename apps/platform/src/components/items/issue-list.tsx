@@ -32,6 +32,7 @@ import {
   type Measure,
   useRowWindow,
 } from "@lictory/ui/row-window";
+import { RowBlock } from "@lictory/ui/row-block";
 import {
   readListState,
   writeListState,
@@ -1631,15 +1632,31 @@ function WindowedRows({
     (index: number) => rowHeight(items[index]!),
     [items, rowHeight],
   );
-  const { listRef, drawn, height, measure } = useRowWindow({
+  const { listRef, blocks, drawn, height, measure } = useRowWindow({
     keys,
     estimate,
     keep: keep.map((id) => (id ? keys.indexOf(id) : -1)),
     positions: true,
   });
-  return (
-    <ul ref={listRef}>
-      {items.map((item, index) =>
+  const children: ReactNode[] = [];
+  for (const block of blocks) {
+    if (!block.open) {
+      const indexes = rowIndexes(block.start, block.end);
+      children.push(
+        <RowBlock
+          key={`block-${block.start}`}
+          start={block.start}
+          height={block.height}
+          heights={indexes.map(height)}
+          texts={indexes.map((index) => placeholder(items[index]!))}
+          className={placeholderClass}
+        />,
+      );
+      continue;
+    }
+    for (let index = block.start; index < block.end; index++) {
+      const item = items[index]!;
+      children.push(
         drawn(index) ? (
           row(item, measure(item.id))
         ) : (
@@ -1650,10 +1667,15 @@ function WindowedRows({
             text={placeholder(item)}
           />
         ),
-      )}
-    </ul>
-  );
+      );
+    }
+  }
+  return <ul ref={listRef}>{children}</ul>;
 }
+
+const placeholderClass = "overflow-hidden px-3 text-[13px] leading-10";
+const rowIndexes = (start: number, end: number) =>
+  Array.from({ length: end - start }, (_, i) => start + i);
 
 const RowPlaceholder = memo(function RowPlaceholder({
   index,
@@ -1669,7 +1691,7 @@ const RowPlaceholder = memo(function RowPlaceholder({
       data-row-placeholder={index}
       style={{ height }}
       aria-hidden
-      className="overflow-hidden px-3 text-[13px] leading-10"
+      className={placeholderClass}
     >
       <span ref={hideUntilFound}>{text}</span>
     </li>

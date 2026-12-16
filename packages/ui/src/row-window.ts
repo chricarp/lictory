@@ -23,8 +23,51 @@ const OVERSCAN_PX = 600;
 const MIN_COUNT = 60;
 // Before the viewport is known: enough rows for a tall window.
 const FIRST_PASS_PX = 1600;
+// Rows far from the viewport are drawn in blocks of this many, one element
+// each (`RowBlock`): a page restyles and lays out a few hundred elements
+// instead of one or two per row.
+export const BLOCK_ROWS = 50;
 
 export type RowRange = { start: number; end: number };
+
+// Rows [start, end). An open block draws its rows one by one (`drawn`, or a
+// placeholder); a closed one is a single `RowBlock` of `height` pixels.
+export type RowBlockSpan = {
+  start: number;
+  end: number;
+  open: boolean;
+  height: number;
+};
+
+// The list in blocks of BLOCK_ROWS: open where they meet `range` or hold a
+// kept row. `offsets` include the gap after every row; a block's height
+// leaves out its last one, which the list puts between elements itself.
+export function rowBlocks(
+  offsets: Float64Array,
+  range: RowRange,
+  kept: ReadonlySet<number>,
+  gap = 0,
+): RowBlockSpan[] {
+  const count = offsets.length - 1;
+  const blocks: RowBlockSpan[] = [];
+  for (let start = 0; start < count; start += BLOCK_ROWS) {
+    const end = Math.min(count, start + BLOCK_ROWS);
+    let open = start < range.end && end > range.start;
+    if (!open)
+      for (const index of kept)
+        if (index >= start && index < end) {
+          open = true;
+          break;
+        }
+    blocks.push({
+      start,
+      end,
+      open,
+      height: offsets[end]! - offsets[start]! - gap,
+    });
+  }
+  return blocks;
+}
 
 // Offsets of each row's top (prefix sums of the heights and the gaps
 // between rows), length count + 1.
@@ -129,9 +172,11 @@ export type RowWindow = {
   windowed: boolean;
   // Attach to the element that contains the rows (a `ul`).
   listRef: (node: HTMLElement | null) => void;
-  // Whether row `index` is drawn; otherwise draw a placeholder of
+  // The rows in blocks: a closed block is one `RowBlock`; in an open one,
+  // row `index` is drawn when `drawn(index)`, otherwise a placeholder of
   // `height(index)` that carries `data-row-placeholder={index}` and holds
   // the row's text in a child with `ref={hideUntilFound}`.
+  blocks: readonly RowBlockSpan[];
   drawn: (index: number) => boolean;
   height: (index: number) => number;
   // Attach `measure(key)` to the drawn row with that key as its `ref`, to
@@ -416,7 +461,14 @@ export function useRowWindow({
     [windowed, range, kept],
   );
   const height = useCallback((index: number) => heights[index] ?? 0, [heights]);
-  return { windowed, listRef, drawn, height, measure };
+  const blocks = useMemo(
+    () =>
+      windowed
+        ? rowBlocks(offsets, range, kept, gap)
+        : [{ start: 0, end: count, open: true, height: 0 }],
+    [windowed, offsets, range, kept, gap, count],
+  );
+  return { windowed, listRef, blocks, drawn, height, measure };
 }
 
 // A list drawn whole measures nothing.

@@ -12,6 +12,7 @@ import {
   type ReactNode,
 } from "react";
 import { hideUntilFound, useRowWindow } from "@lictory/ui/row-window";
+import { RowBlock } from "@lictory/ui/row-block";
 import {
   BarChart3,
   CalendarPlus,
@@ -1162,45 +1163,63 @@ function SectionRows({
   const { projects } = useWorkspace();
   const keys = useMemo(() => rows.map((r) => r.id), [rows]);
   const estimate = useCallback(() => ROW_ESTIMATE, []);
-  const { listRef, drawn, height, measure } = useRowWindow({
+  const { listRef, blocks, drawn, height, measure } = useRowWindow({
     keys,
     estimate,
     keep: [drag ? keys.indexOf(drag) : -1, dropAt, dropAt && dropAt - 1],
     positions: true,
   });
+  const drawRow = (item: WorkItem, index: number) => {
+    const data = row(item);
+    if (!drawn(index))
+      return (
+        <RowPlaceholder
+          key={item.id}
+          index={index}
+          height={height(index)}
+          text={`${data.label} ${item.title}`}
+        />
+      );
+    return (
+      <li key={item.id} ref={measure(item.id)}>
+        {dropAt === index && <div className="h-0.5 bg-primary" aria-hidden />}
+        <BacklogItem
+          item={item}
+          project={projects.find((p) => p.id === item.projectId)}
+          index={index}
+          count={rows.length}
+          sectionId={sectionId}
+          where={where}
+          specification={specification}
+          dragging={drag === item.id}
+          actions={actions}
+          {...data}
+        />
+      </li>
+    );
+  };
+  const drawnRows: ReactNode[] = [];
+  for (const block of blocks) {
+    if (block.open) {
+      for (let index = block.start; index < block.end; index++)
+        drawnRows.push(drawRow(rows[index]!, index));
+      continue;
+    }
+    const inBlock = rows.slice(block.start, block.end);
+    drawnRows.push(
+      <RowBlock
+        key={`block-${block.start}`}
+        start={block.start}
+        height={block.height}
+        heights={inBlock.map((_, i) => height(block.start + i))}
+        texts={inBlock.map((item) => `${row(item).label} ${item.title}`)}
+        className={placeholderClass}
+      />,
+    );
+  }
   return (
     <ul ref={listRef} className="border-t sm:border-t-0">
-      {rows.map((item, index) => {
-        const data = row(item);
-        if (!drawn(index))
-          return (
-            <RowPlaceholder
-              key={item.id}
-              index={index}
-              height={height(index)}
-              text={`${data.label} ${item.title}`}
-            />
-          );
-        return (
-          <li key={item.id} ref={measure(item.id)}>
-            {dropAt === index && (
-              <div className="h-0.5 bg-primary" aria-hidden />
-            )}
-            <BacklogItem
-              item={item}
-              project={projects.find((p) => p.id === item.projectId)}
-              index={index}
-              count={rows.length}
-              sectionId={sectionId}
-              where={where}
-              specification={specification}
-              dragging={drag === item.id}
-              actions={actions}
-              {...data}
-            />
-          </li>
-        );
-      })}
+      {drawnRows}
       {children}
     </ul>
   );
@@ -1208,6 +1227,7 @@ function SectionRows({
 
 // Before a row is drawn: one line on wider screens.
 const ROW_ESTIMATE = 36;
+const placeholderClass = "overflow-hidden px-4 text-[13px] leading-9";
 
 const RowPlaceholder = memo(function RowPlaceholder({
   index,
@@ -1223,7 +1243,7 @@ const RowPlaceholder = memo(function RowPlaceholder({
       data-row-placeholder={index}
       aria-hidden
       style={{ height }}
-      className="overflow-hidden px-4 text-[13px] leading-9"
+      className={placeholderClass}
     >
       <span ref={hideUntilFound}>{text}</span>
     </li>

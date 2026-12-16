@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { rowOffsets, visibleRange } from "./row-window";
+import { BLOCK_ROWS, rowBlocks, rowOffsets, visibleRange } from "./row-window";
 
 void test("offsets are the running sum of the row heights", () => {
   assert.deepEqual([...rowOffsets([40, 56, 40])], [0, 40, 96, 136]);
@@ -63,4 +63,33 @@ void test("rows of different heights are found by their offsets", () => {
   // 150–200 px falls in the second row (40–160) and the third (160–200).
   assert.deepEqual(visibleRange(offsets, 150, 200, 0), { start: 1, end: 3 });
   assert.deepEqual(visibleRange(offsets, 250, 260, 0), { start: 4, end: 5 });
+});
+
+void test("rows away from the window are drawn in closed blocks", () => {
+  const offsets = rowOffsets(Array.from({ length: 230 }, () => 40));
+  const blocks = rowBlocks(offsets, { start: 60, end: 90 }, new Set());
+  assert.deepEqual(
+    blocks.map((b) => [b.start, b.end, b.open, b.height]),
+    [
+      [0, BLOCK_ROWS, false, BLOCK_ROWS * 40],
+      [50, 100, true, 2000],
+      [100, 150, false, 2000],
+      [150, 200, false, 2000],
+      [200, 230, false, 1200],
+    ],
+  );
+});
+
+void test("a kept row opens its block, and a block leaves out its last gap", () => {
+  const offsets = rowOffsets(
+    Array.from({ length: 120 }, () => 98),
+    6,
+  );
+  const blocks = rowBlocks(offsets, { start: 0, end: 10 }, new Set([110]), 6);
+  assert.deepEqual(
+    blocks.map((b) => b.open),
+    [true, false, true],
+  );
+  // 50 cards and the 49 gaps between them.
+  assert.equal(blocks[1]!.height, 50 * 98 + 49 * 6);
 });
