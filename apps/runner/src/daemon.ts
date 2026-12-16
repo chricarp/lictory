@@ -20,17 +20,13 @@ import {
   type Detected,
 } from "@lictory/runner/harness/index";
 import type { AgentHarness } from "@lictory/runner/harness/types";
-import { CliError, EXIT, duration, stamp } from "@lictory/runner/output";
+import {
+  CliError,
+  REVOKED_MESSAGE,
+  duration,
+  stamp,
+} from "@lictory/runner/output";
 import { SessionRun, type SessionEnd } from "@lictory/runner/session";
-
-// A daemon writes its state at least this often; older state is not a
-// running runner (see runnerLiveness).
-export const STATE_STALE_MS = 3 * HEARTBEAT_SECONDS * 1000;
-
-export const REVOKED_MESSAGE = (config: RunnerConfig) =>
-  `The server refused this runner's credential: ${config.name} was removed or revoked in Factory → Runners. ` +
-  `Create a token there, run \`lictory-runner register --url ${config.url} --token <token> --force\`, then start again. ` +
-  `It exits so its service does not restart it (code ${EXIT.needsPerson}; 0 under launchd).`;
 
 function stopHint(os = platform()) {
   if (os === "linux") return "Ctrl-C, or systemctl --user stop lictory-runner";

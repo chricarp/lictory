@@ -9,6 +9,7 @@ import {
 } from "@lictory/runner/client";
 import {
   RUNNER_VERSION,
+  STATE_STALE_MS,
   configPath,
   homeDirectory,
   readConfig,
@@ -22,17 +23,19 @@ import {
   type RunnerConfig,
 } from "@lictory/runner/config";
 import {
+  CliError,
+  EXIT,
   REVOKED_MESSAGE,
-  STATE_STALE_MS,
-  machineReport,
-  refuseIfRunning,
-  startDaemon,
-} from "@lictory/runner/daemon";
-import { fakeHarnesses, loadScript } from "@lictory/runner/harness/fake";
-import { detectHarnesses, harnesses } from "@lictory/runner/harness/index";
-import { CliError, EXIT, complain, say, when } from "@lictory/runner/output";
-import { run } from "@lictory/runner/process";
-import { installService, showLogs } from "@lictory/runner/service";
+  complain,
+  say,
+  when,
+} from "@lictory/runner/output";
+
+// The daemon, the harnesses (the built-in one brings the AI SDK) and the
+// service helpers load only for the commands that use them, so help,
+// version and status start without them.
+const daemon = () => import("@lictory/runner/daemon");
+const harnessModule = () => import("@lictory/runner/harness/index");
 
 type Options = NonNullable<ParseArgsConfig["options"]>;
 
@@ -338,6 +341,9 @@ async function register(args: string[]) {
   });
   const imageProblem = containerImageProblem(base);
   if (imageProblem) throw new CliError(imageProblem, EXIT.usage);
+  const [{ detectHarnesses, harnesses }, { machineReport }] = await Promise.all(
+    [harnessModule(), daemon()],
+  );
   const detected = await detectHarnesses(harnesses, base);
   const client = new RunnerClient(base.url, null);
   const registered = await client.register({
@@ -387,6 +393,10 @@ async function start(args: string[]) {
   const values = options("start", args);
   if (!values) return;
   const config = await required();
+  const [{ refuseIfRunning, startDaemon }, { harnesses }] = await Promise.all([
+    daemon(),
+    harnessModule(),
+  ]);
   await refuseIfRunning();
   const imageProblem = containerImageProblem(config);
   if (imageProblem) throw new CliError(imageProblem, EXIT.usage);
@@ -395,6 +405,8 @@ async function start(args: string[]) {
   let available = harnesses;
   if (testScript) {
     say("Scripted test harness: no real agent runs.");
+    const { fakeHarnesses, loadScript } =
+      await import("@lictory/runner/harness/fake");
     available = fakeHarnesses(await loadScript(testScript));
   }
   await mkdir(workDirectory(config), { recursive: true });
@@ -525,6 +537,12 @@ async function doctor(args: string[]) {
       config ? `Registered as ${config.name}` : "Not registered",
       "lictory-runner register --url <server> --token <token>",
     );
+  const [{ run }, { detectHarnesses, harnesses }, { machineReport }] =
+    await Promise.all([
+      import("@lictory/runner/process"),
+      harnessModule(),
+      daemon(),
+    ]);
   const gitVersion = await run("git", ["--version"]);
   check(
     gitVersion.code === 0,
@@ -680,6 +698,7 @@ async function main() {
     case "install-service": {
       const values = options("install-service", args);
       if (!values) return;
+      const { installService } = await import("@lictory/runner/service");
       return installService({
         system: Boolean(values.system),
         enable: Boolean(values.enable),
@@ -695,6 +714,7 @@ async function main() {
           `--lines is a whole number of lines, not ${lines}.`,
           EXIT.usage,
         );
+      const { showLogs } = await import("@lictory/runner/service");
       process.exitCode = await showLogs({
         follow: Boolean(values.follow),
         lines: Number(lines),

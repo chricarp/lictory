@@ -14,6 +14,12 @@ export const EXIT = {
   usage: 64,
 } as const;
 
+// What a runner whose credential the server refused says before it exits.
+export const REVOKED_MESSAGE = (config: { name: string; url: string }) =>
+  `The server refused this runner's credential: ${config.name} was removed or revoked in Factory → Runners. ` +
+  `Create a token there, run \`lictory-runner register --url ${config.url} --token <token> --force\`, then start again. ` +
+  `It exits so its service does not restart it (code ${EXIT.needsPerson}; 0 under launchd).`;
+
 // An error the person can act on, with the exit code it ends with.
 export class CliError extends Error {
   constructor(
