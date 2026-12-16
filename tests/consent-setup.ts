@@ -14,7 +14,9 @@ export const consentStatePath = `/tmp/lictory-playwright-consent${suffix}.json`;
 export default async function consentSetup(config: FullConfig) {
   const browser = await chromium.launch();
   const context = await browser.newContext();
-  for (const project of config.projects) {
+  // `bun scripts/drive.ts` serves only the platform: no website to visit.
+  const website = process.env.DRIVE_FEATURE ? [] : config.projects;
+  for (const project of website) {
     const baseURL = project.use.baseURL;
     if (!baseURL || project.name !== "marketing") continue;
     const page = await context.newPage();

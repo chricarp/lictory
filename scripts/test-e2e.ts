@@ -336,6 +336,9 @@ const projects = new Set(
 const docsNeeded = projects.has("docs");
 if (!docsNeeded)
   console.log("No documentation tests selected: the docs site is not built.");
+// Platform workflows follow links to the website (legal notices); a run of
+// only `bun scripts/drive.ts` needs neither.
+const marketingNeeded = projects.has("marketing") || projects.has("platform");
 // File durations are recorded only from a complete run: a filtered or sharded
 // run would record part of a file as all of it.
 if (process.env.E2E_UPDATE_TIMINGS && (shard || playwrightArgs.length))
@@ -393,12 +396,14 @@ try {
       // banner can be tested; its relay path does not exist on the test server,
       // so nothing loads or leaves the machine. The platform, API and worker
       // run without analytics (tests/platform/analytics-off.spec.ts).
-      () =>
-        run("bun", ["run", "--filter", "@lictory/marketing", "build"], {
-          ...buildEnv,
-          NEXT_PUBLIC_POSTHOG_PROJECT_TOKEN: "phc_e2e_placeholder",
-          NEXT_PUBLIC_POSTHOG_HOST: "http://127.0.0.1:9",
-        }),
+      async () => {
+        if (marketingNeeded)
+          await run("bun", ["run", "--filter", "@lictory/marketing", "build"], {
+            ...buildEnv,
+            NEXT_PUBLIC_POSTHOG_PROJECT_TOKEN: "phc_e2e_placeholder",
+            NEXT_PUBLIC_POSTHOG_HOST: "http://127.0.0.1:9",
+          });
+      },
       async () => {
         if (docsNeeded)
           await run("bun", ["run", "--filter", "@lictory/docs", "build"], {
@@ -503,20 +508,19 @@ try {
   });
   // Assemble the standalone server exactly as the production image does.
   const standalone = "apps/marketing/.next/standalone/apps/marketing";
-  cpSync("apps/marketing/.next/static", `${standalone}/.next/static`, {
-    recursive: true,
-  });
-  cpSync("apps/marketing/public", `${standalone}/public`, { recursive: true });
-  start(
-    "marketing",
-    "node",
-    ["apps/marketing/.next/standalone/apps/marketing/server.js"],
-    {
+  if (marketingNeeded) {
+    cpSync("apps/marketing/.next/static", `${standalone}/.next/static`, {
+      recursive: true,
+    });
+    cpSync("apps/marketing/public", `${standalone}/public`, {
+      recursive: true,
+    });
+    start("marketing", "node", [`${standalone}/server.js`], {
       ...appEnv,
       PORT: String(ports.marketing),
       HOSTNAME: "127.0.0.1",
-    },
-  );
+    });
+  }
 
   if (docsNeeded)
     start(
@@ -547,7 +551,7 @@ try {
       `http://127.0.0.1:${ports.collaboration}/readyz`,
     );
   await waitFor("edge", `${platformUrl}/sign-in`);
-  await waitFor("marketing", `${siteUrl}/`);
+  if (marketingNeeded) await waitFor("marketing", `${siteUrl}/`);
   if (docsNeeded) await waitFor("docs", `${docsUrl}/`);
 
   let failed = false;

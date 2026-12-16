@@ -21,6 +21,9 @@ and [coding agent / MCP guide](https://docs.lictory.com/integrations/agents).
 - [Contributing](../CONTRIBUTING.md): what a pull request needs
 - [Agent-first SDLC plan](./operations/agent-first-sdlc.md): phased steps,
   each with its check, so agents verify their own work
+- [Feature map](./internals/feature-map.md): each workspace module's route,
+  browser specs and seed helpers (generated), and the command that opens it
+  against a disposable database
 - [Third-party notices](../THIRD_PARTY_NOTICES.md): bundled materials and dependency reports
 
 ## Internals

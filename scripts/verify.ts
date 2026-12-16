@@ -22,17 +22,19 @@
 // Usage: bun run verify [--postgres <url>] [--mailpit <url> [--smtp host:port]]
 //                       [--only <step,...> | --from <step>]
 import { spawn, spawnSync, type ChildProcess } from "node:child_process";
-import { randomBytes } from "node:crypto";
 import { createConnection } from "node:net";
 import { constants } from "node:os";
 import { fileURLToPath } from "node:url";
 import type Postgres from "postgres";
-import { busyPorts } from "./e2e-ports";
+import { freeE2eOffset } from "./e2e-ports";
+import {
+  hex,
+  hostAndPort,
+  shell,
+  startPrivateServices,
+} from "./private-services";
 
 const root = fileURLToPath(new URL("..", import.meta.url));
-const composeFile = fileURLToPath(
-  new URL("verify.compose.yaml", import.meta.url),
-);
 
 // The sequence of docs/operations/development.md, word for word (a test
 // compares them).
@@ -308,10 +310,6 @@ function run(
   });
 }
 
-const shellWord = (word: string) =>
-  /^[\w@%+=:,./-]+$/.test(word) ? word : `'${word.replaceAll("'", `'\\''`)}'`;
-const shell = (command: string[]) => command.map(shellWord).join(" ");
-
 function duration(ms: number) {
   const seconds = Math.round(ms / 1000);
   return seconds < 60
@@ -325,11 +323,6 @@ function duration(ms: number) {
 const cleanups: { label: string; undo: () => Promise<string> }[] = [];
 const notes: string[] = [];
 
-const hex = () => randomBytes(4).toString("hex");
-const hostAndPort = (address: string) => {
-  const at = address.lastIndexOf(":");
-  return { host: address.slice(0, at), port: Number(address.slice(at + 1)) };
-};
 const redact = (url: URL) =>
   `${url.hostname}:${url.port || 5432}${url.pathname}`;
 
@@ -348,99 +341,13 @@ function reachable(host: string, port: number) {
   });
 }
 
-async function startPrivateServices(names: string[]) {
-  const project = `lictory-verify-${hex()}`;
-  const described = names
-    .map((name) => ({ postgres: "PostgreSQL", mailpit: "Mailpit" })[name])
-    .join(" and ");
-  const compose = ["docker", "compose", "-p", project, "-f", composeFile];
-  const env = { ...process.env };
-  const version = spawnSync("docker", ["compose", "version"], {
-    encoding: "utf8",
+function startServicesPrivately(names: string[]) {
+  return startPrivateServices(names, {
+    run: (command, env, opts) => run(command, env, opts),
+    cleanup: (label, undo) => cleanups.push({ label, undo }),
+    note: (line) => notes.push(line),
+    interrupted: () => interrupted,
   });
-  if (version.status !== 0)
-    throw new Error(
-      "Docker with the Compose plugin is required to start PostgreSQL and Mailpit for the run" +
-        (version.error ? ` (${version.error.message}).` : ".") +
-        " Install Docker, or name running services with --postgres and --mailpit (see --help).",
-    );
-  const down = [...compose, "down", "--volumes", "--remove-orphans"];
-  cleanups.push({
-    label: `the private ${described}`,
-    undo: async () => {
-      const { code, output } = await run(down, env, { capture: true });
-      if (code !== 0)
-        throw new Error(`${output.trim()}\nRemove them with: ${shell(down)}`);
-      return `Removed the private ${described} (Compose project ${project}) and their data.`;
-    },
-  });
-  console.log(
-    `Starting ${described} (Compose project ${project}, scripts/verify.compose.yaml)…`,
-  );
-  const up = await run(
-    [...compose, "up", "--detach", "--wait", "--wait-timeout", "180", ...names],
-    env,
-  );
-  if (up.code !== 0)
-    throw new Error(
-      interrupted
-        ? `Interrupted (${interrupted}).`
-        : `${described} did not start: \`${shell([...compose, "up", "--detach", "--wait", ...names])}\` exited ${up.code}.`,
-    );
-  const port = async (service: string, inner: number) => {
-    const { code, output } = await run(
-      [...compose, "port", service, String(inner)],
-      env,
-      { capture: true },
-    );
-    const address = output.trim().split("\n").at(-1) ?? "";
-    if (code !== 0 || !/:\d+$/.test(address))
-      throw new Error(
-        `Docker did not report ${service}'s port ${inner}: ${output.trim()}`,
-      );
-    return hostAndPort(address);
-  };
-  const result: {
-    adminUrl?: string;
-    database?: string;
-    smtp?: { host: string; port: number };
-    mailpitUrl?: string;
-  } = {};
-  if (names.includes("postgres")) {
-    const { port: postgresPort } = await port("postgres", 5432);
-    const database = "lictory_verify";
-    const created = await run(
-      [
-        ...compose,
-        "exec",
-        "-T",
-        "postgres",
-        "createdb",
-        "-U",
-        "lictory",
-        database,
-      ],
-      env,
-      { capture: true },
-    );
-    if (created.code !== 0)
-      throw new Error(`Could not create ${database}: ${created.output.trim()}`);
-    result.adminUrl = `postgresql://lictory:lictory@127.0.0.1:${postgresPort}/postgres`;
-    result.database = database;
-    notes.push(
-      `PostgreSQL: private, 127.0.0.1:${postgresPort}, database ${database}.`,
-    );
-  }
-  if (names.includes("mailpit")) {
-    const smtp = await port("mailpit", 1025);
-    const web = await port("mailpit", 8025);
-    result.smtp = { host: "127.0.0.1", port: smtp.port };
-    result.mailpitUrl = `http://127.0.0.1:${web.port}`;
-    notes.push(
-      `Mailpit: private, SMTP 127.0.0.1:${smtp.port}, web ${result.mailpitUrl}.`,
-    );
-  }
-  return result;
 }
 
 async function adminClient(url: string) {
@@ -541,7 +448,7 @@ async function startServices() {
   };
   const services = {
     ...external,
-    ...(missing.length ? await startPrivateServices(missing) : {}),
+    ...(missing.length ? await startServicesPrivately(missing) : {}),
   };
   const database = new URL(services.adminUrl!);
   database.pathname = `/${services.database}`;
@@ -616,20 +523,14 @@ async function installBrowser(env: NodeJS.ProcessEnv) {
   return { ...result, ran: shell(playwrightInstall) };
 }
 
-// Up to 2700, zero-cache's ports (4858 + 10 × offset) stay below 32768,
-// where Linux starts handing out ports to outgoing connections, so a busy
-// machine cannot take them from under the run.
 async function e2eOffset(env: NodeJS.ProcessEnv) {
   if (env.E2E_PORT_OFFSET !== undefined) return undefined;
-  for (let offset = 0; offset <= 2700; offset += 100)
-    if (!(await busyPorts(offset)).length) {
-      if (offset)
-        console.log(
-          `The browser suite's default ports are in use; using E2E_PORT_OFFSET=${offset}.`,
-        );
-      return offset;
-    }
-  return undefined;
+  const offset = await freeE2eOffset();
+  if (offset)
+    console.log(
+      `The browser suite's default ports are in use; using E2E_PORT_OFFSET=${offset}.`,
+    );
+  return offset;
 }
 
 async function runStep(step: Step, env: NodeJS.ProcessEnv): Promise<Result> {

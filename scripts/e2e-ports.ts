@@ -42,3 +42,15 @@ export async function busyPorts(offset: number) {
       if (await listening(port, host)) busy.push({ port, host });
   return busy;
 }
+
+/**
+ * The first port offset (a multiple of 100) whose ports are all free, or
+ * undefined when none is. Up to 2700, zero-cache's ports (4858 + 10 × offset)
+ * stay below 32768, where Linux starts handing out ports to outgoing
+ * connections, so a busy machine cannot take them from under the run.
+ */
+export async function freeE2eOffset() {
+  for (let offset = 0; offset <= 2700; offset += 100)
+    if (!(await busyPorts(offset)).length) return offset;
+  return undefined;
+}
