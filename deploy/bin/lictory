@@ -480,14 +480,12 @@ USAGE
 # (on the command line, by a LICTORY_<NAME> variable or answered at a prompt).
 given=" "
 set_opt() {
-  local var
-  var="opt_$(printf '%s' "$1" | tr '-' '_')"
+  local var="opt_${1//-/_}"
   printf -v "$var" '%s' "$2"
   case "$given" in *" $1 "*) ;; *) given="$given$1 " ;; esac
 }
 opt() {
-  local var
-  var="opt_$(printf '%s' "$1" | tr '-' '_')"
+  local var="opt_${1//-/_}"
   printf '%s' "${!var:-}"
 }
 is_given() { case "$given" in *" $1 "*) return 0 ;; *) return 1 ;; esac; }
@@ -507,7 +505,7 @@ install_values="host tls acme-email acme-ca http-port bind public-url trusted-pr
 positional=()
 parse() { # parse <value options> <flag options> <arguments...>
   local values="env $1" flags="yes help $2" name value has_value
-  values=$(printf '%s' "$values" | tr -s ' \n' '  ')
+  values="${values//$'\n'/ }"
   shift 2
   positional=()
   while [ $# -gt 0 ]; do
@@ -554,10 +552,13 @@ parse() { # parse <value options> <flag options> <arguments...>
   done
   # LICTORY_<NAME> variables supply options not given on the command line
   # (secrets stay out of the process list and shell history).
-  local env_name
+  # One tr for every name (bash 3.2 has no ${name^^}).
+  local env_name env_names=() i=0
+  read -r -a env_names <<<"$(printf '%s ' $values | tr '[:lower:]-' '[:upper:]_')"
   for name in $values; do
+    env_name="LICTORY_${env_names[i]}"
+    i=$((i + 1))
     is_given "$name" && continue
-    env_name="LICTORY_$(printf '%s' "$name" | tr '[:lower:]-' '[:upper:]_')"
     [ -z "${!env_name:-}" ] || set_opt "$name" "${!env_name}"
   done
   for name in $values; do
@@ -673,10 +674,17 @@ bin="$root/bin"
 # Where releases come from, as the bootstrap recorded it (a fork): unless
 # this run is told otherwise.
 if [ -r "$root/share/source.env" ]; then
-  [ -n "${LICTORY_REPOSITORY:-}" ] ||
-    repository=$(sed -n 's/^LICTORY_REPOSITORY=//p' "$root/share/source.env" | tail -n 1 | grep . || echo "$repository")
-  [ -n "${LICTORY_DEFAULT_REGISTRY:-}${LICTORY_IMAGE_REGISTRY:-}" ] ||
-    default_registry=$(sed -n 's/^LICTORY_IMAGE_REGISTRY=//p' "$root/share/source.env" | tail -n 1 | grep . || echo "$default_registry")
+  # The last assignment of each, unless empty (read without a process: every
+  # command starts here).
+  source_repository="" source_registry=""
+  while IFS= read -r source_line || [ -n "$source_line" ]; do
+    case "$source_line" in
+      LICTORY_REPOSITORY=*) source_repository="${source_line#LICTORY_REPOSITORY=}" ;;
+      LICTORY_IMAGE_REGISTRY=*) source_registry="${source_line#LICTORY_IMAGE_REGISTRY=}" ;;
+    esac
+  done <"$root/share/source.env"
+  [ -n "${LICTORY_REPOSITORY:-}" ] || [ -z "$source_repository" ] || repository="$source_repository"
+  [ -n "${LICTORY_DEFAULT_REGISTRY:-}${LICTORY_IMAGE_REGISTRY:-}" ] || [ -z "$source_registry" ] || default_registry="$source_registry"
 fi
 
 # env_value <file> <key>: the last assignment of <key>, decoded as Docker
@@ -769,17 +777,19 @@ configured_environments() {
   local file
   for file in "$root"/*/.env; do
     [ -f "$file" ] || continue
-    basename "$(dirname "$file")"
+    file="${file%/.env}"
+    printf '%s\n' "${file##*/}"
   done
 }
 
 # select_environment [install]: --env, else the only configured environment.
 select_environment() {
-  local found count
+  local found count name
   environment=$(opt env)
   if [ -z "$environment" ]; then
     found=$(configured_environments 2>/dev/null || true)
-    count=$(printf '%s' "$found" | grep -c . || true)
+    count=0
+    while IFS= read -r name; do [ -z "$name" ] || count=$((count + 1)); done <<<"$found"
     if [ "$count" = 1 ]; then
       environment="$found"
     elif [ "$count" = 0 ] && [ "${1:-}" = install ]; then
@@ -799,7 +809,11 @@ select_environment() {
   fi
 }
 
-is_root() { [ "$(id -u)" = 0 ]; }
+current_uid=""
+is_root() {
+  [ -n "$current_uid" ] || current_uid=$(id -u)
+  [ "$current_uid" = 0 ]
+}
 require_root() { is_root || die "Run as root: sudo lictory $command"; }
 owner_of() { stat -c %U "$1" 2>/dev/null || stat -f %Su "$1"; }
 deploy_user() {
