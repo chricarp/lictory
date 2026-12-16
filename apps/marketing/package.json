@@ -7,7 +7,7 @@
     "assets": "node scripts/copy-shared-assets.mjs",
     "dev": "node scripts/copy-shared-assets.mjs && next dev --port ${PORT:-3100}",
     "build": "node scripts/copy-shared-assets.mjs && next build --webpack",
-    "build:cloudflare": "MARKETING_STATIC_EXPORT=true bun run build && bun ../../scripts/check-site-indexing.ts --exact-canonicals out",
+    "build:cloudflare": "MARKETING_STATIC_EXPORT=true bun run build && bun scripts/static-pages.ts out && bun ../../scripts/check-site-indexing.ts --exact-canonicals out",
     "preview:cloudflare": "wrangler dev --port 8787",
     "deploy:cloudflare": "wrangler deploy",
     "start": "next start --port ${PORT:-3100}",
@@ -21,6 +21,7 @@
     "react-markdown": "^10.1.0"
   },
   "devDependencies": {
+    "esbuild": "0.28.2",
     "wrangler": "4.171.1"
   },
   "license": "MIT"

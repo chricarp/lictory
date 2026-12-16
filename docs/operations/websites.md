@@ -21,11 +21,18 @@ gives it the same security headers and immutable caching. Change both places
 together.
 
 - **Marketing** is a Next.js static export. Metadata, social images and
-  Markdown documents are generated at build time. Its calls to action lead to
-  the documentation's installation page and the GitHub repository. The Worker
-  keeps canonical redirects (`www` to the apex with path and query, `/home` to
-  `/`) and Markdown media types, and relays `/relay` straight to PostHog for
-  the website's analytics ([first-party relay](../internals/analytics.md#first-party-relay)).
+  Markdown documents are generated at build time. After the export,
+  `apps/marketing/scripts/static-pages.ts` removes the React runtime from
+  every page except the home page and the 404 page: their markup is complete
+  without it, and one small module (`scripts/static/site.ts`) adds the header,
+  mobile navigation, download choice and call-to-action tracking. The consent
+  banner loads only where analytics is configured. The script fails the build
+  if a page needs a client component it does not know. Its calls to action
+  lead to the documentation's installation page and the GitHub repository.
+  The Worker keeps canonical redirects (`www` to the apex with path and query,
+  `/home` to `/`) and Markdown media types, and relays `/relay` straight to
+  PostHog for the website's analytics
+  ([first-party relay](../internals/analytics.md#first-party-relay)).
   The relay reads the `POSTHOG_HOST` Worker variable, passed with
   `wrangler deploy --var`; without it `/relay` answers 404 and nothing leaves.
   Former application paths (`/app/...`, `/sign-in`, `/sign-up` and the other
