@@ -1,6 +1,6 @@
 import { sql } from "drizzle-orm";
-import postgres from "postgres";
 import type { Tx } from "@lictory/core/domain/service";
+import { listenForSignals, listenerUrl } from "@lictory/core/jobs/listener";
 import { signalWork } from "@lictory/core/jobs/signal";
 
 // Wakes runner long-polls when a session is queued or receives a steering
@@ -13,17 +13,16 @@ type Signal = { organizationId: string; sessionId?: string };
 type Waiter = { match: (signal: Signal) => boolean; wake: () => void };
 
 const waiters = new Set<Waiter>();
-let listening: Promise<unknown> | undefined;
+let listening = false;
 
+// On the process's shared LISTEN connection (jobs/listener.ts), from the
+// first wait on; it reconnects by itself.
 function listen() {
-  if (listening) return;
-  const url = process.env.DATABASE_URL_UNPOOLED?.trim()
-    ? process.env.DATABASE_URL_UNPOOLED
-    : process.env.DATABASE_URL;
-  if (!url) return;
-  const client = postgres(url, { max: 1, onnotice: () => undefined });
-  listening = client
-    .listen(FACTORY_CHANNEL, (payload) => {
+  const url = listenerUrl();
+  if (listening || !url) return;
+  listening = true;
+  listenForSignals(url, FACTORY_CHANNEL, {
+    onSignal(payload) {
       let signal: Signal;
       try {
         signal = JSON.parse(payload) as Signal;
@@ -31,18 +30,11 @@ function listen() {
         return;
       }
       for (const waiter of waiters) if (waiter.match(signal)) waiter.wake();
-    })
-    .catch((error: unknown) => {
-      // Long-polls fall back to their periodic checks.
-      listening = undefined;
-      void client.end({ timeout: 1 });
-      console.warn(
-        JSON.stringify({
-          event: "factory.listen_failed",
-          error: error instanceof Error ? error.message : String(error),
-        }),
-      );
-    });
+    },
+    onListening: () => undefined,
+    // Long-polls fall back to their periodic checks meanwhile.
+    onLost: () => undefined,
+  });
 }
 
 export async function signalFactory(tx: Tx, signal: Signal) {
