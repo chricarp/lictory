@@ -476,6 +476,7 @@ try {
     });
   start("zero", "node_modules/.bin/zero-cache", [], {
     ...process.env,
+    ZERO_WEBSOCKET_COMPRESSION: "true",
     ZERO_UPSTREAM_DB: url,
     ZERO_REPLICA_FILE: join(replicaDir, "replica.db"),
     ZERO_PORT: String(ports.zero),
