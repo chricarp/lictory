@@ -1,4 +1,4 @@
-import { useMemo, useSyncExternalStore } from "react";
+import { lazy, Suspense, useMemo, useSyncExternalStore } from "react";
 import {
   CircleCheckBig,
   CircleDot,
@@ -32,7 +32,6 @@ import { useSpaces } from "@lictory/platform/components/spaces/store";
 import { useClaimability } from "@lictory/platform/components/claims/claims";
 import { StatusIcon } from "@lictory/platform/components/items/status";
 import { TypeIcon } from "@lictory/platform/components/items/icons";
-import { Onboarding } from "@lictory/platform/components/workspace/onboarding";
 import {
   SyncIssue,
   isSyncBlocked,
@@ -69,6 +68,13 @@ const SHOWN = 6;
 // does not show is named by kind in a last row, so the count reconciles.
 const WAITING_SHOWN = 5;
 
+// Only an organization without projects shows it (with its animations).
+const Onboarding = lazy(() =>
+  import("@lictory/platform/components/workspace/onboarding").then(
+    (module) => ({ default: module.Onboarding }),
+  ),
+);
+
 // The organization's index. A brand-new organization without projects first
 // creates its first project; afterwards Home is the person's factory floor.
 export function HomeRoute() {
@@ -77,7 +83,11 @@ export function HomeRoute() {
   if (view.status === "hydrating") return null;
   if (isSyncBlocked(view.status))
     return <SyncIssue status={view.status} error={view.error} />;
-  return <Onboarding canCreate={isAdmin} />;
+  return (
+    <Suspense fallback={null}>
+      <Onboarding canCreate={isAdmin} />
+    </Suspense>
+  );
 }
 
 // What waits on me, what I have in flight, what is ready to start, what

@@ -13,7 +13,7 @@ import {
   SquarePen,
   UserRound,
 } from "lucide-react";
-import { PrivacyPreferencesButton } from "@lictory/ui/consent/consent-ui";
+import { PrivacyPreferencesButton } from "@lictory/platform/routes/consent";
 import { APP_VERSION } from "@lictory/core/lib/app-version";
 import { analyticsConfigured } from "@lictory/core/lib/analytics/client";
 import { cn } from "@lictory/core/lib/utils";

@@ -9,7 +9,6 @@ import {
 import { paths } from "@lictory/core/lib/paths";
 import { useWorkspace } from "@lictory/platform/components/workspace/provider";
 import { useProject } from "@lictory/platform/components/workspace/project-gate";
-import { ItemPage } from "@lictory/platform/components/items/item-page";
 import { UnknownView } from "@lictory/platform/components/workspace/unknown-view";
 import { views } from "@lictory/core/lib/work-items";
 
@@ -22,11 +21,6 @@ export function ItemRedirectRoute() {
 
 export function ReviewsRoute() {
   return <ViewPage view="needs-my-review" />;
-}
-
-export function ItemRoute() {
-  const { id } = useParams<{ id: string }>();
-  return <ItemPage key={id} identifier={id ?? ""} />;
 }
 
 export function SavedViewRoute() {

@@ -1,5 +1,9 @@
 import { readFileSync } from "node:fs";
+import { readdir, readFile, writeFile } from "node:fs/promises";
+import { join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
+import { promisify } from "node:util";
+import { brotliCompress, constants, gzip } from "node:zlib";
 import { defineConfig, loadEnv, type Plugin, type ProxyOptions } from "vite";
 import react from "@vitejs/plugin-react";
 import tailwindcss from "@tailwindcss/vite";
@@ -57,6 +61,134 @@ function appearanceBoot(): Plugin {
       return html
         .replace("/*appearance-boot*/", appearanceBootScript)
         .replace("/*load-recovery*/", loadRecoveryScript);
+    },
+  };
+}
+
+// Every page's text is set in Geist (fonts.css): the browser would request it
+// only once the stylesheet is parsed and the first text laid out, then swap
+// it in. Preloaded, it arrives beside the code. Geist Mono stays on demand.
+function preloadSansFont(): Plugin {
+  return {
+    name: "lictory-preload-sans-font",
+    apply: "build",
+    transformIndexHtml: {
+      order: "post",
+      handler(_html, context) {
+        const font = Object.keys(context.bundle ?? {}).find((name) =>
+          /\/geist-latin-wght-normal-[^/]+\.woff2$/.test(name),
+        );
+        if (!font) throw new Error("The Geist font is missing from the build.");
+        return [
+          {
+            tag: "link",
+            attrs: {
+              rel: "preload",
+              href: `/${font}`,
+              as: "font",
+              type: "font/woff2",
+              crossorigin: "",
+            },
+            injectTo: "head",
+          },
+        ];
+      },
+    },
+  };
+}
+
+// Every signed-in page renders inside the app and organization layouts, which
+// load as route chunks (with Zero) once the entry has run. Outside the auth
+// pages, index.html starts them at once, beside the entry; Vite's preload
+// helper then finds the links and requests nothing twice. A path this list
+// gets wrong costs a wasted or a later download, nothing else.
+const authPaths = /^\/(?:sign-in|sign-up|forgot-password|reset-password|verify-email|auth-error|welcome)(?:\/|$)/;
+function preloadAppShell(): Plugin {
+  return {
+    name: "lictory-preload-app-shell",
+    apply: "build",
+    transformIndexHtml: {
+      order: "post",
+      handler(_html, context) {
+        const chunks = Object.values(context.bundle ?? {}).filter(
+          (output) => output.type === "chunk",
+        );
+        const byName = new Map(chunks.map((chunk) => [chunk.fileName, chunk]));
+        const closure = (names: string[], seen = new Set<string>()) => {
+          for (const name of names) {
+            if (seen.has(name)) continue;
+            seen.add(name);
+            closure(byName.get(name)?.imports ?? [], seen);
+          }
+          return seen;
+        };
+        const entry = chunks.find((chunk) => chunk.isEntry);
+        const layouts = ["routes/app.tsx", "routes/organization.tsx"].map(
+          (module) => {
+            const chunk = chunks.find((candidate) =>
+              candidate.facadeModuleId?.endsWith(`/src/${module}`),
+            );
+            if (!chunk) throw new Error(`No chunk for ${module}.`);
+            return chunk.fileName;
+          },
+        );
+        // The entry's own imports are preloaded by Vite already.
+        const initial = closure(entry ? [entry.fileName] : []);
+        const files = [...closure(layouts)].filter((name) => !initial.has(name));
+        const script = `(function(){if(${authPaths}.test(location.pathname))return;${JSON.stringify(
+          files.map((name) => `/${name}`),
+        )}.forEach(function(h){var l=document.createElement("link");l.rel="modulepreload";l.crossOrigin="";l.href=h;document.head.appendChild(l)})})()`;
+        return [{ tag: "script", children: script, injectTo: "head" }];
+      },
+    },
+  };
+}
+
+// The entry's own modules: the route table names every page's chunk.
+const routeTable = /[\\/]apps[\\/]platform[\\/]src[\\/](?:main|router)\.tsx$/;
+// Shared first-party code: the platform's lib and routes, the kit and core.
+const sharedSource =
+  /[\\/](?:apps[\\/]platform[\\/]src[\\/](?:lib|routes)|packages[\\/](?:ui|core)[\\/]src)[\\/]/;
+
+// Brotli and gzip copies of every compressible file, made once at build time
+// at the highest levels instead of on every response: the proxy serves them
+// (file_server precompressed in deploy/proxy/Caddyfile) and keeps on-the-fly
+// compression for anything without one. index.html is rendered by the API.
+const compressible = /\.(?:js|css|svg|json|webmanifest|txt)$/;
+function precompress(): Plugin {
+  const brotli = promisify(brotliCompress);
+  const gzipAsync = promisify(gzip);
+  let outDir = "";
+  return {
+    name: "lictory-precompress",
+    apply: "build",
+    configResolved(config) {
+      outDir = resolve(config.root, config.build.outDir);
+    },
+    async writeBundle() {
+      const files = (await readdir(outDir, { recursive: true })).filter(
+        (name) => compressible.test(name),
+      );
+      await Promise.all(
+        files.map(async (name) => {
+          const path = join(outDir, name);
+          const source = await readFile(path);
+          // Below about one packet compression saves nothing.
+          if (source.length < 1024) return;
+          const [br, gz] = await Promise.all([
+            brotli(source, {
+              params: {
+                [constants.BROTLI_PARAM_QUALITY]: constants.BROTLI_MAX_QUALITY,
+                [constants.BROTLI_PARAM_MODE]: constants.BROTLI_MODE_TEXT,
+                [constants.BROTLI_PARAM_SIZE_HINT]: source.length,
+              },
+            }),
+            gzipAsync(source, { level: constants.Z_BEST_COMPRESSION }),
+          ]);
+          if (br.length < source.length) await writeFile(`${path}.br`, br);
+          if (gz.length < source.length) await writeFile(`${path}.gz`, gz);
+        }),
+      );
     },
   };
 }
@@ -119,6 +251,9 @@ export default defineConfig(({ mode }) => {
       appearanceBoot(),
       appStatic(),
       developmentConfig(env),
+      preloadSansFont(),
+      preloadAppShell(),
+      precompress(),
     ],
     resolve: {
       alias: [
@@ -151,6 +286,44 @@ export default defineConfig(({ mode }) => {
       // reporting service consumes them.
       sourcemap: false,
       target: "es2022",
+      rolldownOptions: {
+        output: {
+          // A file's name carries a hash of its content and of the names it
+          // imports, so a change renames every file that imports the changed
+          // one. Shared code therefore stays out of the entry, which names
+          // every page's chunk (router.tsx): a release that changes one page
+          // renames that page and the small entry, and returning visitors
+          // keep the rest. Libraries change only with dependency updates.
+          codeSplitting: {
+            groups: [
+              // Libraries the first page needs.
+              {
+                name: "vendor",
+                tags: ["$initial"],
+                test: /[\\/]node_modules[\\/]/,
+                priority: 3,
+              },
+              // Zero's client: every signed-in page, never the sign-in page.
+              {
+                name: "zero",
+                test: /[\\/]node_modules[\\/]@rocicorp[\\/]zero[\\/]/,
+                priority: 2,
+              },
+              // The app's own code the first page needs, apart from the route
+              // table.
+              {
+                name: "boot",
+                tags: ["$initial"],
+                test: (id) =>
+                  !id.includes("node_modules") &&
+                  !routeTable.test(id) &&
+                  sharedSource.test(id),
+                priority: 1,
+              },
+            ],
+          },
+        },
+      },
     },
   };
 });

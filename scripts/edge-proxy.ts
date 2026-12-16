@@ -85,8 +85,17 @@ const server = createServer((req, res) => {
   const file =
     req.method === "GET" || req.method === "HEAD" ? staticFile(pathname) : null;
   if (file) {
+    // The build's Brotli and gzip copies, as the production proxy serves them.
+    const accepted = String(req.headers["accept-encoding"] ?? "");
+    const encoding = (["br", "gzip"] as const).find(
+      (name) =>
+        accepted.includes(name) &&
+        existsSync(`${file}.${name === "br" ? "br" : "gz"}`),
+    );
     res.writeHead(200, {
       "content-type": types[extname(file)] ?? "application/octet-stream",
+      ...(encoding && { "content-encoding": encoding }),
+      vary: "Accept-Encoding",
       // Build output carries content hashes in its names.
       "cache-control": pathname.startsWith("/assets/")
         ? "public, max-age=31536000, immutable"
@@ -95,7 +104,9 @@ const server = createServer((req, res) => {
           : "public, max-age=3600",
     });
     if (req.method === "HEAD") return res.end();
-    createReadStream(file).pipe(res);
+    createReadStream(
+      encoding ? `${file}.${encoding === "br" ? "br" : "gz"}` : file,
+    ).pipe(res);
     return;
   }
   proxy.web(req, res, { target: api });
