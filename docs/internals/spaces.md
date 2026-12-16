@@ -412,13 +412,15 @@ which stays linear in the number of updates (`Y.mergeUpdates` is quadratic).
   document names inside its messages, so the path only routes and one socket
   serves every page a tab has open. The service checks the Origin itself as
   well, and answers `/livez` and `/readyz` for health probes.
-- **Authentication.** The Better Auth session cookie of the upgrade request,
-  checked with the same Better Auth configuration as the API. Nothing in the
-  URL and no provider token is ever trusted; the browser provider sends an
-  empty token. Each stored batch re-checks that session in its transaction.
-  A database failure while a draft opens (reading the session, the draft or
-  access, loading the room) resets the socket, so the editor shows it is
-  reconnecting and tries again, never "You do not have access".
+- **Authentication.** The Better Auth session cookie of the upgrade request:
+  its signature is verified with the API's secret and cookie name
+  (`sessionCookie`) and the session read straight from the `session` table,
+  so the service loads no Better Auth. Nothing in the URL and no provider
+  token is ever trusted; the browser provider sends an empty token. Each
+  stored batch re-checks that session in its transaction. A database failure
+  while a draft opens (reading the session, the draft or access, loading the
+  room) resets the socket, so the editor shows it is reconnecting and tries
+  again, never "You do not have access".
 - **Document names** are `<draft id>.<epoch>` (`draftDocumentName`), and
   `spec.<draft id>.<epoch>` for specification drafts; the browser takes them
   from the page's (or item's) synchronized state, never builds them from

@@ -1,10 +1,11 @@
-import { createHmac, timingSafeEqual } from "node:crypto";
 import { eq, sql } from "drizzle-orm";
 import type { BetterAuthOptions } from "better-auth";
-import { parseCookies } from "better-call";
 import { db } from "@lictory/core/db";
 import * as s from "@lictory/core/db/schema";
 import { auth } from "@lictory/core/lib/auth";
+import { verifiedCookieToken } from "@lictory/core/lib/session-cookie";
+
+export { verifiedCookieToken };
 
 // The signed-in session of a request, for the API's own routes. It answers
 // exactly what `auth.api.getSession({ headers })` answers, at a fraction of
@@ -44,32 +45,6 @@ const lookup = db
   .where(eq(s.session.token, sql.placeholder("token")))
   .limit(1)
   .prepare("session_lookup");
-
-// The session token a signed cookie carries, or null when the cookie is
-// missing or its signature does not match (better-call's format: the value,
-// a dot and the Base64 HMAC-SHA256 of the value, 44 characters).
-export function verifiedCookieToken(
-  cookieHeader: string | null,
-  name: string,
-  secret: string,
-) {
-  if (!cookieHeader) return null;
-  const value = parseCookies(cookieHeader).get(name);
-  if (!value) return null;
-  const dot = value.lastIndexOf(".");
-  if (dot < 1) return null;
-  const token = value.slice(0, dot);
-  const signature = value.slice(dot + 1);
-  if (signature.length !== 44 || !signature.endsWith("=")) return null;
-  // Compared as the canonical Base64 text Better Auth wrote.
-  const expected = Buffer.from(
-    createHmac("sha256", secret).update(token).digest("base64"),
-  );
-  const given = Buffer.from(signature);
-  return given.length === expected.length && timingSafeEqual(given, expected)
-    ? token
-    : null;
-}
 
 // Drizzle's error message prints the statement's parameters, here the
 // session token, and an unhandled error's message reaches the logs. A failed
