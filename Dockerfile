@@ -193,7 +193,10 @@ WORKDIR /app
 COPY --from=migrate-build /out/migrate.mjs ./migrate.mjs
 COPY --from=migrate-build /out/database.mjs ./database.mjs
 COPY --from=migrate-build /out/backfills ./backfills
-COPY drizzle ./drizzle
+# The runner reads the journal and the SQL files; drizzle-kit's schema
+# snapshots (drizzle/meta/*_snapshot.json, 32 MB) are for generating them.
+COPY drizzle/*.sql ./drizzle/
+COPY drizzle/meta/_journal.json ./drizzle/meta/_journal.json
 USER node
 CMD ["node", "migrate.mjs"]
 
