@@ -82,6 +82,35 @@ export function documentChange(message: Uint8Array) {
   };
 }
 
+// The document updates waiting on a connection behind the message being
+// handled, up to the first message that is not one (awareness and other
+// documents' messages are passed over). Hocuspocus handles a connection's
+// messages one at a time; its queue is an internal of Hocuspocus 4's
+// Connection, and without it every update is simply stored on its own.
+const QUEUED_UPDATES = 256;
+function queuedUpdates(connection: Connection, documentName: string) {
+  const queue = (connection as unknown as { messageQueue?: unknown })
+    .messageQueue;
+  const found: { message: Uint8Array; update: Uint8Array }[] = [];
+  if (!Array.isArray(queue)) return found;
+  for (const message of queue.slice(1, 1 + QUEUED_UPDATES)) {
+    if (!(message instanceof Uint8Array)) break;
+    let change: ReturnType<typeof documentChange>;
+    try {
+      const decoder = decoding.createDecoder(message);
+      const key = decoding.readVarString(decoder);
+      if (key.split("\0")[0] !== documentName) continue;
+      change = documentChange(message);
+    } catch {
+      break;
+    }
+    if (!change) continue;
+    if (change.kind !== "update") break;
+    found.push({ message, update: change.update });
+  }
+  return found;
+}
+
 // Hocuspocus closes the connection with the `code` and `reason` of what a hook
 // throws.
 class Refusal extends Error {
@@ -120,6 +149,9 @@ export function draftCollaboration(options: Options) {
     stored.set(documentName, Math.max(stored.get(documentName) ?? 0, sequence));
     return stored.get(documentName)!;
   };
+
+  // Updates stored ahead of their turn, by message (see beforeHandleMessage).
+  const ahead = new WeakMap<Uint8Array, Promise<number>>();
 
   let timer: ReturnType<typeof setInterval> | undefined;
 
@@ -223,30 +255,54 @@ export function draftCollaboration(options: Options) {
       update: message,
     }: beforeHandleMessagePayload) {
       if (connection.readOnly) return;
-      const change = documentChange(message);
-      if (!change) return;
-      // A reconnecting client's SyncStep2 usually repeats what is stored.
-      if (
-        change.kind === "step2" &&
-        Y.snapshotContainsUpdate(Y.snapshot(document), change.update)
-      )
-        return;
-      const writer = writers.get(documentName);
-      if (!writer) throw forbidden(SAVE_REFUSALS.draftGone);
-      const { userId, sessionId } = connection.context as CollaborationContext;
-      const sequence = await writer
-        .submit({ userId, sessionId }, change.update)
-        .catch((error: unknown) => {
-          const event = refusal(error);
-          // Closing only this document would leave the client connected but
-          // unsynced; resetting the socket makes it reconnect and resend.
-          if (event.code === ResetConnection.code)
-            connection.webSocket.close(event.code, event.reason);
-          throw event;
+      // Stored with an earlier message of this connection; if the connection
+      // became read-only meanwhile, the update stays stored (it was allowed
+      // in its transaction) and the client is told it was not applied.
+      let saving = ahead.get(message);
+      ahead.delete(message);
+      if (!saving) {
+        const change = documentChange(message);
+        if (!change) return;
+        // A reconnecting client's SyncStep2 usually repeats what is stored.
+        if (
+          change.kind === "step2" &&
+          Y.snapshotContainsUpdate(Y.snapshot(document), change.update)
+        )
+          return;
+        const writer = writers.get(documentName);
+        if (!writer) throw forbidden(SAVE_REFUSALS.draftGone);
+        const { userId, sessionId } = contextOf(connection);
+        // The updates this connection sent behind this one (a burst of
+        // keystrokes while this one was being stored) join its transaction.
+        // Each is still applied, broadcast and acknowledged only in its own
+        // turn, after it is stored.
+        const behind =
+          change.kind === "update"
+            ? queuedUpdates(connection, documentName)
+            : [];
+        const [first, ...rest] = writer.submitAll({ userId, sessionId }, [
+          change.update,
+          ...behind.map((queued) => queued.update),
+        ]);
+        rest.forEach((later, i) => {
+          later.catch(() => undefined);
+          ahead.set(behind[i]!.message, later);
         });
-      document.broadcastStateless(
-        draftStoredPayload(remember(documentName, sequence)),
-      );
+        saving = first!;
+      }
+      const sequence = await saving.catch((error: unknown) => {
+        const event = refusal(error);
+        // Closing only this document would leave the client connected but
+        // unsynced; resetting the socket makes it reconnect and resend.
+        if (event.code === ResetConnection.code)
+          connection.webSocket.close(event.code, event.reason);
+        throw event;
+      });
+      // Updates stored together share a sequence: editors hear it once.
+      if (sequence > (stored.get(documentName) ?? 0))
+        document.broadcastStateless(
+          draftStoredPayload(remember(documentName, sequence)),
+        );
     },
 
     async connected({ connection, documentName }: connectedPayload) {

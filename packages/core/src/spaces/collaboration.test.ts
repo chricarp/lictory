@@ -166,10 +166,11 @@ const documentName = draftDocumentName;
 // Access is a test double here (draft-access.ts adapts the real checks, see
 // spaces.test.ts): everyone may read; people in `readOnly` may not edit;
 // writes can be slowed to observe ordering.
-const writes = { delayMs: 0 };
+const writes = { delayMs: 0, checks: 0 };
 const readOnly = new Set<string>();
 const canRead: DraftAccess = async () => true;
 const canEdit: DraftAccess = async (_, userId) => {
+  writes.checks += 1;
   if (writes.delayMs) await new Promise((r) => setTimeout(r, writes.delayMs));
   return !readOnly.has(userId);
 };
@@ -283,6 +284,37 @@ void test("edits are stored before peers see them, and Saved means stored", asyn
     // "Saved": the database already holds it.
     assert.equal(await stored(ref), "Retries reuse the transaction ID.");
     await until(() => b.text.toJSON() === "Retries reuse the transaction ID.");
+  } finally {
+    writes.delayMs = 0;
+    a.provider.destroy();
+    b.provider.destroy();
+    await instance.destroy();
+  }
+});
+
+void test("a burst of keystrokes is stored in one transaction, each still before peers see it", async () => {
+  const { organizationId, alice, bob } = await organization();
+  const ref = await draft(organizationId);
+  const instance = await server();
+  const a = connect(instance, ref, alice);
+  const b = connect(instance, ref, bob);
+  try {
+    await until(() => a.provider.synced && b.provider.synced);
+    writes.delayMs = 200;
+    writes.checks = 0;
+    // Twenty keystrokes, twenty update messages, while the first is stored.
+    for (const letter of "Retries reuse the ID")
+      a.text.insert(a.text.length, letter);
+    await new Promise((r) => setTimeout(r, 100));
+    assert.equal(a.provider.hasUnsyncedChanges, true);
+    assert.equal(b.text.toJSON(), "");
+    assert.equal(await stored(ref), "");
+    await until(() => !a.provider.hasUnsyncedChanges);
+    assert.equal(await stored(ref), "Retries reuse the ID");
+    await until(() => b.text.toJSON() === "Retries reuse the ID");
+    // One write transaction (one access check) for the first keystroke and
+    // one for the nineteen that queued behind it, instead of twenty.
+    assert.ok(writes.checks <= 2, `${writes.checks} write transactions`);
   } finally {
     writes.delayMs = 0;
     a.provider.destroy();

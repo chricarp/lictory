@@ -507,6 +507,19 @@ export class DraftWriter {
   }
 
   submit(author: DraftAuthor, update: Uint8Array): Promise<number> {
+    return this.submitAll(author, [update])[0]!;
+  }
+
+  // Several updates of one author, in order, stored in the same transaction
+  // (as far as DRAFT_LIMITS.batchBytes allows). Each settles on its own: one
+  // refused update does not refuse the others.
+  submitAll(author: DraftAuthor, updates: Uint8Array[]): Promise<number>[] {
+    const saving = updates.map((update) => this.enqueue(author, update));
+    this.flushing ??= this.flush();
+    return saving;
+  }
+
+  private enqueue(author: DraftAuthor, update: Uint8Array): Promise<number> {
     if (update.byteLength > DRAFT_LIMITS.updateBytes)
       return Promise.reject(
         new DomainError("validation", SAVE_REFUSALS.tooLarge),
@@ -527,7 +540,6 @@ export class DraftWriter {
     this.pendingBytes += update.byteLength;
     return new Promise((resolve, reject) => {
       this.pending.push({ ...author, update, resolve, reject });
-      this.flushing ??= this.flush();
     });
   }
 
