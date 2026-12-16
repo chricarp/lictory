@@ -238,11 +238,14 @@ work.
 ## The dispatcher
 
 `runDispatcher` (`claims/dispatcher.ts`) is deterministic worker code (the
-`factory` job, every `WORKER_FACTORY_INTERVAL_MS`, default one minute, and
-woken by the `factory` work signal: policy and claim changes, and accepting
-an item's delivery scope, so accepted work is dispatched within seconds
-rather than at the next round). It only visits organizations with live
-claims or a project on Build or Autopilot. Per organization, under its lock:
+`factory` job, every `WORKER_FACTORY_INTERVAL_MS`, default one minute, while
+there are live claims or a Build or Autopilot project with a runner online,
+and woken by the `factory` work signal: policy and claim changes, and
+accepting an item's delivery scope, so accepted work is dispatched within
+seconds rather than at the next round). It only visits organizations with
+live claims, or a project on Build or Autopilot and a runner online
+(`AgentDirectory.mayRun`; without one nothing could be reserved), so idle
+organizations cost nothing. Per organization, under its lock:
 
 1. Renew the claims of sessions still queued, then expire claims whose
    lease ended and return their items.

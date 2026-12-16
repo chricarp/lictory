@@ -1,4 +1,4 @@
-import type { Tx } from "@lictory/core/domain/service";
+import type { Database, Tx } from "@lictory/core/domain/service";
 
 // The factory loop's boundaries (docs/internals/claims.md#ports). Claims own
 // the loop's rules; agents, runners and sessions belong to the Factory
@@ -34,6 +34,10 @@ export type FactoryAgent = {
 export type AgentDirectory = {
   // `now`: the caller's clock, for whether a runner is online (`runnable`).
   agents(tx: Tx, organizationId: string, now?: Date): Promise<FactoryAgent[]>;
+  // The organizations where `agents` may answer a runnable agent at `now`
+  // (a runner is online), read outside any transaction, so the dispatcher
+  // skips the others. Absent: every organization may.
+  mayRun?(db: Database, now: Date): Promise<Set<string>>;
 };
 
 // What the dispatcher asks the Factory module to start. The claim is already
