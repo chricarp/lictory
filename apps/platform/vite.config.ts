@@ -102,7 +102,8 @@ function preloadSansFont(): Plugin {
 // pages, index.html starts them at once, beside the entry; Vite's preload
 // helper then finds the links and requests nothing twice. A path this list
 // gets wrong costs a wasted or a later download, nothing else.
-const authPaths = /^\/(?:sign-in|sign-up|forgot-password|reset-password|verify-email|auth-error|welcome)(?:\/|$)/;
+const authPaths =
+  /^\/(?:sign-in|sign-up|forgot-password|reset-password|verify-email|auth-error|welcome)(?:\/|$)/;
 function preloadAppShell(): Plugin {
   return {
     name: "lictory-preload-app-shell",
@@ -134,7 +135,9 @@ function preloadAppShell(): Plugin {
         );
         // The entry's own imports are preloaded by Vite already.
         const initial = closure(entry ? [entry.fileName] : []);
-        const files = [...closure(layouts)].filter((name) => !initial.has(name));
+        const files = [...closure(layouts)].filter(
+          (name) => !initial.has(name),
+        );
         const script = `(function(){if(${authPaths}.test(location.pathname))return;${JSON.stringify(
           files.map((name) => `/${name}`),
         )}.forEach(function(h){var l=document.createElement("link");l.rel="modulepreload";l.crossOrigin="";l.href=h;document.head.appendChild(l)})})()`;
