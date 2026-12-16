@@ -231,7 +231,10 @@ change, so that a command costs what it touches, not the size of its project.
   change. A child with active children cannot be archived, so nothing further
   down moves.
 - Creating a project compares the whole project, as project configuration
-  commands do.
+  commands do. Those that write no input of an item's projections (creating
+  a status, renaming or recoloring one, creating and editing teams and
+  iterations) compare the project row alone: items carry status, team and
+  iteration ids, and the directory carries what the ids name.
 
 The directory is compared with its stored row after every mutation. Commands
 that write none of its inputs (item, Spaces, knowledge and Channels commands)
@@ -247,6 +250,13 @@ else is read again. Each read names every table it reads, joins and
 subqueries included: a read that names too few hands back a stale value, which
 the audited suite below catches. Without the counters (`track_counts` off)
 every read runs again.
+
+The reads of a snapshot and of the command preamble (membership, receipt,
+directory) are compiled once per process and sent together as one statement
+(`packages/core/src/db/compiled-reads.ts`), each read's rows aggregated as
+JSON and mapped back as Drizzle maps them. A snapshot of a few items is one
+statement, plus one for what depends on the rows it read (baselines, pinned
+readiness checks, open pull requests' commit graph, discussion messages).
 
 A writer outside the command boundary that changes one item's own rows (the
 Lictory Intelligence runner) takes the same pair of snapshots, over the item

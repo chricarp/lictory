@@ -65,6 +65,7 @@ import {
   type Actor,
   type Database,
   type Tx,
+  writerPreamble,
 } from "@lictory/core/domain/service";
 import { signalWork } from "@lictory/core/jobs/signal";
 
@@ -100,20 +101,15 @@ async function write<T extends Record<string, unknown>>(
 ): Promise<T & { mutationId: string; replayed: boolean }> {
   return db.transaction(async (tx) => {
     await lock(tx, organizationId);
-    const membership = await authorize(tx, actor.userId, organizationId);
     const id = mutationId ?? crypto.randomUUID();
+    const {
+      membership,
+      receipt: previous,
+      roster,
+    } = await writerPreamble(tx, actor.userId, organizationId, id);
     const fingerprint = createHash("sha256")
       .update(JSON.stringify({ operation, input }))
       .digest("hex");
-    const [previous] = await tx
-      .select()
-      .from(s.syncMutation)
-      .where(
-        and(
-          eq(s.syncMutation.organizationId, organizationId),
-          eq(s.syncMutation.id, id),
-        ),
-      );
     if (previous) {
       if (
         previous.userId !== actor.userId ||
@@ -129,7 +125,6 @@ async function write<T extends Record<string, unknown>>(
         replayed: true,
       };
     }
-    const roster = await organizationDirectory(tx, organizationId);
     const result = await run(tx, {
       roster,
       admin: isAdmin(membership),

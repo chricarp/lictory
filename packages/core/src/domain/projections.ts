@@ -112,19 +112,20 @@ export async function writeOperations(
   await deleteKeys(tx, organizationId, [...deletes]);
 }
 
-// Writes what changed between two snapshots of the same scope.
+// Writes what changed between two snapshots of the same scope, and entities
+// of other scopes the same writer changed (`writeEntities`) with them.
 export async function writeProjections(
   tx: Tx,
   organizationId: string,
   before: Entity[],
   after: Entity[],
   fallback?: ProjectionScope,
+  others: { entity: Entity; scope?: ProjectionScope }[] = [],
 ) {
-  await writeOperations(
-    tx,
-    organizationId,
-    diffProjections(before, after, fallback),
-  );
+  await writeOperations(tx, organizationId, [
+    ...others.map(upsertOf),
+    ...diffProjections(before, after, fallback),
+  ]);
 }
 
 // Writes entities that live in another scope than the command's own (a
@@ -135,14 +136,17 @@ export async function writeEntities(
   entries: { entity: Entity; scope?: ProjectionScope }[],
 ) {
   if (!entries.length) return;
-  await writeOperations(
-    tx,
-    organizationId,
-    entries.map(({ entity, scope }) => ({
-      operation: "upsert" as const,
-      row: projectionRow(entity, scope),
-    })),
-  );
+  await writeOperations(tx, organizationId, entries.map(upsertOf));
+}
+
+function upsertOf({
+  entity,
+  scope,
+}: {
+  entity: Entity;
+  scope?: ProjectionScope;
+}): ProjectionOperation {
+  return { operation: "upsert", row: projectionRow(entity, scope) };
 }
 
 async function organizationProfile(
@@ -201,6 +205,9 @@ async function organizationProfile(
 export type KnownDirectory = {
   directory: DirectoryProjection;
   profile: OrganizationProfile;
+  // The stored directory and profile rows, read in the same transaction
+  // when nothing since could have written them.
+  stored?: { key: string; data: unknown }[];
 };
 
 async function directoryRows(
@@ -254,18 +261,19 @@ export async function writeDirectoryProjection(
 ) {
   const [rows, stored] = await Promise.all([
     directoryRows(tx, organizationId, known),
-    tx
-      .select({ key: s.syncEntity.key, data: s.syncEntity.data })
-      .from(s.syncEntity)
-      .where(
-        and(
-          eq(s.syncEntity.organizationId, organizationId),
-          inArray(s.syncEntity.key, [
-            directoryKey(organizationId),
-            organizationProfileKey(organizationId),
-          ]),
+    known?.stored ??
+      tx
+        .select({ key: s.syncEntity.key, data: s.syncEntity.data })
+        .from(s.syncEntity)
+        .where(
+          and(
+            eq(s.syncEntity.organizationId, organizationId),
+            inArray(s.syncEntity.key, [
+              directoryKey(organizationId),
+              organizationProfileKey(organizationId),
+            ]),
+          ),
         ),
-      ),
   ]);
   // A deleted organization cascades its projections away.
   if (!rows.length) return false;

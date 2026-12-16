@@ -26,6 +26,38 @@ import type { ScopeReads } from "@lictory/core/domain/scope-reads";
 // this module's own writers keep them in the same transaction as the
 // domain rows they show.
 
+// The projections of live claims, with the threads of their open questions.
+export function liveClaimEntities(
+  organizationId: string,
+  claims: (typeof s.workItemClaim.$inferSelect)[],
+  questions: { claimId: string; threadId: string }[],
+): Entity[] {
+  return claims.map(
+    (c) =>
+      ({
+        type: "claim",
+        id: c.id,
+        organizationId,
+        projectId: c.projectId,
+        workItemId: c.workItemId,
+        agentId: c.agentId,
+        agentName: c.agentName,
+        agentSessionId: c.agentSessionId,
+        ownerId: c.ownerId,
+        source: c.source as "agent" | "dispatcher",
+        state: c.state as "starting" | "active" | "waiting",
+        leaseExpiresAt: c.leaseExpiresAt.toISOString(),
+        claimedAt: c.createdAt.toISOString(),
+        waitingThreadIds: questions
+          .filter((q) => q.claimId === c.id)
+          .map((q) => q.threadId),
+        lastProgress: c.lastProgress,
+        lastProgressAt: c.lastProgressAt?.toISOString() ?? null,
+        sessionWaitingSince: c.sessionWaitingSince?.toISOString() ?? null,
+      }) satisfies Entity,
+  );
+}
+
 // Live claims, autonomy policies and Definitions of Done of an organization
 // (or one project). Only stored rows are projected: a project without a
 // policy shows Lictory's defaults in every client.
@@ -115,30 +147,7 @@ export async function claimOrganizationEntities(
       )
     : [];
   return [
-    ...claims.map(
-      (c) =>
-        ({
-          type: "claim",
-          id: c.id,
-          organizationId,
-          projectId: c.projectId,
-          workItemId: c.workItemId,
-          agentId: c.agentId,
-          agentName: c.agentName,
-          agentSessionId: c.agentSessionId,
-          ownerId: c.ownerId,
-          source: c.source as "agent" | "dispatcher",
-          state: c.state as "starting" | "active" | "waiting",
-          leaseExpiresAt: c.leaseExpiresAt.toISOString(),
-          claimedAt: c.createdAt.toISOString(),
-          waitingThreadIds: questions
-            .filter((q) => q.claimId === c.id)
-            .map((q) => q.threadId),
-          lastProgress: c.lastProgress,
-          lastProgressAt: c.lastProgressAt?.toISOString() ?? null,
-          sessionWaitingSince: c.sessionWaitingSince?.toISOString() ?? null,
-        }) satisfies Entity,
-    ),
+    ...liveClaimEntities(organizationId, claims, questions),
     ...policies.map(
       (p) =>
         ({
@@ -247,6 +256,9 @@ export async function evaluateDone(
   // A command's reads, for its second snapshot to reuse (`scope-reads.ts`).
   // Code evidence and agents come from their own modules and are always read.
   reads?: ScopeReads,
+  // The live claims of the subjects' projects, when the caller read them in
+  // the same snapshot.
+  liveClaims?: { id: string; workItemId: string; ownerId: string }[],
 ): Promise<Map<string, DoneEvaluation>> {
   const results = new Map<string, DoneEvaluation>();
   if (!subjects.length) return results;
@@ -260,22 +272,25 @@ export async function evaluateDone(
     reads
       ? reads.read(name, [organizationId, parameters], tables, run)
       : Promise.resolve(run());
-  const claims = await read("doneClaims", ids, [s.workItemClaim], () =>
-    tx
-      .select({
-        id: s.workItemClaim.id,
-        workItemId: s.workItemClaim.workItemId,
-        ownerId: s.workItemClaim.ownerId,
-      })
-      .from(s.workItemClaim)
-      .where(
-        and(
-          eq(s.workItemClaim.organizationId, organizationId),
-          inArray(s.workItemClaim.workItemId, ids),
-          inArray(s.workItemClaim.state, [...liveClaimStates]),
-        ),
-      ),
-  );
+  const subjectIds = new Set(ids);
+  const claims = liveClaims
+    ? liveClaims.filter((c) => subjectIds.has(c.workItemId))
+    : await read("doneClaims", ids, [s.workItemClaim], () =>
+        tx
+          .select({
+            id: s.workItemClaim.id,
+            workItemId: s.workItemClaim.workItemId,
+            ownerId: s.workItemClaim.ownerId,
+          })
+          .from(s.workItemClaim)
+          .where(
+            and(
+              eq(s.workItemClaim.organizationId, organizationId),
+              inArray(s.workItemClaim.workItemId, ids),
+              inArray(s.workItemClaim.state, [...liveClaimStates]),
+            ),
+          ),
+      );
   const claimed = new Map(claims.map((c) => [c.workItemId, c]));
   const evaluated = subjects.filter(
     (x) => x.category === "started" || claimed.has(x.id),
@@ -451,8 +466,15 @@ export async function doneEvaluationEntities(
   organizationId: string,
   subjects: DoneSubject[],
   reads?: ScopeReads,
+  liveClaims?: Parameters<typeof evaluateDone>[4],
 ): Promise<Entity[]> {
-  const evaluated = await evaluateDone(tx, organizationId, subjects, reads);
+  const evaluated = await evaluateDone(
+    tx,
+    organizationId,
+    subjects,
+    reads,
+    liveClaims,
+  );
   return [...evaluated.values()].map((e) => e.entity);
 }
 

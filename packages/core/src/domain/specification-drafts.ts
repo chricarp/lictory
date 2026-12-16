@@ -11,7 +11,7 @@
 // Everything here runs inside a domain transaction (applyMutation) except
 // `refreshSpecificationDraftProjection`, which takes the organization lock
 // itself.
-import { and, asc, desc, eq, gt, inArray, isNull, lte } from "drizzle-orm";
+import { and, asc, desc, eq, gt, isNull, lte } from "drizzle-orm";
 import * as Y from "yjs";
 import * as s from "@lictory/core/db/schema";
 import type { EntityOf } from "@lictory/core/contracts/protocol";
@@ -22,7 +22,6 @@ import {
 import { DomainError } from "@lictory/core/domain/errors";
 import { specificationDraftDocumentName } from "@lictory/core/spaces/collaboration-protocol";
 import { writeEntities } from "@lictory/core/domain/projections";
-import type { ScopeReads } from "@lictory/core/domain/scope-reads";
 import {
   lock,
   serialize,
@@ -452,7 +451,21 @@ export async function markSealed(
     );
 }
 
-function draftEntity(row: SpecificationDraftRow): EntityOf<"specDraft"> {
+// What a draft's projection is made of: never its stored document.
+export type ProjectedDraftRow = Pick<
+  SpecificationDraftRow,
+  | "id"
+  | "organizationId"
+  | "workItemId"
+  | "branchId"
+  | "epoch"
+  | "committedSequence"
+  | "sequence"
+  | "baseRevisionId"
+  | "baseCommitId"
+>;
+
+export function draftEntity(row: ProjectedDraftRow): EntityOf<"specDraft"> {
   return serialize("specDraft", {
     id: row.id,
     organizationId: row.organizationId,
@@ -468,47 +481,6 @@ function draftEntity(row: SpecificationDraftRow): EntityOf<"specDraft"> {
     baseRevisionId: row.baseRevisionId,
     baseCommitId: row.baseCommitId,
   }) as EntityOf<"specDraft">;
-}
-
-// The `specDraft` projections of these items: their open drafts. The stored
-// sequence advances with every typing batch and is never projected; only
-// whether stored edits exist beyond the last saved cut.
-export async function specificationDraftEntities(
-  tx: Database | Tx,
-  organizationId: string,
-  workItemIds: string[],
-  // A command's reads, for its second snapshot to reuse (`scope-reads.ts`).
-  reads?: ScopeReads,
-) {
-  if (!workItemIds.length) return [];
-  const query = () =>
-    tx
-      .select()
-      .from(s.specificationDraft)
-      .where(
-        and(
-          eq(s.specificationDraft.organizationId, organizationId),
-          inArray(s.specificationDraft.workItemId, workItemIds),
-          isNull(s.specificationDraft.fencedAt),
-        ),
-      )
-      .orderBy(
-        asc(s.specificationDraft.createdAt),
-        asc(s.specificationDraft.id),
-      );
-  const rows = await (reads
-    ? reads.read(
-        "drafts",
-        [organizationId, workItemIds],
-        [s.specificationDraft],
-        query,
-      )
-    : query());
-  return rows.map((row) =>
-    reads
-      ? reads.entity(row, "specDraft", () => draftEntity(row))
-      : draftEntity(row),
-  );
 }
 
 // The draft writer's first stored edit beyond the last saved cut: the item

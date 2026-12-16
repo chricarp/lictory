@@ -128,6 +128,9 @@ export function aiRunEntity(row: RunRow): EntityOf<"aiRun"> {
   }) as EntityOf<"aiRun">;
 }
 // Recent history only: older runs remain in the database for audit.
+// The runs an item's projection lists: its most recent ones.
+export const recentRuns = 25;
+
 export async function aiRunEntities(
   tx: Tx,
   organizationId: string,
@@ -146,7 +149,7 @@ export async function aiRunEntities(
         ),
       )
       .orderBy(desc(s.aiRun.createdAt))
-      .limit(25);
+      .limit(recentRuns);
   const rows = await (reads
     ? reads.read("aiRuns", [organizationId, workItemId], [s.aiRun], query)
     : query());
