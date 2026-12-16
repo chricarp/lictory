@@ -1,3 +1,4 @@
+import type { VerifiedMembership } from "@lictory/core/domain/agent-reads";
 import { z } from "zod";
 import type * as s from "@lictory/core/db/schema";
 import type { PostgresJsDatabase } from "drizzle-orm/postgres-js";
@@ -117,6 +118,10 @@ export type CapabilityContext = {
   // Lictory Intelligence adapter for proposal intake; defaults to the
   // configured provider. Tests substitute their own.
   proposalDrafter?: ProposalDrafter;
+  // Set by `invoke` for the call it runs: the principal's membership of the
+  // call's organization, checked once with its holds (two-factor, scheduled
+  // deletion), so readers need not read it again. Never carried across calls.
+  membership?: VerifiedMembership;
 };
 
 export const errorCategories = [
