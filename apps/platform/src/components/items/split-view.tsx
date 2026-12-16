@@ -123,8 +123,8 @@ export function SplitView({ children }: { children: ReactNode }) {
     else toggle();
   }, [aside, toggle]);
   const project = useProject();
-  const queues = useLifecycleQueues(project);
   const origin = itemOrigin(searchParams);
+  const queues = useLifecycleQueues(project, origin !== undefined);
   const stage = searchParams.get("stage");
   const selected = segment ? decodeURIComponent(segment) : undefined;
   const listed = useMemo(() => {

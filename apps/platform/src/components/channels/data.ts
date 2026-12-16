@@ -380,9 +380,13 @@ export function lastOwnMessage(
   return undefined;
 }
 
+// One formatter for every message: toLocaleTimeString builds a new one per
+// call, which a long channel pays for on every row it draws.
+let timeFormat: Intl.DateTimeFormat | undefined;
 export function formatTime(at: number) {
-  return new Date(at).toLocaleTimeString(undefined, {
+  timeFormat ??= new Intl.DateTimeFormat(undefined, {
     hour: "numeric",
     minute: "2-digit",
   });
+  return timeFormat.format(new Date(at));
 }

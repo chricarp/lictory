@@ -15,15 +15,24 @@ import {
   useSearchParams,
 } from "@lictory/platform/lib/navigation";
 import {
+  memo,
   useCallback,
+  useDeferredValue,
   useEffect,
   useId,
+  useLayoutEffect,
   useMemo,
   useRef,
   useState,
   useSyncExternalStore,
   type ReactNode,
 } from "react";
+import {
+  hideUntilFound,
+  type Measure,
+  useRowWindow,
+} from "@lictory/ui/row-window";
+import { RowBlock } from "@lictory/ui/row-block";
 import {
   readListState,
   writeListState,
@@ -67,7 +76,10 @@ import { EmptyState, Kbd } from "@lictory/ui/primitives";
 import type { IllustrationKind } from "@lictory/ui/state-illustration";
 import { useWorkspace } from "@lictory/platform/components/workspace/provider";
 import { useShell } from "@lictory/platform/components/workspace/shell";
-import { IssueRow } from "@lictory/platform/components/items/issue-row";
+import {
+  IssueRow,
+  type IssueRowPatch,
+} from "@lictory/platform/components/items/issue-row";
 import {
   ItemContextMenu,
   menuScope,
@@ -274,34 +286,50 @@ export function IssueList({
     () => new Map(projects.map((p) => [p.id, p])),
     [projects],
   );
+  // Rows look their parent, labels and milestone up by id; a row's labels
+  // keep their identity while the item and the labels are unchanged, so
+  // memoized rows skip unchanged items.
+  const itemById = useMemo(
+    () => new Map(allItems.map((i) => [i.id, i])),
+    [allItems],
+  );
+  const milestoneById = useMemo(
+    () => new Map(allMilestones.map((m) => [m.id, m])),
+    [allMilestones],
+  );
+  const labelsOf = useCallback(
+    (item: WorkItem) => labelsFor(allLabels, item),
+    [allLabels],
+  );
   const categoryFor = useCallback(
     (item: WorkItem) => categoryOf(delivery, item),
     [delivery],
   );
-  const visible = useMemo(() => {
-    const scoped = items.filter((i) => showArchived || !i.archivedAt);
-    return sortItems(
+  // Sorted once per change of the items or the order; typing filters the
+  // sorted list (filtering keeps the order), a step behind the input so
+  // keys are never held up by a long list.
+  const sorted = useMemo(
+    () =>
+      sortItems(
+        items.filter((i) => showArchived || !i.archivedAt),
+        sort,
+        delivery,
+        categoryFor,
+      ),
+    [items, sort, showArchived, delivery, categoryFor],
+  );
+  const typed = useDeferredValue(search);
+  const visible = useMemo(
+    () =>
       applyFilters(
-        scoped,
-        { ...filters, search },
+        sorted,
+        { ...filters, search: typed },
         projects,
         delivery,
         categoryFor,
       ),
-      sort,
-      delivery,
-      categoryFor,
-    );
-  }, [
-    items,
-    filters,
-    search,
-    sort,
-    projects,
-    showArchived,
-    delivery,
-    categoryFor,
-  ]);
+    [sorted, filters, typed, projects, delivery, categoryFor],
+  );
   // A column nobody in the list fills is noise: the estimate column shows
   // only when something here is estimated.
   const showEstimate =
@@ -437,6 +465,14 @@ export function IssueList({
   );
   // The row focus returns to when the bar closes under it.
   const lastToggled = useRef<string | null>(null);
+  // Row callbacks read the current order and cursor, so they keep their
+  // identity (and memoized rows stay put) while the list changes.
+  const orderedIdsRef = useRef(orderedIds);
+  const focusRef = useRef(focus);
+  useLayoutEffect(() => {
+    orderedIdsRef.current = orderedIds;
+    focusRef.current = focus;
+  });
   const toggleRowSelect = useCallback(
     (itemId: string, shiftKey: boolean) => {
       if (!canBulk || bulkBusy) return;
@@ -444,11 +480,21 @@ export function IssueList({
       setFocus(itemId);
       setCursorShown(true);
       setSelection((current) =>
-        toggleSelection(current, itemId, orderedIds, { shiftKey }),
+        toggleSelection(current, itemId, orderedIdsRef.current, {
+          shiftKey,
+        }),
       );
     },
-    [canBulk, bulkBusy, orderedIds],
+    [canBulk, bulkBusy],
   );
+  const enterRow = useCallback((itemId: string) => {
+    setFocus(itemId);
+    setCursorShown(true);
+  }, []);
+  const leaveRow = useCallback((itemId: string) => {
+    // j/k may have moved the cursor off this row already.
+    if (itemId === focusRef.current) setCursorShown(false);
+  }, []);
   const clearSelection = useCallback(() => {
     if (bulkBusy) return;
     setSelection(emptySelection);
@@ -657,12 +703,19 @@ export function IssueList({
       ?.querySelector<HTMLElement>("[data-focused]")
       ?.scrollIntoView({ block: "nearest" });
   }, [focus]);
-  const update = (
-    item: WorkItem,
-    patch: Parameters<
-      NonNullable<Parameters<typeof IssueRow>[0]["onUpdate"]>
-    >[0],
-  ) => void mutate({ type: "updateWorkItem", workItemId: item.id, ...patch });
+  const update = useCallback(
+    (itemId: string, patch: IssueRowPatch) =>
+      void mutate({ type: "updateWorkItem", workItemId: itemId, ...patch }),
+    [mutate],
+  );
+  const keepRows = [focus, selectedId, menuItemId];
+  // Heights before a row is drawn (drawn rows are measured): a title with
+  // a key and signals beneath it beside an item and on phones, one line (or
+  // a title over its hint) otherwise.
+  const rowHeight = useCallback(
+    (item: WorkItem) => (compact || phone ? 64 : itemHint?.(item) ? 56 : 40),
+    [compact, phone, itemHint],
+  );
   const activeFilterCount =
     (filters.status?.length ? 1 : 0) +
     (filters.refinement?.length ? 1 : 0) +
@@ -675,10 +728,13 @@ export function IssueList({
     (filters.milestone?.length ? 1 : 0) +
     (filters.blocked ? 1 : 0) +
     (filters.needsReview ? 1 : 0);
-  const parentIds = new Set(allItems.map((item) => item.parentId));
-  const epics = allItems.filter(
-    (i) => parentIds.has(i.id) && i.projectId === project?.id && !i.archivedAt,
-  );
+  const epics = useMemo(() => {
+    const parentIds = new Set(allItems.map((item) => item.parentId));
+    return allItems.filter(
+      (i) =>
+        parentIds.has(i.id) && i.projectId === project?.id && !i.archivedAt,
+    );
+  }, [allItems, project?.id]);
   const types = enabledTypes(delivery, project?.id);
   const teams = projectTeams(delivery, project?.id)
     .filter((t) => !t.archivedAt || filters.team?.includes(t.id))
@@ -1212,24 +1268,26 @@ export function IssueList({
                     )}
                   </div>
                 )}
-                <ul>
-                  {g.items.map((item) => (
+                <WindowedRows
+                  items={g.items}
+                  rowHeight={rowHeight}
+                  keep={keepRows}
+                  placeholder={(item) =>
+                    `${identifier(projectById.get(item.projectId), item.number)} ${item.title}`
+                  }
+                  row={(item, measure) => (
                     <IssueRow
                       key={item.id}
                       item={item}
                       project={projectById.get(item.projectId)}
                       hint={itemHint?.(item)}
                       parent={
-                        item.parentId
-                          ? allItems.find((i) => i.id === item.parentId)
-                          : undefined
+                        item.parentId ? itemById.get(item.parentId) : undefined
                       }
-                      labels={allLabels.filter((l) =>
-                        item.labelIds.includes(l.id),
-                      )}
+                      labels={labelsOf(item)}
                       milestone={
                         item.milestoneId
-                          ? allMilestones.find((m) => m.id === item.milestoneId)
+                          ? milestoneById.get(item.milestoneId)
                           : undefined
                       }
                       href={hrefFor(item)}
@@ -1240,27 +1298,20 @@ export function IssueList({
                       compact={compact || phone}
                       memberName={memberName}
                       onUpdate={
-                        capabilities.changeProperties
-                          ? (patch) => update(item, patch)
-                          : undefined
+                        capabilities.changeProperties ? update : undefined
                       }
                       onToggleSelect={canBulk ? toggleRowSelect : undefined}
-                      onFocus={() => {
-                        setFocus(item.id);
-                        setCursorShown(true);
-                      }}
-                      onBlur={() => {
-                        // j/k may have moved the cursor off this row already.
-                        if (item.id === focus) setCursorShown(false);
-                      }}
+                      onFocus={enterRow}
+                      onBlur={leaveRow}
                       preview={compact ? previewTarget : undefined}
                       pages={pageCounts.get(item.id)}
                       showEstimate={showEstimate}
                       menu={itemMenu}
                       menuTarget={menuTargets.has(item.id)}
+                      measure={measure}
                     />
-                  ))}
-                </ul>
+                  )}
+                />
               </li>
             ))}
           </ul>
@@ -1543,3 +1594,106 @@ function usePhone() {
     () => false,
   );
 }
+
+const noLabels: Label[] = [];
+// An item's labels, the same array while the item and the labels are.
+const labelCache = new WeakMap<readonly Label[], WeakMap<WorkItem, Label[]>>();
+function labelsFor(allLabels: readonly Label[], item: WorkItem) {
+  let byItem = labelCache.get(allLabels);
+  if (!byItem) labelCache.set(allLabels, (byItem = new WeakMap()));
+  let labels = byItem.get(item);
+  if (!labels) {
+    labels = item.labelIds.length
+      ? allLabels.filter((l) => item.labelIds.includes(l.id))
+      : noLabels;
+    byItem.set(item, labels);
+  }
+  return labels;
+}
+
+// The rows of one group, windowed when the group is long (see
+// @lictory/ui/row-window): rows away from the viewport are placeholders of
+// their height holding the text find-in-page searches.
+function WindowedRows({
+  items,
+  rowHeight,
+  keep,
+  placeholder,
+  row,
+}: {
+  items: WorkItem[];
+  rowHeight: (item: WorkItem) => number;
+  keep: readonly (string | null | undefined)[];
+  placeholder: (item: WorkItem) => string;
+  row: (item: WorkItem, measure: Measure) => ReactNode;
+}) {
+  const keys = useMemo(() => items.map((item) => item.id), [items]);
+  const estimate = useCallback(
+    (index: number) => rowHeight(items[index]!),
+    [items, rowHeight],
+  );
+  const { listRef, blocks, drawn, height, measure } = useRowWindow({
+    keys,
+    estimate,
+    keep: keep.map((id) => (id ? keys.indexOf(id) : -1)),
+    positions: true,
+  });
+  const children: ReactNode[] = [];
+  for (const block of blocks) {
+    if (!block.open) {
+      const indexes = rowIndexes(block.start, block.end);
+      children.push(
+        <RowBlock
+          key={`block-${block.start}`}
+          start={block.start}
+          height={block.height}
+          heights={indexes.map(height)}
+          texts={indexes.map((index) => placeholder(items[index]!))}
+          className={placeholderClass}
+        />,
+      );
+      continue;
+    }
+    for (let index = block.start; index < block.end; index++) {
+      const item = items[index]!;
+      children.push(
+        drawn(index) ? (
+          row(item, measure(item.id))
+        ) : (
+          <RowPlaceholder
+            key={item.id}
+            index={index}
+            height={height(index)}
+            text={placeholder(item)}
+          />
+        ),
+      );
+    }
+  }
+  return <ul ref={listRef}>{children}</ul>;
+}
+
+const placeholderClass = "overflow-hidden px-3 text-[13px] leading-10";
+const rowIndexes = (start: number, end: number) =>
+  Array.from({ length: end - start }, (_, i) => start + i);
+
+const RowPlaceholder = memo(function RowPlaceholder({
+  index,
+  height,
+  text,
+}: {
+  index: number;
+  height: number;
+  text: string;
+}) {
+  return (
+    <li
+      data-row-placeholder={index}
+      style={{ height }}
+      aria-hidden
+      className={placeholderClass}
+    >
+      <span ref={hideUntilFound}>{text}</span>
+    </li>
+  );
+});
