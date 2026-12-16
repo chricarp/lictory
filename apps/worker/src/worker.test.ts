@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { spawn } from "node:child_process";
 import { after, before, test } from "node:test";
-import { eq } from "drizzle-orm";
+import { eq, sql } from "drizzle-orm";
 import { migrate } from "drizzle-orm/postgres-js/migrator";
 import postgres from "postgres";
 import * as s from "@lictory/core/db/schema";
@@ -204,6 +204,68 @@ void test("shutdown waits for the run in flight, then cancels it at the deadline
   assert.equal(await hung.stop({ timeoutMs: 50, cancelAfterMs: 10 }), false);
 });
 
+void test("a planned job sleeps until the planner says its work is due, and polls while the planner fails", async () => {
+  let runs = 0;
+  let dueIn: number | null = null;
+  // Whether a run takes the work the planner saw.
+  let consume = true;
+  let plannerFails = false;
+  const supervisor = createSupervisor(
+    [
+      {
+        name: "planner",
+        plans: true,
+        intervalMs: 50,
+        async run() {
+          if (plannerFails) throw new Error("planner down");
+          return { due: { queue: dueIn } };
+        },
+      },
+      {
+        name: "queue",
+        due: { key: "queue", fallbackMs: 60 * 60_000 },
+        intervalMs: 100,
+        async run() {
+          runs++;
+          if (consume) dueIn = null;
+          return {};
+        },
+      },
+    ],
+    { log: quiet, backoffMs: 20, maxBackoffMs: 20 },
+  );
+  supervisor.start();
+  // Until the planner has answered once, the job polls.
+  await until(() => runs >= 1);
+  await sleep(300);
+  const settled = runs;
+  // The planner runs every 50 ms and sees nothing: the job sleeps.
+  await sleep(500);
+  assert.equal(runs, settled, "nothing due: no polling");
+  dueIn = 300;
+  const asked = Date.now();
+  await until(() => runs === settled + 1);
+  assert.ok(Date.now() - asked >= 250, "not before its work is due");
+  await sleep(400);
+  assert.equal(runs, settled + 1);
+  // Due now for ever (a planner that is wrong): it runs at its interval,
+  // never in a loop.
+  consume = false;
+  dueIn = 0;
+  await sleep(1_050);
+  dueIn = null;
+  assert.ok(runs >= 4 && runs <= 13, `ran ${runs} times`);
+  const before = runs;
+  await sleep(300);
+  assert.ok(runs <= before + 1);
+  // Without plans it polls at its interval.
+  plannerFails = true;
+  const failing = runs;
+  await sleep(1_000);
+  assert.ok(runs >= failing + 4, `polled ${runs - failing} times`);
+  await supervisor.stop({ timeoutMs: 100, cancelAfterMs: 50 });
+});
+
 async function organization() {
   const organizationId = crypto.randomUUID();
   const userId = crypto.randomUUID();
@@ -259,7 +321,7 @@ async function organization() {
     return async () =>
       (await db.select().from(s.aiRun).where(eq(s.aiRun.id, runId)))[0]!.status;
   };
-  return { review };
+  return { review, organizationId };
 }
 
 const analyzer: Analyzer = {
@@ -312,6 +374,96 @@ void test("a committed request wakes the worker through LISTEN, also after the c
     await until(async () => (await second()) === "completed", 30_000);
   } finally {
     await listener.close();
+    await supervisor.stop({ timeoutMs: 1_000, cancelAfterMs: 500 });
+  }
+});
+
+// The worker's planned jobs as they run, with the planner every `planMs`.
+function plannedWorker(names: string[], planMs?: number) {
+  return createSupervisor(
+    workerJobs(db, workerConfig({}))
+      .filter((j) => j.plans === true || names.includes(j.name))
+      .map((j) => (j.plans && planMs ? { ...j, intervalMs: planMs } : j)),
+    { log: quiet },
+  );
+}
+async function queueNotification(
+  organizationId: string,
+  options: { signal: boolean; inMs?: number },
+) {
+  return db.transaction(async (tx) => {
+    const [event] = await tx
+      .insert(s.notificationEvent)
+      .values({
+        organizationId,
+        notices: [],
+        ...(options.inMs
+          ? {
+              nextAttemptAt: sql`now() + make_interval(secs => ${options.inMs / 1000})`,
+            }
+          : {}),
+      })
+      .returning();
+    if (options.signal)
+      await tx.execute(sql`select pg_notify('lictory_work', 'notification')`);
+    return event!.id;
+  });
+}
+const notificationGone = (id: string) => async () =>
+  !(
+    await db
+      .select()
+      .from(s.notificationEvent)
+      .where(eq(s.notificationEvent.id, id))
+  ).length;
+
+void test("a queued row wakes the planned worker through its signal, not the planner or a poll", async () => {
+  const { organizationId } = await organization();
+  // The planner runs once a minute and the job's fallback is far away:
+  // only the signal explains a prompt run.
+  const supervisor = plannedWorker(["notification"]);
+  const listener = listenForWork(databaseUrl, {
+    onSignal: (kind) => supervisor.signal(kind),
+    onListening: () => undefined,
+    onLost: () => undefined,
+  });
+  try {
+    supervisor.start();
+    await until(() => listener.listening());
+    await until(() => supervisor.status().every((j) => j.runs >= 1));
+    await sleep(500);
+    const started = Date.now();
+    const id = await queueNotification(organizationId, { signal: true });
+    await until(notificationGone(id), 10_000);
+    assert.ok(Date.now() - started < 10_000);
+    // A retry due in two seconds runs then, after the run that did work.
+    const later = await queueNotification(organizationId, {
+      signal: false,
+      inMs: 2_000,
+    });
+    const now = await queueNotification(organizationId, { signal: true });
+    await until(notificationGone(now), 10_000);
+    const queuedAt = Date.now();
+    await until(notificationGone(later), 15_000);
+    assert.ok(Date.now() - queuedAt < 12_000, "not its polling interval");
+  } finally {
+    await listener.close();
+    await supervisor.stop({ timeoutMs: 1_000, cancelAfterMs: 500 });
+  }
+});
+
+void test("with every signal lost, the planner alone still delivers", async () => {
+  const { organizationId } = await organization();
+  // No LISTEN at all; the planner runs every 200 ms here (a minute in the
+  // worker), and the job's fallback is a quarter hour away.
+  const supervisor = plannedWorker(["notification"], 200);
+  try {
+    supervisor.start();
+    await until(() => supervisor.status().every((j) => j.runs >= 1));
+    await sleep(500);
+    const id = await queueNotification(organizationId, { signal: false });
+    await until(notificationGone(id), 10_000);
+  } finally {
     await supervisor.stop({ timeoutMs: 1_000, cancelAfterMs: 500 });
   }
 });
@@ -390,6 +542,7 @@ void test("the worker process reports health and exits cleanly on SIGTERM", asyn
     assert.equal(body.listening, true);
     assert.deepEqual(body.jobs.map((j) => j.name).sort(), [
       "agent-events",
+      "agent-events-purge",
       "ai",
       "chat-1",
       "chat-2",
@@ -406,6 +559,7 @@ void test("the worker process reports health and exits cleanly on SIGTERM", asyn
       "hosted-agents-2",
       "notification",
       "organization-deletion",
+      "planner",
       "responsibilities",
       "schedules",
       "slack",

@@ -48,7 +48,9 @@ import {
 type Run = typeof s.aiRun.$inferSelect;
 const MAX_ATTEMPTS = 3;
 // A run still "running" after this long lost its worker and is retried.
-const LEASE_MS = 10 * 60_000;
+// Exported for the worker's due planner (jobs/due.ts).
+export const AI_RUN_LEASE_MS = 10 * 60_000;
+const LEASE_MS = AI_RUN_LEASE_MS;
 // The model call is cut off well before the lease expires, so a live worker
 // never has its run claimed by another one; the claim and the context reads
 // around it are short database work. The provider call itself gives up after

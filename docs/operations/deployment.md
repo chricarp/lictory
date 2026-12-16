@@ -532,7 +532,7 @@ several replicas depends on whether its state lives in PostgreSQL:
   with `FOR UPDATE SKIP LOCKED` plus a lease, chat runs with `SKIP LOCKED`,
   AI runs with a lease taken under the organization lock, and automatic
   cycles under the organization lock. Each replica LISTENs on `lictory_work`
-  and also polls.
+  and plans what the clock makes due.
 - **`migrate`: one at a time.** A one-shot job. An advisory lock makes a second
   run wait and then fail without applying anything.
 - **`zero-cache`: no.** One process holds the SQLite replica on its volume and

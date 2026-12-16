@@ -150,7 +150,8 @@ Two kinds of destination share one delivery engine
 - **MCP Events subscriptions** (below), created by MCP clients.
 
 The worker (`agent-events` job, woken by the fan-out's signal when someone
-has an active destination, polling every 30 seconds) uses the email
+has an active destination, and by its planner when a retry or lease comes
+due) uses the email
 outbox's lease pattern per subscription rather than per message:
 
 - it claims due subscriptions that have events after their cursor
