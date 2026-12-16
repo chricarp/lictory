@@ -274,7 +274,7 @@ void test("the session is looked up once per socket, and a failed lookup is aske
   });
   // Every draft on one socket comes with the same upgrade request headers.
   const requestHeaders = new Headers({ cookie: "session=x" });
-  assert.equal(await authenticate({ requestHeaders }), null);
+  await assert.rejects(authenticate({ requestHeaders }), /unavailable/);
   fail = false;
   const author = { userId: "u", sessionId: "s" };
   assert.deepEqual(await authenticate({ requestHeaders }), author);

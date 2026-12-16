@@ -335,7 +335,9 @@ exception is narrow:
   organization membership (locking the membership row, because Better Auth
   commits membership changes outside the organization lock), space edit access
   and branch collaboration, then appends a bounded batch with the actor and a
-  sequence number.
+  sequence number. One statement decides every author of the batch
+  (`DraftAccess.many`), and one more stores the batch, so a save is the lock,
+  the check and the insert inside one transaction.
 - Every update is decoded before it is stored, so a malformed update can never
   make a draft unloadable, and each update is stored once per draft epoch
   (keyed by its digest): retrying after a commit whose acknowledgement was lost
@@ -380,8 +382,9 @@ organization lock fully busy with 10 ms exclusive mutations.
 
 Revocation stops outgoing updates too: access changes signal the collaboration
 service after commit, and every connection is also revalidated every 30
-seconds, so a missed signal leaves a revoked reader connected for at most that
-long. Writes are always checked against current access. Revalidation only ever
+seconds (one statement for every open connection of the service), so a
+missed signal leaves a revoked reader connected for at most that long. Writes
+are always checked against current access. Revalidation only ever
 removes rights from an open connection: someone who gains edit access
 reconnects, because Hocuspocus re-reads a connection's read-only flag after the
 storage hook and promoting it mid-message could apply an unstored update.
@@ -413,6 +416,9 @@ which stays linear in the number of updates (`Y.mergeUpdates` is quadratic).
   checked with the same Better Auth configuration as the API. Nothing in the
   URL and no provider token is ever trusted; the browser provider sends an
   empty token. Each stored batch re-checks that session in its transaction.
+  A database failure while a draft opens (reading the session, the draft or
+  access, loading the room) resets the socket, so the editor shows it is
+  reconnecting and tries again, never "You do not have access".
 - **Document names** are `<draft id>.<epoch>` (`draftDocumentName`), and
   `spec.<draft id>.<epoch>` for specification drafts; the browser takes them
   from the page's (or item's) synchronized state, never builds them from

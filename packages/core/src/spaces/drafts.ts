@@ -8,7 +8,7 @@
 // previous transaction is in flight (group commit), so a busy room costs one
 // transaction per database round trip instead of one per keystroke.
 import { createHash } from "node:crypto";
-import { sql } from "drizzle-orm";
+import { sql, type SQL } from "drizzle-orm";
 import * as Y from "yjs";
 import {
   authorize,
@@ -106,12 +106,97 @@ export async function openDraftEpochs(
 
 // Space access, decided inside the writer's transaction. The production
 // adapters over the domain checks are `canReadDraft` and `canWriteDraft` in
-// draft-access.ts.
-export type DraftAccess = (
-  tx: Tx,
-  userId: string,
-  ref: DraftRef,
-) => Promise<boolean>;
+// draft-access.ts, and `canEditSpecificationDraft` for specification drafts.
+//
+// `many`, when an adapter has it, decides the same for many requests at once
+// in one statement, with the session, organization membership (two-factor
+// hold, scheduled deletion) and the draft's epoch folded in: the writer checks
+// every author of a stored batch with it, and the collaboration service every
+// open connection. It must agree with the adapter plus `hasSession` and
+// `authorize` (draft-access.test.ts holds them to the same answers).
+export type DraftAccess = {
+  (tx: Tx, userId: string, ref: DraftRef): Promise<boolean>;
+  many?: DraftAccessMany;
+};
+export type DraftRequest = { author: DraftAuthor; ref: DraftRef };
+export type DraftGrant = {
+  // The draft still has the epoch the request names, unfenced.
+  open: boolean;
+  // The session exists, is the person's and has not expired.
+  session: boolean;
+  // A current member, not held by the two-factor requirement and not in an
+  // organization scheduled for deletion (`authorize`).
+  member: boolean;
+  read: boolean;
+  edit: boolean;
+};
+export type DraftAccessMany = (
+  db: Database | Tx,
+  requests: readonly DraftRequest[],
+  // In the writer's transaction: the requests' member rows are locked in
+  // share mode (Better Auth commits removals outside the organization lock).
+  options?: { lockMembers?: boolean },
+) => Promise<DraftGrant[]>;
+
+// What every kind of draft's `many` reads besides the draft itself, as
+// columns of one statement over `requests` (as `r`): the session and
+// admitted membership. `body` adds the kind's joins and columns; each
+// request comes back once, in order.
+export async function draftGrants(
+  db: Database | Tx,
+  requests: readonly DraftRequest[],
+  lockMembers: boolean,
+  body: { joins: SQL; read: SQL; edit: SQL; draft: SQL },
+): Promise<DraftGrant[]> {
+  if (!requests.length) return [];
+  const rows = await db.execute<{
+    open: boolean;
+    session: boolean;
+    member: boolean;
+    read: boolean;
+    edit: boolean;
+  }>(
+    sql`select
+          coalesce(d.fenced_at is null and d.epoch = r.epoch, false) as open,
+          exists (select 1 from session se
+                   where se.id = r.session_id and se.user_id = r.user_id
+                     and se.expires_at > now()) as session,
+          (m.id is not null and u.id is not null and o.id is not null
+            and not (coalesce(sp_policy.require_two_factor, false)
+                     and not coalesce(u.two_factor_enabled, false))
+            and od.delete_after is null) as member,
+          coalesce(${body.read}, false) as read,
+          coalesce(${body.edit}, false) as edit
+        from unnest(${sql.param(requests.map((q) => q.author.userId))}::text[],
+                    ${sql.param(requests.map((q) => q.author.sessionId))}::text[],
+                    ${sql.param(requests.map((q) => q.ref.organizationId))}::text[],
+                    ${sql.param(requests.map((q) => q.ref.draftId))}::text[],
+                    ${sql.param(requests.map((q) => q.ref.epoch))}::int[])
+          with ordinality as r(user_id, session_id, organization_id, draft_id, epoch, i)
+        left join lateral (
+          select id from member
+           where organization_id = r.organization_id and user_id = r.user_id
+           limit 1 ${lockMembers ? sql`for share` : sql``}) m on true
+        left join "user" u on u.id = r.user_id
+        left join organization o on o.id = r.organization_id
+        left join organization_security_policy sp_policy
+          on sp_policy.organization_id = r.organization_id
+        left join organization_deletion od on od.organization_id = r.organization_id
+        left join ${body.draft} d
+          on d.organization_id = r.organization_id and d.id = r.draft_id
+        ${body.joins}
+        order by r.i`,
+  );
+  if (rows.length !== requests.length)
+    throw new Error("Draft access answered for a different set of requests.");
+  return rows.map((row) => ({
+    open: row.open,
+    session: row.session,
+    member: row.member,
+    read: row.read,
+    edit: row.edit,
+  }));
+}
 
 export const DRAFT_LIMITS = {
   // A single Yjs update (one message from one editor).
@@ -124,34 +209,6 @@ export const DRAFT_LIMITS = {
 };
 
 const unavailable = () => new DomainError("not_found", SAVE_REFUSALS.draftGone);
-
-async function currentDraft(
-  tx: Database | Tx,
-  ref: DraftRef,
-  forUpdate: boolean,
-) {
-  const t = tablesOf(ref);
-  const rows = await tx.execute<{
-    organization_id: string;
-    epoch: number;
-    sequence: number;
-    committed_sequence: number;
-    fenced_at: Date | null;
-    snapshot: Buffer | null;
-    snapshot_sequence: number;
-  }>(
-    forUpdate
-      ? sql`select organization_id, epoch, sequence, committed_sequence, fenced_at, null::bytea as snapshot, snapshot_sequence
-              from ${t.draft} where id = ${ref.draftId} and organization_id = ${ref.organizationId}
-              for update`
-      : sql`select organization_id, epoch, sequence, committed_sequence, fenced_at, snapshot, snapshot_sequence
-              from ${t.draft} where id = ${ref.draftId} and organization_id = ${ref.organizationId}`,
-  );
-  const draft = rows[0];
-  if (!draft || draft.fenced_at || draft.epoch !== ref.epoch)
-    throw unavailable();
-  return draft;
-}
 
 // The stored parts of a draft epoch (snapshot, then updates in order) and
 // its last stored sequence. One statement reads the draft row and its log
@@ -336,6 +393,104 @@ export async function hasSession(tx: Database | Tx, author: DraftAuthor) {
   return rows.length > 0;
 }
 
+// Which authors of a batch may write the draft now, decided in the writer's
+// transaction: one statement for all of them with an adapter's `many`,
+// otherwise the adapter per author around the session and membership checks
+// (test doubles).
+async function deniedAuthors(
+  tx: Tx,
+  ref: DraftRef,
+  authors: Map<string, DraftAuthor>,
+  canEdit: DraftAccess,
+) {
+  const denied = new Set<string>();
+  if (canEdit.many) {
+    const keys = [...authors.keys()];
+    const grants = await canEdit.many(
+      tx,
+      keys.map((key) => ({ author: authors.get(key)!, ref })),
+      { lockMembers: true },
+    );
+    grants.forEach((grant, i) => {
+      if (!(grant.session && grant.member && grant.edit)) denied.add(keys[i]!);
+    });
+    return denied;
+  }
+  for (const [key, author] of authors)
+    if (!(await authorMayWrite(tx, author, ref, canEdit))) denied.add(key);
+  return denied;
+}
+
+// Stores each author's merged update as the next sequence, in one
+// statement: locks the draft row, checks the epoch, skips updates already
+// stored (same digest) and moves the draft's sequence. Null when the draft
+// is fenced, replaced or gone.
+async function storeUpdates(
+  tx: Tx,
+  ref: DraftRef,
+  rows: { authorId: string; digest: Buffer; update: Buffer }[],
+) {
+  const t = tablesOf(ref);
+  // One parameter per value: postgres.js sends an array of buffers as one
+  // bytea, not bytea[].
+  const values = rows.length
+    ? sql`values ${sql.join(
+        rows.map(
+          (r, i) =>
+            sql`(${r.authorId}::text, ${r.digest}::bytea, ${r.update}::bytea, ${i + 1})`,
+        ),
+        sql`, `,
+      )}`
+    : sql`select null::text, null::bytea, null::bytea, 0 where false`;
+  const [result] = await tx.execute<{
+    found: boolean;
+    sequence: number;
+    committed_sequence: number;
+    stored: number;
+  }>(
+    sql`with d as (
+          select epoch, sequence, committed_sequence, fenced_at from ${t.draft}
+           where id = ${ref.draftId} and organization_id = ${ref.organizationId}
+           for update),
+        ok as (select sequence, committed_sequence from d
+                where fenced_at is null and epoch = ${ref.epoch}),
+        candidate as (
+          select c.author_id, c.digest, c.payload, c.i
+            from (${values}) as c(author_id, digest, payload, i)
+           where exists (select 1 from ok)
+             and not exists (
+               select 1 from ${t.update} u
+                where u.draft_id = ${ref.draftId} and u.epoch = ${ref.epoch}
+                  and u.digest = c.digest)),
+        fresh as (
+          select author_id, digest, payload,
+                 (select sequence from ok) + row_number() over (order by i) as sequence
+            from candidate),
+        inserted as (
+          insert into ${t.update}
+            (organization_id, draft_id, epoch, sequence, author_id, digest, "update")
+          select ${ref.organizationId}, ${ref.draftId}, ${ref.epoch}, sequence,
+                 author_id, digest, payload
+            from fresh
+          returning sequence),
+        moved as (
+          update ${t.draft} set sequence = (select max(sequence) from inserted),
+                 updated_at = now()
+           where id = ${ref.draftId} and organization_id = ${ref.organizationId}
+             and exists (select 1 from fresh))
+        select exists (select 1 from ok) as found,
+               coalesce((select sequence from ok), 0) as sequence,
+               coalesce((select committed_sequence from ok), 0) as committed_sequence,
+               (select count(*) from fresh)::int as stored`,
+  );
+  if (!result?.found) return null;
+  return {
+    before: Number(result.sequence),
+    committed: Number(result.committed_sequence),
+    stored: Number(result.stored),
+  };
+}
+
 // Appends updates in one transaction. Updates of authors who lost access are
 // refused, the others are stored. An update already stored (a retry after a
 // commit whose acknowledgement was lost) is not stored twice: Yjs updates carry
@@ -346,6 +501,7 @@ export async function appendDraftUpdates(
   entries: Entry[],
   canEdit: DraftAccess,
 ) {
+  const authors = new Map(entries.map((e) => [authorKey(e), e]));
   return db.transaction(async (tx) => {
     // Shared mode: waits for (and blocks) exclusive domain mutations of the
     // organization, never other drafts. Order: organization lock, member rows,
@@ -353,12 +509,7 @@ export async function appendDraftUpdates(
     await tx.execute(
       sql`select pg_advisory_xact_lock_shared(hashtextextended(${ref.organizationId}, 0))`,
     );
-    const denied = new Set<string>();
-    const authors = new Map(entries.map((e) => [authorKey(e), e]));
-    for (const [key, author] of authors)
-      if (!(await authorMayWrite(tx, author, ref, canEdit))) denied.add(key);
-    const draft = await currentDraft(tx, ref, true);
-    const t = tablesOf(ref);
+    const denied = await deniedAuthors(tx, ref, authors, canEdit);
     // One row per author: what an author sent in this batch is stored as one
     // merged update (a retried batch merges to the same bytes, so it is
     // still stored once).
@@ -369,31 +520,25 @@ export async function appendDraftUpdates(
       updates.push(entry.update);
       byAuthor.set(entry.userId, updates);
     }
-    let sequence = draft.sequence;
-    for (const [authorId, updates] of byAuthor) {
-      const update = mergeMany(updates);
-      const digest = createHash("sha256").update(update).digest();
-      const inserted = await tx.execute(
-        sql`insert into ${t.update}
-              (organization_id, draft_id, epoch, sequence, author_id, digest, "update")
-              values (${ref.organizationId}, ${ref.draftId}, ${ref.epoch}, ${sequence + 1},
-                      ${authorId}, ${digest}, ${Buffer.from(update)})
-              on conflict (draft_id, epoch, digest) do nothing
-              returning sequence`,
-      );
-      if (inserted.length) sequence += 1;
-    }
-    if (sequence !== draft.sequence)
-      await tx.execute(
-        sql`update ${t.draft} set sequence = ${sequence}, updated_at = now()
-              where id = ${ref.draftId}`,
-      );
+    const draft = await storeUpdates(
+      tx,
+      ref,
+      [...byAuthor].map(([authorId, updates]) => {
+        const update = mergeMany(updates);
+        return {
+          authorId,
+          update: Buffer.from(update),
+          digest: createHash("sha256").update(update).digest(),
+        };
+      }),
+    );
+    if (!draft) throw unavailable();
+    const sequence = draft.before + draft.stored;
     // The first stored edit beyond the last commit: projections show
     // "uncommitted changes" from now on (`refreshDraftProjections`).
     const becameDirty =
-      draft.sequence <= draft.committed_sequence &&
-      sequence > draft.committed_sequence;
-    return { sequence, denied, becameDirty, stored: sequence - draft.sequence };
+      draft.before <= draft.committed && sequence > draft.committed;
+    return { sequence, denied, becameDirty, stored: draft.stored };
   });
 }
 

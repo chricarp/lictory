@@ -1,7 +1,12 @@
 import { and, eq, isNull, sql } from "drizzle-orm";
 import * as s from "@lictory/core/db/schema";
 import type { Database, Tx } from "@lictory/core/domain/service";
-import type { DraftAccess, DraftRef } from "@lictory/core/spaces/drafts";
+import {
+  draftGrants,
+  type DraftAccess,
+  type DraftAccessMany,
+  type DraftRef,
+} from "@lictory/core/spaces/drafts";
 import { SPECIFICATION_DRAFT_PREFIX } from "@lictory/core/spaces/collaboration-protocol";
 
 // What the collaboration service needs to know about live drafts of
@@ -140,5 +145,45 @@ export async function canEditSpecificationLine(
   return rows.length > 0;
 }
 
-export const canEditSpecificationDraft: DraftAccess = (tx, userId, ref) =>
-  canEditSpecificationLine(tx, userId, ref);
+// `canEditSpecificationLine` for many requests in one statement
+// (`DraftAccess.many`): the same rules as joins. Reading is editing.
+const specificationDraftGrants: DraftAccessMany = (db, requests, options) =>
+  draftGrants(db, requests, options?.lockMembers ?? false, {
+    draft: sql`specification_draft`,
+    joins: sql`
+      left join work_item wi
+        on wi.organization_id = d.organization_id and wi.id = d.work_item_id
+      left join work_item_type wt
+        on wt.organization_id = wi.organization_id and wt.id = wi.type_id
+      left join project pr
+        on pr.organization_id = wi.organization_id and pr.id = wi.project_id
+      left join lateral (
+        select d.fenced_at is null and wi.archived_at is null
+           and pr.archived_at is null and wt.has_specification
+           and case
+             when d.branch_id is not null then exists (
+               select 1 from specification_branch sb
+                where sb.organization_id = r.organization_id and sb.id = d.branch_id
+                  and sb.deleted_at is null
+                  and (sb.author_id = r.user_id
+                       or sb.collaborator_ids @> jsonb_build_array(r.user_id)))
+             else not wi.main_protected and exists (
+               select 1 from discipline_member dm
+                 join discipline di
+                   on di.organization_id = dm.organization_id and di.id = dm.discipline_id
+                 join project_member pm
+                   on pm.organization_id = di.organization_id
+                  and pm.project_id = di.project_id and pm.user_id = dm.user_id
+                where dm.organization_id = r.organization_id
+                  and dm.user_id = r.user_id and di.project_id = wi.project_id
+                  and di.archived_at is null and di.can_edit_specifications)
+           end as allowed) line on true`,
+    read: sql`line.allowed`,
+    edit: sql`line.allowed`,
+  });
+
+export const canEditSpecificationDraft: DraftAccess = Object.assign(
+  (tx: Tx, userId: string, ref: DraftRef) =>
+    canEditSpecificationLine(tx, userId, ref),
+  { many: specificationDraftGrants },
+);

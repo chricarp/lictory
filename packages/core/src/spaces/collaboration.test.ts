@@ -21,13 +21,17 @@ import { PROTOCOL } from "@lictory/core/contracts/protocol";
 import { seedOrganization } from "@lictory/core/domain/organization";
 import { executeMutation } from "@lictory/core/domain/service";
 import { draftCollaboration } from "@lictory/core/spaces/collaboration";
+import { ResetConnection } from "@hocuspocus/common";
 import {
+  CLOSE_REASONS,
   draftProviderOptions,
   SAVE_REFUSALS,
   saveRefusalOf,
   stopSendingDraft,
 } from "@lictory/core/spaces/collaboration-protocol";
 import {
+  canReadDraft,
+  canWriteDraft,
   draftDocumentName,
   resolveDraftDocument,
 } from "@lictory/core/spaces/draft-access";
@@ -183,7 +187,14 @@ const failWrites = (fail: boolean) =>
       : sql`alter table space_draft_update drop constraint if exists test_fail_writes`,
   );
 
-const collaboration = (retryForMs: number, revalidateEveryMs: number) =>
+// `production`: the real checks (draft-access.ts) instead of the doubles.
+// `resolveFails`: how many document resolutions fail like a database error.
+const failures = { resolve: 0 };
+const collaboration = (
+  retryForMs: number,
+  revalidateEveryMs: number,
+  production = false,
+) =>
   draftCollaboration({
     retryForMs,
     revalidateEveryMs,
@@ -197,16 +208,22 @@ const collaboration = (retryForMs: number, revalidateEveryMs: number) =>
         .where(sql`${s.session.token} = ${token}`);
       return session ? { userId: session.userId, sessionId: session.id } : null;
     },
-    resolve: (name) => resolveDraftDocument(db, name),
-    canRead,
-    canEdit,
+    resolve: (name) => {
+      if (failures.resolve > 0) {
+        failures.resolve -= 1;
+        return Promise.reject(new Error("connection terminated unexpectedly"));
+      }
+      return resolveDraftDocument(db, name);
+    },
+    canRead: production ? canReadDraft : canRead,
+    canEdit: production ? canWriteDraft : canEdit,
   });
 
 async function server(
   port = 0,
-  { retryForMs = 10_000, revalidateEveryMs = 30_000 } = {},
+  { retryForMs = 10_000, revalidateEveryMs = 30_000, production = false } = {},
 ) {
-  const extension = collaboration(retryForMs, revalidateEveryMs);
+  const extension = collaboration(retryForMs, revalidateEveryMs, production);
   const hocuspocus = new Hocuspocus({
     quiet: true,
     extensions: [extension.extension],
@@ -497,6 +514,127 @@ void test("a removed member can no longer write or read", async () => {
   } finally {
     a.provider.destroy();
     b.provider.destroy();
+    await instance.destroy();
+  }
+});
+
+void test("with the production checks, a removed member can no longer write or read", async () => {
+  const { organizationId, alice, bob } = await organization();
+  const ref = await draft(organizationId);
+  const instance = await server(0, {
+    revalidateEveryMs: 200,
+    production: true,
+  });
+  const a = connect(instance, ref, alice);
+  const b = connect(instance, ref, bob);
+  try {
+    await until(() => a.provider.synced && b.provider.synced);
+    a.text.insert(0, "Shared. ");
+    await until(() => b.text.toJSON() === "Shared. ");
+    await db.execute(
+      sql`delete from member where organization_id = ${organizationId} and user_id = ${alice}`,
+    );
+    a.text.insert(a.text.length, "Written after removal.");
+    await until(() => a.closes.length > 0);
+    assert.equal(await stored(ref), "Shared. ");
+    assert.equal(b.text.toJSON(), "Shared. ");
+    await db.execute(
+      sql`delete from member where organization_id = ${organizationId} and user_id = ${bob}`,
+    );
+    await until(() => b.closes.length > 0);
+    assert.ok(b.reasons.includes(CLOSE_REASONS.revoked));
+  } finally {
+    a.provider.destroy();
+    b.provider.destroy();
+    await instance.destroy();
+  }
+});
+
+void test("one access statement authorizes every author of a stored batch, in its transaction", async () => {
+  const { organizationId, alice, bob } = await organization();
+  const ref = await draft(organizationId);
+  let statements = 0;
+  const counted = Object.assign(
+    (...args: Parameters<typeof canWriteDraft>) => canWriteDraft(...args),
+    {
+      many: ((...args) => {
+        statements += 1;
+        return canWriteDraft.many!(...args);
+      }) satisfies typeof canWriteDraft.many,
+    },
+  );
+  const change = (text: string) => {
+    const doc = new Y.Doc();
+    doc.getText("body").insert(0, text);
+    return Y.encodeStateAsUpdate(doc);
+  };
+  const both = await appendDraftUpdates(
+    db,
+    ref,
+    [
+      { ...author(alice), update: change("A") },
+      { ...author(bob), update: change("B") },
+      { ...author(alice), update: change("C") },
+    ],
+    counted,
+  );
+  assert.equal(statements, 1);
+  assert.equal(both.denied.size, 0);
+  assert.equal(both.stored, 2);
+  // Removed between batches: the next batch refuses only her changes.
+  const e = change("E");
+  await db.execute(
+    sql`delete from member where organization_id = ${organizationId} and user_id = ${alice}`,
+  );
+  const next = await appendDraftUpdates(
+    db,
+    ref,
+    [
+      { ...author(alice), update: change("D") },
+      { ...author(bob), update: e },
+    ],
+    counted,
+  );
+  assert.equal(statements, 2);
+  assert.deepEqual(
+    [...next.denied],
+    [`${alice}\u0000${author(alice).sessionId}`],
+  );
+  assert.equal(next.stored, 1);
+  assert.equal(next.sequence, both.sequence + 1);
+  // A retried batch is stored once.
+  const again = await appendDraftUpdates(
+    db,
+    ref,
+    [{ ...author(bob), update: e }],
+    counted,
+  );
+  assert.equal(again.stored, 0);
+  assert.equal(again.sequence, next.sequence);
+});
+
+void test("a database failure while opening a draft reconnects the editor instead of refusing it", async () => {
+  const { organizationId, alice } = await organization();
+  const ref = await draft(organizationId);
+  const instance = await server(0, { production: true });
+  const failed: string[] = [];
+  failures.resolve = 1;
+  const a = connect(instance, ref, alice);
+  a.provider.on("authenticationFailed", ({ reason }: { reason: string }) =>
+    failed.push(reason),
+  );
+  try {
+    // The socket is reset; the provider reconnects and opens the draft.
+    await until(() => a.provider.synced, 15_000);
+    assert.equal(failures.resolve, 0);
+    assert.ok(a.closes.includes(ResetConnection.code), String(a.closes));
+    // Never a refusal, which the editor would show as "no access".
+    assert.deepEqual(failed, []);
+    a.text.insert(0, "Saved after the retry.");
+    await until(async () => (await stored(ref)) === "Saved after the retry.");
+  } finally {
+    failures.resolve = 0;
+    a.provider.destroy();
     await instance.destroy();
   }
 });
@@ -959,8 +1097,8 @@ void test("the service compacts a draft's log while it is edited and when its la
 // The service killed mid-typing (SIGKILL: no graceful stop) and started
 // again: what the editor had been told was saved is stored, the rest is
 // resent by the editor, and the stored draft ends equal to the editor's.
-// The service runs in a child process, compacting often so that kills also
-// land in compactions.
+// The service runs in a child process with the production access checks,
+// compacting often so that kills also land in compactions.
 void test("killing the service mid-typing loses no edit", async () => {
   const { organizationId, alice } = await organization();
   const ref = await draft(organizationId);
@@ -971,7 +1109,7 @@ void test("killing the service mid-typing loses no edit", async () => {
     import { Hocuspocus } from "@hocuspocus/server";
     import * as s from "@lictory/core/db/schema";
     import { draftCollaboration } from "@lictory/core/spaces/collaboration";
-    import { resolveDraftDocument } from "@lictory/core/spaces/draft-access";
+    import { canReadDraft, canWriteDraft, resolveDraftDocument } from "@lictory/core/spaces/draft-access";
     import { COMPACTION } from "@lictory/core/spaces/drafts";
     import { listenCollaboration } from "@lictory/core/spaces/transport";
     Object.assign(COMPACTION, { updates: 24, idleUpdates: 4, keepRecent: 4 });
@@ -983,8 +1121,10 @@ void test("killing the service mid-typing loses no edit", async () => {
         return row ? { userId: row.user_id, sessionId: row.id } : null;
       },
       resolve: (name) => resolveDraftDocument(db, name),
-      canRead: async () => true,
-      canEdit: async () => true,
+      // The production checks: every stored batch is authorized with one
+      // access statement in its own transaction.
+      canRead: canReadDraft,
+      canEdit: canWriteDraft,
     });
     const hocuspocus = new Hocuspocus({ quiet: true, extensions: [extension.extension] });
     const transport = await listenCollaboration({

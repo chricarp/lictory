@@ -1,5 +1,5 @@
 import { Hocuspocus, type onAuthenticatePayload } from "@hocuspocus/server";
-import type { Database } from "@lictory/core/domain/service";
+import type { Database, Tx } from "@lictory/core/domain/service";
 import { listenForSignals } from "@lictory/core/jobs/listener";
 import { draftCollaboration } from "@lictory/core/spaces/collaboration";
 import {
@@ -12,7 +12,13 @@ import {
   resolveSpecificationDraftDocument,
 } from "@lictory/core/domain/specification-draft-access";
 import { isSpecificationDraftName } from "@lictory/core/spaces/collaboration-protocol";
-import type { DraftAccess, DraftAuthor } from "@lictory/core/spaces/drafts";
+import type {
+  DraftAccess,
+  DraftAccessMany,
+  DraftAuthor,
+  DraftGrant,
+  DraftRef,
+} from "@lictory/core/spaces/drafts";
 import {
   SPACES_ACCESS_CHANNEL,
   spacesAccessSignalSchema,
@@ -59,10 +65,11 @@ export function sessionAuthenticator(getSession: SessionLookup) {
               found
                 ? { userId: found.session.userId, sessionId: found.session.id }
                 : null,
-            // A failed lookup is not an answer: the next draft asks again.
-            () => {
+            // A failed lookup is not an answer: the draft's open fails as
+            // retryable (the socket is reset) and the next one asks again.
+            (error: unknown) => {
               sockets.delete(requestHeaders);
-              return null;
+              throw error;
             },
           )
         : Promise.resolve(null);
@@ -74,14 +81,42 @@ export function sessionAuthenticator(getSession: SessionLookup) {
 
 // Page drafts follow space access; specification drafts are opened only by
 // the people who may write their line (disciplines, branch collaborators).
-const readAnyDraft: DraftAccess = (tx, userId, ref) =>
-  ref.kind === "specification"
-    ? canEditSpecificationDraft(tx, userId, ref)
-    : canReadDraft(tx, userId, ref);
-const writeAnyDraft: DraftAccess = (tx, userId, ref) =>
-  ref.kind === "specification"
-    ? canEditSpecificationDraft(tx, userId, ref)
-    : canWriteDraft(tx, userId, ref);
+// `many` decides a set of requests of both kinds: one statement per kind.
+const anyDraftGrants: DraftAccessMany = async (db, requests, options) => {
+  const grants = new Array<DraftGrant>(requests.length);
+  const kinds = [
+    { many: canEditSpecificationDraft.many!, specification: true },
+    { many: canWriteDraft.many!, specification: false },
+  ];
+  await Promise.all(
+    kinds.map(async ({ many, specification }) => {
+      const at = requests.flatMap((request, i) =>
+        (request.ref.kind === "specification") === specification ? [i] : [],
+      );
+      const decided = await many(
+        db,
+        at.map((i) => requests[i]!),
+        options,
+      );
+      at.forEach((i, j) => (grants[i] = decided[j]!));
+    }),
+  );
+  return grants;
+};
+const readAnyDraft: DraftAccess = Object.assign(
+  (tx: Tx, userId: string, ref: DraftRef) =>
+    ref.kind === "specification"
+      ? canEditSpecificationDraft(tx, userId, ref)
+      : canReadDraft(tx, userId, ref),
+  { many: anyDraftGrants },
+);
+const writeAnyDraft: DraftAccess = Object.assign(
+  (tx: Tx, userId: string, ref: DraftRef) =>
+    ref.kind === "specification"
+      ? canEditSpecificationDraft(tx, userId, ref)
+      : canWriteDraft(tx, userId, ref),
+  { many: anyDraftGrants },
+);
 
 export type CollaborationOptions = {
   db: Database;
