@@ -1,5 +1,6 @@
 import { and, asc, eq, gt, inArray, isNull, lte, ne, sql } from "drizzle-orm";
 import * as Y from "yjs";
+import { mergeDraftParts } from "@lictory/core/spaces/draft-parts";
 import * as s from "@lictory/core/db/schema";
 import {
   spaceLevelAtLeast,
@@ -449,7 +450,7 @@ async function sealedDraftState(tx: Tx, draft: DraftRow, sequence: number) {
     ...updates.map((u) => new Uint8Array(u.update)),
   ];
   return {
-    state: parts.length ? Y.mergeUpdates(parts) : new Uint8Array([0, 0]),
+    state: mergeDraftParts(parts),
     authorIds: authors.map((a) => a.authorId),
   };
 }

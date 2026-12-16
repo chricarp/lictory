@@ -13,6 +13,7 @@
 // itself.
 import { and, asc, desc, eq, gt, isNull, lte } from "drizzle-orm";
 import * as Y from "yjs";
+import { applyDraftParts } from "@lictory/core/spaces/draft-parts";
 import * as s from "@lictory/core/db/schema";
 import type { EntityOf } from "@lictory/core/contracts/protocol";
 import {
@@ -413,7 +414,7 @@ export async function sealedSpecificationDraft(
   ];
   const doc = new Y.Doc();
   try {
-    if (parts.length) Y.applyUpdate(doc, Y.mergeUpdates(parts));
+    applyDraftParts(doc, parts);
     return {
       markdown: draftStateToMarkdown(doc, await baseMarkdown(tx, draft)),
       title: doc.getText("title").toJSON().trim(),

@@ -37,18 +37,38 @@ type SessionLookup = (
 // sent with the upgrade request (same origin, so the browser sends it).
 // Never a token from the URL or the provider's token field, which browsers
 // leave empty and which is ignored.
+//
+// One socket carries every draft a tab opens, each authenticated on its
+// own, with the same upgrade request: the session is looked up once per
+// socket. Whether it is still valid is checked again for every draft in the
+// access transaction (and every stored batch), so a session ended later
+// opens nothing more.
 export function sessionAuthenticator(getSession: SessionLookup) {
-  return async ({
+  const sockets = new WeakMap<Headers, Promise<DraftAuthor | null>>();
+  return ({
     requestHeaders,
   }: Pick<
     onAuthenticatePayload,
     "requestHeaders"
   >): Promise<DraftAuthor | null> => {
-    if (!requestHeaders.get("cookie")) return null;
-    const found = await getSession(requestHeaders).catch(() => null);
-    return found
-      ? { userId: found.session.userId, sessionId: found.session.id }
-      : null;
+    let author = sockets.get(requestHeaders);
+    if (!author) {
+      author = requestHeaders.get("cookie")
+        ? getSession(requestHeaders).then(
+            (found) =>
+              found
+                ? { userId: found.session.userId, sessionId: found.session.id }
+                : null,
+            // A failed lookup is not an answer: the next draft asks again.
+            () => {
+              sockets.delete(requestHeaders);
+              return null;
+            },
+          )
+        : Promise.resolve(null);
+      sockets.set(requestHeaders, author);
+    }
+    return author;
   };
 }
 
