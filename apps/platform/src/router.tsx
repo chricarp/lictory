@@ -32,6 +32,7 @@ import {
 // downloads none of it. Layout chunks load in parallel with the session
 // check; their pending components are the ones each route already shows.
 const appModule = () => import("@lictory/platform/routes/app");
+const onboardingModule = () => import("@lictory/platform/routes/onboarding");
 const organizationModule = () =>
   import("@lictory/platform/routes/organization");
 const projectModule = () => import("@lictory/platform/routes/project");
@@ -226,12 +227,14 @@ const accountRoute = createRoute({
 const newOrganizationRoute = createRoute({
   getParentRoute: () => appRoute,
   path: "/new-organization",
-  component: lazyRouteComponent(appModule, "NewOrganizationPage"),
+  component: lazyRouteComponent(onboardingModule, "NewOrganizationPage"),
+  pendingComponent: LoadingScreen,
 });
 const invitationRoute = createRoute({
   getParentRoute: () => appRoute,
   path: "/invitation",
-  component: lazyRouteComponent(appModule, "InvitationPage"),
+  component: lazyRouteComponent(onboardingModule, "InvitationPage"),
+  pendingComponent: LoadingScreen,
 });
 // Instance administration (instance administrators; the API authorizes).
 const adminRoute = createRoute({

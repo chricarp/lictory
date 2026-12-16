@@ -1,3 +1,4 @@
+import { lazy, Suspense } from "react";
 import { Outlet, useLoaderData } from "@tanstack/react-router";
 import { parseAppearance, parseTheme } from "@lictory/core/lib/appearance";
 import { paths } from "@lictory/core/lib/paths";
@@ -5,10 +6,8 @@ import { DocumentSkeleton } from "@lictory/ui/skeleton";
 import { AppearanceProvider } from "@lictory/platform/components/app/appearance-provider";
 import { PostHogIdentity } from "@lictory/platform/components/app/posthog-identity";
 import { DesktopConnector } from "@lictory/platform/components/app/desktop-connector";
-import { Invitation } from "@lictory/platform/components/app/invitation";
-import { OnboardingEntry } from "@lictory/platform/components/workspace/onboarding-entry";
 import { authClient } from "@lictory/platform/lib/auth-client";
-import { Redirect, useSearchParams } from "@lictory/platform/lib/navigation";
+import { Redirect } from "@lictory/platform/lib/navigation";
 import { useSessionState, useSessionUser } from "@lictory/platform/lib/session";
 import { WorkspaceDataProvider } from "@lictory/platform/data/zero";
 import { useMemberships } from "@lictory/platform/data/memberships";
@@ -17,6 +16,14 @@ import {
   ConnectionUnavailable,
   useConnectionBlocked,
 } from "@lictory/platform/components/workspace/connection-notice";
+
+// Shown only to someone without an organization: its own chunk (it animates
+// with motion), so the layout every signed-in page loads stays without it.
+const OnboardingEntry = lazy(() =>
+  import("@lictory/platform/components/workspace/onboarding-entry").then(
+    (module) => ({ default: module.OnboardingEntry }),
+  ),
+);
 
 // Everything behind sign-in. The route guard has already required a session
 // and a handle; this keeps the person's appearance and their own Zero client.
@@ -84,32 +91,14 @@ export function AppIndex() {
   return (
     <>
       <PageTitle title="Welcome to Lictory" />
-      <OnboardingEntry
-        userId={user.id}
-        userName={user.name}
-        email={user.email}
-        invitations={invitations ?? []}
-      />
-    </>
-  );
-}
-
-export function NewOrganizationPage() {
-  const user = useSessionUser();
-  return (
-    <>
-      <PageTitle title="Create organization" />
-      <OnboardingEntry userId={user.id} createOnly />
-    </>
-  );
-}
-
-export function InvitationPage() {
-  const id = useSearchParams().get("id") ?? undefined;
-  return (
-    <>
-      <PageTitle title="Invitation" />
-      <Invitation id={id} />
+      <Suspense fallback={<DocumentSkeleton headerBar />}>
+        <OnboardingEntry
+          userId={user.id}
+          userName={user.name}
+          email={user.email}
+          invitations={invitations ?? []}
+        />
+      </Suspense>
     </>
   );
 }
