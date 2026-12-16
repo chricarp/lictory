@@ -360,8 +360,11 @@ every document change in that hook, so:
 - each loaded draft has one writer that groups everything arriving while its
   previous transaction is in flight into the next one (group commit),
   including the updates an editor's connection has already queued behind the
-  one being stored (each is still applied and acknowledged only in its own
-  turn), and stores what one author sent in a transaction as one merged row:
+  one being stored (each is applied and sent to the other editors as soon as
+  it is stored, even if the connection turns read-only or closes before its
+  own turn, and acknowledged in its own turn; a burst is stored in order up
+  to its first refused or failed update and never past it), and stores what
+  one author sent in a transaction as one merged row:
   a busy page costs one transaction per database round trip and one row per
   author, not one per keystroke;
 - a database failure is retried with backoff while the edits stay unsaved and

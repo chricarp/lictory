@@ -680,9 +680,14 @@ export async function compactDraft(
   });
 }
 
+// Updates submitted together (`submitAll`): each depends on the ones before
+// it, so once one is refused or fails, the rest of the burst is refused too
+// and never stored without it.
+type Burst = { failed?: Error };
 type Pending = Entry & {
   resolve: (sequence: number) => void;
   reject: (error: unknown) => void;
+  burst: Burst;
 };
 
 // One writer per loaded draft epoch. `submit` resolves once the update is
@@ -725,33 +730,48 @@ export class DraftWriter {
   // (as far as DRAFT_LIMITS.batchBytes allows). Each settles on its own: one
   // refused update does not refuse the others.
   submitAll(author: DraftAuthor, updates: Uint8Array[]): Promise<number>[] {
-    const saving = updates.map((update) => this.enqueue(author, update));
+    const burst: Burst = {};
+    const saving = updates.map((update) => this.enqueue(author, update, burst));
     this.flushing ??= this.flush();
     return saving;
   }
 
-  private enqueue(author: DraftAuthor, update: Uint8Array): Promise<number> {
+  private enqueue(
+    author: DraftAuthor,
+    update: Uint8Array,
+    burst: Burst,
+  ): Promise<number> {
+    const refused = burst.failed ?? this.refusalOf(update);
+    if (refused) {
+      burst.failed = refused;
+      return Promise.reject(refused);
+    }
+    this.pendingBytes += update.byteLength;
+    return new Promise((resolve, reject) => {
+      this.pending.push({ ...author, update, resolve, reject, burst });
+    });
+  }
+
+  private refusalOf(update: Uint8Array) {
     if (update.byteLength > DRAFT_LIMITS.updateBytes)
-      return Promise.reject(
-        new DomainError("validation", SAVE_REFUSALS.tooLarge),
-      );
+      return new DomainError("validation", SAVE_REFUSALS.tooLarge);
     // Never store what cannot be read back: a malformed update would make
     // the draft impossible to load.
     try {
       Y.decodeUpdate(update);
     } catch {
-      return Promise.reject(
-        new DomainError("validation", SAVE_REFUSALS.unreadable),
-      );
+      return new DomainError("validation", SAVE_REFUSALS.unreadable);
     }
     if (this.pendingBytes + update.byteLength > DRAFT_LIMITS.pendingBytes)
-      return Promise.reject(
-        new DomainError("unavailable", "Saving is behind; reconnecting."),
-      );
-    this.pendingBytes += update.byteLength;
-    return new Promise((resolve, reject) => {
-      this.pending.push({ ...author, update, resolve, reject });
-    });
+      return new DomainError("unavailable", "Saving is behind; reconnecting.");
+    return null;
+  }
+
+  // Settles one pending update as refused; the rest of its burst follows.
+  private refuse(entry: Pending, error: unknown) {
+    entry.burst.failed ??=
+      error instanceof Error ? error : new Error(String(error));
+    entry.reject(entry.burst.failed);
   }
 
   // Resolves when everything submitted so far is settled.
@@ -811,6 +831,14 @@ export class DraftWriter {
 
   private async store() {
     while (this.pending.length) {
+      // What is left of a burst whose earlier part failed is not stored.
+      this.pending = this.pending.filter((entry) => {
+        if (!entry.burst.failed) return true;
+        this.pendingBytes -= entry.update.byteLength;
+        entry.reject(entry.burst.failed);
+        return false;
+      });
+      if (!this.pending.length) break;
       let bytes = 0;
       let count = 0;
       while (
@@ -827,7 +855,8 @@ export class DraftWriter {
         this.unfolded += stored;
         for (const entry of batch)
           if (denied.has(authorKey(entry)))
-            entry.reject(
+            this.refuse(
+              entry,
               new DomainError(
                 "forbidden",
                 this.ref.kind === "specification"
@@ -848,7 +877,7 @@ export class DraftWriter {
             () => undefined,
           );
       } catch (error) {
-        for (const entry of batch) entry.reject(error);
+        for (const entry of batch) this.refuse(entry, error);
       } finally {
         this.pendingBytes -= bytes;
       }

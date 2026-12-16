@@ -339,12 +339,11 @@ export function draftCollaboration(options: Options) {
       documentName,
       update: message,
     }: beforeHandleMessagePayload) {
-      if (connection.readOnly) return;
-      // Stored with an earlier message of this connection; if the connection
-      // became read-only meanwhile, the update stays stored (it was allowed
-      // in its transaction) and the client is told it was not applied.
+      // Stored with an earlier message of this connection (and applied to
+      // the room then, see below).
       let saving = ahead.get(message);
       ahead.delete(message);
+      if (connection.readOnly) return;
       if (!saving) {
         const change = documentChange(message);
         if (!change) return;
@@ -359,16 +358,30 @@ export function draftCollaboration(options: Options) {
         const { userId, sessionId } = contextOf(connection);
         // The updates this connection sent behind this one (a burst of
         // keystrokes while this one was being stored) join its transaction.
-        // Each is still applied, broadcast and acknowledged only in its own
-        // turn, after it is stored.
+        // Each is applied and broadcast once it is stored, and acknowledged in
+        // its own turn.
         const behind =
           change.kind === "update"
             ? queuedUpdates(connection, documentName)
             : [];
-        const [first, ...rest] = writer.submitAll({ userId, sessionId }, [
+        const updates = [
           change.update,
           ...behind.map((queued) => queued.update),
-        ]);
+        ];
+        const savings = writer.submitAll({ userId, sessionId }, updates);
+        // What is stored is applied to the room as soon as it is stored, in
+        // order, whatever happens to the connection before each update's own
+        // turn: it may turn read-only (Hocuspocus then skips the update) or
+        // close (its queue is dropped). Stored and shown stay the same set; an
+        // update applied twice changes nothing the second time.
+        const origin = { source: "connection", connection };
+        savings.forEach((saved, i) => {
+          void saved.then(
+            () => Y.applyUpdate(document, updates[i]!, origin),
+            () => undefined,
+          );
+        });
+        const [first, ...rest] = savings;
         rest.forEach((later, i) => {
           later.catch(() => undefined);
           ahead.set(behind[i]!.message, later);

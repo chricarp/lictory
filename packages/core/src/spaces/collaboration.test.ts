@@ -44,6 +44,7 @@ import {
   appendDraftUpdates,
   COMPACTION,
   compactDraft,
+  DRAFT_LIMITS,
   DraftWriter,
   loadDraft,
   recoverDraftEpoch,
@@ -170,13 +171,20 @@ const documentName = draftDocumentName;
 // Access is a test double here (draft-access.ts adapts the real checks, see
 // spaces.test.ts): everyone may read; people in `readOnly` may not edit;
 // writes can be slowed to observe ordering.
-const writes = { delayMs: 0, checks: 0 };
+const writes: {
+  delayMs: number;
+  checks: number;
+  // Runs after a check decided, before its answer is used.
+  afterCheck?: (check: number) => Promise<void>;
+} = { delayMs: 0, checks: 0 };
 const readOnly = new Set<string>();
 const canRead: DraftAccess = async () => true;
 const canEdit: DraftAccess = async (_, userId) => {
-  writes.checks += 1;
+  const check = (writes.checks += 1);
   if (writes.delayMs) await new Promise((r) => setTimeout(r, writes.delayMs));
-  return !readOnly.has(userId);
+  const allowed = !readOnly.has(userId);
+  await writes.afterCheck?.(check);
+  return allowed;
 };
 // A real database failure for draft writes only: a NOT VALID check constraint
 // rejects every new row.
@@ -340,6 +348,89 @@ void test("a burst of keystrokes is stored in one transaction, each still before
     b.provider.destroy();
     await instance.destroy();
   }
+});
+
+void test("updates stored with a burst reach the room even if the connection turned read-only before their turn", async () => {
+  const { organizationId, alice, bob } = await organization();
+  const ref = await draft(organizationId);
+  const instance = await server();
+  const a = connect(instance, ref, alice);
+  const b = connect(instance, ref, bob);
+  try {
+    await until(() => a.provider.synced && b.provider.synced);
+    writes.delayMs = 200;
+    writes.checks = 0;
+    // The second transaction (the keystrokes queued behind the first) is
+    // allowed, then Alice loses edit access before it commits.
+    writes.afterCheck = async (check) => {
+      if (check !== 2) return;
+      readOnly.add(alice);
+      await instance.revalidate();
+    };
+    for (const letter of "Retries reuse the ID")
+      a.text.insert(a.text.length, letter);
+    await until(async () => (await stored(ref)) === "Retries reuse the ID");
+    // What the database holds is what the room shows.
+    await until(() => b.text.toJSON() === "Retries reuse the ID");
+    const late = connect(instance, ref, bob);
+    try {
+      await until(() => late.provider.synced);
+      assert.equal(late.text.toJSON(), "Retries reuse the ID");
+    } finally {
+      late.provider.destroy();
+    }
+  } finally {
+    writes.delayMs = 0;
+    writes.afterCheck = undefined;
+    readOnly.delete(alice);
+    a.provider.destroy();
+    b.provider.destroy();
+    await instance.destroy();
+  }
+});
+
+void test("a burst is stored up to its first refused or failed update, never past it", async () => {
+  const { organizationId, alice } = await organization();
+  const ref = await draft(organizationId);
+  // A text update of `bytes` bytes, each continuing the one before.
+  const doc = new Y.Doc();
+  const next = (chars: number) => {
+    const before = Y.encodeStateVector(doc);
+    doc.getText("body").insert(doc.getText("body").length, "x".repeat(chars));
+    return Y.encodeStateAsUpdate(doc, before);
+  };
+  // Refused at the door: too large, then a small change that depends on it.
+  const writer = new DraftWriter(db, ref, async () => true);
+  const [tooLarge, after] = writer.submitAll(author(alice), [
+    next(DRAFT_LIMITS.updateBytes + 1),
+    next(1),
+  ]);
+  await assert.rejects(tooLarge!, /too large/);
+  await assert.rejects(after!, /too large/);
+  assert.equal((await logOf(ref)).length, 0);
+  // Over 4 MB, so two transactions; the first fails, the second must not
+  // store what depends on it.
+  let calls = 0;
+  const failing = new DraftWriter(
+    db,
+    ref,
+    async () => {
+      calls += 1;
+      if (calls === 1) throw new Error("connection terminated unexpectedly");
+      return true;
+    },
+    0,
+  );
+  const burst = Array.from({ length: 11 }, () => next(400_000));
+  const results = await Promise.allSettled(
+    failing.submitAll(author(alice), burst),
+  );
+  assert.deepEqual(
+    results.map((r) => r.status),
+    burst.map(() => "rejected"),
+  );
+  assert.equal(calls, 1);
+  assert.equal((await logOf(ref)).length, 0);
 });
 
 void test("a database outage keeps edits unsaved and private until they are stored", async () => {
