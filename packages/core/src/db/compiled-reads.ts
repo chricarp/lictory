@@ -1,5 +1,13 @@
 import * as drizzle from "drizzle-orm";
-import { Column, is, Param, Placeholder, SQL, sql } from "drizzle-orm";
+import {
+  Column,
+  DrizzleQueryError,
+  is,
+  Param,
+  Placeholder,
+  SQL,
+  sql,
+} from "drizzle-orm";
 import { PgDialect, PgEnumColumn, QueryBuilder } from "drizzle-orm/pg-core";
 import type postgres from "postgres";
 
@@ -255,6 +263,30 @@ function clientOf(db: unknown): Sql {
   if (!client?.unsafe)
     throw new Error("Compiled reads need a postgres.js Drizzle database.");
   return client;
+}
+
+// A statement whose text is written once, sent with its values as
+// parameters: the hot writes of the write path (`projections.ts`,
+// `domain/service.ts`), whose Drizzle build costs more API CPU than they
+// cost PostgreSQL. Its text never changes, so it is one prepared statement
+// per connection whatever the number of rows it carries (a list goes as
+// one array or JSON parameter). A json or jsonb parameter goes as the text
+// given: Drizzle's client sends those types as they are, so the caller
+// stringifies, as Drizzle's own jsonb columns do. A failure names its
+// statement as Drizzle's do (the PostgreSQL error is its cause).
+export async function sendStatement<Row = Record<string, unknown>>(
+  db: unknown,
+  text: string,
+  params: unknown[],
+): Promise<Row[]> {
+  try {
+    return (await clientOf(db).unsafe(
+      text,
+      params as never[],
+    )) as unknown as Row[];
+  } catch (error) {
+    throw new DrizzleQueryError(text, params, error as Error);
+  }
 }
 
 function fill(params: ParamSource[], values: Values, name: string) {

@@ -23,6 +23,7 @@ import {
   compiledRead,
   readAll,
   readOne,
+  sendStatement,
   typedSql,
   type RowsOf,
 } from "@lictory/core/db/compiled-reads";
@@ -300,10 +301,9 @@ function admitted(rows: (typeof membershipRead)["row"][]) {
   return row.member;
 }
 export async function lock(tx: Tx, organizationId: string) {
-  await tx.execute(
-    sql`select pg_advisory_xact_lock(hashtextextended(${organizationId}, 0))`,
-  );
+  await sendStatement(tx, lockStatement, [organizationId]);
 }
+const lockStatement = "select pg_advisory_xact_lock(hashtextextended($1, 0))";
 export async function directory(
   db: Database | Tx,
   userId: string,
@@ -6471,21 +6471,17 @@ export async function applyMutation(
     if (workItemId && activities.length) {
       // Activity is the only thing this insert changes in the item scope,
       // so append it instead of projecting the scope again.
-      const inserted = await tx
-        .insert(s.activity)
-        .values(
-          activities.map((a, index) => ({
-            id: crypto.randomUUID(),
-            organizationId,
-            projectId,
-            workItemId: workItemId,
-            actorId: userId,
-            action: a.action,
-            detail: a.detail ?? null,
-            createdAt: new Date(now.getTime() + index),
-          })),
-        )
-        .returning();
+      const inserted = activities.map((a, index) => ({
+        id: crypto.randomUUID(),
+        organizationId,
+        projectId: projectId!,
+        workItemId: workItemId,
+        actorId: userId,
+        action: a.action,
+        detail: a.detail ?? null,
+        createdAt: new Date(now.getTime() + index),
+      }));
+      await insertActivity(tx, inserted);
       after = [...after, ...inserted.map((row) => serialize("activity", row))];
     }
     // Replies log no activity but still notify participants and mentions.
@@ -6550,37 +6546,38 @@ export async function applyMutation(
       }
     }
     snapshots = { before, after, directory: roster };
-    // With them, rows of other items' scopes: parent readiness and Lictory
-    // Intelligence runs owned by other items that this command changed.
-    await writeProjections(
-      tx,
-      organizationId,
-      before,
-      after,
-      { projectId, workItemId },
-      [
-        ...parentReadiness.map(({ workItemId: parentId, entity }) => ({
-          entity,
-          scope: { projectId, workItemId: parentId },
-        })),
-        ...(await runsById(tx, organizationId, [...touchedRuns])).map(
-          (run) => ({
-            entity: aiRunEntity(run),
-            scope: { projectId, workItemId: run.workItemId },
-          }),
-        ),
-      ],
-    );
     // None of these commands writes a directory input.
     if (selection) unchangedDirectory = knownDirectory(roster, organizationId);
-    return receipt(
-      tx,
-      organizationId,
-      mutation.id,
-      userId,
-      fingerprint,
-      await commandSummary(tx, organizationId, c),
-    );
+    // The projections and the receipt are independent writes of the same
+    // transaction: sent together, without waiting for each other.
+    const [, written] = await Promise.all([
+      // With them, rows of other items' scopes: parent readiness and
+      // Lictory Intelligence runs owned by other items that this command
+      // changed.
+      runsById(tx, organizationId, [...touchedRuns]).then((runs) =>
+        writeProjections(
+          tx,
+          organizationId,
+          before,
+          after,
+          { projectId, workItemId },
+          [
+            ...parentReadiness.map(({ workItemId: parentId, entity }) => ({
+              entity,
+              scope: { projectId, workItemId: parentId },
+            })),
+            ...runs.map((run) => ({
+              entity: aiRunEntity(run),
+              scope: { projectId, workItemId: run.workItemId },
+            })),
+          ],
+        ),
+      ),
+      commandSummary(tx, organizationId, c).then((summary) =>
+        receipt(tx, organizationId, mutation.id, userId, fingerprint, summary),
+      ),
+    ]);
+    return written;
   })();
   // Directory inputs (projects, members, disciplines, workflow, iterations,
   // types, AI policy, readiness revisions) change with many commands; the
@@ -7160,6 +7157,40 @@ export async function iterationReport(
   });
 }
 
+// The idempotency receipt, written once as text (`sendStatement`).
+const receiptStatement =
+  "insert into sync_mutation (organization_id, id, user_id, fingerprint, summary) values ($1, $2, $3, $4, $5::jsonb)";
+
+// Activity rows of a command, written once as text: the rows are what the
+// caller built, so nothing is read back.
+const activityStatement = `insert into activity
+  (id, organization_id, project_id, work_item_id, actor_id, action, detail, created_at)
+  select id, organization_id, project_id, work_item_id, actor_id, action, detail, created_at
+  from jsonb_to_recordset($1::jsonb) as x(id text, organization_id text,
+    project_id text, work_item_id text, actor_id text, action text,
+    detail jsonb, created_at timestamp)`;
+async function insertActivity(
+  tx: Tx,
+  rows: (typeof s.activity.$inferSelect)[],
+) {
+  if (!rows.length) return;
+  await sendStatement(tx, activityStatement, [
+    JSON.stringify(
+      rows.map((row) => ({
+        id: row.id,
+        organization_id: row.organizationId,
+        project_id: row.projectId,
+        work_item_id: row.workItemId,
+        actor_id: row.actorId,
+        action: row.action,
+        detail: row.detail,
+        // As Drizzle sends a timestamp without time zone.
+        created_at: row.createdAt.toISOString(),
+      })),
+    ),
+  ]);
+}
+
 // The idempotency receipt commits together with the domain writes.
 async function receipt(
   tx: Tx,
@@ -7169,12 +7200,12 @@ async function receipt(
   fingerprint: string,
   summary?: Record<string, unknown>,
 ): Promise<MutationResult> {
-  await tx.insert(s.syncMutation).values({
+  await sendStatement(tx, receiptStatement, [
     organizationId,
-    id: mutationId,
+    mutationId,
     userId,
     fingerprint,
-    summary,
-  });
+    summary === undefined ? null : JSON.stringify(summary),
+  ]);
   return { protocol: PROTOCOL, mutationId, replayed: false, summary };
 }

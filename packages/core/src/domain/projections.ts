@@ -116,8 +116,11 @@ export async function writeOperations(
       deletes.add(op.key);
       upserts.delete(op.key);
     }
-  await upsertRows(tx, organizationId, [...upserts.values()]);
-  await deleteKeys(tx, organizationId, [...deletes]);
+  // Disjoint keys: both are sent at once.
+  await Promise.all([
+    upsertRows(tx, organizationId, [...upserts.values()]),
+    deleteKeys(tx, organizationId, [...deletes]),
+  ]);
 }
 
 // Writes what changed between two snapshots of the same scope, and entities
