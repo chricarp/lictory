@@ -362,7 +362,10 @@ export const pageBranchCollaborator = pgTable(
 // writer (packages/core/src/spaces/drafts.ts) under the organization lock in
 // shared mode. Not replicated and read by no projection. A new epoch replaces
 // the content and fences clients of the previous one; `fenced_at` closes the
-// draft (a deleted branch, main of a Reviewed space).
+// draft (a deleted branch, main of a Reviewed space). The
+// draft_snapshots_out_of_line migration sets toast_tuple_target = 128 so the
+// snapshot is stored out of line and a stored keystroke does not log it again
+// (Drizzle cannot express it).
 export const spaceDraft = pgTable(
   "space_draft",
   {

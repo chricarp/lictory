@@ -46,7 +46,10 @@ const bytea = customType<{ data: Buffer; driverData: Buffer }>({
 // One draft per line: main (`branch_id` NULL, based on a revision) or a
 // branch (based on a commit). `base_*` is the head the draft's content
 // corresponds to at `committed_sequence`; a head that moves from outside the
-// draft with other content starts a new epoch.
+// draft with other content starts a new epoch. The
+// draft_snapshots_out_of_line migration sets toast_tuple_target = 128 so the
+// snapshot is stored out of line and a stored keystroke does not log it again
+// (Drizzle cannot express it).
 export const specificationDraft = pgTable(
   "specification_draft",
   {
