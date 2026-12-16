@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { after, before, test } from "node:test";
-import { and, eq, isNull } from "drizzle-orm";
+import { and, eq, isNull, sql } from "drizzle-orm";
 import { migrate } from "drizzle-orm/postgres-js/migrator";
 import postgres from "postgres";
 import * as s from "@lictory/core/db/schema";
@@ -9,6 +9,7 @@ import { writePathFixture } from "@lictory/core/benchmarks/write-path";
 import {
   expectedProjectionChunks,
   rebuildProjections,
+  writeOperations,
 } from "@lictory/core/domain/projections";
 import { projectionDrift } from "@lictory/core/domain/projection-reader.test-helper";
 
@@ -158,4 +159,56 @@ void test("a rebuild reads and repairs a chunk of items at a time", async () => 
     .where(eq(s.workItem.organizationId, f.organizationId));
   assert.ok(workItems.length >= items);
   assert.equal(summaries.length, workItems.length);
+});
+
+void test("an upsert that changes nothing writes nothing, and a key of another organization is refused", async () => {
+  const f = await writePathFixture(db, { members: 2 });
+  const other = await writePathFixture(db, { members: 2 });
+  const [row] = await db
+    .select()
+    .from(s.syncEntity)
+    .where(
+      and(
+        eq(s.syncEntity.organizationId, f.organizationId),
+        eq(s.syncEntity.type, "project"),
+      ),
+    );
+  const version = async () =>
+    (
+      await db
+        .select({ xmin: sql<string>`xmin::text`, at: s.syncEntity.updatedAt })
+        .from(s.syncEntity)
+        .where(eq(s.syncEntity.key, row!.key))
+    )[0];
+  const before = await version();
+  const upsert = (organizationId: string, data: object) =>
+    db.transaction((tx) =>
+      writeOperations(tx, organizationId, [
+        {
+          operation: "upsert",
+          row: {
+            key: row!.key,
+            organizationId,
+            projectId: row!.projectId!,
+            workItemId: null,
+            type: row!.type,
+            // The same document, its keys in another order.
+            data: Object.fromEntries(Object.entries(data).reverse()),
+          },
+        },
+      ]),
+    );
+  await upsert(f.organizationId, row!.data);
+  assert.deepEqual(await version(), before);
+  await assert.rejects(
+    upsert(other.organizationId, { ...row!.data, organizationId: "x" }),
+    /already used by another organization/,
+  );
+  await assert.rejects(
+    upsert(other.organizationId, row!.data),
+    /already used by another organization/,
+  );
+  assert.deepEqual(await version(), before);
+  await upsert(f.organizationId, { ...row!.data, name: "Renamed" });
+  assert.notDeepEqual(await version(), before);
 });

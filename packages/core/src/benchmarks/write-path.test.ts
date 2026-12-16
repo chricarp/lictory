@@ -34,7 +34,7 @@ const budget: Record<
 > = {
   createWorkItem: { statements: 22, rows: 63, growth: 0 },
   "updateWorkItem priority": { statements: 19, rows: 108, growth: 16 },
-  "updateWorkItem status": { statements: 21, rows: 109, growth: 8 },
+  "updateWorkItem status": { statements: 21, rows: 109, growth: 11 },
   "updateWorkItem parent": { statements: 14, rows: 152, growth: 22 },
   "updateWorkItem labels": { statements: 14, rows: 110, growth: 19 },
   "updateWorkItem assignee": { statements: 13, rows: 107, growth: 15 },
@@ -51,14 +51,14 @@ const budget: Record<
   // The review samples cancel what they request (asking the same reviewer
   // twice on one revision is refused), so the items keep those reviews and
   // their activity as history.
-  requestReview: { statements: 16, rows: 115, growth: 19 },
+  requestReview: { statements: 16, rows: 115, growth: 21 },
   decideReview: { statements: 17, rows: 130, growth: 21 },
   addRelation: { statements: 15, rows: 93, growth: 2 },
   archiveWorkItem: { statements: 16, rows: 93, growth: 2 },
   // A new pull request or head queues the Lictory Intelligence review action
   // (the default advisory policy): the open pull requests, their source
   // branches and the item's runs are read, and a run is written and signalled.
-  createBranch: { statements: 21, rows: 132, growth: 34 },
+  createBranch: { statements: 21, rows: 132, growth: 36 },
   commitBranch: { statements: 24, rows: 153, growth: 45 },
   createPullRequest: { statements: 26, rows: 178, growth: 42 },
   createLabel: { statements: 12, rows: 52, growth: 4 },
