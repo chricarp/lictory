@@ -5118,24 +5118,21 @@ export async function applyMutation(
         // Filtered boards and stale neighbours can leave other items inside
         // this interval. Never reuse an occupied rank, even on a later call:
         // the first free one of the ranks that follow each other towards
-        // `high`. They do not depend on which are taken, so they are checked
-        // several at a time.
+        // `high`. They do not depend on which are taken, so PostgreSQL gets
+        // 32 at once and answers with the first free one; then 512, 1,024...
+        // when many moves landed between the same neighbours.
         let rank = rankBetween(low, high);
-        for (let size = 8; ; size *= 2) {
+        for (let size = 32; ; size = size === 32 ? 512 : size * 2) {
           const candidates = [rank];
           while (candidates.length < size)
             candidates.push(rankBetween(candidates.at(-1)!, high));
-          const taken = new Set(
-            (
-              await tx
-                .select({ rank: s.workItem.rank })
-                .from(s.workItem)
-                .where(and(others, anyOf(s.workItem.rank, candidates)))
-            ).map((row) => row.rank),
+          const [free] = await sendStatement<{ rank: string }>(
+            tx,
+            firstFreeRankStatement,
+            [candidates, organizationId, projectId, workItemId],
           );
-          const free = candidates.find((candidate) => !taken.has(candidate));
-          if (free !== undefined) {
-            rank = free;
+          if (free) {
+            rank = free.rank;
             break;
           }
           rank = rankBetween(candidates.at(-1)!, high);
@@ -7156,6 +7153,17 @@ export async function iterationReport(
     } satisfies IterationReport;
   });
 }
+
+// The first of the candidate ranks no other item of the project holds, in
+// the candidates' order (`rankWorkItem`).
+const firstFreeRankStatement = `select c.rank
+  from unnest($1::text[]) with ordinality as c(rank, n)
+  where not exists (
+    select 1 from work_item w
+    where w.organization_id = $2 and w.project_id = $3 and w.id <> $4
+      and w.rank = c.rank)
+  order by c.n
+  limit 1`;
 
 // The idempotency receipt, written once as text (`sendStatement`).
 const receiptStatement =
