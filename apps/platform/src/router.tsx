@@ -173,7 +173,10 @@ const welcomeRoute = createRoute({
       // eslint-disable-next-line @typescript-eslint/only-throw-error -- router redirects are thrown
       throw redirect({ href: next, replace: true });
   },
-  component: lazyRouteComponent(authModule, "WelcomePage"),
+  component: lazyRouteComponent(
+    () => import("@lictory/platform/routes/welcome"),
+    "WelcomePage",
+  ),
   pendingComponent: LoadingScreen,
 });
 
