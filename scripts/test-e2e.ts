@@ -1,8 +1,8 @@
 // Browser workflows against production builds and an isolated, migrated
 // database. Starts the API, worker, collaboration service, zero-cache, the
-// edge proxy (platform origin, including /collaboration), the marketing
-// server and the documentation (its static export behind the production
-// Cloudflare Worker, in wrangler's local runtime), runs Playwright, then
+// edge proxy (platform origin, including /collaboration), and both websites
+// (their static exports behind the production Cloudflare Worker, in
+// wrangler's local runtime, as they ship), runs Playwright, then
 // stops everything and drops the database and its replication slots, also on
 // failure.
 // Usage: bun run test:e2e [playwright args]   (E2E_SKIP_BUILD=1 reuses builds)
@@ -18,7 +18,7 @@
 // (*.setup.spec.ts) run last, against the API and worker restarted with no AI
 // settings at all: they connect the scripted provider in the admin console.
 import { spawn, type ChildProcess } from "node:child_process";
-import { cpSync, existsSync, mkdtempSync, rmSync } from "node:fs";
+import { existsSync, mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { drizzle } from "drizzle-orm/postgres-js";
@@ -394,8 +394,9 @@ try {
       // so nothing loads or leaves the machine. The platform, API and worker
       // run without analytics (tests/platform/analytics-off.spec.ts).
       () =>
-        run("bun", ["run", "--filter", "@lictory/marketing", "build"], {
+        run("bun", ["run", "--cwd", "apps/marketing", "build:cloudflare"], {
           ...buildEnv,
+          SITE_URL: siteUrl,
           NEXT_PUBLIC_POSTHOG_PROJECT_TOKEN: "phc_e2e_placeholder",
           NEXT_PUBLIC_POSTHOG_HOST: "http://127.0.0.1:9",
         }),
@@ -501,21 +502,26 @@ try {
     COLLABORATION_ORIGIN: `http://127.0.0.1:${ports.collaboration}`,
     PLATFORM_DIST_DIR: "apps/platform/dist",
   });
-  // Assemble the standalone server exactly as the production image does.
-  const standalone = "apps/marketing/.next/standalone/apps/marketing";
-  cpSync("apps/marketing/.next/static", `${standalone}/.next/static`, {
-    recursive: true,
-  });
-  cpSync("apps/marketing/public", `${standalone}/public`, { recursive: true });
   start(
     "marketing",
-    "node",
-    ["apps/marketing/.next/standalone/apps/marketing/server.js"],
-    {
-      ...appEnv,
-      PORT: String(ports.marketing),
-      HOSTNAME: "127.0.0.1",
-    },
+    "node_modules/.bin/wrangler",
+    [
+      "dev",
+      "--config",
+      "apps/marketing/wrangler.jsonc",
+      "--ip",
+      "127.0.0.1",
+      "--port",
+      String(ports.marketing),
+      "--inspector-port",
+      String(ports.marketingInspector),
+      "--var",
+      `SITE_URL:${siteUrl}`,
+      "--show-interactive-dev-session=false",
+      "--log-level",
+      "warn",
+    ],
+    { ...process.env, WRANGLER_SEND_METRICS: "false" },
   );
 
   if (docsNeeded)

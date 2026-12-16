@@ -151,7 +151,7 @@ test("/home permanently redirects to the landing page", async ({
   request,
 }) => {
   const response = await request.get("/home", { maxRedirects: 0 });
-  expect(response.status()).toBe(308);
+  expect(response.status()).toBe(301);
   expect(new URL(response.headers().location!, response.url()).pathname).toBe(
     "/",
   );
