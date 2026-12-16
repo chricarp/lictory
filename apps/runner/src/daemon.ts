@@ -7,6 +7,7 @@ import {
 import { ProtocolError, RunnerClient, delay } from "@lictory/runner/client";
 import {
   RUNNER_VERSION,
+  STATE_STALE_MS,
   homeDirectory,
   readState,
   runnerLiveness,
@@ -27,6 +28,13 @@ import {
   stamp,
 } from "@lictory/runner/output";
 import { SessionRun, type SessionEnd } from "@lictory/runner/session";
+
+// Without sessions a heartbeat only keeps the runner online (the server
+// records one at most every 45 s and shows the runner online for about two
+// minutes after it), so an idle runner sends one this often instead of
+// every HEARTBEAT_SECONDS; with sessions every beat renews their leases.
+// A failed beat, or a new problem to report, is sent at the next tick.
+const IDLE_HEARTBEAT_MS = STATE_STALE_MS;
 
 function stopHint(os = platform()) {
   if (os === "linux") return "Ctrl-C, or systemctl --user stop lictory-runner";
@@ -175,10 +183,20 @@ export async function startDaemon(
     problem = { message: message.slice(0, 500), at: new Date().toISOString() };
   };
   const heartbeatFailures = failureLog(log, "Heartbeat");
+  // When the server last took a heartbeat, and the problem it carried.
+  let beatAt = 0;
+  let reported: { message: string; at: string } | null = null;
   const beat = async () => {
     // Written before the request too, so a slow server never makes a
     // running runner look stopped.
     await saveState();
+    if (
+      !sessions.size &&
+      problem === reported &&
+      Date.now() - beatAt < IDLE_HEARTBEAT_MS - 1_000
+    )
+      return;
+    const carried = problem;
     try {
       const result = await client.heartbeat({
         ...report,
@@ -190,6 +208,8 @@ export async function startDaemon(
       });
       state.lastHeartbeatAt = new Date().toISOString();
       state.lastError = null;
+      beatAt = Date.now();
+      reported = carried;
       for (const lease of result?.leases ?? [])
         if (!lease.held)
           sessions
