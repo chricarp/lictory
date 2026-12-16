@@ -1,8 +1,11 @@
 @import "../../../../packages/ui/src/styles.css";
 
 /* Tailwind only detects classes below the working directory (this app), so
-   the shared components' classes are scanned explicitly. */
-@source "../../../../packages/ui/src";
+   the shared components the website renders are scanned explicitly: only
+   those, not the application's whole component library. */
+@source "../../../../packages/ui/src/consent";
+@source "../../../../packages/ui/src/illustrations";
+@source "../../../../packages/ui/src/{logo,button,status-page,state-illustration,intelligence-mark}.tsx";
 
 /*
  * The public website, in the product's own language: cool neutral grays, ink
