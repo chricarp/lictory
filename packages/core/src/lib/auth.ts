@@ -9,7 +9,6 @@ import { passkey } from "@better-auth/passkey";
 
 import { db } from "@lictory/core/db";
 import { eq } from "drizzle-orm";
-import { createInvitationEmail } from "@lictory/core/emails/invitation-email";
 import { emailBrand } from "@lictory/core/branding/server";
 import { sendEmail } from "@lictory/core/lib/mailer";
 import * as schema from "@lictory/core/db/auth-schema";
@@ -501,6 +500,8 @@ export const auth = betterAuth({
         // The invitation names the address it was sent to; the form starts
         // with it (the person can still change it).
         actionUrl.searchParams.set("email", email);
+        const { createInvitationEmail } =
+          await import("@lictory/core/emails/invitation-email");
         const rendered = createInvitationEmail({
           brand: await emailBrand(
             db,

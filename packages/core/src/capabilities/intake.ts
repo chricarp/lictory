@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { AnalyzerError } from "@lictory/core/ai/analyzer";
+import { AnalyzerError } from "@lictory/core/ai/analyzer-error";
 import {
   MAX_INTAKE_CHARACTERS,
   MAX_INTAKE_SOURCES,

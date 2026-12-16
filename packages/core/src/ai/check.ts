@@ -6,14 +6,8 @@
 // Passing proves protocol compatibility on that day, not quality: a model
 // that returns a valid review of a toy item may still miss real gaps, follow
 // instructions poorly or run out of context on long specifications.
-import { generateText, streamText, tool, type LanguageModel } from "ai";
+import type { LanguageModel } from "ai";
 import { z } from "zod";
-import {
-  AnalyzerError,
-  describeProviderError,
-  generateStructured,
-  itemReviewOutput,
-} from "@lictory/core/ai/analyzer";
 import { itemReviewSystem } from "@lictory/core/ai/prompts";
 import {
   aiState,
@@ -27,7 +21,6 @@ import {
   type TranscriptionConfig,
   type TranscriptionResolution,
 } from "@lictory/core/ai/provider";
-import { experimental_transcribe as transcribe } from "ai";
 import { CapabilityError } from "@lictory/core/capabilities/core";
 import {
   createDictationSession,
@@ -66,10 +59,18 @@ const item = {
   specification:
     "## Behavior\nWhen a card payment fails, the system retries it.\n\n## Acceptance criteria\n- A failed payment is retried.",
 };
-const lookup = tool({
-  description: "Look up a work item by its key.",
-  inputSchema: z.object({ key: z.string() }),
-});
+// The AI SDK and the analyzer load with the first check, not at API boot.
+const engines = async () => {
+  const [sdk, analyzer] = await Promise.all([
+    import("ai"),
+    import("@lictory/core/ai/analyzer"),
+  ]);
+  const lookup = sdk.tool({
+    description: "Look up a work item by its key.",
+    inputSchema: z.object({ key: z.string() }),
+  });
+  return { ...sdk, ...analyzer, lookup };
+};
 const lookupPrompt = `Use the lookupWorkItem tool to look up work item ${item.key}, then say its status.`;
 
 async function step(
@@ -83,6 +84,7 @@ async function step(
     const detail = await run();
     return { id, needs, ok: true, ms: Date.now() - started, detail };
   } catch (error) {
+    const { AnalyzerError, describeProviderError } = await engines();
     return {
       id,
       needs,
@@ -141,6 +143,14 @@ async function checkText(
       ok: false,
     };
   const { config } = resolution;
+  const {
+    describeProviderError,
+    generateStructured,
+    generateText,
+    itemReviewOutput,
+    lookup,
+    streamText,
+  } = await engines();
   let model: LanguageModel;
   try {
     model = options.model ?? (await languageModel(config));
@@ -364,6 +374,7 @@ async function checkSegments(
   signal?: AbortSignal,
 ) {
   try {
+    const { experimental_transcribe: transcribe } = await import("ai");
     const result = await transcribe({
       model: await transcriptionModel(config),
       audio: syntheticWav(),
