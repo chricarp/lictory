@@ -71,6 +71,45 @@ export function verifiedCookieToken(
     : null;
 }
 
+// Drizzle's error message prints the statement's parameters, here the
+// session token, and an unhandled error's message reaches the logs. A failed
+// read keeps the driver's error code and nothing else.
+export class SessionReadError extends Error {
+  readonly code: string | undefined;
+  constructor(code: string | undefined) {
+    super(
+      code
+        ? `The session could not be read from the database (${code}).`
+        : "The session could not be read from the database.",
+    );
+    this.name = "SessionReadError";
+    this.code = code;
+  }
+}
+
+function errorCode(error: unknown): string | undefined {
+  for (
+    let current = error, depth = 0;
+    current instanceof Error && depth < 4;
+    current = current.cause, depth += 1
+  ) {
+    const code = (current as { code?: unknown }).code;
+    if (typeof code === "string" && /^[A-Za-z0-9_]{1,32}$/.test(code))
+      return code;
+  }
+  return undefined;
+}
+
+export async function readWithoutParameters<T>(
+  read: () => Promise<T>,
+): Promise<T> {
+  try {
+    return await read();
+  } catch (error) {
+    throw new SessionReadError(errorCode(error));
+  }
+}
+
 async function viaBetterAuth(headers: Headers) {
   return (await auth.api.getSession({ headers })) as RequestSession | null;
 }
@@ -88,7 +127,7 @@ export async function requestSession(
     ctx.secret,
   );
   if (!token) return null;
-  const [row] = await lookup.execute({ token });
+  const [row] = await readWithoutParameters(() => lookup.execute({ token }));
   if (!row) return null;
   const expiresAt = row.expiresAt.getTime();
   const { expiresIn, updateAge } = ctx.sessionConfig;

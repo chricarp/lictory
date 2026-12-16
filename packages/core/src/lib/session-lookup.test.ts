@@ -33,6 +33,8 @@ type Modules = {
   closeDatabase: typeof Db.closeDatabase;
   requestSession: typeof Lookup.requestSession;
   verifiedCookieToken: typeof Lookup.verifiedCookieToken;
+  readWithoutParameters: typeof Lookup.readWithoutParameters;
+  SessionReadError: typeof Lookup.SessionReadError;
 };
 let m: Modules;
 
@@ -56,6 +58,8 @@ before(async () => {
     closeDatabase,
     requestSession: lookup.requestSession,
     verifiedCookieToken: lookup.verifiedCookieToken,
+    readWithoutParameters: lookup.readWithoutParameters,
+    SessionReadError: lookup.SessionReadError,
   };
 });
 after(async () => {
@@ -205,4 +209,24 @@ void test("a session past its refresh age is extended by Better Auth", async () 
     .from(s.session)
     .where(eq(s.session.token, token));
   assert.ok(row!.expiresAt.getTime() > Date.now() + 6 * day);
+});
+
+void test("a failed read never carries the session token into its error", async () => {
+  const driver = Object.assign(new Error("connect ECONNREFUSED"), {
+    code: "ECONNREFUSED",
+  });
+  const failure = new Error(
+    'Failed query: select "token" from "session" where "session"."token" = $1\nparams: secret-session-token,1',
+    { cause: driver },
+  );
+  const thrown = await m
+    .readWithoutParameters(() => Promise.reject(failure))
+    .catch((error: unknown) => error);
+  assert.ok(thrown instanceof m.SessionReadError);
+  assert.equal(thrown.code, "ECONNREFUSED");
+  assert.equal(thrown.cause, undefined);
+  assert.doesNotMatch(
+    `${thrown.message}\n${thrown.stack}`,
+    /secret-session-token/,
+  );
 });
