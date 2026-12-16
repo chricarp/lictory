@@ -97,6 +97,53 @@ function preloadSansFont(): Plugin {
   };
 }
 
+// Every signed-in page renders inside the app and organization layouts, which
+// load as route chunks (with Zero) once the entry has run. Outside the auth
+// pages, index.html starts them at once, beside the entry; Vite's preload
+// helper then finds the links and requests nothing twice. A path this list
+// gets wrong costs a wasted or a later download, nothing else.
+const authPaths = /^\/(?:sign-in|sign-up|forgot-password|reset-password|verify-email|auth-error|welcome)(?:\/|$)/;
+function preloadAppShell(): Plugin {
+  return {
+    name: "lictory-preload-app-shell",
+    apply: "build",
+    transformIndexHtml: {
+      order: "post",
+      handler(_html, context) {
+        const chunks = Object.values(context.bundle ?? {}).filter(
+          (output) => output.type === "chunk",
+        );
+        const byName = new Map(chunks.map((chunk) => [chunk.fileName, chunk]));
+        const closure = (names: string[], seen = new Set<string>()) => {
+          for (const name of names) {
+            if (seen.has(name)) continue;
+            seen.add(name);
+            closure(byName.get(name)?.imports ?? [], seen);
+          }
+          return seen;
+        };
+        const entry = chunks.find((chunk) => chunk.isEntry);
+        const layouts = ["routes/app.tsx", "routes/organization.tsx"].map(
+          (module) => {
+            const chunk = chunks.find((candidate) =>
+              candidate.facadeModuleId?.endsWith(`/src/${module}`),
+            );
+            if (!chunk) throw new Error(`No chunk for ${module}.`);
+            return chunk.fileName;
+          },
+        );
+        // The entry's own imports are preloaded by Vite already.
+        const initial = closure(entry ? [entry.fileName] : []);
+        const files = [...closure(layouts)].filter((name) => !initial.has(name));
+        const script = `(function(){if(${authPaths}.test(location.pathname))return;${JSON.stringify(
+          files.map((name) => `/${name}`),
+        )}.forEach(function(h){var l=document.createElement("link");l.rel="modulepreload";l.crossOrigin="";l.href=h;document.head.appendChild(l)})})()`;
+        return [{ tag: "script", children: script, injectTo: "head" }];
+      },
+    },
+  };
+}
+
 // The entry's own modules: the route table names every page's chunk.
 const routeTable = /[\\/]apps[\\/]platform[\\/]src[\\/](?:main|router)\.tsx$/;
 // Shared first-party code: the platform's lib and routes, the kit and core.
@@ -205,6 +252,7 @@ export default defineConfig(({ mode }) => {
       appStatic(),
       developmentConfig(env),
       preloadSansFont(),
+      preloadAppShell(),
       precompress(),
     ],
     resolve: {
