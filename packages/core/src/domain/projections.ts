@@ -112,19 +112,20 @@ export async function writeOperations(
   await deleteKeys(tx, organizationId, [...deletes]);
 }
 
-// Writes what changed between two snapshots of the same scope.
+// Writes what changed between two snapshots of the same scope, and entities
+// of other scopes the same writer changed (`writeEntities`) with them.
 export async function writeProjections(
   tx: Tx,
   organizationId: string,
   before: Entity[],
   after: Entity[],
   fallback?: ProjectionScope,
+  others: { entity: Entity; scope?: ProjectionScope }[] = [],
 ) {
-  await writeOperations(
-    tx,
-    organizationId,
-    diffProjections(before, after, fallback),
-  );
+  await writeOperations(tx, organizationId, [
+    ...others.map(upsertOf),
+    ...diffProjections(before, after, fallback),
+  ]);
 }
 
 // Writes entities that live in another scope than the command's own (a
@@ -135,14 +136,17 @@ export async function writeEntities(
   entries: { entity: Entity; scope?: ProjectionScope }[],
 ) {
   if (!entries.length) return;
-  await writeOperations(
-    tx,
-    organizationId,
-    entries.map(({ entity, scope }) => ({
-      operation: "upsert" as const,
-      row: projectionRow(entity, scope),
-    })),
-  );
+  await writeOperations(tx, organizationId, entries.map(upsertOf));
+}
+
+function upsertOf({
+  entity,
+  scope,
+}: {
+  entity: Entity;
+  scope?: ProjectionScope;
+}): ProjectionOperation {
+  return { operation: "upsert", row: projectionRow(entity, scope) };
 }
 
 async function organizationProfile(

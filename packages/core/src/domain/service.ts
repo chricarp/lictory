@@ -3538,6 +3538,8 @@ export async function applyMutation(
         latest?.id,
       );
     const now = new Date();
+    // Whether the command's own write set the item's `updatedAt` to `now`.
+    let touched = false;
     const context = {
       organizationId,
       workItemId: workItemId!,
@@ -4719,16 +4721,19 @@ export async function applyMutation(
           if (added.length || removed.length)
             log("labels_changed", { added, removed });
         }
-        if (Object.keys(patch).length)
+        if (Object.keys(patch).length) {
+          // With the time every item command records (below).
           await tx
             .update(s.workItem)
-            .set(patch)
+            .set({ ...patch, updatedAt: now })
             .where(
               and(
                 eq(s.workItem.organizationId, organizationId),
                 eq(s.workItem.id, workItemId!),
               ),
             );
+          touched = true;
+        }
         break;
       }
       case "acceptDeliveryScope": {
@@ -6048,8 +6053,15 @@ export async function applyMutation(
       }
     }
     // A claim follows its item: closing, archiving or moving it back out
-    // of progress ends the claim (docs/internals/claims.md).
-    if (workItemId && c.type !== "createWorkItem")
+    // of progress ends the claim (docs/internals/claims.md). The snapshot
+    // before holds the project's live claims, and no item command makes a
+    // claim live (a resolved question resumes a waiting one): without one
+    // on this item there is nothing to follow.
+    if (
+      workItemId &&
+      c.type !== "createWorkItem" &&
+      before.some((e) => e.type === "claim" && e.workItemId === workItemId)
+    )
       for (const entry of await followItemClaim(tx, {
         organizationId,
         workItemId,
@@ -6066,7 +6078,9 @@ export async function applyMutation(
         before,
         policy: project().aiActionPolicy,
       });
-    if (workItemId && c.type !== "createWorkItem")
+    // Unless the command's own write recorded it and nothing wrote the item
+    // since (claims and Intelligence runs above write rows of their own).
+    if (workItemId && c.type !== "createWorkItem" && !touched)
       await tx
         .update(s.workItem)
         .set({ updatedAt: now })
@@ -6225,9 +6239,14 @@ export async function applyMutation(
     // Live drafts follow their line's head: a head moved from outside the
     // draft starts a new epoch, protection or deletion closes it
     // (docs/internals/specification-drafts.md).
+    // The snapshot just read holds the item's open drafts: without any,
+    // there is nothing to follow.
     if (
       workItemId &&
       c.type !== "createWorkItem" &&
+      after.some(
+        (e) => e.type === "specDraft" && e.workItemId === workItemId,
+      ) &&
       (await followSpecificationDrafts(tx, organizationId, workItemId))
     )
       after = await readAfter();
@@ -6282,16 +6301,16 @@ export async function applyMutation(
     );
     const parentReadiness: { workItemId: string; entity: Entity }[] = [];
     if (selection) {
-      // The readiness of every other selected item: a parent's always (as
-      // the whole-project path does), another's when the command changed it.
+      // The readiness of every other selected item the command changed. The
+      // stored row equals the snapshot before (the invariant the audited
+      // suites hold), so an unchanged one is not written again.
       for (const id of selection.itemIds) {
         const entity = afterScope.readiness.get(id);
         if (
           entity &&
           id !== workItemId &&
-          (parentIds.has(id) ||
-            JSON.stringify(entity) !==
-              JSON.stringify(beforeScope.readiness.get(id)))
+          JSON.stringify(entity) !==
+            JSON.stringify(beforeScope.readiness.get(id))
         )
           parentReadiness.push({ workItemId: id, entity });
       }
@@ -6315,23 +6334,28 @@ export async function applyMutation(
           });
       }
     }
-    // Rows of other items' scopes: parent readiness and Lictory Intelligence
-    // runs owned by other items that this command changed.
-    await writeEntities(tx, organizationId, [
-      ...parentReadiness.map(({ workItemId: parentId, entity }) => ({
-        entity,
-        scope: { projectId, workItemId: parentId },
-      })),
-      ...(await runsById(tx, organizationId, [...touchedRuns])).map((run) => ({
-        entity: aiRunEntity(run),
-        scope: { projectId, workItemId: run.workItemId },
-      })),
-    ]);
     snapshots = { before, after, directory: roster };
-    await writeProjections(tx, organizationId, before, after, {
-      projectId,
-      workItemId,
-    });
+    // With them, rows of other items' scopes: parent readiness and Lictory
+    // Intelligence runs owned by other items that this command changed.
+    await writeProjections(
+      tx,
+      organizationId,
+      before,
+      after,
+      { projectId, workItemId },
+      [
+        ...parentReadiness.map(({ workItemId: parentId, entity }) => ({
+          entity,
+          scope: { projectId, workItemId: parentId },
+        })),
+        ...(await runsById(tx, organizationId, [...touchedRuns])).map(
+          (run) => ({
+            entity: aiRunEntity(run),
+            scope: { projectId, workItemId: run.workItemId },
+          }),
+        ),
+      ],
+    );
     // None of these commands writes a directory input.
     if (selection) unchangedDirectory = knownDirectory(roster, organizationId);
     return receipt(
