@@ -9,12 +9,14 @@ import { PROTOCOL, type Directory } from "@lictory/core/contracts/protocol";
 import { executeMutation } from "@lictory/core/domain/service";
 import { seedOrganization } from "@lictory/core/domain/organization";
 import {
+  AI_SETTINGS_CHANNEL,
   aiSettingsInput,
   aiSettingsView,
   loadAiState,
   readStoredSettings,
   refreshAiState,
   saveAiSettings,
+  watchAiSettings,
 } from "@lictory/core/domain/ai-settings";
 import {
   aiProviderRule,
@@ -186,6 +188,44 @@ void test("another replica picks up a change from the database", async () => {
     "http://host.docker.internal:11434/v1",
   );
   assert.equal(loaded.transcription.state, "disabled");
+});
+
+void test("a save is announced, and a watching replica reloads at once instead of on its timer", async () => {
+  const announced: string[] = [];
+  const listening = await client.listen(AI_SETTINGS_CHANNEL, (payload) => {
+    announced.push(payload);
+  });
+  // The reload timer is an hour away: only the announcement explains a reload.
+  const stop = watchAiSettings(db, {
+    listenUrl: url.toString(),
+    intervalMs: 60 * 60_000,
+  });
+  const until = async (check: () => boolean, what: string) => {
+    const deadline = Date.now() + 10_000;
+    while (!check()) {
+      if (Date.now() > deadline) throw new Error(`Timed out: ${what}`);
+      await new Promise((r) => setTimeout(r, 50));
+    }
+  };
+  try {
+    await saveAiSettings(db, actor, {
+      text: { provider: "ollama", model: "qwen3:8b" },
+      transcription: null,
+    });
+    const version = aiState().version;
+    await until(() => announced.includes(String(version)), "announcement");
+    // A replica that has not seen the save: the watcher's own connection
+    // may still be starting, so announce until it reloads.
+    setAiState(undefined);
+    while (aiState().version !== version) {
+      await client`select pg_notify(${AI_SETTINGS_CHANNEL}, ${String(version)})`;
+      await new Promise((r) => setTimeout(r, 200));
+      if (announced.length > 50) throw new Error("the watcher never reloaded");
+    }
+  } finally {
+    stop();
+    await listening.unlisten();
+  }
 });
 
 void test("invalid settings and metadata endpoints are refused before anything is stored", async () => {
