@@ -4,10 +4,19 @@
 // loops, it is not a quota.
 export type BucketRule = { capacity: number; refillPerSecond: number };
 
-export function tokenBuckets(rule: BucketRule) {
+// At most this many keys are kept. Past it the least recently used bucket
+// is dropped: a full bucket is what that key would have after resting, so
+// only keys idle the longest lose state, in constant time per request.
+const MAX_KEYS = 10_000;
+
+export function tokenBuckets(rule: BucketRule, maxKeys = MAX_KEYS) {
+  // Insertion order is use order: each take moves its key to the end.
   const buckets = new Map<string, { tokens: number; at: number }>();
   return {
     rule,
+    get size() {
+      return buckets.size;
+    },
     // Takes `cost` tokens, at most the capacity (callers refuse larger
     // requests outright). When refused, nothing is taken and `retryAfter` is
     // the whole seconds until it would pass.
@@ -22,10 +31,9 @@ export function tokenBuckets(rule: BucketRule) {
           (Math.max(0, now - bucket.at) / 1000) * rule.refillPerSecond,
       );
       bucket.at = now;
+      buckets.delete(key);
       buckets.set(key, bucket);
-      if (buckets.size > 10_000)
-        for (const [k, b] of buckets)
-          if (now - b.at > 10 * 60_000) buckets.delete(k);
+      if (buckets.size > maxKeys) buckets.delete(buckets.keys().next().value!);
       if (cost > rule.capacity)
         throw new Error(
           `A cost of ${cost} never fits a bucket of ${rule.capacity}.`,
