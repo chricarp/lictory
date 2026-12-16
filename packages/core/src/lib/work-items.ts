@@ -408,6 +408,12 @@ export function sortItems(
   return sorted;
 }
 
+// One formatter per format, made on first use: `toLocaleString` with options
+// builds a new one per call, which rows and tooltips do on every render.
+// Same output: the options name the fields, so no defaults are added.
+let shortDayFormat: Intl.DateTimeFormat | undefined;
+let absoluteFormat: Intl.DateTimeFormat | undefined;
+let dateFormat: Intl.DateTimeFormat | undefined;
 export function relativeTime(iso: string, now = Date.now()) {
   const time = new Date(iso).getTime();
   if (Number.isNaN(time)) return "just now";
@@ -419,10 +425,10 @@ export function relativeTime(iso: string, now = Date.now()) {
   if (hours < 24) return `${hours}h ago`;
   const days = Math.round(hours / 24);
   if (days < 30) return `${days}d ago`;
-  return new Date(iso).toLocaleDateString(undefined, {
+  return (shortDayFormat ??= new Intl.DateTimeFormat(undefined, {
     month: "short",
     day: "numeric",
-  });
+  })).format(new Date(iso));
 }
 // The product's one absolute format ("Nov 27, 2026, 4:50 AM"), for tooltips
 // beside a relative time and for moments that must be exact. Dates without
@@ -431,13 +437,13 @@ export function absoluteTime(iso: string | number | Date) {
   const date = new Date(iso);
   return Number.isNaN(date.getTime())
     ? ""
-    : date.toLocaleString(undefined, {
+    : (absoluteFormat ??= new Intl.DateTimeFormat(undefined, {
         year: "numeric",
         month: "short",
         day: "numeric",
         hour: "numeric",
         minute: "2-digit",
-      });
+      })).format(date);
 }
 
 export function byType<T extends Entity["type"]>(entities: Entity[], type: T) {
@@ -523,11 +529,11 @@ export function formatDate(iso: string | number | Date | null) {
   const d = new Date(iso);
   return Number.isNaN(d.getTime())
     ? ""
-    : d.toLocaleDateString(undefined, {
+    : (dateFormat ??= new Intl.DateTimeFormat(undefined, {
         month: "short",
         day: "numeric",
         year: "numeric",
-      });
+      })).format(d);
 }
 // Backlog and board order: fractional rank, identifier as a tie-break.
 export function byRank(a: WorkItem, b: WorkItem) {
