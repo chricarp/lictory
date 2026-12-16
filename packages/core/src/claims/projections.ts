@@ -13,18 +13,15 @@ import {
   type DoneSignOffRecord,
 } from "@lictory/core/claims/definition-of-done";
 import { claimPorts, type CodeEvidence } from "@lictory/core/claims/ports";
-import {
-  canonicalJson,
-  writeEntities,
-  writeOperations,
-} from "@lictory/core/domain/projections";
+import { writeOperations } from "@lictory/core/domain/projections";
+import { projectionRow } from "@lictory/core/contracts/projection";
 import type { Tx } from "@lictory/core/domain/service";
 import {
   entry,
   fetchEntries,
   type ScopeReads,
 } from "@lictory/core/domain/scope-reads";
-import { compiledRead } from "@lictory/core/db/compiled-reads";
+import { compiledRead, typedSql } from "@lictory/core/db/compiled-reads";
 import { anyOf } from "@lictory/core/db/any-of";
 
 // Read projections of the claims module (docs/internals/claims.md). They
@@ -117,28 +114,43 @@ const claimReads = (scope: "project" | "organization") => ({
     ),
     [s.definitionOfDone],
   ),
+  // The open questions of the same live claims, in the same statement.
+  questions: entry(
+    compiledRead(`claims.${scope}.questions`, (q, p) =>
+      q
+        .select({
+          claimId: s.claimQuestion.claimId,
+          threadId: s.claimQuestion.threadId,
+        })
+        .from(s.claimQuestion)
+        .where(
+          and(
+            eq(s.claimQuestion.organizationId, p.organizationId!),
+            isNull(s.claimQuestion.resolvedAt),
+            inArray(
+              s.claimQuestion.claimId,
+              q
+                .select({ id: s.workItemClaim.id })
+                .from(s.workItemClaim)
+                .where(
+                  and(
+                    eq(s.workItemClaim.organizationId, p.organizationId!),
+                    inArray(s.workItemClaim.state, [...liveClaimStates]),
+                    scope === "project"
+                      ? eq(s.workItemClaim.projectId, p.projectId!)
+                      : undefined,
+                  ),
+                ),
+            ),
+          ),
+        )
+        .orderBy(asc(s.claimQuestion.askedAt), asc(s.claimQuestion.id)),
+    ),
+    [s.claimQuestion, s.workItemClaim],
+  ),
 });
 const projectEntries = claimReads("project");
 const organizationEntries = claimReads("organization");
-const questionEntry = entry(
-  compiledRead("claims.questions", (q, p) =>
-    q
-      .select({
-        claimId: s.claimQuestion.claimId,
-        threadId: s.claimQuestion.threadId,
-      })
-      .from(s.claimQuestion)
-      .where(
-        and(
-          eq(s.claimQuestion.organizationId, p.organizationId!),
-          anyOf(s.claimQuestion.claimId, p.claimIds!),
-          isNull(s.claimQuestion.resolvedAt),
-        ),
-      )
-      .orderBy(asc(s.claimQuestion.askedAt), asc(s.claimQuestion.id)),
-  ),
-  [s.claimQuestion],
-);
 
 // Live claims, autonomy policies and Definitions of Done of an organization
 // (or one project). Only stored rows are projected: a project without a
@@ -155,8 +167,8 @@ export async function claimOrganizationEntities(
   // A command's reads, for its second snapshot to reuse (`scope-reads.ts`).
   reads?: ScopeReads,
 ): Promise<Entity[]> {
-  // One statement for the claims, policies and definitions, and one for
-  // the open questions of the claims it found (`compiled-reads.ts`).
+  // One statement for the claims, their open questions, the policies and
+  // the definitions (`compiled-reads.ts`).
   const e = projectId ? projectEntries : organizationEntries;
   const values = { organizationId, projectId: projectId ?? null };
   const rows = await fetchEntries(
@@ -164,22 +176,17 @@ export async function claimOrganizationEntities(
     reads,
     {
       claims: e.claims,
+      questions: e.questions,
       policies: !only && e.policies,
       definitions: !only && e.definitions,
     },
     values,
   );
   const claims = rows.claims as (typeof s.workItemClaim.$inferSelect)[];
+  const questions = rows.questions as { claimId: string; threadId: string }[];
   const policies = rows.policies as (typeof s.autonomyPolicy.$inferSelect)[];
   const definitions =
     rows.definitions as (typeof s.definitionOfDone.$inferSelect)[];
-  const claimIds = claims.map((c) => c.id);
-  const { questions } = await fetchEntries(
-    tx,
-    reads,
-    { questions: claimIds.length > 0 && questionEntry },
-    { organizationId, claimIds },
-  );
   return [
     ...liveClaimEntities(organizationId, claims, questions),
     ...policies.map(
@@ -579,51 +586,106 @@ export async function doneSubjects(
   }));
 }
 
+// The subjects of the given items and their live claims, as one statement
+// (`compiled-reads.ts`).
+const subjectEntries = {
+  subjects: entry(
+    compiledRead("done.subjects", (q, p) =>
+      q
+        .select({
+          id: s.workItem.id,
+          projectId: s.workItem.projectId,
+          category: s.workflowStatus.category,
+          committedRevisionId: s.workItem.committedRevisionId,
+          currentRevisionId: typedSql<string | null>(
+            "text",
+            sql`select r.id from ${s.specificationRevision} r
+              where r.organization_id = ${s.workItem.organizationId}
+                and r.work_item_id = ${s.workItem.id}
+              order by r.number desc limit 1`,
+          ),
+        })
+        .from(s.workItem)
+        .innerJoin(
+          s.workflowStatus,
+          and(
+            eq(s.workflowStatus.organizationId, s.workItem.organizationId),
+            eq(s.workflowStatus.id, s.workItem.statusId),
+          ),
+        )
+        .where(
+          and(
+            eq(s.workItem.organizationId, p.organizationId!),
+            anyOf(s.workItem.id, p.itemIds!),
+          ),
+        ),
+    ),
+    [s.workItem, s.workflowStatus, s.specificationRevision],
+  ),
+  claims: entry(
+    compiledRead("done.subjectClaims", (q, p) =>
+      q
+        .select({
+          id: s.workItemClaim.id,
+          workItemId: s.workItemClaim.workItemId,
+          ownerId: s.workItemClaim.ownerId,
+        })
+        .from(s.workItemClaim)
+        .where(
+          and(
+            eq(s.workItemClaim.organizationId, p.organizationId!),
+            anyOf(s.workItemClaim.workItemId, p.itemIds!),
+            inArray(s.workItemClaim.state, [...liveClaimStates]),
+          ),
+        ),
+    ),
+    [s.workItemClaim],
+  ),
+};
+
 // Writes the Definition of Done evaluations of the given items (or every
-// item in progress or claimed) that differ from their stored projection:
-// evidence changes outside any command (code host events), and commands
-// that change many items at once (workflow configuration). Returns the
-// evaluations.
+// item in progress or claimed): evidence changes outside any command (code
+// host events), and commands that change many items at once (workflow
+// configuration). An evaluation equal to its stored row is not written
+// (`writeOperations`), and an item no longer evaluated loses its row.
+// Returns the evaluations.
 export async function syncDoneProjections(
   tx: Tx,
   organizationId: string,
   workItemIds?: string[],
 ) {
-  const subjects = await doneSubjects(tx, organizationId, workItemIds);
-  const evaluations = await evaluateDone(tx, organizationId, subjects);
-  const keys = subjects.map((x) => `doneEvaluation:${x.id}`);
-  const stored = keys.length
-    ? await tx
-        .select({ key: s.syncEntity.key, data: s.syncEntity.data })
-        .from(s.syncEntity)
-        .where(
-          and(
-            eq(s.syncEntity.organizationId, organizationId),
-            inArray(s.syncEntity.key, keys),
-          ),
-        )
-    : [];
-  const storedBy = new Map(stored.map((r) => [r.key, canonicalJson(r.data)]));
-  const changed = [...evaluations.values()].filter(
-    (e) =>
-      storedBy.get(`doneEvaluation:${e.entity.id}`) !== canonicalJson(e.entity),
-  );
-  await writeEntities(
+  let subjects: DoneSubject[];
+  let liveClaims: { id: string; workItemId: string; ownerId: string }[] = [];
+  if (workItemIds) {
+    if (!workItemIds.length) return new Map<string, DoneEvaluation>();
+    const rows = await fetchEntries(tx, undefined, subjectEntries, {
+      organizationId,
+      itemIds: workItemIds,
+    });
+    subjects = rows.subjects;
+    liveClaims = rows.claims;
+  } else subjects = await doneSubjects(tx, organizationId);
+  const evaluations = await evaluateDone(
     tx,
     organizationId,
-    changed.map((e) => ({
-      entity: e.entity,
-      scope: { projectId: e.entity.projectId, workItemId: e.entity.workItemId },
-    })),
+    subjects,
+    undefined,
+    workItemIds ? liveClaims : undefined,
   );
-  const vanished = stored
-    .map((r) => r.key)
-    .filter((key) => !evaluations.has(key.slice("doneEvaluation:".length)));
-  if (vanished.length)
-    await writeOperations(
-      tx,
-      organizationId,
-      vanished.map((key) => ({ operation: "delete" as const, key })),
-    );
+  await writeOperations(tx, organizationId, [
+    ...[...evaluations.values()].map(({ entity }) => ({
+      operation: "upsert" as const,
+      row: projectionRow(entity, {
+        projectId: entity.projectId,
+        workItemId: entity.workItemId,
+      }),
+    })),
+    ...subjects
+      .filter((x) => !evaluations.has(x.id))
+      .map((x) => ({
+        operation: "delete" as const,
+        key: `doneEvaluation:${x.id}`,
+      })),
+  ]);
   return evaluations;
 }

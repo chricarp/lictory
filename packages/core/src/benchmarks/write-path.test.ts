@@ -64,7 +64,7 @@ const budget: Record<
   createLabel: { statements: 12, rows: 52, growth: 4 },
   updateStatus: { statements: 16, rows: 81, growth: 0 },
   createChannel: { statements: 10, rows: 41, growth: 0 },
-  claimItem: { statements: 43, rows: 111, growth: 0 },
+  claimItem: { statements: 38, rows: 109, growth: 0 },
   // The writers outside the command boundary.
   postMessage: { statements: 12, rows: 7, growth: 0 },
   appendDraftUpdates: { statements: 11, rows: 8, growth: 0 },

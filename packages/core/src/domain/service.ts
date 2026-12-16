@@ -301,8 +301,17 @@ function admitted(rows: (typeof membershipRead)["row"][]) {
   return row.member;
 }
 export async function lock(tx: Tx, organizationId: string) {
+  // A writer that runs commands through `applyMutation` in its own
+  // transaction (claims, the factory loop) already holds the lock: taking
+  // it again would only cost a round trip. Keyed by the transaction object,
+  // so a savepoint (its own object) takes it again, which is harmless.
+  let held = lockedIn.get(tx);
+  if (held?.has(organizationId)) return;
   await sendStatement(tx, lockStatement, [organizationId]);
+  if (!held) lockedIn.set(tx, (held = new Set()));
+  held.add(organizationId);
 }
+const lockedIn = new WeakMap<Tx, Set<string>>();
 const lockStatement = "select pg_advisory_xact_lock(hashtextextended($1, 0))";
 export async function directory(
   db: Database | Tx,
@@ -7170,14 +7179,14 @@ const receiptStatement =
   "insert into sync_mutation (organization_id, id, user_id, fingerprint, summary) values ($1, $2, $3, $4, $5::jsonb)";
 
 // Activity rows of a command, written once as text: the rows are what the
-// caller built, so nothing is read back.
+// caller built, so nothing is read back (`claims/records.ts` too).
 const activityStatement = `insert into activity
   (id, organization_id, project_id, work_item_id, actor_id, action, detail, created_at)
   select id, organization_id, project_id, work_item_id, actor_id, action, detail, created_at
   from jsonb_to_recordset($1::jsonb) as x(id text, organization_id text,
     project_id text, work_item_id text, actor_id text, action text,
     detail jsonb, created_at timestamp)`;
-async function insertActivity(
+export async function insertActivity(
   tx: Tx,
   rows: (typeof s.activity.$inferSelect)[],
 ) {
@@ -7199,7 +7208,24 @@ async function insertActivity(
   ]);
 }
 
-// The idempotency receipt commits together with the domain writes.
+// The idempotency receipt commits together with the domain writes (the
+// claims module's writer too).
+export async function insertReceipt(
+  tx: Tx,
+  organizationId: string,
+  mutationId: string,
+  userId: string,
+  fingerprint: string,
+  summary?: Record<string, unknown>,
+) {
+  await sendStatement(tx, receiptStatement, [
+    organizationId,
+    mutationId,
+    userId,
+    fingerprint,
+    summary === undefined ? null : JSON.stringify(summary),
+  ]);
+}
 async function receipt(
   tx: Tx,
   organizationId: string,
@@ -7208,12 +7234,13 @@ async function receipt(
   fingerprint: string,
   summary?: Record<string, unknown>,
 ): Promise<MutationResult> {
-  await sendStatement(tx, receiptStatement, [
+  await insertReceipt(
+    tx,
     organizationId,
     mutationId,
     userId,
     fingerprint,
-    summary === undefined ? null : JSON.stringify(summary),
-  ]);
+    summary,
+  );
   return { protocol: PROTOCOL, mutationId, replayed: false, summary };
 }
