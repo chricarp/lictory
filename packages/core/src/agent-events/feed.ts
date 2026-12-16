@@ -3,7 +3,7 @@ import postgres from "postgres";
 import * as s from "@lictory/core/db/schema";
 import type { Database, Tx } from "@lictory/core/domain/service";
 import { DomainError } from "@lictory/core/domain/errors";
-import { assertOrganizationAccess } from "@lictory/core/domain/organization-access";
+import { isTwoFactorHeld } from "@lictory/core/domain/two-factor-policy";
 import type { AgentScope } from "@lictory/core/factory/authority";
 import type { QueuedNotice } from "@lictory/core/db/notification-schema";
 import { signalWork } from "@lictory/core/jobs/signal";
@@ -190,13 +190,28 @@ async function readableOrganizations(
   reader: FeedReader,
   organizationId?: string | null,
 ) {
+  // One read with what holds the member (assertOrganizationAccess's two
+  // rules): an organization requiring two-factor the person lacks, or one
+  // scheduled for deletion, owners included.
   const memberships = await db
     .select({
       id: s.organization.id,
       slug: s.organization.slug,
+      requireTwoFactor: s.organizationSecurityPolicy.requireTwoFactor,
+      twoFactorEnabled: s.user.twoFactorEnabled,
+      deleteAfter: s.organizationDeletion.deleteAfter,
     })
     .from(s.member)
     .innerJoin(s.organization, eq(s.organization.id, s.member.organizationId))
+    .innerJoin(s.user, eq(s.user.id, s.member.userId))
+    .leftJoin(
+      s.organizationSecurityPolicy,
+      eq(s.organizationSecurityPolicy.organizationId, s.member.organizationId),
+    )
+    .leftJoin(
+      s.organizationDeletion,
+      eq(s.organizationDeletion.organizationId, s.member.organizationId),
+    )
     .where(
       and(
         eq(s.member.userId, reader.userId),
@@ -208,15 +223,12 @@ async function readableOrganizations(
           : []),
       ),
     );
-  const open: { id: string; slug: string }[] = [];
-  for (const m of memberships) {
-    try {
-      await assertOrganizationAccess(db, reader.userId, m.id);
-      open.push(m);
-    } catch {
-      // Locked (two-factor, deletion): its events wait until it opens.
-    }
-  }
+  // Locked (two-factor, deletion): its events wait until it opens.
+  const open = memberships.filter(
+    (m) =>
+      !isTwoFactorHeld(m.requireTwoFactor, m.twoFactorEnabled) &&
+      !m.deleteAfter,
+  );
   return new Map(open.map((m) => [m.id, m.slug]));
 }
 
@@ -433,11 +445,8 @@ export async function waitForAgentEvents(
     ) * 1000;
   const deadline = Date.now() + timeout;
   let cursor = query.after;
+  let result = await readAgentEvents(db, reader, { ...query, after: cursor });
   for (;;) {
-    const result = await readAgentEvents(db, reader, {
-      ...query,
-      after: cursor,
-    });
     // Dropped events advance the cursor even when nothing is returned.
     cursor = result.cursor;
     if (result.events.length || result.hasMore) return result;
@@ -449,6 +458,12 @@ export async function waitForAgentEvents(
       Math.min(left, RECHECK_MS),
       options.signal,
     );
+    // Nothing after the cursor at all: the read would answer the same
+    // empty page, so one indexed probe stands in for it (and for its
+    // authorization, which only filters events that exist).
+    if ((await latestCursor(db, reader.userId)).seq <= decodeCursor(cursor).seq)
+      continue;
+    result = await readAgentEvents(db, reader, { ...query, after: cursor });
   }
 }
 

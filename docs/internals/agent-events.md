@@ -119,7 +119,9 @@ cursor**, so a reader never stalls on it and never sees it later.
 - `waitForEvents({ after, timeoutSeconds ≤ 25 })`: returns as soon as an
   event arrives, or empty when the time passes. It wakes on the
   `lictory_agent_event` signal the fan-out sends on commit (user ids only)
-  and re-checks every three seconds, so a lost signal only delays.
+  and re-checks every three seconds, so a lost signal only delays. A
+  re-check first asks whether anything was written after the cursor at all
+  (one indexed statement) and reads and authorizes the page only then.
 
 Both are available on every surface (Litto included) and to read tokens.
 
