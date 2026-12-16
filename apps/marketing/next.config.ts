@@ -16,6 +16,9 @@ const nextConfig: NextConfig = {
   output: staticExport ? "export" : "standalone",
   outputFileTracingRoot: monorepoRoot,
   turbopack: { root: monorepoRoot },
+  // `bun run typecheck` (part of `bun run check`) type-checks this workspace;
+  // the build does not run tsc a second time.
+  typescript: { ignoreBuildErrors: true },
   // PostHog's SDK posts to paths with a trailing slash (`/relay/e/`). The default
   // redirect would cost every analytics request a round trip through the relay.
   skipTrailingSlashRedirect: true,
