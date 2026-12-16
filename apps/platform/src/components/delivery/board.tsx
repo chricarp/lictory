@@ -1307,6 +1307,7 @@ function ColumnCards({
     keys,
     estimate,
     keep: [drag ? keys.indexOf(drag) : -1, dropAt, dropAt && dropAt - 1],
+    gap: CARD_GAP,
   });
   return (
     <div ref={rows.listRef} className="flex min-h-12 flex-col gap-1.5">
@@ -1348,6 +1349,8 @@ function ColumnCards({
 
 // Before a card is drawn: a title of two lines over a line of signals.
 const CARD_ESTIMATE = 98;
+// The column's gap-1.5 between cards.
+const CARD_GAP = 6;
 
 const CardPlaceholder = memo(function CardPlaceholder({
   index,

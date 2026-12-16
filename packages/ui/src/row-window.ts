@@ -25,11 +25,12 @@ const FIRST_PASS_PX = 1600;
 
 export type RowRange = { start: number; end: number };
 
-// Offsets of each row's top (prefix sums of the heights), length count + 1.
-export function rowOffsets(heights: readonly number[]) {
+// Offsets of each row's top (prefix sums of the heights and the gaps
+// between rows), length count + 1.
+export function rowOffsets(heights: readonly number[], gap = 0) {
   const offsets = new Float64Array(heights.length + 1);
   for (let i = 0; i < heights.length; i++)
-    offsets[i + 1] = offsets[i]! + heights[i]!;
+    offsets[i + 1] = offsets[i]! + heights[i]! + gap;
   return offsets;
 }
 
@@ -133,11 +134,14 @@ export function useRowWindow({
   keys,
   estimate,
   keep = [],
+  gap = 0,
   positions = false,
 }: {
   keys: readonly string[];
   estimate: (index: number) => number;
   keep?: readonly (number | undefined | null)[];
+  // Space between rows (the list's flex or grid gap), in pixels.
+  gap?: number;
   // List items: drawn rows carry their place among all rows
   // (`aria-posinset`, `aria-setsize`), which assistive technology cannot
   // count from the rows drawn. Set on the measured element without a
@@ -158,7 +162,7 @@ export function useRowWindow({
       sizes[i] = measured.get(keys[i]!) ?? estimate(i);
     return sizes;
   }, [keys, count, measured, estimate]);
-  const offsets = useMemo(() => rowOffsets(heights), [heights]);
+  const offsets = useMemo(() => rowOffsets(heights, gap), [heights, gap]);
   const offsetsRef = useRef(offsets);
   const [range, setRange] = useState<RowRange>(() =>
     visibleRange(offsets, 0, FIRST_PASS_PX, 0),

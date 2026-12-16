@@ -7,6 +7,20 @@ void test("offsets are the running sum of the row heights", () => {
   assert.deepEqual([...rowOffsets([])], [0]);
 });
 
+void test("a gap between rows moves every later row down", () => {
+  assert.deepEqual([...rowOffsets([40, 56, 40], 6)], [0, 46, 108, 154]);
+  // Card 500 of a column with 98 px cards 6 px apart starts at 52,000 px:
+  // without the gaps the window would sit 3,000 px further down.
+  const offsets = rowOffsets(
+    Array.from({ length: 1000 }, () => 98),
+    6,
+  );
+  assert.deepEqual(visibleRange(offsets, 52_000, 52_100, 0), {
+    start: 500,
+    end: 501,
+  });
+});
+
 void test("the window holds the rows that meet the viewport, widened by the overscan", () => {
   const offsets = rowOffsets(Array.from({ length: 1000 }, () => 40));
   // Rows 0–24 fill a 1,000 px viewport at the top.
