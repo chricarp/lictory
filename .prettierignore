@@ -16,6 +16,7 @@ skills-lock.json
 # Locally restored third-party agent skills
 .agents/skills/*
 !.agents/skills/test-lictory-app/
+!.agents/skills/triage-red-run/
 
 # The Stageshow kit the website's illustrations run on
 apps/marketing/src/vendor

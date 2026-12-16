@@ -614,8 +614,9 @@ run to use.
 
 Agents follow `AGENTS.md`. Only the project's own skills are tracked in
 `.agents/skills` (linked from `.claude/skills`):
-[app verification](../../.agents/skills/test-lictory-app/SKILL.md) and
-[product judgment](../../.agents/skills/lictory-product/SKILL.md). Third-party skills are recorded in `skills-lock.json` and
+[app verification](../../.agents/skills/test-lictory-app/SKILL.md),
+[product judgment](../../.agents/skills/lictory-product/SKILL.md) and
+[triage of a red run](../../.agents/skills/triage-red-run/SKILL.md). Third-party skills are recorded in `skills-lock.json` and
 can be restored locally from the repository root with the
 [skills CLI](https://github.com/vercel-labs/skills/blob/main/docs/commands.md#restore-skills-from-the-project-lock-file):
 
