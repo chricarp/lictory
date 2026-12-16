@@ -1,5 +1,5 @@
-import { createContext, useContext, useMemo } from "react";
-import type { View } from "@lictory/platform/components/workspace/provider";
+import { createContext, useContext, useMemo, useState } from "react";
+import { StableLists } from "@lictory/platform/lib/stable-lists";
 import type {
   WorkItemType,
   Capabilities,
@@ -29,7 +29,6 @@ export type ItemContextValue = {
   approvals: EntityOf<"approval">[];
   readiness: EntityOf<"readiness"> | undefined;
   activity: EntityOf<"activity">[];
-  view: View;
   userId: string;
   disciplineIds: string[];
   memberName: (id: string | null | undefined) => string;
@@ -65,7 +64,6 @@ export function useItemContextValue(input: {
   type: WorkItemType;
   project: Project;
   entities: Entity[];
-  view: View;
   userId: string;
   disciplineIds: string[];
   memberName: ItemContextValue["memberName"];
@@ -79,7 +77,6 @@ export function useItemContextValue(input: {
     type,
     project,
     entities,
-    view,
     userId,
     disciplineIds,
     memberName,
@@ -88,10 +85,19 @@ export function useItemContextValue(input: {
     mutate,
     mutateConfirmed,
   } = input;
+  // The item's own history and the organization's lists, without other work
+  // items: a change elsewhere leaves this list, and the context built from
+  // it, as they were.
+  const [stable] = useState(() => new StableLists());
+  const scoped = stable.keep(
+    "scoped",
+    entities.filter((e) =>
+      e.type === "workItem"
+        ? e.id === item.id
+        : !("workItemId" in e) || e.workItemId === item.id,
+    ),
+  );
   return useMemo(() => {
-    const scoped = entities.filter(
-      (e) => !("workItemId" in e) || e.workItemId === item.id,
-    );
     const revisions = byType(scoped, "revision").sort(
       (a, b) => b.number - a.number,
     );
@@ -130,7 +136,6 @@ export function useItemContextValue(input: {
       activity: byType(scoped, "activity").sort((a, b) =>
         b.createdAt.localeCompare(a.createdAt),
       ),
-      view,
       userId,
       disciplineIds,
       memberName,
@@ -150,8 +155,7 @@ export function useItemContextValue(input: {
     item,
     type,
     project,
-    entities,
-    view,
+    scoped,
     userId,
     disciplineIds,
     memberName,
