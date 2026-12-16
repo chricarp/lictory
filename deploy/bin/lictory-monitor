@@ -104,9 +104,18 @@ done
 services="postgres zero-cache api worker collaboration proxy"
 # An external database has no container here; monitor.sh checks it over TLS.
 [ "$(setting LICTORY_DATABASE)" != external ] || services="zero-cache api worker collaboration proxy"
+# Every service's state from one Compose and one Docker call: "service state".
+containers=""
+ids=$(LICTORY_ROOT="$root" "$bin/lictory-compose" "$environment" ps -q 2>/dev/null || true)
+if [ -n "$ids" ]; then
+  # shellcheck disable=SC2086 # one argument per container ID
+  containers=$(docker inspect --format '{{index .Config.Labels "com.docker.compose.service"}} {{.State.Status}}{{if .State.Health}}/{{.State.Health.Status}}{{end}}' $ids 2>/dev/null || true)
+fi
 for service in $services; do
-  id=$(LICTORY_ROOT="$root" "$bin/lictory-compose" "$environment" ps -q "$service" 2>/dev/null)
-  state=$(docker inspect --format '{{.State.Status}}{{if .State.Health}}/{{.State.Health.Status}}{{end}}' "$id" 2>/dev/null || echo missing)
+  state=missing
+  while read -r name found; do
+    [ "$name" = "$service" ] && state="$found" && break
+  done <<<"$containers"
   case "$state" in running | running/healthy) ;; *) report="${report}container $service is $state
 " ;; esac
 done

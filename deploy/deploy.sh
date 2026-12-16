@@ -458,12 +458,41 @@ verify() { # verify <dir>
   active_matches "$dir" || return 1
 }
 
-active_matches() { # every service runs exactly the release's image
-  local dir="$1" service key expected running
+# containers_of <release-dir>: "service image-id state" for each running
+# container of the environment (state as status/health), from one Compose
+# and one Docker call for all services.
+containers_of() {
+  local ids
+  ids=$(compose "$1" ps -q 2>/dev/null) || return 0
+  [ -n "$ids" ] || return 0
+  # shellcheck disable=SC2086 # one argument per container ID
+  docker inspect --format '{{index .Config.Labels "com.docker.compose.service"}} {{.Image}} {{.State.Status}}{{if .State.Health}}/{{.State.Health.Status}}{{end}}' $ids 2>/dev/null || true
+}
+# container_field <containers> <service> <field>: a field (2 image, 3 state)
+# of the service's container in containers_of's output; empty without one.
+container_field() {
+  local name image state
+  while read -r name image state; do
+    [ "$name" = "$2" ] || continue
+    if [ "$3" = 2 ]; then printf '%s' "$image"; else printf '%s' "$state"; fi
+    return 0
+  done <<<"$1"
+}
+active_matches() { # active_matches <release-dir> [containers]: every service runs exactly the release's image
+  local dir="$1" containers service key expected running api_image="" proxy_image=""
+  if [ $# -ge 2 ]; then containers="$2"; else containers=$(containers_of "$dir"); fi
   for service in api worker collaboration proxy; do
-    case "$service" in api | worker | collaboration) key=API_IMAGE ;; proxy) key=PROXY_IMAGE ;; esac
-    expected=$(docker image inspect --format '{{.Id}}' "$(env_value "$dir/release.env" "$key")" 2>/dev/null || true)
-    running=$(docker inspect --format '{{.Image}}' "$(compose "$dir" ps -q "$service")" 2>/dev/null || true)
+    case "$service" in
+      api | worker | collaboration)
+        [ -n "$api_image" ] || api_image=$(docker image inspect --format '{{.Id}}' "$(env_value "$dir/release.env" API_IMAGE)" 2>/dev/null || true)
+        expected="$api_image"
+        ;;
+      proxy)
+        [ -n "$proxy_image" ] || proxy_image=$(docker image inspect --format '{{.Id}}' "$(env_value "$dir/release.env" PROXY_IMAGE)" 2>/dev/null || true)
+        expected="$proxy_image"
+        ;;
+    esac
+    running=$(container_field "$containers" "$service" 2)
     [ -n "$expected" ] && [ "$expected" = "$running" ] || {
       log "$service is not running the image of $(env_value "$dir/release.env" LICTORY_VERSION)."
       return 1
@@ -530,13 +559,15 @@ status() {
   local services="postgres zero-cache api worker collaboration proxy"
   # An external database has no container on this server.
   external_database && services="zero-cache api worker collaboration proxy"
+  local containers
+  containers=$(containers_of "$dir")
   for service in $services; do
-    state=$(docker inspect --format '{{.State.Status}}{{if .State.Health}}/{{.State.Health.Status}}{{end}}' \
-      "$(compose "$dir" ps -q "$service" 2>/dev/null)" 2>/dev/null || echo missing)
+    state=$(container_field "$containers" "$service" 3)
+    state="${state:-missing}"
     case "$state" in running | running/healthy) ;; *) ok=false ;; esac
     lines="$lines\"$service\":\"$state\","
   done
-  active_matches "$dir" 2>/dev/null || ok=false
+  active_matches "$dir" "$containers" 2>/dev/null || ok=false
   if [ "$json" = --json ]; then
     printf '{"environment":"%s","version":"%s","sha":"%s","channel":"%s","images":{"api":"%s","marketing":"%s","proxy":"%s","migrate":"%s","ops":"%s"},"services":{%s},"healthy":%s}\n' \
       "$environment" "$version" "$(env_value "$dir/release.env" LICTORY_GIT_SHA)" \
