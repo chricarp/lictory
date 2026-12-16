@@ -277,6 +277,9 @@
     "@rocicorp/zero-sqlite3",
     "workerd",
   ],
+  "patchedDependencies": {
+    "postgres@3.4.9": "patches/postgres@3.4.9.patch",
+  },
   "overrides": {
     "@next/eslint-plugin-next": {
       "fast-glob": "npm:tinyglobby@0.2.17",

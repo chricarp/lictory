@@ -36,6 +36,8 @@ COPY packages/ui/package.json /src/packages/ui/package.json
 COPY packages/core/package.json /src/packages/core/package.json
 COPY packages/zero/package.json /src/packages/zero/package.json
 COPY bun.lock bunfig.toml /src/
+# Dependency patches the lockfile applies (patches/README.md).
+COPY patches /src/patches
 
 FROM --platform=$BUILDPLATFORM node:24.23-trixie-slim@sha256:83079001d4ca6bf276035aa1c7b819b9542fc87a858a4fdc52ccc014bbf92143 AS source
 COPY --from=bun /usr/local/bin/bun /usr/local/bin/bun
