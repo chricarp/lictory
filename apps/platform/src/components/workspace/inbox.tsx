@@ -27,6 +27,7 @@ import { identifier, needsMyReview } from "@lictory/core/lib/work-items";
 import type { WorkItem } from "@lictory/core/contracts/protocol";
 import { lifecycleStage, readyForSelection } from "@lictory/core/lib/lifecycle";
 import { useWorkspace } from "@lictory/platform/components/workspace/provider";
+import { lastCall } from "@lictory/platform/lib/last-call";
 import {
   PageHeader,
   PageTabs,
@@ -84,14 +85,43 @@ const blockingCount = (n: number) =>
 export function useAttention() {
   const { items, userId, disciplineIds, delivery, projects, memberName } =
     useWorkspace();
-  return useMemo<Entry[]>(() => {
+  return attention(
+    items,
+    userId,
+    disciplineIds,
+    delivery,
+    projects,
+    memberName,
+  );
+}
+
+type Workspace = ReturnType<typeof useWorkspace>;
+
+// Computed once per change for the sidebar's badge, Home and the Inbox.
+let lastAttention: Entry[] = [];
+let entryCache = {
+  inputs: [] as unknown[],
+  of: new WeakMap<WorkItem, Entry | null>(),
+};
+const attention = lastCall(
+  (
+    items: WorkItem[],
+    userId: string,
+    disciplineIds: string[],
+    delivery: Workspace["delivery"],
+    projects: Workspace["projects"],
+    memberName: Workspace["memberName"],
+  ): Entry[] => {
     const mine = (i: WorkItem) =>
       i.assigneeId === userId || i.createdById === userId;
-    const list: Entry[] = [];
-    for (const item of items) {
-      if (item.archivedAt) continue;
-      const project = projects.find((p) => p.id === item.projectId);
-      if (!project) continue;
+    const active = new Set(projects.map((p) => p.id));
+    // Each item's entry is kept while the item and these inputs are the
+    // same object: a change derives the entries of the items it changed.
+    const inputs = [userId, disciplineIds, delivery, memberName];
+    if (!inputs.every((value, index) => value === entryCache.inputs[index]))
+      entryCache = { inputs, of: new WeakMap() };
+    const entryOf = (item: WorkItem): Entry | null => {
+      const found: Entry[] = [];
       const stage = lifecycleStage(item, delivery);
       if (needsMyReview(item, userId, disciplineIds)) {
         const pending = item.reviews.filter(
@@ -116,7 +146,7 @@ export function useAttention() {
         const blocking = item.blockingThreads
           ? ` · ${blockingCount(item.blockingThreads)}`
           : "";
-        list.push({
+        found.push({
           item,
           reason: pending.length ? "Review requested" : "Suggestion to accept",
           detail: pending.length
@@ -125,13 +155,13 @@ export function useAttention() {
           icon: <ShieldAlert className="size-4 text-primary" />,
           weight: 0,
         });
-        continue;
+        return found[0] ?? null;
       }
       if (
         mine(item) &&
         item.reviews.some((r) => r.status === "changes_requested")
       )
-        list.push({
+        found.push({
           item,
           reason: "Changes requested",
           detail: item.reviews
@@ -142,7 +172,7 @@ export function useAttention() {
           weight: 1,
         });
       else if (mine(item) && item.blockingThreads > 0)
-        list.push({
+        found.push({
           item,
           reason: "Blocked",
           detail: blockingCount(item.blockingThreads),
@@ -158,7 +188,7 @@ export function useAttention() {
           item.committedRevisionId !== item.revisionId,
         )
       )
-        list.push({
+        found.push({
           item,
           reason: "Scope changed after commitment",
           detail: "Compare the current specification with the committed scope",
@@ -171,7 +201,7 @@ export function useAttention() {
         item.refinementState &&
         item.refinementState !== "ready"
       )
-        list.push({
+        found.push({
           item,
           reason: "Requirements need attention",
           detail: `Underway · ${item.readinessPassed}/${item.readinessTotal} readiness checks pass`,
@@ -179,20 +209,44 @@ export function useAttention() {
           weight: 2,
         });
       else if (mine(item) && readyForSelection(item, delivery))
-        list.push({
+        found.push({
           item,
           reason: "Ready for delivery",
           detail: `${item.readinessPassed}/${item.readinessTotal} checks pass`,
           icon: <CircleCheckBig className="size-4 text-success" />,
           weight: 3,
         });
+      return found[0] ?? null;
+    };
+    const list: Entry[] = [];
+    for (const item of items) {
+      if (item.archivedAt) continue;
+      if (!active.has(item.projectId)) continue;
+      let entry = entryCache.of.get(item);
+      if (entry === undefined) {
+        entry = entryOf(item);
+        entryCache.of.set(item, entry);
+      }
+      if (entry) list.push(entry);
     }
-    return list.sort(
+    list.sort(
       (a, b) =>
         a.weight - b.weight || b.item.updatedAt.localeCompare(a.item.updatedAt),
     );
-  }, [items, userId, disciplineIds, delivery, projects, memberName]);
-}
+    // A change elsewhere leaves the list as it was: what is derived from it
+    // (the badges, Waiting on you) is not computed again.
+    const same =
+      list.length === lastAttention.length &&
+      list.every(
+        (entry, index) =>
+          entry.item === lastAttention[index]!.item &&
+          entry.reason === lastAttention[index]!.reason &&
+          entry.detail === lastAttention[index]!.detail,
+      );
+    if (!same) lastAttention = list;
+    return lastAttention;
+  },
+);
 
 const pageReasons: Record<
   PageAttentionEntry["reason"],
