@@ -20,6 +20,7 @@
         "@vercel/nft": "1.11.22",
         "better-auth": "^1.7.7",
         "better-call": "1.4.6",
+        "cjs-module-lexer": "^2.3.0",
         "dotenv": "^18.0.10",
         "drizzle-kit": "^0.31.11",
         "drizzle-orm": "^0.45.4",

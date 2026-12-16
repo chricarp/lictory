@@ -12,11 +12,13 @@
 // The bundled packages' license comments go to <file>.LEGAL.txt beside each
 // file, which the image ships and no process loads. Regular expressions are
 // escaped to Latin-1 so that V8 holds each file's source at one byte a
-// character (latin1-sources.mjs).
+// character (latin1-sources.mjs). `import()` of a CommonJS package keeps
+// Node's named exports (commonjs-exports.mjs).
 import { rmSync } from "node:fs";
 import { isBuiltin } from "node:module";
 import { join, resolve } from "node:path";
 import { build } from "esbuild";
+import { commonJsExports } from "./commonjs-exports.mjs";
 import { keepLatin1 } from "./latin1-sources.mjs";
 import { nativePackages } from "./native-packages.mjs";
 import {
@@ -65,6 +67,7 @@ export async function bundleService(appDirectory, entryPoints, outdir) {
     sourcesContent: false,
     legalComments: "external",
     metafile: true,
+    plugins: [commonJsExports],
     logLevel: "info",
   });
   // What stays external must be a builtin, a native package or an optional
