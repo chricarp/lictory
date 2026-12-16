@@ -27,6 +27,7 @@ import {
   DraftWriter,
   hasSession,
   loadDraftInto,
+  openDraftEpochs,
   type DraftAccess,
   type DraftAuthor,
   type DraftRef,
@@ -357,29 +358,32 @@ export function draftCollaboration(options: Options) {
   // after beforeHandleMessage, so promoting mid-message could apply an update
   // the hook skipped as read-only. A person who gains edit access reconnects.
   async function revalidate(instance: Hocuspocus, userId?: string) {
-    const current: Connection[] = [];
-    await Promise.all(
-      [...instance.documents.values()].map(async (document) => {
-        const connections = document
+    const rooms = [...instance.documents.values()]
+      .map((document) => ({
+        document,
+        connections: document
           .getConnections()
-          .filter((c) => !userId || contextOf(c).userId === userId);
-        if (!connections.length) return;
-        if (!(await stillCurrent(document.name, connections[0]!))) {
-          for (const connection of connections)
-            connection.close(
-              forbidden(closeReasonsFor(document.name).replaced),
-            );
-          return;
-        }
+          .filter((c) => !userId || contextOf(c).userId === userId),
+      }))
+      .filter((room) => room.connections.length > 0);
+    const current: Connection[] = [];
+    const open = await openRooms(rooms.map((room) => room.connections[0]!));
+    for (const { document, connections } of rooms) {
+      if (open.has(connections[0]!)) {
         current.push(...connections);
-      }),
-    );
+        continue;
+      }
+      for (const connection of connections)
+        connection.close(forbidden(closeReasonsFor(document.name).replaced));
+    }
     // One check per signed-in session, for all of its connections.
     const sessions = new Map<string, Connection[]>();
     for (const connection of current) {
       const { userId, sessionId } = contextOf(connection);
       const key = `${userId}\u0000${sessionId}`;
-      sessions.set(key, [...(sessions.get(key) ?? []), connection]);
+      const group = sessions.get(key) ?? [];
+      group.push(connection);
+      sessions.set(key, group);
     }
     await Promise.all(
       [...sessions.values()].map(async (connections) => {
@@ -409,31 +413,32 @@ export function draftCollaboration(options: Options) {
     draftIds: readonly string[],
   ) {
     const wanted = new Set(draftIds);
-    await Promise.all(
-      [...instance.documents.values()].map(async (document) => {
-        const [first] = document.getConnections();
-        if (!first) return;
-        const { ref } = first.context as CollaborationContext;
-        if (!wanted.has(ref.draftId)) return;
-        if (await stillCurrent(document.name, first)) return;
-        for (const connection of document.getConnections())
-          connection.close(forbidden(closeReasonsFor(document.name).replaced));
-      }),
-    );
+    const rooms = [...instance.documents.values()]
+      .map((document) => ({ document, first: document.getConnections()[0] }))
+      .filter(
+        (room): room is { document: typeof room.document; first: Connection } =>
+          room.first !== undefined &&
+          wanted.has(contextOf(room.first).ref.draftId),
+      );
+    const open = await openRooms(rooms.map((room) => room.first));
+    for (const { document, first } of rooms) {
+      if (open.has(first)) continue;
+      for (const connection of document.getConnections())
+        connection.close(forbidden(closeReasonsFor(document.name).replaced));
+    }
   }
 
-  // Whether a room's document name still resolves to the epoch its
-  // connections opened. A database failure keeps the room (the next check
-  // decides); writes are refused for an old epoch either way.
-  async function stillCurrent(documentName: string, connection: Connection) {
-    const { ref } = connection.context as CollaborationContext;
-    const current = await options
-      .resolve(documentName)
-      .catch(() => ref as DraftRef | null);
-    return (
-      current !== null &&
-      current.draftId === ref.draftId &&
-      current.epoch === ref.epoch
+  // Of these rooms (by a connection of each), those whose draft epoch is
+  // still the one their connections opened, in one query per kind of draft.
+  // A database failure keeps every room (the next check decides); writes are
+  // refused for an old epoch either way.
+  async function openRooms(connections: Connection[]) {
+    const open = await openDraftEpochs(
+      options.db,
+      connections.map((c) => contextOf(c).ref),
+    ).catch(() => null);
+    return new Set(
+      connections.filter((c) => !open || open.has(contextOf(c).ref)),
     );
   }
 

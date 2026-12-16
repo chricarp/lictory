@@ -548,6 +548,35 @@ void test("writes for a replaced epoch are refused", async () => {
   }
 });
 
+void test("revalidation closes rooms of replaced and fenced drafts and keeps the others", async () => {
+  const { organizationId, alice } = await organization();
+  const [kept, replaced, fenced] = [
+    await draft(organizationId),
+    await draft(organizationId),
+    await draft(organizationId),
+  ];
+  const instance = await server();
+  const [k, r, f] = [kept, replaced, fenced].map((ref) =>
+    connect(instance, ref, alice),
+  );
+  try {
+    await until(() => [k, r, f].every((c) => c!.provider.synced));
+    await db.execute(
+      sql`update space_draft set epoch = 2 where id = ${replaced.draftId}`,
+    );
+    await db.execute(
+      sql`update space_draft set fenced_at = now() where id = ${fenced.draftId}`,
+    );
+    await instance.revalidate();
+    await until(() => r!.closes.length > 0 && f!.closes.length > 0);
+    assert.deepEqual(k!.closes, []);
+    assert.equal(instance.hocuspocus.documents.has(documentName(kept)), true);
+  } finally {
+    for (const c of [k, r, f]) c!.provider.destroy();
+    await instance.destroy();
+  }
+});
+
 const update = (text: string) => {
   const doc = new Y.Doc();
   doc.getText("body").insert(0, text);

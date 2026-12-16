@@ -61,6 +61,49 @@ function tablesOf(ref: DraftRef) {
       };
 }
 
+// Which of these drafts still have the epoch they name open (not fenced,
+// replaced or deleted): one query per kind of draft, each draft matched on
+// its organization too.
+export async function openDraftEpochs(
+  db: Database | Tx,
+  refs: readonly DraftRef[],
+) {
+  const open = new Set<DraftRef>();
+  const byKind = new Map<string, DraftRef[]>();
+  for (const ref of refs) {
+    const group = byKind.get(ref.kind ?? "space") ?? [];
+    group.push(ref);
+    byKind.set(ref.kind ?? "space", group);
+  }
+  await Promise.all(
+    [...byKind.values()].map(async (group) => {
+      const t = tablesOf(group[0]!);
+      const rows = await db.execute<{
+        organization_id: string;
+        id: string;
+        epoch: number;
+      }>(
+        sql`select d.organization_id, d.id, d.epoch from ${t.draft} d
+              join unnest(${sql.param(group.map((r) => r.organizationId))}::text[],
+                          ${sql.param(group.map((r) => r.draftId))}::text[])
+                as wanted(organization_id, id)
+                on d.organization_id = wanted.organization_id and d.id = wanted.id
+              where d.fenced_at is null`,
+      );
+      const current = new Map(
+        rows.map((row) => [
+          `${row.organization_id}\0${row.id}`,
+          Number(row.epoch),
+        ]),
+      );
+      for (const ref of group)
+        if (current.get(`${ref.organizationId}\0${ref.draftId}`) === ref.epoch)
+          open.add(ref);
+    }),
+  );
+  return open;
+}
+
 // Space access, decided inside the writer's transaction. The production
 // adapters over the domain checks are `canReadDraft` and `canWriteDraft` in
 // draft-access.ts.
