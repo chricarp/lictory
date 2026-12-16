@@ -309,6 +309,10 @@ export function useRowWindow({
       pending.current = 0;
     };
   }, [windowed]);
+  // One measuring ref per key, kept while the key is in the list: a row
+  // whose ref changed would render again. Components that merge refs detach
+  // and attach the same element when they render themselves; its place
+  // stays, and is removed only when the element left for good.
   const measures = useRef(new Map<string, Measure>());
   const measure = useCallback(
     (key: string) => {
@@ -317,17 +321,22 @@ export function useRowWindow({
       if (!ref) {
         let current: HTMLElement | null = null;
         ref = (node: HTMLElement | null) => {
-          if (current) {
-            observer.current?.unobserve(current);
-            nodes.current.delete(current);
-            current.removeAttribute("aria-posinset");
-            current.removeAttribute("aria-setsize");
+          if (node === current) return;
+          const before = current;
+          if (before) {
+            observer.current?.unobserve(before);
+            nodes.current.delete(before);
+            queueMicrotask(() => {
+              if (nodes.current.has(before)) return;
+              before.removeAttribute("aria-posinset");
+              before.removeAttribute("aria-setsize");
+            });
           }
           current = node;
           if (node) {
             nodes.current.set(node, key);
             observer.current?.observe(node);
-          } else measures.current.delete(key);
+          }
         };
         measures.current.set(key, ref);
       }
@@ -335,6 +344,12 @@ export function useRowWindow({
     },
     [windowed],
   );
+  useEffect(() => {
+    const cached = measures.current;
+    if (cached.size <= keys.length) return;
+    const live = new Set(keys);
+    for (const key of cached.keys()) if (!live.has(key)) cached.delete(key);
+  }, [keys]);
 
   const pinned = useSyncExternalStore(subscribePin, readPin, readPin);
   const pinnedIndex = useMemo(
