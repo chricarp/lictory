@@ -10,11 +10,14 @@
 // Source maps keep production stack traces mapped (`node
 // --enable-source-maps`); they hold positions and names, not the sources.
 // The bundled packages' license comments go to <file>.LEGAL.txt beside each
-// file, which the image ships and no process loads.
+// file, which the image ships and no process loads. Regular expressions are
+// escaped to Latin-1 so that V8 holds each file's source at one byte a
+// character (latin1-sources.mjs).
 import { rmSync } from "node:fs";
 import { isBuiltin } from "node:module";
 import { join, resolve } from "node:path";
 import { build } from "esbuild";
+import { keepLatin1 } from "./latin1-sources.mjs";
 import { nativePackages } from "./native-packages.mjs";
 import {
   packageName,
@@ -76,4 +79,6 @@ export async function bundleService(appDirectory, entryPoints, outdir) {
     throw new Error(
       `The bundle in ${directory} leaves ${[...unexpected].join(", ")} to node_modules, which the image does not ship. Let esbuild bundle it, or list a package with a native binary in deploy/docker/src/native-packages.mjs.`,
     );
+  for (const output of Object.keys(metafile.outputs))
+    if (output.endsWith(".js")) keepLatin1(resolve(appDirectory, output));
 }
