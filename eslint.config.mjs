@@ -139,6 +139,25 @@ export default defineConfig([
     },
   },
   {
+    // TanStack Router leaves a route by throwing what redirect() and
+    // notFound() return; they are control flow, not errors.
+    files: ["apps/platform/**/*.{ts,tsx}"],
+    rules: {
+      "@typescript-eslint/only-throw-error": [
+        "error",
+        {
+          allow: [
+            {
+              from: "package",
+              package: "@tanstack/router-core",
+              name: ["Redirect", "NotFoundError"],
+            },
+          ],
+        },
+      ],
+    },
+  },
+  {
     // Shared packages never depend on applications.
     files: ["packages/**/*.{ts,tsx}"],
     rules: {

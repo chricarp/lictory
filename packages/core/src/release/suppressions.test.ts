@@ -21,7 +21,6 @@ const everyRule = "(every rule)";
 // @ts-nocheck count everywhere under their own names and have no allowance.
 const allowed: Record<string, number> = {
   "@next/next/no-img-element": 1,
-  "@typescript-eslint/only-throw-error": 6,
   "jsx-a11y/anchor-has-content": 1,
   "jsx-a11y/click-events-have-key-events": 1,
   "jsx-a11y/mouse-events-have-key-events": 1,

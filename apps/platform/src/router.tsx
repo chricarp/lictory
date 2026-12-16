@@ -63,7 +63,6 @@ const legacyAppRoute = createRoute({
   getParentRoute: () => rootRoute,
   path: "/app/$",
   beforeLoad: ({ location }) => {
-    // eslint-disable-next-line @typescript-eslint/only-throw-error -- router redirects are thrown
     throw redirect({ href: safeCallbackPath(here(location)), replace: true });
   },
 });
@@ -143,7 +142,6 @@ async function redirectSignedIn({
   const session = await withinGrace(confirm);
   if (session === stillChecking) return continueLater(confirm);
   if (!session?.user) return;
-  // eslint-disable-next-line @typescript-eslint/only-throw-error -- router redirects are thrown
   throw redirect({ href: destination, replace: true });
 }
 
@@ -177,14 +175,11 @@ const welcomeRoute = createRoute({
       new URLSearchParams(location.searchStr).get("next"),
     );
     if (!session.user)
-      // eslint-disable-next-line @typescript-eslint/only-throw-error -- router redirects are thrown
       throw redirect({
         href: `/sign-in?callbackUrl=${encodeURIComponent(next)}`,
         replace: true,
       });
-    if (session.user.handle)
-      // eslint-disable-next-line @typescript-eslint/only-throw-error -- router redirects are thrown
-      throw redirect({ href: next, replace: true });
+    if (session.user.handle) throw redirect({ href: next, replace: true });
   },
   component: lazyRouteComponent(
     () => import("@lictory/platform/routes/auth"),
@@ -203,14 +198,12 @@ const appRoute = createRoute({
     if (!session.user) session = await loadSession(true);
     const target = here(location);
     if (!session.user)
-      // eslint-disable-next-line @typescript-eslint/only-throw-error -- router redirects are thrown
       throw redirect({
         href: `/sign-in?callbackUrl=${encodeURIComponent(target)}`,
         replace: true,
       });
     // Every account, however it signed up, chooses a handle before entering.
     if (!session.user.handle)
-      // eslint-disable-next-line @typescript-eslint/only-throw-error -- router redirects are thrown
       throw redirect({
         href: `/welcome?next=${encodeURIComponent(safeCallbackPath(target))}`,
         replace: true,
