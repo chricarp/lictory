@@ -333,7 +333,11 @@ run the planner started that finds nothing (the plan was early) makes that
 job wait its interval (5 seconds to 5 minutes) before the planner may start
 it again, so a wrong plan never makes a job spin. Each job also runs every 15
 minutes whatever the planner says, the bound for work the planner cannot
-see. While the planner fails, every job polls at its interval as before. Each loop has at most one run in flight, re-runs at once
+see. While the planner fails, every job polls at its interval as before; a
+planner statement that does not answer within 5 seconds (a migration holds a
+lock on a table it reads) is cancelled and counts as a failure. Jobs that
+claim by the worker's clock are planned on it when it differs from the
+database's by a second or more. Each loop has at most one run in flight, re-runs at once
 while a job reports a full batch, coalesces bursts of signals into one extra
 run, and backs off after a failure without affecting the other loops. The
 LISTEN connection is its own session (`DATABASE_URL_UNPOOLED`), shared by

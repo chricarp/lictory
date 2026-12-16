@@ -216,3 +216,58 @@ void test("connectors are due when their tool list is older than the refresh per
   near((await dueWork(db)).connectors, 6 * 60 * 60_000);
   await db.delete(s.connector).where(eq(s.connector.id, connector!.id));
 });
+
+void test("a planner statement waiting for a lock fails within its bound, then answers again", async () => {
+  const holder = postgres(url.toString(), {
+    max: 1,
+    onnotice: () => undefined,
+  });
+  let release!: () => void;
+  const released = new Promise<void>((resolve) => (release = resolve));
+  let held!: () => void;
+  const locked = new Promise<void>((resolve) => (held = resolve));
+  // What a migration holds while it rewrites a table the planner reads.
+  const holding = holder.begin(async (tx) => {
+    await tx`lock table organization_deletion in access exclusive mode`;
+    held();
+    await released;
+  });
+  try {
+    await locked;
+    const started = Date.now();
+    await assert.rejects(dueWork(db, 300), (error: { code?: string }) => {
+      assert.equal(error.code, "PLAN_TIMEOUT");
+      return true;
+    });
+    assert.ok(Date.now() - started < 3_000);
+  } finally {
+    release();
+    await holding;
+    await holder.end();
+  }
+  assert.equal((await dueWork(db))["organization-deletion"], null);
+});
+
+void test("jobs on the process clock are planned on it when it disagrees with the database's", async () => {
+  const { organizationId, userId } = await organization();
+  await db.insert(s.organizationDeletion).values({
+    organizationId,
+    requestedById: userId,
+    deleteAfter: new Date(Date.now() + 10 * 60_000),
+  });
+  const real = Date.now;
+  try {
+    near((await dueWork(db))["organization-deletion"], 10 * 60_000);
+    // The worker's clock is a minute behind: it claims a minute later.
+    Date.now = () => real() - 60_000;
+    near((await dueWork(db))["organization-deletion"], 11 * 60_000);
+    // A minute ahead: a minute sooner.
+    Date.now = () => real() + 60_000;
+    near((await dueWork(db))["organization-deletion"], 9 * 60_000);
+  } finally {
+    Date.now = real;
+    await db
+      .delete(s.organizationDeletion)
+      .where(eq(s.organizationDeletion.organizationId, organizationId));
+  }
+});
