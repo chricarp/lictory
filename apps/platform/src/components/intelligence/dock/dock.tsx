@@ -18,6 +18,7 @@ import {
 import {
   useCallback,
   useEffect,
+  useEffectEvent,
   useMemo,
   useRef,
   useState,
@@ -71,6 +72,7 @@ import {
   reviewState,
   type DockItem,
   type DockPage,
+  type DockRequest,
   type DockReview,
   type DockSelection,
 } from "@lictory/platform/components/intelligence/dock/store";
@@ -183,7 +185,7 @@ function useWide() {
 export function IntelligenceDock() {
   const { organization, projects } = useWorkspace();
   const store = useDock();
-  const { item, page: dockPage, selection, request } = useDockState();
+  const { item, page: dockPage, selection } = useDockState();
   const { spaces, index: spaceIndex } = useSpaces();
   const pathname = usePathname();
   const params = useParams<{ project?: string }>();
@@ -349,26 +351,34 @@ export function IntelligenceDock() {
   }, [openItem]);
 
   // Requests from the page: the selection toolbar, the command palette.
-  useEffect(() => {
-    if (!request || !store) return;
-    store.consume(request.id);
+  // Each is taken once, as it arrives (or on mount, if it came first).
+  const answer = useEffectEvent((request: DockRequest) => {
     if (hidden) return;
-    /* eslint-disable react-hooks/set-state-in-effect */
     if (request.toggle && open) {
       setOpen(false);
       return;
     }
     setOpen(true);
     if (request.showReview) setAssessing({ pending: false, error: null });
-    const current = store.get().selection;
+    const current = store?.get().selection;
     if (current) setAttached(current);
-    /* eslint-enable react-hooks/set-state-in-effect */
     if (request.assess) void assess();
     if (request.prompt) {
       if (request.send) send(request.prompt);
       else requestAnimationFrame(() => composer.current?.fill(request.prompt!));
     } else requestAnimationFrame(() => composer.current?.focus());
-  }, [request, store, hidden, open, assess, send]);
+  });
+  useEffect(() => {
+    if (!store) return;
+    const take = () => {
+      const { request } = store.get();
+      if (!request) return;
+      store.consume(request.id);
+      answer(request);
+    };
+    take();
+    return store.subscribe(take);
+  }, [store]);
 
   // ⌘J / Ctrl+J opens and minimizes the dock from anywhere.
   useEffect(() => {

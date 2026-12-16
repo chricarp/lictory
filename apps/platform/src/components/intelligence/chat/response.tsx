@@ -1,5 +1,5 @@
 import { useReducedMotion } from "motion/react";
-import { memo, useEffect, useRef, useState } from "react";
+import { memo, useEffect, useEffectEvent, useRef, useState } from "react";
 import { Markdown } from "@lictory/platform/components/items/markdown";
 import { cn } from "@lictory/core/lib/utils";
 import {
@@ -40,13 +40,15 @@ export function useSmoothText(text: string, streaming: boolean) {
       seen.gap = Math.min(MAX_GAP_MS, Math.max(MIN_GAP_MS, now - seen.at));
     seen.at = now;
   }, [text]);
+  // `shown` only seeds the loop; it advances inside it.
+  const startFrom = useEffectEvent(() => shown);
   useEffect(() => {
     if (!live) return;
     const goal = text.length;
     const horizon = streaming ? arrivals.current.gap : FINISH_MS;
     let frame = 0;
     let last = performance.now();
-    let position = shown;
+    let position = startFrom();
     // One rate per burst, set by its size: the reveal ends on time instead
     // of crawling through the last words.
     const rate = Math.max(MIN_PACE, ((goal - position) / horizon) * 1000);
@@ -65,8 +67,6 @@ export function useSmoothText(text: string, streaming: boolean) {
     };
     frame = requestAnimationFrame(step);
     return () => cancelAnimationFrame(frame);
-    // `shown` only seeds the loop; it advances inside it.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [live, text, streaming]);
   if (!live) return { text, revealing: false };
   // Never cut a word in half: reveal up to the last whitespace.

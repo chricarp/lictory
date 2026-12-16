@@ -27,11 +27,10 @@ const allowed: Record<string, number> = {
   "jsx-a11y/no-noninteractive-element-interactions": 4,
   "jsx-a11y/no-noninteractive-tabindex": 4,
   "jsx-a11y/no-static-element-interactions": 5,
-  "react-hooks/exhaustive-deps": 18,
-  "react-hooks/set-state-in-effect": 7,
+  "react-hooks/set-state-in-effect": 2,
 };
 // ESLint directives without a `-- reason`.
-const allowedWithoutReason = 25;
+const allowedWithoutReason = 4;
 
 type Directive = {
   file: string;

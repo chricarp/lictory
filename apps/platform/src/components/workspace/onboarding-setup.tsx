@@ -1,4 +1,3 @@
-import { LoadingState } from "@lictory/ui/spinner";
 import { useEffect, useRef, useState, type KeyboardEvent } from "react";
 import { useRouter as useTanStackRouter } from "@tanstack/react-router";
 import { AnimatePresence, motion } from "motion/react";
@@ -51,64 +50,65 @@ function parseRecipient(raw: string): string | undefined {
 
 type InviteResult = { recipient: string; error?: string };
 
+// The browser-only draft and an unanswered setup attempt, read when setup
+// opens; never another user's partition.
+function restoreSetup(storageKey: string, organizationId: string) {
+  let draft = emptyDraft;
+  let attempt: Mutation | undefined;
+  try {
+    const saved = sessionStorage.getItem(storageKey);
+    if (saved) {
+      const parsed = draftSchema.safeParse(JSON.parse(saved));
+      if (parsed.success) draft = parsed.data;
+    }
+    const submitted = sessionStorage.getItem(`${storageKey}:attempt`);
+    if (submitted) {
+      const parsed = mutationSchema.safeParse(JSON.parse(submitted));
+      if (
+        parsed.success &&
+        parsed.data.organizationId === organizationId &&
+        parsed.data.command.type === "createProject" &&
+        parsed.data.command.setup
+      ) {
+        attempt = parsed.data;
+        draft = { ...draft, step: steps.people };
+      }
+    }
+  } catch {
+    /* Storage is optional; server decisions remain authoritative. */
+  }
+  return { draft, attempt };
+}
+
 export function OnboardingSetup({ canCreate = true }: { canCreate?: boolean }) {
   const { organization, userId, directory, reconnect, applyConfirmed } =
     useWorkspace();
   const finishSetup = useFinishSetup();
   const navigator = useTanStackRouter();
   const storageKey = draftKey(userId, organization.id);
-  const [draft, setDraft] = useState<Draft>(emptyDraft);
+  // The workspace remounts per organization, so the key is fixed here.
+  const [restored] = useState(() => restoreSetup(storageKey, organization.id));
+  const [draft, setDraft] = useState<Draft>(restored.draft);
   const [direction, setDirection] = useState(1);
-  const [loaded, setLoaded] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string>();
-  const attempt = useRef<Mutation | undefined>(undefined);
-  const [uncertain, setUncertain] = useState(false);
+  const attempt = useRef<Mutation | undefined>(restored.attempt);
+  const [uncertain, setUncertain] = useState(restored.attempt !== undefined);
   // Setup is saved; these invitations still need delivery confirmation.
   const [invited, setInvited] = useState<{
     projectId: string;
     results: InviteResult[];
   }>();
   const container = useRef<HTMLFormElement>(null);
-  const previousStep = useRef(draft.step);
-  // Restore a browser-only draft after hydration; do not read another user's partition.
-  /* eslint-disable react-hooks/set-state-in-effect */
+  // A restored later step moves focus to its heading, as any step change does.
+  const previousStep = useRef(emptyDraft.step);
   useEffect(() => {
     try {
-      const saved = sessionStorage.getItem(storageKey);
-      if (saved) {
-        const parsed = draftSchema.safeParse(JSON.parse(saved));
-        if (parsed.success) setDraft(parsed.data);
-      }
-      const submitted = sessionStorage.getItem(`${storageKey}:attempt`);
-      if (submitted) {
-        const parsed = mutationSchema.safeParse(JSON.parse(submitted));
-        if (
-          parsed.success &&
-          parsed.data.organizationId === organization.id &&
-          parsed.data.command.type === "createProject" &&
-          parsed.data.command.setup
-        ) {
-          attempt.current = parsed.data;
-          setUncertain(true);
-          setDraft((d) => ({ ...d, step: steps.people }));
-        }
-      }
+      sessionStorage.setItem(storageKey, JSON.stringify(draft));
     } catch {
-      /* Storage is optional; server decisions remain authoritative. */
+      /* Private browsers may disable storage. */
     }
-    setLoaded(true);
-  }, [storageKey, organization.id]);
-  /* eslint-enable react-hooks/set-state-in-effect */
-  useEffect(() => {
-    if (loaded) {
-      try {
-        sessionStorage.setItem(storageKey, JSON.stringify(draft));
-      } catch {
-        /* Private browsers may disable storage. */
-      }
-    }
-  }, [loaded, draft, storageKey]);
+  }, [draft, storageKey]);
   useEffect(() => {
     if (previousStep.current !== draft.step)
       container.current?.querySelector("h1")?.focus({ preventScroll: true });
@@ -315,12 +315,6 @@ export function OnboardingSetup({ canCreate = true }: { canCreate?: boolean }) {
         <Button size="lg" variant="secondary" onClick={reconnect}>
           Check again
         </Button>
-      </OnboardingFrame>
-    );
-  if (!loaded)
-    return (
-      <OnboardingFrame title={`Set up ${organization.name} · Lictory`}>
-        <LoadingState label="Opening your setup" />
       </OnboardingFrame>
     );
   if (invited) {

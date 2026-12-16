@@ -1,6 +1,7 @@
 import {
   useCallback,
   useEffect,
+  useEffectEvent,
   useId,
   useMemo,
   useRef,
@@ -154,13 +155,15 @@ export function LiveDraft(props: LiveDraftProps) {
   const [session, setSession] = useState<DraftSession | null>(null);
   // Reopening (after the service refused an edit) starts a new session.
   const [opening, setOpening] = useState(0);
+  // The person's name is set once per connection.
   const name = memberName(userId);
+  const nameNow = useEffectEvent(() => name);
   useEffect(() => {
     // The session is a connection to the collaboration service, opened and
     // closed with the effect (StrictMode-safe).
     const next = new DraftSession(documentName, {
       userId,
-      name,
+      name: nameNow(),
       color: personColor(userId),
     });
     // eslint-disable-next-line react-hooks/set-state-in-effect -- the session is an external connection created by this effect
@@ -174,8 +177,6 @@ export function LiveDraft(props: LiveDraftProps) {
       });
       setSession(null);
     };
-    // The person's name is set once per connection.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [documentName, userId, recoveryKey, opening]);
   if (!session) return <ConnectingPlaceholder />;
   return (
@@ -198,6 +199,12 @@ class Latest<T> {
   set(value: T) {
     this.value = value;
   }
+}
+
+// Who a caret belongs to, named as the workspace knows them when the editor
+// opens: a later rename does not rebuild the editor.
+export function caretUser(userId: string, memberName: (id: string) => string) {
+  return { userId, name: memberName(userId), color: personColor(userId) };
 }
 
 export function caretElement(user: Record<string, unknown>) {
@@ -399,11 +406,8 @@ function DraftEditor({
     [fileInputId],
   );
 
-  const user = useMemo(
-    () => ({ userId, name: memberName(userId), color: personColor(userId) }),
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-    [userId],
-  );
+  const [user, setUser] = useState(() => caretUser(userId, memberName));
+  if (user.userId !== userId) setUser(caretUser(userId, memberName));
   const { id: draftId, epoch } = line.draft;
   const editor = useEditor(
     {

@@ -1,4 +1,4 @@
-import { createContext, useContext, useMemo, type ReactNode } from "react";
+import { createContext, useContext, useState, type ReactNode } from "react";
 import {
   navSections,
   type NavBadge,
@@ -12,6 +12,15 @@ import { useAnnounceChange } from "@lictory/platform/components/shell/announcer"
 
 type Badges = ReadonlyMap<string, NavBadge>;
 const NavBadgesContext = createContext<Badges>(new Map());
+
+function badgeMap(read: (NavBadge | null)[]): Badges {
+  const map = new Map<string, NavBadge>();
+  navSections.forEach((section, index) => {
+    const badge = read[index];
+    if (badge && (badge.count > 0 || badge.dot)) map.set(section.id, badge);
+  });
+  return map;
+}
 
 // Reads every section's badge once for the whole shell: the sidebar (full,
 // compact or in the phone drawer), the phone's menu button and the desktop
@@ -29,16 +38,10 @@ export function NavBadgesProvider({ children }: { children: ReactNode }) {
         : "",
     )
     .join("|");
-  const badges = useMemo<Badges>(() => {
-    const map = new Map<string, NavBadge>();
-    navSections.forEach((section, index) => {
-      const badge = read[index];
-      if (badge && (badge.count > 0 || badge.dot)) map.set(section.id, badge);
-    });
-    return map;
-    // The key captures every badge's content.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [key]);
+  // One map per content: the key captures every badge's content.
+  const [shown, setShown] = useState(() => ({ key, badges: badgeMap(read) }));
+  if (shown.key !== key) setShown({ key, badges: badgeMap(read) });
+  const { badges } = shown;
   // What waits on me in this organization (the Inbox's Waiting on you, mentions and
   // direct messages), one source of the desktop badge: the dock shows the
   // numbers the sidebar shows (the bridge sums sources and alone calls
