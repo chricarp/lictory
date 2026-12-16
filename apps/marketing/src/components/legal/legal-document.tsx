@@ -4,6 +4,7 @@ import { PrivacyPreferencesButton } from "@lictory/marketing/components/consent/
 import { Logo } from "@lictory/ui/logo";
 import { LegalOperator } from "@lictory/marketing/components/legal/legal-operator";
 import { GetStartedTextLink } from "@lictory/marketing/components/marketing/get-started-cta";
+import { SiteBehaviors } from "@lictory/marketing/components/site-behaviors";
 import { legalVersion } from "@lictory/marketing/lib/site";
 
 /** A table shown after a section's text; the first column is a name. */
@@ -36,6 +37,7 @@ export function LegalDocument({
           <Logo />
           <GetStartedTextLink className="rounded text-sm text-muted-foreground outline-none hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring" />
         </div>
+        <SiteBehaviors />
       </header>
       <main
         id="main-content"
