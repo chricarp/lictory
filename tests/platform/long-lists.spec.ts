@@ -121,5 +121,9 @@ test("a long backlog moves a row to the bottom and keeps focus on it", async ({
     name: `Move ${key}, ${COUNT} of ${COUNT} in Backlog`,
   });
   await expect(moved).toBeFocused();
+  // It stays drawn where it went: scrolling to it shows the row itself,
+  // still focused.
+  await moved.scrollIntoViewIfNeeded();
   await expect(moved).toBeInViewport();
+  await expect(moved).toBeFocused();
 });
