@@ -54,7 +54,7 @@ import {
   InstanceAdminError,
   recordInstanceAudit,
   type InstanceActor,
-} from "@lictory/core/domain/instance-admin";
+} from "@lictory/core/domain/instance-audit";
 import { refreshAiAvailability } from "@lictory/core/domain/ai";
 import { listenForSignals } from "@lictory/core/jobs/listener";
 

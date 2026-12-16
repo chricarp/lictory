@@ -1,4 +1,4 @@
-import { PostHog } from "posthog-node";
+import type { PostHog } from "posthog-node";
 import type { AnalyticsProperties } from "@lictory/core/lib/analytics/events";
 import { analyticsEventId } from "@lictory/core/lib/analytics/identity";
 import {
@@ -11,10 +11,12 @@ import { posthogServerConfig } from "@lictory/core/lib/analytics/config";
 const configuration = () => posthogServerConfig();
 
 let client: PostHog | undefined;
-function getClient() {
+// The SDK loads with the first event of an installation that sends them.
+async function getClient() {
   const config = configuration();
   if (!config) return;
   const { token, host } = config;
+  const { PostHog } = await import("posthog-node");
   client ??= new PostHog(token, {
     host,
     flushAt: 1,
@@ -53,7 +55,7 @@ export function trackServer(
   // Pending deliveries are awaited on shutdown by `flushAnalytics`.
   const delivery = (async () => {
     try {
-      const sdk = getClient();
+      const sdk = await getClient();
       if (!sdk) return;
       await sdk.captureImmediate({
         distinctId: userId,

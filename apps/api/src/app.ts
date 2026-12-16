@@ -59,13 +59,19 @@ export function createApp(options: { draining?: () => boolean } = {}) {
   const mcpRequests = tokenBuckets(MCP_RATE);
 
   app.get("/healthz", (c) => c.text("ok"));
-  // Ready while the database answers and the process is not draining.
+  // Ready while the database answers and the process is not draining. An
+  // answer counts for 30 s, so the health check (every 10 s) and monitors
+  // query PostgreSQL at most twice a minute; a failure is never reused.
+  let databaseAnsweredAt = Number.NEGATIVE_INFINITY;
   app.get("/readyz", async (c) => {
     if (options.draining?.()) return c.text("draining", 503);
+    if (performance.now() - databaseAnsweredAt < 30_000) return c.text("ready");
     try {
       await db.execute(sql`select 1`);
+      databaseAnsweredAt = performance.now();
       return c.text("ready");
     } catch {
+      databaseAnsweredAt = Number.NEGATIVE_INFINITY;
       return c.text("database unavailable", 503);
     }
   });

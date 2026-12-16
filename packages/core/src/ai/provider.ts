@@ -15,7 +15,7 @@
 // removed, so they are unset for them as they are for Lictory (lib/env.ts).
 import { createHash } from "node:crypto";
 import { lookup as lookupAddress, type LookupAddress } from "node:dns";
-import { Agent } from "undici";
+import type { Agent } from "undici";
 import type { LanguageModel, TranscriptionModel } from "ai";
 import {
   dictationConfig,
@@ -75,7 +75,7 @@ const refused = () =>
 
 // Every connection checks the addresses it is about to use, so a name that
 // resolves differently at connect time (DNS rebinding) is caught too.
-const guardedAgent = new Agent({
+const guardedConnections: Agent.Options = {
   connect: {
     lookup: (hostname, options, callback) => {
       lookupAddress(hostname, { ...options, all: true }, (error, found) => {
@@ -92,7 +92,14 @@ const guardedAgent = new Agent({
       });
     },
   },
-});
+};
+// undici loads with the first guarded request, not with the server; every
+// request waits for its guarded agent.
+let guardedAgent: Promise<Agent> | undefined;
+const agent = () =>
+  (guardedAgent ??= import("undici").then(
+    ({ Agent }) => new Agent(guardedConnections),
+  ));
 
 /**
  * The fetch for endpoints entered in the admin console: they must not reach
@@ -119,7 +126,7 @@ export const guardedFetch = (async (
     return await fetch(input, {
       ...init,
       redirect: "error",
-      dispatcher: guardedAgent,
+      dispatcher: await agent(),
     } as RequestInit);
   } catch (error) {
     const cause = (error as { cause?: unknown }).cause;

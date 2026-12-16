@@ -1,10 +1,5 @@
 import { createHash } from "node:crypto";
-import {
-  formatFromBytes,
-  formatFromExtension,
-  toMarkdownBytes,
-  type Format,
-} from "@firecrawl/anydoc";
+import type { Format } from "@firecrawl/anydoc";
 import {
   MAX_CONTEXT_CONTENT,
   MAX_CONTEXT_DOCUMENT_SIZE,
@@ -52,6 +47,10 @@ export async function convertDocument(
       throw new ConversionError("The file is not readable text.");
     format = extension === "txt" ? "text" : "markdown";
   } else {
+    // The converter's native library loads with the first document, not
+    // with the server.
+    const { formatFromBytes, formatFromExtension, toMarkdownBytes } =
+      await import("@firecrawl/anydoc");
     // Content decides the format; the extension only names signature-less
     // formats such as CSV.
     const detected: Format | null =

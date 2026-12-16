@@ -1,0 +1,15 @@
+#!/bin/bash
+# lictory-healthcheck <path> [port]: the container health check of the API,
+# worker and collaboration service. Exits 0 when http://127.0.0.1:<port><path>
+# (port: $PORT by default) answers with a 2xx status, like fetch's `ok`.
+#
+# Plain bash over /dev/tcp: a probe costs about 25 ms of CPU, docker exec
+# included, where starting Node for one fetch cost 144 ms, 14 times a minute
+# across the services. The check's timeout bounds a connection that never
+# answers.
+path=${1:?usage: lictory-healthcheck <path> [port]}
+port=${2:-${PORT:?set PORT or pass the port}}
+exec 3<>"/dev/tcp/127.0.0.1/$port" 2>/dev/null || exit 1
+printf 'GET %s HTTP/1.0\r\nHost: 127.0.0.1\r\nConnection: close\r\n\r\n' "$path" >&3
+IFS=' ' read -r -t 4 _ status _ <&3 || exit 1
+[[ $status == 2[0-9][0-9] ]]

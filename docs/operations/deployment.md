@@ -454,7 +454,7 @@ timeouts even when Caddy considers the configuration valid.
 
 | Check                       | Where                                                                                                                     |
 | --------------------------- | ------------------------------------------------------------------------------------------------------------------------- |
-| API liveness / readiness    | `GET /healthz`, `GET /readyz` (container health check uses `/readyz`)                                                     |
+| API liveness / readiness    | `GET /healthz`, `GET /readyz` (container health check uses `/readyz`; the database answered within 30 s)                  |
 | zero-cache                  | `GET /keepalive` inside the network (health check, monitor)                                                               |
 | Collaboration               | `GET /livez`, `GET /readyz` inside the network (health check uses `/readyz`: owner lock held, not shutting down)          |
 | Worker, proxy               | Container health checks                                                                                                   |

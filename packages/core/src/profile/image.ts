@@ -1,4 +1,3 @@
-import sharp from "sharp";
 import { sniffLogo } from "@lictory/core/branding/logo";
 import { MAX_PROFILE_PHOTO_SIZE } from "@lictory/core/profile/photo";
 
@@ -17,6 +16,9 @@ export async function normalizePhoto(bytes: Uint8Array) {
     throw new PhotoError("Choose a photo smaller than 4 MB.", 413);
   if (!sniffLogo(bytes))
     throw new PhotoError("Choose a JPEG, PNG or WebP photo.", 415);
+  // The image library and its native binary load with the first photo, not
+  // with the server; a failure to load is not the photo's fault.
+  const { default: sharp } = await import("sharp");
   try {
     // Decode untrusted pixels, bound memory, honor orientation, and strip all
     // metadata. Only the first frame is used, keeping avatars static.

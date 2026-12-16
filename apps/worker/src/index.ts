@@ -10,7 +10,6 @@ import {
 } from "@lictory/core/domain/ai-settings";
 import { flushAnalytics } from "@lictory/core/lib/analytics/server";
 import { mailTransportSummary } from "@lictory/core/lib/mailer";
-import { flushPosthogLogs } from "@lictory/core/lib/posthog-logs";
 import { startHealthServer } from "@lictory/worker/health";
 import { workerConfig, workerJobs } from "@lictory/worker/jobs";
 import { describeError, jsonLog as log } from "@lictory/worker/log";
@@ -123,7 +122,13 @@ async function shutdown(signal: string) {
     });
   health.closeAllConnections();
   await new Promise<void>((resolve) => health.close(() => resolve()));
-  await Promise.allSettled([flushAnalytics(2_000), flushPosthogLogs()]);
+  // The PostHog log exporter (OpenTelemetry) loads here, not at startup.
+  await Promise.allSettled([
+    flushAnalytics(2_000),
+    import("@lictory/core/lib/posthog-logs").then((logs) =>
+      logs.flushPosthogLogs(),
+    ),
+  ]);
   await database.close(finished ? 5 : 1).catch(() => undefined);
   log("info", "worker.stopped", {
     signal,
