@@ -172,7 +172,7 @@ COPY --chmod=0755 deploy/docker/healthcheck /usr/local/bin/lictory-healthcheck
 USER node
 EXPOSE 3002
 HEALTHCHECK --start-interval=1s --interval=10s --timeout=5s --start-period=30s --retries=3 \
-  CMD ["lictory-healthcheck", "/readyz"]
+  CMD lictory-healthcheck /readyz "${PORT:-3002}"
 CMD ["node", "--enable-source-maps", "apps/api/dist/index.js"]
 
 FROM node:24.23-trixie-slim@sha256:83079001d4ca6bf276035aa1c7b819b9542fc87a858a4fdc52ccc014bbf92143 AS marketing

@@ -232,10 +232,9 @@ export function watchAiSettings(
   const listener = url
     ? listenForSignals(url, AI_SETTINGS_CHANNEL, {
         onSignal: reload,
-        // Announcements sent while not listening are gone.
-        onListening: (reconnected) => {
-          if (reconnected) reload();
-        },
+        // Announcements sent while not listening are gone, also those sent
+        // between this process's first read and its first LISTEN.
+        onListening: () => reload(),
         onLost: () => undefined,
       })
     : undefined;

@@ -99,6 +99,11 @@ let guardedAgent: Promise<Agent> | undefined;
 const agent = () =>
   (guardedAgent ??= import("undici").then(
     ({ Agent }) => new Agent(guardedConnections),
+    (error: unknown) => {
+      // The next request tries the load again; this one fails, guarded.
+      guardedAgent = undefined;
+      throw error;
+    },
   ));
 
 /**

@@ -207,8 +207,12 @@ function sharedConnection(
       if (!probe) startProbe();
       // Without a connection and no reconnect pending: connect.
       if (!client && retry === undefined) void connect();
-      else if (client && active)
-        void listenAll(client).catch((error: unknown) => lost(client!, error));
+      else if (client && active) {
+        // The connection this LISTEN went to, not whichever is current when
+        // it fails: by then `client` may be null or a new connection.
+        const current = client;
+        void listenAll(current).catch((error: unknown) => lost(current, error));
+      }
       return {
         listening: () => subscriber.listening && active,
         async close() {
