@@ -40,7 +40,17 @@ release="${LICTORY_RELEASE_DIR:-$home/current}"
 # LICTORY_DATABASE=external: the database runs elsewhere (a managed service
 # or your own server); the release's override removes the bundled postgres.
 files=(--file "$release/compose.production.yaml")
-database=$(grep -E '^LICTORY_DATABASE=' "$home/.env" | tail -n 1 | cut -d= -f2- | tr -d "\"'" || true)
+# The last LICTORY_DATABASE= and LICTORY_HOST_MODEL_SERVER= lines, without
+# quotes: read by the shell, since every Compose call of lictory starts here.
+database="" host_models=""
+while IFS= read -r line || [ -n "$line" ]; do
+  case "$line" in
+    LICTORY_DATABASE=*) database="${line#*=}" ;;
+    LICTORY_HOST_MODEL_SERVER=*) host_models="${line#*=}" ;;
+  esac
+done <"$home/.env"
+database="${database//[\"\']/}"
+host_models="${host_models//[\"\']/}"
 case "${database:-bundled}" in
   bundled) ;;
   external)
@@ -58,7 +68,6 @@ esac
 
 # LICTORY_HOST_MODEL_SERVER=true: an AI model server runs on this machine and
 # the API and worker reach it as host.docker.internal.
-host_models=$(grep -E '^LICTORY_HOST_MODEL_SERVER=' "$home/.env" | tail -n 1 | cut -d= -f2- | tr -d "\"'" || true)
 case "${host_models:-false}" in
   true)
     [ -f "$release/compose.host-models.yaml" ] || {

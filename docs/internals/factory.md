@@ -155,7 +155,9 @@ runner's time), which the runner's page shows; a runner that sends no
 `lastError` (older than the field) keeps what was stored. Online is
 derived from the last heartbeat; the projection records heartbeats at most
 every 45 seconds, and readers treat a runner as online for about two minutes
-after its last recorded one.
+after its last recorded one. So a runner beats every 15 seconds while it has
+sessions (each beat renews their leases) and every 45 seconds without; a
+failed beat or a new problem goes out at the next 15-second tick.
 
 Each organization with a hosted agent also has one **hosted runner**
 (`runner.hosted`, "Lictory (hosted)"), created with its first hosted agent:

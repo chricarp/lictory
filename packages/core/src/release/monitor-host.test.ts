@@ -48,8 +48,9 @@ ${body}
   recorder(
     "docker",
     `if (args[0] === "info") console.log(${JSON.stringify(base)});
-else if (args[0] === "inspect") console.log(${JSON.stringify(state)});
-else if (args.includes("ps")) console.log("container-id");
+// One inspect for every container of the environment: "service state".
+else if (args[0] === "inspect") console.log(args.slice(3).map((id) => id.replace(/^id-/, "") + " " + ${JSON.stringify(state)}).join("\\n"));
+else if (args.includes("ps")) console.log(["postgres", "zero-cache", "api", "worker", "collaboration", "proxy"].map((s) => "id-" + s).join("\\n"));
 else if (args.includes("run")) process.exit(Number(process.env.FAKE_OPS_EXIT ?? 0));`,
   );
   recorder("curl", "");

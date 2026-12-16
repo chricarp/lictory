@@ -2,7 +2,11 @@ import { chmod, mkdir, readFile, rename, writeFile } from "node:fs/promises";
 import { homedir, platform } from "node:os";
 import { dirname, join } from "node:path";
 import { z } from "zod";
-import { harnessIds, isolationModes } from "@lictory/core/factory/protocol";
+import {
+  HEARTBEAT_SECONDS,
+  harnessIds,
+  isolationModes,
+} from "@lictory/core/factory/protocol";
 // The product version, which release builds set in the root package.json
 // (scripts/inject-release-version.ts) before compiling the binaries.
 import { version } from "../../../package.json" with { type: "json" };
@@ -133,6 +137,10 @@ export async function readState(home = homeDirectory()) {
     return null;
   }
 }
+
+// A daemon writes its state at least this often; older state is not a
+// running runner (see runnerLiveness).
+export const STATE_STALE_MS = 3 * HEARTBEAT_SECONDS * 1000;
 
 // Whether the runner that wrote `state` is still running: its process
 // exists and it wrote the file recently. The age check keeps a stale file
