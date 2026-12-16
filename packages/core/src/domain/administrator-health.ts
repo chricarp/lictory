@@ -212,7 +212,7 @@ async function replicationProblem(
       select slot_name as name, active, wal_status as "walStatus",
         pg_wal_lsn_diff(pg_current_wal_lsn(), confirmed_flush_lsn)::bigint as lag
       from pg_replication_slots
-      where slot_type = 'logical' and database = current_database()`)) as unknown as {
+      where slot_type = 'logical' and database = current_database()`)) as {
       name: string;
       active: boolean;
       walStatus: string | null;

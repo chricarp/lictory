@@ -21,7 +21,17 @@ type FakeElement = {
   checkVisibility?: (options?: { visibilityProperty?: boolean }) => boolean;
   getClientRects?: () => { length: number };
   closest: (selector: string) => FakeElement | null;
+  // EventTarget's members, so a fake element is an event target as it is.
+  addEventListener: () => void;
+  removeEventListener: () => void;
+  dispatchEvent: () => boolean;
 };
+
+// The fake as the list or container `canListHandleKey` takes: it has only the
+// members the function reads.
+function dom(el: FakeElement): HTMLElement {
+  return el as unknown as HTMLElement;
+}
 
 function matchesSelector(el: FakeElement, selector: string): boolean {
   const parts = selector.split(",").map((s) => s.trim());
@@ -67,6 +77,9 @@ function makeElement(
       }
       return false;
     },
+    addEventListener: () => undefined,
+    removeEventListener: () => undefined,
+    dispatchEvent: () => true,
     closest: (selector: string) => {
       let cur: FakeElement | null | undefined = el;
       while (cur) {
@@ -173,7 +186,7 @@ void test("matchShellShortcut handles Mod+K, ?, C, /, [, and G chords", () => {
   };
 
   // Mod+K works even when single-key shortcuts are off and inside an input.
-  const input = makeElement("input") as unknown as EventTarget;
+  const input = makeElement("input");
   assert.deepEqual(
     matchShellShortcut(keyEvent("k", { metaKey: true, target: input }), {
       ...base,
@@ -272,48 +285,24 @@ void test("shell single-key shortcuts skip text fields, menus, listboxes and com
   const editableChild = makeElement("span", { parent: editable });
   const plainButton = makeElement("button");
 
-  assert.equal(
-    isShellShortcutBlocked(makeElement("input") as unknown as EventTarget),
-    true,
-  );
-  assert.equal(
-    isShellShortcutBlocked(makeElement("textarea") as unknown as EventTarget),
-    true,
-  );
-  assert.equal(
-    isShellShortcutBlocked(makeElement("select") as unknown as EventTarget),
-    true,
-  );
-  assert.equal(
-    isShellShortcutBlocked(editableChild as unknown as EventTarget),
-    true,
-  );
-  assert.equal(
-    isShellShortcutBlocked(menuItem as unknown as EventTarget),
-    true,
-  );
-  assert.equal(isShellShortcutBlocked(option as unknown as EventTarget), true);
-  assert.equal(
-    isShellShortcutBlocked(combobox as unknown as EventTarget),
-    true,
-  );
-  assert.equal(
-    isShellShortcutBlocked(plainButton as unknown as EventTarget),
-    false,
-  );
+  assert.equal(isShellShortcutBlocked(makeElement("input")), true);
+  assert.equal(isShellShortcutBlocked(makeElement("textarea")), true);
+  assert.equal(isShellShortcutBlocked(makeElement("select")), true);
+  assert.equal(isShellShortcutBlocked(editableChild), true);
+  assert.equal(isShellShortcutBlocked(menuItem), true);
+  assert.equal(isShellShortcutBlocked(option), true);
+  assert.equal(isShellShortcutBlocked(combobox), true);
+  assert.equal(isShellShortcutBlocked(plainButton), false);
 
   // Typing 'c' in an open menu must not trigger create-item.
   assert.deepEqual(
-    matchShellShortcut(
-      keyEvent("c", { target: menuItem as unknown as EventTarget }),
-      {
-        singleKey: true,
-        prefix: null,
-        now: 1000,
-        hasOpenDialog: false,
-        shortcutsOpen: false,
-      },
-    ),
+    matchShellShortcut(keyEvent("c", { target: menuItem }), {
+      singleKey: true,
+      prefix: null,
+      now: 1000,
+      hasOpenDialog: false,
+      shortcutsOpen: false,
+    }),
     { kind: "none", clearPrefix: true },
   );
 });
@@ -337,24 +326,24 @@ void test("canListHandleKey requires visible list, body/list focus, and yields a
   const outsideOption = makeElement("div", { roles: ["option"], parent: body });
 
   const makeDoc = (hasOverlay = false) => ({
-    body: body as unknown as HTMLElement,
-    documentElement: html as unknown as HTMLElement,
+    body: dom(body),
+    documentElement: dom(html),
     querySelector: () => (hasOverlay ? ({} as Element) : null),
   });
 
   // Hidden list (e.g. split-view below 65rem) never handles keys.
   assert.equal(
     canListHandleKey(
-      keyEvent("ArrowDown", { target: body as unknown as EventTarget }),
-      hiddenList as unknown as HTMLElement,
+      keyEvent("ArrowDown", { target: body }),
+      dom(hiddenList),
       makeDoc(),
     ),
     false,
   );
   assert.equal(
     canListHandleKey(
-      keyEvent("j", { target: body as unknown as EventTarget }),
-      hiddenList as unknown as HTMLElement,
+      keyEvent("j", { target: body }),
+      dom(hiddenList),
       makeDoc(),
     ),
     false,
@@ -363,36 +352,36 @@ void test("canListHandleKey requires visible list, body/list focus, and yields a
   // Visible list handles ArrowDown and j when focus is on body, #main, or a row link.
   assert.equal(
     canListHandleKey(
-      keyEvent("ArrowDown", { target: body as unknown as EventTarget }),
-      visibleList as unknown as HTMLElement,
+      keyEvent("ArrowDown", { target: body }),
+      dom(visibleList),
       makeDoc(),
-      container as unknown as HTMLElement,
+      dom(container),
     ),
     true,
   );
   assert.equal(
     canListHandleKey(
-      keyEvent("j", { target: main as unknown as EventTarget }),
-      visibleList as unknown as HTMLElement,
+      keyEvent("j", { target: main }),
+      dom(visibleList),
       makeDoc(),
-      container as unknown as HTMLElement,
+      dom(container),
     ),
     true,
   );
   assert.equal(
     canListHandleKey(
-      keyEvent("ArrowDown", { target: main as unknown as EventTarget }),
-      visibleList as unknown as HTMLElement,
+      keyEvent("ArrowDown", { target: main }),
+      dom(visibleList),
       makeDoc(),
-      container as unknown as HTMLElement,
+      dom(container),
     ),
     true,
   );
   // A hidden list still ignores keys even when focus sits on #main.
   assert.equal(
     canListHandleKey(
-      keyEvent("ArrowDown", { target: main as unknown as EventTarget }),
-      hiddenList as unknown as HTMLElement,
+      keyEvent("ArrowDown", { target: main }),
+      dom(hiddenList),
       makeDoc(),
     ),
     false,
@@ -400,36 +389,36 @@ void test("canListHandleKey requires visible list, body/list focus, and yields a
   // Inside the list's own toolbar, j moves the cursor while arrows stay with the button.
   assert.equal(
     canListHandleKey(
-      keyEvent("j", { target: toolbarButton as unknown as EventTarget }),
-      visibleList as unknown as HTMLElement,
+      keyEvent("j", { target: toolbarButton }),
+      dom(visibleList),
       makeDoc(),
-      container as unknown as HTMLElement,
+      dom(container),
     ),
     true,
   );
   assert.equal(
     canListHandleKey(
       keyEvent("ArrowDown", {
-        target: toolbarButton as unknown as EventTarget,
+        target: toolbarButton,
       }),
-      visibleList as unknown as HTMLElement,
+      dom(visibleList),
       makeDoc(),
-      container as unknown as HTMLElement,
+      dom(container),
     ),
     false,
   );
   assert.equal(
     canListHandleKey(
-      keyEvent("ArrowDown", { target: rowLink as unknown as EventTarget }),
-      visibleList as unknown as HTMLElement,
+      keyEvent("ArrowDown", { target: rowLink }),
+      dom(visibleList),
       makeDoc(),
     ),
     true,
   );
   assert.equal(
     canListHandleKey(
-      keyEvent("j", { target: rowLink as unknown as EventTarget }),
-      visibleList as unknown as HTMLElement,
+      keyEvent("j", { target: rowLink }),
+      dom(visibleList),
       makeDoc(),
     ),
     true,
@@ -438,16 +427,16 @@ void test("canListHandleKey requires visible list, body/list focus, and yields a
   // Arrows on a button inside the list are left to the button.
   assert.equal(
     canListHandleKey(
-      keyEvent("ArrowDown", { target: rowButton as unknown as EventTarget }),
-      visibleList as unknown as HTMLElement,
+      keyEvent("ArrowDown", { target: rowButton }),
+      dom(visibleList),
       makeDoc(),
     ),
     false,
   );
   assert.equal(
     canListHandleKey(
-      keyEvent("ArrowUp", { target: rowButton as unknown as EventTarget }),
-      visibleList as unknown as HTMLElement,
+      keyEvent("ArrowUp", { target: rowButton }),
+      dom(visibleList),
       makeDoc(),
     ),
     false,
@@ -462,16 +451,16 @@ void test("canListHandleKey requires visible list, body/list focus, and yields a
   ]) {
     assert.equal(
       canListHandleKey(
-        keyEvent("ArrowDown", { target: control as unknown as EventTarget }),
-        visibleList as unknown as HTMLElement,
+        keyEvent("ArrowDown", { target: control }),
+        dom(visibleList),
         makeDoc(),
       ),
       false,
     );
     assert.equal(
       canListHandleKey(
-        keyEvent("j", { target: control as unknown as EventTarget }),
-        visibleList as unknown as HTMLElement,
+        keyEvent("j", { target: control }),
+        dom(visibleList),
         makeDoc(),
       ),
       false,
@@ -481,8 +470,8 @@ void test("canListHandleKey requires visible list, body/list focus, and yields a
   // Open dialog or popover blocks list keys.
   assert.equal(
     canListHandleKey(
-      keyEvent("ArrowDown", { target: body as unknown as EventTarget }),
-      visibleList as unknown as HTMLElement,
+      keyEvent("ArrowDown", { target: body }),
+      dom(visibleList),
       makeDoc(true),
     ),
     false,

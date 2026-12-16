@@ -21,11 +21,8 @@ import {
   type RunnerEvent,
   type SessionUsage,
 } from "@lictory/core/factory/protocol";
-import {
-  ProtocolError,
-  describeNetworkError,
-  type RunnerClient,
-} from "@lictory/runner/client";
+import { ProtocolError, describeNetworkError } from "@lictory/runner/client";
+import { fakeClient } from "@lictory/runner/client.test-helper";
 import {
   configSchema,
   containerImageProblem,
@@ -536,7 +533,7 @@ function endingClient() {
     release: () => Promise.resolve({ status: "queued" }),
     model: () => Promise.reject(new Error("no model")),
   };
-  return { session: () => session } as unknown as RunnerClient;
+  return fakeClient(session);
 }
 
 for (const [serverStatus, outcome] of [
@@ -789,7 +786,7 @@ void test("the log narrates a session's waits, steering and answers", async () =
   const run: SessionRun = new SessionRun(
     { ...assignment, sessionUrl: page },
     {
-      client: { session: () => session } as unknown as RunnerClient,
+      client: fakeClient(session),
       config,
       harness: asking,
       workDir: join(scratch, "narrated"),
@@ -926,7 +923,7 @@ void test("an agent that asks a person through Lictory waits after its turn and 
       { summary: "Refunds keep the original currency." },
     ]).find((h) => h.id === "claude-code")!;
     const run = new SessionRun(assignment, {
-      client: { session: () => session } as unknown as RunnerClient,
+      client: fakeClient(session),
       config: { ...config, url },
       harness: {
         ...harness,
@@ -1134,7 +1131,7 @@ void test("the answer to the agent's question comes before messages sent meanwhi
     },
   };
   const run = new SessionRun(assignment, {
-    client: { session: () => session } as unknown as RunnerClient,
+    client: fakeClient(session),
     config,
     harness: turns,
     workDir: join(scratch, "answer-first"),
@@ -1184,7 +1181,7 @@ void test("a lease lost at the end of a turn stops the session without deliverin
     },
   };
   const run = new SessionRun(assignment, {
-    client: { session: () => session } as unknown as RunnerClient,
+    client: fakeClient(session),
     config,
     harness: ending,
     workDir: join(scratch, "lost-at-turn-end"),
@@ -1219,7 +1216,7 @@ void test("a wait on a person that nobody answers fails the session instead of d
     },
   };
   const questionRun = new SessionRun(assignment, {
-    client: { session: () => asked.session } as unknown as RunnerClient,
+    client: fakeClient(asked.session),
     config,
     harness: ending,
     workDir: join(scratch, "unanswered-question"),
@@ -1256,7 +1253,7 @@ void test("a wait on a person that nobody answers fails the session instead of d
     },
   };
   const interruptRun = new SessionRun(assignment, {
-    client: { session: () => idle.session } as unknown as RunnerClient,
+    client: fakeClient(idle.session),
     config,
     harness: interrupted,
     workDir: join(scratch, "unanswered-interrupt"),
@@ -1274,7 +1271,7 @@ void test("a wait on a person that nobody answers fails the session instead of d
     answer: () => null,
   });
   const plainRun = new SessionRun(assignment, {
-    client: { session: () => done.session } as unknown as RunnerClient,
+    client: fakeClient(done.session),
     config,
     harness: ending,
     workDir: join(scratch, "plain-turn"),
@@ -1707,7 +1704,7 @@ void test("the usage a harness reports reaches the server with events and the co
     release: () => Promise.resolve({ status: "queued" }),
   };
   const run = new SessionRun(assignment, {
-    client: { session: () => session } as unknown as RunnerClient,
+    client: fakeClient(session),
     config,
     harness,
     workDir: join(scratch, "usage"),

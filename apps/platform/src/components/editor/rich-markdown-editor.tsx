@@ -2,6 +2,7 @@ import {
   forwardRef,
   useCallback,
   useEffect,
+  useEffectEvent,
   useImperativeHandle,
   useId,
   useRef,
@@ -453,11 +454,13 @@ const RichMarkdownEditor = forwardRef<
       editor.setEditable(!disabled);
   }, [editor, disabled]);
 
+  // Only when the editor appears.
+  const focusOnAppear = useEffectEvent((appeared: Editor) => {
+    if (autoFocus && !disabled)
+      appeared.commands.focus("end", { scrollIntoView: false });
+  });
   useEffect(() => {
-    if (autoFocus && editor && !disabled)
-      editor.commands.focus("end", { scrollIntoView: false });
-    // Only when the editor appears.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
+    if (editor) focusOnAppear(editor);
   }, [editor]);
 
   useImperativeHandle(

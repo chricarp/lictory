@@ -10,6 +10,25 @@ Prefer the harness's built-in browser
 tools (for example a preview panel). If none exist, write or extend a Playwright
 spec in `tests/` and run it with `bun run test:e2e`.
 
+## Find and drive the feature
+
+The [feature map](../../../docs/internals/feature-map.md) lists each module's
+route, the browser specs that open it and their seed helpers. To see one
+running with seeded data, in one command and with nothing to clean up:
+
+```sh
+bun scripts/drive.ts spaces --out <dir>
+```
+
+It starts a private PostgreSQL (Docker), builds and serves the apps on free
+ports (`E2E_PORT_OFFSET`), seeds a workspace, signs its owner in, opens the
+route and writes `screenshot.png`, `trace.zip`
+(`bunx playwright show-trace <dir>/trace.zip`), `video.webm` and `drive.json`,
+then removes everything. `--skip-build` reuses the last build; `--postgres`
+uses your own server. Give a feature richer data in the `recipes` of
+`tests/drive/drive.spec.ts`. On a shared machine, wrap it in
+`flock ~/.cache/lictory-heavy.lock`.
+
 ## Isolate state
 
 Never test against the developer's main database or a shared environment.

@@ -50,7 +50,7 @@ async function subscribe(
   args: Record<string, unknown>,
 ) {
   const query = (
-    queries[name] as unknown as {
+    queries[name] as {
       fn: (input: { args: unknown; ctx: { userID: string } }) => unknown;
     }
   ).fn({ args, ctx: { userID } });

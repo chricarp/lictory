@@ -57,7 +57,7 @@ void test("copies stay inside the bucket", async () => {
       sent.push(command);
       return Promise.resolve({});
     },
-  } as unknown as S3Client;
+  } as S3Client;
   await s3Storage(client, "private-files").copy(
     "organizations/org/files/one",
     "organizations/org/removed-files/one",

@@ -432,11 +432,9 @@ async function render(
   }
   if (message.authorKind === "agent") {
     const [agent] = message.authorAgentId
-      ? await agentDirectory().agents(
-          db as unknown as Tx,
-          message.organizationId,
-          [message.authorAgentId],
-        )
+      ? await agentDirectory().agents(db as Tx, message.organizationId, [
+          message.authorAgentId,
+        ])
       : [];
     const owner =
       names.get(message.onBehalfOfUserId ?? "")?.name ?? "its owner";

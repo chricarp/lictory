@@ -85,7 +85,7 @@ export function meteredDatabase(url: string, options: { max?: number } = {}) {
     });
   const db = drizzle(preparedStatements(countRows(client)), {
     schema,
-  }) as unknown as Database;
+  }) as Database;
   return {
     db,
     client,

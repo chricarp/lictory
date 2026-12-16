@@ -251,7 +251,7 @@ export const mutators = defineMutators({
       const before: Entities = {};
       for (const row of [...listRows, ...itemRows])
         if (row.type !== "directory" && row.type !== "organizationProfile")
-          before[row.key] = row.data as unknown as Entity;
+          before[row.key] = row.data as Entity;
       const disciplines = new Map(
         directory?.disciplines.map((d) => [d.id, d.name]) ?? [],
       );
@@ -309,7 +309,7 @@ async function predictSpaceTree(
       .where("spaceId", spaceId)
       .where("type", "page"),
   );
-  const pages = rows.map((row) => row.data as unknown as SpaceEntityOf<"page">);
+  const pages = rows.map((row) => row.data as SpaceEntityOf<"page">);
   const now = Date.now();
   for (const page of predictPageTree(pages, command, {
     organizationId,

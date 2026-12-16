@@ -80,7 +80,7 @@ for (const outcome of ["waiting", "unread", "viewed", "failed"] as const) {
               input: question("Refund scope"),
             },
           ],
-        } as unknown as ChatMessage,
+        },
       ]);
       await updateChat(db, owner, asking, { title: "Refund limits" });
       const found = await getChatSnapshot(db, owner, asking);

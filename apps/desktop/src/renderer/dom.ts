@@ -30,7 +30,7 @@ export function h<K extends keyof HTMLElementTagNameMap>(
       !key.startsWith("aria-") &&
       !key.startsWith("data-")
     )
-      (element as unknown as Record<string, unknown>)[key] = value;
+      (element as Record<string, unknown>)[key] = value;
     else element.setAttribute(key, value === true ? "" : text(value));
   }
   for (const child of children.flat()) {

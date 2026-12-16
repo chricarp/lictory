@@ -203,7 +203,7 @@ void test("invitation placement applies on acceptance through audited, projected
     .from(s.syncEntity)
     .where(eq(s.syncEntity.organizationId, organizationId));
   const projected = projections.find((p) => p.type === "directory")!
-    .data as unknown as Directory;
+    .data as Directory;
   assert.ok(
     projected.projectMembers.some(
       (m) => m.projectId === projectId && m.userId === userId,

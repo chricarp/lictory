@@ -19,7 +19,7 @@ import type { Space, SpacePage } from "@lictory/platform/data/spaces";
 const org = "org";
 const inSpace = (spaceId: string) => ({ organizationId: org, spaceId });
 const space = (id: string, archivedAt: string | null = null) =>
-  ({ id, archivedAt, name: id }) as unknown as Space;
+  ({ id, archivedAt, name: id }) as Space;
 const page = (
   id: string,
   spaceId: string,

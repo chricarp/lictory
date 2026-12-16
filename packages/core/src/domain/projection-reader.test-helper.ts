@@ -79,7 +79,7 @@ export async function projectedEntities(db: Database, scope: Scope) {
           ? !scope.projectId || r.projectId === scope.projectId
           : Boolean(scope.workItemId) && r.workItemId === scope.workItemId),
     )
-    .map((r) => r.data as unknown as Entity)
+    .map((r) => r.data as Entity)
     .sort(order);
   const directoryRow = rows.find((r) => r.type === "directory");
   return {

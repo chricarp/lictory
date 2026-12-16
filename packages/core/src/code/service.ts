@@ -304,7 +304,7 @@ export function createCodeService(
         .where(and(eq(s.codeEntity.organizationId, organizationId), where))
         .orderBy(desc(s.codeEntity.updatedAt))
         .limit(limit)
-    ).map((r) => r.data as unknown as CodeEntity);
+    ).map((r) => r.data as CodeEntity);
 
   const member = async (userId: string, organizationId: string) =>
     db.transaction((tx) => codeAccess(tx, userId, organizationId));

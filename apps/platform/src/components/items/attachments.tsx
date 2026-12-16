@@ -1,4 +1,10 @@
-import { useCallback, useEffect, useRef, useState } from "react";
+import {
+  useCallback,
+  useEffect,
+  useEffectEvent,
+  useRef,
+  useState,
+} from "react";
 import {
   File as FileIcon,
   FileImage,
@@ -55,24 +61,24 @@ export function Attachments({
   const [error, setError] = useState("");
   const input = useRef<HTMLInputElement>(null);
   const available = useAttachmentsAvailable();
+  const refresh = useEffectEvent(() => {
+    void listFiles(context)
+      .then(setFiles)
+      .catch((e: unknown) =>
+        setError(
+          e instanceof Error ? e.message : "Attachments could not be loaded.",
+        ),
+      );
+  });
+  const { organizationId, workItemId } = context;
   useEffect(() => {
-    const refresh = () => {
-      void listFiles(context)
-        .then(setFiles)
-        .catch((e: unknown) =>
-          setError(
-            e instanceof Error ? e.message : "Attachments could not be loaded.",
-          ),
-        );
-    };
     const uploaded = (event: Event) => {
-      if ((event as CustomEvent<string>).detail === context.workItemId)
-        refresh();
+      if ((event as CustomEvent<string>).detail === workItemId) refresh();
     };
     refresh();
     window.addEventListener("lictory:file-uploaded", uploaded);
     return () => window.removeEventListener("lictory:file-uploaded", uploaded);
-  }, [context.organizationId, context.workItemId]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [organizationId, workItemId]);
   async function add(incoming: FileList | File[]) {
     setBusy(true);
     setError("");

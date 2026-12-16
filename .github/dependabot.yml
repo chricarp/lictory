@@ -10,6 +10,30 @@ updates:
       default-days: 7
     open-pull-requests-limit: 5
     groups:
+      # Development-dependency patches without the build-critical tools, as
+      # one pull request a person-configured Autopilot policy can target
+      # (docs/operations/agent-first-sdlc.md, step 5.2). Nothing merges it
+      # automatically. Dependabot puts a dependency in the first group it
+      # matches, so this group stays above `development`, which takes the
+      # excluded tools and minor updates.
+      development-patch:
+        dependency-type: development
+        update-types: [patch]
+        exclude-patterns:
+          - "@vercel/nft"
+          - "esbuild"
+          - "typescript"
+          - "typescript-eslint"
+          - "@typescript-eslint/*"
+          - "eslint"
+          - "eslint-*"
+          - "@eslint/*"
+          - "next"
+          - "@next/*"
+          - "*playwright*"
+          - "bun"
+          - "bun-types"
+          - "@types/bun"
       development:
         dependency-type: development
         update-types: [minor, patch]

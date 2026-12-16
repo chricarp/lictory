@@ -209,7 +209,7 @@ test("two editors write one live draft, publish it, and a reader sees the publis
   // flash "Saving…" and "Saved" with each one.
   await ada.page.evaluate(() => {
     const shown: string[] = [];
-    (window as unknown as { saveStates: string[] }).saveStates = shown;
+    (window as typeof window & { saveStates: string[] }).saveStates = shown;
     const read = () =>
       document.querySelector('[data-testid="draft-save-state"]')?.textContent;
     new MutationObserver(() => {
@@ -230,7 +230,7 @@ test("two editors write one live draft, publish it, and a reader sees the publis
   );
   await expect(saved(ada.page)).toBeVisible();
   const saveStates = await ada.page.evaluate(
-    () => (window as unknown as { saveStates: string[] }).saveStates,
+    () => (window as typeof window & { saveStates: string[] }).saveStates,
   );
   // "Saving…" once, "Saved" once typing stopped. A loaded machine that
   // pauses typing for over a second shows "Saved" in the pause, which is

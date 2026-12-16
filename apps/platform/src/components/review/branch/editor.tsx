@@ -288,12 +288,11 @@ function BranchEditorBody({
   // The breakdown sits below the live editor, which loads on its own: focus
   // moves there once it has mounted.
   const [focusBreakdown, setFocusBreakdown] = useState(false);
+  const breakdownRequested = canEdit && breakdownFocus === branch.id;
+  if (breakdownRequested && !focusBreakdown) setFocusBreakdown(true);
   useEffect(() => {
-    if (breakdownFocus !== branch.id || !canEdit) return;
-    breakdownFocus = null;
-    // eslint-disable-next-line react-hooks/set-state-in-effect -- consumes a one-time request from the "Propose breakdown" action
-    setFocusBreakdown(true);
-  }, [branch.id, canEdit]);
+    if (focusBreakdown && breakdownFocus === branch.id) breakdownFocus = null;
+  }, [focusBreakdown, branch.id]);
   const breakdownRef = useCallback(
     (section: HTMLDivElement | null) => {
       if (!section || !focusBreakdown) return;
@@ -389,22 +388,18 @@ function BranchEditorBody({
   };
   // Breakdown edits start from the head they were made on; an untouched
   // breakdown (or one the head now equals) follows the branch.
-  useEffect(() => {
-    if (
-      head.id !== draft.baseCommitId &&
-      (!breakdownChanged ||
-        sameProposedChildren(head.proposedChildren, draft.proposedChildren))
-    ) {
-      // eslint-disable-next-line react-hooks/set-state-in-effect
-      setDraft((d) => ({
-        ...d,
-        title: head.title,
-        content: head.content,
-        proposedChildren: head.proposedChildren,
-        baseCommitId: head.id,
-      }));
-    }
-  }, [head, breakdownChanged, draft.proposedChildren, draft.baseCommitId]);
+  if (
+    head.id !== draft.baseCommitId &&
+    (!breakdownChanged ||
+      sameProposedChildren(head.proposedChildren, draft.proposedChildren))
+  )
+    setDraft((d) => ({
+      ...d,
+      title: head.title,
+      content: head.content,
+      proposedChildren: head.proposedChildren,
+      baseCommitId: head.id,
+    }));
   const history = ancestry(commits, head.id);
   const main = branches.find(isMain);
   const mainHead = commits.find((c) => c.id === main?.headId);

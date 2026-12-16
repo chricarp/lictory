@@ -186,7 +186,7 @@ function checkResult(report: AiCheckReport) {
         : "Some features will fail with these settings. See docs/operations/ai-providers.md.",
   );
   return {
-    json: report as unknown as Record<string, unknown>,
+    json: report as Record<string, unknown>,
     text: lines.join("\n"),
     code: report.ok ? 0 : 1,
   };

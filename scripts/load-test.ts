@@ -70,7 +70,7 @@ async function seed() {
   const url = process.env.DATABASE_URL;
   if (!url) throw new Error("DATABASE_URL is required.");
   const client = postgres(url, { max: 10, onnotice: () => undefined });
-  const db = drizzle(client, { schema: s }) as unknown as Database;
+  const db = drizzle(client, { schema: s }) as Database;
   const orgs = env("LOAD_ORGS", 10);
   const members = env("LOAD_MEMBERS", 10);
   const projects = env("LOAD_PROJECTS", 2);
@@ -169,7 +169,7 @@ async function seed() {
           .select({ data: s.syncEntity.data })
           .from(s.syncEntity)
           .where(eq(s.syncEntity.key, `directory:${organizationId}`))
-      )[0]!.data as unknown as Omit<Directory, "organizations">;
+      )[0]!.data as Omit<Directory, "organizations">;
     for (let p = 0; p < projects; p++) {
       const projectId = crypto.randomUUID();
       await command({
@@ -422,7 +422,7 @@ async function load() {
       // A property change: the server recomputes the item summary and
       // rewrites its projection, which every member's list subscription sees.
       const current = (
-        view.data as unknown as { key: string; data: { priority?: string } }[]
+        view.data as { key: string; data: { priority?: string } }[]
       ).find((row) => row.key === key)?.data.priority;
       const choices = (["low", "medium", "high", "urgent"] as const).filter(
         (p) => p !== current,

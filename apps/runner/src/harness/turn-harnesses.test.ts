@@ -15,7 +15,8 @@ import type { AddressInfo } from "node:net";
 import { join } from "node:path";
 import { after, test } from "node:test";
 import type { Assignment } from "@lictory/core/factory/protocol";
-import { ProtocolError, type RunnerClient } from "@lictory/runner/client";
+import { ProtocolError } from "@lictory/runner/client";
+import { fakeClient } from "@lictory/runner/client.test-helper";
 import { configSchema } from "@lictory/runner/config";
 import { gemini } from "@lictory/runner/harness/gemini";
 import { opencode, opencodeReadiness } from "@lictory/runner/harness/opencode";
@@ -1272,7 +1273,7 @@ for (const [id, harness, version, lines] of [
     };
     const logs: string[] = [];
     const run = new SessionRun(assignment, {
-      client: { session: () => session } as unknown as RunnerClient,
+      client: fakeClient(session),
       config: configSchema.parse({
         url: "https://lictory.example.test",
         runnerId: "r",

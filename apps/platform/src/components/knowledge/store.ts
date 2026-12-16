@@ -55,15 +55,16 @@ export function useItemKnowledge(item: { id: string; revisionId: string }) {
     { ttl: TTL },
   );
   const { rows, loaded } = useEntities(raw, result);
+  // The item's identity is its id and revision.
+  const { id, revisionId } = item;
   const knowledge = useMemo(
-    () => itemKnowledge(rows, lookup, item),
-    // eslint-disable-next-line react-hooks/exhaustive-deps -- the item's identity is its id and revision
-    [rows, lookup, item.id, item.revisionId],
+    () => itemKnowledge(rows, lookup, { id, revisionId }),
+    [rows, lookup, id, revisionId],
   );
   // The same count lists and previews show ("N pages").
   const count = useMemo(
-    () => pageCountsByItem(rows, lookup).get(item.id) ?? 0,
-    [rows, lookup, item.id],
+    () => pageCountsByItem(rows, lookup).get(id) ?? 0,
+    [rows, lookup, id],
   );
   return { knowledge, loaded, count };
 }

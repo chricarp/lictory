@@ -68,9 +68,9 @@ test("a person runs an agent on their own runner, steers it and approves what it
   const badge = () =>
     page.evaluate(
       () =>
-        (window as unknown as { desktopBadges: number[] }).desktopBadges.at(
-          -1,
-        ) ?? 0,
+        (
+          window as typeof window & { desktopBadges: number[] }
+        ).desktopBadges.at(-1) ?? 0,
     );
   await signIn(page, seeded.owner.email);
 

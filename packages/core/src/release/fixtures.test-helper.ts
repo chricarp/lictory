@@ -227,7 +227,7 @@ export class GitHubFixture {
       const name = url.searchParams.get("name")!;
       // Release manifests are parsed; every other asset keeps its bytes.
       if (json && name === "release-manifest.json")
-        this.assets.set(assetId, body as unknown as Manifest);
+        this.assets.set(assetId, body as Manifest);
       else
         this.files.set(
           assetId,

@@ -5,6 +5,7 @@ node_modules/
 .agents/skills/*
 !.agents/skills/test-lictory-app/
 !.agents/skills/lictory-product/
+!.agents/skills/triage-red-run/
 
 # Next.js
 .next/

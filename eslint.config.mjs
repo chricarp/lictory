@@ -22,6 +22,28 @@ const scoped = (configs, files) =>
       : { ...config, files },
   );
 
+// A widget role or its checked/selected state written by hand skips ui-sdk's
+// keyboard handling, focus management and state attributes.
+const widgetRoles =
+  "checkbox|radio|option|tab|switch|menuitem|menuitemcheckbox|menuitemradio|listbox|menu";
+const widgetState = [
+  {
+    selector: `JSXAttribute[name.name='role'] Literal[value=/^(${widgetRoles})$/]`,
+    message:
+      "Don't hand-write widget roles: use @lictory/ui (Checkbox, RadioDot, Switch, Menu, Segmented, DropdownSelect) or compose @ui-sdk/react (tabs, listbox, command).",
+  },
+  {
+    selector: "JSXAttribute[name.name=/^aria-(checked|selected)$/]",
+    message:
+      "Don't hand-write aria-checked or aria-selected: the @lictory/ui or @ui-sdk/react component sets it; style its state with data-checked: or data-selected:.",
+  },
+];
+const badgeCall = {
+  selector: "CallExpression[callee.property.name='setBadge']",
+  message:
+    "Only lib/desktop-bridge.ts calls setBadge: return your module's count from its nav-registry `useBadge` and the shell sums it.",
+};
+
 export default defineConfig([
   globalIgnores([
     // Locally restored skill examples and tools are not application source.
@@ -117,6 +139,25 @@ export default defineConfig([
     },
   },
   {
+    // TanStack Router leaves a route by throwing what redirect() and
+    // notFound() return; they are control flow, not errors.
+    files: ["apps/platform/**/*.{ts,tsx}"],
+    rules: {
+      "@typescript-eslint/only-throw-error": [
+        "error",
+        {
+          allow: [
+            {
+              from: "package",
+              package: "@tanstack/router-core",
+              name: ["Redirect", "NotFoundError"],
+            },
+          ],
+        },
+      ],
+    },
+  },
+  {
     // Shared packages never depend on applications.
     files: ["packages/**/*.{ts,tsx}"],
     rules: {
@@ -174,6 +215,23 @@ export default defineConfig([
         },
       ],
     },
+  },
+  {
+    files: ["apps/platform/**/*.{ts,tsx}"],
+    rules: { "no-restricted-syntax": ["error", ...widgetState, badgeCall] },
+  },
+  {
+    // The Tiptap suggestion list is hand-rolled on purpose: it follows the
+    // editor's caret and keeps focus in the editor, which no ui-sdk listbox
+    // does. (So are the pane resizer, the Litto dock's phone sheet and the row
+    // preview card, but they use no widget role the rule above forbids.)
+    files: ["apps/platform/src/components/editor/suggestions.tsx"],
+    rules: { "no-restricted-syntax": ["error", badgeCall] },
+  },
+  {
+    // The shell sums module badges; only the desktop bridge sends the total.
+    files: ["apps/platform/src/lib/desktop-bridge.ts"],
+    rules: { "no-restricted-syntax": ["error", ...widgetState] },
   },
   {
     linterOptions: {

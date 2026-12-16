@@ -84,7 +84,7 @@ const guardedAgent = new Agent({
         if (addresses.some(({ address }) => isMetadataAddress(address)))
           return callback(refused(), "", 4);
         if ((options as { all?: boolean }).all)
-          return (callback as unknown as (e: null, a: LookupAddress[]) => void)(
+          return (callback as (e: null, a: LookupAddress[]) => void)(
             null,
             addresses,
           );

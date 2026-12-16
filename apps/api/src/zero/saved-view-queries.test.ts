@@ -42,7 +42,7 @@ after(async () => {
 
 async function subscribe(userID: string, organizationId: string) {
   const query = (
-    queries.savedViews as unknown as {
+    queries.savedViews as {
       fn: (input: { args: unknown; ctx: { userID: string } }) => unknown;
     }
   ).fn({ args: { organizationId }, ctx: { userID } });

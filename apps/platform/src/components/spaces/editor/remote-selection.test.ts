@@ -34,7 +34,7 @@ function editor(doc: Y.Doc, withFix: boolean) {
       for (const pluginView of views) pluginView.update?.(view, previous);
     },
     hasFocus: () => false,
-  } as unknown as EditorView;
+  } as EditorView;
   for (const plugin of state.plugins)
     if (plugin.spec.view) views.push(plugin.spec.view(view));
   return {

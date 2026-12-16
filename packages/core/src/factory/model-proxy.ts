@@ -38,10 +38,7 @@ export function proxiedCall(raw: Record<string, unknown>) {
     if (decoded[field] !== undefined) call[field] = decoded[field];
   if (!Array.isArray(call.prompt))
     throw new DomainError("validation", "The model call has no prompt.");
-  return call as unknown as Omit<
-    LanguageModelV4CallOptions,
-    "abortSignal" | "headers"
-  >;
+  return call as Omit<LanguageModelV4CallOptions, "abortSignal" | "headers">;
 }
 
 // Streams the model's parts as NDJSON lines (`encodeWire` of each part).

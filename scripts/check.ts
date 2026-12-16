@@ -10,8 +10,8 @@ import { spawn } from "node:child_process";
 
 const usage = `Usage: bun run check
 
-Runs every static check: toolchain, typecheck, ESLint, Prettier, knip, PR assets
-and generated references (configuration and MCP).
+Runs every static check: toolchain, typecheck, ESLint, Prettier, knip,
+suppressions, PR assets and generated references (configuration and MCP).
 
 Options:
   -h, --help  Show this help`;

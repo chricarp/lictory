@@ -70,7 +70,7 @@ export function useSearchParams() {
   return useMemo(() => new URLSearchParams(search), [search]);
 }
 
-const looseParams = useRouteParams as unknown as (options: {
+const looseParams = useRouteParams as (options: {
   strict: false;
 }) => Record<string, string | undefined>;
 // Every path parameter of the current location (org, project, id, ...).

@@ -300,15 +300,13 @@ export function SuggestionMenu({ store }: { store: MenuStore }) {
             return (
               <Fragment key={item.id}>
                 {heading}
-                {/* Keys are handled by the editor, which keeps focus and
-                    points aria-activedescendant at the chosen option. */}
                 <DropdownItem
                   className={cn(
                     item.detail ? "items-start" : "items-center",
                     current && "bg-accent text-accent-foreground",
                   )}
                   render={
-                    // eslint-disable-next-line jsx-a11y/click-events-have-key-events
+                    // eslint-disable-next-line jsx-a11y/click-events-have-key-events -- keys are handled by the editor, which keeps focus and points aria-activedescendant at the chosen option.
                     <li
                       id={`${store.id}-${index}`}
                       role="option"
