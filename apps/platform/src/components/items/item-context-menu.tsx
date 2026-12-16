@@ -167,17 +167,22 @@ export function ItemMenuArea({
   menu,
   target,
   render,
+  measure,
   ...props
 }: {
   menu?: ItemMenu;
   target: ItemMenuTarget;
   render: ReactElement<Record<string, unknown>>;
+  // A windowed list measures the row's height through the area's element.
+  measure?: (node: HTMLElement | null) => void;
 } & HTMLAttributes<HTMLElement> &
   Record<`data-${string}`, unknown>) {
   const fine = useFinePointer();
-  if (!menu) return cloneElement(render, props);
+  if (!menu)
+    return cloneElement(render, measure ? { ...props, ref: measure } : props);
   return (
     <MenuContextTrigger
+      ref={measure}
       controller={menu}
       payload={target}
       disabled={!fine}
