@@ -8,7 +8,7 @@ import { websitesConsent } from "@lictory/ui/consent/shared-consent";
 
 import "./styles.css";
 import { NavCtaTracking } from "@lictory/docs/components/analytics";
-import StaticSearchDialog from "@lictory/docs/components/search";
+import { SearchOnDemand } from "@lictory/docs/components/search-on-demand";
 import { sidebarComponents } from "@lictory/docs/components/sidebar";
 import { baseOptions, LegalLinks } from "@lictory/docs/lib/layout.shared";
 import { site } from "@lictory/docs/lib/site";
@@ -44,7 +44,9 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
           privacyHref={`${site.website}/privacy`}
           sharedConsent={websitesConsent}
         >
-          <RootProvider search={{ SearchDialog: StaticSearchDialog }}>
+          <RootProvider
+            search={{ SearchDialog: SearchOnDemand, preload: false }}
+          >
             <DocsLayout
               tree={groupedTree(source.getPageTree())}
               {...baseOptions()}

@@ -38,9 +38,10 @@ together.
   suite) offers every file and says it cannot tell which ones the release
   carries.
 - **Docs** is a Fumadocs static export. Search downloads a prebuilt index
-  (`/search.json`) and runs in the browser. The Worker serves files and
-  headers, the Markdown versions of the pages, and relays `/relay` to PostHog
-  like marketing; there is no backend. Its analytics use the same consent
+  (`/search.json`) and runs in the browser; the search dialog and index load
+  when a reader opens search. The Worker serves files and headers, the
+  Markdown versions of the pages, and relays `/relay` to PostHog like
+  marketing; there is no backend. Its analytics use the same consent
   model and the same PostHog project, with a `site: "docs"` super property.
 
 ### Search engines and AI assistants
