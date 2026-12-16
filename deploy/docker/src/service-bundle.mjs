@@ -3,19 +3,23 @@
 // files in <outdir>. A process then loads only the code it runs: tree shaking
 // drops what nothing imports, and every `import()` becomes a chunk that is
 // read and evaluated on first use (an AI provider's SDK, email rendering),
-// never at startup. Only packages with native binaries stay external; the
-// image traces them from node_modules (deploy/docker/trace-runtime.mjs).
+// never at startup. Only packages with native binaries stay external
+// (native-packages.mjs); the image installs them for its platform. The build
+// fails if anything else would be left for node_modules.
 //
 // Source maps keep production stack traces mapped (`node
 // --enable-source-maps`); they hold positions and names, not the sources.
 // The bundled packages' license comments go to <file>.LEGAL.txt beside each
 // file, which the image ships and no process loads.
 import { rmSync } from "node:fs";
+import { isBuiltin } from "node:module";
 import { join, resolve } from "node:path";
 import { build } from "esbuild";
-
-/** Packages that load a platform-specific native binary at runtime. */
-export const nativePackages = ["sharp", "@firecrawl/anydoc"];
+import { nativePackages } from "./native-packages.mjs";
+import {
+  packageName,
+  serviceBundleOptional,
+} from "./optional-dependencies.mjs";
 
 // Bundled CommonJS packages call require() and read __dirname; ESM output
 // has neither, so every file defines them for its own location.
@@ -38,7 +42,7 @@ export async function bundleService(appDirectory, entryPoints, outdir) {
   for (const name of Object.keys(entryPoints))
     for (const suffix of [".js", ".js.map", ".js.LEGAL.txt"])
       rmSync(join(directory, name + suffix), { force: true });
-  await build({
+  const { metafile } = await build({
     absWorkingDir: appDirectory,
     entryPoints,
     outdir: directory,
@@ -57,6 +61,19 @@ export async function bundleService(appDirectory, entryPoints, outdir) {
     sourcemap: true,
     sourcesContent: false,
     legalComments: "external",
+    metafile: true,
     logLevel: "info",
   });
+  // What stays external must be a builtin, a native package or an optional
+  // import that sits in try/catch.
+  const allowed = new Set([...nativePackages, ...serviceBundleOptional]);
+  const unexpected = new Set();
+  for (const output of Object.values(metafile.outputs))
+    for (const { path, external } of output.imports)
+      if (external && !isBuiltin(path) && !allowed.has(packageName(path)))
+        unexpected.add(path);
+  if (unexpected.size)
+    throw new Error(
+      `The bundle in ${directory} leaves ${[...unexpected].join(", ")} to node_modules, which the image does not ship. Let esbuild bundle it, or list a package with a native binary in deploy/docker/src/native-packages.mjs.`,
+    );
 }

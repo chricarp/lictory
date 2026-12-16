@@ -1,20 +1,30 @@
-// Copies exactly the files the API, worker and collaboration bundles load at
-// runtime (npm packages left external, including native binaries installed
-// for this platform) from ./node_modules into <out>/node_modules, using the same file
-// tracer as Next.js standalone output. Fails if a bundle imports a package
-// that is not installed, unless the importing package declares it optional
-// (see src/optional-dependencies.mjs); those misses are listed.
-// Usage: node deploy/docker/trace-runtime.mjs <out> <entry>...
-import { cpSync, mkdirSync } from "node:fs";
+// Copies exactly the files the native packages the server bundles leave
+// external (src/native-packages.mjs, installed for this platform) load at
+// runtime from ./node_modules into <out>/node_modules, using the same file
+// tracer as Next.js standalone output. Given entry files, it traces those
+// instead. Fails if a traced file imports a package that is not installed,
+// unless the importing package declares it optional (see
+// src/optional-dependencies.mjs); those misses are listed.
+// Usage: node deploy/docker/trace-runtime.mjs <out> [<entry>...]
+import { cpSync, mkdirSync, rmSync, writeFileSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
 import { nodeFileTrace, resolve as resolveDependency } from "@vercel/nft";
+import { nativePackages } from "./src/native-packages.mjs";
 import { optionalMiss } from "./src/optional-dependencies.mjs";
 
-const [out, ...entries] = process.argv.slice(2);
-if (!out || !entries.length) {
-  console.error("Usage: trace-runtime.mjs <out> <entry>...");
+const [out, ...given] = process.argv.slice(2);
+if (!out) {
+  console.error("Usage: trace-runtime.mjs <out> [<entry>...]");
   process.exit(64);
 }
+// Without entries: one module that imports every native package.
+const nativeEntry = join(process.cwd(), ".native-packages-entry.mjs");
+if (!given.length)
+  writeFileSync(
+    nativeEntry,
+    nativePackages.map((name) => `import ${JSON.stringify(name)};\n`).join(""),
+  );
+const entries = given.length ? given : [nativeEntry];
 
 // Uninstalled packages the importing package declares optional, by importer
 // (ws, for example, falls back to JavaScript without bufferutil and
@@ -64,11 +74,12 @@ for (const file of fileList) {
   cpSync(file, join(out, file), { dereference: false, recursive: true });
   copied++;
 }
+rmSync(nativeEntry, { force: true });
 console.log(`Traced ${copied} runtime files from node_modules.`);
 if (missing.length) process.exit(1);
 
 // The native packages must load from the traced copy on this platform.
 const { createRequire } = await import("node:module");
 const load = createRequire(join(resolve(out), "index.js"));
-for (const name of ["sharp", "@firecrawl/anydoc"]) load(name);
+for (const name of nativePackages) load(name);
 console.log("Native packages load from the traced files.");

@@ -24,20 +24,24 @@ ARG PREVIOUS_PROXY_IMAGE=no-previous-assets
 FROM --platform=$BUILDPLATFORM oven/bun:1.4.5-slim@sha256:b780593f3e10918cbdaec3d5a08d52224b9198069a65eb47812085c2ec007643 AS bun
 
 # ---------------------------------------------------------------- build stages
+# The workspace manifests and the lockfile, in /src: what installs depend on.
+FROM bun AS manifests
+COPY package.json /src/package.json
+COPY apps/platform/package.json /src/apps/platform/package.json
+COPY apps/api/package.json /src/apps/api/package.json
+COPY apps/marketing/package.json /src/apps/marketing/package.json
+COPY apps/worker/package.json /src/apps/worker/package.json
+COPY apps/collaboration/package.json /src/apps/collaboration/package.json
+COPY packages/ui/package.json /src/packages/ui/package.json
+COPY packages/core/package.json /src/packages/core/package.json
+COPY packages/zero/package.json /src/packages/zero/package.json
+COPY bun.lock bunfig.toml /src/
+
 FROM --platform=$BUILDPLATFORM node:24.23-trixie-slim@sha256:83079001d4ca6bf276035aa1c7b819b9542fc87a858a4fdc52ccc014bbf92143 AS source
 COPY --from=bun /usr/local/bin/bun /usr/local/bin/bun
 ENV NEXT_TELEMETRY_DISABLED=1 DO_NOT_TRACK=1 CI=1
 WORKDIR /src
-COPY package.json package.json
-COPY apps/platform/package.json apps/platform/package.json
-COPY apps/api/package.json apps/api/package.json
-COPY apps/marketing/package.json apps/marketing/package.json
-COPY apps/worker/package.json apps/worker/package.json
-COPY apps/collaboration/package.json apps/collaboration/package.json
-COPY packages/ui/package.json packages/ui/package.json
-COPY packages/core/package.json packages/core/package.json
-COPY packages/zero/package.json packages/zero/package.json
-COPY bun.lock bunfig.toml ./
+COPY --from=manifests /src/ ./
 RUN --mount=type=cache,target=/root/.bun/install/cache \
     bun install --frozen-lockfile
 COPY . .
@@ -59,13 +63,7 @@ RUN bun run --filter @lictory/api build \
  && bun run --filter @lictory/collaboration build \
  && test -f apps/api/dist/index.js && test -f apps/api/dist/admin.js \
  && test -f apps/worker/dist/index.js \
- && test -f apps/collaboration/dist/index.js \
- && mkdir -p /manifests \
- && cp package.json bun.lock bunfig.toml /manifests/ \
- && for manifest in apps/*/package.json packages/*/package.json; do \
-      mkdir -p "/manifests/$(dirname "$manifest")"; \
-      cp "$manifest" "/manifests/$manifest"; \
-    done
+ && test -f apps/collaboration/dist/index.js
 
 FROM source AS migrate-build
 # One self-contained file: the locked, transactional runner and its safety
@@ -111,24 +109,21 @@ RUN --mount=type=cache,target=/src/apps/marketing/.next/cache \
 # ------------------------------------------- target-platform native packages
 FROM oven/bun:1.4.5-slim@sha256:b780593f3e10918cbdaec3d5a08d52224b9198069a65eb47812085c2ec007643 AS bun-target
 
-# Installs the workspace lockfile's exact versions for the target platform,
-# then keeps only the files the API, worker and collaboration bundles load
-# (traced like Next.js standalone output) and checks that the native packages
-# load.
+# The server bundles carry every npm package except the ones with native
+# binaries (deploy/docker/src/native-packages.mjs). This stage installs the
+# lockfile's exact versions for the target platform, keeps only the native
+# packages' files (traced like Next.js standalone output) and checks that
+# they load. It reads no application code, so its layer is reused across
+# releases until the lockfile changes.
 FROM node:24.23-trixie-slim@sha256:83079001d4ca6bf276035aa1c7b819b9542fc87a858a4fdc52ccc014bbf92143 AS server-dependencies
 COPY --from=bun-target /usr/local/bin/bun /usr/local/bin/bun
 WORKDIR /src
-COPY --from=server-build /manifests/ ./
+COPY --from=manifests /src/ ./
 RUN --mount=type=cache,target=/root/.bun/install/cache \
     bun install --frozen-lockfile --ignore-scripts
-COPY --from=server-build /src/apps/api/dist ./apps/api/dist
-COPY --from=server-build /src/apps/worker/dist ./apps/worker/dist
-COPY --from=server-build /src/apps/collaboration/dist ./apps/collaboration/dist
 COPY deploy/docker/trace-runtime.mjs ./deploy/docker/trace-runtime.mjs
-COPY deploy/docker/src/optional-dependencies.mjs ./deploy/docker/src/optional-dependencies.mjs
-RUN node deploy/docker/trace-runtime.mjs /deps \
-      apps/api/dist/index.js apps/api/dist/admin.js apps/worker/dist/index.js \
-      apps/collaboration/dist/index.js
+COPY deploy/docker/src/native-packages.mjs deploy/docker/src/optional-dependencies.mjs ./deploy/docker/src/
+RUN node deploy/docker/trace-runtime.mjs /deps
 
 FROM node:24.23-trixie-slim@sha256:83079001d4ca6bf276035aa1c7b819b9542fc87a858a4fdc52ccc014bbf92143 AS marketing-dependencies
 WORKDIR /deps
