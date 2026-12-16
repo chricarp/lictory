@@ -22,6 +22,11 @@ const sqlClient =
     // backend (its memory, catalog cache and prepared statements), and a
     // burst should not keep ten of them open for the rest of the day.
     idle_timeout: 60,
+    // The pool's statements are prepared once per connection. PostgreSQL
+    // would plan one that takes an array (`id = any($1)`) again on every
+    // call, because a plan for its values always looks cheaper than the
+    // generic one; the generic plan is as good and is planned once.
+    connection: { plan_cache_mode: "force_generic_plan" },
     onnotice: () => undefined,
   });
 
