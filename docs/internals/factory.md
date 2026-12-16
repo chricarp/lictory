@@ -468,8 +468,13 @@ behind NAT and proxies. Bodies are JSON (schemas in
 | `sessions/:id/model`     | Model calls of the built-in harness (NDJSON stream)       |
 
 Long-polls wake early on a `NOTIFY lictory_factory` signal (sent on commit
-when a session is queued or receives an input) and re-check every few
-seconds, so a lost signal only delays. Each runner has a token bucket (300
+when a session is queued or receives an input), heard on the API's shared
+`LISTEN` connection. An idle claim asks one statement (`claimProbe`: a
+queued session it could take, and when the next lease or work limit falls
+due) and sleeps until a signal, that due time or the end of the poll; it runs
+the claim's transaction only when the probe finds something. While the
+listener is down, and for input polls (a stop or a revocation sends no
+signal), polls re-check every 3 seconds, so a lost signal only delays. Each runner has a token bucket (300
 requests, refilled at 20 per second) in each API process; registration is
 limited per client address.
 
