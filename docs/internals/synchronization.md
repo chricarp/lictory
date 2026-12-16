@@ -326,9 +326,9 @@ minutes whatever the planner says, the bound for work the planner cannot
 see. While the planner fails, every job polls at its interval as before. Each loop has at most one run in flight, re-runs at once
 while a job reports a full batch, coalesces bursts of signals into one extra
 run, and backs off after a failure without affecting the other loops. The
-LISTEN connection is its own session (`DATABASE_URL_UNPOOLED`); whenever it
-is re-established every job runs once, because signals sent meanwhile are
-lost.
+LISTEN connection is its own session (`DATABASE_URL_UNPOOLED`), shared by
+every channel the process follows; whenever it is re-established every job
+runs once, because signals sent meanwhile are lost.
 
 Nothing the worker holds is needed for recovery. Claimed work carries a lease
 in its row (AI run `started_at`, `organization_export.lease_until`,
