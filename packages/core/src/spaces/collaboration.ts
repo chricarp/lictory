@@ -26,7 +26,7 @@ import { authorize, type Database } from "@lictory/core/domain/service";
 import {
   DraftWriter,
   hasSession,
-  loadDraft,
+  loadDraftInto,
   type DraftAccess,
   type DraftAuthor,
   type DraftRef,
@@ -166,8 +166,7 @@ export function draftCollaboration(options: Options) {
       context,
     }: onLoadDocumentPayload) {
       const { ref } = context as CollaborationContext;
-      const { state, sequence } = await loadDraft(options.db, ref);
-      Y.applyUpdate(document, state);
+      const { sequence } = await loadDraftInto(options.db, ref, document);
       remember(documentName, sequence);
       writers.set(
         documentName,

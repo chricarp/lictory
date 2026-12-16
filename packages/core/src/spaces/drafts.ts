@@ -28,6 +28,12 @@ import {
 } from "@lictory/core/spaces/collaboration-protocol";
 import { refreshDraftProjections } from "@lictory/core/spaces/projections";
 import { refreshSpecificationDraftProjection } from "@lictory/core/domain/specification-drafts";
+import {
+  applyDraftParts,
+  mergeDraftParts,
+} from "@lictory/core/spaces/draft-parts";
+
+export { applyDraftParts, mergeDraftParts };
 
 // One epoch of one draft. A new epoch replaces the content (restore, merging
 // main into a branch); writes for an older epoch are refused. Drafts belong
@@ -104,8 +110,9 @@ async function currentDraft(
   return draft;
 }
 
-// The complete current state of a draft epoch, merged into one update.
-export async function loadDraft(db: Database, ref: DraftRef) {
+// The stored parts of a draft epoch (snapshot, then updates in order) and
+// its last stored sequence.
+async function draftParts(db: Database, ref: DraftRef) {
   return db.transaction(
     async (tx) => {
       const draft = await currentDraft(tx, ref, false);
@@ -115,17 +122,30 @@ export async function loadDraft(db: Database, ref: DraftRef) {
                 and sequence > ${draft.snapshot_sequence}
               order by sequence`,
       );
-      const parts = [
-        ...(draft.snapshot ? [new Uint8Array(draft.snapshot)] : []),
-        ...updates.map((u) => new Uint8Array(u.update)),
-      ];
       return {
-        state: parts.length ? Y.mergeUpdates(parts) : new Uint8Array([0, 0]),
+        parts: [
+          ...(draft.snapshot ? [new Uint8Array(draft.snapshot)] : []),
+          ...updates.map((u) => new Uint8Array(u.update)),
+        ],
         sequence: draft.sequence,
       };
     },
     { isolationLevel: "repeatable read", accessMode: "read only" },
   );
+}
+
+// The complete current state of a draft epoch, merged into one update.
+export async function loadDraft(db: Database, ref: DraftRef) {
+  const { parts, sequence } = await draftParts(db, ref);
+  return { state: mergeDraftParts(parts), sequence };
+}
+
+// Loads the current state of a draft epoch straight into `doc` (the
+// collaboration service's room), without encoding it first.
+export async function loadDraftInto(db: Database, ref: DraftRef, doc: Y.Doc) {
+  const { parts, sequence } = await draftParts(db, ref);
+  applyDraftParts(doc, parts);
+  return { sequence };
 }
 
 // The content of one epoch of a draft as it was last stored, including an
@@ -189,12 +209,10 @@ export async function recoverDraftEpoch(
         ...(seed ? [new Uint8Array(seed)] : []),
         ...updates.map((u) => new Uint8Array(u.update)),
       ];
-      const state = parts.length
-        ? Y.mergeUpdates(parts)
-        : new Uint8Array([0, 0]);
       const doc = new Y.Doc();
       try {
-        Y.applyUpdate(doc, state);
+        applyDraftParts(doc, parts);
+        const state = Y.encodeStateAsUpdate(doc);
         const content = draftStateToDocument(state);
         return {
           epoch,
