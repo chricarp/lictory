@@ -22,6 +22,7 @@ import {
   compiledRead,
   readAll,
   readOne,
+  typedSql,
   type RowsOf,
 } from "@lictory/core/db/compiled-reads";
 import {
@@ -1304,14 +1305,18 @@ const itemContextEntries = {
         .selectDistinctOn([s.aiRun.workItemId], {
           id: s.aiRun.id,
           workItemId: s.aiRun.workItemId,
-          revisionId: sql<
-            string | null
-          >`${s.aiRun.contextRevisions} ->> ${s.aiRun.workItemId}`,
-          severities: sql<string[]>`coalesce((
-            select jsonb_agg(f ->> 'severity')
-            from jsonb_array_elements(${s.aiRun.findings}) f
-            where f ->> 'workItemId' = ${s.aiRun.workItemId}
-          ), '[]'::jsonb)`,
+          revisionId: typedSql<string | null>(
+            "text",
+            sql`${s.aiRun.contextRevisions} ->> ${s.aiRun.workItemId}`,
+          ),
+          severities: typedSql<string[]>(
+            "jsonb",
+            sql`coalesce((
+              select jsonb_agg(f ->> 'severity')
+              from jsonb_array_elements(${s.aiRun.findings}) f
+              where f ->> 'workItemId' = ${s.aiRun.workItemId}
+            ), '[]'::jsonb)`,
+          ),
           score: s.aiRun.score,
           model: s.aiRun.model,
           completedAt: s.aiRun.completedAt,

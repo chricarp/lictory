@@ -1,6 +1,6 @@
 import * as drizzle from "drizzle-orm";
-import { Column, is, Param, Placeholder, sql, type SQL } from "drizzle-orm";
-import { PgDialect, QueryBuilder } from "drizzle-orm/pg-core";
+import { Column, is, Param, Placeholder, SQL, sql } from "drizzle-orm";
+import { PgDialect, PgEnumColumn, QueryBuilder } from "drizzle-orm/pg-core";
 import type postgres from "postgres";
 
 // Reads on the write path whose SQL is built once per process instead of on
@@ -12,8 +12,18 @@ import type postgres from "postgres";
 // its own in postgres.js and PostgreSQL. A compiled read is written with the
 // query builder as usual, with `p.<name>` placeholders where values go; its
 // text is built the first time it runs. `readAll` sends several compiled
-// reads as one statement, each read's rows aggregated as JSON, and maps them
-// back exactly as Drizzle would have: the same columns, decoders and order.
+// reads as one statement that returns one row per row read, each as JSON,
+// and maps them back exactly as Drizzle would have: the same columns,
+// decoders and order. No read's size is bounded by one value: a whole
+// project's rows come back as rows, as they would on their own.
+//
+// JSON carries a value as the driver hands it to Drizzle only for some
+// types, so every selected column and expression is checked when the read is
+// built (`carrierOf`): types the driver leaves as text (timestamps, numerics,
+// int8) travel as that text, types JSON represents as the driver does
+// (text, integers, booleans, enums, json) travel as they are, and every other
+// type is refused (arrays, floats, binary). An expression states its type
+// with `typedSql`, which also casts it to that type.
 //
 // Values travel as parameters, never in the text, so every statement stays
 // one prepared statement per connection (`prepared-statements.ts`). Lists go
@@ -47,9 +57,8 @@ type Compiled = {
   params: ParamSource[];
   fields: Field[];
   joins: Record<string, boolean> | undefined;
-  // Per selected column: whether it travels as text inside JSON, which is
-  // how the driver hands it to Drizzle (timestamps, dates, numerics, int8).
-  asText: boolean[];
+  // Per selected field: how it travels inside the JSON (`carrierOf`).
+  carriers: Carrier[];
 };
 // A parameter: a constant of the query, or a value named by a placeholder
 // (through a column's encoder when the query compared it with one).
@@ -80,9 +89,84 @@ const placeholders = new Proxy(placeholderCache, {
       : undefined,
 });
 
-// Column types the driver leaves as text for Drizzle to decode, which JSON
-// must carry as the same text. Binary columns have no JSON form here.
-const textTypes = /^(timestamp|date|time|interval|numeric|bigint|int8)/;
+// How a selected value travels inside the JSON of a statement of several
+// reads, so that Drizzle receives what the driver would have given it:
+// - "text": types the driver leaves as text for Drizzle to decode
+//   (timestamps, dates, times, intervals, numerics, int8), sent as `::text`;
+// - "json": types whose JSON value is the driver's value (text and other
+//   strings, enums, int2/int4, booleans, json and jsonb).
+// Anything else is refused: arrays (the driver reads a NULL element of
+// text[] as the string 'NULL', JSON as null; timestamps in arrays come as
+// ISO text), floats (NaN and infinities are strings in JSON), binary data
+// and types not listed here.
+type Carrier = "text" | "json";
+const textTypes =
+  /^(timestamp|date|time|interval|numeric|decimal|bigint|bigserial)\b/;
+const jsonTypes =
+  /^(text|uuid|boolean|smallint|integer|smallserial|serial|json|jsonb|varchar|character varying|char|character)(\(\d+\))?$/;
+export type CarriedType =
+  | "text"
+  | "uuid"
+  | "boolean"
+  | "smallint"
+  | "integer"
+  | "json"
+  | "jsonb"
+  | "bigint"
+  | "numeric"
+  | "date"
+  | "timestamp"
+  | "timestamp with time zone"
+  | "interval";
+
+function carrierOf(type: string): Carrier | undefined {
+  if (type.endsWith("]")) return undefined;
+  if (textTypes.test(type)) return "text";
+  if (jsonTypes.test(type)) return "json";
+  return undefined;
+}
+
+// The decoder `typedSql` gives an expression: Drizzle passes the driver's
+// value through it, unchanged; the type it states is what the read carries.
+class StatedType {
+  constructor(readonly type: CarriedType) {}
+  mapFromDriverValue(value: unknown) {
+    return value;
+  }
+}
+
+// A selected SQL expression with its type stated, and cast to it, so the
+// driver and a statement of several reads see the same type:
+// `count: typedSql<string>("bigint", sql\`count(*) over ()\`)`.
+export function typedSql<T>(type: CarriedType, expression: SQL): SQL<T> {
+  return sql`(${expression})::${sql.raw(type)}`.mapWith(
+    new StatedType(type),
+  ) as SQL<T>;
+}
+
+// How one selected field travels, or why it cannot.
+function fieldCarrier(read: string, field: Field): Carrier {
+  const key = field.path.join(".");
+  const value = field.field;
+  if (is(value, Column)) {
+    if (is(value, PgEnumColumn)) return "json";
+    const type = value.getSQLType();
+    const carrier = carrierOf(type);
+    if (!carrier)
+      throw new Error(
+        `${read}: ${key} is a ${type} column, which a compiled read cannot carry as the driver reads it. Read it with an ordinary query.`,
+      );
+    return carrier;
+  }
+  const expression = is(value, SQL.Aliased) ? value.sql : value;
+  const decoder = is(expression, SQL)
+    ? (expression as unknown as { decoder?: unknown }).decoder
+    : undefined;
+  if (decoder instanceof StatedType) return carrierOf(decoder.type)!;
+  throw new Error(
+    `${read}: ${key} is an expression without a stated type. Select it with typedSql(type, expression).`,
+  );
+}
 
 export function compiledRead<
   B extends SelectBuilder & { readonly _: { readonly result: unknown } },
@@ -92,7 +176,7 @@ export function compiledRead<
 ): CompiledRead<B["_"]["result"] extends (infer R)[] ? R : never> {
   let compiled: Compiled | undefined;
   let names: string[] | undefined;
-  return {
+  const read: CompiledRead<B["_"]["result"] extends (infer R)[] ? R : never> = {
     name,
     values(all) {
       names ??= [
@@ -127,25 +211,25 @@ export function compiledRead<
           throw new Error(`${name}: unknown parameter $${n}.`);
         return `$${slot}`;
       });
-      const asText = fields.map(({ field }) => {
-        if (!is(field, Column)) return false;
-        const type = field.getSQLType();
-        if (type === "bytea")
-          throw new Error(`${name}: binary columns cannot be compiled.`);
-        return textTypes.test(type);
-      });
+      const carriers = fields.map((field) => fieldCarrier(name, field));
       compiled = {
         text,
         params,
         fields,
         joins: (query as { joinsNotNullableMap?: Record<string, boolean> })
           .joinsNotNullableMap,
-        asText,
+        carriers,
       };
       return compiled;
     },
   };
+  compiledReads.push(read);
+  return read;
 }
+
+// Every compiled read this process defined, for the test that builds them
+// all (`compiled-reads.test.ts`).
+export const compiledReads: CompiledRead<unknown>[] = [];
 
 function paramSource(param: unknown): ParamSource {
   if (is(param, Placeholder)) return { kind: "value", name: param.name };
@@ -204,8 +288,7 @@ export async function readOne<Row>(
   return mapRows(compiled, rows);
 }
 
-// Marks a statement of several reads: the metered database used by the
-// benchmarks counts the rows inside it (`metered-database.ts`).
+// Marks a statement of several reads in logs and statistics.
 export const batchMarker = "/* reads */";
 
 type Batch = {
@@ -225,7 +308,7 @@ function batchOf(reads: CompiledRead<unknown>[]): Batch {
     name: read.name,
     compiled: read.compile(),
   }));
-  const columns = parts.map(({ name, compiled }, index) => {
+  const selects = parts.map(({ name, compiled }, index) => {
     // The read's own parameters, renumbered into the statement's.
     const local = compiled.params.map((source) => {
       if (source.kind === "constant") return params.push(source);
@@ -242,14 +325,15 @@ function batchOf(reads: CompiledRead<unknown>[]): Batch {
     });
     const names = compiled.fields.map((_, i) => `c${i}`);
     const values = names.map((column, i) =>
-      compiled.asText[i] ? `q.${column}::text` : `q.${column}`,
+      compiled.carriers[i] === "text" ? `q.${column}::text` : `q.${column}`,
     );
-    // A subquery that sorts is planned apart from the aggregate over it, so
-    // the rows reach `json_agg` in the read's order.
-    return `(select coalesce(json_agg(json_build_array(${values.join(", ")})), '[]'::json) from (${text}) as q(${names.join(", ")})) as r${index}`;
+    // Each row of the read as one row of the statement, tagged with the
+    // read's place. The read's subquery keeps its own order; rows are put
+    // back under their read in the order they arrive.
+    return `select ${index} as r, json_build_array(${values.join(", ")}) as v from (${text}) as q(${names.join(", ")})`;
   });
   const batch = {
-    text: `${batchMarker} select ${columns.join(", ")}`,
+    text: `${batchMarker} ${selects.join(" union all ")}`,
     params,
     parts,
   };
@@ -269,11 +353,15 @@ export async function readAll<const T extends readonly CompiledRead<unknown>[]>(
   if (reads.length === 1)
     return [await readOne(db, reads[0]!, values)] as never;
   const batch = batchOf([...reads]);
-  const [row] = (await clientOf(db).unsafe(
-    batch.text,
-    fill(batch.params, values, batch.parts[0]?.name ?? "reads") as never[],
-  )) as unknown as Record<string, unknown[][]>[];
+  const rows = (await clientOf(db)
+    .unsafe(
+      batch.text,
+      fill(batch.params, values, batch.parts[0]?.name ?? "reads") as never[],
+    )
+    .values()) as unknown as [number, unknown[]][];
+  const byRead: unknown[][][] = batch.parts.map(() => []);
+  for (const [index, row] of rows) byRead[index]!.push(row);
   return batch.parts.map(({ compiled }, index) =>
-    mapRows(compiled, row![`r${index}`] ?? []),
+    mapRows(compiled, byRead[index]!),
   ) as never;
 }
