@@ -8,7 +8,17 @@ import {
   useRouter,
   useSearchParams,
 } from "@lictory/platform/lib/navigation";
-import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import {
+  memo,
+  useCallback,
+  useEffect,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+  type ReactNode,
+} from "react";
+import { hideUntilFound, useRowWindow } from "@lictory/ui/row-window";
 import {
   ArrowLeft,
   ChevronLeft,
@@ -46,7 +56,10 @@ import { Button } from "@lictory/ui/button";
 import { Popover, Picker } from "@lictory/ui/popover";
 import { PeoplePicker } from "@lictory/platform/components/ui/people-picker";
 import { EmptyState } from "@lictory/ui/primitives";
-import { useWorkspace } from "@lictory/platform/components/workspace/provider";
+import {
+  useDelivery,
+  useWorkspace,
+} from "@lictory/platform/components/workspace/provider";
 import { useProject } from "@lictory/platform/components/workspace/project-gate";
 import { useShell } from "@lictory/platform/components/workspace/shell";
 import { StatusIcon } from "@lictory/platform/components/items/status";
@@ -215,8 +228,11 @@ function ProjectBoard({ project }: { project: Project }) {
   const showCanceled = params.get("canceled") === "1";
   const setShowCanceled = (show: boolean) =>
     setParam("canceled", show ? "1" : undefined);
-  const columns = statuses.filter(
-    (s) => showCanceled || s.category !== "canceled",
+  const columns = useMemo(
+    () => statuses.filter((s) => showCanceled || s.category !== "canceled"),
+    // `statuses` is derived from these.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [delivery, project.id, showCanceled],
   );
   // Fixed per mount: the done window needs day precision, not live updates.
   const [now] = useState(() => Date.now());
@@ -360,15 +376,69 @@ function ProjectBoard({ project }: { project: Project }) {
     void mutate({ type: "rankWorkItem", workItemId: item.id, ...neighbours });
     refocusMoved(item.id);
   };
+  // Cards act through the board's latest state; the handle keeps its
+  // identity, so memoized cards re-render only when their own data does.
+  const latest = useRef({ place, rank, lanes });
+  useLayoutEffect(() => {
+    latest.current = { place, rank, lanes };
+  });
+  const cardActions = useMemo<CardActions>(() => {
+    const column = (laneKey: string, statusId: string) =>
+      latest.current.lanes
+        .find((l) => l.key === laneKey)
+        ?.items.filter((i) => i.statusId === statusId) ?? [];
+    const toStatus = (laneKey: string, itemId: string, statusId: string) =>
+      latest.current.place(
+        itemId,
+        laneKey,
+        statusId,
+        column(laneKey, statusId).filter((i) => i.id !== itemId).length,
+      );
+    return {
+      menu: itemMenu,
+      dragStart: (itemId, e) => {
+        setDrag(itemId);
+        e.dataTransfer.effectAllowed = "move";
+        e.dataTransfer.setData("text/plain", itemId);
+      },
+      dragEnd: () => {
+        setDrag(undefined);
+        setOver(undefined);
+      },
+      rank: (laneKey, statusId, itemId, to) => {
+        const cards = column(laneKey, statusId);
+        const item = cards.find((i) => i.id === itemId);
+        if (item) latest.current.rank(cards, item, to);
+      },
+      toStatus,
+      moveToColumn: (laneKey, itemId, statusId) => {
+        toStatus(laneKey, itemId, statusId);
+        refocusMoved(itemId);
+      },
+      onOpen: peek.onLinkClick,
+    };
+  }, [itemMenu, peek.onLinkClick, setDrag, setOver]);
+  // The drop index among the column's cards without the dragged one. A
+  // long column draws only the cards near the viewport (the pointer is
+  // among them); each carries its index in the column.
   const indexAt = (e: React.DragEvent<HTMLElement>) => {
-    const cards = [
-      ...e.currentTarget.querySelectorAll<HTMLElement>("[data-card]"),
-    ].filter((c) => c.dataset.card !== drag);
-    const index = cards.findIndex((c) => {
+    const drawn = [
+      ...e.currentTarget.querySelectorAll<HTMLElement>("[data-card-index]"),
+    ];
+    const dragged = drawn.find((c) => c.dataset.card === drag);
+    const draggedAt = dragged ? Number(dragged.dataset.cardIndex) : -1;
+    const others = drawn.filter((c) => c !== dragged);
+    const at = (c: HTMLElement) => {
+      const index = Number(c.dataset.cardIndex);
+      return draggedAt !== -1 && index > draggedAt ? index - 1 : index;
+    };
+    const below = others.find((c) => {
       const r = c.getBoundingClientRect();
       return e.clientY < r.top + r.height / 2;
     });
-    return index === -1 ? cards.length : index;
+    if (below) return at(below);
+    const last = others.at(-1);
+    return last ? at(last) + 1 : 0;
   };
   const canCreate =
     capabilities.editSpecifications || capabilities.changeProperties;
@@ -797,101 +867,38 @@ function ProjectBoard({ project }: { project: Project }) {
                             }
                           />
                         )}
-                        <div className="flex min-h-12 flex-col gap-1.5">
-                          {cards.map((item, index) => (
-                            <div key={item.id}>
-                              {target && over.index === index && <DropLine />}
-                              <ItemCard
-                                item={item}
-                                project={projectOf(item)}
-                                teamName={
-                                  teamFilter.value
-                                    ? undefined
-                                    : teamFilter.teamName(item.teamId)
-                                }
-                                delivery={delivery}
-                                orgSlug={organization.slug}
-                                dragging={drag === item.id}
-                                draggable={canMove}
-                                selected={
-                                  peek.peeked ===
-                                  identifier(project, item.number)
-                                }
-                                onOpen={peek.onLinkClick}
-                                claim={claims.get(item.id)}
-                                pullRequests={pullRequests.get(item.id)}
-                                claimAgent={agentById.get(
-                                  claims.get(item.id)?.agentId ?? "",
-                                )}
-                                onDragStart={(e) => {
-                                  setDrag(item.id);
-                                  e.dataTransfer.effectAllowed = "move";
-                                  e.dataTransfer.setData("text/plain", item.id);
-                                }}
-                                onDragEnd={() => {
-                                  setDrag(undefined);
-                                  setOver(undefined);
-                                }}
-                                menu={{
-                                  menu: itemMenu,
-                                  rank: {
-                                    index,
-                                    count: cards.length,
-                                    onRank: (to) => rank(cards, item, to),
-                                  },
-                                  // As Move > Column: the lane's rules and
-                                  // the readiness policy apply.
-                                  onStatus: (statusId) =>
-                                    place(
-                                      item.id,
-                                      l.key,
-                                      statusId,
-                                      l.items.filter(
-                                        (i) =>
-                                          i.statusId === statusId &&
-                                          i.id !== item.id,
-                                      ).length,
-                                    ),
-                                }}
-                                move={
-                                  canMove && (
-                                    <MoveMenu
-                                      itemId={item.id}
-                                      label={identifier(
-                                        projectOf(item),
-                                        item.number,
-                                      )}
-                                      index={index}
-                                      count={cards.length}
-                                      where={status.name}
-                                      columns={columns}
-                                      column={status.id}
-                                      onColumn={(statusId) => {
-                                        place(
-                                          item.id,
-                                          l.key,
-                                          statusId,
-                                          l.items.filter(
-                                            (i) =>
-                                              i.statusId === statusId &&
-                                              i.id !== item.id,
-                                          ).length,
-                                        );
-                                        refocusMoved(item.id);
-                                      }}
-                                      onRank={(to) => rank(cards, item, to)}
-                                    />
-                                  )
-                                }
-                              />
-                            </div>
-                          ))}
+                        <ColumnCards
+                          cards={cards}
+                          laneKey={l.key}
+                          status={status}
+                          columns={columns}
+                          dropAt={target ? over.index : undefined}
+                          drag={drag}
+                          canMove={canMove}
+                          actions={cardActions}
+                          label={(item) =>
+                            identifier(projectOf(item), item.number)
+                          }
+                          card={(item) => ({
+                            project: projectOf(item),
+                            teamName: teamFilter.value
+                              ? undefined
+                              : teamFilter.teamName(item.teamId),
+                            selected:
+                              peek.peeked === identifier(project, item.number),
+                            claim: claims.get(item.id),
+                            pullRequests: pullRequests.get(item.id),
+                            claimAgent: agentById.get(
+                              claims.get(item.id)?.agentId ?? "",
+                            ),
+                          })}
+                        >
                           {target &&
                             over.index >=
                               cards.filter((c) => c.id !== drag).length && (
                               <DropLine />
                             )}
-                        </div>
+                        </ColumnCards>
                       </div>
                     );
                   })}
@@ -1239,3 +1246,203 @@ function BoardFilters({
     </Popover>
   );
 }
+
+type CardActions = {
+  menu: ReturnType<typeof useItemMenu>;
+  dragStart: (itemId: string, e: React.DragEvent) => void;
+  dragEnd: () => void;
+  rank: (
+    laneKey: string,
+    statusId: string,
+    itemId: string,
+    to: RankMove,
+  ) => void;
+  toStatus: (laneKey: string, itemId: string, statusId: string) => void;
+  moveToColumn: (laneKey: string, itemId: string, statusId: string) => void;
+  onOpen: (event: React.MouseEvent, id: string) => void;
+};
+type CardData = {
+  project: Project | undefined;
+  teamName: string | undefined;
+  selected: boolean;
+  claim: ReturnType<ReturnType<typeof useLiveClaims>["get"]>;
+  pullRequests: ReturnType<ReturnType<typeof useOpenPullRequestsByItem>["get"]>;
+  claimAgent: ReturnType<ReturnType<typeof useAgents>["get"]>;
+};
+type Column = ReturnType<typeof activeStatuses>[number];
+
+// A column's cards. Long columns draw the cards near the viewport (see
+// @lictory/ui/row-window); the others are placeholders of their height that
+// hold the text find-in-page searches.
+function ColumnCards({
+  cards,
+  laneKey,
+  status,
+  columns,
+  dropAt,
+  drag,
+  canMove,
+  actions,
+  card,
+  label,
+  children,
+}: {
+  cards: WorkItem[];
+  laneKey: string;
+  status: Column;
+  columns: Column[];
+  dropAt: number | undefined;
+  drag: string | undefined;
+  canMove: boolean;
+  actions: CardActions;
+  card: (item: WorkItem) => CardData;
+  label: (item: WorkItem) => string;
+  children: ReactNode;
+}) {
+  const delivery = useDelivery();
+  const { organization } = useWorkspace();
+  const keys = useMemo(() => cards.map((c) => c.id), [cards]);
+  const estimate = useCallback(() => CARD_ESTIMATE, []);
+  const rows = useRowWindow({
+    keys,
+    estimate,
+    keep: [drag ? keys.indexOf(drag) : -1, dropAt, dropAt && dropAt - 1],
+  });
+  return (
+    <div ref={rows.listRef} className="flex min-h-12 flex-col gap-1.5">
+      {cards.map((item, index) => {
+        if (!rows.drawn(index))
+          return (
+            <CardPlaceholder
+              key={item.id}
+              index={index}
+              height={rows.height(index)}
+              text={`${label(item)} ${item.title}`}
+            />
+          );
+        const data = card(item);
+        return (
+          <div key={item.id} ref={rows.measure(item.id)}>
+            {dropAt === index && <DropLine />}
+            <BoardCard
+              item={item}
+              index={index}
+              count={cards.length}
+              laneKey={laneKey}
+              status={status}
+              columns={columns}
+              delivery={delivery}
+              orgSlug={organization.slug}
+              dragging={drag === item.id}
+              canMove={canMove}
+              actions={actions}
+              {...data}
+            />
+          </div>
+        );
+      })}
+      {children}
+    </div>
+  );
+}
+
+// Before a card is drawn: a title of two lines over a line of signals.
+const CARD_ESTIMATE = 98;
+
+const CardPlaceholder = memo(function CardPlaceholder({
+  index,
+  height,
+  text,
+}: {
+  index: number;
+  height: number;
+  text: string;
+}) {
+  return (
+    <div
+      data-row-placeholder={index}
+      aria-hidden
+      style={{ height }}
+      className="shrink-0 overflow-hidden p-3 text-[13px]"
+    >
+      <span ref={hideUntilFound}>{text}</span>
+    </div>
+  );
+});
+
+const BoardCard = memo(function BoardCard({
+  item,
+  index,
+  count,
+  laneKey,
+  status,
+  columns,
+  delivery,
+  orgSlug,
+  dragging,
+  canMove,
+  actions,
+  project,
+  teamName,
+  selected,
+  claim,
+  pullRequests,
+  claimAgent,
+}: {
+  item: WorkItem;
+  index: number;
+  count: number;
+  laneKey: string;
+  status: Column;
+  columns: Column[];
+  delivery: ReturnType<typeof useDelivery>;
+  orgSlug: string;
+  dragging: boolean;
+  canMove: boolean;
+  actions: CardActions;
+} & CardData) {
+  const onRank = (to: RankMove) =>
+    actions.rank(laneKey, status.id, item.id, to);
+  return (
+    <ItemCard
+      item={item}
+      project={project}
+      teamName={teamName}
+      delivery={delivery}
+      orgSlug={orgSlug}
+      dragging={dragging}
+      draggable={canMove}
+      selected={selected}
+      onOpen={actions.onOpen}
+      claim={claim}
+      pullRequests={pullRequests}
+      claimAgent={claimAgent}
+      cardIndex={index}
+      onDragStart={(e) => actions.dragStart(item.id, e)}
+      onDragEnd={actions.dragEnd}
+      menu={{
+        menu: actions.menu,
+        rank: { index, count, onRank },
+        // As Move > Column: the lane's rules and the readiness policy apply.
+        onStatus: (statusId) => actions.toStatus(laneKey, item.id, statusId),
+      }}
+      move={
+        canMove && (
+          <MoveMenu
+            itemId={item.id}
+            label={identifier(project, item.number)}
+            index={index}
+            count={count}
+            where={status.name}
+            columns={columns}
+            column={status.id}
+            onColumn={(statusId) =>
+              actions.moveToColumn(laneKey, item.id, statusId)
+            }
+            onRank={onRank}
+          />
+        )
+      }
+    />
+  );
+});
