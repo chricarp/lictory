@@ -143,9 +143,18 @@ RUN mkdir -p /srv/platform/current/assets
 FROM ${PREVIOUS_PROXY_IMAGE} AS previous-assets
 
 # ------------------------------------------------------------ runtime images
+# The servers' runtime: Debian and the node binary of the node image, without
+# its npm, corepack, yarn and C headers (31 MB on disk that no server process
+# runs). The api and migrate images share these layers.
+FROM node:24.23-trixie-slim@sha256:83079001d4ca6bf276035aa1c7b819b9542fc87a858a4fdc52ccc014bbf92143 AS node-target
+FROM debian:trixie-slim@sha256:8aa5a7bf5a1955bddbe7d74fcdd0b91ab30e74362a8b73af672b0481b35b44a0 AS runtime
+COPY --from=node-target /usr/local/bin/node /usr/local/bin/node
+RUN groupadd --gid 1000 node \
+ && useradd --uid 1000 --gid node --shell /bin/bash --create-home node
+
 # API, worker and collaboration service: node apps/api/dist/index.js |
 # node apps/worker/dist/index.js | node apps/collaboration/dist/index.js
-FROM node:24.23-trixie-slim@sha256:83079001d4ca6bf276035aa1c7b819b9542fc87a858a4fdc52ccc014bbf92143 AS api
+FROM runtime AS api
 # Preserve the project and bundled-source notices in distributed images.
 COPY LICENSE THIRD_PARTY_NOTICES.md /usr/share/licenses/lictory/
 COPY LICENSES /usr/share/licenses/lictory/bundled/
@@ -179,7 +188,7 @@ HEALTHCHECK --start-interval=1s --interval=15s --timeout=5s --start-period=20s -
 CMD ["node", "apps/marketing/server.js"]
 
 # Runs pending migrations once and exits (deploy/compose.production.yaml `migrate`).
-FROM node:24.23-trixie-slim@sha256:83079001d4ca6bf276035aa1c7b819b9542fc87a858a4fdc52ccc014bbf92143 AS migrate
+FROM runtime AS migrate
 # Preserve the project and bundled-source notices in distributed images.
 COPY LICENSE THIRD_PARTY_NOTICES.md /usr/share/licenses/lictory/
 COPY LICENSES /usr/share/licenses/lictory/bundled/
