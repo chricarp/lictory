@@ -546,7 +546,7 @@ const itemRoute = createRoute({
   getParentRoute: () => itemsRoute,
   path: "/$id",
   component: lazyRouteComponent(
-    () => import("@lictory/platform/routes/items"),
+    () => import("@lictory/platform/routes/item"),
     "ItemRoute",
   ),
   pendingComponent: ItemSkeleton,
