@@ -522,7 +522,6 @@ export const pagePullRequest = pgTable(
         pageCommit.id,
       ],
     }).onDelete("restrict"),
-    index("page_pull_request_page_idx").on(t.organizationId, t.pageId),
     check(
       "page_pull_request_branches",
       sql`${t.sourceBranchId} <> ${t.targetBranchId}`,
@@ -664,7 +663,6 @@ export const pageThread = pgTable(
         pageBranch.id,
       ],
     }).onDelete("restrict"),
-    index("page_thread_page_idx").on(t.organizationId, t.pageId),
     index("page_thread_pull_request_idx")
       .on(t.organizationId, t.pullRequestId)
       .where(sql`${t.pullRequestId} IS NOT NULL`),

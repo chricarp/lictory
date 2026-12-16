@@ -547,6 +547,13 @@
       "when": 1797388925682,
       "tag": "0077_unused_work_item_indexes",
       "breakpoints": true
+    },
+    {
+      "idx": 78,
+      "version": "7",
+      "when": 1797396241318,
+      "tag": "0078_redundant_prefix_indexes",
+      "breakpoints": true
     }
   ]
 }

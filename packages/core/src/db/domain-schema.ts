@@ -1049,11 +1049,6 @@ export const review = pgTable(
         specificationRevision.id,
       ],
     }).onDelete("restrict"),
-    index("review_revision_idx").on(
-      t.organizationId,
-      t.workItemId,
-      t.revisionId,
-    ),
     index("review_status_idx").on(t.organizationId, t.status),
     check(
       "review_responsibility_present",
