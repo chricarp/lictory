@@ -21,6 +21,7 @@ import { processAgentEventDeliveries } from "@lictory/core/agent-events/delivery
 import { purgeAgentEvents } from "@lictory/core/agent-events/feed";
 import { processResponsibilities } from "@lictory/core/factory/responsibilities";
 import { refreshDueConnectors } from "@lictory/core/connectors/connectors";
+import { dueWork, type DueKey } from "@lictory/core/jobs/due";
 import type { Job } from "@lictory/worker/supervisor";
 
 export type WorkerConfig = ReturnType<typeof workerConfig>;
@@ -66,6 +67,22 @@ export function workerConfig(env: Record<string, string | undefined>) {
     poolMax: milliseconds(env, "WORKER_DB_POOL_MAX", 4),
   };
 }
+
+// The planner (jobs/due.ts) answers when each job's work is next due, in one
+// statement; jobs sleep until then or their signal. It also runs after other
+// jobs' runs and every 30 seconds: that bounds work nothing signals (a
+// runner coming online for the dispatcher, a resumed agent event
+// subscription) and work whose signal was lost, at the polling period those
+// had before (30 seconds; the dispatcher's minute is its own interval).
+const PLAN_INTERVAL_MS = 30_000;
+// A planned job runs at least this often even when the planner sees nothing
+// due: the bound for work that becomes due in a way the planner does not
+// know (a bug in it), at a few statements per job per quarter hour.
+const FALLBACK_MS = 15 * 60_000;
+const due = (key: DueKey) => ({ key, fallbackMs: FALLBACK_MS });
+
+// The intervals below are each job's polling period while the planner
+// fails, and the least time between two of its runs that find nothing.
 
 // Notification events are woken by their signal; polling only picks up
 // retries and signals lost while the connection was down.
@@ -117,12 +134,20 @@ export function workerJobs(
     aiSettings?: () => Promise<void>;
   } = {},
 ): Job[] {
-  let purgedAt = 0;
   const hosted = hostedConfig();
   return [
+    {
+      name: "planner",
+      plans: true,
+      intervalMs: PLAN_INTERVAL_MS,
+      async run() {
+        return { due: await dueWork(db) };
+      },
+    },
     ...Array.from({ length: 4 }, (_, index): Job => ({
       name: `chat-${index + 1}`,
       kind: "chat",
+      due: due("chat"),
       intervalMs: 5_000,
       async run({ cancel }) {
         await options.aiSettings?.();
@@ -137,6 +162,7 @@ export function workerJobs(
     ...Array.from({ length: hosted.perWorker }, (_, index): Job => ({
       name: `hosted-agents-${index + 1}`,
       kind: "hosted-agents",
+      due: due("hosted-agents"),
       intervalMs: 5_000,
       // A session may work this long before it fails itself.
       stuckMs: hosted.maxWorkMs + 10 * 60_000,
@@ -156,6 +182,7 @@ export function workerJobs(
     {
       name: "ai",
       kind: "ai",
+      due: due("ai"),
       intervalMs: config.aiIntervalMs,
       // One run at a time: model calls are long, and the loop keeps going
       // while runs are queued.
@@ -175,18 +202,25 @@ export function workerJobs(
     {
       name: "notification",
       kind: "notification",
+      due: due("notification"),
       intervalMs: NOTIFICATION_INTERVAL_MS,
       // Database work only: a batch commits or rolls back as a whole.
       async run() {
         const { claimed, ...counts } = await processNotificationEvents(db, {
           limit: NOTIFICATION_BATCH,
         });
-        return { more: claimed === NOTIFICATION_BATCH, counts };
+        return {
+          more: claimed === NOTIFICATION_BATCH,
+          // An event with no recipients writes nothing but was handled.
+          worked: claimed > 0,
+          counts,
+        };
       },
     },
     {
       name: "email",
       kind: "email",
+      due: due("email"),
       intervalMs: config.emailIntervalMs,
       async run({ stopping }) {
         const { claimed, ...counts } = await dispatchNotificationEmails(db, {
@@ -199,6 +233,7 @@ export function workerJobs(
     {
       name: "export",
       kind: "export",
+      due: due("export"),
       intervalMs: EXPORT_INTERVAL_MS,
       // A large organization's export can take a while; it renews its lease.
       stuckMs: 6 * 60 * 60_000,
@@ -212,6 +247,7 @@ export function workerJobs(
     },
     {
       name: "organization-deletion",
+      due: due("organization-deletion"),
       intervalMs: DELETION_INTERVAL_MS,
       // One large organization's deletion is one long transaction.
       stuckMs: 6 * 60 * 60_000,
@@ -226,6 +262,7 @@ export function workerJobs(
     {
       name: "code",
       kind: "code",
+      due: due("code"),
       intervalMs: CODE_INTERVAL_MS,
       async run({ stopping }) {
         const { more, webhooks, writes } = await processCodeWork(db, {
@@ -247,6 +284,7 @@ export function workerJobs(
       // A reconciliation is woken with the code signal too, so a newly
       // linked repository is backfilled right away.
       kind: "code",
+      due: due("code-reconcile"),
       intervalMs: CODE_RECONCILE_INTERVAL_MS,
       async run({ stopping }) {
         const counts = await reconcileCodeRepositories(db, {
@@ -261,11 +299,15 @@ export function workerJobs(
       // in Build and Autopilot projects. Woken by policy and claim changes.
       name: "factory",
       kind: "factory",
+      due: due("factory"),
       intervalMs: config.factoryIntervalMs,
       async run({ stopping }) {
         const { failedOrganizations, ...counts } = await runDispatcher(db, {
           signal: stopping,
         });
+        // Visiting an organization is not work: with live claims the
+        // planner keeps the dispatcher due, and it runs every interval.
+        const { organizations, ...done } = counts;
         if (failedOrganizations)
           throw Object.assign(
             new Error(
@@ -273,7 +315,10 @@ export function workerJobs(
             ),
             { name: "DispatchError" },
           );
-        return { counts };
+        return {
+          counts: { organizations, ...done },
+          worked: Object.values(done).some((n) => n > 0),
+        };
       },
     },
     {
@@ -281,21 +326,25 @@ export function workerJobs(
       // (docs/internals/agent-events.md), and the feed's retention.
       name: "agent-events",
       kind: "agent-events",
+      due: due("agent-events"),
       intervalMs: AGENT_EVENT_INTERVAL_MS,
       async run({ stopping }) {
         const counts = await processAgentEventDeliveries(db, {
           limit: AGENT_EVENT_BATCH,
           signal: stopping,
         });
-        let purged = 0;
-        if (Date.now() - purgedAt > AGENT_EVENT_PURGE_MS) {
-          purged = await purgeAgentEvents(db);
-          purgedAt = Date.now();
-        }
         return {
           more: counts.claimed === AGENT_EVENT_BATCH && !stopping.aborted,
-          counts: { ...counts, purged },
+          counts,
         };
+      },
+    },
+    {
+      // The agent event feed's retention.
+      name: "agent-events-purge",
+      intervalMs: AGENT_EVENT_PURGE_MS,
+      async run() {
+        return { counts: { purged: await purgeAgentEvents(db) } };
       },
     },
     {
@@ -304,6 +353,7 @@ export function workerJobs(
       // firing's session starts as the agent's owner.
       name: "responsibilities",
       kind: "responsibilities",
+      due: due("responsibilities"),
       intervalMs: RESPONSIBILITIES_INTERVAL_MS,
       async run({ stopping }) {
         const { more, counts } = await processResponsibilities(db, {
@@ -316,6 +366,7 @@ export function workerJobs(
       // Agent sessions whose runner stopped renewing its lease return to the
       // queue or fail after their attempts (claims also recover them).
       name: "factory-leases",
+      due: due("factory-leases"),
       intervalMs: FACTORY_LEASE_INTERVAL_MS,
       async run() {
         const counts = await recoverExpiredSessions(db, {
@@ -332,6 +383,7 @@ export function workerJobs(
       // deliveries in, queued Lictory messages out, then bounded imports.
       name: "slack",
       kind: "slack",
+      due: due("slack"),
       intervalMs: SLACK_INTERVAL_MS,
       async run({ stopping }) {
         const inbound = await slackChatProvider.processInbound(db, {
@@ -371,6 +423,7 @@ export function workerJobs(
       // servers' tool lists, refreshed so disappeared and changed tools are
       // disabled without waiting for an administrator to test.
       name: "connectors",
+      due: due("connectors"),
       intervalMs: CONNECTOR_INTERVAL_MS,
       async run({ stopping }) {
         const counts = await refreshDueConnectors(db, {
@@ -384,6 +437,7 @@ export function workerJobs(
     },
     {
       name: "schedules",
+      due: due("schedules"),
       intervalMs: config.schedulesIntervalMs,
       async run() {
         const { changedOrganizations, failedOrganizations } =

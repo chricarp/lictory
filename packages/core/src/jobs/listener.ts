@@ -55,42 +55,97 @@ export function listenForWork(
 }
 
 // The same for any channel (the collaboration service listens to
-// `lictory_spaces_access`): raw payloads, validated by the caller.
+// `lictory_spaces_access`, every API and worker process to
+// `lictory_ai_settings`): raw payloads, validated by the caller. Listeners
+// on one URL share one connection, so a process holds one LISTEN
+// connection however many channels it follows.
 export function listenForSignals(
   url: string,
   channel: string,
-  handlers: {
-    onSignal(payload: string): void;
-    onListening(reconnected: boolean): void;
-    onLost(error: unknown): void;
-  },
+  handlers: SignalHandlers,
   options: { probeMs?: number; probeTimeoutMs?: number } = {},
 ): WorkListener {
   if (!/^[a-z_][a-z0-9_]*$/.test(channel))
     throw new Error(`Invalid channel name: ${channel}`);
+  let shared = connections.get(url);
+  if (!shared) {
+    shared = sharedConnection(url, options);
+    connections.set(url, shared);
+  }
+  return shared.add(channel, handlers);
+}
+
+type SignalHandlers = {
+  onSignal(payload: string): void;
+  onListening(reconnected: boolean): void;
+  onLost(error: unknown): void;
+};
+type Subscriber = SignalHandlers & {
+  channel: string;
+  // Its channel was LISTENed on an earlier connection / is on this one.
+  established: boolean;
+  listening: boolean;
+};
+
+const connections = new Map<string, ReturnType<typeof sharedConnection>>();
+
+// One connection LISTENing on every channel its subscribers follow. Every
+// time a channel's LISTEN is (re-)established its subscribers'
+// `onListening` fires: signals sent while it was down are lost, so they
+// should look for work once. A lost connection or a failed liveness probe
+// reconnects with backoff, for ever, until the last subscriber closes.
+function sharedConnection(
+  url: string,
+  options: { probeMs?: number; probeTimeoutMs?: number },
+) {
   const probeMs = options.probeMs ?? 30_000;
   const probeTimeoutMs = options.probeTimeoutMs ?? 10_000;
+  const subscribers = new Set<Subscriber>();
   let client: postgres.Sql | null = null;
   let active = false;
-  let closed = false;
   let failures = 0;
-  let established = false;
   let retry: ReturnType<typeof setTimeout> | undefined;
+  // Channels LISTENed on the current connection.
+  const listened = new Set<string>();
 
   const lost = (c: postgres.Sql, error: unknown) => {
     if (client !== c) return;
     client = null;
     active = false;
+    listened.clear();
     void c.end({ timeout: 0 }).catch(() => undefined);
-    if (closed) return;
-    handlers.onLost(error);
+    if (!subscribers.size) return;
+    for (const s of subscribers) s.onLost(error);
     const delay = Math.min(1_000 * 2 ** failures, 30_000);
     failures++;
     retry = setTimeout(() => void connect(), delay);
   };
 
+  // LISTENs on every channel a subscriber follows and tells the ones newly
+  // covered. Subscribers added meanwhile are covered by the same pass.
+  const listenAll = async (c: postgres.Sql) => {
+    for (;;) {
+      const pending = [...subscribers].find(
+        (s) => !listened.has(s.channel),
+      )?.channel;
+      if (!pending) break;
+      await c.unsafe(`listen "${pending}"`);
+      if (client !== c) return;
+      listened.add(pending);
+    }
+    active = true;
+    failures = 0;
+    for (const s of subscribers)
+      if (listened.has(s.channel) && !s.listening) {
+        s.listening = true;
+        s.onListening(s.established);
+        s.established = true;
+      }
+  };
+
   const connect = async () => {
-    if (closed) return;
+    retry = undefined;
+    if (!subscribers.size) return;
     const c = postgres(url, {
       max: 1,
       idle_timeout: 0,
@@ -102,55 +157,85 @@ export function listenForSignals(
       // Supported by postgres.js but missing from its option types.
       ...({
         onnotify: (name: string, payload: string) => {
-          if (name === channel) handlers.onSignal(payload);
+          for (const s of subscribers)
+            if (s.channel === name) s.onSignal(payload);
         },
       } as object),
     });
     client = c;
+    for (const s of subscribers) s.listening = false;
     try {
-      await c.unsafe(`listen "${channel}"`);
+      await listenAll(c);
     } catch (error) {
       lost(c, error);
-      return;
     }
-    if (client !== c) return;
-    active = true;
-    failures = 0;
-    handlers.onListening(established);
-    established = true;
   };
 
   // A half-open TCP connection never reports itself closed; a probe that
   // does not answer in time counts as a lost connection.
-  const probe = setInterval(() => {
-    const c = client;
-    if (!c || !active) return;
-    let timer: ReturnType<typeof setTimeout> | undefined;
-    void Promise.race([
-      c`select 1`,
-      new Promise((_, reject) => {
-        timer = setTimeout(
-          () => reject(connectionError("stopped answering", "CONNECT_TIMEOUT")),
-          probeTimeoutMs,
-        );
-      }),
-    ])
-      .catch((error: unknown) => lost(c, error))
-      .finally(() => clearTimeout(timer));
-  }, probeMs);
-  probe.unref();
-
-  void connect();
-  return {
-    listening: () => active,
-    async close() {
-      closed = true;
-      clearInterval(probe);
-      clearTimeout(retry);
+  let probe: ReturnType<typeof setInterval> | undefined;
+  const startProbe = () => {
+    probe = setInterval(() => {
       const c = client;
-      client = null;
-      active = false;
-      await c?.end({ timeout: 2 }).catch(() => undefined);
+      if (!c || !active) return;
+      let timer: ReturnType<typeof setTimeout> | undefined;
+      void Promise.race([
+        c`select 1`,
+        new Promise((_, reject) => {
+          timer = setTimeout(
+            () =>
+              reject(connectionError("stopped answering", "CONNECT_TIMEOUT")),
+            probeTimeoutMs,
+          );
+        }),
+      ])
+        .catch((error: unknown) => lost(c, error))
+        .finally(() => clearTimeout(timer));
+    }, probeMs);
+    probe.unref();
+  };
+
+  return {
+    add(channel: string, handlers: SignalHandlers): WorkListener {
+      const subscriber: Subscriber = {
+        ...handlers,
+        channel,
+        established: false,
+        listening: false,
+      };
+      subscribers.add(subscriber);
+      if (!probe) startProbe();
+      // Without a connection and no reconnect pending: connect.
+      if (!client && retry === undefined) void connect();
+      else if (client && active)
+        void listenAll(client).catch((error: unknown) => lost(client!, error));
+      return {
+        listening: () => subscriber.listening && active,
+        async close() {
+          if (!subscribers.delete(subscriber)) return;
+          const c = client;
+          if (subscribers.size) {
+            if (
+              c &&
+              listened.has(channel) &&
+              ![...subscribers].some((s) => s.channel === channel)
+            ) {
+              listened.delete(channel);
+              await c.unsafe(`unlisten "${channel}"`).catch(() => undefined);
+            }
+            return;
+          }
+          connections.delete(url);
+          clearInterval(probe);
+          probe = undefined;
+          clearTimeout(retry);
+          retry = undefined;
+          client = null;
+          active = false;
+          listened.clear();
+          await c?.end({ timeout: 2 }).catch(() => undefined);
+        },
+      };
     },
   };
 }

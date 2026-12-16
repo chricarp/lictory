@@ -217,7 +217,8 @@ the transaction that writes them (the fan-out). Delivery is at-least-once to the
 idempotency key per notification:
 
 - the outbox row commits with a `lictory_work` signal, so the worker sends
-  it within moments; the worker also polls every 30 seconds;
+  it within moments; a retry runs when its time comes, and a lost signal is
+  found by the worker's planner within 30 seconds;
 - rows are claimed with `FOR UPDATE SKIP LOCKED` plus a two-minute lease, so
   overlapping runners never pick the same row. A runner only sends while most
   of its lease remains, writes outcomes only while it still holds the lease,

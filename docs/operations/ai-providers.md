@@ -120,7 +120,7 @@ check, and nothing is retried elsewhere.
 3. **Dictation**: **Automatic**, **No dictation**, or a provider.
 4. **Test before saving** sends synthetic content (never organization data)
    through every feature and shows what passed. Nothing is saved.
-5. **Save**. The API and workers use the new settings within ten seconds,
+5. **Save**. The API and workers use the new settings at once,
    without a restart, and organizations see the new provider in their
    settings.
 

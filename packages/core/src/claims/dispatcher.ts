@@ -70,14 +70,27 @@ type Reservation = {
 };
 
 // Organizations with something for the dispatcher to do: live claims, or a
-// project on Build or Autopilot.
-async function activeOrganizations(db: Database) {
-  const rows = await db.execute<{ organization_id: string }>(sql`
-    select organization_id from ${s.workItemClaim}
-      where state in ('starting', 'active', 'waiting')
-    union
-    select organization_id from ${s.autonomyPolicy} where level <> 'assist'`);
-  return [...rows].map((r) => r.organization_id);
+// project on Build or Autopilot where an agent may run. Without claims the
+// dispatcher only reserves new work, and only for implementers an online
+// runner can run (`dispatchPolicy`), so an organization whose runners are
+// all offline is not visited: idle organizations cost nothing per round.
+async function activeOrganizations(db: Database, now: Date) {
+  const rows = await db.execute<{ organization_id: string; claims: boolean }>(
+    sql`
+    select organization_id, bool_or(claims) as claims from (
+      select organization_id, true as claims from ${s.workItemClaim}
+        where state in ('starting', 'active', 'waiting')
+      union all
+      select organization_id, false from ${s.autonomyPolicy}
+        where level <> 'assist') active
+    group by organization_id`,
+  );
+  const mayRun = rows.some((r) => !r.claims)
+    ? await claimPorts().agents.mayRun?.(db, now)
+    : undefined;
+  return [...rows]
+    .filter((r) => r.claims || !mayRun || mayRun.has(r.organization_id))
+    .map((r) => r.organization_id);
 }
 
 async function reserve(
@@ -493,7 +506,7 @@ export async function runDispatcher(
     followUps: 0,
     failedOrganizations: 0,
   };
-  for (const organizationId of await activeOrganizations(db)) {
+  for (const organizationId of await activeOrganizations(db, clock())) {
     if (options.signal?.aborted) break;
     result.organizations++;
     try {

@@ -461,8 +461,11 @@ Invariants:
   reuses the language model's key, endpoint and project only for the same
   vendor.
 - **Every replica agrees.** Each API and worker process holds the resolved
-  state (`aiState()`); `watchAiSettings` notices a new stored version within
-  ten seconds and refreshes the organizations' directories, which carry the
+  state (`aiState()`). A save is announced with `NOTIFY lictory_ai_settings`,
+  so `watchAiSettings` loads the new version at once (and after every
+  reconnect of its listener, and every five minutes in case the row changed
+  without a save, such as a restored backup) and refreshes the
+  organizations' directories, which carry the
   provider kind, model, whether a custom endpoint is in front of it, and how
   dictation travels (never an endpoint or key).
 - **Credentials stay on the server.** Keys are never written to the
