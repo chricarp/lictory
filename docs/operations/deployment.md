@@ -568,7 +568,8 @@ it, every visitor shares one counter.
 Each API replica opens up to 10 database connections plus one LISTEN
 connection. Each worker replica opens `WORKER_DB_POOL_MAX` (4) plus one.
 The collaboration service opens up to 10 plus its LISTEN and owner-lock
-connections.
+connections. The API and collaboration service close pooled connections
+that stay idle for a minute.
 Before you add replicas, check the total against PostgreSQL's
 `max_connections`. The gateway's and zero-cache's upstreams are the `api`
 service name. Make sure each replica is reachable under that name and passes

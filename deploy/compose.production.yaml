@@ -169,6 +169,10 @@ services:
       - work_mem=${POSTGRES_WORK_MEM:-8MB}
       - -c
       - maintenance_work_mem=256MB
+      # Autovacuum workers (three) take this instead of maintenance_work_mem,
+      # so together they cannot claim 768 MB of a 1.5 GB container.
+      - -c
+      - autovacuum_work_mem=64MB
       - -c
       - random_page_cost=1.1
       - -c
@@ -189,6 +193,14 @@ services:
       - min_wal_size=256MB
       - -c
       - checkpoint_completion_target=0.9
+      # The first change to a page after a checkpoint writes the whole page
+      # to WAL. Checkpoints every 15 minutes instead of 5 write fewer of them,
+      # and lz4 compresses the ones left; crash recovery replays at most
+      # max_wal_size.
+      - -c
+      - checkpoint_timeout=15min
+      - -c
+      - wal_compression=lz4
       - -c
       - timezone=UTC
       - -c

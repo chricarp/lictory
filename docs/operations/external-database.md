@@ -47,6 +47,20 @@ real servers ([how it was verified](#how-this-was-verified)).
 
 The checks never print a connection string or a password.
 
+### Recommended server settings
+
+These are not requirements, and the check does not report them. The bundled
+database runs with them (`deploy/compose.production.yaml`); set them on your
+own server where the provider allows:
+
+| Setting               | Bundled | Why                                                                                                                                            |
+| --------------------- | ------- | ---------------------------------------------------------------------------------------------------------------------------------------------- |
+| `checkpoint_timeout`  | `15min` | The first change to a page after a checkpoint writes the whole page to WAL; fewer checkpoints write fewer of them                              |
+| `wal_compression`     | `lz4`   | Compresses those full-page images (`pglz` where the server is built without lz4)                                                               |
+| `autovacuum_work_mem` | `64MB`  | Autovacuum workers otherwise take `maintenance_work_mem` each; on a small server three of them could claim a large share of its memory at once |
+
+Lictory sets `plan_cache_mode` on its own connections; nothing to configure.
+
 ## Degraded modes
 
 These work, with consequences you accept knowingly. The check reports each
