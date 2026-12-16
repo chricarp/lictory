@@ -415,3 +415,18 @@ void test("an organization requiring two-factor refuses a held member's synced q
   const enrolled = await transform(f.memberId);
   assert.ok(enrolled.queries.every((q) => q.error === undefined));
 });
+
+void test("zero-cache's auth revalidation, a transform request without queries, is answered for the verified user", async () => {
+  const f = await fixture();
+  const response = (await zero.query(
+    new Request("http://api.test/api/zero/query?schema=zero_0&appID=zero", {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify(["transform", []]),
+    }),
+    f.memberId,
+  )) as { kind?: string; queries?: unknown[]; userID?: string };
+  assert.equal(response.kind, "QueryResponse");
+  assert.deepEqual(response.queries, []);
+  assert.equal(response.userID, f.memberId);
+});
