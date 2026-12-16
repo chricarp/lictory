@@ -1,7 +1,19 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { listCapabilities } from "@lictory/core/capabilities/registry";
-import { inputSchemaOf, toolOf } from "@lictory/core/mcp/server";
+import type {
+  CapabilityContext,
+  Principal,
+} from "@lictory/core/capabilities/core";
+import {
+  capabilitiesFor,
+  listCapabilities,
+} from "@lictory/core/capabilities/registry";
+import {
+  handleMcp,
+  inputSchemaOf,
+  serializeMcpResponse,
+  toolOf,
+} from "@lictory/core/mcp/server";
 
 type Schema = {
   description?: string;
@@ -81,4 +93,69 @@ void test("tool schemas leave out what a standard format or the integer type alr
   assert.ok(!tools.includes(String(Number.MAX_SAFE_INTEGER)));
   // Patterns that carry meaning stay.
   assert.ok(tools.includes('"pattern"'));
+});
+
+void test("tools/list, built once per kind of token, is what this token may call", async () => {
+  const agent = {
+    id: "agent",
+    organizationId: "org",
+    name: "Forge",
+    handle: "forge",
+    access: "write" as const,
+    projectIds: null,
+    sessionId: null,
+  };
+  const principals: Principal[] = [
+    { userId: "a", surface: "mcp", access: "write" },
+    { userId: "b", surface: "mcp", access: "read" },
+    { userId: "c", surface: "mcp", access: "write", agent },
+    {
+      userId: "d",
+      surface: "mcp",
+      access: "read",
+      agent: { ...agent, access: "read" },
+    },
+    {
+      userId: "e",
+      surface: "mcp",
+      access: "write",
+      agent: { ...agent, projectIds: ["p"] },
+    },
+  ];
+  const sizes = new Set<number>();
+  for (const principal of principals)
+    // Twice: the second answer comes from the cache.
+    for (const id of [1, 2]) {
+      const ctx = { principal } as CapabilityContext;
+      for (const meta of [
+        undefined,
+        { "io.modelcontextprotocol/protocolVersion": "2026-07-28" },
+      ]) {
+        const response = await handleMcp(ctx, {
+          jsonrpc: "2.0",
+          id,
+          method: "tools/list",
+          ...(meta ? { params: { _meta: meta } } : {}),
+        });
+        assert.ok(response && !Array.isArray(response) && "result" in response);
+        const result = response.result as { tools: { name: string }[] };
+        assert.deepEqual(
+          result.tools.map((t) => t.name),
+          capabilitiesFor(principal).map((c) => c.name),
+        );
+        assert.deepEqual(
+          JSON.parse(JSON.stringify(result.tools)),
+          JSON.parse(JSON.stringify(capabilitiesFor(principal).map(toolOf))),
+        );
+        // The spliced text is exactly the serialized response.
+        assert.equal(serializeMcpResponse(response), JSON.stringify(response));
+        assert.equal(
+          serializeMcpResponse([response, response]),
+          JSON.stringify([response, response]),
+        );
+        sizes.add(result.tools.length);
+      }
+    }
+  // The kinds of token really differ.
+  assert.ok(sizes.size >= 3);
 });

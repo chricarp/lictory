@@ -108,6 +108,19 @@ export function capabilitiesFor(principal: Principal) {
   );
 }
 
+// Everything `capabilitiesFor` reads from the principal, as a key: principals
+// with the same key are offered the same capabilities. Nothing personal or
+// organization-specific, so lists built once per key can be shared.
+export function capabilitySetKey(principal: Principal) {
+  return `${principal.surface}:${principal.access === "read" ? "read" : "write"}:${
+    principal.agent
+      ? principal.agent.projectIds
+        ? "projects"
+        : "agent"
+      : "person"
+  }`;
+}
+
 // Agents calling an operation that deliberately stays in the browser get the
 // reason and where the person does it, rather than "unknown".
 export function humanOnlyError(name: string) {

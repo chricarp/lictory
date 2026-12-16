@@ -7,6 +7,7 @@ import {
 import { toCapabilityError } from "@lictory/core/capabilities/errors";
 import {
   capabilitiesFor,
+  capabilitySetKey,
   getCapability,
   humanOnlyError,
   invoke,
@@ -207,19 +208,87 @@ export function toolOf(capability: AnyCapability) {
   };
 }
 
+// Results whose JSON text is kept beside them, so a response that carries
+// one splices the text in instead of serializing the object again
+// (`serializeMcpResponse`). The objects are frozen: the text stays true.
+const resultJson = new WeakMap<object, string>();
+function withJson<T extends Record<string, unknown>>(result: T) {
+  const frozen = Object.freeze(result);
+  resultJson.set(frozen, JSON.stringify(frozen));
+  return frozen;
+}
+
+// tools/list: only what this token may call (queries for read tokens, no
+// decisions for Factory agents, nothing a project-limited agent is always
+// refused). The list depends on nothing but `capabilitySetKey`, so each of
+// its few variants is built and serialized once per process; the catalog
+// itself only changes with a release.
+const toolLists = new Map<string, Readonly<Record<string, unknown>>>();
+function toolList(principal: CapabilityContext["principal"]) {
+  const key = capabilitySetKey(principal);
+  let list = toolLists.get(key);
+  if (!list) {
+    list = withJson({
+      tools: capabilitiesFor(principal).map(toolOf),
+      ttlMs: 0,
+      cacheScope: "private",
+    });
+    toolLists.set(key, list);
+  }
+  return list;
+}
+
+// The 2026-07-28 result envelope of a result, kept with its text too when
+// the result has one.
+const modernResults = new WeakMap<object, Readonly<Record<string, unknown>>>();
+function modernResult(result: Record<string, unknown>) {
+  const cached = modernResults.get(result);
+  if (cached) return cached;
+  const modern = {
+    ...result,
+    resultType: "complete",
+    _meta: { [META_SERVER_INFO]: SERVER_INFO },
+  };
+  if (!resultJson.has(result)) return modern;
+  const frozen = withJson(modern);
+  modernResults.set(result, frozen);
+  return frozen;
+}
+
+function serializeOne(response: JsonRpcResponse) {
+  const json =
+    "result" in response &&
+    response.result &&
+    typeof response.result === "object"
+      ? resultJson.get(response.result)
+      : undefined;
+  if (json === undefined) return JSON.stringify(response);
+  return `{"jsonrpc":"2.0","id":${JSON.stringify(response.id)},"result":${json}}`;
+}
+
+// The response body as JSON text; equal to JSON.stringify(body), without
+// serializing again what was serialized once (the tool list).
+export function serializeMcpResponse(
+  body: JsonRpcResponse | JsonRpcResponse[],
+) {
+  return Array.isArray(body)
+    ? `[${body.map(serializeOne).join(",")}]`
+    : serializeOne(body);
+}
+
 function structured(output: unknown): Record<string, unknown> {
   return output && typeof output === "object" && !Array.isArray(output)
     ? (output as Record<string, unknown>)
     : { result: output ?? null };
 }
 
+const callSchema = z.object({
+  name: z.string(),
+  arguments: z.record(z.string(), z.unknown()).optional(),
+});
+
 async function callTool(ctx: CapabilityContext, params: unknown) {
-  const { name, arguments: args } = z
-    .object({
-      name: z.string(),
-      arguments: z.record(z.string(), z.unknown()).optional(),
-    })
-    .parse(params);
+  const { name, arguments: args } = callSchema.parse(params);
   // Human-only operations answer with a tool result the model can relay.
   if (!getCapability(name, ctx.principal.surface) && !humanOnlyError(name))
     throw new RpcError(-32602, `Unknown tool: ${name}`);
@@ -325,13 +394,8 @@ async function dispatch(
       };
     case "ping":
       return {};
-    case "tools/list": {
-      // Only what this token may call: queries for read tokens, no
-      // decisions for Factory agents, nothing a project-limited agent is
-      // always refused.
-      const tools = capabilitiesFor(ctx.principal).map(toolOf);
-      return { tools, ttlMs: 0, cacheScope: "private" };
-    }
+    case "tools/list":
+      return toolList(ctx.principal);
     case "tools/call":
       return callTool(ctx, params);
     // MCP Events, webhook mode (docs/internals/agent-events.md). Read tokens
@@ -459,13 +523,7 @@ async function handleOne(
       response: {
         jsonrpc: "2.0",
         id,
-        result: modern
-          ? {
-              ...result,
-              resultType: "complete",
-              _meta: { [META_SERVER_INFO]: SERVER_INFO },
-            }
-          : result,
+        result: modern ? modernResult(result) : result,
       },
       status: 200,
     };
