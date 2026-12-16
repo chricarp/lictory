@@ -18,6 +18,10 @@ const sqlClient =
   globalForDb.sqlClient ??
   postgres(databaseUrl, {
     max: process.env.NODE_ENV === "production" ? 10 : 1,
+    // A connection idle for a minute closes: each one holds a PostgreSQL
+    // backend (its memory, catalog cache and prepared statements), and a
+    // burst should not keep ten of them open for the rest of the day.
+    idle_timeout: 60,
     onnotice: () => undefined,
   });
 
