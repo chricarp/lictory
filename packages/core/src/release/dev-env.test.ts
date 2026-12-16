@@ -64,6 +64,7 @@ void test("developer and reference scripts answer --help without side effects an
     "scripts/check.ts",
     "scripts/mcp-reference.ts",
     "scripts/configuration-reference.ts",
+    "scripts/state-charts.ts",
   ]) {
     const help = spawnSync("bun", [join(repository, script), "--help"], {
       cwd: repository,
