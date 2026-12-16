@@ -101,9 +101,8 @@ you observed. "Tests pass" alone is not evidence.
 
 - Add or update tests for domain behavior and invariants (see "Verification"
   in `AGENTS.md`). Test behavior, not implementation details.
-- For UI changes, include before/after screenshots, and a short recording when
-  timing or interaction matters. Upload them to the pull request; never commit
-  them.
+- Show the [evidence its kind of change calls for](#evidence-by-kind-of-change).
+  Name it before you change anything.
 - UI changes build on the shared components (the app shell, identity and
   review components, `@lictory/ui`). Their states in light and dark are on
   one page of the running app, `/<organization>/design-system`, which is not
@@ -123,6 +122,18 @@ you observed. "Tests pass" alone is not evidence.
 
 If an agent did the work, name the model and harness at the end of the
 description. We judge the problem, scope and evidence, not who or what wrote it.
+
+### Evidence by kind of change
+
+A pull request that crosses several kinds shows the evidence for each.
+
+| Kind of change                                                                             | Evidence                                                                                                                                                                                                                                                                                                   |
+| ------------------------------------------------------------------------------------------ | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| UI, layout, accessibility                                                                  | Before/after screenshots, a recording when timing or interaction matters, and the Playwright trace of the workflow (`bun run test:e2e tests/platform/<file>.spec.ts --trace on`). Upload them to the pull request; never commit them (`bun run check` rejects media outside the directories that ship it). |
+| Domain rules, permissions, revisions and approvals, synchronization, schema, audit history | A domain test that fails before the fix and passes after it. Say in Verification that you saw it fail.                                                                                                                                                                                                     |
+| Worker jobs, outboxes, notifications, Factory, external integrations                       | A test that runs the job again after it succeeded or partly failed and shows the rerun changes nothing and sends nothing twice.                                                                                                                                                                            |
+| Deployment (`deploy/`, images, the installer)                                              | The pull request's laptop trial when CI runs it, and after merge the laptop trial of the next nightly, linked on the pull request.                                                                                                                                                                         |
+| Performance of domain commands                                                             | `scripts/benchmark-write-path.ts` before and after, on the same machine and database, with both results.                                                                                                                                                                                                   |
 
 ## Security
 

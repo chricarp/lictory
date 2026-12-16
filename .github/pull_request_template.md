@@ -35,7 +35,24 @@ Title: a conventional commit in plain language, e.g.
 - [ ] External integrations (code hosts, Slack, email, storage)
 - [ ] Audit history
 - [ ] Responsive layout or accessibility
+- [ ] Deployment (images, installer, `deploy/`)
+- [ ] Performance of domain commands
 - [ ] Documentation
+
+## Evidence
+
+<!--
+Per ticked surface, from CONTRIBUTING.md#evidence-by-kind-of-change:
+- Responsive layout or accessibility (any UI): before/after screenshots, a
+  recording when interaction or timing matters, the Playwright trace
+  (`--trace on`). Uploaded here, never committed.
+- Permissions, revisions and approvals, synchronization, schema, audit history:
+  the domain test that failed before the change and passes after it.
+- Notifications, Factory, external integrations: the test showing a rerun
+  changes nothing and sends nothing twice.
+- Deployment: the laptop trial; after merge, link the next nightly's trial.
+- Performance: scripts/benchmark-write-path.ts before and after.
+-->
 
 <!--
 ## Release notes
@@ -48,8 +65,6 @@ Optional user-facing summary for GitHub Releases (behavior changes and upgrade a
 How you established the problem and checked the change, and what you observed.
 Focused tests for the behavior, plus the full sequence from
 docs/operations/development.md with results. State what you could not check.
-UI changes: before/after screenshots (and a recording for interaction or timing),
-uploaded here, never committed.
 -->
 
 <!-- If an agent did the work, name the model and harness here. -->
