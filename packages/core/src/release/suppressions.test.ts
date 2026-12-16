@@ -30,7 +30,7 @@ const allowed: Record<string, number> = {
   "react-hooks/set-state-in-effect": 2,
 };
 // ESLint directives without a `-- reason`.
-const allowedWithoutReason = 4;
+const allowedWithoutReason = 0;
 
 type Directive = {
   file: string;

@@ -42,8 +42,7 @@ export async function ogCard({
           alignItems: "center",
         }}
       >
-        {/* ImageResponse renders the SVG directly; Next Image is for browsers. */}
-        {/* eslint-disable-next-line @next/next/no-img-element */}
+        {/* eslint-disable-next-line @next/next/no-img-element -- ImageResponse renders the SVG directly; Next Image is for browsers. */}
         <img
           src={`data:image/svg+xml;base64,${logo.toString("base64")}`}
           alt="Lictory"

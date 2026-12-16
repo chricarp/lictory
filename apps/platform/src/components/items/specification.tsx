@@ -483,9 +483,7 @@ function Reader({
             discussions.setActive(id);
             discussions.setPanelOpen(true);
           }}
-          // Pointing at a passage marks its thread; keyboard users select
-          // threads in the panel, which marks the passage too.
-          // eslint-disable-next-line jsx-a11y/mouse-events-have-key-events
+          // eslint-disable-next-line jsx-a11y/mouse-events-have-key-events -- pointing at a passage marks its thread; keyboard users select threads in the panel, which marks the passage too.
           onMouseOver={
             setHovered
               ? (event) => setHovered(threadAt(event.target))

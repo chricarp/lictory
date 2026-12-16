@@ -573,9 +573,8 @@ function PageRow({
         />
       )}
       <TreeItemLabel
-        // The row drags (moving the page), not the link. The label's
-        // content becomes the link's children.
-        // eslint-disable-next-line jsx-a11y/anchor-has-content
+        // The row drags (moving the page), not the link.
+        // eslint-disable-next-line jsx-a11y/anchor-has-content -- the label's content becomes the link's children through `render`.
         render={<a href={href} draggable={false} />}
         className="flex h-full min-w-0 flex-1 items-center gap-1 rounded-none bg-transparent p-0 text-inherit no-underline outline-none"
       >
