@@ -65,6 +65,38 @@ function appearanceBoot(): Plugin {
   };
 }
 
+// Every page's text is set in Geist (fonts.css): the browser would request it
+// only once the stylesheet is parsed and the first text laid out, then swap
+// it in. Preloaded, it arrives beside the code. Geist Mono stays on demand.
+function preloadSansFont(): Plugin {
+  return {
+    name: "lictory-preload-sans-font",
+    apply: "build",
+    transformIndexHtml: {
+      order: "post",
+      handler(_html, context) {
+        const font = Object.keys(context.bundle ?? {}).find((name) =>
+          /\/geist-latin-wght-normal-[^/]+\.woff2$/.test(name),
+        );
+        if (!font) throw new Error("The Geist font is missing from the build.");
+        return [
+          {
+            tag: "link",
+            attrs: {
+              rel: "preload",
+              href: `/${font}`,
+              as: "font",
+              type: "font/woff2",
+              crossorigin: "",
+            },
+            injectTo: "head",
+          },
+        ];
+      },
+    },
+  };
+}
+
 // Brotli and gzip copies of every compressible file, made once at build time
 // at the highest levels instead of on every response: the proxy serves them
 // (file_server precompressed in deploy/proxy/Caddyfile) and keeps on-the-fly
@@ -166,6 +198,7 @@ export default defineConfig(({ mode }) => {
       appearanceBoot(),
       appStatic(),
       developmentConfig(env),
+      preloadSansFont(),
       precompress(),
     ],
     resolve: {
