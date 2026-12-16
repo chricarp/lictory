@@ -382,8 +382,19 @@ removes rights from an open connection: someone who gains edit access
 reconnects, because Hocuspocus re-reads a connection's read-only flag after the
 storage hook and promoting it mid-message could apply an unstored update.
 
-Compaction of the update log is a worker job with a lease and a fence; it never
-removes or alters commits.
+The update log is compacted by the draft's writer in the collaboration
+service, in a transaction of its own under the same locks as a write: after
+1,024 stored updates while the draft is edited, and when its last editor
+leaves once the log outweighs the snapshot. Everything but the newest 64
+updates becomes part of the snapshot (the garbage-collected Yjs state, so
+deleted text is not kept), and each author's folded updates are replaced in
+the log by one update of theirs, stored at the sequence of their last one.
+So the log still says who wrote since the last commit, and a replaced epoch
+is still its seed plus its log. A commit whose cut lies before the fold
+point is refused ("compacted since you saw it") and is sent again from the
+current draft. Compaction never removes or alters commits. A draft is read by
+applying its snapshot and updates to one document in a single transaction,
+which stays linear in the number of updates (`Y.mergeUpdates` is quadratic).
 
 ### The collaboration service in operation
 

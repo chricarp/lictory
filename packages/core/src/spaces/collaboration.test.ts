@@ -2,6 +2,7 @@
 // migrated Spaces tables) and a real Hocuspocus server.
 // See docs/internals/spaces.md#draft-writes-a-narrow-exception-to-the-domain-write-rule.
 import assert from "node:assert/strict";
+import { spawn, type ChildProcess } from "node:child_process";
 import { after, before, test } from "node:test";
 import {
   HocuspocusProvider,
@@ -32,9 +33,16 @@ import {
 } from "@lictory/core/spaces/draft-access";
 import { listenCollaboration } from "@lictory/core/spaces/transport";
 import {
+  documentToMarkdown,
+  draftStateToDocument,
+} from "@lictory/core/spaces/document";
+import {
   appendDraftUpdates,
+  COMPACTION,
+  compactDraft,
   DraftWriter,
   loadDraft,
+  recoverDraftEpoch,
   type DraftAccess,
   type DraftRef,
 } from "@lictory/core/spaces/drafts";
@@ -710,5 +718,290 @@ void test("oversized frames and floods disconnect the client, not the service", 
     );
   } finally {
     await transport.close();
+  }
+});
+
+// Two people typing into one page draft (the editor's `default` fragment),
+// each keystroke stored as its own update, as the service stores them.
+function typists(ref: DraftRef, people: string[]) {
+  const docs = people.map(() => new Y.Doc());
+  const paragraphs = docs.map(() => null as Y.XmlText | null);
+  return async function type(who: number, count: number, seed: number) {
+    let x = seed;
+    const random = () => (x = (x * 1664525 + 1013904223) >>> 0) / 2 ** 32;
+    const doc = docs[who]!;
+    for (let i = 0; i < count; i++) {
+      const updates: Uint8Array[] = [];
+      const capture = (u: Uint8Array) => updates.push(u);
+      doc.on("update", capture);
+      doc.transact(() => {
+        const fragment = doc.getXmlFragment("default");
+        if (!paragraphs[who] || i % 50 === 49) {
+          const paragraph = new Y.XmlElement("paragraph");
+          paragraphs[who] = new Y.XmlText();
+          paragraph.insert(0, [paragraphs[who]]);
+          fragment.insert(fragment.length, [paragraph]);
+        }
+        const text = paragraphs[who];
+        if (random() < 0.15 && text.length) text.delete(text.length - 1, 1);
+        else text.insert(text.length, "abcdefgh "[Math.floor(random() * 9)]!);
+      });
+      doc.off("update", capture);
+      await appendDraftUpdates(
+        db,
+        ref,
+        updates.map((u) => ({ ...author(people[who]!), update: u })),
+        async () => true,
+      );
+      for (const other of docs)
+        if (other !== doc) Y.applyUpdate(other, updates[0]!);
+    }
+  };
+}
+
+const logOf = async (ref: DraftRef) =>
+  db.execute<{ sequence: number; author_id: string }>(
+    sql`select sequence, author_id from space_draft_update
+          where draft_id = ${ref.draftId} and epoch = ${ref.epoch} order by sequence`,
+  );
+const draftRow = async (ref: DraftRef) =>
+  (
+    await db.execute<{
+      sequence: number;
+      committed_sequence: number;
+      snapshot_sequence: number;
+      page_id: string;
+      branch_id: string;
+    }>(
+      sql`select sequence, committed_sequence, snapshot_sequence, page_id, branch_id
+            from space_draft where id = ${ref.draftId}`,
+    )
+  )[0]!;
+// What sealing reads as the authors since the last commit.
+const authorsSince = async (ref: DraftRef, from: number, to: number) =>
+  (
+    await db.execute<{ author_id: string }>(
+      sql`select distinct author_id from space_draft_update
+            where draft_id = ${ref.draftId} and epoch = ${ref.epoch}
+              and sequence > ${from} and sequence <= ${to} order by author_id`,
+    )
+  ).map((r) => r.author_id);
+
+void test("compacting the log keeps the content, who wrote since the last commit and every epoch's recovery", async () => {
+  const { organizationId, alice, bob } = await organization();
+  const ref = await draft(organizationId);
+  const type = typists(ref, [alice, bob]);
+  await type(0, 120, 1);
+  await type(1, 40, 2);
+  // Only Alice writes after this cut, which a commit sealed.
+  const cut = (await draftRow(ref)).sequence;
+  await db.execute(
+    sql`update space_draft set committed_sequence = ${cut} where id = ${ref.draftId}`,
+  );
+  await type(0, 90, 3);
+  const actor = { organizationId, userId: alice };
+  const before = await recoverDraftEpoch(db, actor, ref.draftId, 1);
+  const head = (await draftRow(ref)).sequence;
+  assert.deepEqual(await authorsSince(ref, cut, head), [alice]);
+  assert.equal((await logOf(ref)).length, 250);
+
+  const result = await compactDraft(db, ref, { keepRecent: 10 });
+  assert.equal(result?.folded, 240);
+  const after = await draftRow(ref);
+  assert.equal(after.sequence, head);
+  assert.equal(after.snapshot_sequence, head - 10);
+  // Alice's and Bob's folded updates, one each, and the ten newest.
+  const log = await logOf(ref);
+  assert.equal(log.length, 12);
+  assert.deepEqual(
+    new Set(log.slice(0, 2).map((r) => r.author_id)),
+    new Set([alice, bob]),
+  );
+  assert.deepEqual(await authorsSince(ref, cut, head), [alice]);
+  // Blocks without ids get fresh ones when read, so content compares as
+  // Markdown.
+  assert.deepEqual(
+    {
+      ...(await recoverDraftEpoch(db, actor, ref.draftId, 1)),
+      content: null,
+    },
+    { ...before, content: null },
+  );
+  assert.equal(
+    documentToMarkdown(draftStateToDocument((await loadDraft(db, ref)).state)),
+    before.markdown,
+  );
+
+  // A cut before the fold point is refused; the head seals.
+  const commit = (expectedSequence: number) =>
+    executeMutation(
+      db,
+      { userId: alice },
+      {
+        protocol: PROTOCOL,
+        id: crypto.randomUUID(),
+        organizationId,
+        command: {
+          type: "commitDraft",
+          pageId: after.page_id,
+          branchId: after.branch_id,
+          draftId: ref.draftId,
+          epoch: 1,
+          expectedSequence,
+          title: "Retries",
+        },
+      },
+    );
+  await assert.rejects(commit(head - 11), /compacted since you saw it/);
+  await commit(head);
+  assert.equal((await draftRow(ref)).committed_sequence, head);
+
+  // Once the epoch is replaced, it is still its seed plus its log.
+  await db.execute(
+    sql`update space_draft set epoch = 2 where id = ${ref.draftId}`,
+  );
+  const replaced = await recoverDraftEpoch(db, actor, ref.draftId, 1);
+  assert.equal(replaced.markdown, before.markdown);
+});
+
+void test("the service compacts a draft's log while it is edited and when its last editor leaves", async () => {
+  const { organizationId, alice } = await organization();
+  const ref = await draft(organizationId);
+  const defaults = { ...COMPACTION };
+  Object.assign(COMPACTION, { updates: 40, idleUpdates: 5, keepRecent: 4 });
+  const instance = await server();
+  const a = connect(instance, ref, alice);
+  try {
+    await until(() => a.provider.synced);
+    for (let i = 0; i < 100; i++) {
+      a.text.insert(a.text.length, String.fromCharCode(97 + (i % 26)));
+      await until(() => !a.provider.hasUnsyncedChanges);
+    }
+    assert.ok((await draftRow(ref)).snapshot_sequence >= 40);
+    assert.ok((await logOf(ref)).length < 100);
+    a.provider.destroy();
+    await until(() => !instance.hocuspocus.documents.has(documentName(ref)));
+    // Closed: all but the newest four are folded (one merged update per
+    // compaction remains in the log).
+    await until(async () => (await draftRow(ref)).snapshot_sequence === 96);
+    assert.ok((await logOf(ref)).length <= 4 + 3);
+    assert.equal(await stored(ref), a.text.toJSON());
+  } finally {
+    Object.assign(COMPACTION, defaults);
+    a.provider.destroy();
+    await instance.destroy();
+  }
+});
+
+// The service killed mid-typing (SIGKILL: no graceful stop) and started
+// again: what the editor had been told was saved is stored, the rest is
+// resent by the editor, and the stored draft ends equal to the editor's.
+// The service runs in a child process, compacting often so that kills also
+// land in compactions.
+void test("killing the service mid-typing loses no edit", async () => {
+  const { organizationId, alice } = await organization();
+  const ref = await draft(organizationId);
+  const script = `
+    import { sql } from "drizzle-orm";
+    import { drizzle } from "drizzle-orm/postgres-js";
+    import postgres from "postgres";
+    import { Hocuspocus } from "@hocuspocus/server";
+    import * as s from "@lictory/core/db/schema";
+    import { draftCollaboration } from "@lictory/core/spaces/collaboration";
+    import { resolveDraftDocument } from "@lictory/core/spaces/draft-access";
+    import { COMPACTION } from "@lictory/core/spaces/drafts";
+    import { listenCollaboration } from "@lictory/core/spaces/transport";
+    Object.assign(COMPACTION, { updates: 24, idleUpdates: 4, keepRecent: 4 });
+    const db = drizzle(postgres(process.env.KILL_TEST_DATABASE_URL, { max: 4 }), { schema: s });
+    const extension = draftCollaboration({
+      db,
+      authenticate: async ({ token }) => {
+        const [row] = await db.execute(sql\`select id, user_id from session where token = \${token}\`);
+        return row ? { userId: row.user_id, sessionId: row.id } : null;
+      },
+      resolve: (name) => resolveDraftDocument(db, name),
+      canRead: async () => true,
+      canEdit: async () => true,
+    });
+    const hocuspocus = new Hocuspocus({ quiet: true, extensions: [extension.extension] });
+    const transport = await listenCollaboration({
+      hocuspocus, port: Number(process.env.KILL_TEST_PORT), host: "127.0.0.1",
+    });
+    console.log("listening " + transport.port);
+  `;
+  const root = new URL("../../../../", import.meta.url).pathname;
+  const start = (port: number) =>
+    new Promise<{ child: ChildProcess; port: number }>((resolve, reject) => {
+      const child = spawn(process.execPath, ["-e", script], {
+        cwd: root,
+        env: {
+          ...process.env,
+          KILL_TEST_DATABASE_URL: url.toString(),
+          KILL_TEST_PORT: String(port),
+        },
+        stdio: ["ignore", "pipe", "inherit"],
+      });
+      child.once("exit", (code) => reject(new Error(`exited ${code}`)));
+      child.stdout.on("data", (data: Buffer) => {
+        const match = /listening (\d+)/.exec(data.toString());
+        if (match) resolve({ child, port: Number(match[1]) });
+      });
+    });
+  let service = await start(0);
+  const port = service.port;
+  const instance = { port } as Instance;
+  const a = connect(instance, ref, alice);
+  let stop = true;
+  let typist: Promise<void> | undefined;
+  try {
+    await until(() => a.provider.synced, 20_000);
+    // Typing in bursts, each followed by a wait for "Saved": `acked` is the
+    // text the editor was last told was stored. The kill lands mid-burst.
+    let acked = "";
+    let typed = 0;
+    stop = false;
+    typist = (async () => {
+      while (!stop) {
+        for (let i = 0; i < 1 + (typed % 7); i++) {
+          a.text.insert(
+            a.text.length,
+            String.fromCharCode(97 + (typed++ % 26)),
+          );
+          await new Promise((r) => setTimeout(r, 2));
+        }
+        const waited = Date.now();
+        while (a.provider.hasUnsyncedChanges && Date.now() - waited < 3000)
+          await new Promise((r) => setTimeout(r, 5));
+        if (!a.provider.hasUnsyncedChanges) acked = a.text.toJSON();
+      }
+    })();
+    await until(() => typed >= 100, 30_000);
+    service.child.kill("SIGKILL");
+    await new Promise((resolve) => service.child.once("exit", resolve));
+    const ackedAtKill = acked;
+    const storedAtKill = await stored(ref);
+    assert.ok(ackedAtKill.length > 0);
+    assert.ok(
+      storedAtKill.startsWith(ackedAtKill),
+      "everything acknowledged is stored",
+    );
+    assert.ok(a.text.toJSON().startsWith(storedAtKill));
+    await until(() => typed >= 108, 30_000);
+    service = await start(port);
+    await until(() => typed >= 160, 30_000);
+    stop = true;
+    await typist;
+    await until(
+      async () =>
+        !a.provider.hasUnsyncedChanges &&
+        (await stored(ref)) === a.text.toJSON(),
+      30_000,
+    );
+    assert.equal(a.text.length, typed);
+  } finally {
+    stop = true;
+    await typist;
+    a.provider.destroy();
+    service.child.kill("SIGKILL");
   }
 });

@@ -3,10 +3,10 @@
 // docs/internals/spaces.md#draft-writes-a-narrow-exception-to-the-domain-write-rule).
 //
 // A live draft is a Yjs document stored as a compacted snapshot plus an
-// append-only update log. Updates are written by one writer per draft that
-// groups everything that arrives while the previous transaction is in flight
-// (group commit), so a busy room costs one transaction per database round trip
-// instead of one per keystroke.
+// update log that the writer compacts (`compactDraft`). Updates are written
+// by one writer per draft that groups everything that arrives while the
+// previous transaction is in flight (group commit), so a busy room costs one
+// transaction per database round trip instead of one per keystroke.
 import { createHash } from "node:crypto";
 import { sql } from "drizzle-orm";
 import * as Y from "yjs";
@@ -128,6 +128,10 @@ async function draftParts(db: Database, ref: DraftRef) {
           ...updates.map((u) => new Uint8Array(u.update)),
         ],
         sequence: draft.sequence,
+        log: {
+          updates: updates.length,
+          snapshotBytes: draft.snapshot?.byteLength ?? 0,
+        },
       };
     },
     { isolationLevel: "repeatable read", accessMode: "read only" },
@@ -141,11 +145,12 @@ export async function loadDraft(db: Database, ref: DraftRef) {
 }
 
 // Loads the current state of a draft epoch straight into `doc` (the
-// collaboration service's room), without encoding it first.
+// collaboration service's room), without encoding it first, and returns the
+// shape of its log for the draft's writer (`DraftWriter`'s `log`).
 export async function loadDraftInto(db: Database, ref: DraftRef, doc: Y.Doc) {
-  const { parts, sequence } = await draftParts(db, ref);
+  const { parts, sequence, log } = await draftParts(db, ref);
   applyDraftParts(doc, parts);
-  return { sequence };
+  return { sequence, log };
 }
 
 // The content of one epoch of a draft as it was last stored, including an
@@ -322,7 +327,145 @@ export async function appendDraftUpdates(
     const becameDirty =
       draft.sequence <= draft.committed_sequence &&
       sequence > draft.committed_sequence;
-    return { sequence, denied, becameDirty };
+    return { sequence, denied, becameDirty, stored: sequence - draft.sequence };
+  });
+}
+
+export const COMPACTION = {
+  // Updates stored since the snapshot before the writer compacts the log
+  // while the draft is being edited.
+  updates: 1024,
+  // When the last editor leaves, fewer are enough, as long as the log
+  // outweighs rewriting the snapshot (an update row costs about 300 bytes).
+  idleUpdates: 128,
+  rowBytes: 300,
+  // The newest updates are never folded: a commit whose cut is a moment
+  // behind the head (someone kept typing while it was sent) still seals.
+  keepRecent: 64,
+  // At most this many updates are folded at once, bounding the pause of a
+  // first compaction of a long log.
+  maxFold: 16_384,
+};
+
+// Merges many updates of one author without the quadratic cost of one large
+// `Y.mergeUpdates` call.
+function mergeMany(updates: Uint8Array[]): Uint8Array {
+  let level = updates;
+  while (level.length > 1) {
+    const next: Uint8Array[] = [];
+    for (let i = 0; i < level.length; i += 32)
+      next.push(
+        level.length - i === 1
+          ? level[i]!
+          : Y.mergeUpdates(level.slice(i, i + 32)),
+      );
+    level = next;
+  }
+  return level[0]!;
+}
+
+// Compacts the update log of a draft epoch: the updates up to a fold point
+// become part of the snapshot (the garbage-collected state, so deleted text
+// is not kept), and in the log each author's folded updates are replaced by
+// one update of theirs, stored at the sequence of their last one. Readers
+// keep working unchanged:
+// - loading reads the snapshot and the updates after `snapshot_sequence`;
+// - sealing a cut at or after the fold point reads the same state, and the
+//   authors since the last commit from the log (each author's merged update
+//   sits after the last commit exactly when they wrote something since);
+//   a cut before the fold point is refused ("compacted since you saw it");
+// - an epoch replaced later is still its seed plus every update in the log
+//   (`recoverDraftEpoch`).
+// Runs in the writer's place (one writer per loaded draft), under the
+// organization lock in shared mode and the draft row lock, like a write;
+// does nothing for a fenced or replaced epoch. Returns how many updates it
+// folded and the new snapshot's size, or null when it did nothing.
+export async function compactDraft(
+  db: Database,
+  ref: DraftRef,
+  options: { keepRecent?: number; minimum?: number } = {},
+) {
+  const keepRecent = options.keepRecent ?? COMPACTION.keepRecent;
+  return db.transaction(async (tx) => {
+    await tx.execute(
+      sql`select pg_advisory_xact_lock_shared(hashtextextended(${ref.organizationId}, 0))`,
+    );
+    const t = tablesOf(ref);
+    const [draft] = await tx.execute<{
+      epoch: number;
+      fenced_at: Date | null;
+      snapshot: Buffer | null;
+      snapshot_sequence: number;
+    }>(
+      sql`select epoch, fenced_at, snapshot, snapshot_sequence from ${t.draft}
+            where id = ${ref.draftId} and organization_id = ${ref.organizationId}
+            for update`,
+    );
+    if (!draft || draft.fenced_at || draft.epoch !== ref.epoch) return null;
+    const rows = await tx.execute<{
+      sequence: number;
+      author_id: string;
+      update: Buffer;
+    }>(
+      sql`select sequence, author_id, "update" from ${t.update}
+            where draft_id = ${ref.draftId} and epoch = ${ref.epoch}
+              and sequence > ${draft.snapshot_sequence}
+            order by sequence
+            limit ${COMPACTION.maxFold + keepRecent}`,
+    );
+    const fold = rows.slice(0, Math.max(0, rows.length - keepRecent));
+    if (!fold.length || fold.length < (options.minimum ?? 1)) return null;
+    const through = fold.at(-1)!.sequence;
+
+    const doc = new Y.Doc();
+    let snapshot: Buffer;
+    try {
+      applyDraftParts(doc, [
+        ...(draft.snapshot ? [new Uint8Array(draft.snapshot)] : []),
+        ...fold.map((r) => new Uint8Array(r.update)),
+      ]);
+      snapshot = Buffer.from(Y.encodeStateAsUpdate(doc));
+    } finally {
+      doc.destroy();
+    }
+
+    const byAuthor = new Map<string, typeof fold>();
+    for (const row of fold) {
+      const own = byAuthor.get(row.author_id);
+      if (own) own.push(row);
+      else byAuthor.set(row.author_id, [row]);
+    }
+    const squashed = [...byAuthor.entries()]
+      .filter(([, own]) => own.length > 1)
+      .map(([authorId, own]) => {
+        const update = mergeMany(own.map((r) => new Uint8Array(r.update)));
+        return {
+          authorId,
+          sequence: own.at(-1)!.sequence,
+          update: Buffer.from(update),
+          digest: createHash("sha256").update(update).digest(),
+        };
+      });
+    for (const author of squashed) {
+      await tx.execute(
+        sql`delete from ${t.update}
+              where draft_id = ${ref.draftId} and epoch = ${ref.epoch}
+                and author_id = ${author.authorId}
+                and sequence > ${draft.snapshot_sequence} and sequence <= ${through}`,
+      );
+      await tx.execute(
+        sql`insert into ${t.update}
+              (organization_id, draft_id, epoch, sequence, author_id, digest, "update")
+              values (${ref.organizationId}, ${ref.draftId}, ${ref.epoch}, ${author.sequence},
+                      ${author.authorId}, ${author.digest}, ${author.update})
+              on conflict (draft_id, epoch, digest) do nothing`,
+      );
+    }
+    await tx.execute(
+      sql`update ${t.draft} set snapshot = ${snapshot}, snapshot_sequence = ${through}
+            where id = ${ref.draftId} and organization_id = ${ref.organizationId}`,
+    );
+    return { folded: fold.length, snapshotBytes: snapshot.byteLength };
   });
 }
 
@@ -339,6 +482,11 @@ export class DraftWriter {
   private pending: Pending[] = [];
   private pendingBytes = 0;
   private flushing: Promise<void> | null = null;
+  // Updates stored after the snapshot (as loaded, plus what this writer
+  // stored) and the snapshot's size: when to compact (`compactDraft`).
+  private unfolded: number;
+  private snapshotBytes: number;
+  private compactAt: number = COMPACTION.updates;
 
   constructor(
     private readonly db: Database,
@@ -349,7 +497,14 @@ export class DraftWriter {
     // and the client reconnects and offers them again. Short on purpose: the
     // client, not the server, holds unsaved work during an outage.
     private readonly retryForMs = 5_000,
-  ) {}
+    log: { updates: number; snapshotBytes: number } = {
+      updates: 0,
+      snapshotBytes: 0,
+    },
+  ) {
+    this.unfolded = log.updates;
+    this.snapshotBytes = log.snapshotBytes;
+  }
 
   submit(author: DraftAuthor, update: Uint8Array): Promise<number> {
     if (update.byteLength > DRAFT_LIMITS.updateBytes)
@@ -396,51 +551,84 @@ export class DraftWriter {
     }
   }
 
+  // Compacts the log once the draft is no longer edited here (its room
+  // closed), if the log is worth folding into the snapshot.
+  async settle() {
+    await this.idle();
+    if (
+      this.unfolded >= COMPACTION.idleUpdates &&
+      this.unfolded * COMPACTION.rowBytes >= this.snapshotBytes
+    )
+      await this.compact();
+  }
+
+  // Compaction is housekeeping: a failure (a replaced epoch, a database
+  // error) leaves the log as it is and is tried again after more edits.
+  private async compact() {
+    const result = await compactDraft(this.db, this.ref).catch(() => null);
+    if (result) {
+      this.unfolded -= result.folded;
+      this.snapshotBytes = result.snapshotBytes;
+    }
+    this.compactAt = this.unfolded + COMPACTION.updates;
+  }
+
   private async flush() {
     try {
-      while (this.pending.length) {
-        let bytes = 0;
-        let count = 0;
-        while (
-          count < this.pending.length &&
-          (count === 0 ||
-            bytes + this.pending[count]!.update.byteLength <=
-              DRAFT_LIMITS.batchBytes)
-        )
-          bytes += this.pending[count++]!.update.byteLength;
-        const batch = this.pending.splice(0, count);
-        try {
-          const { sequence, denied, becameDirty } = await this.append(batch);
-          for (const entry of batch)
-            if (denied.has(authorKey(entry)))
-              entry.reject(
-                new DomainError(
-                  "forbidden",
-                  this.ref.kind === "specification"
-                    ? SPECIFICATION_SAVE_REFUSALS.cannotEdit
-                    : SAVE_REFUSALS.cannotEdit,
-                ),
-              );
-            else entry.resolve(sequence);
-          // After the authors were told "Saved": a failure here only delays
-          // the flag until the next commit or projection rebuild, and the
-          // merge gates read the draft itself.
-          if (becameDirty)
-            await (
-              this.ref.kind === "specification"
-                ? refreshSpecificationDraftProjection
-                : refreshDraftProjections
-            )(this.db, this.ref.organizationId, this.ref.draftId).catch(
-              () => undefined,
-            );
-        } catch (error) {
-          for (const entry of batch) entry.reject(error);
-        } finally {
-          this.pendingBytes -= bytes;
-        }
+      for (;;) {
+        await this.store();
+        if (this.unfolded < this.compactAt) break;
+        await this.compact();
+        if (!this.pending.length) break;
       }
     } finally {
       this.flushing = null;
+    }
+  }
+
+  private async store() {
+    while (this.pending.length) {
+      let bytes = 0;
+      let count = 0;
+      while (
+        count < this.pending.length &&
+        (count === 0 ||
+          bytes + this.pending[count]!.update.byteLength <=
+            DRAFT_LIMITS.batchBytes)
+      )
+        bytes += this.pending[count++]!.update.byteLength;
+      const batch = this.pending.splice(0, count);
+      try {
+        const { sequence, denied, becameDirty, stored } =
+          await this.append(batch);
+        this.unfolded += stored;
+        for (const entry of batch)
+          if (denied.has(authorKey(entry)))
+            entry.reject(
+              new DomainError(
+                "forbidden",
+                this.ref.kind === "specification"
+                  ? SPECIFICATION_SAVE_REFUSALS.cannotEdit
+                  : SAVE_REFUSALS.cannotEdit,
+              ),
+            );
+          else entry.resolve(sequence);
+        // After the authors were told "Saved": a failure here only delays
+        // the flag until the next commit or projection rebuild, and the
+        // merge gates read the draft itself.
+        if (becameDirty)
+          await (
+            this.ref.kind === "specification"
+              ? refreshSpecificationDraftProjection
+              : refreshDraftProjections
+          )(this.db, this.ref.organizationId, this.ref.draftId).catch(
+            () => undefined,
+          );
+      } catch (error) {
+        for (const entry of batch) entry.reject(error);
+      } finally {
+        this.pendingBytes -= bytes;
+      }
     }
   }
 }

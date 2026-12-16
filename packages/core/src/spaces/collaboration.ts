@@ -166,11 +166,17 @@ export function draftCollaboration(options: Options) {
       context,
     }: onLoadDocumentPayload) {
       const { ref } = context as CollaborationContext;
-      const { sequence } = await loadDraftInto(options.db, ref, document);
+      const { sequence, log } = await loadDraftInto(options.db, ref, document);
       remember(documentName, sequence);
       writers.set(
         documentName,
-        new DraftWriter(options.db, ref, options.canEdit, options.retryForMs),
+        new DraftWriter(
+          options.db,
+          ref,
+          options.canEdit,
+          options.retryForMs,
+          log,
+        ),
       );
       return document;
     },
@@ -234,10 +240,14 @@ export function draftCollaboration(options: Options) {
         connection.sendStateless(draftStoredPayload(sequence));
     },
 
+    // The room is gone: a new one for the same draft gets a writer of its
+    // own, so this one leaves the maps at once, then finishes its saves and
+    // compacts the log it wrote.
     async afterUnloadDocument({ documentName }) {
-      await writers.get(documentName)?.idle();
+      const writer = writers.get(documentName);
       writers.delete(documentName);
       stored.delete(documentName);
+      await writer?.settle();
     },
 
     async onDestroy() {
