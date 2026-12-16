@@ -1,6 +1,6 @@
 import Link from "next/link";
 import ReactMarkdown from "react-markdown";
-import { PrivacyPreferencesButton } from "@lictory/ui/consent/consent-ui";
+import { PrivacyPreferencesButton } from "@lictory/marketing/components/consent/site-consent";
 import { Logo } from "@lictory/ui/logo";
 import { LegalOperator } from "@lictory/marketing/components/legal/legal-operator";
 import { GetStartedTextLink } from "@lictory/marketing/components/marketing/get-started-cta";

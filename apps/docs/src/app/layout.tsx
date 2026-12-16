@@ -3,11 +3,9 @@ import { Geist, Geist_Mono } from "next/font/google";
 import { DocsLayout } from "fumadocs-ui/layouts/docs";
 import { RootProvider } from "fumadocs-ui/provider/next";
 
-import { ConsentProvider } from "@lictory/ui/consent/consent-provider";
-import { websitesConsent } from "@lictory/ui/consent/shared-consent";
-
 import "./styles.css";
 import { NavCtaTracking } from "@lictory/docs/components/analytics";
+import { SiteConsent } from "@lictory/docs/components/consent/site-consent";
 import { SearchOnDemand } from "@lictory/docs/components/search-on-demand";
 import { sidebarComponents } from "@lictory/docs/components/sidebar";
 import { baseOptions, LegalLinks } from "@lictory/docs/lib/layout.shared";
@@ -39,27 +37,20 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
       className={`${geistSans.variable} ${geistMono.variable} antialiased`}
     >
       <body className="flex min-h-screen flex-col">
-        <ConsentProvider
-          site="docs"
-          privacyHref={`${site.website}/privacy`}
-          sharedConsent={websitesConsent}
-        >
-          <RootProvider
-            search={{ SearchDialog: SearchOnDemand, preload: false }}
+        <SiteConsent site="docs" privacyHref={`${site.website}/privacy`} />
+        <RootProvider search={{ SearchDialog: SearchOnDemand, preload: false }}>
+          <DocsLayout
+            tree={groupedTree(source.getPageTree())}
+            {...baseOptions()}
+            sidebar={{
+              footer: <LegalLinks />,
+              components: sidebarComponents,
+            }}
           >
-            <DocsLayout
-              tree={groupedTree(source.getPageTree())}
-              {...baseOptions()}
-              sidebar={{
-                footer: <LegalLinks />,
-                components: sidebarComponents,
-              }}
-            >
-              {children}
-            </DocsLayout>
-          </RootProvider>
-          <NavCtaTracking />
-        </ConsentProvider>
+            {children}
+          </DocsLayout>
+        </RootProvider>
+        <NavCtaTracking />
       </body>
     </html>
   );
