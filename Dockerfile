@@ -160,7 +160,9 @@ COPY --from=server-dependencies /deps/node_modules ./node_modules
 COPY --from=server-build /src/apps/api/dist ./apps/api/dist
 COPY --from=server-build /src/apps/worker/dist ./apps/worker/dist
 COPY --from=server-build /src/apps/collaboration/dist ./apps/collaboration/dist
-COPY --from=platform-build /src/apps/platform/dist ./platform
+# The API renders the SPA's index.html as the document; the proxy serves every
+# other file of the build (apps/api/src/routes/public.ts).
+COPY --from=platform-build /src/apps/platform/dist/index.html ./platform/index.html
 USER node
 EXPOSE 3002
 HEALTHCHECK --start-interval=1s --interval=10s --timeout=5s --start-period=30s --retries=3 \
