@@ -173,10 +173,16 @@ void test("an upsert that changes nothing writes nothing, and a key of another o
         eq(s.syncEntity.type, "project"),
       ),
     );
+  // xmin moves with a new row version, xmax with a row lock (which a
+  // skipped `on conflict do update` would still take).
   const version = async () =>
     (
       await db
-        .select({ xmin: sql<string>`xmin::text`, at: s.syncEntity.updatedAt })
+        .select({
+          xmin: sql<string>`xmin::text`,
+          xmax: sql<string>`xmax::text`,
+          at: s.syncEntity.updatedAt,
+        })
         .from(s.syncEntity)
         .where(eq(s.syncEntity.key, row!.key))
     )[0];

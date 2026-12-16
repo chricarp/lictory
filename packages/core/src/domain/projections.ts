@@ -59,16 +59,38 @@ export function canonicalJson(value: unknown): string {
 // that would stay as it is is not written: an update that only moves
 // `updated_at` still writes a row version and its WAL, is replicated to
 // zero-cache and pokes every client that holds the row (13% of projection
-// updates, measured 2026-12-16). jsonb compares by value, whatever the key
-// order. Keys are client-chosen ids: a row is never moved across tenants,
-// and a key another organization holds fails the write.
+// updates, measured 2026-12-16). Stored rows that differ are updated in
+// place and only new keys go through `on conflict`, which locks a row it
+// meets (a WAL record and a dirtied page) before it updates or skips it.
+// jsonb compares by value, whatever the key order. Keys are client-chosen
+// ids: a row is never moved across tenants, and a key another organization
+// holds fails the write.
 const upsertStatement = `with input as (
   select * from jsonb_to_recordset($1::jsonb)
     as x(key text, project_id text, work_item_id text, type text, data jsonb)
-), written as (
+), stored as (
+  select i.*, e.organization_id as owner,
+    (e.project_id, e.work_item_id, e.type, e.data)
+      is not distinct from (i.project_id, i.work_item_id, i.type, i.data)
+      as same
+  from input i left join sync_entity e using (key)
+), updated as (
+  update sync_entity e set
+    project_id = c.project_id,
+    work_item_id = c.work_item_id,
+    type = c.type,
+    data = c.data,
+    updated_at = now()
+  from stored c
+  where e.key = c.key and e.organization_id = $2
+    and c.owner = $2 and not c.same
+  returning 1
+), inserted as (
   insert into sync_entity as e
     (key, organization_id, project_id, work_item_id, type, data, updated_at)
-  select key, $2, project_id, work_item_id, type, data, now() from input
+  select key, $2, project_id, work_item_id, type, data, now() from stored
+  where owner is null
+  -- A row another writer added since this statement began.
   on conflict (key) do update set
     project_id = excluded.project_id,
     work_item_id = excluded.work_item_id,
@@ -81,9 +103,9 @@ const upsertStatement = `with input as (
       (excluded.project_id, excluded.work_item_id, excluded.type, excluded.data)
   returning 1
 )
-select (select count(*) from written)::int as written,
-  (select count(*) from sync_entity e join input using (key)
-    where e.organization_id <> $2)::int as foreign`;
+select (select count(*) from updated)::int
+    + (select count(*) from inserted)::int as written,
+  (select count(*) from stored where owner <> $2)::int as foreign`;
 
 async function upsertRows(
   tx: Tx,
