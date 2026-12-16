@@ -258,22 +258,26 @@ export async function heartbeat(
           message: report.lastError?.message.slice(0, 500) ?? null,
           at: report.lastError ? new Date(report.lastError.at) : null,
         };
+  const changed =
+    runner.lastError !== lastError.message ||
+    runner.lastErrorAt?.getTime() !== lastError.at?.getTime() ||
+    runner.os !== report.os ||
+    runner.arch !== report.arch ||
+    runner.version !== report.version ||
+    runner.hostname !== (report.hostname ?? runner.hostname) ||
+    runner.maxSessions !== report.maxSessions ||
+    runner.isolation !== report.isolation ||
+    JSON.stringify(runner.harnesses) !== JSON.stringify(report.harnesses) ||
+    (report.labels !== undefined &&
+      JSON.stringify(runner.labels) !== JSON.stringify(report.labels));
+  const stale =
+    !runner.lastSeenAt ||
+    now.getTime() - runner.lastSeenAt.getTime() > PROJECT_HEARTBEAT_MS;
+  // An idle runner reporting nothing new: no row changes and no lease to
+  // renew, so no transaction (one every 15 seconds per idle runner).
+  if (!changed && !stale && !report.sessions.length)
+    return { serverTime: now.toISOString(), leases: [] };
   const result = await factoryWrite(db, runner.organizationId, async (tx) => {
-    const changed =
-      runner.lastError !== lastError.message ||
-      runner.lastErrorAt?.getTime() !== lastError.at?.getTime() ||
-      runner.os !== report.os ||
-      runner.arch !== report.arch ||
-      runner.version !== report.version ||
-      runner.hostname !== (report.hostname ?? runner.hostname) ||
-      runner.maxSessions !== report.maxSessions ||
-      runner.isolation !== report.isolation ||
-      JSON.stringify(runner.harnesses) !== JSON.stringify(report.harnesses) ||
-      (report.labels !== undefined &&
-        JSON.stringify(runner.labels) !== JSON.stringify(report.labels));
-    const stale =
-      !runner.lastSeenAt ||
-      now.getTime() - runner.lastSeenAt.getTime() > PROJECT_HEARTBEAT_MS;
     if (changed || stale) {
       const [row] = await tx
         .update(s.runner)
