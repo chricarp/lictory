@@ -8,6 +8,7 @@ import {
   useState,
   useSyncExternalStore,
 } from "react";
+import { flushSync } from "react-dom";
 
 // Long lists draw only the rows near the viewport. Every other row is a
 // placeholder of the row's height, so the scroll height, the order of the
@@ -105,6 +106,22 @@ function scrollParent(node: HTMLElement | null): HTMLElement | null {
       return el;
   }
   return null;
+}
+
+// Lists place their windows after a commit, before the browser paints, all
+// together: a list reading the layout right after its own commit would force
+// a layout between the other lists' changes, once per list on the page.
+const placing = new Set<() => void>();
+function placeAfterCommit(place: () => void) {
+  if (!placing.size)
+    queueMicrotask(() => {
+      const lists = [...placing];
+      placing.clear();
+      flushSync(() => {
+        for (const placeList of lists) placeList();
+      });
+    });
+  placing.add(place);
 }
 
 export type RowWindow = {
@@ -209,25 +226,29 @@ export function useRowWindow({
   }, []);
   // The scroller's own size changes (a resized pane) move the window too.
   const scrollerSize = useRef<ResizeObserver | null>(null);
-  useLayoutEffect(() => {
-    offsetsRef.current = offsets;
-    if (!windowed || !listNode) return;
+  const place = useCallback(() => {
+    const node = list.current;
+    if (!node) return;
     // Walking up reads computed styles: only while no scroller is known or
     // the known one stopped scrolling.
     const held = scroller.current;
     const next =
       held?.isConnected &&
-      held.contains(listNode) &&
+      held.contains(node) &&
       held.scrollHeight > held.clientHeight + 1
         ? held
-        : scrollParent(listNode);
-    if (next !== scroller.current) {
+        : scrollParent(node);
+    if (next !== held) {
       scroller.current = next;
       scrollerSize.current?.disconnect();
       if (next) scrollerSize.current?.observe(next);
     }
     update();
-  }, [windowed, listNode, offsets, update]);
+  }, [update]);
+  useLayoutEffect(() => {
+    offsetsRef.current = offsets;
+    if (windowed && listNode) placeAfterCommit(place);
+  }, [windowed, listNode, offsets, place]);
   useEffect(() => {
     if (!windowed || !listNode) return;
     // Any scroll can move the list: its own scroller's, or an outer one's.
