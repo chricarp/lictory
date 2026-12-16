@@ -1814,6 +1814,18 @@ void test(
       (JSON.parse(listed) as Record<string, string>).LEGAL_TERMS_URL,
       "https://example.test/new",
     );
+    // show reads the whole file in one pass: the values config get decodes.
+    const revealed = JSON.parse(
+      f.lictory(["config", "show", "--json", "--reveal"]).stdout,
+    ) as Record<string, string>;
+    assert.deepEqual(
+      [revealed.LEGAL_PRIVACY_URL, revealed.SMTP_FROM, revealed.APP_HOST],
+      [
+        "https://example.test/#privacy",
+        'Lictory "Ops" <ops@example.test>',
+        f.lictory(["config", "get", "APP_HOST"]).stdout.trim(),
+      ],
+    );
     writeFileSync(
       join(home, ".env"),
       readFileSync(join(home, ".env"), "utf8") +
@@ -1918,7 +1930,10 @@ void test("every host script decodes .env with the same function", () => {
       "# env_value <file> <key>: the last assignment of <key>, decoded as Docker",
     );
     assert.ok(start >= 0, file);
-    return text.slice(start, text.indexOf("\n}\n", start) + 2);
+    // Through the env_value wrapper: env_decode, env_decode_line, env_value.
+    const end = text.indexOf("\nenv_value() {", start);
+    assert.ok(end > start, file);
+    return text.slice(start, text.indexOf("\n", end + 1) + 1);
   };
   const reference = copy("bin/lictory");
   for (const file of [
