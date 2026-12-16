@@ -41,6 +41,8 @@ import {
 export { CLOSE_REASONS } from "@lictory/core/spaces/collaboration-protocol";
 
 export type CollaborationContext = DraftAuthor & { ref: DraftRef };
+const contextOf = (connection: Connection) =>
+  connection.context as CollaborationContext;
 
 type Options = {
   db: Database;
@@ -51,6 +53,7 @@ type Options = {
   // Document names are opaque; the server decides which draft epoch one means.
   resolve: (documentName: string) => Promise<DraftRef | null>;
   canRead: DraftAccess;
+  // Must imply `canRead` for the same draft.
   canEdit: DraftAccess;
   // How long a database failure is retried before the connection is reset.
   retryForMs?: number;
@@ -120,12 +123,39 @@ export function draftCollaboration(options: Options) {
 
   let timer: ReturnType<typeof setInterval> | undefined;
 
-  const access = async (author: DraftAuthor, ref: DraftRef) =>
+  // What one signed-in session may do with drafts, decided in one
+  // transaction: null when the session ended, else for each draft null (no
+  // access) or whether it may be edited. Editing a draft implies reading it
+  // (`canEdit` implies `canRead`), so reading is checked only when editing
+  // is refused or not asked for (a read-only connection is never promoted).
+  const access = (
+    author: DraftAuthor,
+    wanted: readonly { ref: DraftRef; edit: boolean }[],
+  ) =>
     options.db.transaction(async (tx) => {
       if (!(await hasSession(tx, author))) return null;
-      await authorize(tx, author.userId, ref.organizationId);
-      if (!(await options.canRead(tx, author.userId, ref))) return null;
-      return { edit: await options.canEdit(tx, author.userId, ref) };
+      const members = new Map<string, boolean>();
+      const decisions: ({ edit: boolean } | null)[] = [];
+      for (const { ref, edit } of wanted) {
+        let member = members.get(ref.organizationId);
+        if (member === undefined) {
+          member = await authorize(tx, author.userId, ref.organizationId).then(
+            () => true,
+            () => false,
+          );
+          members.set(ref.organizationId, member);
+        }
+        if (!member) decisions.push(null);
+        else if (edit && (await options.canEdit(tx, author.userId, ref)))
+          decisions.push({ edit: true });
+        else
+          decisions.push(
+            (await options.canRead(tx, author.userId, ref))
+              ? { edit: false }
+              : null,
+          );
+      }
+      return decisions;
     });
 
   const extension: Extension = {
@@ -153,7 +183,12 @@ export function draftCollaboration(options: Options) {
       // Unknown, fenced and replaced drafts read the same, so the answer
       // says nothing about drafts the person cannot see.
       if (!ref) throw forbidden(closeReasonsFor(payload.documentName).replaced);
-      const allowed = await access(author, ref).catch(() => null);
+      const decided = await access(author, [{ ref, edit: true }]).catch(
+        () => undefined,
+      );
+      if (decided === null)
+        throw forbidden(closeReasonsFor(payload.documentName).signedOut);
+      const allowed = decided?.[0];
       if (!allowed)
         throw forbidden(closeReasonsFor(payload.documentName).noAccess);
       payload.connectionConfig.readOnly = !allowed.edit;
@@ -266,30 +301,49 @@ export function draftCollaboration(options: Options) {
   // after beforeHandleMessage, so promoting mid-message could apply an update
   // the hook skipped as read-only. A person who gains edit access reconnects.
   async function revalidate(instance: Hocuspocus, userId?: string) {
-    const checks = [...instance.documents.values()].map(async (document) => {
-      const connections = document
-        .getConnections()
-        .filter(
-          (c) =>
-            !userId || (c.context as CollaborationContext).userId === userId,
-        );
-      if (!connections.length) return;
-      if (!(await stillCurrent(document.name, connections[0]!))) {
-        for (const connection of connections)
-          connection.close(forbidden(closeReasonsFor(document.name).replaced));
-        return;
-      }
-      await Promise.all(
-        connections.map(async (connection) => {
-          const context = connection.context as CollaborationContext;
-          const allowed = await access(context, context.ref).catch(() => null);
+    const current: Connection[] = [];
+    await Promise.all(
+      [...instance.documents.values()].map(async (document) => {
+        const connections = document
+          .getConnections()
+          .filter((c) => !userId || contextOf(c).userId === userId);
+        if (!connections.length) return;
+        if (!(await stillCurrent(document.name, connections[0]!))) {
+          for (const connection of connections)
+            connection.close(
+              forbidden(closeReasonsFor(document.name).replaced),
+            );
+          return;
+        }
+        current.push(...connections);
+      }),
+    );
+    // One check per signed-in session, for all of its connections.
+    const sessions = new Map<string, Connection[]>();
+    for (const connection of current) {
+      const { userId, sessionId } = contextOf(connection);
+      const key = `${userId}\u0000${sessionId}`;
+      sessions.set(key, [...(sessions.get(key) ?? []), connection]);
+    }
+    await Promise.all(
+      [...sessions.values()].map(async (connections) => {
+        const decided = await access(
+          contextOf(connections[0]!),
+          connections.map((c) => ({
+            ref: contextOf(c).ref,
+            edit: !c.readOnly,
+          })),
+        ).catch(() => null);
+        connections.forEach((connection, i) => {
+          const allowed = decided?.[i];
           if (!allowed)
-            connection.close(forbidden(closeReasonsFor(document.name).revoked));
+            connection.close(
+              forbidden(closeReasonsFor(connection.document.name).revoked),
+            );
           else if (!allowed.edit) connection.readOnly = true;
-        }),
-      );
-    });
-    await Promise.all(checks);
+        });
+      }),
+    );
   }
 
   // Closes the rooms of these drafts when their epoch is no longer the

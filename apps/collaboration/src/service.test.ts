@@ -264,6 +264,27 @@ void test("authentication uses the Better Auth session cookie and refuses missin
   assert.equal(await as(alice.cookie), null);
 });
 
+void test("the session is looked up once per socket, and a failed lookup is asked again", async () => {
+  let calls = 0;
+  let fail = true;
+  const authenticate = m.sessionAuthenticator(async () => {
+    calls += 1;
+    if (fail) throw new Error("database unavailable");
+    return { session: { id: "s", userId: "u" } };
+  });
+  // Every draft on one socket comes with the same upgrade request headers.
+  const requestHeaders = new Headers({ cookie: "session=x" });
+  assert.equal(await authenticate({ requestHeaders }), null);
+  fail = false;
+  const author = { userId: "u", sessionId: "s" };
+  assert.deepEqual(await authenticate({ requestHeaders }), author);
+  assert.deepEqual(await authenticate({ requestHeaders }), author);
+  assert.equal(calls, 2);
+  // Another socket looks up its own.
+  await authenticate({ requestHeaders: new Headers({ cookie: "session=x" }) });
+  assert.equal(calls, 3);
+});
+
 void test("a connection without a session is refused; one with a session edits", async () => {
   const { documentName, bob } = await workspace();
   const instance = await service();
