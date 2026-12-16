@@ -1,8 +1,11 @@
 import { useMemo } from "react";
 import { paths } from "@lictory/core/lib/paths";
 import { typeOf, type Project } from "@lictory/core/lib/work-items";
+import type { WorkItem } from "@lictory/core/contracts/protocol";
 import { refinementQueueStage } from "@lictory/core/lib/lifecycle";
 import { useWorkspace } from "@lictory/platform/components/workspace/provider";
+
+type Delivery = ReturnType<typeof useWorkspace>["delivery"];
 
 // The queue an item was opened from. Item pages keep it in `?from=` so the
 // sidebar, breadcrumb and list beside the item stay in that place.
@@ -65,17 +68,22 @@ export function originLink(
 
 // Proposal and refinement queues of one project, shared by the queue pages
 // and the list beside an opened item.
-export function useLifecycleQueues(project: Project) {
+// `enabled` false (a list that is not a queue) skips the work: the queues
+// are derived again on every change to any item.
+export function useLifecycleQueues(project: Project, enabled = true) {
   const { items, delivery } = useWorkspace();
   const projectItems = useMemo(
-    () => items.filter((i) => i.projectId === project.id && !i.archivedAt),
-    [items, project.id],
+    () =>
+      enabled
+        ? items.filter((i) => i.projectId === project.id && !i.archivedAt)
+        : noItems,
+    [enabled, items, project.id],
   );
   return useMemo(() => {
     const stages = new Map(
       projectItems
         .filter((item) => typeOf(delivery, item).hasSpecification)
-        .map((item) => [item.id, refinementQueueStage(item, delivery)]),
+        .map((item) => [item.id, stageOf(item, delivery)]),
     );
     const proposals = projectItems.filter(
       (item) => stages.get(item.id) === "proposal",
@@ -87,4 +95,21 @@ export function useLifecycleQueues(project: Project) {
     );
     return { projectItems, stages, proposals, refining };
   }, [projectItems, delivery]);
+}
+
+const noItems: WorkItem[] = [];
+
+// An item's queue stage, kept per item while it and the delivery setup are
+// unchanged, so a change to one item derives one stage.
+type Stage = ReturnType<typeof refinementQueueStage>;
+let stageCache = {
+  delivery: null as Delivery | null,
+  of: new WeakMap<WorkItem, Stage>(),
+};
+function stageOf(item: WorkItem, delivery: Delivery): Stage {
+  if (stageCache.delivery !== delivery)
+    stageCache = { delivery, of: new WeakMap() };
+  if (!stageCache.of.has(item))
+    stageCache.of.set(item, refinementQueueStage(item, delivery));
+  return stageCache.of.get(item);
 }
