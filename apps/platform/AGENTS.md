@@ -11,21 +11,16 @@ a component, search `docs/core.md` there by heading and read `rendering.md`.
 
 - Reach for `@lictory/ui/*` first; otherwise compose `@ui-sdk/react/<component>`
   parts and style them with state attributes (`data-checked:`, `data-open:`).
-- Never write `role`, `aria-checked` or `aria-selected` for a widget by hand;
-  use the ui-sdk component.
 - A popup root you compose yourself takes `container={popupContainer()}` from
   `@lictory/ui/popup`.
 - Focus is `focus-ring` (`focus-ring-inset` for full-bleed rows in a clipping
-  container) with `outline-none`. Theme ui-sdk through its `--ui-*` tokens,
-  never `!important`.
+  container) with `outline-none`. Theme ui-sdk through its `--ui-*` tokens.
 - Parts that render `div`, `span` or `li` inherit the themed default
   (`packages/ui/src/ui-sdk.css`) for anything their classes leave out: set
   background, border, radius and shadow explicitly when the design differs.
 - A link that looks like a button is `<Button render={<Link href="…" />}>`,
   never a button inside a link. A native `<button>` with a click handler stays
   native.
-- Hand-rolled on purpose: the Tiptap suggestion list, the pane resizer, the
-  Litto dock's phone sheet, the row preview card.
 
 ## Shell
 
@@ -37,8 +32,7 @@ Modules plug into `src/components/shell/nav-registry.tsx` (`navSections`,
   the full, compact and phone sidebars, so never branch on width.
 - Badges: `strong` is addressed to the person (mentions, direct messages,
   requests), `quiet` is activity; set `dock` only for mentions and direct
-  messages. The shell sums them; only `lib/desktop-bridge.ts` calls
-  `setBadge`.
+  messages.
 - Every module page starts with `PageHeader`. `description` is an info button,
   never a paragraph under the title. Pass `ownSearch`/`ownCreate` when the
   page has its own.
