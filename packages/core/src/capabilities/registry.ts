@@ -229,7 +229,10 @@ function membershipsFor(ctx: CapabilityContext): Memberships {
                 )
               : eq(s.organization.id, reference),
           ),
-        );
+        )
+        // A Drizzle query runs again on every `await`: keep its result, so
+        // the MCP organization lookup and the hold check share one read.
+        .then((found) => found);
       read.set(key, rows);
     }
     return rows;
