@@ -10,7 +10,7 @@ import { trackCommitted } from "@lictory/core/capabilities/workspace";
 import { db } from "@lictory/core/db";
 import { auth } from "@lictory/core/lib/auth";
 import { matchesPlatformOrigin } from "@lictory/core/lib/auth-base-url";
-import { handleMcpHttp, serializeMcpResponse } from "@lictory/core/mcp/server";
+import { encodeMcpResponse, handleMcpHttp } from "@lictory/core/mcp/server";
 import { limit, MB, sameOriginWrites } from "@lictory/api/middleware";
 import { eventRoutes } from "@lictory/api/routes/events";
 import { intelligenceRoutes } from "@lictory/api/routes/intelligence";
@@ -151,11 +151,17 @@ export function createApp(options: { draining?: () => boolean } = {}) {
       headers: request.headers,
     });
     if (body === null) return new Response(null, { status });
-    return new Response(serializeMcpResponse(body), {
+    const encoded = encodeMcpResponse(
+      body,
+      request.headers.get("accept-encoding"),
+    );
+    return new Response(encoded.body, {
       status,
       headers: {
         "Content-Type": "application/json",
         "Cache-Control": "no-store",
+        Vary: "Accept-Encoding",
+        ...(encoded.encoding ? { "Content-Encoding": encoded.encoding } : {}),
       },
     });
   });

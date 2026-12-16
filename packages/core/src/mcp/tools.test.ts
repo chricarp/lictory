@@ -8,7 +8,9 @@ import {
   capabilitiesFor,
   listCapabilities,
 } from "@lictory/core/capabilities/registry";
+import { gunzipSync } from "node:zlib";
 import {
+  encodeMcpResponse,
   handleMcp,
   inputSchemaOf,
   serializeMcpResponse,
@@ -158,4 +160,53 @@ void test("tools/list, built once per kind of token, is what this token may call
     }
   // The kinds of token really differ.
   assert.ok(sizes.size >= 3);
+});
+
+void test("large responses are gzipped when the client accepts it, and decode to the same JSON", async () => {
+  const ctx = {
+    principal: { userId: "a", surface: "mcp", access: "write" },
+  } as CapabilityContext;
+  const list = (id: number | string) =>
+    handleMcp(ctx, { jsonrpc: "2.0", id, method: "tools/list" });
+  const decode = (encoded: ReturnType<typeof encodeMcpResponse>) =>
+    JSON.parse(
+      encoded.encoding === "gzip"
+        ? gunzipSync(encoded.body).toString("utf8")
+        : String(encoded.body),
+    ) as unknown;
+  // The tool list: compressed once, then spliced with each request's id.
+  for (const id of [1, 2, 'a "quoted" id', 10 ** 12]) {
+    const response = (await list(id))!;
+    const encoded = encodeMcpResponse(response, "gzip, deflate, br");
+    assert.equal(encoded.encoding, "gzip");
+    assert.deepEqual(decode(encoded), JSON.parse(JSON.stringify(response)));
+    // Far smaller than the text.
+    assert.ok(encoded.body.length * 4 < serializeMcpResponse(response).length);
+  }
+  // Other large responses (a batch here) are compressed as they are.
+  const batch = [(await list(1))!, (await list(2))!].flat();
+  const encodedBatch = encodeMcpResponse(batch, "gzip");
+  assert.equal(encodedBatch.encoding, "gzip");
+  assert.deepEqual(decode(encodedBatch), JSON.parse(JSON.stringify(batch)));
+  // Small responses, and clients that do not accept gzip, get plain JSON.
+  const pong = (await handleMcp(ctx, {
+    jsonrpc: "2.0",
+    id: 3,
+    method: "ping",
+  }))!;
+  assert.equal(encodeMcpResponse(pong, "gzip").encoding, null);
+  const response = (await list(4))!;
+  for (const header of [null, "", "br", "gzip;q=0", "identity", "*;q=0"])
+    assert.equal(
+      encodeMcpResponse(response, header).encoding,
+      null,
+      String(header),
+    );
+  for (const header of ["*", "GZIP", "br;q=1, gzip;q=0.5", "gzip;q=0, *"].slice(
+    0,
+    3,
+  ))
+    assert.equal(encodeMcpResponse(response, header).encoding, "gzip", header);
+  // An explicit refusal wins over the wildcard.
+  assert.equal(encodeMcpResponse(response, "gzip;q=0, *").encoding, null);
 });

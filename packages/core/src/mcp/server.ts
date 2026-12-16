@@ -1,3 +1,9 @@
+import {
+  constants as zlibConstants,
+  crc32,
+  deflateRawSync,
+  gzipSync,
+} from "node:zlib";
 import { z } from "zod";
 import {
   CapabilityError,
@@ -274,6 +280,94 @@ export function serializeMcpResponse(
   return Array.isArray(body)
     ? `[${body.map(serializeOne).join(",")}]`
     : serializeOne(body);
+}
+
+// Responses smaller than this are sent as they are.
+const COMPRESS_FROM = 1024;
+// gzip, fixed header: no name, no time, unknown OS.
+const GZIP_HEADER = Buffer.from([0x1f, 0x8b, 8, 0, 0, 0, 0, 0, 0, 0xff]);
+
+// A result kept with its text is compressed once too: its response is
+// `{"result":<text>` (deflated once, ending on a sync flush so more blocks
+// may follow) and the request's own `,"jsonrpc":"2.0","id":…}`, deflated
+// per response. The checksum continues from the cached part's, so a
+// 330 kB tool list costs a few microseconds instead of a few milliseconds.
+const compressed = new WeakMap<
+  object,
+  { deflated: Buffer; crc: number; length: number }
+>();
+function gzipSpliced(response: JsonRpcResponse, json: string) {
+  const result = (response as { result: object }).result;
+  let head = compressed.get(result);
+  if (!head) {
+    const text = Buffer.from(`{"result":${json}`);
+    head = {
+      deflated: deflateRawSync(text, {
+        finishFlush: zlibConstants.Z_SYNC_FLUSH,
+      }),
+      crc: crc32(text),
+      length: text.length,
+    };
+    compressed.set(result, head);
+  }
+  const tail = Buffer.from(
+    `,"jsonrpc":"2.0","id":${JSON.stringify(response.id)}}`,
+  );
+  const trailer = Buffer.alloc(8);
+  trailer.writeUInt32LE(crc32(tail, head.crc), 0);
+  trailer.writeUInt32LE((head.length + tail.length) % 2 ** 32, 4);
+  return Buffer.concat([
+    GZIP_HEADER,
+    head.deflated,
+    deflateRawSync(tail),
+    trailer,
+  ]);
+}
+
+// The HTTP body of a response: gzip when the client accepts it and the
+// response is large enough to gain from it (tool lists, work items, lists).
+// The reverse proxy leaves /api/mcp alone, so this is the only compression
+// these responses get.
+export function encodeMcpResponse(
+  body: JsonRpcResponse | JsonRpcResponse[],
+  acceptEncoding: string | null,
+): { body: string | Uint8Array<ArrayBuffer>; encoding: "gzip" | null } {
+  const gzip = acceptsGzip(acceptEncoding);
+  if (gzip && !Array.isArray(body) && "result" in body) {
+    const json =
+      body.result && typeof body.result === "object"
+        ? resultJson.get(body.result)
+        : undefined;
+    if (json !== undefined && json.length >= COMPRESS_FROM)
+      return { body: bytes(gzipSpliced(body, json)), encoding: "gzip" };
+  }
+  const text = serializeMcpResponse(body);
+  if (!gzip || text.length < COMPRESS_FROM)
+    return { body: text, encoding: null };
+  return { body: bytes(gzipSync(text, { level: 4 })), encoding: "gzip" };
+}
+
+// zlib's output as a plain byte array (Response bodies take no Buffer type).
+const bytes = (buffer: Buffer) =>
+  new Uint8Array(
+    buffer.buffer as ArrayBuffer,
+    buffer.byteOffset,
+    buffer.byteLength,
+  );
+
+// Whether an Accept-Encoding header allows gzip: named, or covered by `*`,
+// with a q above 0.
+function acceptsGzip(header: string | null) {
+  if (!header) return false;
+  const q = new Map<string, number>();
+  for (const part of header.toLowerCase().split(",")) {
+    const [coding = "", ...params] = part.trim().split(";");
+    const weight = params
+      .map((p) => /^\s*q=([0-9.]+)\s*$/.exec(p)?.[1])
+      .find((v) => v !== undefined);
+    q.set(coding.trim(), weight === undefined ? 1 : Number(weight));
+  }
+  return (q.get("gzip") ?? q.get("*") ?? 0) > 0;
 }
 
 function structured(output: unknown): Record<string, unknown> {
