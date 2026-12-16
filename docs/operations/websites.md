@@ -13,8 +13,12 @@ each only when its sources changed ([releases](releases.md#release)).
 | Docs      | `docs.lictory.com`               | `apps/docs`      | `lictory-docs`      | `deploy-docs.yml`: from Release when changed                        |
 
 Both Workers run `deploy/cloudflare/src/worker.ts` with a different
-`SITE_KIND`, so security headers (HSTS, `nosniff`, referrer policy, framing)
-and immutable caching of hashed assets are defined once:
+`SITE_KIND`, so redirects, status codes and security headers (HSTS,
+`nosniff`, referrer policy, framing) are defined once. Hashed build output
+(`/_next/static/*`, most requests of a visit) skips the Worker
+(`run_worker_first` in each `wrangler.jsonc`); each site's `public/_headers`
+gives it the same security headers and immutable caching. Change both places
+together.
 
 - **Marketing** is a Next.js static export. Metadata, social images and
   Markdown documents are generated at build time. Its calls to action lead to
