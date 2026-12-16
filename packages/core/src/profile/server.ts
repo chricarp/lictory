@@ -6,6 +6,7 @@ import {
   organizationsOf,
   refreshDirectoryProjection,
 } from "@lictory/core/domain/projections";
+import { CapabilityError } from "@lictory/core/capabilities/core";
 import { normalizePhoto, PhotoError } from "@lictory/core/profile/image";
 import {
   MAX_PROFILE_PHOTO_SIZE,
@@ -35,8 +36,16 @@ export async function importProviderPhoto(
       await setProfilePhoto(db, user.id, Buffer.from(match[1], "base64"))
     ).image;
   } catch (error) {
-    if (!(error instanceof PhotoError)) throw error;
-    // A bad provider photo must not prevent signup.
+    // A bad provider photo, or an image library that did not load, must not
+    // prevent signup.
+    if (
+      !(error instanceof PhotoError) &&
+      !(
+        error instanceof CapabilityError &&
+        error.details.kind === "native_package_unavailable"
+      )
+    )
+      throw error;
     user.image = (await setProfilePhoto(db, user.id, null)).image;
   }
 }

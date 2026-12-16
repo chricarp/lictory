@@ -113,8 +113,9 @@ FROM oven/bun:1.4.5-slim@sha256:b780593f3e10918cbdaec3d5a08d52224b9198069a65eb47
 # binaries (deploy/docker/src/native-packages.mjs). This stage installs the
 # lockfile's exact versions for the target platform, keeps only the native
 # packages' files (traced like Next.js standalone output) and checks that
-# they load. It reads no application code, so its layer is reused across
-# releases until the lockfile changes.
+# they load (the api stage checks again in the runtime image). It reads no
+# application code, so its layer is reused across releases until the
+# lockfile changes.
 FROM node:24.23-trixie-slim@sha256:83079001d4ca6bf276035aa1c7b819b9542fc87a858a4fdc52ccc014bbf92143 AS server-dependencies
 COPY --from=bun-target /usr/local/bin/bun /usr/local/bin/bun
 WORKDIR /src
@@ -161,6 +162,11 @@ COPY LICENSES /usr/share/licenses/lictory/bundled/
 ENV NODE_ENV=production PORT=3002 PLATFORM_DIST_DIR=/app/platform
 WORKDIR /app
 COPY --from=server-dependencies /deps/node_modules ./node_modules
+# The servers load the native packages with their first use, so prove here,
+# in the runtime they run in (this Debian and its libraries, not the build
+# stage's node image), that each one loads.
+RUN --mount=type=bind,source=deploy/docker/src/native-packages.mjs,target=/tmp/native-packages.mjs \
+    node --input-type=module -e "import { createRequire } from 'node:module'; import { nativePackages } from '/tmp/native-packages.mjs'; const load = createRequire('/app/index.js'); for (const name of nativePackages) load(name); console.log('Native packages load in the runtime image.')"
 COPY --from=server-build /src/apps/api/dist ./apps/api/dist
 COPY --from=server-build /src/apps/worker/dist ./apps/worker/dist
 COPY --from=server-build /src/apps/collaboration/dist ./apps/collaboration/dist

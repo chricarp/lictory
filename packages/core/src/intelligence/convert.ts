@@ -5,6 +5,7 @@ import {
   MAX_CONTEXT_DOCUMENT_SIZE,
   contextDocumentExtensions,
 } from "@lictory/core/intelligence/shared";
+import { loadNativePackage } from "@lictory/core/lib/native-package";
 
 export class ConversionError extends Error {}
 
@@ -50,7 +51,11 @@ export async function convertDocument(
     // The converter's native library loads with the first document, not
     // with the server.
     const { formatFromBytes, formatFromExtension, toMarkdownBytes } =
-      await import("@firecrawl/anydoc");
+      await loadNativePackage(
+        "@firecrawl/anydoc",
+        "Converting documents",
+        () => import("@firecrawl/anydoc"),
+      );
     // Content decides the format; the extension only names signature-less
     // formats such as CSV.
     const detected: Format | null =
