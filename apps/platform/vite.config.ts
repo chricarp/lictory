@@ -1,5 +1,9 @@
 import { readFileSync } from "node:fs";
+import { readdir, readFile, writeFile } from "node:fs/promises";
+import { join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
+import { promisify } from "node:util";
+import { brotliCompress, constants, gzip } from "node:zlib";
 import { defineConfig, loadEnv, type Plugin, type ProxyOptions } from "vite";
 import react from "@vitejs/plugin-react";
 import tailwindcss from "@tailwindcss/vite";
@@ -57,6 +61,49 @@ function appearanceBoot(): Plugin {
       return html
         .replace("/*appearance-boot*/", appearanceBootScript)
         .replace("/*load-recovery*/", loadRecoveryScript);
+    },
+  };
+}
+
+// Brotli and gzip copies of every compressible file, made once at build time
+// at the highest levels instead of on every response: the proxy serves them
+// (file_server precompressed in deploy/proxy/Caddyfile) and keeps on-the-fly
+// compression for anything without one. index.html is rendered by the API.
+const compressible = /\.(?:js|css|svg|json|webmanifest|txt)$/;
+function precompress(): Plugin {
+  const brotli = promisify(brotliCompress);
+  const gzipAsync = promisify(gzip);
+  let outDir = "";
+  return {
+    name: "lictory-precompress",
+    apply: "build",
+    configResolved(config) {
+      outDir = resolve(config.root, config.build.outDir);
+    },
+    async writeBundle() {
+      const files = (await readdir(outDir, { recursive: true })).filter(
+        (name) => compressible.test(name),
+      );
+      await Promise.all(
+        files.map(async (name) => {
+          const path = join(outDir, name);
+          const source = await readFile(path);
+          // Below about one packet compression saves nothing.
+          if (source.length < 1024) return;
+          const [br, gz] = await Promise.all([
+            brotli(source, {
+              params: {
+                [constants.BROTLI_PARAM_QUALITY]: constants.BROTLI_MAX_QUALITY,
+                [constants.BROTLI_PARAM_MODE]: constants.BROTLI_MODE_TEXT,
+                [constants.BROTLI_PARAM_SIZE_HINT]: source.length,
+              },
+            }),
+            gzipAsync(source, { level: constants.Z_BEST_COMPRESSION }),
+          ]);
+          if (br.length < source.length) await writeFile(`${path}.br`, br);
+          if (gz.length < source.length) await writeFile(`${path}.gz`, gz);
+        }),
+      );
     },
   };
 }
@@ -119,6 +166,7 @@ export default defineConfig(({ mode }) => {
       appearanceBoot(),
       appStatic(),
       developmentConfig(env),
+      precompress(),
     ],
     resolve: {
       alias: [

@@ -179,13 +179,17 @@
 	}
 
 	# Content-hashed build output; the previous release's assets stay available
-	# for tabs that still run it.
+	# for tabs that still run it. The build writes Brotli and gzip copies at
+	# their highest levels (apps/platform/vite.config.ts); files without one
+	# are compressed on the fly.
 	handle /assets/* {
 		header Cache-Control "public, max-age=31536000, immutable"
 		root * /srv/platform
 		try_files /current{path} /previous{path}
 		encode zstd gzip
-		file_server
+		file_server {
+			precompressed br gzip
+		}
 	}
 
 	@static {
@@ -203,7 +207,9 @@
 		header @shortLived Cache-Control "public, max-age=3600"
 		root * /srv/platform/current
 		encode zstd gzip
-		file_server
+		file_server {
+			precompressed br gzip
+		}
 	}
 
 	# Every other path is a client route: the API returns index.html with
