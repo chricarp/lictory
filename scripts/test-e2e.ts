@@ -18,7 +18,13 @@
 // (*.setup.spec.ts) run last, against the API and worker restarted with no AI
 // settings at all: they connect the scripted provider in the admin console.
 import { spawn, type ChildProcess } from "node:child_process";
-import { existsSync, mkdtempSync, rmSync } from "node:fs";
+import {
+  existsSync,
+  mkdtempSync,
+  readFileSync,
+  rmSync,
+  writeFileSync,
+} from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { drizzle } from "drizzle-orm/postgres-js";
@@ -199,6 +205,25 @@ function run(command: string, args: string[], env: NodeJS.ProcessEnv = appEnv) {
       else reject(new Error(`${command} ${args.join(" ")} exited ${code}`));
     });
   });
+}
+
+// The script deploy/compose.production.yaml runs zero-cache with, as written
+// to /tmp/zero-cache.mjs in the container.
+function zeroCacheEntry() {
+  const compose = readFileSync("deploy/compose.production.yaml", "utf8");
+  const match =
+    /^( *)cat > \/tmp\/zero-cache\.mjs <<'EOF'\n([\s\S]*?)\n\1EOF$/m.exec(
+      compose,
+    );
+  if (!match)
+    throw new Error(
+      "deploy/compose.production.yaml no longer writes /tmp/zero-cache.mjs; start zero-cache here as it does.",
+    );
+  const indent = match[1]!;
+  return match[2]!
+    .split("\n")
+    .map((line) => (line.startsWith(indent) ? line.slice(indent.length) : line))
+    .join("\n");
 }
 
 // Runs independent steps side by side; the first failure stops the others.
@@ -475,8 +500,14 @@ try {
       COLLABORATION_PORT: String(ports.collaboration),
       COLLABORATION_HOST: "127.0.0.1",
     });
-  start("zero", "node_modules/.bin/zero-cache", [], {
+  // zero-cache starts as in production: the entry script that
+  // deploy/compose.production.yaml writes into its container.
+  const zeroEntry = join(replicaDir, "zero-cache.mjs");
+  writeFileSync(zeroEntry, zeroCacheEntry());
+  start("zero", "node", [zeroEntry], {
     ...process.env,
+    ZERO_NUM_SYNC_WORKERS: "2",
+    ZERO_WEBSOCKET_COMPRESSION: "true",
     ZERO_UPSTREAM_DB: url,
     ZERO_REPLICA_FILE: join(replicaDir, "replica.db"),
     ZERO_PORT: String(ports.zero),
