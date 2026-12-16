@@ -1162,27 +1162,27 @@ function SectionRows({
   const { projects } = useWorkspace();
   const keys = useMemo(() => rows.map((r) => r.id), [rows]);
   const estimate = useCallback(() => ROW_ESTIMATE, []);
-  const rowWindow = useRowWindow({
+  const { listRef, drawn, height, measure } = useRowWindow({
     keys,
     estimate,
     keep: [drag ? keys.indexOf(drag) : -1, dropAt, dropAt && dropAt - 1],
     positions: true,
   });
   return (
-    <ul ref={rowWindow.listRef} className="border-t sm:border-t-0">
+    <ul ref={listRef} className="border-t sm:border-t-0">
       {rows.map((item, index) => {
         const data = row(item);
-        if (!rowWindow.drawn(index))
+        if (!drawn(index))
           return (
             <RowPlaceholder
               key={item.id}
               index={index}
-              height={rowWindow.height(index)}
+              height={height(index)}
               text={`${data.label} ${item.title}`}
             />
           );
         return (
-          <li key={item.id} ref={rowWindow.measure(item.id)}>
+          <li key={item.id} ref={measure(item.id)}>
             {dropAt === index && (
               <div className="h-0.5 bg-primary" aria-hidden />
             )}

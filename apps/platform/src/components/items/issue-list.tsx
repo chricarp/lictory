@@ -1631,22 +1631,22 @@ function WindowedRows({
     (index: number) => rowHeight(items[index]!),
     [items, rowHeight],
   );
-  const rows = useRowWindow({
+  const { listRef, drawn, height, measure } = useRowWindow({
     keys,
     estimate,
     keep: keep.map((id) => (id ? keys.indexOf(id) : -1)),
     positions: true,
   });
   return (
-    <ul ref={rows.listRef}>
+    <ul ref={listRef}>
       {items.map((item, index) =>
-        rows.drawn(index) ? (
-          row(item, rows.measure(item.id))
+        drawn(index) ? (
+          row(item, measure(item.id))
         ) : (
           <RowPlaceholder
             key={item.id}
             index={index}
-            height={rows.height(index)}
+            height={height(index)}
             text={placeholder(item)}
           />
         ),

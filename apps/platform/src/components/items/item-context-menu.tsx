@@ -1,10 +1,10 @@
 "use client";
 
 import {
-  cloneElement,
   useRef,
   useState,
   useSyncExternalStore,
+  type ElementType,
   type HTMLAttributes,
   type MouseEvent,
   type ReactElement,
@@ -178,8 +178,10 @@ export function ItemMenuArea({
 } & HTMLAttributes<HTMLElement> &
   Record<`data-${string}`, unknown>) {
   const fine = useFinePointer();
-  if (!menu)
-    return cloneElement(render, measure ? { ...props, ref: measure } : props);
+  if (!menu) {
+    const Area = render.type as ElementType;
+    return <Area {...render.props} {...props} ref={measure} />;
+  }
   return (
     <MenuContextTrigger
       ref={measure}

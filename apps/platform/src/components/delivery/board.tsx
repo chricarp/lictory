@@ -1303,27 +1303,27 @@ function ColumnCards({
   const { organization } = useWorkspace();
   const keys = useMemo(() => cards.map((c) => c.id), [cards]);
   const estimate = useCallback(() => CARD_ESTIMATE, []);
-  const rows = useRowWindow({
+  const { listRef, drawn, height, measure } = useRowWindow({
     keys,
     estimate,
     keep: [drag ? keys.indexOf(drag) : -1, dropAt, dropAt && dropAt - 1],
     gap: CARD_GAP,
   });
   return (
-    <div ref={rows.listRef} className="flex min-h-12 flex-col gap-1.5">
+    <div ref={listRef} className="flex min-h-12 flex-col gap-1.5">
       {cards.map((item, index) => {
-        if (!rows.drawn(index))
+        if (!drawn(index))
           return (
             <CardPlaceholder
               key={item.id}
               index={index}
-              height={rows.height(index)}
+              height={height(index)}
               text={`${label(item)} ${item.title}`}
             />
           );
         const data = card(item);
         return (
-          <div key={item.id} ref={rows.measure(item.id)}>
+          <div key={item.id} ref={measure(item.id)}>
             {dropAt === index && <DropLine />}
             <BoardCard
               item={item}
