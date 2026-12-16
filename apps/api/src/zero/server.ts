@@ -169,6 +169,28 @@ export const serverMutators = defineMutators(mutators, {
   },
 });
 
+// Whether a `/query` body (`["transform", queries]`) names any query.
+// Anything else, including a body Zero will refuse, runs no handler.
+function asksForQueries(text: string) {
+  try {
+    const body = JSON.parse(text) as unknown;
+    return Array.isArray(body) && Array.isArray(body[1]) && body[1].length > 0;
+  } catch {
+    return false;
+  }
+}
+
+async function readOrganizationAccess(db: Database, userID: string) {
+  const [held, locked] = await Promise.all([
+    heldOrganizations(db, userID),
+    organizationsScheduledForDeletion(db, userID),
+  ]);
+  return {
+    held: new Set(held.map((o) => o.id)),
+    locked: new Map(locked.map((o) => [o.id, o])),
+  };
+}
+
 export function createZeroEndpoints(
   db: Database,
   options: {
@@ -186,44 +208,41 @@ export function createZeroEndpoints(
     async query(request: Request, userID: string) {
       // Organizations whose two-factor requirement this person does not
       // meet yet: their data is not synchronized until they enroll.
-      const held = new Set(
-        (await heldOrganizations(db, userID)).map((o) => o.id),
-      );
       // Organizations scheduled for deletion are locked for everyone; the
       // memberships query (no organization) still lists them, with the
-      // date, so the app can say so.
-      const locked = new Map(
-        (await organizationsScheduledForDeletion(db, userID)).map((o) => [
-          o.id,
-          o,
-        ]),
-      );
+      // date, so the app can say so. zero-cache's periodic auth
+      // revalidation sends no queries: it costs only the session check.
+      const text = await request.text();
+      const access = asksForQueries(text)
+        ? await readOrganizationAccess(db, userID)
+        : undefined;
       return handleQueryRequest({
         handler: (name, args) => {
           const organizationId =
             args && typeof args === "object" && "organizationId" in args
               ? args.organizationId
               : undefined;
-          if (typeof organizationId === "string" && held.has(organizationId))
-            throw applicationError(twoFactorRequiredError());
-          const scheduled =
-            typeof organizationId === "string"
-              ? locked.get(organizationId)
-              : undefined;
-          if (scheduled)
-            throw applicationError(
-              deletionScheduledError(
-                scheduled.name,
-                scheduled.deleteAfter,
-                isOwnerRole(scheduled.role),
-              ),
-            );
+          if (typeof organizationId === "string") {
+            if (!access) throw new Error("Organization access was not read.");
+            if (access.held.has(organizationId))
+              throw applicationError(twoFactorRequiredError());
+            const scheduled = access.locked.get(organizationId);
+            if (scheduled)
+              throw applicationError(
+                deletionScheduledError(
+                  scheduled.name,
+                  scheduled.deleteAfter,
+                  isOwnerRole(scheduled.role),
+                ),
+              );
+          }
           const query = mustGetQuery(queries, name);
           const ctx: ZeroContext = { userID };
           return query.fn({ args, ctx });
         },
         schema,
-        request,
+        // The body was read above; Zero parses (and validates) it again.
+        request: new Request(request, { body: text }),
         userID,
         logLevel,
       });

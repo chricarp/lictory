@@ -7,7 +7,11 @@
 //
 // Seed settings: LOAD_ORGS (10), LOAD_MEMBERS (10 per organization),
 // LOAD_PROJECTS (2), LOAD_ITEMS (300 per project), LOAD_THREADS (0.3 per
-// item), LOAD_CONCURRENCY (4). Run settings: LOAD_CLIENTS (50),
+// item), LOAD_DONE (0: share of items moved to a done status), LOAD_ARCHIVED
+// (0: share archived), LOAD_RELATIONS (0: share given a relation), LOAD_CHANNELS
+// (0 per organization) with LOAD_MESSAGES (50 per channel), LOAD_CONCURRENCY
+// (4); LOAD_APPEND=1 adds the seeded users to an existing users file, and
+// LOAD_USERS names that file (both commands). Run settings: LOAD_CLIENTS (50),
 // LOAD_DURATION_S (180), LOAD_MUTATION_INTERVAL_MS (15000 per client),
 // LOAD_ITEMS_OPENED (3 per client), LOAD_SAMPLE_COMMAND (a shell command
 // printing one JSON object of server metrics, run every 10 s; optional).
@@ -29,6 +33,7 @@ import { Zero } from "@rocicorp/zero";
 import * as s from "@lictory/core/db/schema";
 import { seedOrganization } from "@lictory/core/domain/organization";
 import { executeMutation, type Database } from "@lictory/core/domain/service";
+import { postMessage } from "@lictory/core/channels/writer";
 import {
   PROTOCOL,
   type Command,
@@ -64,7 +69,7 @@ const outputDir = join(
   "..",
   ".load-test",
 );
-const usersFile = join(outputDir, "users.json");
+const usersFile = process.env.LOAD_USERS ?? join(outputDir, "users.json");
 
 async function seed() {
   const url = process.env.DATABASE_URL;
@@ -77,6 +82,11 @@ async function seed() {
   const items = env("LOAD_ITEMS", 300);
   const threadRate = env("LOAD_THREADS", 0.3);
   const concurrency = env("LOAD_CONCURRENCY", 4);
+  const doneRate = env("LOAD_DONE", 0);
+  const archivedRate = env("LOAD_ARCHIVED", 0);
+  const relationRate = env("LOAD_RELATIONS", 0);
+  const channelCount = env("LOAD_CHANNELS", 0);
+  const messageCount = env("LOAD_MESSAGES", 50);
   const hash = await hashPassword(password);
   const started = Date.now();
   let mutations = 0;
@@ -89,7 +99,11 @@ async function seed() {
     organizationId: string;
     userId: string;
     token: string;
-  }[] = [];
+    items?: number;
+  }[] =
+    process.env.LOAD_APPEND === "1"
+      ? (JSON.parse(readFileSync(usersFile, "utf8")) as [])
+      : [];
 
   async function seedOrg(index: number) {
     const organizationId = crypto.randomUUID();
@@ -148,6 +162,7 @@ async function seed() {
         organizationId,
         userId: p.id,
         token: sessions[i]!.token,
+        items: projects * items,
       });
     const owner = people[0]!.id;
     const command = async (c: Command, actor = owner) => {
@@ -187,6 +202,10 @@ async function seed() {
       )!;
       const epicType = types.find((t) => t.name === "Epic")!;
       const storyType = types.find((t) => t.name === "Story")!;
+      const done = roster.statuses.find(
+        (st) => st.projectId === projectId && st.category === "done",
+      )!;
+      const created: string[] = [];
       for (const person of people.slice(1)) {
         await command({
           type: "setProjectMember",
@@ -217,6 +236,24 @@ async function seed() {
             "## Behaviour\n\nWhen the provider times out, the payment is retried with the original transaction id.\n\n## Acceptance criteria\n\n- Retries reuse the id\n- Customers are charged once\n",
         });
         if (isEpic) epicId = workItemId;
+        if (relationRate && created.length && Math.random() < relationRate)
+          await command({
+            type: "addRelation",
+            workItemId,
+            relationId: crypto.randomUUID(),
+            toId: created[Math.floor(Math.random() * created.length)]!,
+            kind: "relates",
+          });
+        created.push(workItemId);
+        if (i % 100 === 99)
+          console.log(
+            JSON.stringify({
+              event: "progress",
+              org: index,
+              project: p,
+              items: i + 1,
+            }),
+          );
         if (Math.random() < threadRate) {
           const [revision] = await db
             .select({ key: s.syncEntity.key })
@@ -247,6 +284,55 @@ async function seed() {
             body: "We keep the first answer and record the late one for reconciliation.",
           });
         }
+      }
+      // Finished work: most items of a long-lived project are done, some
+      // archived.
+      for (const workItemId of created)
+        if (Math.random() < doneRate)
+          await command({
+            type: "updateWorkItem",
+            workItemId,
+            statusId: done.id,
+          });
+      // Archiving an epic archives its stories, so the later archive of an
+      // already archived story is refused and skipped.
+      for (const workItemId of created)
+        if (Math.random() < archivedRate)
+          await command({
+            type: "archiveWorkItem",
+            workItemId,
+            archived: true,
+          }).catch(() => undefined);
+    }
+    for (let c = 0; c < channelCount; c++) {
+      const channelId = crypto.randomUUID();
+      await command({
+        type: "createChannel",
+        channelId,
+        kind: "public",
+        name: `channel-${c}`,
+        memberIds: people.slice(1).map((p) => p.id),
+      });
+      const roots: string[] = [];
+      for (let m = 0; m < messageCount; m++) {
+        const author = people[m % people.length]!.id;
+        const threadRootId =
+          roots.length && Math.random() < 0.3
+            ? roots[Math.floor(Math.random() * roots.length)]
+            : undefined;
+        const { message } = await db.transaction((tx) =>
+          postMessage(
+            tx,
+            { userId: author },
+            {
+              organizationId,
+              channelId,
+              threadRootId,
+              body: `Message ${m}: the retry job is green again after the timeout change.`,
+            },
+          ),
+        );
+        if (!threadRootId) roots.push(message.id);
       }
     }
   }
