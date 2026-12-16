@@ -68,24 +68,30 @@ const postgresCpuMs = () =>
 const observer = postgres(url, { max: 1, onnotice: () => undefined });
 const walPosition = async () => {
   // A transaction id first, so rows written afterwards are newer than it.
-  const [{ xid }] = await observer<
-    { xid: string }[]
-  >`select txid_current()::text as xid`;
-  const [{ lsn }] = await observer<
-    { lsn: string }[]
-  >`select pg_current_wal_insert_lsn()::text as lsn`;
+  const { xid } = (
+    await observer<{ xid: string }[]>`select txid_current()::text as xid`
+  )[0]!;
+  const { lsn } = (
+    await observer<
+      { lsn: string }[]
+    >`select pg_current_wal_insert_lsn()::text as lsn`
+  )[0]!;
   return { xid, lsn };
 };
 const walSince = async (
   organizationId: string,
   since: { xid: string; lsn: string },
 ) => {
-  const [{ bytes }] = await observer<{ bytes: string }[]>`
-    select pg_wal_lsn_diff(pg_current_wal_insert_lsn(), ${since.lsn}::pg_lsn)::text as bytes`;
-  const [{ rows }] = await observer<{ rows: string }[]>`
-    select count(*)::text as rows from sync_entity
-    where organization_id = ${organizationId}
-      and xmin::text::bigint > ${since.xid}::bigint`;
+  const { bytes } = (
+    await observer<{ bytes: string }[]>`
+      select pg_wal_lsn_diff(pg_current_wal_insert_lsn(), ${since.lsn}::pg_lsn)::text as bytes`
+  )[0]!;
+  const { rows } = (
+    await observer<{ rows: string }[]>`
+      select count(*)::text as rows from sync_entity
+      where organization_id = ${organizationId}
+        and xmin::text::bigint > ${since.xid}::bigint`
+  )[0]!;
   return { walBytes: Number(bytes), projectionRows: Number(rows) };
 };
 
@@ -122,21 +128,25 @@ type Result = {
 };
 const results: Result[] = [];
 const round = (value: number) => Math.round(value * 10) / 10;
+// CPU and WAL are medians: PostgreSQL's background work (autovacuum, a
+// checkpoint) lands in single samples.
+const median = (values: number[]) => {
+  const sorted = [...values].sort((a, b) => a - b);
+  return sorted[Math.floor(sorted.length / 2)]!;
+};
 
 for (const size of sizes) {
-  await fixture.grow(size, (items) =>
-    console.error(`grown to ${items} items`),
-  );
+  await fixture.grow(size, (items) => console.error(`grown to ${items} items`));
   for (const scenario of scenarios) {
     const wall: number[] = [];
-    let cpu = 0;
-    let postgresCpu = 0;
+    const cpu: number[] = [];
+    const postgresCpu: number[] = [];
+    const wal: number[] = [];
     const totals = {
       statements: 0,
       reads: 0,
       rows: 0,
       repeats: 0,
-      walBytes: 0,
       projectionRows: 0,
     };
     let texts = 0;
@@ -155,11 +165,11 @@ for (const size of sizes) {
         if (index < 0) return;
         const counts = metered.read();
         const written = await walSince(fixture.organizationId, position);
-        totals.walBytes += written.walBytes;
+        wal.push(written.walBytes);
         totals.projectionRows += written.projectionRows;
         wall.push(elapsed);
-        cpu += (used.user + used.system) / 1000;
-        postgresCpu += postgresUsed;
+        cpu.push((used.user + used.system) / 1000);
+        postgresCpu.push(postgresUsed);
         totals.statements += counts.statements;
         totals.reads += counts.reads;
         totals.rows += counts.rows;
@@ -177,10 +187,10 @@ for (const size of sizes) {
       ),
       wallMsMin: round(wall[0]!),
       wallMsMax: round(wall.at(-1)!),
-      walBytes: Math.round(totals.walBytes / samples),
+      walBytes: Math.round(median(wal)),
       projectionRows: round(totals.projectionRows / samples),
-      apiCpuMs: round(cpu / samples),
-      postgresCpuMs: cpuStat ? round(postgresCpu / samples) : null,
+      apiCpuMs: round(median(cpu)),
+      postgresCpuMs: cpuStat ? round(median(postgresCpu)) : null,
       statements: Math.round(totals.statements / samples),
       reads: Math.round(totals.reads / samples),
       rows: Math.round(totals.rows / samples),
@@ -197,12 +207,12 @@ const columns: [keyof Result, string][] = [
   ["items", "Items"],
   ["wallMsP50", "Wall p50 ms"],
   ["wallMsP95", "Wall p95 ms"],
-  ["apiCpuMs", "API CPU ms"],
-  ["postgresCpuMs", "PostgreSQL CPU ms"],
+  ["apiCpuMs", "API CPU p50 ms"],
+  ["postgresCpuMs", "PostgreSQL CPU p50 ms"],
   ["statements", "Statements"],
   ["rows", "Rows"],
   ["repeats", "Repeats"],
-  ["walBytes", "WAL bytes"],
+  ["walBytes", "WAL bytes p50"],
   ["projectionRows", "Projection rows"],
 ];
 console.log(`\n| ${columns.map(([, title]) => title).join(" | ")} |`);
