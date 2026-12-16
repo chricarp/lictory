@@ -827,8 +827,7 @@ async function identify(sql: postgres.Sql) {
   const row = result[0]!;
   // PostgreSQL announces its process id in BackendKeyData; PgBouncer,
   // Supavisor and other poolers announce their own.
-  const announced = (result as unknown as { state?: { pid?: number } }).state
-    ?.pid;
+  const announced = (result as { state?: { pid?: number } }).state?.pid;
   return { ...row, proxied: announced !== undefined && announced !== row.pid };
 }
 

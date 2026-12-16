@@ -506,8 +506,8 @@ function ApprovalExamples() {
   const agent = {
     ...forge,
     ownerId: userId,
-  } as unknown as AgentEntity;
-  const someoneElses = { ...forge, ownerId: other } as unknown as AgentEntity;
+  } as AgentEntity;
+  const someoneElses = { ...forge, ownerId: other } as AgentEntity;
   const waiting = fakeSession("waiting", {
     approvals: [approval],
     requestedById: userId,

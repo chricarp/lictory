@@ -381,7 +381,7 @@ async function fixture() {
         .select({ data: s.codeEntity.data })
         .from(s.codeEntity)
         .where(eq(s.codeEntity.key, `codePullRequest:${id}`))
-    )[0]?.data as unknown as CodePullRequestEntity | undefined;
+    )[0]?.data as CodePullRequestEntity | undefined;
   const writes = () =>
     db
       .select()
@@ -716,10 +716,7 @@ void test("a pushed branch becomes one pull request, linked to the item and the 
     .select()
     .from(s.channelMessage)
     .where(eq(s.channelMessage.id, sessionCardId(started.id)));
-  assert.equal(
-    (card!.payload as unknown as SessionCardPayload).pullRequest?.id,
-    pr!.id,
-  );
+  assert.equal((card!.payload as SessionCardPayload).pullRequest?.id, pr!.id);
   const thread = await db
     .select({ body: s.channelMessage.body })
     .from(s.channelMessage)

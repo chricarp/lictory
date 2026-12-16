@@ -398,14 +398,14 @@ void test("earlier turns from another provider are replayed without its reasonin
         },
       ],
     },
-  ] as unknown as ChatMessage[];
+  ] as ChatMessage[];
   // The same provider sees its own history unchanged.
   assert.deepEqual(
     replayableMessages(messages, providerFingerprint(openai)),
     messages,
   );
   const sent = replayableMessages(messages, providerFingerprint(anthropic));
-  const parts = sent[1]!.parts as unknown as Record<string, unknown>[];
+  const parts = sent[1]!.parts as Record<string, unknown>[];
   assert.deepEqual(
     parts.map((p) => p.type),
     ["tool-getWorkItem", "text"],
@@ -440,7 +440,7 @@ void test("earlier turns from another provider are replayed without its reasonin
         { type: "text", text: "Done." },
       ],
     },
-  ] as unknown as ChatMessage[];
+  ] as ChatMessage[];
   assert.deepEqual(
     replayableMessages(bare, providerFingerprint(anthropic))[0]!.parts.map(
       (p) => p.type,
@@ -891,7 +891,7 @@ void test("a turn resumed on another provider keeps no metadata under the new pr
         callProviderMetadata: { openai: { itemId: "fc_a" } },
       },
     ],
-  } as unknown as ChatMessage;
+  } as ChatMessage;
   // Endpoint B continues it and stamps the message as its own.
   const continued = continuedBy(waiting, after);
   assert.equal(continued.metadata?.generatedBy, after);

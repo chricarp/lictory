@@ -176,7 +176,7 @@ const snakeCase = (value: string) =>
   value.replace(/[A-Z]/g, (letter) => `_${letter.toLowerCase()}`);
 
 export function commandEvent(command: Command): AnalyticsEvent {
-  const values = command as unknown as Record<string, unknown>;
+  const values = command as Record<string, unknown>;
   const properties: AnalyticsProperties = {
     command_type: command.type,
     changed_fields: Object.keys(command)

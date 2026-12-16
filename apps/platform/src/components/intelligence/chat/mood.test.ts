@@ -15,7 +15,7 @@ const tool = (name: string, state: string, extra: object = {}) =>
     state,
     input: {},
     ...extra,
-  }) as unknown as Parts[number];
+  }) as Parts[number];
 const text = (value: string, state: "streaming" | "done") =>
   ({ type: "text", text: value, state }) as Parts[number];
 const mood = (parts: Parts, live = true) => answerMood({ parts }, live);

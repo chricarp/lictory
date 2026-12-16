@@ -544,7 +544,7 @@ async function deleteRows(db: Database, job: DeletionRow) {
       const result = await tx.execute(
         sql`delete from ${table} where organization_id = ${job.organizationId}`,
       );
-      const count = (result as unknown as { count?: number }).count ?? 0;
+      const count = (result as { count?: number }).count ?? 0;
       if (count) rows[tableName(table)] = count;
     }
     // Sessions remember the last organization a person opened.

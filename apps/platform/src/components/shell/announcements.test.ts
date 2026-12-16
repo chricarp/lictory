@@ -110,7 +110,7 @@ const approval = {
   note: null,
   createdAt: "2026-11-25T10:00:00.000Z",
   decidedAt: null,
-} as unknown as SessionEntity["approvals"][number];
+} as SessionEntity["approvals"][number];
 
 void test("an agent's approval request is announced once, keyed by the request", () => {
   const said = sessionAnnouncements(

@@ -25,7 +25,7 @@ const testCode = [
   /^tests\//,
   /^scripts\/e2e-fakes\//,
 ];
-const allowed = { production: 36, test: 125 };
+const allowed = { production: 6, test: 16 };
 
 type Kind = keyof typeof allowed;
 type Cast = { file: string; line: number; kind: Kind };

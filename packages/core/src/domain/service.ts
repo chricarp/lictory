@@ -5684,7 +5684,7 @@ async function projectedScope(tx: Tx, scope: Scope): Promise<Entity[]> {
         ),
       ),
     );
-  return rows.map((row) => row.data as unknown as Entity).sort(snapshotOrder);
+  return rows.map((row) => row.data as Entity).sort(snapshotOrder);
 }
 
 // The summaries of some items of a project, with the project, computed as a

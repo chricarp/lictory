@@ -191,7 +191,7 @@ void test("ready is evidence: nobody can choose it and it cannot be moved away",
     (o) => o.shape.type.value === "updateWorkItem",
   )!;
   const chosen = (
-    option.shape as unknown as {
+    option.shape as {
       refinementState: { unwrap(): { options: string[] } };
     }
   ).refinementState.unwrap().options;

@@ -872,7 +872,7 @@ void test("Azure with Microsoft Entra ID: a service principal or the managed ide
   ) => {
     token.push({ url, body: (init.body as URLSearchParams).toString() });
     return Response.json({ access_token: "entra-token-1", expires_in: 3600 });
-  }) as unknown as typeof fetch);
+  }) as typeof fetch);
   assert.equal(issued, "entra-token-1");
   assert.equal(
     token[0]!.url,
@@ -1101,7 +1101,7 @@ void test("a rotated client secret never reuses the previous token", async () =>
   const issue = (async () => {
     calls++;
     return Response.json({ access_token: `token-${calls}`, expires_in: 3600 });
-  }) as unknown as typeof fetch;
+  }) as typeof fetch;
   const first = await entraToken(
     {
       kind: "service-principal",

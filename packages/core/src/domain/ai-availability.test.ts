@@ -89,7 +89,7 @@ void test("connecting or changing an AI provider reaches existing directories at
           eq(s.syncEntity.type, "directory"),
         ),
       );
-    return (row!.data as unknown as Directory).ai;
+    return (row!.data as Directory).ai;
   };
   const connected = async () => (await ai()).connected;
   assert.equal(await connected(), false);

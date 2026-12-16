@@ -15,7 +15,7 @@ test.beforeEach(async ({ context, page }) => {
 // preventDefault() on it (avoids racy negative dialog assertions with lazy overlays).
 async function pressAndCheckPrevented(page: Page, key: string) {
   await page.evaluate((targetKey) => {
-    const win = window as unknown as { __keyPrevented: boolean | null };
+    const win = window as typeof window & { __keyPrevented: boolean | null };
     win.__keyPrevented = null;
     const onKey = (event: KeyboardEvent) => {
       if (event.key !== targetKey) return;
@@ -27,7 +27,8 @@ async function pressAndCheckPrevented(page: Page, key: string) {
   await page.keyboard.press(key);
   return page.evaluate(
     () =>
-      (window as unknown as { __keyPrevented: boolean | null }).__keyPrevented,
+      (window as typeof window & { __keyPrevented: boolean | null })
+        .__keyPrevented,
   );
 }
 

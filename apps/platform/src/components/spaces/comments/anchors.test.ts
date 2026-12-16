@@ -143,7 +143,7 @@ void test("save state: Saved only when the service stored every edit", () => {
 
 void test("versions count the first-parent chain", () => {
   const commit = (id: string, parentIds: string[]) =>
-    ({ id, parentIds }) as unknown as PageCommit;
+    ({ id, parentIds }) as PageCommit;
   const commits = [
     commit("c1", []),
     commit("b1", ["c1"]),
@@ -161,15 +161,15 @@ void test("discussions keep their identity while nothing in them changes", () =>
     type: "pageThread",
     id: "t1",
     createdAt: "2026-01-01T00:00:00Z",
-  } as unknown as SpaceEntity;
+  } as SpaceEntity;
   const message = (id: string) =>
     ({
       type: "pageThreadMessage",
       id,
       threadId: "t1",
       createdAt: `2026-01-01T00:00:0${id.slice(1)}Z`,
-    }) as unknown as SpaceEntity;
-  const commit = { type: "pageCommit", id: "c1" } as unknown as SpaceEntity;
+    }) as SpaceEntity;
+  const commit = { type: "pageCommit", id: "c1" } as SpaceEntity;
   const memo = createDiscussionsMemo();
   const first = memo(
     new Map([

@@ -95,7 +95,7 @@ const session = (
     updatedAt: `2026-11-24T10:0${id.length}:00.000Z`,
     completedAt: null,
     ...extra,
-  }) as unknown as SessionEntity;
+  }) as SessionEntity;
 
 void test("each session is in exactly one block of the overview", () => {
   const agents = new Map<string, Pick<AgentEntity, "ownerId">>([
