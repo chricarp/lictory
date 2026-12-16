@@ -154,31 +154,44 @@ async function currentDraft(
 }
 
 // The stored parts of a draft epoch (snapshot, then updates in order) and
-// its last stored sequence.
-async function draftParts(db: Database, ref: DraftRef) {
-  return db.transaction(
-    async (tx) => {
-      const draft = await currentDraft(tx, ref, false);
-      const updates = await tx.execute<{ update: Buffer }>(
-        sql`select "update" from ${tablesOf(ref).update}
-              where draft_id = ${ref.draftId} and epoch = ${ref.epoch}
-                and sequence > ${draft.snapshot_sequence}
-              order by sequence`,
-      );
-      return {
-        parts: [
-          ...(draft.snapshot ? [new Uint8Array(draft.snapshot)] : []),
-          ...updates.map((u) => new Uint8Array(u.update)),
-        ],
-        sequence: draft.sequence,
-        log: {
-          updates: updates.length,
-          snapshotBytes: draft.snapshot?.byteLength ?? 0,
-        },
-      };
-    },
-    { isolationLevel: "repeatable read", accessMode: "read only" },
+// its last stored sequence. One statement reads the draft row and its log
+// from the same snapshot, so it needs no transaction (opening a draft costs
+// one round trip, not four).
+async function draftParts(db: Database | Tx, ref: DraftRef) {
+  const t = tablesOf(ref);
+  const rows = await db.execute<{
+    part: number;
+    epoch: number | null;
+    sequence: number | null;
+    fenced_at: Date | null;
+    data: Buffer | null;
+  }>(
+    sql`select 0 as part, epoch, sequence, fenced_at, snapshot as data, 0 as part_order
+          from ${t.draft}
+          where id = ${ref.draftId} and organization_id = ${ref.organizationId}
+        union all
+        select 1, null, null, null, u."update", u.sequence
+          from ${t.update} u
+          join ${t.draft} d
+            on d.id = u.draft_id and d.organization_id = ${ref.organizationId}
+          where u.draft_id = ${ref.draftId} and u.epoch = ${ref.epoch}
+            and u.sequence > d.snapshot_sequence
+        order by part, part_order`,
   );
+  const [draft, ...updates] = rows;
+  if (draft?.part !== 0 || draft.fenced_at || draft.epoch !== ref.epoch)
+    throw unavailable();
+  return {
+    parts: [
+      ...(draft.data ? [new Uint8Array(draft.data)] : []),
+      ...updates.map((u) => new Uint8Array(u.data!)),
+    ],
+    sequence: draft.sequence!,
+    log: {
+      updates: updates.length,
+      snapshotBytes: draft.data?.byteLength ?? 0,
+    },
+  };
 }
 
 // The complete current state of a draft epoch, merged into one update.
