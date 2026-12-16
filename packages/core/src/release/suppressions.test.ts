@@ -1,9 +1,8 @@
 import assert from "node:assert/strict";
-import { execFileSync } from "node:child_process";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { test } from "node:test";
-import { fileURLToPath } from "node:url";
+import { ignoredByESLint, repository, sources } from "./sources.test-helper";
 
 // Lint and type-check suppressions spread: an agent that meets one in a
 // neighboring file reads it as the way past the rule and copies it. This
@@ -14,7 +13,6 @@ import { fileURLToPath } from "node:url";
 // wrong for a whole kind of file, change its configuration in
 // eslint.config.mjs. After removing directives, lower the counts below.
 
-const repository = fileURLToPath(new URL("../../../../", import.meta.url));
 const self = "packages/core/src/release/suppressions.test.ts";
 const everyRule = "(every rule)";
 
@@ -43,35 +41,6 @@ type Directive = {
   reason: boolean;
 };
 
-function sources() {
-  const listed = execFileSync(
-    "git",
-    ["ls-files", "-z", "--cached", "--others", "--exclude-standard"],
-    { cwd: repository, encoding: "utf8" },
-  );
-  return listed
-    .split("\0")
-    .filter((file) => /\.[cm]?[jt]sx?$/.test(file) && file !== self);
-}
-
-// The files ESLint never lints (its global ignores), asked of ESLint itself
-// from the repository root, where it is installed.
-function ignoredByESLint(files: string[]) {
-  if (!files.length) return new Set<string>();
-  const script = `
-    const { ESLint } = await import("eslint");
-    const eslint = new ESLint();
-    const files = JSON.parse(process.argv[1]);
-    const ignored = [];
-    for (const file of files) if (await eslint.isPathIgnored(file)) ignored.push(file);
-    console.log(JSON.stringify(ignored));`;
-  const output = execFileSync("bun", ["-e", script, JSON.stringify(files)], {
-    cwd: repository,
-    encoding: "utf8",
-  });
-  return new Set(JSON.parse(output) as string[]);
-}
-
 // Every comment start, without consuming text, so a `/*` inside a string
 // (a glob) cannot hide a real comment after it. The body drops leading
 // slashes, stars and spaces: `///`, `/**` and block comments whose directive
@@ -99,7 +68,7 @@ function comments(text: string) {
 function directives() {
   const eslint: Directive[] = [];
   const typescript: Directive[] = [];
-  for (const file of sources()) {
+  for (const file of sources(self)) {
     let text: string;
     try {
       text = readFileSync(join(repository, file), "utf8");
