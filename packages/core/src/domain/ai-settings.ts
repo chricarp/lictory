@@ -53,7 +53,7 @@ import {
   InstanceAdminError,
   recordInstanceAudit,
   type InstanceActor,
-} from "@lictory/core/domain/instance-admin";
+} from "@lictory/core/domain/instance-audit";
 import { refreshAiAvailability } from "@lictory/core/domain/ai";
 
 const ROW = "instance";
