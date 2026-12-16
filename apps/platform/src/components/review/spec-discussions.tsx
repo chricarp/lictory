@@ -8,6 +8,7 @@ import {
   type RefObject,
 } from "react";
 import type { EntityOf } from "@lictory/core/contracts/protocol";
+import { lastCall } from "@lictory/platform/lib/last-call";
 import {
   parseMarkdownTree,
   placeQuote,
@@ -45,11 +46,17 @@ export type Draft = {
   occurrence?: number;
 } | null;
 
+// Parsing a long specification is the expensive part: the model of the
+// last text located in is reused while threads change.
+const modelOf = lastCall((content: string) =>
+  textModel(parseMarkdownTree(content)),
+);
+
 export function locateThreads(
   content: string,
   threads: readonly Thread[],
 ): LocatedThread[] {
-  const model = textModel(parseMarkdownTree(content));
+  const model = modelOf(content);
   const located = threads.map((thread): LocatedThread => {
     const quote = thread.anchor?.quote;
     if (!quote) return { thread, placement: "general" };

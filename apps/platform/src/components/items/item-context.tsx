@@ -98,8 +98,13 @@ export function useItemContextValue(input: {
     ),
   );
   return useMemo(() => {
-    const revisions = byType(scoped, "revision").sort(
-      (a, b) => b.number - a.number,
+    // Each list keeps its identity while its entities are unchanged, so a
+    // change to the item's status does not re-derive what reads its threads
+    // or suggestions (the specification's marks re-parse the whole text).
+    const keep = <T,>(name: string, list: T[]) => stable.keep(name, list);
+    const revisions = keep(
+      "revisions",
+      byType(scoped, "revision").sort((a, b) => b.number - a.number),
     );
     const current = revisions[0];
     const readOnly =
@@ -115,26 +120,47 @@ export function useItemContextValue(input: {
       entities: scoped,
       revisions,
       current,
-      threads: allThreads.filter((t) => !t.suggestionId && !t.pullRequestId),
-      suggestionThreads: allThreads.filter((t) => Boolean(t.suggestionId)),
-      messages: byType(scoped, "message").sort((a, b) =>
-        a.createdAt.localeCompare(b.createdAt),
+      threads: keep(
+        "threads",
+        allThreads.filter((t) => !t.suggestionId && !t.pullRequestId),
       ),
-      suggestions: byType(scoped, "suggestion").sort((a, b) =>
-        b.createdAt.localeCompare(a.createdAt),
+      suggestionThreads: keep(
+        "suggestionThreads",
+        allThreads.filter((t) => Boolean(t.suggestionId)),
       ),
-      suggestionReviewers: byType(scoped, "suggestionReviewer"),
-      suggestionDecisions: byType(scoped, "suggestionDecision").sort((a, b) =>
-        a.createdAt.localeCompare(b.createdAt),
+      messages: keep(
+        "messages",
+        byType(scoped, "message").sort((a, b) =>
+          a.createdAt.localeCompare(b.createdAt),
+        ),
       ),
-      reviews: byType(scoped, "review"),
-      assignments: byType(scoped, "assignment"),
-      approvals: byType(scoped, "approval"),
+      suggestions: keep(
+        "suggestions",
+        byType(scoped, "suggestion").sort((a, b) =>
+          b.createdAt.localeCompare(a.createdAt),
+        ),
+      ),
+      suggestionReviewers: keep(
+        "suggestionReviewers",
+        byType(scoped, "suggestionReviewer"),
+      ),
+      suggestionDecisions: keep(
+        "suggestionDecisions",
+        byType(scoped, "suggestionDecision").sort((a, b) =>
+          a.createdAt.localeCompare(b.createdAt),
+        ),
+      ),
+      reviews: keep("reviews", byType(scoped, "review")),
+      assignments: keep("assignments", byType(scoped, "assignment")),
+      approvals: keep("approvals", byType(scoped, "approval")),
       readiness: byType(scoped, "readiness").find(
         (r) => r.workItemId === item.id,
       ),
-      activity: byType(scoped, "activity").sort((a, b) =>
-        b.createdAt.localeCompare(a.createdAt),
+      activity: keep(
+        "activity",
+        byType(scoped, "activity").sort((a, b) =>
+          b.createdAt.localeCompare(a.createdAt),
+        ),
       ),
       userId,
       disciplineIds,
@@ -156,6 +182,7 @@ export function useItemContextValue(input: {
     type,
     project,
     scoped,
+    stable,
     userId,
     disciplineIds,
     memberName,
