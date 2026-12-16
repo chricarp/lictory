@@ -270,6 +270,67 @@ services:
     mem_limit: ${ZERO_MEM_LIMIT:-1g}
     # Lets zero-cache finish cleanup and drain WebSockets during deploys.
     stop_grace_period: 5m
+    # zero-cache in one Node process plus one per sync worker instead of six
+    # plus one per sync worker: the runner, dispatcher, change streamer,
+    # reaper, replicator and checkpointer share one process (Zero's
+    # SINGLE_PROCESS mode); sync workers, and the slot keeper that holds the
+    # replication slot during an initial sync, start as processes of their
+    # own as usual, so client sync keeps its cores. A worker that stops ends
+    # the process, as with forked workers, and Docker restarts it. Without the
+    # internals this relies on (another ZERO_IMAGE), it starts zero-cache as
+    # the image does. Browser tests run this same script
+    # (scripts/test-e2e.ts); packages/core/src/release/zero-cache.test.ts pins
+    # what it relies on.
+    command:
+      - |
+        cat > /tmp/zero-cache.mjs <<'EOF'
+        const src = process.cwd() + '/node_modules/@rocicorp/zero/out/zero-cache/src/';
+        let entry;
+        try {
+          const { ProcessManager, exitAfter } = await import(src + 'services/life-cycle.js');
+          const { runWorker } = await import(src + 'server/runner/run-worker.js');
+          const urls = await import(src + 'server/worker-urls.js');
+          const { addWorker } = ProcessManager.prototype;
+          const shared = ['MAIN_URL', 'CHANGE_STREAMER_URL', 'REAPER_URL', 'REPLICATOR_URL', 'SERVING_CHECKPOINTER_URL'];
+          if ([exitAfter, runWorker, addWorker].every((f) => typeof f === 'function') && shared.every((url) => urls[url] instanceof URL)) {
+            // Loaded while SINGLE_PROCESS is set, these workers do not start
+            // themselves; Zero runs them in this process.
+            process.env.SINGLE_PROCESS = '1';
+            for (const url of shared) await import(urls[url].href);
+            ProcessManager.prototype.addWorker = function (worker, type, name, ...rest) {
+              if (name === 'change-streamer.js') {
+                // The slot keeper it may start before it is ready is a process.
+                process.env.SINGLE_PROCESS = '0';
+                worker.once('message', () => { process.env.SINGLE_PROCESS = '1'; });
+              } else if (String(name).startsWith('replicator.js')) {
+                // So are the sync workers, started once the replica is ready.
+                worker.once('message', () => { process.env.SINGLE_PROCESS = '0'; });
+              }
+              // A stopped worker exits the process instead of leaving it running.
+              worker.on('close', () => { process.env.SINGLE_PROCESS = '0'; });
+              return addWorker.call(this, worker, type, name, ...rest);
+            };
+            entry = async () => {
+              // Forked workers take the environment as it is when they start
+              // (with SINGLE_PROCESS off): Zero would otherwise copy it first
+              // to add this secret.
+              const { randomBytes } = await import('node:crypto');
+              process.env.ZERO_CHANGE_STREAMER_SECRET ||= randomBytes(32).toString('base64url');
+              // A forceful signal also ends the process.
+              process.on('exit', (code) => setImmediate(() => process.exit(code)));
+              await exitAfter({ info: console.log, warn: console.warn, error: console.error }, () => runWorker(null, process.env));
+            };
+          }
+        } catch (error) {
+          console.warn('zero-cache: shared-process start unavailable', error);
+        }
+        if (entry) await entry();
+        else {
+          process.env.SINGLE_PROCESS = '0';
+          await import(src + '../../zero/src/cli.js');
+        }
+        EOF
+        exec node /tmp/zero-cache.mjs
     environment:
       NODE_ENV: production
       # Logical replication needs a direct connection (no pooler).

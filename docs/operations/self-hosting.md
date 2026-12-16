@@ -86,7 +86,7 @@ publishing it, and on pull requests that change the trial
 | Docker Engine           | 25.0                                      | Every service's health check uses `start_interval`                                                                |
 | Docker Compose v2       | 2.24                                      | The plugin (`docker compose`), not the old `docker-compose`                                                       |
 | Host tools              | `bash`, `curl`, `jq`, `openssl`, `flock`  | The release tooling; `flock` comes with util-linux                                                                |
-| Memory                  | 2 GB (4 GB recommended)                   | Service limits add up to about 4.5 GB; production measures about 1 GB                                             |
+| Memory                  | 2 GB (4 GB recommended)                   | Service limits add up to about 4.5 GB; it uses about 0.6 GB idle, 1.6 GB with 150 clients                         |
 | Free disk (Docker root) | 10 GB (20 GB recommended), plus your data | Images take about 3 GB; PostgreSQL keeps up to 2 GB of WAL and, while zero-cache is down, up to 8 GB for its slot |
 | Network                 | Ports 80 and 443 free, outbound HTTPS     | Automatic certificates; GitHub Releases and `ghcr.io` for releases. Not needed with `--tls proxy` or `--tls http` |
 | DNS                     | An `A`/`AAAA` record for the host name    | Certificates are issued for it. `install` warns, but does not stop, when the name does not resolve to this server |

@@ -1213,8 +1213,9 @@ hours_since() { local t; t=$(epoch_of "$1"); [ -z "$t" ] || echo $((($(date -u +
 
 # Minimums: Docker Engine 25 (health check start_interval, used by every
 # service) and Compose 2.24. Memory: the services' limits add up to about
-# 4 GB and production measures about 1 GB, so 2 GB works for a small team
-# and 4 GB is recommended. Disk: images take about 3 GB and PostgreSQL may
+# 4 GB; an idle installation measures about 0.6 GB and one with 150 active
+# clients about 1.6 GB, so 2 GB works for a small team and 4 GB is
+# recommended. Disk: images take about 3 GB and PostgreSQL may
 # keep up to 2 GB of WAL plus, while zero-cache is down, up to 8 GB for its
 # replication slot (max_slot_wal_keep_size), so 10 GB free is the floor.
 preflight() { # preflight [host]: host requirements; failures abort install

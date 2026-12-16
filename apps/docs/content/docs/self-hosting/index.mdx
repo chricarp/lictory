@@ -41,9 +41,9 @@ an external database over TLS instead. Only the proxy publishes ports (80 and 44
   [your own reverse proxy](/self-hosting/reverse-proxy).
 - Memory for the default service limits: about 4.5 GB in total (PostgreSQL
   1.5 GB, zero-cache 1 GB, API 768 MB, worker 512 MB, collaboration
-  384 MB), adjustable in the configuration. These are ceilings: a running
-  installation uses about 1 GB, so 2 GB is the minimum and 4 GB
-  recommended.
+  384 MB), adjustable in the configuration. These are ceilings: an idle
+  installation uses about 0.6 GB and one with 150 people active about
+  1.6 GB, so 2 GB is the minimum and 4 GB recommended.
 - **A language model**: an API key for a cloud provider (OpenAI, Anthropic,
   Google, Azure, Bedrock…) or a model server you run (Ollama, vLLM, LM Studio,
   llama.cpp). See [AI providers](/self-hosting/ai-providers).

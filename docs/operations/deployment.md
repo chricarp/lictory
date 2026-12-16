@@ -536,9 +536,11 @@ several replicas depends on whether its state lives in PostgreSQL:
 - **`migrate`: one at a time.** A one-shot job. An advisory lock makes a second
   run wait and then fail without applying anything.
 - **`zero-cache`: no.** One process holds the SQLite replica on its volume and
-  the replication slot. Running more needs Zero's multi-node setup (a
-  replication manager plus view syncers sharing a replica backup), which this
-  deployment does not configure.
+  the replication slot; its sync workers (`ZERO_NUM_SYNC_WORKERS`, default 2)
+  run as processes of their own, each serving its share of the clients on one
+  core. Two carry about 150 active clients in the 1 GB limit (peak 0.9 GB).
+  Running more needs Zero's multi-node setup (a replication manager plus view
+  syncers sharing a replica backup), which this deployment does not configure.
 - **`collaboration`: no.** Editors of one draft must share one in-memory
   room, so exactly one instance serves an installation. It holds a
   session-level PostgreSQL advisory lock on its unpooled connection; a second
