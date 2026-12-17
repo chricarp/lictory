@@ -8,7 +8,10 @@ import { defineConfig, loadEnv, type Plugin, type ProxyOptions } from "vite";
 import react from "@vitejs/plugin-react";
 import tailwindcss from "@tailwindcss/vite";
 import { appearanceBootScript } from "../../packages/core/src/lib/appearance";
-import { loadRecoveryScript } from "./src/lib/load-recovery";
+import {
+  documentStyleAttribute,
+  loadRecoveryScript,
+} from "./src/lib/load-recovery";
 import { earlySessionScript } from "./src/lib/early-session";
 import {
   analyticsSettings,
@@ -64,6 +67,28 @@ function appearanceBoot(): Plugin {
         .replace("/*appearance-boot*/", appearanceBootScript)
         .replace("/*load-recovery*/", loadRecoveryScript)
         .replace("/*early-session*/", earlySessionScript);
+    },
+  };
+}
+
+// The stylesheets the document links carry a mark: when one fails to load,
+// lib/load-recovery reloads the page, as for its code, instead of leaving it
+// half-styled. Lazy chunks' stylesheets fail through Vite's preload helper.
+function markDocumentStyles(): Plugin {
+  return {
+    name: "lictory-document-styles",
+    apply: "build",
+    transformIndexHtml: {
+      order: "post",
+      handler(html) {
+        const marked = html.replaceAll(
+          '<link rel="stylesheet"',
+          `<link rel="stylesheet" ${documentStyleAttribute}`,
+        );
+        if (marked === html)
+          throw new Error("The document links no stylesheet to mark.");
+        return marked;
+      },
     },
   };
 }
@@ -379,6 +404,7 @@ export default defineConfig(({ mode }) => {
       appearanceBoot(),
       appStatic(),
       developmentConfig(env),
+      markDocumentStyles(),
       preloadSansFont(),
       preloadAppShell(),
       layers.plugin,
