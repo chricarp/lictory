@@ -102,7 +102,8 @@ function preloadSansFont(): Plugin {
 // pages, index.html starts them at once, beside the entry; Vite's preload
 // helper then finds the links and requests nothing twice. A path this list
 // gets wrong costs a wasted or a later download, nothing else.
-const authPaths = /^\/(?:sign-in|sign-up|forgot-password|reset-password|verify-email|auth-error|welcome)(?:\/|$)/;
+const authPaths =
+  /^\/(?:sign-in|sign-up|forgot-password|reset-password|verify-email|auth-error|welcome)(?:\/|$)/;
 function preloadAppShell(): Plugin {
   return {
     name: "lictory-preload-app-shell",
@@ -126,7 +127,7 @@ function preloadAppShell(): Plugin {
         const layouts = ["routes/app.tsx", "routes/organization.tsx"].map(
           (module) => {
             const chunk = chunks.find((candidate) =>
-              candidate.facadeModuleId?.endsWith(`/src/${module}`),
+              candidate.moduleIds.some((id) => id.endsWith(`/src/${module}`)),
             );
             if (!chunk) throw new Error(`No chunk for ${module}.`);
             return chunk.fileName;
@@ -134,7 +135,9 @@ function preloadAppShell(): Plugin {
         );
         // The entry's own imports are preloaded by Vite already.
         const initial = closure(entry ? [entry.fileName] : []);
-        const files = [...closure(layouts)].filter((name) => !initial.has(name));
+        const files = [...closure(layouts)].filter(
+          (name) => !initial.has(name),
+        );
         const script = `(function(){if(${authPaths}.test(location.pathname))return;${JSON.stringify(
           files.map((name) => `/${name}`),
         )}.forEach(function(h){var l=document.createElement("link");l.rel="modulepreload";l.crossOrigin="";l.href=h;document.head.appendChild(l)})})()`;
@@ -143,6 +146,128 @@ function preloadAppShell(): Plugin {
     },
   };
 }
+
+// Every signed-in page loads the app and organization layouts with their
+// whole static import graph (Zero, the shell, the workspace providers). Left
+// to the bundler, that graph splits into one chunk per set of pages that
+// shares a module: about 140 files, most under a kilobyte (icons, small
+// helpers), each a request and a module record before the first page can
+// render. These groups keep it in a few files instead, by layer:
+//   - libraries of the layouts (they change with dependency updates only:
+//     never in a group with the app's own code, whose edits would rename
+//     them);
+//   - the layouts' own code that pages import too (page header, popups);
+//   - code only the layouts use (sidebar, app shell, notifications), so an
+//     edit there renames that file and not every page that imports the
+//     shared one;
+//   - what the sign-in pages share with the layouts (the auth client, form
+//     parts; libraries apart again), so the sign-in page downloads none of
+//     the rest.
+// Membership follows the import graph, not the content, so names stay
+// stable across releases that do not change imports. Icons come through
+// lucide-react's index, which re-exports all of them: the graph follows the
+// icons each module names instead.
+type Layer =
+  "auth-vendor" | "auth-shared" | "shell-vendor" | "shell" | "layout";
+const iconIndex =
+  /[\\/]node_modules[\\/]lucide-react[\\/]dist[\\/]esm[\\/]lucide-react\.mjs$/;
+const iconImport = /import\s*\{([^}]*)\}\s*from\s*["']lucide-react["']/g;
+function routeLayers() {
+  const layers = new Map<string, Layer>();
+  const iconsOf = new Map<string, string[]>();
+  const plugin: Plugin = {
+    name: "lictory-route-layers",
+    apply: "build",
+    buildStart() {
+      layers.clear();
+      iconsOf.clear();
+    },
+    transform: {
+      order: "pre",
+      filter: { code: "lucide-react" },
+      handler(code, id) {
+        const names = [...code.matchAll(iconImport)].flatMap((match) =>
+          match[1]!
+            .split(",")
+            .map((part) =>
+              part
+                .trim()
+                .split(/\s+as\s+/)[0]!
+                .trim(),
+            )
+            .filter((name) => name && !name.startsWith("type ")),
+        );
+        if (names.length) iconsOf.set(id, names);
+      },
+    },
+    buildEnd(error) {
+      if (error) return;
+      const ids = [...this.getModuleIds()];
+      const find = (pattern: string | RegExp) => {
+        const id = ids.find((candidate) =>
+          typeof pattern === "string"
+            ? candidate.endsWith(pattern)
+            : pattern.test(candidate),
+        );
+        if (!id) throw new Error(`No module ${String(pattern)} in the build.`);
+        return id;
+      };
+      const index = find(iconIndex);
+      const iconModules = new Map<string, string>();
+      for (const [, names, file] of readFileSync(index, "utf8").matchAll(
+        /export \{([^}]*)\} from '\.\/(icons\/[^']+)'/g,
+      ))
+        for (const name of names!.split(",")) {
+          const alias = name.trim().split(/\s+as\s+/)[1];
+          if (alias) iconModules.set(alias, join(index, "..", file!));
+        }
+      const closure = (roots: string[]) => {
+        const seen = new Set<string>();
+        const stack = [...roots];
+        while (stack.length) {
+          const id = stack.pop()!;
+          if (seen.has(id)) continue;
+          seen.add(id);
+          for (const imported of this.getModuleInfo(id)?.importedIds ?? [])
+            if (imported !== index) stack.push(imported);
+          for (const name of iconsOf.get(id) ?? []) {
+            const icon = iconModules.get(name);
+            if (icon) stack.push(icon);
+          }
+        }
+        return seen;
+      };
+      const initial = closure([find("/apps/platform/src/main.tsx")]);
+      const without = (set: Set<string>) =>
+        new Set([...set].filter((id) => !initial.has(id)));
+      const layouts = without(
+        closure([
+          find("/apps/platform/src/routes/app.tsx"),
+          find("/apps/platform/src/routes/organization.tsx"),
+        ]),
+      );
+      const auth = without(
+        closure([find("/apps/platform/src/routes/auth.tsx")]),
+      );
+      for (const id of layouts) {
+        if (/\.css(?:$|\?)/.test(id)) continue;
+        const library = id.includes("/node_modules/");
+        if (auth.has(id))
+          layers.set(id, library ? "auth-vendor" : "auth-shared");
+        else if (library) layers.set(id, "shell-vendor");
+        else {
+          const importers = this.getModuleInfo(id)?.importers ?? [];
+          const shared = importers.some(
+            (importer) => !layouts.has(importer) && !initial.has(importer),
+          );
+          layers.set(id, shared ? "shell" : "layout");
+        }
+      }
+    },
+  };
+  return { plugin, layer: (id: string) => layers.get(id) };
+}
+const layers = routeLayers();
 
 // The entry's own modules: the route table names every page's chunk.
 const routeTable = /[\\/]apps[\\/]platform[\\/]src[\\/](?:main|router)\.tsx$/;
@@ -253,6 +378,7 @@ export default defineConfig(({ mode }) => {
       developmentConfig(env),
       preloadSansFont(),
       preloadAppShell(),
+      layers.plugin,
       precompress(),
     ],
     resolve: {
@@ -309,6 +435,23 @@ export default defineConfig(({ mode }) => {
                 test: /[\\/]node_modules[\\/]@rocicorp[\\/]zero[\\/]/,
                 priority: 2,
               },
+              // The signed-in layouts by layer (routeLayers above).
+              // A group takes its modules' imports along, so the layer the
+              // sign-in page shares comes first, and the shared shell before
+              // the code only the layouts use.
+              ...(
+                [
+                  "auth-vendor",
+                  "auth-shared",
+                  "shell-vendor",
+                  "shell",
+                  "layout",
+                ] as const
+              ).map((name, index) => ({
+                name,
+                test: (id: string) => layers.layer(id) === name,
+                priority: 1.9 - index / 10,
+              })),
               // The app's own code the first page needs, apart from the route
               // table.
               {
@@ -318,7 +461,9 @@ export default defineConfig(({ mode }) => {
                   !id.includes("node_modules") &&
                   !routeTable.test(id) &&
                   sharedSource.test(id),
-                priority: 1,
+                // Above the layout groups, which would otherwise take the
+                // first page's modules along with their own imports.
+                priority: 2.5,
               },
             ],
           },
