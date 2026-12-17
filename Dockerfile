@@ -212,18 +212,26 @@ COPY drizzle/meta/_journal.json ./drizzle/meta/_journal.json
 USER node
 CMD ["node", "migrate.mjs"]
 
-# Reverse proxy with the SPA's static files (deploy/proxy/Caddyfile).
-FROM caddy:2.11-alpine@sha256:003a97808e781aa9f7e75cc2f43d34d461099031faf5e20faefb9f61126836f0 AS proxy
+# Caddy's binary without the file capability the official image gives it.
+# Ports 80/443 are bound via the net.ipv4.ip_unprivileged_port_start sysctl
+# (compose), so the binary needs no file capability; with all capabilities
+# dropped, a capability-bearing binary could not even be executed. Removed in
+# a stage of its own: removed in the proxy image, the change would store the
+# 47 MB binary a second time on top of the base image's copy.
+FROM caddy:2.11-alpine@sha256:003a97808e781aa9f7e75cc2f43d34d461099031faf5e20faefb9f61126836f0 AS caddy
+RUN apk add --no-cache libcap-utils && setcap -r /usr/bin/caddy
+
+# Reverse proxy with the SPA's static files (deploy/proxy/Caddyfile): the
+# Alpine release the Caddy image is built on, with what that image adds and
+# the proxy uses (CA certificates, MIME types) and the binary above.
+FROM alpine:3.24.4@sha256:f59abe656b692d901e184be3445e084786602108599d2a51d229c0f5a48c71bf AS proxy
 # Preserve the project and bundled-source notices in distributed images.
 COPY LICENSE THIRD_PARTY_NOTICES.md /usr/share/licenses/lictory/
 COPY LICENSES /usr/share/licenses/lictory/bundled/
-# Ports 80/443 are bound via the net.ipv4.ip_unprivileged_port_start sysctl
-# (compose), so the binary needs no file capability; with all capabilities
-# dropped, a capability-bearing binary could not even be executed.
-RUN apk add --no-cache --virtual .setcap libcap-utils \
- && setcap -r /usr/bin/caddy && apk del .setcap \
+RUN apk add --no-cache ca-certificates mailcap \
  && addgroup -S -g 10001 caddy && adduser -S -D -u 10001 -G caddy caddy \
  && mkdir -p /data /config && chown caddy:caddy /data /config
+COPY --from=caddy /usr/bin/caddy /usr/bin/caddy
 ENV XDG_DATA_HOME=/data XDG_CONFIG_HOME=/config
 COPY deploy/proxy/Caddyfile /etc/caddy/Caddyfile
 COPY --from=previous-assets /srv/platform/current/assets /srv/platform/previous/assets
@@ -231,8 +239,11 @@ COPY --from=platform-build /src/apps/platform/dist /srv/platform/current
 # The API renders index.html (social previews); the proxy never serves it.
 RUN rm -f /srv/platform/current/index.html
 USER caddy
+WORKDIR /srv
+EXPOSE 80 443 443/udp
 HEALTHCHECK --start-interval=1s --interval=10s --timeout=5s --start-period=10s --retries=3 \
   CMD ["wget", "-q", "-O", "/dev/null", "http://127.0.0.1:2019/config/"]
+CMD ["caddy", "run", "--config", "/etc/caddy/Caddyfile", "--adapter", "caddyfile"]
 
 # Backup, restore and monitoring tooling (deploy/backup, deploy/monitor), plus
 # the release's deployment bundle that deploy.sh installs on the server.
