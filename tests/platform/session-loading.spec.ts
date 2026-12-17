@@ -170,12 +170,61 @@ const everyStyleLoaded = (page: Page) =>
     ].every((link) => link.sheet !== null),
   );
 
+test("a stylesheet of the document lost on the way reloads the page, then says so instead of a half-styled page", async ({
+  page,
+}) => {
+  const [style] = await documentStyles(page);
+  const documentStyle = (url: URL) => url.pathname === style;
+
+  // Lost on every load: three reloads, then the message, with no app
+  // rendered half-styled beside it.
+  let failed = 0;
+  await page.route(documentStyle, async (route) => {
+    failed += 1;
+    await route.abort("connectionreset");
+  });
+  await page.goto("/sign-in");
+  await expect(
+    page.getByRole("heading", { name: "Lictory didn’t load" }),
+  ).toBeVisible();
+  expect(failed).toBe(4);
+  await expect(page.getByLabel("Email", { exact: true })).toHaveCount(0);
+
+  // The connection is back: the button loads the page with its styles.
+  await page.unroute(documentStyle);
+  await page.getByRole("button", { name: "Reload" }).click();
+  await expect(page.getByLabel("Email", { exact: true })).toBeVisible();
+  await expect.poll(() => everyStyleLoaded(page)).toBe(true);
+
+  // Lost once: one reload, and the page has every stylesheet.
+  let documents = 0;
+  page.on("request", (request) => {
+    if (request.isNavigationRequest() && request.frame() === page.mainFrame())
+      documents += 1;
+  });
+  failed = 0;
+  await page.route(
+    documentStyle,
+    async (route) => {
+      failed += 1;
+      await route.abort("connectionreset");
+    },
+    { times: 1 },
+  );
+  await page.goto("/sign-in?callbackUrl=%2Faccount");
+  await expect.poll(() => documents).toBe(2);
+  await expect(page.getByLabel("Email", { exact: true })).toBeVisible();
+  expect(failed).toBe(1);
+  await expect.poll(() => everyStyleLoaded(page)).toBe(true);
+});
+
 test("a lazy chunk lost on the way reloads the page instead of ending in an error", async ({
   page,
 }) => {
   await seedItem(seeded, { title: "Styled specification" });
   await signIn(page, seeded.owner.email);
-  // Only a stylesheet a lazy chunk loads, not one the document links.
+  // Only a stylesheet a lazy chunk loads: the document's own are the test
+  // above.
   const linked = new Set(await documentStyles(page));
   const lazyStyles = (url: URL) =>
     /^\/assets\/[\w-]+\.css$/.test(url.pathname) && !linked.has(url.pathname);

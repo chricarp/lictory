@@ -22,10 +22,13 @@ const [firstRoutes] = router.getMatchedRoutes(window.location.pathname);
 for (const route of firstRoutes)
   Promise.resolve(router.loadRouteChunk(route)).catch(() => undefined);
 
+// Without its root the page shows that it didn't load: one of the document's
+// stylesheets kept failing (lib/load-recovery), and the app would render
+// half-styled.
 const root = document.getElementById("root");
-if (!root) throw new Error("The page is missing its root element.");
-createRoot(root).render(
-  <StrictMode>
-    <RouterProvider router={router} />
-  </StrictMode>,
-);
+if (root)
+  createRoot(root).render(
+    <StrictMode>
+      <RouterProvider router={router} />
+    </StrictMode>,
+  );
