@@ -28,7 +28,7 @@ import {
   Steps,
   setupLabels,
 } from "@lictory/platform/components/workspace/onboarding-frame";
-import { ProjectFields } from "@lictory/platform/components/workspace/onboarding";
+import { ProjectFields } from "@lictory/platform/components/workspace/create-project";
 import {
   defaultInviteDiscipline,
   draftKey,
