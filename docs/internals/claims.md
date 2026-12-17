@@ -57,7 +57,11 @@ identity, so external agents use the same loop as runner agents.
 `claimability(item, facts)` in `claims/claimability.ts` is the one rule. The
 claim transaction enforces it, `listClaimableItems` and the Factory queue
 show it, and the browser computes it from its synchronized store with the
-same function. An item is claimable when:
+same function. `listClaimableItems` gathers its facts in one statement from
+the stored projections and the domain's relations and backoffs
+(`readClaimable` in `domain/agent-reads.ts`) instead of a snapshot per
+project; `benchmarks/read-path.test.ts` holds its answer equal to the
+snapshot path (`listClaimable`). An item is claimable when:
 
 - its project delivers natively (`external_delivery` otherwise: the delivery
   tool owns execution);

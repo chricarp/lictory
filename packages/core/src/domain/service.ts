@@ -6416,7 +6416,7 @@ const snapshotTypeOrder = new Map(
     ] satisfies Entity["type"][]
   ).map((type, index) => [type, index]),
 );
-function snapshotOrder(a: Entity, b: Entity) {
+export function snapshotOrder(a: Entity, b: Entity) {
   const byType =
     (snapshotTypeOrder.get(a.type) ?? snapshotTypeOrder.size) -
     (snapshotTypeOrder.get(b.type) ?? snapshotTypeOrder.size);

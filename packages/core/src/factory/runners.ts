@@ -14,6 +14,7 @@ import { runnerEntity } from "@lictory/core/factory/entities";
 import {
   LEASE_SECONDS,
   REGISTRATION_TOKEN_PREFIX,
+  harnessIds,
   RUNNER_CREDENTIAL_PREFIX,
   type heartbeatRequest,
   type registerRequest,
@@ -516,4 +517,47 @@ export async function ensureHostedRunner(db: Database, organizationId: string) {
   return factoryWrite(db, organizationId, (tx) =>
     ensureHostedRunnerIn(tx, organizationId),
   );
+}
+
+// What an idle claim long-poll asks between claims, in one statement:
+// whether `claimSession` could do anything for this runner now, and if not,
+// in how many milliseconds something becomes due by the clock alone (a
+// lease of the organization expires, a session reaches its work limit).
+// Queued sessions arrive with a Factory signal, so between signals and due
+// times the poll only waits. Conservative: it answers yes whenever
+// `claimSession` might claim, recover or stop something (a full runner or
+// an agent at its limit still answers yes; the claim then finds nothing).
+export async function claimProbe(db: Database, runner: RunnerRow) {
+  const harnesses = runner.harnesses
+    .map((h) => h.id)
+    .filter((id) => (harnessIds as readonly string[]).includes(id));
+  const [row] = await db.execute<{ queued: boolean; due: number | null }>(
+    sql`select
+      exists (
+        select 1 from ${s.agentSession} q
+          join ${s.agent} a on a.id = q.agent_id
+         where q.organization_id = ${runner.organizationId}
+           and q.status = 'queued'
+           and a.archived_at is null
+           and (q.requested_runner_id is null or q.requested_runner_id = ${runner.id})
+           and (${runner.ownerId}::text is null or a.owner_id = ${runner.ownerId})
+           and (case when ${runner.hosted} then a.kind = 'hosted'
+                     else a.kind = 'runner' and a.harness = any(${sql.param(harnesses)}::text[]) end)
+      ) as queued,
+      extract(epoch from least(
+        (select min(l.lease_expires_at) from ${s.agentSession} l
+          where l.organization_id = ${runner.organizationId}
+            and l.status in ('assigned', 'running', 'waiting')),
+        (select min(coalesce(w.working_since, w.updated_at)
+                    + make_interval(secs => a.max_work_minutes * 60 - w.worked_seconds))
+           from ${s.agentSession} w join ${s.agent} a on a.id = w.agent_id
+          where w.organization_id = ${runner.organizationId}
+            and w.status in ('assigned', 'running') and a.kind = 'runner')
+      ) - now()) * 1000 as due`,
+  );
+  return {
+    queued: Boolean(row?.queued),
+    // Null: nothing becomes due by the clock.
+    dueMs: row?.due === null || row?.due === undefined ? null : Number(row.due),
+  };
 }

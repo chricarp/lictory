@@ -24,6 +24,7 @@ import {
   personDecisionRefusal,
 } from "@lictory/core/capabilities/human-only";
 import { toCapabilityError } from "@lictory/core/capabilities/errors";
+import type { VerifiedMembership } from "@lictory/core/domain/agent-reads";
 import {
   deletionScheduledError,
   isOwnerRole,
@@ -229,7 +230,10 @@ function membershipsFor(ctx: CapabilityContext): Memberships {
                 )
               : eq(s.organization.id, reference),
           ),
-        );
+        )
+        // A Drizzle query runs again on every `await`: keep its result, so
+        // the MCP organization lookup and the hold check share one read.
+        .then((found) => found);
       read.set(key, rows);
     }
     return rows;
@@ -639,17 +643,28 @@ export async function invoke(
     // and one scheduled for deletion holds everyone but its owners in the
     // few capabilities that allow it, on every surface, before any
     // capability runs (domain services check again through `authorize`).
+    let membership: VerifiedMembership | undefined;
     if (organizationId) {
       // The reference as the caller gave it: MCP resolved it with this read.
       const reference = (mcp ? organizationOf(parsed) : null) ?? organizationId;
-      assertNotHeld(
-        (await memberships(reference, mcp)).filter(
-          (m) => m.id === organizationId,
-        ),
-        capability.whileDeletionScheduled === "owners",
+      const rows = (await memberships(reference, mcp)).filter(
+        (m) => m.id === organizationId,
       );
+      assertNotHeld(rows, capability.whileDeletionScheduled === "owners");
+      // What `authorize` admits: a member, not held by two-factor (checked
+      // above) and in an organization not scheduled for deletion.
+      const [row] = rows;
+      if (row && !row.deleteAfter)
+        membership = {
+          organizationId,
+          userId: ctx.principal.userId,
+          role: row.role,
+        };
     }
-    const output = await capability.run(ctx, input);
+    const output = await capability.run(
+      membership ? { ...ctx, membership } : ctx,
+      input,
+    );
     if (output && typeof output === "object" && "mutationId" in output)
       mutationId = String(output.mutationId);
     return output;

@@ -306,6 +306,17 @@ the rows browsers synchronize, with one indexed query instead of recomputing
 the scope; `workspace-read.test.ts` holds them equal to a recomputed snapshot,
 in its order wherever it has one (revisions newest first).
 
+The agent tools agents call most read narrower still (`domain/agent-reads.ts`):
+`getWorkspace`, `getWorkItem`, `listWorkItems`, `listLabels`,
+`listMilestones` and `getInsights` read, in one statement each, the stored
+directory and only the rows their answer is made of (an item with its
+history, children and relations; a page of items, filtered and ranked in SQL
+on the domain table). Every statement names the organization, and the
+membership the capability registry checked for the call stands in for a
+second check. `benchmarks/read-path.test.ts` holds each to what the previous
+implementation answered and to a statement budget that does not grow with
+the project.
+
 Automatic cycles are advanced by `advanceSchedules` in the worker.
 
 ## Background work
