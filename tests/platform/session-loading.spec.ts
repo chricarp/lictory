@@ -146,20 +146,44 @@ test("a page whose code fails to load reloads, then says so instead of staying b
   ).toHaveCount(0);
 });
 
-// Stylesheets that lazy chunks load (the document links only its own).
-const lazyStyles = (url: URL) =>
-  /^\/assets\/(?!index-)[\w-]+\.css$/.test(url.pathname);
+// The stylesheets the platform document links (its own and those of the
+// libraries the first page needs), as the server sends it. Lazy chunks add
+// theirs once the app runs.
+async function documentStyles(page: Page) {
+  const response = await page.request.get("/sign-in");
+  const html = await response.text();
+  const styles: string[] = [];
+  for (const [link] of html.matchAll(/<link\b[^>]*>/g))
+    if (/\brel="stylesheet"/.test(link)) {
+      const href = /\bhref="([^"]+)"/.exec(link)?.[1];
+      if (href) styles.push(new URL(href, response.url()).pathname);
+    }
+  expect(styles.length).toBeGreaterThan(0);
+  return styles;
+}
+
+// Whether every stylesheet the page links has loaded (none lost).
+const everyStyleLoaded = (page: Page) =>
+  page.evaluate(() =>
+    [
+      ...document.querySelectorAll<HTMLLinkElement>('link[rel="stylesheet"]'),
+    ].every((link) => link.sheet !== null),
+  );
 
 test("a lazy chunk lost on the way reloads the page instead of ending in an error", async ({
   page,
 }) => {
   await seedItem(seeded, { title: "Styled specification" });
   await signIn(page, seeded.owner.email);
-  let failed = 0;
+  // Only a stylesheet a lazy chunk loads, not one the document links.
+  const linked = new Set(await documentStyles(page));
+  const lazyStyles = (url: URL) =>
+    /^\/assets\/[\w-]+\.css$/.test(url.pathname) && !linked.has(url.pathname);
+  const lost: string[] = [];
   await page.route(
     lazyStyles,
     async (route) => {
-      failed += 1;
+      lost.push(new URL(route.request().url()).pathname);
       await route.abort("connectionreset");
     },
     { times: 1 },
@@ -171,8 +195,9 @@ test("a lazy chunk lost on the way reloads the page instead of ending in an erro
   });
   await page.goto(seeded.itemPath(1));
   // Writing opens the live editor, its own chunk with its own styles.
-  await page.getByRole("button", { name: /Describe the intent/ }).click();
-  await expect.poll(() => failed).toBe(1);
+  const write = page.getByRole("button", { name: /Describe the intent/ });
+  await write.click();
+  await expect.poll(() => lost.length).toBe(1);
   // The page reloads itself once the stylesheet failed.
   await expect.poll(() => documents).toBe(2);
   await expect(
@@ -181,6 +206,26 @@ test("a lazy chunk lost on the way reloads the page instead of ending in an erro
   await expect(
     page.getByRole("heading", { name: "The workspace could not be opened" }),
   ).toHaveCount(0);
+  // Writing again loads the editor with the stylesheet that was lost.
+  await write.click();
+  await expect
+    .poll(() =>
+      page.evaluate(
+        (path) =>
+          [
+            ...document.querySelectorAll<HTMLLinkElement>(
+              'link[rel="stylesheet"]',
+            ),
+          ].some(
+            (link) =>
+              new URL(link.href).pathname === path && link.sheet !== null,
+          ),
+        lost[0]!,
+      ),
+    )
+    .toBe(true);
+  await expect.poll(() => everyStyleLoaded(page)).toBe(true);
+  expect(documents).toBe(2);
 });
 
 test("a sign-in request that gets no answer is sent again, and a second failure is shown", async ({
