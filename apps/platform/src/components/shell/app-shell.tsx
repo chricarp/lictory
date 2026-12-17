@@ -117,6 +117,34 @@ const IntelligenceDock = lazy(() =>
   loadIntelligenceDock().then((m) => ({ default: m })),
 );
 
+// While the palette's code is still loading (a shortcut in the first seconds,
+// before the idle warm-up), keys typed into it are kept for its search instead
+// of reaching the page or its single-key shortcuts. Draws nothing.
+function PaletteKeys({
+  edit,
+  onClose,
+}: {
+  edit: (change: (query: string) => string) => void;
+  onClose: () => void;
+}) {
+  useEffect(() => {
+    const onKey = (event: KeyboardEvent) => {
+      if (event.isComposing || event.ctrlKey || event.metaKey || event.altKey)
+        return;
+      const key = event.key;
+      if (key === "Escape") onClose();
+      else if (key === "Backspace") edit((query) => query.slice(0, -1));
+      else if (key.length === 1) edit((query) => query + key);
+      else return;
+      event.preventDefault();
+      event.stopPropagation();
+    };
+    window.addEventListener("keydown", onKey, true);
+    return () => window.removeEventListener("keydown", onKey, true);
+  }, [edit, onClose]);
+  return null;
+}
+
 const SIDEBAR_DEFAULT = 232;
 
 // The workspace around every organization page: the organization rail, the
@@ -367,6 +395,11 @@ function ShellFrame({
       setPalette({ open: true, query });
     },
     [organization.id],
+  );
+  const editPaletteQuery = useCallback(
+    (change: (query: string) => string) =>
+      setPalette((p) => ({ ...p, query: change(p.query) })),
+    [],
   );
   const closePalette = useCallback(() => {
     setPalette({ open: false, query: "" });
@@ -640,14 +673,20 @@ function ShellFrame({
             )}
           </div>
         </div>
-        <Suspense fallback={null}>
-          {palette.open && (
+        {palette.open && (
+          <Suspense
+            fallback={
+              <PaletteKeys edit={editPaletteQuery} onClose={closePalette} />
+            }
+          >
             <CommandPalette
               initialQuery={palette.query}
               onClose={closePalette}
               onOpenShortcuts={openShortcuts}
             />
-          )}
+          </Suspense>
+        )}
+        <Suspense fallback={null}>
           {create && (
             <QuickCreate options={create} onClose={() => setCreate(null)} />
           )}

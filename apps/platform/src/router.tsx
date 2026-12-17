@@ -299,7 +299,7 @@ const inboxRoute = createRoute({
   getParentRoute: () => orgRoute,
   path: "/inbox",
   component: lazyRouteComponent(
-    () => import("@lictory/platform/components/workspace/inbox"),
+    () => import("@lictory/platform/components/workspace/inbox-page"),
     "Inbox",
   ),
   pendingComponent: ListSkeleton,

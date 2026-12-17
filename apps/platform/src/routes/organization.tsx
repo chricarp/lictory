@@ -1,8 +1,6 @@
 import {
-  createContext,
   lazy,
   Suspense,
-  useContext,
   useEffect,
   useRef,
   useState,
@@ -47,6 +45,7 @@ import {
   useConnectionBlocked,
 } from "@lictory/platform/components/workspace/connection-notice";
 import { RecoveryWatcher } from "@lictory/platform/components/workspace/recovery";
+import { SetupContext } from "@lictory/platform/components/workspace/finish-setup";
 import { InstanceSetupGate } from "@lictory/platform/components/workspace/instance-setup-gate";
 import { SpacesProvider } from "@lictory/platform/components/spaces/store";
 import { ReferencesProvider } from "@lictory/platform/components/references/data";
@@ -173,13 +172,6 @@ const OnboardingSetup = lazy(() =>
     (m) => ({ default: m.OnboardingSetup }),
   ),
 );
-
-const SetupContext = createContext<() => void>(() => undefined);
-// Setup tells the organization layout it is done; until then the setup flow
-// stays in place even after its project exists (invitations come next).
-export function useFinishSetup() {
-  return useContext(SetupContext);
-}
 
 function OrganizationWorkspace({
   organization,
