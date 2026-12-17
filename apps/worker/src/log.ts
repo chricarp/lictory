@@ -1,4 +1,4 @@
-import { AnalyzerError } from "@lictory/core/ai/analyzer";
+import { AnalyzerError } from "@lictory/core/ai/analyzer-error";
 import { DomainError } from "@lictory/core/domain/errors";
 
 // Error categories and safe fields for worker logs. Raw messages can carry

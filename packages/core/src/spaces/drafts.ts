@@ -17,15 +17,20 @@ import {
 } from "@lictory/core/domain/service";
 import { DomainError } from "@lictory/core/domain/errors";
 import { canEditDraft, type SpaceActor } from "@lictory/core/spaces/access";
-import {
-  documentToMarkdown,
-  draftStateToDocument,
-} from "@lictory/core/spaces/document";
+// The submodules, not the barrel: the room never parses markdown.
+import { documentToMarkdown } from "@lictory/core/spaces/document/markdown";
+import { draftStateToDocument } from "@lictory/core/spaces/document/yjs";
 import {
   DRAFT_UPDATE_BYTES,
   SAVE_REFUSALS,
   SPECIFICATION_SAVE_REFUSALS,
 } from "@lictory/core/spaces/collaboration-protocol";
+import {
+  tablesOf,
+  type DraftAccess,
+  type DraftAuthor,
+  type DraftRef,
+} from "@lictory/core/spaces/draft-grants";
 import { refreshDraftProjections } from "@lictory/core/spaces/projections";
 import { refreshSpecificationDraftProjection } from "@lictory/core/domain/specification-drafts";
 import {
@@ -34,84 +39,17 @@ import {
 } from "@lictory/core/spaces/draft-parts";
 
 export { applyDraftParts, mergeDraftParts };
-
-// One epoch of one draft. A new epoch replaces the content (restore, merging
-// main into a branch); writes for an older epoch are refused. Drafts belong
-// to a page line (Lictory Spaces, the default) or to a specification line
-// (`kind: "specification"`, docs/internals/specification-drafts.md); both use
-// this writer, each with its own tables and access checks.
-export type DraftKind = "page" | "specification";
-export type DraftRef = {
-  organizationId: string;
-  draftId: string;
-  epoch: number;
-  kind?: DraftKind;
-};
-
-// The draft row and update log of a kind of draft (same columns).
-function tablesOf(ref: DraftRef) {
-  return ref.kind === "specification"
-    ? {
-        draft: sql.identifier("specification_draft"),
-        update: sql.identifier("specification_draft_update"),
-      }
-    : {
-        draft: sql.identifier("space_draft"),
-        update: sql.identifier("space_draft_update"),
-      };
-}
-
-// Which of these drafts still have the epoch they name open (not fenced,
-// replaced or deleted): one query per kind of draft, each draft matched on
-// its organization too.
-export async function openDraftEpochs(
-  db: Database | Tx,
-  refs: readonly DraftRef[],
-) {
-  const open = new Set<DraftRef>();
-  const byKind = new Map<string, DraftRef[]>();
-  for (const ref of refs) {
-    const group = byKind.get(ref.kind ?? "space") ?? [];
-    group.push(ref);
-    byKind.set(ref.kind ?? "space", group);
-  }
-  await Promise.all(
-    [...byKind.values()].map(async (group) => {
-      const t = tablesOf(group[0]!);
-      const rows = await db.execute<{
-        organization_id: string;
-        id: string;
-        epoch: number;
-      }>(
-        sql`select d.organization_id, d.id, d.epoch from ${t.draft} d
-              join unnest(${sql.param(group.map((r) => r.organizationId))}::text[],
-                          ${sql.param(group.map((r) => r.draftId))}::text[])
-                as wanted(organization_id, id)
-                on d.organization_id = wanted.organization_id and d.id = wanted.id
-              where d.fenced_at is null`,
-      );
-      const current = new Map(
-        rows.map((row) => [
-          `${row.organization_id}\0${row.id}`,
-          Number(row.epoch),
-        ]),
-      );
-      for (const ref of group)
-        if (current.get(`${ref.organizationId}\0${ref.draftId}`) === ref.epoch)
-          open.add(ref);
-    }),
-  );
-  return open;
-}
-
-// Space access, decided inside the writer's transaction. The production
-// adapters over the domain checks are `canReadDraft` and `canWriteDraft` in
-// draft-access.ts.
-export type DraftAccess = (
-  tx: Tx,
-  userId: string,
-  ref: DraftRef,
-) => Promise<boolean>;
+export {
+  draftGrants,
+  openDraftEpochs,
+  type DraftAccess,
+  type DraftAccessMany,
+  type DraftAuthor,
+  type DraftGrant,
+  type DraftKind,
+  type DraftRef,
+  type DraftRequest,
+} from "@lictory/core/spaces/draft-grants";
 
 export const DRAFT_LIMITS = {
   // A single Yjs update (one message from one editor).
@@ -124,34 +62,6 @@ export const DRAFT_LIMITS = {
 };
 
 const unavailable = () => new DomainError("not_found", SAVE_REFUSALS.draftGone);
-
-async function currentDraft(
-  tx: Database | Tx,
-  ref: DraftRef,
-  forUpdate: boolean,
-) {
-  const t = tablesOf(ref);
-  const rows = await tx.execute<{
-    organization_id: string;
-    epoch: number;
-    sequence: number;
-    committed_sequence: number;
-    fenced_at: Date | null;
-    snapshot: Buffer | null;
-    snapshot_sequence: number;
-  }>(
-    forUpdate
-      ? sql`select organization_id, epoch, sequence, committed_sequence, fenced_at, null::bytea as snapshot, snapshot_sequence
-              from ${t.draft} where id = ${ref.draftId} and organization_id = ${ref.organizationId}
-              for update`
-      : sql`select organization_id, epoch, sequence, committed_sequence, fenced_at, snapshot, snapshot_sequence
-              from ${t.draft} where id = ${ref.draftId} and organization_id = ${ref.organizationId}`,
-  );
-  const draft = rows[0];
-  if (!draft || draft.fenced_at || draft.epoch !== ref.epoch)
-    throw unavailable();
-  return draft;
-}
 
 // The stored parts of a draft epoch (snapshot, then updates in order) and
 // its last stored sequence. One statement reads the draft row and its log
@@ -292,9 +202,6 @@ export async function recoverDraftEpoch(
   );
 }
 
-// An author is a person in one signed-in session: signing out or revoking
-// the session ends their right to write, even while they stay a member.
-export type DraftAuthor = { userId: string; sessionId: string };
 type Entry = DraftAuthor & { update: Uint8Array };
 
 const authorKey = (author: DraftAuthor) =>
@@ -336,6 +243,104 @@ export async function hasSession(tx: Database | Tx, author: DraftAuthor) {
   return rows.length > 0;
 }
 
+// Which authors of a batch may write the draft now, decided in the writer's
+// transaction: one statement for all of them with an adapter's `many`,
+// otherwise the adapter per author around the session and membership checks
+// (test doubles).
+async function deniedAuthors(
+  tx: Tx,
+  ref: DraftRef,
+  authors: Map<string, DraftAuthor>,
+  canEdit: DraftAccess,
+) {
+  const denied = new Set<string>();
+  if (canEdit.many) {
+    const keys = [...authors.keys()];
+    const grants = await canEdit.many(
+      tx,
+      keys.map((key) => ({ author: authors.get(key)!, ref })),
+      { lockMembers: true },
+    );
+    grants.forEach((grant, i) => {
+      if (!(grant.session && grant.member && grant.edit)) denied.add(keys[i]!);
+    });
+    return denied;
+  }
+  for (const [key, author] of authors)
+    if (!(await authorMayWrite(tx, author, ref, canEdit))) denied.add(key);
+  return denied;
+}
+
+// Stores each author's merged update as the next sequence, in one
+// statement: locks the draft row, checks the epoch, skips updates already
+// stored (same digest) and moves the draft's sequence. Null when the draft
+// is fenced, replaced or gone.
+async function storeUpdates(
+  tx: Tx,
+  ref: DraftRef,
+  rows: { authorId: string; digest: Buffer; update: Buffer }[],
+) {
+  const t = tablesOf(ref);
+  // One parameter per value: postgres.js sends an array of buffers as one
+  // bytea, not bytea[].
+  const values = rows.length
+    ? sql`values ${sql.join(
+        rows.map(
+          (r, i) =>
+            sql`(${r.authorId}::text, ${r.digest}::bytea, ${r.update}::bytea, ${i + 1})`,
+        ),
+        sql`, `,
+      )}`
+    : sql`select null::text, null::bytea, null::bytea, 0 where false`;
+  const [result] = await tx.execute<{
+    found: boolean;
+    sequence: number;
+    committed_sequence: number;
+    stored: number;
+  }>(
+    sql`with d as (
+          select epoch, sequence, committed_sequence, fenced_at from ${t.draft}
+           where id = ${ref.draftId} and organization_id = ${ref.organizationId}
+           for update),
+        ok as (select sequence, committed_sequence from d
+                where fenced_at is null and epoch = ${ref.epoch}),
+        candidate as (
+          select c.author_id, c.digest, c.payload, c.i
+            from (${values}) as c(author_id, digest, payload, i)
+           where exists (select 1 from ok)
+             and not exists (
+               select 1 from ${t.update} u
+                where u.draft_id = ${ref.draftId} and u.epoch = ${ref.epoch}
+                  and u.digest = c.digest)),
+        fresh as (
+          select author_id, digest, payload,
+                 (select sequence from ok) + row_number() over (order by i) as sequence
+            from candidate),
+        inserted as (
+          insert into ${t.update}
+            (organization_id, draft_id, epoch, sequence, author_id, digest, "update")
+          select ${ref.organizationId}, ${ref.draftId}, ${ref.epoch}, sequence,
+                 author_id, digest, payload
+            from fresh
+          returning sequence),
+        moved as (
+          update ${t.draft} set sequence = (select max(sequence) from inserted),
+                 updated_at = now()
+           where id = ${ref.draftId} and organization_id = ${ref.organizationId}
+             and exists (select 1 from fresh))
+        select exists (select 1 from ok) as found,
+               coalesce((select sequence from ok), 0) as sequence,
+               coalesce((select committed_sequence from ok), 0) as committed_sequence,
+               (select count(*) from fresh)::int as stored`,
+  );
+  if (!result?.found) return null;
+  return {
+    before: Number(result.sequence),
+    committed: Number(result.committed_sequence),
+    stored: Number(result.stored),
+  };
+}
+
 // Appends updates in one transaction. Updates of authors who lost access are
 // refused, the others are stored. An update already stored (a retry after a
 // commit whose acknowledgement was lost) is not stored twice: Yjs updates carry
@@ -346,6 +351,7 @@ export async function appendDraftUpdates(
   entries: Entry[],
   canEdit: DraftAccess,
 ) {
+  const authors = new Map(entries.map((e) => [authorKey(e), e]));
   return db.transaction(async (tx) => {
     // Shared mode: waits for (and blocks) exclusive domain mutations of the
     // organization, never other drafts. Order: organization lock, member rows,
@@ -353,12 +359,7 @@ export async function appendDraftUpdates(
     await tx.execute(
       sql`select pg_advisory_xact_lock_shared(hashtextextended(${ref.organizationId}, 0))`,
     );
-    const denied = new Set<string>();
-    const authors = new Map(entries.map((e) => [authorKey(e), e]));
-    for (const [key, author] of authors)
-      if (!(await authorMayWrite(tx, author, ref, canEdit))) denied.add(key);
-    const draft = await currentDraft(tx, ref, true);
-    const t = tablesOf(ref);
+    const denied = await deniedAuthors(tx, ref, authors, canEdit);
     // One row per author: what an author sent in this batch is stored as one
     // merged update (a retried batch merges to the same bytes, so it is
     // still stored once).
@@ -369,31 +370,25 @@ export async function appendDraftUpdates(
       updates.push(entry.update);
       byAuthor.set(entry.userId, updates);
     }
-    let sequence = draft.sequence;
-    for (const [authorId, updates] of byAuthor) {
-      const update = mergeMany(updates);
-      const digest = createHash("sha256").update(update).digest();
-      const inserted = await tx.execute(
-        sql`insert into ${t.update}
-              (organization_id, draft_id, epoch, sequence, author_id, digest, "update")
-              values (${ref.organizationId}, ${ref.draftId}, ${ref.epoch}, ${sequence + 1},
-                      ${authorId}, ${digest}, ${Buffer.from(update)})
-              on conflict (draft_id, epoch, digest) do nothing
-              returning sequence`,
-      );
-      if (inserted.length) sequence += 1;
-    }
-    if (sequence !== draft.sequence)
-      await tx.execute(
-        sql`update ${t.draft} set sequence = ${sequence}, updated_at = now()
-              where id = ${ref.draftId}`,
-      );
+    const draft = await storeUpdates(
+      tx,
+      ref,
+      [...byAuthor].map(([authorId, updates]) => {
+        const update = mergeMany(updates);
+        return {
+          authorId,
+          update: Buffer.from(update),
+          digest: createHash("sha256").update(update).digest(),
+        };
+      }),
+    );
+    if (!draft) throw unavailable();
+    const sequence = draft.before + draft.stored;
     // The first stored edit beyond the last commit: projections show
     // "uncommitted changes" from now on (`refreshDraftProjections`).
     const becameDirty =
-      draft.sequence <= draft.committed_sequence &&
-      sequence > draft.committed_sequence;
-    return { sequence, denied, becameDirty, stored: sequence - draft.sequence };
+      draft.before <= draft.committed && sequence > draft.committed;
+    return { sequence, denied, becameDirty, stored: draft.stored };
   });
 }
 
@@ -535,9 +530,14 @@ export async function compactDraft(
   });
 }
 
+// Updates submitted together (`submitAll`): each depends on the ones before
+// it, so once one is refused or fails, the rest of the burst is refused too
+// and never stored without it.
+type Burst = { failed?: Error };
 type Pending = Entry & {
   resolve: (sequence: number) => void;
   reject: (error: unknown) => void;
+  burst: Burst;
 };
 
 // One writer per loaded draft epoch. `submit` resolves once the update is
@@ -580,33 +580,48 @@ export class DraftWriter {
   // (as far as DRAFT_LIMITS.batchBytes allows). Each settles on its own: one
   // refused update does not refuse the others.
   submitAll(author: DraftAuthor, updates: Uint8Array[]): Promise<number>[] {
-    const saving = updates.map((update) => this.enqueue(author, update));
+    const burst: Burst = {};
+    const saving = updates.map((update) => this.enqueue(author, update, burst));
     this.flushing ??= this.flush();
     return saving;
   }
 
-  private enqueue(author: DraftAuthor, update: Uint8Array): Promise<number> {
+  private enqueue(
+    author: DraftAuthor,
+    update: Uint8Array,
+    burst: Burst,
+  ): Promise<number> {
+    const refused = burst.failed ?? this.refusalOf(update);
+    if (refused) {
+      burst.failed = refused;
+      return Promise.reject(refused);
+    }
+    this.pendingBytes += update.byteLength;
+    return new Promise((resolve, reject) => {
+      this.pending.push({ ...author, update, resolve, reject, burst });
+    });
+  }
+
+  private refusalOf(update: Uint8Array) {
     if (update.byteLength > DRAFT_LIMITS.updateBytes)
-      return Promise.reject(
-        new DomainError("validation", SAVE_REFUSALS.tooLarge),
-      );
+      return new DomainError("validation", SAVE_REFUSALS.tooLarge);
     // Never store what cannot be read back: a malformed update would make
     // the draft impossible to load.
     try {
       Y.decodeUpdate(update);
     } catch {
-      return Promise.reject(
-        new DomainError("validation", SAVE_REFUSALS.unreadable),
-      );
+      return new DomainError("validation", SAVE_REFUSALS.unreadable);
     }
     if (this.pendingBytes + update.byteLength > DRAFT_LIMITS.pendingBytes)
-      return Promise.reject(
-        new DomainError("unavailable", "Saving is behind; reconnecting."),
-      );
-    this.pendingBytes += update.byteLength;
-    return new Promise((resolve, reject) => {
-      this.pending.push({ ...author, update, resolve, reject });
-    });
+      return new DomainError("unavailable", "Saving is behind; reconnecting.");
+    return null;
+  }
+
+  // Settles one pending update as refused; the rest of its burst follows.
+  private refuse(entry: Pending, error: unknown) {
+    entry.burst.failed ??=
+      error instanceof Error ? error : new Error(String(error));
+    entry.reject(entry.burst.failed);
   }
 
   // Resolves when everything submitted so far is settled.
@@ -666,6 +681,14 @@ export class DraftWriter {
 
   private async store() {
     while (this.pending.length) {
+      // What is left of a burst whose earlier part failed is not stored.
+      this.pending = this.pending.filter((entry) => {
+        if (!entry.burst.failed) return true;
+        this.pendingBytes -= entry.update.byteLength;
+        entry.reject(entry.burst.failed);
+        return false;
+      });
+      if (!this.pending.length) break;
       let bytes = 0;
       let count = 0;
       while (
@@ -682,7 +705,8 @@ export class DraftWriter {
         this.unfolded += stored;
         for (const entry of batch)
           if (denied.has(authorKey(entry)))
-            entry.reject(
+            this.refuse(
+              entry,
               new DomainError(
                 "forbidden",
                 this.ref.kind === "specification"
@@ -703,7 +727,7 @@ export class DraftWriter {
             () => undefined,
           );
       } catch (error) {
-        for (const entry of batch) entry.reject(error);
+        for (const entry of batch) this.refuse(entry, error);
       } finally {
         this.pendingBytes -= bytes;
       }

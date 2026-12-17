@@ -2,6 +2,7 @@ import { sql } from "drizzle-orm";
 import type { Tx } from "@lictory/core/domain/service";
 import {
   listenForSignals,
+  listenerUrl,
   type WorkListener,
 } from "@lictory/core/jobs/listener";
 import { signalWork } from "@lictory/core/jobs/signal";
@@ -24,11 +25,11 @@ export const RECHECK_MS = 3_000;
 const waiters = new Set<Waiter>();
 let listener: WorkListener | undefined;
 
+// On the process's shared LISTEN connection (jobs/listener.ts), from the
+// first wait on; it reconnects by itself.
 function listen() {
   if (listener) return listener;
-  const url = process.env.DATABASE_URL_UNPOOLED?.trim()
-    ? process.env.DATABASE_URL_UNPOOLED
-    : process.env.DATABASE_URL;
+  const url = listenerUrl();
   if (!url) return undefined;
   listener = listenForSignals(url, FACTORY_CHANNEL, {
     onSignal(payload) {

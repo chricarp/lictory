@@ -1,4 +1,6 @@
 import { sql } from "drizzle-orm";
+import { PgDialect } from "drizzle-orm/pg-core";
+import type { Sql } from "postgres";
 import type { Database } from "@lictory/core/domain/service";
 import { AI_RUN_LEASE_MS } from "@lictory/core/ai/runner";
 import { REFRESH_EVERY_MS } from "@lictory/core/connectors/connectors";
@@ -242,22 +244,86 @@ const branches: Record<DueKey, ReturnType<typeof sql>> = {
     where p.iteration_mode = 'automatic' and p.archived_at is null)`),
 };
 
-const statement = sql`select ${sql.join(
-  dueKeys.map(
-    (key) => sql`(${branches[key]})::float8 as ${sql.identifier(key)}`,
-  ),
-  sql`, `,
-)}`;
+// Jobs that claim against the process clock (`utc` above, and the
+// connectors' refresh). The planner measures their delays on the database's
+// clock; a process clock behind it would wake them before they claim
+// anything, and they would then wait a full interval.
+const processClock = new Set<DueKey>([
+  "ai",
+  "email",
+  "export",
+  "organization-deletion",
+  "agent-events",
+  "connectors",
+  "schedules",
+]);
+// Differences below this are latency, not clock skew.
+const SKEW_MS = 1_000;
 
-export async function dueWork(db: Database): Promise<Due> {
-  const [row] =
-    await db.execute<Record<DueKey, number | string | null>>(statement);
+const statement = new PgDialect().sqlToQuery(
+  sql`select ${sql.join(
+    dueKeys.map(
+      (key) => sql`(${branches[key]})::float8 as ${sql.identifier(key)}`,
+    ),
+    sql`, `,
+  )}, (extract(epoch from now()) * 1000)::float8 as database_now`,
+);
+
+// The statement reads about 25 tables. Waiting for a lock on one of them (a
+// migration's ACCESS EXCLUSIVE) must not keep every planned job asleep on
+// the last plan: after this long the statement is cancelled and the run
+// fails, so jobs poll at their intervals until the planner answers again.
+export const PLAN_TIMEOUT_MS = 5_000;
+
+export async function dueWork(
+  db: Database,
+  timeoutMs = PLAN_TIMEOUT_MS,
+): Promise<Due> {
+  const sent = Date.now();
+  // The driver's query, not Drizzle's: only it can be cancelled.
+  const { $client: client } = db as unknown as { $client: Sql };
+  const query = client.unsafe<Record<string, number | string | null>[]>(
+    statement.sql,
+    statement.params as never[],
+  );
+  let timedOut = false;
+  const timer = setTimeout(() => {
+    timedOut = true;
+    void query.cancel();
+  }, timeoutMs);
+  let rows;
+  try {
+    rows = await query;
+  } catch (error) {
+    if (!timedOut) throw error;
+    throw Object.assign(
+      new Error(
+        `Planning background work did not answer within ${timeoutMs / 1000} s ` +
+          "(a table it reads is locked, for example by a migration). " +
+          "Jobs poll at their own intervals until it answers again.",
+      ),
+      { code: "PLAN_TIMEOUT" },
+    );
+  } finally {
+    clearTimeout(timer);
+  }
+  const [row] = rows;
+  const received = Date.now();
+  // Database clock minus process clock, at the statement's middle.
+  const skew = Number(row?.database_now ?? 0) - (sent + received) / 2;
   return Object.fromEntries(
     dueKeys.map((key) => {
       const value = row?.[key];
+      if (value === null || value === undefined) return [key, null];
+      const due = Number(value);
+      // Exactly zero is work claimable now on any clock (queued rows: every
+      // "now" in the statement is the same instant); other times are moved
+      // onto the process clock when the two clocks disagree.
       return [
         key,
-        value === null || value === undefined ? null : Number(value),
+        processClock.has(key) && due !== 0 && Math.abs(skew) >= SKEW_MS
+          ? due + skew
+          : due,
       ];
     }),
   ) as Due;

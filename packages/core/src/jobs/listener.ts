@@ -19,6 +19,16 @@ export function createJobDatabase(url: string, options: { max: number }) {
   };
 }
 
+// The URL every LISTEN of a process uses (a session-level LISTEN cannot go
+// through a transaction pooler), so that they share one connection.
+export function listenerUrl(
+  env: Readonly<Record<string, string | undefined>> = process.env,
+) {
+  return env.DATABASE_URL_UNPOOLED?.trim()
+    ? env.DATABASE_URL_UNPOOLED.trim()
+    : env.DATABASE_URL;
+}
+
 const connectionError = (what: string, code: string) =>
   Object.assign(new Error(`The signal connection ${what}.`), { code });
 

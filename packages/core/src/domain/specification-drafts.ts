@@ -12,14 +12,8 @@
 // `refreshSpecificationDraftProjection`, which takes the organization lock
 // itself.
 import { and, asc, desc, eq, gt, isNull, lte } from "drizzle-orm";
-import * as Y from "yjs";
-import { applyDraftParts } from "@lictory/core/spaces/draft-parts";
 import * as s from "@lictory/core/db/schema";
 import type { EntityOf } from "@lictory/core/contracts/protocol";
-import {
-  draftStateToMarkdown,
-  markdownToDraftState,
-} from "@lictory/core/editor/draft-state";
 import { DomainError } from "@lictory/core/domain/errors";
 import { specificationDraftDocumentName } from "@lictory/core/spaces/collaboration-protocol";
 import { writeEntities } from "@lictory/core/domain/projections";
@@ -29,6 +23,18 @@ import {
   type Database,
   type Tx,
 } from "@lictory/core/domain/service";
+
+// The editor's draft model (Yjs, y-prosemirror, the Markdown schema) loads
+// with the first draft opened, re-seeded or sealed, not with every process
+// that applies domain commands.
+const draftModel = async () => {
+  const [Y, { applyDraftParts }, state] = await Promise.all([
+    import("yjs"),
+    import("@lictory/core/spaces/draft-parts"),
+    import("@lictory/core/editor/draft-state"),
+  ]);
+  return { Y, applyDraftParts, ...state };
+};
 
 export type SpecificationDraftRow = typeof s.specificationDraft.$inferSelect;
 
@@ -168,6 +174,7 @@ async function keepSeed(
 // collaboration service after commit); its seed and update log stay.
 async function startEpoch(tx: Tx, draft: SpecificationDraftRow, head: Head) {
   const epoch = draft.epoch + 1;
+  const { markdownToDraftState } = await draftModel();
   const seed = Buffer.from(markdownToDraftState(head.markdown));
   await keepSeed(tx, draft, epoch, seed, head.markdown);
   await tx
@@ -216,6 +223,7 @@ export async function openSpecificationDraft(
     );
   if (existing) return startEpoch(tx, existing, head);
   const id = crypto.randomUUID();
+  const { markdownToDraftState } = await draftModel();
   const seed = Buffer.from(markdownToDraftState(head.markdown));
   await tx.insert(s.specificationDraft).values({
     id,
@@ -412,6 +420,7 @@ export async function sealedSpecificationDraft(
     ...(draft.snapshot ? [new Uint8Array(draft.snapshot)] : []),
     ...updates.map((u) => new Uint8Array(u.update)),
   ];
+  const { Y, applyDraftParts, draftStateToMarkdown } = await draftModel();
   const doc = new Y.Doc();
   try {
     applyDraftParts(doc, parts);

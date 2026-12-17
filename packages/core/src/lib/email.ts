@@ -1,12 +1,11 @@
 import { createHash } from "node:crypto";
 
-import {
-  createAuthEmail,
-  type AuthEmailMessage,
-} from "@lictory/core/emails/auth-email";
+import type { AuthEmailMessage } from "@lictory/core/emails/auth-email";
 import { sendEmail } from "@lictory/core/lib/mailer";
 
 export async function sendAuthEmail(message: AuthEmailMessage) {
+  // The templates (React Email) load with the first email, not at boot.
+  const { createAuthEmail } = await import("@lictory/core/emails/auth-email");
   const email = createAuthEmail(message);
   await sendEmail({
     to: message.to,

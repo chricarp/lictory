@@ -230,3 +230,59 @@ void test("a failed read never carries the session token into its error", async 
     /secret-session-token/,
   );
 });
+
+void test("the collaboration service's session reader names, signs and answers like Better Auth", async () => {
+  const { sessionCookie, sessionReader } =
+    await import("@lictory/core/lib/session-cookie");
+  const { db: pool } = await import("@lictory/core/db");
+  const { getCookies } = await import("better-auth/cookies");
+  const ctx = await m.auth.$context;
+  assert.deepEqual(sessionCookie(), {
+    name: ctx.authCookies.sessionToken.name,
+    secret: ctx.secret,
+  });
+  for (const origin of ["http://platform.test", "https://platform.test"])
+    assert.equal(
+      sessionCookie({ PLATFORM_URL: origin }).name,
+      getCookies({ baseURL: origin }).sessionToken.name,
+    );
+  const read = sessionReader(pool);
+  const valid = await person();
+  const dueForRefresh = await person(day, 2 * day);
+  const expired = await person(-60_000);
+  for (const { headers } of [valid, dueForRefresh]) {
+    const reference = await m.auth.api.getSession({ headers });
+    assert.deepEqual(await read(headers), {
+      session: { id: reference!.session.id, userId: reference!.user.id },
+    });
+  }
+  assert.equal(await read(expired.headers), null);
+  assert.equal(
+    await read(new Headers({ cookie: `${cookieName}=${valid.token}` })),
+    null,
+  );
+  await db.delete(s.session).where(eq(s.session.token, valid.token));
+  assert.equal(await read(valid.headers), null);
+  // A database failure is an error, never "signed out" (which the service
+  // would keep for the socket and answer as no access), and its message
+  // leaves the token out.
+  const failing = sessionReader({
+    execute: () =>
+      Promise.reject(
+        Object.assign(
+          new Error(`Failed query: params: ${dueForRefresh.token}`),
+          {
+            code: "57P01",
+          },
+        ),
+      ),
+  } as never);
+  await assert.rejects(failing(dueForRefresh.headers), (error: Error) => {
+    assert.match(
+      error.message,
+      /could not be read from the database \(57P01\)/,
+    );
+    assert.ok(!error.message.includes(dueForRefresh.token));
+    return true;
+  });
+});

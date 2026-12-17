@@ -7,6 +7,7 @@ import type { AgentScope } from "@lictory/core/factory/authority";
 import type { QueuedNotice } from "@lictory/core/db/notification-schema";
 import {
   listenForSignals,
+  listenerUrl,
   type WorkListener,
 } from "@lictory/core/jobs/listener";
 import { signalWork } from "@lictory/core/jobs/signal";
@@ -382,9 +383,7 @@ export async function stopAgentEventListener() {
 // (jobs/listener.ts).
 function listen() {
   if (listener) return listener;
-  const url = process.env.DATABASE_URL_UNPOOLED?.trim()
-    ? process.env.DATABASE_URL_UNPOOLED
-    : process.env.DATABASE_URL;
+  const url = listenerUrl();
   if (!url) return undefined;
   listener = listenForSignals(url, AGENT_EVENT_CHANNEL, {
     onSignal(payload) {
