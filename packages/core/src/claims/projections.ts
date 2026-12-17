@@ -13,13 +13,16 @@ import {
   type DoneSignOffRecord,
 } from "@lictory/core/claims/definition-of-done";
 import { claimPorts, type CodeEvidence } from "@lictory/core/claims/ports";
-import {
-  canonicalJson,
-  writeEntities,
-  writeOperations,
-} from "@lictory/core/domain/projections";
+import { writeOperations } from "@lictory/core/domain/projections";
+import { projectionRow } from "@lictory/core/contracts/projection";
 import type { Tx } from "@lictory/core/domain/service";
-import type { ScopeReads } from "@lictory/core/domain/scope-reads";
+import {
+  entry,
+  fetchEntries,
+  type ScopeReads,
+} from "@lictory/core/domain/scope-reads";
+import { compiledRead, typedSql } from "@lictory/core/db/compiled-reads";
+import { anyOf } from "@lictory/core/db/any-of";
 
 // Read projections of the claims module (docs/internals/claims.md). They
 // are part of every snapshot, so `applyMutation`, `rebuildProjections` and
@@ -58,6 +61,97 @@ export function liveClaimEntities(
   );
 }
 
+// The reads of `claimOrganizationEntities`, for one project or the whole
+// organization.
+const claimReads = (scope: "project" | "organization") => ({
+  claims: entry(
+    compiledRead(`claims.${scope}.claims`, (q, p) =>
+      q
+        .select()
+        .from(s.workItemClaim)
+        .where(
+          and(
+            eq(s.workItemClaim.organizationId, p.organizationId!),
+            inArray(s.workItemClaim.state, [...liveClaimStates]),
+            scope === "project"
+              ? eq(s.workItemClaim.projectId, p.projectId!)
+              : undefined,
+          ),
+        )
+        .orderBy(asc(s.workItemClaim.createdAt)),
+    ),
+    [s.workItemClaim],
+  ),
+  policies: entry(
+    compiledRead(`claims.${scope}.policies`, (q, p) =>
+      q
+        .select()
+        .from(s.autonomyPolicy)
+        .where(
+          and(
+            eq(s.autonomyPolicy.organizationId, p.organizationId!),
+            scope === "project"
+              ? eq(s.autonomyPolicy.projectId, p.projectId!)
+              : undefined,
+          ),
+        ),
+    ),
+    [s.autonomyPolicy],
+  ),
+  definitions: entry(
+    compiledRead(`claims.${scope}.definitions`, (q, p) =>
+      q
+        .select()
+        .from(s.definitionOfDone)
+        .where(
+          and(
+            eq(s.definitionOfDone.organizationId, p.organizationId!),
+            scope === "project"
+              ? eq(s.definitionOfDone.projectId, p.projectId!)
+              : undefined,
+          ),
+        ),
+    ),
+    [s.definitionOfDone],
+  ),
+  // The open questions of the same live claims, in the same statement.
+  questions: entry(
+    compiledRead(`claims.${scope}.questions`, (q, p) =>
+      q
+        .select({
+          claimId: s.claimQuestion.claimId,
+          threadId: s.claimQuestion.threadId,
+        })
+        .from(s.claimQuestion)
+        .where(
+          and(
+            eq(s.claimQuestion.organizationId, p.organizationId!),
+            isNull(s.claimQuestion.resolvedAt),
+            inArray(
+              s.claimQuestion.claimId,
+              q
+                .select({ id: s.workItemClaim.id })
+                .from(s.workItemClaim)
+                .where(
+                  and(
+                    eq(s.workItemClaim.organizationId, p.organizationId!),
+                    inArray(s.workItemClaim.state, [...liveClaimStates]),
+                    scope === "project"
+                      ? eq(s.workItemClaim.projectId, p.projectId!)
+                      : undefined,
+                  ),
+                ),
+            ),
+          ),
+        )
+        .orderBy(asc(s.claimQuestion.askedAt), asc(s.claimQuestion.id)),
+    ),
+    [s.claimQuestion, s.workItemClaim],
+  ),
+});
+const projectEntries = claimReads("project");
+const organizationEntries = claimReads("organization");
+
 // Live claims, autonomy policies and Definitions of Done of an organization
 // (or one project). Only stored rows are projected: a project without a
 // policy shows Lictory's defaults in every client.
@@ -73,79 +167,26 @@ export async function claimOrganizationEntities(
   // A command's reads, for its second snapshot to reuse (`scope-reads.ts`).
   reads?: ScopeReads,
 ): Promise<Entity[]> {
-  const read = <T>(
-    name: string,
-    parameters: unknown,
-    tables: Parameters<ScopeReads["read"]>[2],
-    run: () => PromiseLike<T>,
-  ): Promise<T> =>
-    reads
-      ? reads.read(name, [organizationId, projectId, parameters], tables, run)
-      : Promise.resolve(run());
-  const [claims, policies, definitions] = await Promise.all([
-    read("claims", null, [s.workItemClaim], () =>
-      tx
-        .select()
-        .from(s.workItemClaim)
-        .where(
-          and(
-            eq(s.workItemClaim.organizationId, organizationId),
-            inArray(s.workItemClaim.state, [...liveClaimStates]),
-            projectId ? eq(s.workItemClaim.projectId, projectId) : undefined,
-          ),
-        )
-        .orderBy(asc(s.workItemClaim.createdAt)),
-    ),
-    only
-      ? []
-      : read("autonomyPolicies", null, [s.autonomyPolicy], () =>
-          tx
-            .select()
-            .from(s.autonomyPolicy)
-            .where(
-              and(
-                eq(s.autonomyPolicy.organizationId, organizationId),
-                projectId
-                  ? eq(s.autonomyPolicy.projectId, projectId)
-                  : undefined,
-              ),
-            ),
-        ),
-    only
-      ? []
-      : read("definitionsOfDone", null, [s.definitionOfDone], () =>
-          tx
-            .select()
-            .from(s.definitionOfDone)
-            .where(
-              and(
-                eq(s.definitionOfDone.organizationId, organizationId),
-                projectId
-                  ? eq(s.definitionOfDone.projectId, projectId)
-                  : undefined,
-              ),
-            ),
-        ),
-  ]);
-  const claimIds = claims.map((c) => c.id);
-  const questions = claims.length
-    ? await read("claimQuestions", claimIds, [s.claimQuestion], () =>
-        tx
-          .select({
-            claimId: s.claimQuestion.claimId,
-            threadId: s.claimQuestion.threadId,
-          })
-          .from(s.claimQuestion)
-          .where(
-            and(
-              eq(s.claimQuestion.organizationId, organizationId),
-              inArray(s.claimQuestion.claimId, claimIds),
-              isNull(s.claimQuestion.resolvedAt),
-            ),
-          )
-          .orderBy(asc(s.claimQuestion.askedAt), asc(s.claimQuestion.id)),
-      )
-    : [];
+  // One statement for the claims, their open questions, the policies and
+  // the definitions (`compiled-reads.ts`).
+  const e = projectId ? projectEntries : organizationEntries;
+  const values = { organizationId, projectId: projectId ?? null };
+  const rows = await fetchEntries(
+    tx,
+    reads,
+    {
+      claims: e.claims,
+      questions: e.questions,
+      policies: !only && e.policies,
+      definitions: !only && e.definitions,
+    },
+    values,
+  );
+  const claims = rows.claims as (typeof s.workItemClaim.$inferSelect)[];
+  const questions = rows.questions as { claimId: string; threadId: string }[];
+  const policies = rows.policies as (typeof s.autonomyPolicy.$inferSelect)[];
+  const definitions =
+    rows.definitions as (typeof s.definitionOfDone.$inferSelect)[];
   return [
     ...liveClaimEntities(organizationId, claims, questions),
     ...policies.map(
@@ -191,51 +232,121 @@ export type DoneSubject = {
   currentRevisionId: string | null;
 };
 
-// People who can change properties in a project (the accountable person
-// moving an item to Done needs it).
-async function propertyChangers(
-  tx: Tx,
-  organizationId: string,
-  projectIds: string[],
-) {
-  if (!projectIds.length) return new Set<string>();
-  const rows = await tx
-    .select({
-      projectId: s.discipline.projectId,
-      userId: s.disciplineMember.userId,
-    })
-    .from(s.disciplineMember)
-    .innerJoin(
-      s.discipline,
-      and(
-        eq(s.discipline.organizationId, s.disciplineMember.organizationId),
-        eq(s.discipline.id, s.disciplineMember.disciplineId),
-      ),
-    )
-    .innerJoin(
-      s.projectMember,
-      and(
-        eq(s.projectMember.projectId, s.discipline.projectId),
-        eq(s.projectMember.userId, s.disciplineMember.userId),
-      ),
-    )
-    .innerJoin(
-      s.member,
-      and(
-        eq(s.member.organizationId, s.disciplineMember.organizationId),
-        eq(s.member.userId, s.disciplineMember.userId),
-      ),
-    )
-    .where(
-      and(
-        eq(s.disciplineMember.organizationId, organizationId),
-        inArray(s.discipline.projectId, projectIds),
-        isNull(s.discipline.archivedAt),
-        eq(s.discipline.canChangeProperties, true),
-      ),
-    );
-  return new Set(rows.map((r) => `${r.projectId}:${r.userId}`));
-}
+// What the Definition of Done is evaluated with, for the items in
+// `p.itemIds` of the projects in `p.projectIds`.
+const doneEntries = {
+  definitions: entry(
+    compiledRead("done.definitions", (q, p) =>
+      q
+        .select()
+        .from(s.definitionOfDone)
+        .where(
+          and(
+            eq(s.definitionOfDone.organizationId, p.organizationId!),
+            anyOf(s.definitionOfDone.projectId, p.projectIds!),
+          ),
+        ),
+    ),
+    [s.definitionOfDone],
+  ),
+  policies: entry(
+    compiledRead("done.policies", (q, p) =>
+      q
+        .select()
+        .from(s.autonomyPolicy)
+        .where(
+          and(
+            eq(s.autonomyPolicy.organizationId, p.organizationId!),
+            anyOf(s.autonomyPolicy.projectId, p.projectIds!),
+          ),
+        ),
+    ),
+    [s.autonomyPolicy],
+  ),
+  signOffs: entry(
+    compiledRead("done.signOffs", (q, p) =>
+      q
+        .select()
+        .from(s.doneSignOff)
+        .where(
+          and(
+            eq(s.doneSignOff.organizationId, p.organizationId!),
+            anyOf(s.doneSignOff.workItemId, p.itemIds!),
+            isNull(s.doneSignOff.withdrawnAt),
+          ),
+        )
+        .orderBy(asc(s.doneSignOff.createdAt)),
+    ),
+    [s.doneSignOff],
+  ),
+  items: entry(
+    compiledRead("done.items", (q, p) =>
+      q
+        .select({
+          id: s.workItem.id,
+          assigneeId: s.workItem.assigneeId,
+          hasSpecification: s.workItemType.hasSpecification,
+        })
+        .from(s.workItem)
+        .innerJoin(
+          s.workItemType,
+          and(
+            eq(s.workItemType.organizationId, s.workItem.organizationId),
+            eq(s.workItemType.id, s.workItem.typeId),
+          ),
+        )
+        .where(
+          and(
+            eq(s.workItem.organizationId, p.organizationId!),
+            anyOf(s.workItem.id, p.itemIds!),
+          ),
+        ),
+    ),
+    [s.workItem, s.workItemType],
+  ),
+  // People who can change properties in a project (the accountable person
+  // moving an item to Done needs it).
+  changers: entry(
+    compiledRead("done.changers", (q, p) =>
+      q
+        .select({
+          projectId: s.discipline.projectId,
+          userId: s.disciplineMember.userId,
+        })
+        .from(s.disciplineMember)
+        .innerJoin(
+          s.discipline,
+          and(
+            eq(s.discipline.organizationId, s.disciplineMember.organizationId),
+            eq(s.discipline.id, s.disciplineMember.disciplineId),
+          ),
+        )
+        .innerJoin(
+          s.projectMember,
+          and(
+            eq(s.projectMember.projectId, s.discipline.projectId),
+            eq(s.projectMember.userId, s.disciplineMember.userId),
+          ),
+        )
+        .innerJoin(
+          s.member,
+          and(
+            eq(s.member.organizationId, s.disciplineMember.organizationId),
+            eq(s.member.userId, s.disciplineMember.userId),
+          ),
+        )
+        .where(
+          and(
+            eq(s.disciplineMember.organizationId, p.organizationId!),
+            anyOf(s.discipline.projectId, p.projectIds!),
+            isNull(s.discipline.archivedAt),
+            eq(s.discipline.canChangeProperties, true),
+          ),
+        ),
+    ),
+    [s.disciplineMember, s.discipline, s.projectMember, s.member],
+  ),
+};
 
 export type DoneEvaluation = {
   entity: DoneEvaluationEntity;
@@ -298,74 +409,21 @@ export async function evaluateDone(
   if (!evaluated.length) return results;
   const evaluatedIds = evaluated.map((x) => x.id);
   const projectIds = [...new Set(evaluated.map((x) => x.projectId))];
-  const [definitions, policies, signOffs, items, changers, agents, evidence] =
-    await Promise.all([
-      read("doneDefinitions", projectIds, [s.definitionOfDone], () =>
-        tx
-          .select()
-          .from(s.definitionOfDone)
-          .where(
-            and(
-              eq(s.definitionOfDone.organizationId, organizationId),
-              inArray(s.definitionOfDone.projectId, projectIds),
-            ),
-          ),
-      ),
-      read("donePolicies", projectIds, [s.autonomyPolicy], () =>
-        tx
-          .select()
-          .from(s.autonomyPolicy)
-          .where(
-            and(
-              eq(s.autonomyPolicy.organizationId, organizationId),
-              inArray(s.autonomyPolicy.projectId, projectIds),
-            ),
-          ),
-      ),
-      read("doneSignOffs", evaluatedIds, [s.doneSignOff], () =>
-        tx
-          .select()
-          .from(s.doneSignOff)
-          .where(
-            and(
-              eq(s.doneSignOff.organizationId, organizationId),
-              inArray(s.doneSignOff.workItemId, evaluatedIds),
-              isNull(s.doneSignOff.withdrawnAt),
-            ),
-          )
-          .orderBy(asc(s.doneSignOff.createdAt)),
-      ),
-      read("doneItems", evaluatedIds, [s.workItem, s.workItemType], () =>
-        tx
-          .select({
-            id: s.workItem.id,
-            assigneeId: s.workItem.assigneeId,
-            hasSpecification: s.workItemType.hasSpecification,
-          })
-          .from(s.workItem)
-          .innerJoin(
-            s.workItemType,
-            and(
-              eq(s.workItemType.organizationId, s.workItem.organizationId),
-              eq(s.workItemType.id, s.workItem.typeId),
-            ),
-          )
-          .where(
-            and(
-              eq(s.workItem.organizationId, organizationId),
-              inArray(s.workItem.id, evaluatedIds),
-            ),
-          ),
-      ),
-      read(
-        "propertyChangers",
-        projectIds,
-        [s.disciplineMember, s.discipline, s.projectMember, s.member],
-        () => propertyChangers(tx, organizationId, projectIds),
-      ),
-      claimPorts().agents.agents(tx, organizationId),
-      claimPorts().evidence.evidence(tx, organizationId, evaluatedIds),
-    ]);
+  // The Definition of Done's own reads as one statement
+  // (`compiled-reads.ts`); agents and code evidence come from their modules.
+  const [rows, agents, evidence] = await Promise.all([
+    fetchEntries(tx, reads, doneEntries, {
+      organizationId,
+      projectIds,
+      itemIds: evaluatedIds,
+    }),
+    claimPorts().agents.agents(tx, organizationId),
+    claimPorts().evidence.evidence(tx, organizationId, evaluatedIds),
+  ]);
+  const { definitions, policies, signOffs, items } = rows;
+  const changers = new Set(
+    rows.changers.map((r) => `${r.projectId}:${r.userId}`),
+  );
   const definitionOf = new Map(definitions.map((d) => [d.projectId, d]));
   const policyOf = new Map(policies.map((p) => [p.projectId, p]));
   const itemOf = new Map(items.map((i) => [i.id, i]));
@@ -528,51 +586,106 @@ export async function doneSubjects(
   }));
 }
 
+// The subjects of the given items and their live claims, as one statement
+// (`compiled-reads.ts`).
+const subjectEntries = {
+  subjects: entry(
+    compiledRead("done.subjects", (q, p) =>
+      q
+        .select({
+          id: s.workItem.id,
+          projectId: s.workItem.projectId,
+          category: s.workflowStatus.category,
+          committedRevisionId: s.workItem.committedRevisionId,
+          currentRevisionId: typedSql<string | null>(
+            "text",
+            sql`select r.id from ${s.specificationRevision} r
+              where r.organization_id = ${s.workItem.organizationId}
+                and r.work_item_id = ${s.workItem.id}
+              order by r.number desc limit 1`,
+          ),
+        })
+        .from(s.workItem)
+        .innerJoin(
+          s.workflowStatus,
+          and(
+            eq(s.workflowStatus.organizationId, s.workItem.organizationId),
+            eq(s.workflowStatus.id, s.workItem.statusId),
+          ),
+        )
+        .where(
+          and(
+            eq(s.workItem.organizationId, p.organizationId!),
+            anyOf(s.workItem.id, p.itemIds!),
+          ),
+        ),
+    ),
+    [s.workItem, s.workflowStatus, s.specificationRevision],
+  ),
+  claims: entry(
+    compiledRead("done.subjectClaims", (q, p) =>
+      q
+        .select({
+          id: s.workItemClaim.id,
+          workItemId: s.workItemClaim.workItemId,
+          ownerId: s.workItemClaim.ownerId,
+        })
+        .from(s.workItemClaim)
+        .where(
+          and(
+            eq(s.workItemClaim.organizationId, p.organizationId!),
+            anyOf(s.workItemClaim.workItemId, p.itemIds!),
+            inArray(s.workItemClaim.state, [...liveClaimStates]),
+          ),
+        ),
+    ),
+    [s.workItemClaim],
+  ),
+};
+
 // Writes the Definition of Done evaluations of the given items (or every
-// item in progress or claimed) that differ from their stored projection:
-// evidence changes outside any command (code host events), and commands
-// that change many items at once (workflow configuration). Returns the
-// evaluations.
+// item in progress or claimed): evidence changes outside any command (code
+// host events), and commands that change many items at once (workflow
+// configuration). An evaluation equal to its stored row is not written
+// (`writeOperations`), and an item no longer evaluated loses its row.
+// Returns the evaluations.
 export async function syncDoneProjections(
   tx: Tx,
   organizationId: string,
   workItemIds?: string[],
 ) {
-  const subjects = await doneSubjects(tx, organizationId, workItemIds);
-  const evaluations = await evaluateDone(tx, organizationId, subjects);
-  const keys = subjects.map((x) => `doneEvaluation:${x.id}`);
-  const stored = keys.length
-    ? await tx
-        .select({ key: s.syncEntity.key, data: s.syncEntity.data })
-        .from(s.syncEntity)
-        .where(
-          and(
-            eq(s.syncEntity.organizationId, organizationId),
-            inArray(s.syncEntity.key, keys),
-          ),
-        )
-    : [];
-  const storedBy = new Map(stored.map((r) => [r.key, canonicalJson(r.data)]));
-  const changed = [...evaluations.values()].filter(
-    (e) =>
-      storedBy.get(`doneEvaluation:${e.entity.id}`) !== canonicalJson(e.entity),
-  );
-  await writeEntities(
+  let subjects: DoneSubject[];
+  let liveClaims: { id: string; workItemId: string; ownerId: string }[] = [];
+  if (workItemIds) {
+    if (!workItemIds.length) return new Map<string, DoneEvaluation>();
+    const rows = await fetchEntries(tx, undefined, subjectEntries, {
+      organizationId,
+      itemIds: workItemIds,
+    });
+    subjects = rows.subjects;
+    liveClaims = rows.claims;
+  } else subjects = await doneSubjects(tx, organizationId);
+  const evaluations = await evaluateDone(
     tx,
     organizationId,
-    changed.map((e) => ({
-      entity: e.entity,
-      scope: { projectId: e.entity.projectId, workItemId: e.entity.workItemId },
-    })),
+    subjects,
+    undefined,
+    workItemIds ? liveClaims : undefined,
   );
-  const vanished = stored
-    .map((r) => r.key)
-    .filter((key) => !evaluations.has(key.slice("doneEvaluation:".length)));
-  if (vanished.length)
-    await writeOperations(
-      tx,
-      organizationId,
-      vanished.map((key) => ({ operation: "delete" as const, key })),
-    );
+  await writeOperations(tx, organizationId, [
+    ...[...evaluations.values()].map(({ entity }) => ({
+      operation: "upsert" as const,
+      row: projectionRow(entity, {
+        projectId: entity.projectId,
+        workItemId: entity.workItemId,
+      }),
+    })),
+    ...subjects
+      .filter((x) => !evaluations.has(x.id))
+      .map((x) => ({
+        operation: "delete" as const,
+        key: `doneEvaluation:${x.id}`,
+      })),
+  ]);
   return evaluations;
 }

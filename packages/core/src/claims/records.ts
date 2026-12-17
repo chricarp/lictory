@@ -5,7 +5,11 @@ import { claimPorts } from "@lictory/core/claims/ports";
 import { claim as claimMachine } from "@lictory/core/contracts/state-machines";
 import { requireStep } from "@lictory/core/domain/errors";
 import { writeEntities } from "@lictory/core/domain/projections";
-import { serialize, type Tx } from "@lictory/core/domain/service";
+import {
+  insertActivity,
+  serialize,
+  type Tx,
+} from "@lictory/core/domain/service";
 import { queueClaimEvent } from "@lictory/core/agent-events/producers";
 
 // Shared writes of the claims module: every claim state change goes through
@@ -119,24 +123,25 @@ export async function recordActivity(
     at: Date;
   },
 ) {
-  const [row] = await tx
-    .insert(s.activity)
-    .values({
-      id: crypto.randomUUID(),
-      organizationId: entry.organizationId,
-      projectId: entry.projectId,
-      workItemId: entry.workItemId,
-      actorId: entry.actorId,
-      action: entry.action,
-      detail: entry.detail,
-      createdAt: entry.at,
-    })
-    .returning();
-  await writeEntities(tx, entry.organizationId, [
-    {
-      entity: serialize("activity", row),
-      scope: { projectId: entry.projectId, workItemId: entry.workItemId },
-    },
+  const row = {
+    id: crypto.randomUUID(),
+    organizationId: entry.organizationId,
+    projectId: entry.projectId,
+    workItemId: entry.workItemId,
+    actorId: entry.actorId,
+    action: entry.action,
+    detail: entry.detail,
+    createdAt: entry.at,
+  };
+  // The row and its projection are independent writes: sent together.
+  await Promise.all([
+    insertActivity(tx, [row]),
+    writeEntities(tx, entry.organizationId, [
+      {
+        entity: serialize("activity", row),
+        scope: { projectId: entry.projectId, workItemId: entry.workItemId },
+      },
+    ]),
   ]);
 }
 

@@ -1,7 +1,6 @@
 import { drizzle } from "drizzle-orm/postgres-js";
 import postgres from "postgres";
 import * as schema from "@lictory/core/db/schema";
-import { batchMarker } from "@lictory/core/db/compiled-reads";
 import { preparedStatements } from "@lictory/core/db/prepared-statements";
 import type { Database } from "@lictory/core/domain/service";
 
@@ -20,30 +19,23 @@ export type StatementCounts = {
   // Statements whose text and parameters were already sent in the same
   // transaction.
   repeats: number;
+  // With `sizes`: the largest result of one statement, in characters of
+  // JSON (what a read holds in memory at once).
+  largestResult: number;
 };
 
 type Sql = postgres.Sql | postgres.TransactionSql;
 
-// A statement of several compiled reads returns one row holding each read's
-// rows: those are the rows read.
-function readsInBatch(rows: unknown[]) {
-  return rows.reduce<number>(
-    (sum, row) =>
-      sum +
-      Object.values(row as Record<string, unknown>).reduce<number>(
-        (inner, value) => inner + (Array.isArray(value) ? value.length : 0),
-        0,
-      ),
-    0,
-  );
-}
-
-export function meteredDatabase(url: string, options: { max?: number } = {}) {
+export function meteredDatabase(
+  url: string,
+  options: { max?: number; sizes?: boolean } = {},
+) {
   const counts: StatementCounts = {
     statements: 0,
     reads: 0,
     rows: 0,
     repeats: 0,
+    largestResult: 0,
   };
   // Distinct statement texts since the last reset: a text that changes with
   // its parameters (an `IN` list) is planned again every time.
@@ -81,10 +73,16 @@ export function meteredDatabase(url: string, options: { max?: number } = {}) {
               reject?: (error: unknown) => unknown,
             ) =>
               then((rows: unknown) => {
-                if (!counted && Array.isArray(rows))
-                  counts.rows += String(args[0]).startsWith(batchMarker)
-                    ? readsInBatch(rows)
-                    : rows.length;
+                // A statement of several compiled reads returns one row
+                // per row read as well (`compiled-reads.ts`).
+                if (!counted && Array.isArray(rows)) {
+                  counts.rows += rows.length;
+                  if (options.sizes)
+                    counts.largestResult = Math.max(
+                      counts.largestResult,
+                      JSON.stringify(rows).length,
+                    );
+                }
                 counted = true;
                 return resolve ? resolve(rows) : rows;
               }, reject)) as typeof query.then;
@@ -116,6 +114,7 @@ export function meteredDatabase(url: string, options: { max?: number } = {}) {
     }),
     reset() {
       counts.statements = counts.reads = counts.rows = counts.repeats = 0;
+      counts.largestResult = 0;
       texts.clear();
       inTransaction.clear();
     },

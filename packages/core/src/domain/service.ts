@@ -7,6 +7,7 @@ import {
   gt,
   ilike,
   inArray,
+  lte,
   isNull,
   ne,
   or,
@@ -22,6 +23,8 @@ import {
   compiledRead,
   readAll,
   readOne,
+  sendStatement,
+  typedSql,
   type RowsOf,
 } from "@lictory/core/db/compiled-reads";
 import {
@@ -111,6 +114,7 @@ import {
 } from "@lictory/core/domain/projections";
 import {
   directoryKey,
+  organizationLevelTypes,
   organizationProfileKey,
   type DirectoryProjection,
 } from "@lictory/core/contracts/projection";
@@ -137,7 +141,6 @@ import {
   actionCheckProblem,
   aiCommands,
   aiServerState,
-  aiRunEntities,
   aiRunEntity,
   applyAiCommand,
   recentRuns,
@@ -298,10 +301,18 @@ function admitted(rows: (typeof membershipRead)["row"][]) {
   return row.member;
 }
 export async function lock(tx: Tx, organizationId: string) {
-  await tx.execute(
-    sql`select pg_advisory_xact_lock(hashtextextended(${organizationId}, 0))`,
-  );
+  // A writer that runs commands through `applyMutation` in its own
+  // transaction (claims, the factory loop) already holds the lock: taking
+  // it again would only cost a round trip. Keyed by the transaction object,
+  // so a savepoint (its own object) takes it again, which is harmless.
+  let held = lockedIn.get(tx);
+  if (held?.has(organizationId)) return;
+  await sendStatement(tx, lockStatement, [organizationId]);
+  if (!held) lockedIn.set(tx, (held = new Set()));
+  held.add(organizationId);
 }
+const lockedIn = new WeakMap<Tx, Set<string>>();
+const lockStatement = "select pg_advisory_xact_lock(hashtextextended($1, 0))";
 export async function directory(
   db: Database | Tx,
   userId: string,
@@ -1304,14 +1315,18 @@ const itemContextEntries = {
         .selectDistinctOn([s.aiRun.workItemId], {
           id: s.aiRun.id,
           workItemId: s.aiRun.workItemId,
-          revisionId: sql<
-            string | null
-          >`${s.aiRun.contextRevisions} ->> ${s.aiRun.workItemId}`,
-          severities: sql<string[]>`coalesce((
-            select jsonb_agg(f ->> 'severity')
-            from jsonb_array_elements(${s.aiRun.findings}) f
-            where f ->> 'workItemId' = ${s.aiRun.workItemId}
-          ), '[]'::jsonb)`,
+          revisionId: typedSql<string | null>(
+            "text",
+            sql`${s.aiRun.contextRevisions} ->> ${s.aiRun.workItemId}`,
+          ),
+          severities: typedSql<string[]>(
+            "jsonb",
+            sql`coalesce((
+              select jsonb_agg(f ->> 'severity')
+              from jsonb_array_elements(${s.aiRun.findings}) f
+              where f ->> 'workItemId' = ${s.aiRun.workItemId}
+            ), '[]'::jsonb)`,
+          ),
           score: s.aiRun.score,
           model: s.aiRun.model,
           completedAt: s.aiRun.completedAt,
@@ -1761,6 +1776,94 @@ export function snapshot(tx: Tx, scope: Scope): Promise<Entity[]> {
   return snapshotItems(tx, scope, scope.workItemId ? [scope.workItemId] : []);
 }
 
+// Every entity of an organization, as `snapshot` computes them for the
+// organization and for each of its items, a chunk of items at a time: the
+// operator's rebuild and the projection audit compare the stored projections
+// with them (`projections.ts`). Memory and the size of every read follow the
+// chunk, not the organization: each chunk reads the context and detail of
+// its own items (their specifications and history); the item rows, pull
+// requests and relations of the organization are read once, without
+// content, because summaries and readiness count an item's children. The
+// first chunk carries the organization's own entities (projects, labels,
+// milestones, relations, claims). Each item-scope entity comes with the item
+// it is projected under.
+export async function* organizationEntities(
+  tx: Tx,
+  organizationId: string,
+  chunkSize = 200,
+): AsyncGenerator<{
+  workItemIds: string[];
+  entities: {
+    entity: Entity;
+    scope?: { projectId: string; workItemId: string };
+  }[];
+}> {
+  const base = await wholeScopeBase(tx, organizationId, undefined, undefined);
+  const scope = { organizationId };
+  const byId = new Map(base.items.map((item) => [item.id, item]));
+  let known: ItemConfiguration | undefined;
+  for (
+    let index = 0;
+    index === 0 || index < base.items.length;
+    index += chunkSize
+  ) {
+    const chunk = base.items.slice(index, index + chunkSize);
+    const workItemIds = chunk.map((item) => item.id);
+    const rows = await wholeScopeChunk(
+      tx,
+      organizationId,
+      base,
+      chunk,
+      workItemIds,
+      undefined,
+      known,
+    );
+    const { ctx } = rows;
+    known ??= {
+      types: ctx.types,
+      categories: ctx.categories,
+      readinessRevisions: ctx.readinessRevisions,
+      latestReadiness: ctx.latestReadiness,
+      disciplineNames: ctx.disciplineNames,
+    };
+    const { entities } = await scopeEntities(
+      tx,
+      scope,
+      { ...rows, summarized: chunk, scopeLevel: index === 0 },
+      workItemIds,
+      undefined,
+      undefined,
+      {},
+    );
+    // Assignments and messages name their review and discussion, not
+    // their item.
+    const reviewItem = new Map(ctx.reviews.map((r) => [r.id, r.workItemId]));
+    const threadItem = new Map(ctx.threads.map((t) => [t.id, t.workItemId]));
+    yield {
+      workItemIds,
+      entities: entities.map((entity) => {
+        if (organizationLevelTypes.has(entity.type)) return { entity };
+        const owner =
+          "workItemId" in entity && typeof entity.workItemId === "string"
+            ? entity.workItemId
+            : entity.type === "assignment"
+              ? reviewItem.get(entity.reviewId)
+              : entity.type === "message"
+                ? threadItem.get(entity.threadId)
+                : undefined;
+        const item = byId.get(requireValue(owner));
+        return {
+          entity,
+          scope: {
+            projectId: requireValue(item).projectId,
+            workItemId: item!.id,
+          },
+        };
+      }),
+    };
+  }
+}
+
 // A project snapshot with the item-scope detail of several items, read once.
 // Batch writers (an accepted breakdown) use it instead of one snapshot per item.
 async function snapshotItems(
@@ -2120,6 +2223,43 @@ const detailEntries = {
     ),
     [s.aiRun],
   ),
+  // The same for several items: each item's latest runs.
+  recentRuns: entry(
+    compiledRead("detail.recentRuns", (q, p) => {
+      const ranked = q
+        .select({
+          id: s.aiRun.id,
+          rank: sql<number>`row_number() over (partition by ${s.aiRun.workItemId} order by ${s.aiRun.createdAt} desc)`.as(
+            "rank",
+          ),
+        })
+        .from(s.aiRun)
+        .where(
+          and(
+            eq(s.aiRun.organizationId, p.organizationId!),
+            anyOf(s.aiRun.workItemId, p.detail!),
+          ),
+        )
+        .as("ranked");
+      return q
+        .select()
+        .from(s.aiRun)
+        .where(
+          and(
+            eq(s.aiRun.organizationId, p.organizationId!),
+            inArray(
+              s.aiRun.id,
+              q
+                .select({ id: ranked.id })
+                .from(ranked)
+                .where(lte(ranked.rank, recentRuns)),
+            ),
+          ),
+        )
+        .orderBy(desc(s.aiRun.createdAt));
+    }),
+    [s.aiRun],
+  ),
   // The items' open drafts, without their stored document. The stored
   // sequence advances with every typing batch and is never projected; only
   // whether stored edits exist beyond the last saved cut (`draftEntity`).
@@ -2217,6 +2357,12 @@ type ScopeRows = {
     projectId: string;
   })[];
   ctx: ItemContext;
+  // The items whose summaries (and readiness) are computed, when not all of
+  // `items` (a chunk of a whole scope, `organizationEntities`).
+  summarized?: ItemRow[];
+  // Whether the scope's own entities (projects, labels, milestones,
+  // relations, claims) are computed; with the first chunk only.
+  scopeLevel?: boolean;
   prBranches: (typeof s.specificationBranch.$inferSelect)[];
   prCommits: (typeof s.specificationCommit.$inferSelect)[];
   disciplineMemberships: (typeof s.disciplineMember.$inferSelect)[];
@@ -2228,8 +2374,7 @@ type DetailRows = {
   messages: (typeof s.threadMessage.$inferSelect)[];
   activity: (typeof s.activity.$inferSelect)[];
   decisions: (typeof s.decision.$inferSelect)[];
-  // Undefined when read by `aiRunEntities` (several items).
-  runs?: (typeof s.aiRun.$inferSelect)[];
+  runs: (typeof s.aiRun.$inferSelect)[];
   drafts: ProjectedDraftRow[];
 };
 
@@ -2282,7 +2427,7 @@ async function selectionRows(
       commits: detail && d.commits,
       activity: detail && d.activity,
       decisions: detail && d.decisions,
-      runs: workItemIds.length === 1 && d.runs,
+      runs: workItemIds.length === 1 ? d.runs : detail && d.recentRuns,
       drafts: detail && d.drafts,
     },
     {
@@ -2354,7 +2499,7 @@ async function selectionRows(
       messages: more.messages,
       activity: rows.activity,
       decisions: rows.decisions,
-      runs: workItemIds.length === 1 ? rows.runs : undefined,
+      runs: rows.runs,
       drafts: rows.drafts,
     },
   };
@@ -2369,6 +2514,37 @@ async function wholeScopeRows(
   workItemIds: string[],
   reads: ScopeReads | undefined,
 ): Promise<ScopeRows> {
+  const base = await wholeScopeBase(tx, organizationId, projectId, reads);
+  return wholeScopeChunk(
+    tx,
+    organizationId,
+    base,
+    base.items,
+    workItemIds,
+    reads,
+  );
+}
+
+// A whole scope's own rows, and every item row of it (summaries and
+// readiness count an item's children). Item rows hold no specification;
+// what an item's entities are computed from beyond its row is read with its
+// chunk (`wholeScopeChunk`).
+type ScopeBase = Pick<
+  ScopeRows,
+  | "projects"
+  | "items"
+  | "pullRequests"
+  | "prReviews"
+  | "labels"
+  | "milestones"
+  | "relations"
+>;
+async function wholeScopeBase(
+  tx: Tx,
+  organizationId: string,
+  projectId: string | undefined,
+  reads: ScopeReads | undefined,
+): Promise<ScopeBase> {
   const read = scopeRead(reads, { organizationId, projectId });
   const projectFilter = <
     T extends { organizationId: AnyPgColumn; projectId: AnyPgColumn },
@@ -2401,7 +2577,6 @@ async function wholeScopeRows(
     labels,
     milestones,
     relationRows,
-    detail,
   ] = await Promise.all([
     read("project", null, [s.project], () =>
       tx
@@ -2465,31 +2640,12 @@ async function wholeScopeRows(
         )
         .orderBy(asc(s.workItemRelation.createdAt)),
     ),
-    detailRows(tx, organizationId, workItemIds, reads),
   ]);
   if (projectId) requireValue(projects[0]);
-  const context = itemContextPlan(items, workItemIds);
-  const dependent = dependentPlan(pullRequests, prReviews, []);
-  const rows = await fetchEntries(
-    tx,
-    reads,
-    { ...context.entries, ...dependent.entries },
-    { organizationId, ...context.values, ...dependent.values },
-  );
-  const ctx = assembleItemContext(rows);
-  // Messages need the discussions just read.
-  const threadIds = detailThreadIds(ctx.threads, pullRequests, workItemIds);
-  const { messages } = await fetchEntries(
-    tx,
-    reads,
-    { messages: threadIds.length > 0 && dependentEntries.messages },
-    { organizationId, threadIds },
-  );
   const itemProject = new Map(items.map((i) => [i.id, i.projectId]));
   return {
     projects,
     items,
-    childRows: [],
     pullRequests,
     prReviews,
     labels,
@@ -2498,7 +2654,61 @@ async function wholeScopeRows(
       const fromProject = itemProject.get(r.fromId);
       return fromProject ? [{ ...r, projectId: fromProject }] : [];
     }),
+  };
+}
+
+// The rows the entities of some items of a whole scope are computed from:
+// the summaries of `chunk` (every item for a command) and the detail of
+// `workItemIds`. Three statements whatever the chunk: its context and
+// detail, then the messages of the discussions in detail.
+async function wholeScopeChunk(
+  tx: Tx,
+  organizationId: string,
+  base: ScopeBase,
+  chunk: ItemRow[],
+  workItemIds: string[],
+  reads: ScopeReads | undefined,
+  // The organization's configuration, once a chunk has read it.
+  known?: ItemConfiguration,
+): Promise<ScopeRows> {
+  const inChunk =
+    chunk === base.items ? undefined : new Set(chunk.map((i) => i.id));
+  const pullRequests = inChunk
+    ? base.pullRequests.filter((p) => inChunk.has(p.workItemId))
+    : base.pullRequests;
+  const pullRequestIds = inChunk
+    ? new Set(pullRequests.map((p) => p.id))
+    : undefined;
+  const prReviews = pullRequestIds
+    ? base.prReviews.filter((r) => pullRequestIds.has(r.pullRequestId))
+    : base.prReviews;
+  const context = itemContextPlan(chunk, workItemIds, known);
+  const dependent = dependentPlan(pullRequests, prReviews, []);
+  const [detail, rows] = await Promise.all([
+    detailRows(tx, organizationId, workItemIds, reads),
+    fetchEntries(
+      tx,
+      reads,
+      { ...context.entries, ...dependent.entries },
+      { organizationId, ...context.values, ...dependent.values },
+    ),
+  ]);
+  const ctx = assembleItemContext(rows, known);
+  // Messages need the discussions just read.
+  const threadIds = detailThreadIds(ctx.threads, pullRequests, workItemIds);
+  const { messages } = await fetchEntries(
+    tx,
+    reads,
+    { messages: threadIds.length > 0 && dependentEntries.messages },
+    { organizationId, threadIds },
+  );
+  return {
+    ...base,
+    childRows: [],
+    pullRequests,
+    prReviews,
     ctx,
+    summarized: inChunk ? chunk : undefined,
     prBranches: rows.pullRequestBranches,
     prCommits: rows.pullRequestCommits,
     disciplineMemberships: rows.disciplineMembers,
@@ -2523,7 +2733,6 @@ async function detailRows(
       drafts: [],
     };
   const d = detailEntries;
-  const single = workItemIds.length === 1;
   const rows = await fetchEntries(
     tx,
     reads,
@@ -2532,7 +2741,7 @@ async function detailRows(
       commits: d.commits,
       activity: d.activity,
       decisions: d.decisions,
-      runs: single && d.runs,
+      runs: workItemIds.length === 1 ? d.runs : d.recentRuns,
       drafts: d.drafts,
     },
     { organizationId, detail: workItemIds },
@@ -2544,7 +2753,7 @@ async function detailRows(
     messages: [],
     activity: rows.activity,
     decisions: rows.decisions,
-    runs: single ? rows.runs : undefined,
+    runs: rows.runs,
     drafts: rows.drafts,
   };
 }
@@ -2566,26 +2775,7 @@ async function readScope(
   readiness: Map<string, EntityOf<"readiness">>;
 }> {
   const { organizationId, projectId } = scope;
-  const entity = (type: Entity["type"], row: object) =>
-    reads
-      ? reads.entity(row, type, () => serialize(type, row))
-      : serialize(type, row);
-  const {
-    projects,
-    claims,
-    items,
-    childRows,
-    pullRequests,
-    prReviews,
-    labels,
-    milestones,
-    relations,
-    ctx,
-    prBranches,
-    prCommits,
-    disciplineMemberships,
-    detail,
-  } = selection
+  const rows = selection
     ? await selectionRows(
         tx,
         organizationId,
@@ -2595,6 +2785,45 @@ async function readScope(
         reads,
       )
     : await wholeScopeRows(tx, organizationId, projectId, workItemIds, reads);
+  return scopeEntities(tx, scope, rows, workItemIds, selection, reads, options);
+}
+
+// The entities computed from a scope's rows (`readScope`).
+async function scopeEntities(
+  tx: Tx,
+  scope: Pick<Scope, "organizationId" | "projectId">,
+  rows: ScopeRows,
+  workItemIds: string[],
+  selection: ScopeSelection | undefined,
+  reads: ScopeReads | undefined,
+  options: { readiness?: boolean },
+): Promise<{
+  entities: Entity[];
+  readiness: Map<string, EntityOf<"readiness">>;
+}> {
+  const { organizationId, projectId } = scope;
+  const entity = (type: Entity["type"], row: object) =>
+    reads
+      ? reads.entity(row, type, () => serialize(type, row))
+      : serialize(type, row);
+  const {
+    claims,
+    items,
+    childRows,
+    pullRequests,
+    prReviews,
+    ctx,
+    prBranches,
+    prCommits,
+    disciplineMemberships,
+    detail,
+  } = rows;
+  const scopeLevel = rows.scopeLevel ?? true;
+  const projects = scopeLevel ? rows.projects : [];
+  const labels = scopeLevel ? rows.labels : [];
+  const milestones = scopeLevel ? rows.milestones : [];
+  const relations = scopeLevel ? rows.relations : [];
+  const summarized = rows.summarized ?? items;
   // The rows summaries are computed from: the scope's items and, for a
   // selection, their children.
   const known = new Set(items.map((item) => item.id));
@@ -2635,7 +2864,7 @@ async function readScope(
     ...projects.map((p) => entity("project", p)),
     ...labels.map((l) => entity("label", l)),
     ...milestones.map((m) => entity("milestone", m)),
-    ...items.map((item) => {
+    ...summarized.map((item) => {
       const summary = summarize(item, family, ctx);
       const active = openPullRequests.get(item.id) ?? [];
       return {
@@ -2658,23 +2887,24 @@ async function readScope(
       ? claims
         ? liveClaimEntities(organizationId, claims.rows, claims.questions)
         : []
-      : await claimOrganizationEntities(
-          tx,
-          organizationId,
-          projectId,
-          undefined,
-          reads,
-        )),
+      : scopeLevel
+        ? await claimOrganizationEntities(
+            tx,
+            organizationId,
+            projectId,
+            undefined,
+            reads,
+          )
+        : []),
   ];
   const readinessOf = new Map(
     selection || options.readiness
-      ? items.map((item) => [item.id, readinessEntity(item, family, ctx)])
+      ? summarized.map((item) => [item.id, readinessEntity(item, family, ctx)])
       : [],
   );
   if (!workItemIds.length) return { entities, readiness: readinessOf };
-  const detailItems = workItemIds.map((id) =>
-    requireValue(items.find((p) => p.id === id)),
-  );
+  const byId = new Map(items.map((item) => [item.id, item]));
+  const detailItems = workItemIds.map((id) => requireValue(byId.get(id)));
   const inDetail = new Set(workItemIds);
   const revisions = workItemIds.flatMap((id) => ctx.revisions.get(id) ?? []);
   const itemPullRequests = pullRequests.filter((p) =>
@@ -2686,17 +2916,11 @@ async function readScope(
       inDetail.has(t.workItemId) &&
       (!t.pullRequestId || activePrIds.has(t.pullRequestId)),
   );
-  const runs = detail.runs
-    ? detail.runs.map((row) =>
-        reads
-          ? reads.entity(row, "aiRun", () => aiRunEntity(row))
-          : aiRunEntity(row),
-      )
-    : (
-        await Promise.all(
-          workItemIds.map((id) => aiRunEntities(tx, organizationId, id, reads)),
-        )
-      ).flat();
+  const runs = detail.runs.map((row) =>
+    reads
+      ? reads.entity(row, "aiRun", () => aiRunEntity(row))
+      : aiRunEntity(row),
+  );
   const { branchRows, commitRows, messages, activity, decisions } = detail;
   const reviews = ctx.reviews.filter((r) => inDetail.has(r.workItemId));
   const reviewIds = new Set(reviews.map((r) => r.id));
@@ -4903,24 +5127,21 @@ export async function applyMutation(
         // Filtered boards and stale neighbours can leave other items inside
         // this interval. Never reuse an occupied rank, even on a later call:
         // the first free one of the ranks that follow each other towards
-        // `high`. They do not depend on which are taken, so they are checked
-        // several at a time.
+        // `high`. They do not depend on which are taken, so PostgreSQL gets
+        // 32 at once and answers with the first free one; then 512, 1,024...
+        // when many moves landed between the same neighbours.
         let rank = rankBetween(low, high);
-        for (let size = 8; ; size *= 2) {
+        for (let size = 32; ; size = size === 32 ? 512 : size * 2) {
           const candidates = [rank];
           while (candidates.length < size)
             candidates.push(rankBetween(candidates.at(-1)!, high));
-          const taken = new Set(
-            (
-              await tx
-                .select({ rank: s.workItem.rank })
-                .from(s.workItem)
-                .where(and(others, anyOf(s.workItem.rank, candidates)))
-            ).map((row) => row.rank),
+          const [free] = await sendStatement<{ rank: string }>(
+            tx,
+            firstFreeRankStatement,
+            [candidates, organizationId, projectId, workItemId],
           );
-          const free = candidates.find((candidate) => !taken.has(candidate));
-          if (free !== undefined) {
-            rank = free;
+          if (free) {
+            rank = free.rank;
             break;
           }
           rank = rankBetween(candidates.at(-1)!, high);
@@ -6256,21 +6477,17 @@ export async function applyMutation(
     if (workItemId && activities.length) {
       // Activity is the only thing this insert changes in the item scope,
       // so append it instead of projecting the scope again.
-      const inserted = await tx
-        .insert(s.activity)
-        .values(
-          activities.map((a, index) => ({
-            id: crypto.randomUUID(),
-            organizationId,
-            projectId,
-            workItemId: workItemId,
-            actorId: userId,
-            action: a.action,
-            detail: a.detail ?? null,
-            createdAt: new Date(now.getTime() + index),
-          })),
-        )
-        .returning();
+      const inserted = activities.map((a, index) => ({
+        id: crypto.randomUUID(),
+        organizationId,
+        projectId: projectId!,
+        workItemId: workItemId,
+        actorId: userId,
+        action: a.action,
+        detail: a.detail ?? null,
+        createdAt: new Date(now.getTime() + index),
+      }));
+      await insertActivity(tx, inserted);
       after = [...after, ...inserted.map((row) => serialize("activity", row))];
     }
     // Replies log no activity but still notify participants and mentions.
@@ -6335,37 +6552,38 @@ export async function applyMutation(
       }
     }
     snapshots = { before, after, directory: roster };
-    // With them, rows of other items' scopes: parent readiness and Lictory
-    // Intelligence runs owned by other items that this command changed.
-    await writeProjections(
-      tx,
-      organizationId,
-      before,
-      after,
-      { projectId, workItemId },
-      [
-        ...parentReadiness.map(({ workItemId: parentId, entity }) => ({
-          entity,
-          scope: { projectId, workItemId: parentId },
-        })),
-        ...(await runsById(tx, organizationId, [...touchedRuns])).map(
-          (run) => ({
-            entity: aiRunEntity(run),
-            scope: { projectId, workItemId: run.workItemId },
-          }),
-        ),
-      ],
-    );
     // None of these commands writes a directory input.
     if (selection) unchangedDirectory = knownDirectory(roster, organizationId);
-    return receipt(
-      tx,
-      organizationId,
-      mutation.id,
-      userId,
-      fingerprint,
-      await commandSummary(tx, organizationId, c),
-    );
+    // The projections and the receipt are independent writes of the same
+    // transaction: sent together, without waiting for each other.
+    const [, written] = await Promise.all([
+      // With them, rows of other items' scopes: parent readiness and
+      // Lictory Intelligence runs owned by other items that this command
+      // changed.
+      runsById(tx, organizationId, [...touchedRuns]).then((runs) =>
+        writeProjections(
+          tx,
+          organizationId,
+          before,
+          after,
+          { projectId, workItemId },
+          [
+            ...parentReadiness.map(({ workItemId: parentId, entity }) => ({
+              entity,
+              scope: { projectId, workItemId: parentId },
+            })),
+            ...runs.map((run) => ({
+              entity: aiRunEntity(run),
+              scope: { projectId, workItemId: run.workItemId },
+            })),
+          ],
+        ),
+      ),
+      commandSummary(tx, organizationId, c).then((summary) =>
+        receipt(tx, organizationId, mutation.id, userId, fingerprint, summary),
+      ),
+    ]);
+    return written;
   })();
   // Directory inputs (projects, members, disciplines, workflow, iterations,
   // types, AI policy, readiness revisions) change with many commands; the
@@ -6945,7 +7163,69 @@ export async function iterationReport(
   });
 }
 
-// The idempotency receipt commits together with the domain writes.
+// The first of the candidate ranks no other item of the project holds, in
+// the candidates' order (`rankWorkItem`).
+const firstFreeRankStatement = `select c.rank
+  from unnest($1::text[]) with ordinality as c(rank, n)
+  where not exists (
+    select 1 from work_item w
+    where w.organization_id = $2 and w.project_id = $3 and w.id <> $4
+      and w.rank = c.rank)
+  order by c.n
+  limit 1`;
+
+// The idempotency receipt, written once as text (`sendStatement`).
+const receiptStatement =
+  "insert into sync_mutation (organization_id, id, user_id, fingerprint, summary) values ($1, $2, $3, $4, $5::jsonb)";
+
+// Activity rows of a command, written once as text: the rows are what the
+// caller built, so nothing is read back (`claims/records.ts` too).
+const activityStatement = `insert into activity
+  (id, organization_id, project_id, work_item_id, actor_id, action, detail, created_at)
+  select id, organization_id, project_id, work_item_id, actor_id, action, detail, created_at
+  from jsonb_to_recordset($1::jsonb) as x(id text, organization_id text,
+    project_id text, work_item_id text, actor_id text, action text,
+    detail jsonb, created_at timestamp)`;
+export async function insertActivity(
+  tx: Tx,
+  rows: (typeof s.activity.$inferSelect)[],
+) {
+  if (!rows.length) return;
+  await sendStatement(tx, activityStatement, [
+    JSON.stringify(
+      rows.map((row) => ({
+        id: row.id,
+        organization_id: row.organizationId,
+        project_id: row.projectId,
+        work_item_id: row.workItemId,
+        actor_id: row.actorId,
+        action: row.action,
+        detail: row.detail,
+        // As Drizzle sends a timestamp without time zone.
+        created_at: row.createdAt.toISOString(),
+      })),
+    ),
+  ]);
+}
+
+// The idempotency receipt commits together with the domain writes (the
+// claims module's writer too).
+export async function insertReceipt(
+  tx: Tx,
+  organizationId: string,
+  mutationId: string,
+  userId: string,
+  fingerprint: string,
+  summary?: Record<string, unknown>,
+) {
+  await sendStatement(tx, receiptStatement, [
+    organizationId,
+    mutationId,
+    userId,
+    fingerprint,
+    summary === undefined ? null : JSON.stringify(summary),
+  ]);
+}
 async function receipt(
   tx: Tx,
   organizationId: string,
@@ -6954,12 +7234,13 @@ async function receipt(
   fingerprint: string,
   summary?: Record<string, unknown>,
 ): Promise<MutationResult> {
-  await tx.insert(s.syncMutation).values({
+  await insertReceipt(
+    tx,
     organizationId,
-    id: mutationId,
+    mutationId,
     userId,
     fingerprint,
     summary,
-  });
+  );
   return { protocol: PROTOCOL, mutationId, replayed: false, summary };
 }
