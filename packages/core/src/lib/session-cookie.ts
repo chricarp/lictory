@@ -4,11 +4,12 @@ import { parseCookies } from "better-call";
 import type { Database } from "@lictory/core/domain/service";
 import { platformUrl } from "@lictory/core/lib/auth-base-url";
 
-// The Better Auth session cookie without Better Auth: its name and signing
-// secret as Better Auth derives them from Lictory's options (lib/auth.ts:
-// `baseURL` is PLATFORM_URL, no cookie prefix or secure-cookie override,
-// `secret` is BETTER_AUTH_SECRET), the signature check, and a read of the
-// session it names. The collaboration service, which only verifies
+// The Better Auth session cookie without Better Auth: its name as Better
+// Auth derives it from Lictory's options (lib/auth.ts: `baseURL` is
+// PLATFORM_URL, no cookie prefix or secure-cookie override), the signing
+// secret lib/auth.ts hands Better Auth (`sessionCookie().secret`, so the
+// two cannot differ), the signature check, and a read of the session it
+// names. The collaboration service, which only verifies
 // sessions, uses this instead of loading Better Auth and its plugins.
 // `session-lookup.test.ts` holds name and secret to Better Auth's own.
 
@@ -22,11 +23,9 @@ export function sessionCookie(
   const secure = platformUrl(env).startsWith("https://");
   return {
     name: `${secure ? "__Secure-" : ""}better-auth.session_token`,
-    // Better Auth's own order; an empty value counts as unset (not trimmed).
-    secret:
-      given(env.BETTER_AUTH_SECRET) ??
-      given(env.AUTH_SECRET) ??
-      DEVELOPMENT_SECRET,
+    // An empty value counts as unset (not trimmed), as in Better Auth, and
+    // then its development secret applies, which it refuses in production.
+    secret: given(env.BETTER_AUTH_SECRET) ?? DEVELOPMENT_SECRET,
   };
 }
 
