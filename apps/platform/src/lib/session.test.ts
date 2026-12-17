@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { afterEach, test } from "node:test";
 import { loadSession } from "@lictory/platform/lib/session";
+import { earlySessionKey } from "@lictory/platform/lib/early-session";
 
 // The session answer is parsed before any page renders; what an older or
 // smaller answer leaves out takes the defaults every page relies on.
@@ -77,4 +78,44 @@ void test("an answer of the wrong shape is refused, not half-read", async () => 
     signIn: { password: true, ssoName: null, signUpMode: "everyone" },
   });
   await assert.rejects(loadSession(true));
+});
+
+// The document sends the first check before the code arrives
+// (lib/early-session): the first read takes that answer, once.
+const early = globalThis as unknown as Record<string, unknown>;
+const json = (body: unknown) =>
+  new Response(JSON.stringify(body), {
+    headers: { "content-type": "application/json" },
+  });
+
+void test("the first check takes the document's early answer, later checks fetch", async () => {
+  let fetched = 0;
+  globalThis.fetch = () => {
+    fetched += 1;
+    return Promise.resolve(json({ user: null, attachments: false }));
+  };
+  early[earlySessionKey] = Promise.resolve(
+    json({ user: null, attachments: true, email: false }),
+  );
+  const first = await loadSession(true);
+  assert.equal(first.email, false);
+  assert.equal(fetched, 0);
+  const second = await loadSession(true);
+  assert.equal(second.attachments, false);
+  assert.equal(fetched, 1);
+});
+
+void test("an early check lost on the way is sent again", async () => {
+  let fetched = 0;
+  globalThis.fetch = () => {
+    fetched += 1;
+    return Promise.resolve(json({ user: null, email: false }));
+  };
+  const lost = Promise.reject(new TypeError("Failed to fetch"));
+  lost.catch(() => undefined);
+  early[earlySessionKey] = lost;
+  const session = await loadSession(true);
+  assert.equal(session.email, false);
+  assert.equal(fetched, 1);
+  assert.equal(early[earlySessionKey], undefined);
 });

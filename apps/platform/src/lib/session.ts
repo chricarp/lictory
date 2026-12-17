@@ -2,6 +2,10 @@ import { useSyncExternalStore } from "react";
 // zod's tree-shakable API: every page, the sign-in page included, waits
 // for this parse, and the full library would ship with it.
 import { z } from "zod/mini";
+import {
+  sessionRequest,
+  takeEarlySession,
+} from "@lictory/platform/lib/early-session";
 
 // The signed-in person, read once at boot from GET /api/session and again
 // after anything changes the account (sign-in, handle, profile, sign-out).
@@ -112,12 +116,23 @@ async function fetchSession(): Promise<Session> {
   const timeout = setTimeout(() => controller.abort(), sessionTimeoutMs);
   let body: unknown;
   try {
-    const response = await fetch("/api/session", {
-      cache: "no-store",
-      credentials: "same-origin",
-      headers: { Accept: "application/json" },
-      signal: controller.signal,
-    });
+    const request = () =>
+      fetch(sessionRequest.url, {
+        ...sessionRequest.init,
+        signal: controller.signal,
+      });
+    // The first check takes the request the document already sent
+    // (lib/early-session), or sends its own if that one was lost on the
+    // way; the timeout applies either way.
+    const early = takeEarlySession();
+    const response = await (early
+      ? new Promise<Response>((resolve, reject) => {
+          controller.signal.addEventListener("abort", () =>
+            reject(new DOMException("Timed out", "AbortError")),
+          );
+          early.catch(request).then(resolve, reject);
+        })
+      : request());
     if (!response.ok)
       throw new Error(
         `Your session could not be checked (HTTP ${response.status}). Reload to try again.`,

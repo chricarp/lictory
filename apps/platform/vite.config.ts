@@ -9,6 +9,7 @@ import react from "@vitejs/plugin-react";
 import tailwindcss from "@tailwindcss/vite";
 import { appearanceBootScript } from "../../packages/core/src/lib/appearance";
 import { loadRecoveryScript } from "./src/lib/load-recovery";
+import { earlySessionScript } from "./src/lib/early-session";
 import {
   analyticsSettings,
   legalLinks,
@@ -52,15 +53,17 @@ function appStatic(): Plugin {
   };
 }
 
-// The saved light/dark preference applies before the first paint, and a
-// page whose code fails to load recovers instead of staying blank.
+// The saved light/dark preference applies before the first paint, a page
+// whose code fails to load recovers instead of staying blank, and the
+// session check starts before the code has arrived (lib/early-session).
 function appearanceBoot(): Plugin {
   return {
     name: "lictory-appearance-boot",
     transformIndexHtml(html) {
       return html
         .replace("/*appearance-boot*/", appearanceBootScript)
-        .replace("/*load-recovery*/", loadRecoveryScript);
+        .replace("/*load-recovery*/", loadRecoveryScript)
+        .replace("/*early-session*/", earlySessionScript);
     },
   };
 }
