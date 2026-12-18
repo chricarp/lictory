@@ -21,12 +21,16 @@ function loadConsent() {
   consentLoad ??= Promise.all([
     import("@lictory/ui/consent/consent-provider"),
     import("@lictory/ui/consent/consent-ui"),
-    import("@lictory/core/lib/analytics/events"),
-  ]).then(([provider, ui, events]) => {
+    // Destructured where it loads, so the bundle keeps this one function and
+    // not the module's whole event table.
+    import("@lictory/core/lib/analytics/events").then(
+      ({ setWorkspacePathMatcher }) => setWorkspacePathMatcher,
+    ),
+  ]).then(([provider, ui, setWorkspacePathMatcher]) => {
     // Analytics without consent never records which organization, project
     // or item a path names; on this host almost every path does. Only the
     // consent code sends browser events, so the rule is set before it runs.
-    events.setWorkspacePathMatcher(isWorkspacePath);
+    setWorkspacePathMatcher(isWorkspacePath);
     return (consent = { ...provider, ...ui });
   });
   return consentLoad;
