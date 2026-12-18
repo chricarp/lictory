@@ -3,7 +3,7 @@ import "@lictory/collaboration/configuration";
 
 import { closeDatabase, db } from "@lictory/core/db";
 import { platformUrl } from "@lictory/core/lib/auth-base-url";
-import { auth } from "@lictory/core/lib/auth";
+import { sessionReader } from "@lictory/core/lib/session-cookie";
 import { env, envInteger } from "@lictory/core/lib/env";
 import { describeError, jsonLog as log } from "@lictory/collaboration/log";
 import { OwnerBusy } from "@lictory/collaboration/owner";
@@ -25,9 +25,6 @@ const directUrl = env("DATABASE_URL_UNPOOLED") ?? env("DATABASE_URL")!;
 // Bounded by the container's stop_grace_period (30 s).
 const SHUTDOWN_MS = 20_000;
 
-// Better Auth reads its providers once; do it before taking connections.
-await auth.$context;
-
 let service: Awaited<ReturnType<typeof startCollaboration>> | undefined;
 try {
   service = await startCollaboration({
@@ -36,9 +33,9 @@ try {
     port,
     host,
     allowedOrigin: platformUrl(),
-    authenticate: sessionAuthenticator((headers) =>
-      auth.api.getSession({ headers }),
-    ),
+    // The Better Auth session cookie, verified without loading Better Auth
+    // (lib/session-cookie.ts): this service only reads sessions.
+    authenticate: sessionAuthenticator(sessionReader(db)),
     log,
     onOwnershipLost: () => void shutdown("owner_lost", 1),
   });

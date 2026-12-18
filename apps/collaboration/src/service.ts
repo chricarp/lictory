@@ -1,5 +1,5 @@
 import { Hocuspocus, type onAuthenticatePayload } from "@hocuspocus/server";
-import type { Database } from "@lictory/core/domain/service";
+import type { Database, Tx } from "@lictory/core/domain/service";
 import { listenForSignals } from "@lictory/core/jobs/listener";
 import { draftCollaboration } from "@lictory/core/spaces/collaboration";
 import {
@@ -12,7 +12,13 @@ import {
   resolveSpecificationDraftDocument,
 } from "@lictory/core/domain/specification-draft-access";
 import { isSpecificationDraftName } from "@lictory/core/spaces/collaboration-protocol";
-import type { DraftAccess, DraftAuthor } from "@lictory/core/spaces/drafts";
+import type {
+  DraftAccess,
+  DraftAccessMany,
+  DraftAuthor,
+  DraftGrant,
+  DraftRef,
+} from "@lictory/core/spaces/drafts";
 import {
   SPACES_ACCESS_CHANNEL,
   spacesAccessSignalSchema,
@@ -37,31 +43,80 @@ type SessionLookup = (
 // sent with the upgrade request (same origin, so the browser sends it).
 // Never a token from the URL or the provider's token field, which browsers
 // leave empty and which is ignored.
+//
+// One socket carries every draft a tab opens, each authenticated on its
+// own, with the same upgrade request: the session is looked up once per
+// socket. Whether it is still valid is checked again for every draft in the
+// access transaction (and every stored batch), so a session ended later
+// opens nothing more.
 export function sessionAuthenticator(getSession: SessionLookup) {
-  return async ({
+  const sockets = new WeakMap<Headers, Promise<DraftAuthor | null>>();
+  return ({
     requestHeaders,
   }: Pick<
     onAuthenticatePayload,
     "requestHeaders"
   >): Promise<DraftAuthor | null> => {
-    if (!requestHeaders.get("cookie")) return null;
-    const found = await getSession(requestHeaders).catch(() => null);
-    return found
-      ? { userId: found.session.userId, sessionId: found.session.id }
-      : null;
+    let author = sockets.get(requestHeaders);
+    if (!author) {
+      author = requestHeaders.get("cookie")
+        ? getSession(requestHeaders).then(
+            (found) =>
+              found
+                ? { userId: found.session.userId, sessionId: found.session.id }
+                : null,
+            // A failed lookup is not an answer: the draft's open fails as
+            // retryable (the socket is reset) and the next one asks again.
+            (error: unknown) => {
+              sockets.delete(requestHeaders);
+              throw error;
+            },
+          )
+        : Promise.resolve(null);
+      sockets.set(requestHeaders, author);
+    }
+    return author;
   };
 }
 
 // Page drafts follow space access; specification drafts are opened only by
 // the people who may write their line (disciplines, branch collaborators).
-const readAnyDraft: DraftAccess = (tx, userId, ref) =>
-  ref.kind === "specification"
-    ? canEditSpecificationDraft(tx, userId, ref)
-    : canReadDraft(tx, userId, ref);
-const writeAnyDraft: DraftAccess = (tx, userId, ref) =>
-  ref.kind === "specification"
-    ? canEditSpecificationDraft(tx, userId, ref)
-    : canWriteDraft(tx, userId, ref);
+// `many` decides a set of requests of both kinds: one statement per kind.
+const anyDraftGrants: DraftAccessMany = async (db, requests, options) => {
+  const grants = new Array<DraftGrant>(requests.length);
+  const kinds = [
+    { many: canEditSpecificationDraft.many!, specification: true },
+    { many: canWriteDraft.many!, specification: false },
+  ];
+  await Promise.all(
+    kinds.map(async ({ many, specification }) => {
+      const at = requests.flatMap((request, i) =>
+        (request.ref.kind === "specification") === specification ? [i] : [],
+      );
+      const decided = await many(
+        db,
+        at.map((i) => requests[i]!),
+        options,
+      );
+      at.forEach((i, j) => (grants[i] = decided[j]!));
+    }),
+  );
+  return grants;
+};
+const readAnyDraft: DraftAccess = Object.assign(
+  (tx: Tx, userId: string, ref: DraftRef) =>
+    ref.kind === "specification"
+      ? canEditSpecificationDraft(tx, userId, ref)
+      : canReadDraft(tx, userId, ref),
+  { many: anyDraftGrants },
+);
+const writeAnyDraft: DraftAccess = Object.assign(
+  (tx: Tx, userId: string, ref: DraftRef) =>
+    ref.kind === "specification"
+      ? canEditSpecificationDraft(tx, userId, ref)
+      : canWriteDraft(tx, userId, ref),
+  { many: anyDraftGrants },
+);
 
 export type CollaborationOptions = {
   db: Database;

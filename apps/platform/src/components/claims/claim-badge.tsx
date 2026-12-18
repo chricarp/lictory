@@ -1,6 +1,6 @@
 import type { ClaimEntity } from "@lictory/core/claims/contracts";
 import { cn } from "@lictory/core/lib/utils";
-import { useWorkspace } from "@lictory/platform/components/workspace/provider";
+import { useWorkspacePeople } from "@lictory/platform/components/workspace/provider";
 import {
   AgentActor,
   type ActorSize,
@@ -41,7 +41,7 @@ export function ClaimBadge({
   withAgent?: boolean;
   className?: string;
 }) {
-  const { memberName } = useWorkspace();
+  const { memberName } = useWorkspacePeople();
   const owner = memberName(claim.ownerId);
   const state = claimState(claim, owner, queued);
   const forWhom = claimFor(claim, assigneeId, memberName);
@@ -77,7 +77,7 @@ export function ClaimOwner({
   size?: ActorSize;
   className?: string;
 }) {
-  const { memberName } = useWorkspace();
+  const { memberName } = useWorkspacePeople();
   const forWhom = claimFor(claim, assigneeId, memberName);
   return (
     <span
@@ -115,7 +115,7 @@ export function OwnerField({
   assigneeId: string | null;
   onChange?: (assigneeId: string | null) => void;
 }) {
-  const { memberName } = useWorkspace();
+  const { memberName } = useWorkspacePeople();
   const claim = useLiveClaims().get(itemId);
   const agents = useAgents();
   if (!claim || assigneeId)

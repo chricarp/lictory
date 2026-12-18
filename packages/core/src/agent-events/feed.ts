@@ -1,11 +1,15 @@
 import { and, eq, gt, inArray, isNull, lt, or, sql } from "drizzle-orm";
-import postgres from "postgres";
 import * as s from "@lictory/core/db/schema";
 import type { Database, Tx } from "@lictory/core/domain/service";
 import { DomainError } from "@lictory/core/domain/errors";
-import { assertOrganizationAccess } from "@lictory/core/domain/organization-access";
+import { isTwoFactorHeld } from "@lictory/core/domain/two-factor-policy";
 import type { AgentScope } from "@lictory/core/factory/authority";
 import type { QueuedNotice } from "@lictory/core/db/notification-schema";
+import {
+  listenForSignals,
+  listenerUrl,
+  type WorkListener,
+} from "@lictory/core/jobs/listener";
 import { signalWork } from "@lictory/core/jobs/signal";
 import { platformUrl } from "@lictory/core/lib/auth-base-url";
 import { notificationHref } from "@lictory/core/notifications/format";
@@ -190,13 +194,28 @@ async function readableOrganizations(
   reader: FeedReader,
   organizationId?: string | null,
 ) {
+  // One read with what holds the member (assertOrganizationAccess's two
+  // rules): an organization requiring two-factor the person lacks, or one
+  // scheduled for deletion, owners included.
   const memberships = await db
     .select({
       id: s.organization.id,
       slug: s.organization.slug,
+      requireTwoFactor: s.organizationSecurityPolicy.requireTwoFactor,
+      twoFactorEnabled: s.user.twoFactorEnabled,
+      deleteAfter: s.organizationDeletion.deleteAfter,
     })
     .from(s.member)
     .innerJoin(s.organization, eq(s.organization.id, s.member.organizationId))
+    .innerJoin(s.user, eq(s.user.id, s.member.userId))
+    .leftJoin(
+      s.organizationSecurityPolicy,
+      eq(s.organizationSecurityPolicy.organizationId, s.member.organizationId),
+    )
+    .leftJoin(
+      s.organizationDeletion,
+      eq(s.organizationDeletion.organizationId, s.member.organizationId),
+    )
     .where(
       and(
         eq(s.member.userId, reader.userId),
@@ -208,15 +227,12 @@ async function readableOrganizations(
           : []),
       ),
     );
-  const open: { id: string; slug: string }[] = [];
-  for (const m of memberships) {
-    try {
-      await assertOrganizationAccess(db, reader.userId, m.id);
-      open.push(m);
-    } catch {
-      // Locked (two-factor, deletion): its events wait until it opens.
-    }
-  }
+  // Locked (two-factor, deletion): its events wait until it opens.
+  const open = memberships.filter(
+    (m) =>
+      !isTwoFactorHeld(m.requireTwoFactor, m.twoFactorEnabled) &&
+      !m.deleteAfter,
+  );
   return new Map(open.map((m) => [m.id, m.slug]));
 }
 
@@ -353,27 +369,24 @@ function view(
 
 type Waiter = { userId: string; wake: () => void };
 const waiters = new Set<Waiter>();
-let listening: Promise<unknown> | undefined;
-let listener: postgres.Sql | undefined;
+let listener: WorkListener | undefined;
 
-// Closes the wake-up connection (process shutdown, tests).
+// Closes this process's subscription to the wake-up channel (process
+// shutdown, tests).
 export async function stopAgentEventListener() {
   const current = listener;
-  listening = undefined;
   listener = undefined;
-  await current?.end({ timeout: 1 });
+  await current?.close();
 }
 
+// Wake-ups arrive on the process's shared LISTEN connection
+// (jobs/listener.ts).
 function listen() {
-  if (listening) return;
-  const url = process.env.DATABASE_URL_UNPOOLED?.trim()
-    ? process.env.DATABASE_URL_UNPOOLED
-    : process.env.DATABASE_URL;
-  if (!url) return;
-  const client = postgres(url, { max: 1, onnotice: () => undefined });
-  listener = client;
-  listening = client
-    .listen(AGENT_EVENT_CHANNEL, (payload) => {
+  if (listener) return listener;
+  const url = listenerUrl();
+  if (!url) return undefined;
+  listener = listenForSignals(url, AGENT_EVENT_CHANNEL, {
+    onSignal(payload) {
       let userIds: unknown;
       try {
         userIds = (JSON.parse(payload) as { userIds?: unknown }).userIds;
@@ -383,34 +396,64 @@ function listen() {
       if (!Array.isArray(userIds)) return;
       for (const waiter of waiters)
         if (userIds.includes(waiter.userId)) waiter.wake();
-    })
-    .catch((error: unknown) => {
-      // Waits fall back to their periodic checks.
-      listening = undefined;
-      void client.end({ timeout: 1 });
+    },
+    // Signals sent while the connection was down are lost: every waiter
+    // reads once.
+    onListening() {
+      for (const waiter of waiters) waiter.wake();
+    },
+    onLost(error) {
       console.warn(
         JSON.stringify({
           event: "agent_events.listen_failed",
           error: error instanceof Error ? error.message : String(error),
         }),
       );
-    });
+    },
+  });
+  return listener;
 }
 
-function waitForSignal(userId: string, ms: number, abort?: AbortSignal) {
-  listen();
-  return new Promise<void>((resolve) => {
-    const waiter: Waiter = { userId, wake: () => done() };
-    const timer = setTimeout(() => done(), ms);
-    const done = () => {
-      clearTimeout(timer);
+// Watches for a reader's wake-ups from the moment it is made, so a wait
+// set before a read never misses an event committed after the read began.
+function watchEvents(userId: string) {
+  const current = listen();
+  let woken = false;
+  let wake: (() => void) | undefined;
+  const waiter: Waiter = {
+    userId,
+    wake: () => {
+      woken = true;
+      wake?.();
+    },
+  };
+  waiters.add(waiter);
+  return {
+    // Resolves after `ms` (at most RECHECK_MS while wake-ups may be lost),
+    // on a wake-up (or one since the last wait) or on `abort`.
+    wait(ms: number, abort?: AbortSignal) {
+      return new Promise<void>((resolve) => {
+        if (woken || abort?.aborted) {
+          woken = false;
+          return resolve();
+        }
+        const limit = current?.listening() ? ms : Math.min(ms, RECHECK_MS);
+        const done = () => {
+          clearTimeout(timer);
+          wake = undefined;
+          woken = false;
+          abort?.removeEventListener("abort", done);
+          resolve();
+        };
+        const timer = setTimeout(done, limit);
+        wake = done;
+        abort?.addEventListener("abort", done, { once: true });
+      });
+    },
+    close: () => {
       waiters.delete(waiter);
-      abort?.removeEventListener("abort", done);
-      resolve();
-    };
-    waiters.add(waiter);
-    abort?.addEventListener("abort", done, { once: true });
-  });
+    },
+  };
 }
 
 export const MAX_WAIT_SECONDS = 25;
@@ -432,23 +475,31 @@ export async function waitForAgentEvents(
       MAX_WAIT_SECONDS,
     ) * 1000;
   const deadline = Date.now() + timeout;
-  let cursor = query.after;
-  for (;;) {
-    const result = await readAgentEvents(db, reader, {
-      ...query,
-      after: cursor,
-    });
-    // Dropped events advance the cursor even when nothing is returned.
-    cursor = result.cursor;
-    if (result.events.length || result.hasMore) return result;
-    const left = deadline - Date.now();
-    if (left <= 0 || options.signal?.aborted) return result;
-    // A signal arrives on commit; the loop reads again at once.
-    await waitForSignal(
-      reader.userId,
-      Math.min(left, RECHECK_MS),
-      options.signal,
-    );
+  // Watching starts before the first read: an event committed while it runs
+  // wakes the wait. While wake-ups are delivered, an idle wait reads nothing
+  // more until one arrives or the deadline passes.
+  const watch = watchEvents(reader.userId);
+  try {
+    let cursor = query.after;
+    let result = await readAgentEvents(db, reader, { ...query, after: cursor });
+    for (;;) {
+      // Dropped events advance the cursor even when nothing is returned.
+      cursor = result.cursor;
+      if (result.events.length || result.hasMore) return result;
+      const left = deadline - Date.now();
+      if (left <= 0 || options.signal?.aborted) return result;
+      await watch.wait(left, options.signal);
+      // Nothing after the cursor at all: the read would answer the same
+      // empty page, so one indexed probe stands in for it (and for its
+      // authorization, which only filters events that exist).
+      if (
+        (await latestCursor(db, reader.userId)).seq <= decodeCursor(cursor).seq
+      )
+        continue;
+      result = await readAgentEvents(db, reader, { ...query, after: cursor });
+    }
+  } finally {
+    watch.close();
   }
 }
 

@@ -1,3 +1,9 @@
+import {
+  constants as zlibConstants,
+  crc32,
+  deflateRawSync,
+  gzipSync,
+} from "node:zlib";
 import { z } from "zod";
 import {
   CapabilityError,
@@ -7,6 +13,7 @@ import {
 import { toCapabilityError } from "@lictory/core/capabilities/errors";
 import {
   capabilitiesFor,
+  capabilitySetKey,
   getCapability,
   humanOnlyError,
   invoke,
@@ -207,19 +214,175 @@ export function toolOf(capability: AnyCapability) {
   };
 }
 
+// Results whose JSON text is kept beside them, so a response that carries
+// one splices the text in instead of serializing the object again
+// (`serializeMcpResponse`). The objects are frozen: the text stays true.
+const resultJson = new WeakMap<object, string>();
+function withJson<T extends Record<string, unknown>>(result: T) {
+  const frozen = Object.freeze(result);
+  resultJson.set(frozen, JSON.stringify(frozen));
+  return frozen;
+}
+
+// tools/list: only what this token may call (queries for read tokens, no
+// decisions for Factory agents, nothing a project-limited agent is always
+// refused). The list depends on nothing but `capabilitySetKey`, so each of
+// its few variants is built and serialized once per process; the catalog
+// itself only changes with a release.
+const toolLists = new Map<string, Readonly<Record<string, unknown>>>();
+function toolList(principal: CapabilityContext["principal"]) {
+  const key = capabilitySetKey(principal);
+  let list = toolLists.get(key);
+  if (!list) {
+    list = withJson({
+      tools: capabilitiesFor(principal).map(toolOf),
+      ttlMs: 0,
+      cacheScope: "private",
+    });
+    toolLists.set(key, list);
+  }
+  return list;
+}
+
+// The 2026-07-28 result envelope of a result, kept with its text too when
+// the result has one.
+const modernResults = new WeakMap<object, Readonly<Record<string, unknown>>>();
+function modernResult(result: Record<string, unknown>) {
+  const cached = modernResults.get(result);
+  if (cached) return cached;
+  const modern = {
+    ...result,
+    resultType: "complete",
+    _meta: { [META_SERVER_INFO]: SERVER_INFO },
+  };
+  if (!resultJson.has(result)) return modern;
+  const frozen = withJson(modern);
+  modernResults.set(result, frozen);
+  return frozen;
+}
+
+function serializeOne(response: JsonRpcResponse) {
+  const json =
+    "result" in response &&
+    response.result &&
+    typeof response.result === "object"
+      ? resultJson.get(response.result)
+      : undefined;
+  if (json === undefined) return JSON.stringify(response);
+  return `{"jsonrpc":"2.0","id":${JSON.stringify(response.id)},"result":${json}}`;
+}
+
+// The response body as JSON text; equal to JSON.stringify(body), without
+// serializing again what was serialized once (the tool list).
+export function serializeMcpResponse(
+  body: JsonRpcResponse | JsonRpcResponse[],
+) {
+  return Array.isArray(body)
+    ? `[${body.map(serializeOne).join(",")}]`
+    : serializeOne(body);
+}
+
+// Responses smaller than this are sent as they are.
+const COMPRESS_FROM = 1024;
+// gzip, fixed header: no name, no time, unknown OS.
+const GZIP_HEADER = Buffer.from([0x1f, 0x8b, 8, 0, 0, 0, 0, 0, 0, 0xff]);
+
+// A result kept with its text is compressed once too: its response is
+// `{"result":<text>` (deflated once, ending on a sync flush so more blocks
+// may follow) and the request's own `,"jsonrpc":"2.0","id":…}`, deflated
+// per response. The checksum continues from the cached part's, so a
+// 330 kB tool list costs a few microseconds instead of a few milliseconds.
+const compressed = new WeakMap<
+  object,
+  { deflated: Buffer; crc: number; length: number }
+>();
+function gzipSpliced(response: JsonRpcResponse, json: string) {
+  const result = (response as { result: object }).result;
+  let head = compressed.get(result);
+  if (!head) {
+    const text = Buffer.from(`{"result":${json}`);
+    head = {
+      deflated: deflateRawSync(text, {
+        finishFlush: zlibConstants.Z_SYNC_FLUSH,
+      }),
+      crc: crc32(text),
+      length: text.length,
+    };
+    compressed.set(result, head);
+  }
+  const tail = Buffer.from(
+    `,"jsonrpc":"2.0","id":${JSON.stringify(response.id)}}`,
+  );
+  const trailer = Buffer.alloc(8);
+  trailer.writeUInt32LE(crc32(tail, head.crc), 0);
+  trailer.writeUInt32LE((head.length + tail.length) % 2 ** 32, 4);
+  return Buffer.concat([
+    GZIP_HEADER,
+    head.deflated,
+    deflateRawSync(tail),
+    trailer,
+  ]);
+}
+
+// The HTTP body of a response: gzip when the client accepts it and the
+// response is large enough to gain from it (tool lists, work items, lists).
+// The reverse proxy leaves /api/mcp alone, so this is the only compression
+// these responses get.
+export function encodeMcpResponse(
+  body: JsonRpcResponse | JsonRpcResponse[],
+  acceptEncoding: string | null,
+): { body: string | Uint8Array<ArrayBuffer>; encoding: "gzip" | null } {
+  const gzip = acceptsGzip(acceptEncoding);
+  if (gzip && !Array.isArray(body) && "result" in body) {
+    const json =
+      body.result && typeof body.result === "object"
+        ? resultJson.get(body.result)
+        : undefined;
+    if (json !== undefined && json.length >= COMPRESS_FROM)
+      return { body: bytes(gzipSpliced(body, json)), encoding: "gzip" };
+  }
+  const text = serializeMcpResponse(body);
+  if (!gzip || text.length < COMPRESS_FROM)
+    return { body: text, encoding: null };
+  return { body: bytes(gzipSync(text, { level: 4 })), encoding: "gzip" };
+}
+
+// zlib's output as a plain byte array (Response bodies take no Buffer type).
+const bytes = (buffer: Buffer) =>
+  new Uint8Array(
+    buffer.buffer as ArrayBuffer,
+    buffer.byteOffset,
+    buffer.byteLength,
+  );
+
+// Whether an Accept-Encoding header allows gzip: named, or covered by `*`,
+// with a q above 0.
+function acceptsGzip(header: string | null) {
+  if (!header) return false;
+  const q = new Map<string, number>();
+  for (const part of header.toLowerCase().split(",")) {
+    const [coding = "", ...params] = part.trim().split(";");
+    const weight = params
+      .map((p) => /^\s*q=([0-9.]+)\s*$/.exec(p)?.[1])
+      .find((v) => v !== undefined);
+    q.set(coding.trim(), weight === undefined ? 1 : Number(weight));
+  }
+  return (q.get("gzip") ?? q.get("*") ?? 0) > 0;
+}
+
 function structured(output: unknown): Record<string, unknown> {
   return output && typeof output === "object" && !Array.isArray(output)
     ? (output as Record<string, unknown>)
     : { result: output ?? null };
 }
 
+const callSchema = z.object({
+  name: z.string(),
+  arguments: z.record(z.string(), z.unknown()).optional(),
+});
+
 async function callTool(ctx: CapabilityContext, params: unknown) {
-  const { name, arguments: args } = z
-    .object({
-      name: z.string(),
-      arguments: z.record(z.string(), z.unknown()).optional(),
-    })
-    .parse(params);
+  const { name, arguments: args } = callSchema.parse(params);
   // Human-only operations answer with a tool result the model can relay.
   if (!getCapability(name, ctx.principal.surface) && !humanOnlyError(name))
     throw new RpcError(-32602, `Unknown tool: ${name}`);
@@ -325,13 +488,8 @@ async function dispatch(
       };
     case "ping":
       return {};
-    case "tools/list": {
-      // Only what this token may call: queries for read tokens, no
-      // decisions for Factory agents, nothing a project-limited agent is
-      // always refused.
-      const tools = capabilitiesFor(ctx.principal).map(toolOf);
-      return { tools, ttlMs: 0, cacheScope: "private" };
-    }
+    case "tools/list":
+      return toolList(ctx.principal);
     case "tools/call":
       return callTool(ctx, params);
     // MCP Events, webhook mode (docs/internals/agent-events.md). Read tokens
@@ -459,13 +617,7 @@ async function handleOne(
       response: {
         jsonrpc: "2.0",
         id,
-        result: modern
-          ? {
-              ...result,
-              resultType: "complete",
-              _meta: { [META_SERVER_INFO]: SERVER_INFO },
-            }
-          : result,
+        result: modern ? modernResult(result) : result,
       },
       status: 200,
     };

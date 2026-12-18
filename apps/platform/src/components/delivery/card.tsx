@@ -104,6 +104,7 @@ export const ItemCard = memo(function ItemCard({
   pullRequests,
   move,
   menu,
+  cardIndex,
 }: {
   item: WorkItem;
   project: Project | undefined;
@@ -129,6 +130,8 @@ export const ItemCard = memo(function ItemCard({
   move?: ReactNode;
   // The board's item menu, with what the board adds to it.
   menu?: { menu: ItemMenu } & Omit<ItemMenuTarget, "itemId">;
+  // Its place in a board column that draws only the cards in view.
+  cardIndex?: number;
 }) {
   const type = typeOf(delivery, item);
   const id = identifier(project, item.number);
@@ -140,6 +143,7 @@ export const ItemCard = memo(function ItemCard({
       target={{ itemId: item.id, rank: menu?.rank, onStatus: menu?.onStatus }}
       render={<div />}
       data-card={item.id}
+      data-card-index={cardIndex}
       data-peek-item
       draggable={draggable}
       onDragStart={onDragStart}

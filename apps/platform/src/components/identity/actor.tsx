@@ -4,7 +4,7 @@ import { cn } from "@lictory/core/lib/utils";
 import { initials } from "@lictory/core/lib/work-items";
 import { safeProfileImage } from "@lictory/core/profile/photo";
 import { Tooltip } from "@lictory/ui/tooltip";
-import { useWorkspace } from "@lictory/platform/components/workspace/provider";
+import { useWorkspacePeople } from "@lictory/platform/components/workspace/provider";
 import { agentColor, identityColor } from "@lictory/ui/identity-color";
 import { SlackMark } from "@lictory/platform/components/identity/slack-mark";
 import { firstName } from "@lictory/platform/lib/session-state";
@@ -48,7 +48,7 @@ export type Person = {
 
 // The people of the organization by id, with their photos.
 export function usePerson(userId: string | null | undefined): Person {
-  const { directory, memberName } = useWorkspace();
+  const { directory, memberName } = useWorkspacePeople();
   return useMemo(() => {
     const member = userId
       ? directory.members.find((m) => m.id === userId)

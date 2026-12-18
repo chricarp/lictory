@@ -231,8 +231,11 @@ Automatic cycles need a clock. The domain job is `advanceSchedules(db, now)`,
 which is deterministic from stored state and `now`, and each organization is
 advanced under its organization lock, so retries and overlapping runs (several
 worker processes) are safe; an organization that fails is retried on the next
-run without holding up the others. The worker (`apps/worker`) runs it every
-five minutes (`WORKER_SCHEDULES_INTERVAL_MS`), and a project switching to
-automatic cycles runs it for that project immediately. Nothing in the domain
+run without holding up the others. The worker (`apps/worker`) runs it when
+its planner finds a cycle boundary due (the active cycle's end, the next
+one's start, or a project missing cycles), and polls every five minutes
+(`WORKER_SCHEDULES_INTERVAL_MS`) only while the planner fails; a project
+switching to automatic cycles runs it for that project immediately. Nothing
+in the domain
 depends on a scheduler vendor. See
 [background work](synchronization.md#background-work).

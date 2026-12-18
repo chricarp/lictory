@@ -9,7 +9,10 @@
   "assets": {
     "directory": "out",
     "binding": "ASSETS",
-    "run_worker_first": true,
+    // Pages, redirects, Markdown and the relay go through the Worker; hashed
+    // build output (most requests of a visit) is served without it, with the
+    // same headers from public/_headers.
+    "run_worker_first": ["/*", "!/_next/static/*"],
     "not_found_handling": "404-page",
   },
   "vars": {

@@ -118,8 +118,13 @@ cursor**, so a reader never stalls on it and never sees it later.
   start; `after: "latest"` returns a cursor for events from now on.
 - `waitForEvents({ after, timeoutSeconds ≤ 25 })`: returns as soon as an
   event arrives, or empty when the time passes. It wakes on the
-  `lictory_agent_event` signal the fan-out sends on commit (user ids only)
-  and re-checks every three seconds, so a lost signal only delays.
+  `lictory_agent_event` signal the fan-out sends on commit (user ids only),
+  heard on the API's shared `LISTEN` connection and watched from before the
+  first read, so a signal is never lost between the read and the wait. While
+  the listener is up an idle wait sends no statement; while it is down the
+  wait re-checks every three seconds. A re-check first asks whether anything
+  was written after the cursor at all (one indexed statement) and reads and
+  authorizes the page only then.
 
 Both are available on every surface (Litto included) and to read tokens.
 
@@ -150,7 +155,8 @@ Two kinds of destination share one delivery engine
 - **MCP Events subscriptions** (below), created by MCP clients.
 
 The worker (`agent-events` job, woken by the fan-out's signal when someone
-has an active destination, polling every 30 seconds) uses the email
+has an active destination, and by its planner when a retry or lease comes
+due) uses the email
 outbox's lease pattern per subscription rather than per message:
 
 - it claims due subscriptions that have events after their cursor

@@ -8,7 +8,20 @@ import {
   useRouter,
   useSearchParams,
 } from "@lictory/platform/lib/navigation";
-import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import {
+  memo,
+  useCallback,
+  useEffect,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+  useSyncExternalStore,
+  type ReactNode,
+} from "react";
+import { hideUntilFound, useRowWindow } from "@lictory/ui/row-window";
+import { StableLists } from "@lictory/platform/lib/stable-lists";
+import { RowBlock } from "@lictory/ui/row-block";
 import {
   ArrowLeft,
   ChevronLeft,
@@ -46,7 +59,10 @@ import { Button } from "@lictory/ui/button";
 import { Popover, Picker } from "@lictory/ui/popover";
 import { PeoplePicker } from "@lictory/platform/components/ui/people-picker";
 import { EmptyState } from "@lictory/ui/primitives";
-import { useWorkspace } from "@lictory/platform/components/workspace/provider";
+import {
+  useDelivery,
+  useWorkspace,
+} from "@lictory/platform/components/workspace/provider";
 import { useProject } from "@lictory/platform/components/workspace/project-gate";
 import { useShell } from "@lictory/platform/components/workspace/shell";
 import { StatusIcon } from "@lictory/platform/components/items/status";
@@ -215,8 +231,11 @@ function ProjectBoard({ project }: { project: Project }) {
   const showCanceled = params.get("canceled") === "1";
   const setShowCanceled = (show: boolean) =>
     setParam("canceled", show ? "1" : undefined);
-  const columns = statuses.filter(
-    (s) => showCanceled || s.category !== "canceled",
+  const columns = useMemo(
+    () => statuses.filter((s) => showCanceled || s.category !== "canceled"),
+    // `statuses` is derived from these.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [delivery, project.id, showCanceled],
   );
   // Fixed per mount: the done window needs day precision, not live updates.
   const [now] = useState(() => Date.now());
@@ -278,12 +297,9 @@ function ProjectBoard({ project }: { project: Project }) {
       items: scoped.filter((i) => keyOf(i) === key),
     }));
   }, [lane, scoped, items, memberName]);
-  const [drag, setDrag] = useState<string>();
-  const [over, setOver] = useState<{
-    lane: string;
-    statusId: string;
-    index: number;
-  }>();
+  // The card being dragged and where it would land: read by the columns it
+  // concerns, so a drag re-renders those columns and not the whole board.
+  const [dragStore] = useState(createDragStore);
   const canMove = capabilities.changeProperties;
   const projectOf = (i: WorkItem) => projects.find((p) => p.id === i.projectId);
   // A drop, or "Move" on a card: the same rules either way.
@@ -345,9 +361,8 @@ function ProjectBoard({ project }: { project: Project }) {
       );
   };
   const drop = (laneKey: string, statusId: string, index: number) => {
-    const itemId = drag;
-    setDrag(undefined);
-    setOver(undefined);
+    const itemId = dragStore.get().drag;
+    dragStore.set({ drag: undefined, over: undefined });
     place(itemId, laneKey, statusId, index);
   };
   const rank = (cards: WorkItem[], item: WorkItem, to: RankMove) => {
@@ -360,36 +375,140 @@ function ProjectBoard({ project }: { project: Project }) {
     void mutate({ type: "rankWorkItem", workItemId: item.id, ...neighbours });
     refocusMoved(item.id);
   };
-  const indexAt = (e: React.DragEvent<HTMLElement>) => {
-    const cards = [
-      ...e.currentTarget.querySelectorAll<HTMLElement>("[data-card]"),
-    ].filter((c) => c.dataset.card !== drag);
-    const index = cards.findIndex((c) => {
-      const r = c.getBoundingClientRect();
-      return e.clientY < r.top + r.height / 2;
-    });
-    return index === -1 ? cards.length : index;
-  };
   const canCreate =
     capabilities.editSpecifications || capabilities.changeProperties;
   const createTeamId =
     teamFilter.value && teamFilter.value !== "none" ? teamFilter.value : null;
+  // Cards act through the board's latest state; the handle keeps its
+  // identity, so memoized cards re-render only when their own data does.
+  const create = (statusId: string) =>
+    openCreate({
+      intent: "work",
+      projectId: project.id,
+      teamId: createTeamId,
+      statusId,
+      iterationId: iterationId ?? null,
+    });
+  const latest = useRef({ place, rank, lanes, drop, create });
+  useLayoutEffect(() => {
+    latest.current = { place, rank, lanes, drop, create };
+  });
+  const cardActions = useMemo<CardActions>(() => {
+    const column = (laneKey: string, statusId: string) =>
+      latest.current.lanes
+        .find((l) => l.key === laneKey)
+        ?.items.filter((i) => i.statusId === statusId) ?? [];
+    const toStatus = (laneKey: string, itemId: string, statusId: string) =>
+      latest.current.place(
+        itemId,
+        laneKey,
+        statusId,
+        column(laneKey, statusId).filter((i) => i.id !== itemId).length,
+      );
+    return {
+      menu: itemMenu,
+      dragStart: (itemId, e) => {
+        dragStore.set({ drag: itemId });
+        e.dataTransfer.effectAllowed = "move";
+        e.dataTransfer.setData("text/plain", itemId);
+      },
+      dragEnd: () => {
+        dragStore.set({ drag: undefined, over: undefined });
+      },
+      drop: (laneKey, statusId, index) =>
+        latest.current.drop(laneKey, statusId, index),
+      create: (statusId) => latest.current.create(statusId),
+      rank: (laneKey, statusId, itemId, to) => {
+        const cards = column(laneKey, statusId);
+        const item = cards.find((i) => i.id === itemId);
+        if (item) latest.current.rank(cards, item, to);
+      },
+      toStatus,
+      moveToColumn: (laneKey, itemId, statusId) => {
+        toStatus(laneKey, itemId, statusId);
+        refocusMoved(itemId);
+      },
+      onOpen: peek.onLinkClick,
+    };
+  }, [itemMenu, peek.onLinkClick, dragStore]);
   const filtered = Boolean(
     assignees.length || typeFilter.length || teamFilter.value,
   );
-  const points = scoped.reduce((sum, i) => sum + (i.estimate ?? 0), 0);
-  // Board work without a team, for the hint when a team's board is empty.
-  const teamless = items.filter(
-    (i) =>
-      i.projectId === project.id &&
-      !i.archivedAt &&
-      !i.teamId &&
-      !isTopLevel(typeOf(delivery, i)) &&
-      (iterationId
-        ? i.iterationId === iterationId
-        : !isClosedCategory(delivery.statuses.get(i.statusId)?.category) ||
-          now - new Date(i.updatedAt).getTime() <= DONE_WINDOW),
-  ).length;
+  const points = useMemo(
+    () => scoped.reduce((sum, i) => sum + (i.estimate ?? 0), 0),
+    [scoped],
+  );
+  // Each column's cards keep their array while a change touches other
+  // columns, so those columns skip the re-render.
+  const [stable] = useState(() => new StableLists());
+  const columnCards = useMemo(
+    () =>
+      new Map(
+        lanes.map((l) => [
+          l.key,
+          columns.map((status) =>
+            stable.keep(
+              `${l.key}\u0000${status.id}`,
+              l.items.filter((i) => i.statusId === status.id),
+            ),
+          ),
+        ]),
+      ),
+    [lanes, columns, stable],
+  );
+  const cardLabel = useCallback(
+    (item: WorkItem) =>
+      identifier(
+        projects.find((p) => p.id === item.projectId),
+        item.number,
+      ),
+    [projects],
+  );
+  const showTeam = !teamFilter.value;
+  const peeked = peek.peeked;
+  const cardData = useCallback(
+    (item: WorkItem): CardData => {
+      const claim = claims.get(item.id);
+      return {
+        project: projects.find((p) => p.id === item.projectId),
+        teamName:
+          showTeam && item.teamId
+            ? delivery.teams.get(item.teamId)?.name
+            : undefined,
+        selected: peeked === identifier(project, item.number),
+        claim,
+        pullRequests: pullRequests.get(item.id),
+        claimAgent: agentById.get(claim?.agentId ?? ""),
+      };
+    },
+    [
+      projects,
+      showTeam,
+      delivery,
+      peeked,
+      project,
+      claims,
+      pullRequests,
+      agentById,
+    ],
+  );
+  // Board work without a team, for the hint when a team's board is empty
+  // (counted only then).
+  const teamless =
+    !scoped.length && teamFilter.team
+      ? items.filter(
+          (i) =>
+            i.projectId === project.id &&
+            !i.archivedAt &&
+            !i.teamId &&
+            !isTopLevel(typeOf(delivery, i)) &&
+            (iterationId
+              ? i.iterationId === iterationId
+              : !isClosedCategory(
+                  delivery.statuses.get(i.statusId)?.category,
+                ) || now - new Date(i.updatedAt).getTime() <= DONE_WINDOW),
+        ).length
+      : 0;
   const assigneeSummary = assignees.length
     ? `${assignees.length} ${assignees.length === 1 ? "person" : "people"}`
     : "Anyone";
@@ -468,9 +587,18 @@ function ProjectBoard({ project }: { project: Project }) {
   );
   // Phones show one column per screen: start at the first one with work,
   // not at an empty Backlog.
-  const firstFilled = columns.find((c) =>
-    scoped.some((i) => i.statusId === c.id),
-  )?.id;
+  const { firstFilled, columnCounts } = useMemo(() => {
+    const counts = new Map<string, number>();
+    for (const i of scoped)
+      counts.set(i.statusId, (counts.get(i.statusId) ?? 0) + 1);
+    return {
+      firstFilled: columns.find((c) => counts.has(c.id))?.id,
+      columnCounts: columns.map((c) => ({
+        status: c,
+        count: counts.get(c.id) ?? 0,
+      })),
+    };
+  }, [scoped, columns]);
   return (
     <div className="flex h-full min-h-0 flex-col">
       <PageHeader
@@ -696,13 +824,7 @@ function ProjectBoard({ project }: { project: Project }) {
             "The next cycle starts automatically."}
         </EmptyState>
       ) : (
-        <BoardScroller
-          startAt={firstFilled}
-          columns={columns.map((c) => ({
-            status: c,
-            count: scoped.filter((i) => i.statusId === c.id).length,
-          }))}
-        >
+        <BoardScroller startAt={firstFilled} columns={columnCounts}>
           <div className="inline-flex min-h-full min-w-full flex-col gap-3 p-3 pr-4">
             {lanes.map((l) => (
               <section
@@ -724,177 +846,23 @@ function ProjectBoard({ project }: { project: Project }) {
                 <div
                   className={cn("flex gap-2.5", lanes.length === 1 && "flex-1")}
                 >
-                  {columns.map((status) => {
-                    const cards = l.items.filter(
-                      (i) => i.statusId === status.id,
-                    );
-                    const target =
-                      over?.lane === l.key && over.statusId === status.id;
-                    const columnPoints = cards.reduce(
-                      (sum, i) => sum + (i.estimate ?? 0),
-                      0,
-                    );
-                    return (
-                      <div
-                        key={status.id}
-                        data-board-column={status.id}
-                        className={cn(
-                          "flex max-w-[340px] min-w-[224px] flex-1 basis-0 flex-col rounded-[1.125rem] bg-tray p-1.5 ring-1 ring-border/60 ring-inset",
-                          // Phones: one column per screen, snapping, with
-                          // the next one showing at the edge so the flow
-                          // reads as a row of columns.
-                          "max-sm:max-w-none max-sm:min-w-[calc(100vw-5.5rem)] max-sm:snap-start",
-                          target && "bg-primary/8 ring-1 ring-primary/30",
-                        )}
-                        onDragOver={(e) => {
-                          if (!drag) return;
-                          e.preventDefault();
-                          const index = indexAt(e);
-                          if (
-                            over?.lane !== l.key ||
-                            over.statusId !== status.id ||
-                            over.index !== index
-                          )
-                            setOver({
-                              lane: l.key,
-                              statusId: status.id,
-                              index,
-                            });
-                        }}
-                        onDragLeave={(e) => {
-                          if (
-                            !e.currentTarget.contains(
-                              e.relatedTarget as Node | null,
-                            )
-                          )
-                            setOver(undefined);
-                        }}
-                        onDrop={(e) => {
-                          e.preventDefault();
-                          drop(l.key, status.id, indexAt(e));
-                        }}
-                      >
-                        {l.key === lanes[0]!.key && (
-                          <ColumnHeader
-                            status={status}
-                            count={cards.length}
-                            points={
-                              project.estimateScale !== "none"
-                                ? columnPoints
-                                : undefined
-                            }
-                            onCreate={
-                              canCreate
-                                ? () =>
-                                    openCreate({
-                                      intent: "work",
-                                      projectId: project.id,
-                                      teamId: createTeamId,
-                                      statusId: status.id,
-                                      iterationId: iterationId ?? null,
-                                    })
-                                : undefined
-                            }
-                          />
-                        )}
-                        <div className="flex min-h-12 flex-col gap-1.5">
-                          {cards.map((item, index) => (
-                            <div key={item.id}>
-                              {target && over.index === index && <DropLine />}
-                              <ItemCard
-                                item={item}
-                                project={projectOf(item)}
-                                teamName={
-                                  teamFilter.value
-                                    ? undefined
-                                    : teamFilter.teamName(item.teamId)
-                                }
-                                delivery={delivery}
-                                orgSlug={organization.slug}
-                                dragging={drag === item.id}
-                                draggable={canMove}
-                                selected={
-                                  peek.peeked ===
-                                  identifier(project, item.number)
-                                }
-                                onOpen={peek.onLinkClick}
-                                claim={claims.get(item.id)}
-                                pullRequests={pullRequests.get(item.id)}
-                                claimAgent={agentById.get(
-                                  claims.get(item.id)?.agentId ?? "",
-                                )}
-                                onDragStart={(e) => {
-                                  setDrag(item.id);
-                                  e.dataTransfer.effectAllowed = "move";
-                                  e.dataTransfer.setData("text/plain", item.id);
-                                }}
-                                onDragEnd={() => {
-                                  setDrag(undefined);
-                                  setOver(undefined);
-                                }}
-                                menu={{
-                                  menu: itemMenu,
-                                  rank: {
-                                    index,
-                                    count: cards.length,
-                                    onRank: (to) => rank(cards, item, to),
-                                  },
-                                  // As Move > Column: the lane's rules and
-                                  // the readiness policy apply.
-                                  onStatus: (statusId) =>
-                                    place(
-                                      item.id,
-                                      l.key,
-                                      statusId,
-                                      l.items.filter(
-                                        (i) =>
-                                          i.statusId === statusId &&
-                                          i.id !== item.id,
-                                      ).length,
-                                    ),
-                                }}
-                                move={
-                                  canMove && (
-                                    <MoveMenu
-                                      itemId={item.id}
-                                      label={identifier(
-                                        projectOf(item),
-                                        item.number,
-                                      )}
-                                      index={index}
-                                      count={cards.length}
-                                      where={status.name}
-                                      columns={columns}
-                                      column={status.id}
-                                      onColumn={(statusId) => {
-                                        place(
-                                          item.id,
-                                          l.key,
-                                          statusId,
-                                          l.items.filter(
-                                            (i) =>
-                                              i.statusId === statusId &&
-                                              i.id !== item.id,
-                                          ).length,
-                                        );
-                                        refocusMoved(item.id);
-                                      }}
-                                      onRank={(to) => rank(cards, item, to)}
-                                    />
-                                  )
-                                }
-                              />
-                            </div>
-                          ))}
-                          {target &&
-                            over.index >=
-                              cards.filter((c) => c.id !== drag).length && (
-                              <DropLine />
-                            )}
-                        </div>
-                      </div>
-                    );
-                  })}
+                  {columns.map((status, at) => (
+                    <BoardColumn
+                      key={status.id}
+                      cards={columnCards.get(l.key)![at]!}
+                      laneKey={l.key}
+                      status={status}
+                      columns={columns}
+                      header={l.key === lanes[0]!.key}
+                      showPoints={project.estimateScale !== "none"}
+                      canCreate={canCreate}
+                      dragStore={dragStore}
+                      canMove={canMove}
+                      actions={cardActions}
+                      label={cardLabel}
+                      card={cardData}
+                    />
+                  ))}
                 </div>
               </section>
             ))}
@@ -920,6 +888,162 @@ function ProjectBoard({ project }: { project: Project }) {
     </div>
   );
 }
+
+type DropTarget = { lane: string; statusId: string; index: number };
+type DragState = { drag?: string; over?: DropTarget };
+
+// The board's drag: which card moves and where it would land. Columns read
+// only their share of it, so a drag re-renders the columns it crosses.
+function createDragStore() {
+  let state: DragState = {};
+  const listeners = new Set<() => void>();
+  return {
+    get: () => state,
+    set: (next: DragState) => {
+      state = next;
+      for (const listener of listeners) listener();
+    },
+    subscribe: (listener: () => void) => {
+      listeners.add(listener);
+      return () => {
+        listeners.delete(listener);
+      };
+    },
+  };
+}
+type DragStore = ReturnType<typeof createDragStore>;
+
+function useDragState<T>(store: DragStore, select: (state: DragState) => T) {
+  return useSyncExternalStore(store.subscribe, () => select(store.get()));
+}
+
+// The drop index among the column's cards without the dragged one. A long
+// column draws only the cards near the viewport (the pointer is among them);
+// each carries its index in the column.
+function indexAt(e: React.DragEvent<HTMLElement>, drag: string | undefined) {
+  const drawn = [
+    ...e.currentTarget.querySelectorAll<HTMLElement>("[data-card-index]"),
+  ];
+  const dragged = drawn.find((c) => c.dataset.card === drag);
+  const draggedAt = dragged ? Number(dragged.dataset.cardIndex) : -1;
+  const others = drawn.filter((c) => c !== dragged);
+  const at = (c: HTMLElement) => {
+    const index = Number(c.dataset.cardIndex);
+    return draggedAt !== -1 && index > draggedAt ? index - 1 : index;
+  };
+  const below = others.find((c) => {
+    const r = c.getBoundingClientRect();
+    return e.clientY < r.top + r.height / 2;
+  });
+  if (below) return at(below);
+  const last = others.at(-1);
+  return last ? at(last) + 1 : 0;
+}
+
+const BoardColumn = memo(function BoardColumn({
+  cards,
+  laneKey,
+  status,
+  columns,
+  header,
+  showPoints,
+  canCreate,
+  dragStore,
+  canMove,
+  actions,
+  label,
+  card,
+}: {
+  cards: WorkItem[];
+  laneKey: string;
+  status: Column;
+  columns: Column[];
+  header: boolean;
+  showPoints: boolean;
+  canCreate: boolean;
+  dragStore: DragStore;
+  canMove: boolean;
+  actions: CardActions;
+  label: (item: WorkItem) => string;
+  card: (item: WorkItem) => CardData;
+}) {
+  // The dragged card when it is in this column, and the drop index when the
+  // pointer is over it.
+  const drag = useDragState(dragStore, (s) =>
+    s.drag !== undefined && cards.some((c) => c.id === s.drag)
+      ? s.drag
+      : undefined,
+  );
+  const dropAt = useDragState(dragStore, (s) =>
+    s.over?.lane === laneKey && s.over.statusId === status.id
+      ? s.over.index
+      : undefined,
+  );
+  const target = dropAt !== undefined;
+  const points = useMemo(
+    () => cards.reduce((sum, i) => sum + (i.estimate ?? 0), 0),
+    [cards],
+  );
+  return (
+    <div
+      data-board-column={status.id}
+      className={cn(
+        "flex max-w-[340px] min-w-[224px] flex-1 basis-0 flex-col rounded-[1.125rem] bg-tray p-1.5 ring-1 ring-border/60 ring-inset",
+        // Phones: one column per screen, snapping, with the next one showing
+        // at the edge so the flow reads as a row of columns.
+        "max-sm:max-w-none max-sm:min-w-[calc(100vw-5.5rem)] max-sm:snap-start",
+        target && "bg-primary/8 ring-1 ring-primary/30",
+      )}
+      onDragOver={(e) => {
+        const { drag: dragged, over } = dragStore.get();
+        if (!dragged) return;
+        e.preventDefault();
+        const index = indexAt(e, dragged);
+        if (
+          over?.lane !== laneKey ||
+          over.statusId !== status.id ||
+          over.index !== index
+        )
+          dragStore.set({
+            drag: dragged,
+            over: { lane: laneKey, statusId: status.id, index },
+          });
+      }}
+      onDragLeave={(e) => {
+        if (!e.currentTarget.contains(e.relatedTarget as Node | null))
+          dragStore.set({ drag: dragStore.get().drag, over: undefined });
+      }}
+      onDrop={(e) => {
+        e.preventDefault();
+        actions.drop(laneKey, status.id, indexAt(e, dragStore.get().drag));
+      }}
+    >
+      {header && (
+        <ColumnHeader
+          status={status}
+          count={cards.length}
+          points={showPoints ? points : undefined}
+          onCreate={canCreate ? () => actions.create(status.id) : undefined}
+        />
+      )}
+      <ColumnCards
+        cards={cards}
+        laneKey={laneKey}
+        status={status}
+        columns={columns}
+        dropAt={dropAt}
+        drag={drag}
+        canMove={canMove}
+        actions={actions}
+        card={card}
+        label={label}
+        dropAtEnd={
+          target && dropAt >= cards.filter((c) => c.id !== drag).length
+        }
+      />
+    </div>
+  );
+});
 
 function DropLine() {
   return <div className="my-0.5 h-0.5 rounded-full bg-primary" aria-hidden />;
@@ -1239,3 +1363,230 @@ function BoardFilters({
     </Popover>
   );
 }
+
+type CardActions = {
+  menu: ReturnType<typeof useItemMenu>;
+  dragStart: (itemId: string, e: React.DragEvent) => void;
+  dragEnd: () => void;
+  drop: (laneKey: string, statusId: string, index: number) => void;
+  create: (statusId: string) => void;
+  rank: (
+    laneKey: string,
+    statusId: string,
+    itemId: string,
+    to: RankMove,
+  ) => void;
+  toStatus: (laneKey: string, itemId: string, statusId: string) => void;
+  moveToColumn: (laneKey: string, itemId: string, statusId: string) => void;
+  onOpen: (event: React.MouseEvent, id: string) => void;
+};
+type CardData = {
+  project: Project | undefined;
+  teamName: string | undefined;
+  selected: boolean;
+  claim: ReturnType<ReturnType<typeof useLiveClaims>["get"]>;
+  pullRequests: ReturnType<ReturnType<typeof useOpenPullRequestsByItem>["get"]>;
+  claimAgent: ReturnType<ReturnType<typeof useAgents>["get"]>;
+};
+type Column = ReturnType<typeof activeStatuses>[number];
+
+// A column's cards. Long columns draw the cards near the viewport (see
+// @lictory/ui/row-window); the others are placeholders of their height that
+// hold the text find-in-page searches.
+function ColumnCards({
+  cards,
+  laneKey,
+  status,
+  columns,
+  dropAt,
+  drag,
+  canMove,
+  actions,
+  card,
+  label,
+  dropAtEnd,
+}: {
+  cards: WorkItem[];
+  laneKey: string;
+  status: Column;
+  columns: Column[];
+  dropAt: number | undefined;
+  drag: string | undefined;
+  canMove: boolean;
+  actions: CardActions;
+  card: (item: WorkItem) => CardData;
+  label: (item: WorkItem) => string;
+  dropAtEnd: boolean;
+}) {
+  const delivery = useDelivery();
+  const { organization } = useWorkspace();
+  const keys = useMemo(() => cards.map((c) => c.id), [cards]);
+  const estimate = useCallback(() => CARD_ESTIMATE, []);
+  const { listRef, blocks, drawn, height, measure } = useRowWindow({
+    keys,
+    estimate,
+    keep: [drag ? keys.indexOf(drag) : -1, dropAt, dropAt && dropAt - 1],
+    gap: CARD_GAP,
+  });
+  const drawCard = (item: WorkItem, index: number) => {
+    if (!drawn(index))
+      return (
+        <CardPlaceholder
+          key={item.id}
+          index={index}
+          height={height(index)}
+          text={`${label(item)} ${item.title}`}
+        />
+      );
+    const data = card(item);
+    return (
+      <div key={item.id} ref={measure(item.id)}>
+        {dropAt === index && <DropLine />}
+        <BoardCard
+          item={item}
+          index={index}
+          count={cards.length}
+          laneKey={laneKey}
+          status={status}
+          columns={columns}
+          delivery={delivery}
+          orgSlug={organization.slug}
+          dragging={drag === item.id}
+          canMove={canMove}
+          actions={actions}
+          {...data}
+        />
+      </div>
+    );
+  };
+  const drawnCards: ReactNode[] = [];
+  for (const block of blocks) {
+    if (block.open) {
+      for (let index = block.start; index < block.end; index++)
+        drawnCards.push(drawCard(cards[index]!, index));
+      continue;
+    }
+    const inBlock = cards.slice(block.start, block.end);
+    drawnCards.push(
+      <RowBlock
+        key={`block-${block.start}`}
+        as="div"
+        start={block.start}
+        height={block.height}
+        heights={inBlock.map((_, i) => height(block.start + i))}
+        texts={inBlock.map((item) => `${label(item)} ${item.title}`)}
+        className={blockClass}
+      />,
+    );
+  }
+  return (
+    <div ref={listRef} className="flex min-h-12 flex-col gap-1.5">
+      {drawnCards}
+      {dropAtEnd && <DropLine />}
+    </div>
+  );
+}
+
+// Before a card is drawn: a title of two lines over a line of signals.
+const CARD_ESTIMATE = 98;
+// The column's gap-1.5 between cards.
+const CARD_GAP = 6;
+const blockClass = "shrink-0 overflow-hidden px-3 text-[13px]";
+
+const CardPlaceholder = memo(function CardPlaceholder({
+  index,
+  height,
+  text,
+}: {
+  index: number;
+  height: number;
+  text: string;
+}) {
+  return (
+    <div
+      data-row-placeholder={index}
+      aria-hidden
+      style={{ height }}
+      className="shrink-0 overflow-hidden p-3 text-[13px]"
+    >
+      <span ref={hideUntilFound}>{text}</span>
+    </div>
+  );
+});
+
+const BoardCard = memo(function BoardCard({
+  item,
+  index,
+  count,
+  laneKey,
+  status,
+  columns,
+  delivery,
+  orgSlug,
+  dragging,
+  canMove,
+  actions,
+  project,
+  teamName,
+  selected,
+  claim,
+  pullRequests,
+  claimAgent,
+}: {
+  item: WorkItem;
+  index: number;
+  count: number;
+  laneKey: string;
+  status: Column;
+  columns: Column[];
+  delivery: ReturnType<typeof useDelivery>;
+  orgSlug: string;
+  dragging: boolean;
+  canMove: boolean;
+  actions: CardActions;
+} & CardData) {
+  const onRank = (to: RankMove) =>
+    actions.rank(laneKey, status.id, item.id, to);
+  return (
+    <ItemCard
+      item={item}
+      project={project}
+      teamName={teamName}
+      delivery={delivery}
+      orgSlug={orgSlug}
+      dragging={dragging}
+      draggable={canMove}
+      selected={selected}
+      onOpen={actions.onOpen}
+      claim={claim}
+      pullRequests={pullRequests}
+      claimAgent={claimAgent}
+      cardIndex={index}
+      onDragStart={(e) => actions.dragStart(item.id, e)}
+      onDragEnd={actions.dragEnd}
+      menu={{
+        menu: actions.menu,
+        rank: { index, count, onRank },
+        // As Move > Column: the lane's rules and the readiness policy apply.
+        onStatus: (statusId) => actions.toStatus(laneKey, item.id, statusId),
+      }}
+      move={
+        canMove && (
+          <MoveMenu
+            itemId={item.id}
+            label={identifier(project, item.number)}
+            index={index}
+            count={count}
+            where={status.name}
+            columns={columns}
+            column={status.id}
+            onColumn={(statusId) =>
+              actions.moveToColumn(laneKey, item.id, statusId)
+            }
+            onRank={onRank}
+          />
+        )
+      }
+    />
+  );
+});

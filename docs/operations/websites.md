@@ -13,15 +13,26 @@ each only when its sources changed ([releases](releases.md#release)).
 | Docs      | `docs.lictory.com`               | `apps/docs`      | `lictory-docs`      | `deploy-docs.yml`: from Release when changed                        |
 
 Both Workers run `deploy/cloudflare/src/worker.ts` with a different
-`SITE_KIND`, so security headers (HSTS, `nosniff`, referrer policy, framing)
-and immutable caching of hashed assets are defined once:
+`SITE_KIND`, so redirects, status codes and security headers (HSTS,
+`nosniff`, referrer policy, framing) are defined once. Hashed build output
+(`/_next/static/*`, most requests of a visit) skips the Worker
+(`run_worker_first` in each `wrangler.jsonc`); each site's `public/_headers`
+gives it the same security headers and immutable caching. Change both places
+together.
 
 - **Marketing** is a Next.js static export. Metadata, social images and
-  Markdown documents are generated at build time. Its calls to action lead to
-  the documentation's installation page and the GitHub repository. The Worker
-  keeps canonical redirects (`www` to the apex with path and query, `/home` to
-  `/`) and Markdown media types, and relays `/relay` straight to PostHog for
-  the website's analytics ([first-party relay](../internals/analytics.md#first-party-relay)).
+  Markdown documents are generated at build time. After the export,
+  `apps/marketing/scripts/static-pages.ts` removes the React runtime from
+  every page except the home page and the 404 page: their markup is complete
+  without it, and one small module (`scripts/static/site.ts`) adds the header,
+  mobile navigation, download choice and call-to-action tracking. The consent
+  banner loads only where analytics is configured. The script fails the build
+  if a page needs a client component it does not know. Its calls to action
+  lead to the documentation's installation page and the GitHub repository.
+  The Worker keeps canonical redirects (`www` to the apex with path and query,
+  `/home` to `/`) and Markdown media types, and relays `/relay` straight to
+  PostHog for the website's analytics
+  ([first-party relay](../internals/analytics.md#first-party-relay)).
   The relay reads the `POSTHOG_HOST` Worker variable, passed with
   `wrangler deploy --var`; without it `/relay` answers 404 and nothing leaves.
   Former application paths (`/app/...`, `/sign-in`, `/sign-up` and the other
@@ -34,9 +45,10 @@ and immutable caching of hashed assets are defined once:
   suite) offers every file and says it cannot tell which ones the release
   carries.
 - **Docs** is a Fumadocs static export. Search downloads a prebuilt index
-  (`/search.json`) and runs in the browser. The Worker serves files and
-  headers, the Markdown versions of the pages, and relays `/relay` to PostHog
-  like marketing; there is no backend. Its analytics use the same consent
+  (`/search.json`) and runs in the browser; the search dialog and index load
+  when a reader opens search. The Worker serves files and headers, the
+  Markdown versions of the pages, and relays `/relay` to PostHog like
+  marketing; there is no backend. Its analytics use the same consent
   model and the same PostHog project, with a `site: "docs"` super property.
 
 ### Search engines and AI assistants

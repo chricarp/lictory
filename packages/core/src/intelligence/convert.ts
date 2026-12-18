@@ -1,15 +1,11 @@
 import { createHash } from "node:crypto";
-import {
-  formatFromBytes,
-  formatFromExtension,
-  toMarkdownBytes,
-  type Format,
-} from "@firecrawl/anydoc";
+import type { Format } from "@firecrawl/anydoc";
 import {
   MAX_CONTEXT_CONTENT,
   MAX_CONTEXT_DOCUMENT_SIZE,
   contextDocumentExtensions,
 } from "@lictory/core/intelligence/shared";
+import { loadNativePackage } from "@lictory/core/lib/native-package";
 
 export class ConversionError extends Error {}
 
@@ -52,6 +48,14 @@ export async function convertDocument(
       throw new ConversionError("The file is not readable text.");
     format = extension === "txt" ? "text" : "markdown";
   } else {
+    // The converter's native library loads with the first document, not
+    // with the server.
+    const { formatFromBytes, formatFromExtension, toMarkdownBytes } =
+      await loadNativePackage(
+        "@firecrawl/anydoc",
+        "Converting documents",
+        () => import("@firecrawl/anydoc"),
+      );
     // Content decides the format; the extension only names signature-less
     // formats such as CSV.
     const detected: Format | null =

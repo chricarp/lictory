@@ -12,10 +12,7 @@ import {
   spaceAccess,
   type SpaceActor,
 } from "@lictory/core/spaces/access";
-import {
-  diffDocuments,
-  documentToMarkdown,
-} from "@lictory/core/spaces/document";
+import { pageDocument } from "@lictory/core/spaces/engines";
 import {
   commitMetas,
   commitSnapshots,
@@ -201,7 +198,7 @@ export async function getPage(
     const { page, space } = found;
     const resolver = await workListResolver(tx, organizationId, commit.content);
     const exported = resolver
-      ? documentToMarkdown(commit.content, resolver)
+      ? (await pageDocument()).documentToMarkdown(commit.content, resolver)
       : null;
     const version = (await commitVersions(tx, organizationId, [commit.id])).get(
       commit.id,
@@ -340,9 +337,9 @@ export async function diffPageCommits(
       from: { commitId: fromCommitId, title: from.title },
       to: { commitId: toCommitId, title: to.title },
       titleChanged: from.title !== to.title,
-      changes: diffDocuments(from.content, to.content).filter(
-        (change) => change.kind !== "unchanged",
-      ),
+      changes: (await pageDocument())
+        .diffDocuments(from.content, to.content)
+        .filter((change) => change.kind !== "unchanged"),
     };
   }, readOnly);
 }
@@ -424,7 +421,7 @@ export async function previewPageMerge(
       organizationId,
       pullRequestCommitIds(state, [pr]),
     );
-    const merged = pullRequestMerge(state, pr, snapshots);
+    const merged = await pullRequestMerge(state, pr, snapshots);
     return {
       ours: {
         branchId: line.id,
@@ -444,7 +441,9 @@ export async function previewPageMerge(
       resultHash: merged?.resultHash ?? null,
       title: merged?.merge?.title ?? null,
       markdown: merged?.merge
-        ? documentToMarkdown(merged.merge.content.document)
+        ? (await pageDocument()).documentToMarkdown(
+            merged.merge.content.document,
+          )
         : null,
     };
   }, readOnly);

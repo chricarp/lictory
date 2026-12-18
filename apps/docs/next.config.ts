@@ -15,6 +15,9 @@ const nextConfig: NextConfig = {
   distDir: process.env.NEXT_DIST_DIR ?? ".next",
   outputFileTracingRoot: monorepoRoot,
   turbopack: { root: monorepoRoot },
+  // `bun run typecheck` (part of `bun run check`) type-checks this workspace;
+  // the build does not run tsc a second time.
+  typescript: { ignoreBuildErrors: true },
   reactStrictMode: true,
 };
 

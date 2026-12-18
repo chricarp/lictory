@@ -52,8 +52,17 @@ export function textModel(tree: Root): TextModel {
   let text = "";
   const segments: Segment[] = [];
   const headings: Heading[] = [];
+  // Whether the text so far ends a line. Asking the text itself would
+  // flatten the string built so far on every block: quadratic on a long
+  // specification.
+  let lineEnded = true;
+  const append = (value: string) => {
+    if (!value) return;
+    text += value;
+    lineEnded = value.endsWith("\n");
+  };
   const separate = () => {
-    if (text && !text.endsWith("\n")) text += "\n";
+    if (!lineEnded) append("\n");
   };
   const visit = (node: Nodes, parent: Parent | null) => {
     if (BLOCKS.has(node.type)) separate();
@@ -65,15 +74,15 @@ export function textModel(tree: Root): TextModel {
         start: text.length,
         end: text.length + node.value.length,
       });
-      text += node.value;
+      append(node.value);
       return;
     }
     if (node.type === "code") {
-      text += node.value;
+      append(node.value);
       return;
     }
     if (node.type === "break") {
-      text += "\n";
+      append("\n");
       return;
     }
     if (node.type === "html" || node.type === "image") return;

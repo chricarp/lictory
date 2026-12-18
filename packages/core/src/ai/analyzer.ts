@@ -5,6 +5,7 @@ import {
   Output,
   type LanguageModel,
 } from "ai";
+import { AnalyzerError } from "@lictory/core/ai/analyzer-error";
 import { z } from "zod";
 import {
   aiFindingCategories,
@@ -122,7 +123,7 @@ export function aiModelId(source: Environment = process.env) {
 }
 
 export { DEFAULT_AI_MODEL };
-export class AnalyzerError extends Error {}
+export { AnalyzerError };
 
 // How structured calls are made. A substituted model (tests, drills) behaves
 // like a provider with native JSON schema support.

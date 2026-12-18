@@ -231,7 +231,10 @@ change, so that a command costs what it touches, not the size of its project.
   change. A child with active children cannot be archived, so nothing further
   down moves.
 - Creating a project compares the whole project, as project configuration
-  commands do.
+  commands do. Those that write no input of an item's projections (creating
+  a status, renaming or recoloring one, creating and editing teams and
+  iterations) compare the project row alone: items carry status, team and
+  iteration ids, and the directory carries what the ids name.
 
 The directory is compared with its stored row after every mutation. Commands
 that write none of its inputs (item, Spaces, knowledge and Channels commands)
@@ -247,6 +250,13 @@ else is read again. Each read names every table it reads, joins and
 subqueries included: a read that names too few hands back a stale value, which
 the audited suite below catches. Without the counters (`track_counts` off)
 every read runs again.
+
+The reads of a snapshot and of the command preamble (membership, receipt,
+directory) are compiled once per process and sent together as one statement
+(`packages/core/src/db/compiled-reads.ts`), each read's rows aggregated as
+JSON and mapped back as Drizzle maps them. A snapshot of a few items is one
+statement, plus one for what depends on the rows it read (baselines, pinned
+readiness checks, open pull requests' commit graph, discussion messages).
 
 A writer outside the command boundary that changes one item's own rows (the
 Lictory Intelligence runner) takes the same pair of snapshots, over the item
@@ -296,6 +306,17 @@ the rows browsers synchronize, with one indexed query instead of recomputing
 the scope; `workspace-read.test.ts` holds them equal to a recomputed snapshot,
 in its order wherever it has one (revisions newest first).
 
+The agent tools agents call most read narrower still (`domain/agent-reads.ts`):
+`getWorkspace`, `getWorkItem`, `listWorkItems`, `listLabels`,
+`listMilestones` and `getInsights` read, in one statement each, the stored
+directory and only the rows their answer is made of (an item with its
+history, children and relations; a page of items, filtered and ranked in SQL
+on the domain table). Every statement names the organization, and the
+membership the capability registry checked for the call stands in for a
+second check. `benchmarks/read-path.test.ts` holds each to what the previous
+implementation answered and to a statement budget that does not grow with
+the project.
+
 Automatic cycles are advanced by `advanceSchedules` in the worker.
 
 ## Background work
@@ -306,18 +327,33 @@ by rows written in the domain transaction (`ai_run` queued,
 `notification_event`, `organization_export` queued; the fan-out in turn
 queues `notification_email` pending) plus
 `pg_notify('lictory_work', 'ai' | 'notification' | 'email' | 'export')` in the
-same transaction, delivered on commit. The worker listens
-and also polls, so a lost signal only delays work. The API never runs
-background loops. The jobs are library functions in `packages/core/src/jobs`.
+same transaction, delivered on commit. The worker listens, and a planner
+finds what a lost signal or the clock alone made due, so a lost signal only
+delays work. The API never runs background loops. The jobs are library functions in `packages/core/src/jobs`.
 
-The worker (`apps/worker`) runs one loop per job: AI runs, notification
-fan-out and notification email (woken by their signal, polled every 30
-seconds), organization data exports (woken by their signal, polled every
-minute) and automatic cycles (every five minutes). Each loop has at most one run in flight, re-runs at once while a
-job reports a full batch, coalesces bursts of signals into one extra run, and
-backs off after a failure without affecting the other loops. The LISTEN
-connection is its own session (`DATABASE_URL_UNPOOLED`); whenever it is
-re-established every job runs once, because signals sent meanwhile are lost.
+The worker (`apps/worker`) runs one loop per job (AI runs, notification
+fan-out and email, exports, code hosts, Slack, agent events, the factory
+dispatcher, automatic cycles and the rest). An idle worker does not poll its
+queues on a clock. One statement, the planner (`jobs/due.ts`), answers when
+each job's work is next due: now for queued rows, the retry time, the moment
+a lease expires, a schedule's next slot, the end of the active cycle. Each
+job sleeps until then or until its signal. The planner runs a moment after
+other jobs' runs (at most once a second) and every 30 seconds, so work
+nothing signals, or whose signal was lost, starts within about 30 seconds. A
+run the planner started that finds nothing (the plan was early) makes that
+job wait its interval (5 seconds to 5 minutes) before the planner may start
+it again, so a wrong plan never makes a job spin. Each job also runs every 15
+minutes whatever the planner says, the bound for work the planner cannot
+see. While the planner fails, every job polls at its interval as before; a
+planner statement that does not answer within 5 seconds (a migration holds a
+lock on a table it reads) is cancelled and counts as a failure. Jobs that
+claim by the worker's clock are planned on it when it differs from the
+database's by a second or more. Each loop has at most one run in flight, re-runs at once
+while a job reports a full batch, coalesces bursts of signals into one extra
+run, and backs off after a failure without affecting the other loops. The
+LISTEN connection is its own session (`DATABASE_URL_UNPOOLED`), shared by
+every channel the process follows; whenever it is re-established every job
+runs once, because signals sent meanwhile are lost.
 
 Nothing the worker holds is needed for recovery. Claimed work carries a lease
 in its row (AI run `started_at`, `organization_export.lease_until`,

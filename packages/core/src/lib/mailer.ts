@@ -6,9 +6,8 @@
 // Deliberately free of Next.js-only imports so background workers can send too.
 import type { ReactElement } from "react";
 
-import { render } from "@react-email/render";
-import nodemailer from "nodemailer";
-import { Resend } from "resend";
+import type { Transporter } from "nodemailer";
+import type { Resend } from "resend";
 
 import { platformUrl } from "@lictory/core/lib/auth-base-url";
 import {
@@ -129,9 +128,11 @@ type Sender = (email: OutgoingEmail) => Promise<void>;
 export function createSender(settings: MailSettings): Sender {
   if (settings.transport === "none")
     return () => Promise.reject(new MailConfigurationError(settings.reason));
+  // The mail libraries load with the first email, not with the server.
   if (settings.transport === "resend") {
-    const resend = new Resend(settings.apiKey);
+    let resend: Resend | undefined;
     return async (email) => {
+      resend ??= new (await import("resend")).Resend(settings.apiKey);
       const { error } = await resend.emails.send(
         {
           from: settings.from,
@@ -145,14 +146,17 @@ export function createSender(settings: MailSettings): Sender {
       if (error) throw new Error(`Resend rejected the email: ${error.message}`);
     };
   }
-  const transporter = nodemailer.createTransport({
-    host: settings.host,
-    port: settings.port,
-    secure: settings.secure,
-    requireTLS: settings.requireTLS,
-    auth: settings.auth,
-  });
+  let transporter: Transporter | undefined;
   return async (email) => {
+    const { default: nodemailer } = await import("nodemailer");
+    const { render } = await import("@react-email/render");
+    transporter ??= nodemailer.createTransport({
+      host: settings.host,
+      port: settings.port,
+      secure: settings.secure,
+      requireTLS: settings.requireTLS,
+      auth: settings.auth,
+    });
     await transporter.sendMail({
       from: settings.from,
       to: email.to,

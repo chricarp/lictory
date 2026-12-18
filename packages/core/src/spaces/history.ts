@@ -1,5 +1,6 @@
 import { and, asc, eq, gt, inArray, isNull, lte, ne, sql } from "drizzle-orm";
 import * as Y from "yjs";
+import { mergeDraftParts } from "@lictory/core/spaces/draft-parts";
 import * as s from "@lictory/core/db/schema";
 import {
   spaceLevelAtLeast,
@@ -449,7 +450,7 @@ async function sealedDraftState(tx: Tx, draft: DraftRow, sequence: number) {
     ...updates.map((u) => new Uint8Array(u.update)),
   ];
   return {
-    state: parts.length ? Y.mergeUpdates(parts) : new Uint8Array([0, 0]),
+    state: mergeDraftParts(parts),
     authorIds: authors.map((a) => a.authorId),
   };
 }
@@ -738,7 +739,7 @@ async function invalidateStaleReviews(tx: Tx, ctx: Ctx, pageId: string) {
   );
   const now = new Date();
   for (const pr of open) {
-    const merged = pullRequestMerge(state, pr, snapshots);
+    const merged = await pullRequestMerge(state, pr, snapshots);
     const stale = state.reviews.filter(
       (r) =>
         r.pullRequestId === pr.id &&
@@ -842,7 +843,7 @@ async function evaluate(
     organizationId,
     pullRequestCommitIds(state, [pr]),
   );
-  const evaluation = evaluatePullRequest(state, pr, snapshots);
+  const evaluation = await evaluatePullRequest(state, pr, snapshots);
   if (!evaluation) throw unavailablePullRequest();
   return evaluation;
 }
@@ -897,7 +898,7 @@ function conflictRefusal(count: number, source: string, target: string): never {
 
 // Applies a person's choices to the conflicts of a merge.
 function resolve(
-  merge: ReturnType<typeof mergePages>,
+  merge: Awaited<ReturnType<typeof mergePages>>,
   resolutions: Record<string, PageMergeResolution>,
 ) {
   const known = new Set(merge.conflicts.map((c) => c.id));
@@ -2074,7 +2075,7 @@ async function mergeLines(
   const get = (id: string): PageSnapshot => snapshots.get(id)!;
   return {
     base: base!,
-    merge: mergePages(
+    merge: await mergePages(
       get(base!.id),
       get(line.headCommitId),
       get(from.headCommitId),

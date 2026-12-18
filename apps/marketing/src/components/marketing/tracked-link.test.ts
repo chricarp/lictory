@@ -1,8 +1,9 @@
 import assert from "node:assert/strict";
 import { afterEach, test } from "node:test";
-import type { MouseEvent, ReactElement } from "react";
+import type { ReactElement } from "react";
 
 import { configureAnalytics } from "@lictory/core/lib/analytics/client";
+import { trackCtaClicks } from "@lictory/marketing/behaviors/cta";
 import { TrackedLink } from "@lictory/marketing/components/marketing/tracked-link";
 import { repositoryUrl } from "@lictory/marketing/lib/get-started";
 
@@ -13,7 +14,7 @@ afterEach(() => {
   configureAnalytics(null);
 });
 
-void test("clicking a tracked link reports the CTA and still runs its own handler", () => {
+void test("a click on a tracked link reports the CTA without preventing navigation", () => {
   configureAnalytics({
     projectToken: "phc_test",
     host: "https://eu.i.posthog.com",
@@ -27,25 +28,39 @@ void test("clicking a tracked link reports the CTA and still runs its own handle
         captured.push([event, properties]),
     },
   };
-  let handled = 0;
   const link = TrackedLink({
     href: repositoryUrl,
     tracking: { cta: "github", placement: "open_source", page: "home" },
-    onClick: () => handled++,
     children: "View on GitHub",
-  }) as ReactElement<{
-    href: string;
-    onClick: (event: MouseEvent<HTMLAnchorElement>) => void;
-  }>;
-
-  // The destination is untouched and the click is not prevented.
+  }) as ReactElement<Record<string, unknown>>;
+  // The destination is untouched; the link carries what it reports.
   assert.equal(link.props.href, repositoryUrl);
-  let prevented = false;
-  link.props.onClick({
-    preventDefault: () => (prevented = true),
-  } as unknown as MouseEvent<HTMLAnchorElement>);
 
-  assert.equal(handled, 1);
+  // The rendered link, and its icon or text inside it.
+  const anchor = {
+    closest: (selector: string) => (selector === "a[data-cta]" ? anchor : null),
+    getAttribute: (name: string) => {
+      const value = link.props[name];
+      return typeof value === "string" ? value : null;
+    },
+  };
+  const inside = { closest: (selector: string) => anchor.closest(selector) };
+  const outside = { closest: () => null };
+  let listener: ((event: unknown) => void) | undefined;
+  const stop = trackCtaClicks({
+    addEventListener: (_type: string, handler: (event: unknown) => void) =>
+      (listener = handler),
+    removeEventListener: () => (listener = undefined),
+  } as unknown as Document);
+
+  let prevented = false;
+  const click = (target: unknown) =>
+    listener!({ target, preventDefault: () => (prevented = true) });
+  click(inside);
+  click(outside);
+  stop();
+
+  assert.equal(listener, undefined);
   assert.equal(prevented, false);
   assert.deepEqual(
     captured.map(([event, { cta, placement, page_type, href }]) => ({

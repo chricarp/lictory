@@ -93,6 +93,7 @@ import {
   useContentSearch,
 } from "@lictory/platform/components/workspace/content-search";
 import type { KnowledgeResult } from "@lictory/core/capabilities/product-knowledge";
+import { recentFirst } from "@lictory/platform/components/shell/palette-match";
 
 type Item = {
   id: string;
@@ -646,36 +647,50 @@ export function CommandPalette({
     projectOf,
   ]);
   const q = query.trim().toLowerCase();
-  const parsed = parseIdentifier(query);
+  const parsed = useMemo(() => parseIdentifier(query), [query]);
   const content = useContentSearch(userId, organization.id, query, !parsed);
+  // What a keystroke matches against, built once per item list: each
+  // keystroke is then one pass over lowercase strings.
+  const searchable = useMemo(
+    () => ({
+      entries: items
+        .filter((i) => !i.archivedAt)
+        .map((item) => {
+          const project = projectOf(item.projectId);
+          return {
+            item,
+            project,
+            id: identifier(project, item.number).toLowerCase(),
+            title: item.title.toLowerCase(),
+          };
+        }),
+      byId: new Map(items.map((i) => [i.id, i])),
+    }),
+    [items, projectOf],
+  );
   const matched = useMemo(() => {
-    const matchedItems = items
-      .filter((i) => !i.archivedAt)
-      .map((i) => ({ item: i, project: projectOf(i.projectId) }))
-      .filter(({ item, project }) => {
-        if (!q) return false;
-        const id = identifier(project, item.number).toLowerCase();
-        if (parsed)
-          return project?.key === parsed.key && item.number === parsed.number;
-        return id.includes(q) || item.title.toLowerCase().includes(q);
-      })
-      .sort((a, b) => b.item.updatedAt.localeCompare(a.item.updatedAt))
-      .slice(0, 12)
-      .map<Item>(({ item, project }) => ({
-        id: item.id,
-        label: item.title,
-        identifier: identifier(project, item.number),
-        group: "Items",
-        icon: <TypeIcon type={typeOf(delivery, item)} />,
-        run: () =>
-          go(
-            paths.item(
-              org,
-              project?.key ?? "",
-              identifier(project, item.number),
-            ),
-          ),
-      }));
+    const matchedItems = (
+      q
+        ? recentFirst(
+            searchable.entries,
+            ({ item, project, id, title }) =>
+              parsed
+                ? project?.key === parsed.key && item.number === parsed.number
+                : id.includes(q) || title.includes(q),
+            12,
+          )
+        : []
+    ).map<Item>(({ item, project }) => ({
+      id: item.id,
+      label: item.title,
+      identifier: identifier(project, item.number),
+      group: "Items",
+      icon: <TypeIcon type={typeOf(delivery, item)} />,
+      run: () =>
+        go(
+          paths.item(org, project?.key ?? "", identifier(project, item.number)),
+        ),
+    }));
     // Page titles of readable, active spaces.
     const matchedPages: Item[] = [];
     if (q && !parsed)
@@ -699,7 +714,7 @@ export function CommandPalette({
       ...matchedItems.map((i) => i.id),
       ...matchedPages.map((p) => p.id),
     ]);
-    const local = new Map(items.map((i) => [i.id, i]));
+    const local = searchable.byId;
     const fromContent: Item[] = [];
     for (const group of new Set(Object.values(contentGroups)))
       for (const r of content.results) {
@@ -796,13 +811,12 @@ export function CommandPalette({
       ],
     };
   }, [
-    items,
+    searchable,
     q,
     query,
     parsed,
     content.results,
     commands,
-    projectOf,
     go,
     org,
     delivery,

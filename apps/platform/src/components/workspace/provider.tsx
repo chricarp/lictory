@@ -78,6 +78,7 @@ import {
   useApplyMutation,
   usePendingTracker,
 } from "@lictory/platform/data/zero";
+import { StableLists } from "@lictory/platform/lib/stable-lists";
 
 export type Organization = Directory["organizations"][number];
 
@@ -142,6 +143,26 @@ const DeliveryContext = createContext<Delivery | null>(null);
 export function useDelivery() {
   const value = useContext(DeliveryContext);
   if (!value) throw new Error("useDelivery requires WorkspaceProvider.");
+  return value;
+}
+// People and roles change with the directory, not with every synchronized
+// row: avatars, names and pickers drawn on each row of a long list read them
+// here, so a change to one item does not re-render them all.
+export type WorkspacePeople = Pick<
+  WorkspaceContextValue,
+  | "userId"
+  | "directory"
+  | "memberName"
+  | "disciplineName"
+  | "disciplineIds"
+  | "capabilitiesIn"
+  | "canManage"
+  | "isAdmin"
+>;
+const PeopleContext = createContext<WorkspacePeople | null>(null);
+export function useWorkspacePeople() {
+  const value = useContext(PeopleContext);
+  if (!value) throw new Error("useWorkspacePeople requires WorkspaceProvider.");
   return value;
 }
 
@@ -412,23 +433,36 @@ export function WorkspaceProvider({
         (id ? disciplineNames.get(id) : undefined) ?? "Discipline",
     };
   }, [directory, userId, membership.role]);
+  // Lists that hold the same entities as before keep their identity, so a
+  // change to one work item leaves projects, labels and milestones (and
+  // what is derived from them) as they were.
+  const [stable] = useState(() => new StableLists());
   const lists = useMemo(() => {
     const all = Object.values(entities);
     const projects = byType(all, "project")
       .filter((p) => !p.archivedAt)
       .sort((a, b) => a.name.localeCompare(b.name));
     return {
-      projects: projects.length ? projects : directory.projects,
-      items: byType(all, "workItem"),
-      labels: byType(all, "label").sort((a, b) => a.name.localeCompare(b.name)),
-      milestones: byType(all, "milestone").sort(
-        (a, b) =>
-          (a.targetDate ?? "9").localeCompare(b.targetDate ?? "9") ||
-          a.name.localeCompare(b.name),
+      projects: stable.keep(
+        "projects",
+        projects.length ? projects : directory.projects,
       ),
-      relations: byType(all, "relation"),
+      items: stable.keep("items", byType(all, "workItem")),
+      labels: stable.keep(
+        "labels",
+        byType(all, "label").sort((a, b) => a.name.localeCompare(b.name)),
+      ),
+      milestones: stable.keep(
+        "milestones",
+        byType(all, "milestone").sort(
+          (a, b) =>
+            (a.targetDate ?? "9").localeCompare(b.targetDate ?? "9") ||
+            a.name.localeCompare(b.name),
+        ),
+      ),
+      relations: stable.keep("relations", byType(all, "relation")),
     };
-  }, [entities, directory.projects]);
+  }, [entities, directory.projects, stable]);
   const status = viewStatus(connection, complete);
   const view = useMemo<View>(
     () => ({
@@ -488,10 +522,16 @@ export function WorkspaceProvider({
     recovery,
     touchItem,
   ]);
+  const people = useMemo<WorkspacePeople>(
+    () => ({ userId, directory, ...roles }),
+    [userId, directory, roles],
+  );
   return (
     <WorkspaceContext.Provider value={value}>
       <DeliveryContext.Provider value={delivery}>
-        <AvatarImages members={directory.members}>{children}</AvatarImages>
+        <PeopleContext.Provider value={people}>
+          <AvatarImages members={directory.members}>{children}</AvatarImages>
+        </PeopleContext.Provider>
       </DeliveryContext.Provider>
     </WorkspaceContext.Provider>
   );
@@ -547,9 +587,15 @@ export function useItemView(itemId: string, enabled = true) {
     [orgView, merged, loaded, enabled],
   );
   const entities = useMemo<Entity[]>(() => Object.values(merged), [merged]);
+  // Reads the item's latest entities when called, so it keeps its identity
+  // (and the item context with it) while other items change.
+  const latest = useRef(merged);
+  useEffect(() => {
+    latest.current = merged;
+  }, [merged]);
   const mutate = useCallback(
-    (command: Command) => mutateWorkspace(command, merged),
-    [mutateWorkspace, merged],
+    (command: Command) => mutateWorkspace(command, latest.current),
+    [mutateWorkspace],
   );
   return { view, entities, mutate, loaded };
 }

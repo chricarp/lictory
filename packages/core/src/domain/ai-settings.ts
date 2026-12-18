@@ -9,8 +9,9 @@
 // - Every change is validated first (the same rules as the environment) and
 //   recorded in the instance audit log, without secrets.
 // - Each API and worker process keeps the resolved state in memory
-//   (`aiState()`); `watchAiSettings` notices a new version within seconds and
-//   refreshes the organizations' directories.
+//   (`aiState()`); a save announces itself on `lictory_ai_settings`, so
+//   `watchAiSettings` loads the new version at once and refreshes the
+//   organizations' directories.
 import { eq, sql } from "drizzle-orm";
 import * as s from "@lictory/core/db/schema";
 import {
@@ -53,8 +54,9 @@ import {
   InstanceAdminError,
   recordInstanceAudit,
   type InstanceActor,
-} from "@lictory/core/domain/instance-admin";
+} from "@lictory/core/domain/instance-audit";
 import { refreshAiAvailability } from "@lictory/core/domain/ai";
+import { listenForSignals } from "@lictory/core/jobs/listener";
 
 const ROW = "instance";
 // Bound as associated data: the ciphertext only decrypts as these settings.
@@ -164,6 +166,15 @@ export async function refreshAiState(db: Database) {
   return before.source !== next.source || before.version !== next.version;
 }
 
+// Every save is announced here (delivered after it commits); processes
+// listening reload at once.
+export const AI_SETTINGS_CHANNEL = "lictory_ai_settings";
+
+// A process also reloads this often, in case an announcement was missed in
+// a way its listener cannot notice (it reloads after every reconnect) or the
+// row changed without a save (a restored backup).
+const RELOAD_EVERY_MS = 5 * 60_000;
+
 /**
  * Keeps this process's state current: another replica (or the CLI) may save
  * new settings. Refreshes the directories when it changes. Returns a stop
@@ -173,6 +184,8 @@ export function watchAiSettings(
   db: Database,
   options: {
     intervalMs?: number;
+    // Where to LISTEN; the direct connection by default.
+    listenUrl?: string;
     log?: (event: string, detail: object) => void;
   } = {},
 ) {
@@ -189,15 +202,48 @@ export function watchAiSettings(
     propagated = current;
     if (refreshed) options.log?.("ai.settings_reloaded", { refreshed });
   };
-  const timer = setInterval(() => {
-    tick().catch((error: unknown) =>
-      options.log?.("ai.settings_reload_failed", {
-        reason: error instanceof Error ? error.message : String(error),
-      }),
-    );
-  }, options.intervalMs ?? 10_000);
+  // One reload at a time; a request while one runs reloads once more after.
+  let running: Promise<void> | undefined;
+  let again = false;
+  const reload = () => {
+    if (running) {
+      again = true;
+      return;
+    }
+    running = tick()
+      .catch((error: unknown) =>
+        options.log?.("ai.settings_reload_failed", {
+          reason: error instanceof Error ? error.message : String(error),
+        }),
+      )
+      .finally(() => {
+        running = undefined;
+        if (again) {
+          again = false;
+          reload();
+        }
+      });
+  };
+  const url =
+    options.listenUrl ??
+    (process.env.DATABASE_URL_UNPOOLED?.trim()
+      ? process.env.DATABASE_URL_UNPOOLED.trim()
+      : process.env.DATABASE_URL);
+  const listener = url
+    ? listenForSignals(url, AI_SETTINGS_CHANNEL, {
+        onSignal: reload,
+        // Announcements sent while not listening are gone, also those sent
+        // between this process's first read and its first LISTEN.
+        onListening: () => reload(),
+        onLost: () => undefined,
+      })
+    : undefined;
+  const timer = setInterval(reload, options.intervalMs ?? RELOAD_EVERY_MS);
   timer.unref();
-  return () => clearInterval(timer);
+  return () => {
+    clearInterval(timer);
+    void listener?.close();
+  };
 }
 
 function editable() {
@@ -407,6 +453,10 @@ export async function saveAiSettings(
     true,
   );
   setAiState(next);
+  // Other processes reload now (this one already has).
+  await db.execute(
+    sql`select pg_notify(${AI_SETTINGS_CHANNEL}, ${String(row!.version)})`,
+  );
   await refreshAiAvailability(db);
   return next;
 }

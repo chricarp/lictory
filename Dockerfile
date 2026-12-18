@@ -24,20 +24,26 @@ ARG PREVIOUS_PROXY_IMAGE=no-previous-assets
 FROM --platform=$BUILDPLATFORM oven/bun:1.4.5-slim@sha256:b780593f3e10918cbdaec3d5a08d52224b9198069a65eb47812085c2ec007643 AS bun
 
 # ---------------------------------------------------------------- build stages
+# The workspace manifests and the lockfile, in /src: what installs depend on.
+FROM bun AS manifests
+COPY package.json /src/package.json
+COPY apps/platform/package.json /src/apps/platform/package.json
+COPY apps/api/package.json /src/apps/api/package.json
+COPY apps/marketing/package.json /src/apps/marketing/package.json
+COPY apps/worker/package.json /src/apps/worker/package.json
+COPY apps/collaboration/package.json /src/apps/collaboration/package.json
+COPY packages/ui/package.json /src/packages/ui/package.json
+COPY packages/core/package.json /src/packages/core/package.json
+COPY packages/zero/package.json /src/packages/zero/package.json
+COPY bun.lock bunfig.toml /src/
+# Dependency patches the lockfile applies (patches/README.md).
+COPY patches /src/patches
+
 FROM --platform=$BUILDPLATFORM node:24.23-trixie-slim@sha256:83079001d4ca6bf276035aa1c7b819b9542fc87a858a4fdc52ccc014bbf92143 AS source
 COPY --from=bun /usr/local/bin/bun /usr/local/bin/bun
 ENV NEXT_TELEMETRY_DISABLED=1 DO_NOT_TRACK=1 CI=1
 WORKDIR /src
-COPY package.json package.json
-COPY apps/platform/package.json apps/platform/package.json
-COPY apps/api/package.json apps/api/package.json
-COPY apps/marketing/package.json apps/marketing/package.json
-COPY apps/worker/package.json apps/worker/package.json
-COPY apps/collaboration/package.json apps/collaboration/package.json
-COPY packages/ui/package.json packages/ui/package.json
-COPY packages/core/package.json packages/core/package.json
-COPY packages/zero/package.json packages/zero/package.json
-COPY bun.lock bunfig.toml ./
+COPY --from=manifests /src/ ./
 RUN --mount=type=cache,target=/root/.bun/install/cache \
     bun install --frozen-lockfile
 COPY . .
@@ -59,13 +65,7 @@ RUN bun run --filter @lictory/api build \
  && bun run --filter @lictory/collaboration build \
  && test -f apps/api/dist/index.js && test -f apps/api/dist/admin.js \
  && test -f apps/worker/dist/index.js \
- && test -f apps/collaboration/dist/index.js \
- && mkdir -p /manifests \
- && cp package.json bun.lock bunfig.toml /manifests/ \
- && for manifest in apps/*/package.json packages/*/package.json; do \
-      mkdir -p "/manifests/$(dirname "$manifest")"; \
-      cp "$manifest" "/manifests/$manifest"; \
-    done
+ && test -f apps/collaboration/dist/index.js
 
 FROM source AS migrate-build
 # One self-contained file: the locked, transactional runner and its safety
@@ -111,24 +111,22 @@ RUN --mount=type=cache,target=/src/apps/marketing/.next/cache \
 # ------------------------------------------- target-platform native packages
 FROM oven/bun:1.4.5-slim@sha256:b780593f3e10918cbdaec3d5a08d52224b9198069a65eb47812085c2ec007643 AS bun-target
 
-# Installs the workspace lockfile's exact versions for the target platform,
-# then keeps only the files the API, worker and collaboration bundles load
-# (traced like Next.js standalone output) and checks that the native packages
-# load.
+# The server bundles carry every npm package except the ones with native
+# binaries (deploy/docker/src/native-packages.mjs). This stage installs the
+# lockfile's exact versions for the target platform, keeps only the native
+# packages' files (traced like Next.js standalone output) and checks that
+# they load (the api stage checks again in the runtime image). It reads no
+# application code, so its layer is reused across releases until the
+# lockfile changes.
 FROM node:24.23-trixie-slim@sha256:83079001d4ca6bf276035aa1c7b819b9542fc87a858a4fdc52ccc014bbf92143 AS server-dependencies
 COPY --from=bun-target /usr/local/bin/bun /usr/local/bin/bun
 WORKDIR /src
-COPY --from=server-build /manifests/ ./
+COPY --from=manifests /src/ ./
 RUN --mount=type=cache,target=/root/.bun/install/cache \
     bun install --frozen-lockfile --ignore-scripts
-COPY --from=server-build /src/apps/api/dist ./apps/api/dist
-COPY --from=server-build /src/apps/worker/dist ./apps/worker/dist
-COPY --from=server-build /src/apps/collaboration/dist ./apps/collaboration/dist
 COPY deploy/docker/trace-runtime.mjs ./deploy/docker/trace-runtime.mjs
-COPY deploy/docker/src/optional-dependencies.mjs ./deploy/docker/src/optional-dependencies.mjs
-RUN node deploy/docker/trace-runtime.mjs /deps \
-      apps/api/dist/index.js apps/api/dist/admin.js apps/worker/dist/index.js \
-      apps/collaboration/dist/index.js
+COPY deploy/docker/src/native-packages.mjs deploy/docker/src/optional-dependencies.mjs ./deploy/docker/src/
+RUN node deploy/docker/trace-runtime.mjs /deps
 
 FROM node:24.23-trixie-slim@sha256:83079001d4ca6bf276035aa1c7b819b9542fc87a858a4fdc52ccc014bbf92143 AS marketing-dependencies
 WORKDIR /deps
@@ -148,23 +146,41 @@ RUN mkdir -p /srv/platform/current/assets
 FROM ${PREVIOUS_PROXY_IMAGE} AS previous-assets
 
 # ------------------------------------------------------------ runtime images
+# The servers' runtime: Debian and the node binary of the node image, without
+# its npm, corepack, yarn and C headers (31 MB on disk that no server process
+# runs). The api and migrate images share these layers.
+FROM node:24.23-trixie-slim@sha256:83079001d4ca6bf276035aa1c7b819b9542fc87a858a4fdc52ccc014bbf92143 AS node-target
+FROM debian:trixie-slim@sha256:8aa5a7bf5a1955bddbe7d74fcdd0b91ab30e74362a8b73af672b0481b35b44a0 AS runtime
+COPY --from=node-target /usr/local/bin/node /usr/local/bin/node
+RUN groupadd --gid 1000 node \
+ && useradd --uid 1000 --gid node --shell /bin/bash --create-home node
+
 # API, worker and collaboration service: node apps/api/dist/index.js |
 # node apps/worker/dist/index.js | node apps/collaboration/dist/index.js
-FROM node:24.23-trixie-slim@sha256:83079001d4ca6bf276035aa1c7b819b9542fc87a858a4fdc52ccc014bbf92143 AS api
+FROM runtime AS api
 # Preserve the project and bundled-source notices in distributed images.
 COPY LICENSE THIRD_PARTY_NOTICES.md /usr/share/licenses/lictory/
 COPY LICENSES /usr/share/licenses/lictory/bundled/
 ENV NODE_ENV=production PORT=3002 PLATFORM_DIST_DIR=/app/platform
 WORKDIR /app
 COPY --from=server-dependencies /deps/node_modules ./node_modules
+# The servers load the native packages with their first use, so prove here,
+# in the runtime they run in (this Debian and its libraries, not the build
+# stage's node image), that each one loads.
+RUN --mount=type=bind,source=deploy/docker/src/native-packages.mjs,target=/tmp/native-packages.mjs \
+    node --input-type=module -e "import { createRequire } from 'node:module'; import { nativePackages } from '/tmp/native-packages.mjs'; const load = createRequire('/app/index.js'); for (const name of nativePackages) load(name); console.log('Native packages load in the runtime image.')"
 COPY --from=server-build /src/apps/api/dist ./apps/api/dist
 COPY --from=server-build /src/apps/worker/dist ./apps/worker/dist
 COPY --from=server-build /src/apps/collaboration/dist ./apps/collaboration/dist
-COPY --from=platform-build /src/apps/platform/dist ./platform
+# The API renders the SPA's index.html as the document; the proxy serves every
+# other file of the build (apps/api/src/routes/public.ts).
+COPY --from=platform-build /src/apps/platform/dist/index.html ./platform/index.html
+# The health checks of the three services (bash, not a Node start).
+COPY --chmod=0755 deploy/docker/healthcheck /usr/local/bin/lictory-healthcheck
 USER node
 EXPOSE 3002
 HEALTHCHECK --start-interval=1s --interval=10s --timeout=5s --start-period=30s --retries=3 \
-  CMD ["node", "-e", "fetch('http://127.0.0.1:'+(process.env.PORT||3002)+'/readyz').then(r=>process.exit(r.ok?0:1),()=>process.exit(1))"]
+  CMD lictory-healthcheck /readyz "${PORT:-3002}"
 CMD ["node", "--enable-source-maps", "apps/api/dist/index.js"]
 
 FROM node:24.23-trixie-slim@sha256:83079001d4ca6bf276035aa1c7b819b9542fc87a858a4fdc52ccc014bbf92143 AS marketing
@@ -182,7 +198,7 @@ HEALTHCHECK --start-interval=1s --interval=15s --timeout=5s --start-period=20s -
 CMD ["node", "apps/marketing/server.js"]
 
 # Runs pending migrations once and exits (deploy/compose.production.yaml `migrate`).
-FROM node:24.23-trixie-slim@sha256:83079001d4ca6bf276035aa1c7b819b9542fc87a858a4fdc52ccc014bbf92143 AS migrate
+FROM runtime AS migrate
 # Preserve the project and bundled-source notices in distributed images.
 COPY LICENSE THIRD_PARTY_NOTICES.md /usr/share/licenses/lictory/
 COPY LICENSES /usr/share/licenses/lictory/bundled/
@@ -191,22 +207,33 @@ WORKDIR /app
 COPY --from=migrate-build /out/migrate.mjs ./migrate.mjs
 COPY --from=migrate-build /out/database.mjs ./database.mjs
 COPY --from=migrate-build /out/backfills ./backfills
-COPY drizzle ./drizzle
+# The runner reads the journal and the SQL files; drizzle-kit's schema
+# snapshots (drizzle/meta/*_snapshot.json, 32 MB) are for generating them.
+COPY drizzle/*.sql ./drizzle/
+COPY drizzle/meta/_journal.json ./drizzle/meta/_journal.json
 USER node
 CMD ["node", "migrate.mjs"]
 
-# Reverse proxy with the SPA's static files (deploy/proxy/Caddyfile).
-FROM caddy:2.11-alpine@sha256:003a97808e781aa9f7e75cc2f43d34d461099031faf5e20faefb9f61126836f0 AS proxy
+# Caddy's binary without the file capability the official image gives it.
+# Ports 80/443 are bound via the net.ipv4.ip_unprivileged_port_start sysctl
+# (compose), so the binary needs no file capability; with all capabilities
+# dropped, a capability-bearing binary could not even be executed. Removed in
+# a stage of its own: removed in the proxy image, the change would store the
+# 47 MB binary a second time on top of the base image's copy.
+FROM caddy:2.11-alpine@sha256:003a97808e781aa9f7e75cc2f43d34d461099031faf5e20faefb9f61126836f0 AS caddy
+RUN apk add --no-cache libcap-utils && setcap -r /usr/bin/caddy
+
+# Reverse proxy with the SPA's static files (deploy/proxy/Caddyfile): the
+# Alpine release the Caddy image is built on, with what that image adds and
+# the proxy uses (CA certificates, MIME types) and the binary above.
+FROM alpine:3.24.4@sha256:f59abe656b692d901e184be3445e084786602108599d2a51d229c0f5a48c71bf AS proxy
 # Preserve the project and bundled-source notices in distributed images.
 COPY LICENSE THIRD_PARTY_NOTICES.md /usr/share/licenses/lictory/
 COPY LICENSES /usr/share/licenses/lictory/bundled/
-# Ports 80/443 are bound via the net.ipv4.ip_unprivileged_port_start sysctl
-# (compose), so the binary needs no file capability; with all capabilities
-# dropped, a capability-bearing binary could not even be executed.
-RUN apk add --no-cache --virtual .setcap libcap-utils \
- && setcap -r /usr/bin/caddy && apk del .setcap \
+RUN apk add --no-cache ca-certificates mailcap \
  && addgroup -S -g 10001 caddy && adduser -S -D -u 10001 -G caddy caddy \
  && mkdir -p /data /config && chown caddy:caddy /data /config
+COPY --from=caddy /usr/bin/caddy /usr/bin/caddy
 ENV XDG_DATA_HOME=/data XDG_CONFIG_HOME=/config
 COPY deploy/proxy/Caddyfile /etc/caddy/Caddyfile
 COPY --from=previous-assets /srv/platform/current/assets /srv/platform/previous/assets
@@ -214,8 +241,11 @@ COPY --from=platform-build /src/apps/platform/dist /srv/platform/current
 # The API renders index.html (social previews); the proxy never serves it.
 RUN rm -f /srv/platform/current/index.html
 USER caddy
+WORKDIR /srv
+EXPOSE 80 443 443/udp
 HEALTHCHECK --start-interval=1s --interval=10s --timeout=5s --start-period=10s --retries=3 \
   CMD ["wget", "-q", "-O", "/dev/null", "http://127.0.0.1:2019/config/"]
+CMD ["caddy", "run", "--config", "/etc/caddy/Caddyfile", "--adapter", "caddyfile"]
 
 # Backup, restore and monitoring tooling (deploy/backup, deploy/monitor), plus
 # the release's deployment bundle that deploy.sh installs on the server.

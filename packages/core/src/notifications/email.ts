@@ -1,9 +1,7 @@
 import { paths } from "@lictory/core/lib/paths";
 import { and, eq, sql } from "drizzle-orm";
 import { platformUrl } from "@lictory/core/lib/auth-base-url";
-import { createElement } from "react";
 import * as s from "@lictory/core/db/schema";
-import { NotificationEmail } from "@lictory/core/emails/notification-email";
 import type { EmailBrand } from "@lictory/core/emails/components/auth-email-layout";
 import { emailBrand } from "@lictory/core/branding/server";
 import { sendEmail, type OutgoingEmail } from "@lictory/core/lib/mailer";
@@ -149,6 +147,11 @@ export async function dispatchNotificationEmails(
     const preferencesUrl = `${baseUrl}${paths.notificationSettings(n.orgSlug)}`;
     try {
       const brand = await brandOf(n.orgId, n.orgName);
+      // React and the templates load with the first email, not at boot.
+      const [{ createElement }, { NotificationEmail }] = await Promise.all([
+        import("react"),
+        import("@lictory/core/emails/notification-email"),
+      ]);
       await send({
         to: n.email,
         subject: title ? `${headline}: ${title}` : headline,

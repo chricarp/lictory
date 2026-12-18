@@ -1,10 +1,9 @@
-import { S3Client } from "@aws-sdk/client-s3";
 import {
   storageSettings,
   type StorageSettings,
 } from "@lictory/core/storage/config";
 import { StorageConfigurationError } from "@lictory/core/storage/errors";
-import { s3Storage, type ObjectStorage } from "@lictory/core/storage/s3";
+import type { ObjectStorage } from "@lictory/core/storage/s3";
 
 export type { ObjectStorage } from "@lictory/core/storage/s3";
 
@@ -41,20 +40,45 @@ export function storage(): ObjectStorage {
 }
 
 export function objectStorage(settings: StorageSettings): ObjectStorage {
-  return s3Storage(
-    new S3Client({
-      region: settings.region,
-      endpoint: settings.endpoint,
-      forcePathStyle: settings.forcePathStyle,
-      // The SDK's default CRC32 checksums would sign a checksum of the empty
-      // body into presigned uploads; many S3-compatible services reject them.
-      requestChecksumCalculation: "WHEN_REQUIRED",
-      responseChecksumValidation: "WHEN_REQUIRED",
-      credentials: {
-        accessKeyId: settings.accessKeyId,
-        secretAccessKey: settings.secretAccessKey,
+  // The AWS SDK loads with the first file operation, not with the server;
+  // the settings were validated before (storageConfiguration).
+  let loaded: Promise<ObjectStorage> | undefined;
+  const load = () =>
+    (loaded ??= Promise.all([
+      import("@aws-sdk/client-s3"),
+      import("@lictory/core/storage/s3"),
+    ]).then(
+      ([{ S3Client }, { s3Storage }]) =>
+        s3Storage(
+          new S3Client({
+            region: settings.region,
+            endpoint: settings.endpoint,
+            forcePathStyle: settings.forcePathStyle,
+            // The SDK's default CRC32 checksums would sign a checksum of the
+            // empty body into presigned uploads; many S3-compatible services
+            // reject them.
+            requestChecksumCalculation: "WHEN_REQUIRED",
+            responseChecksumValidation: "WHEN_REQUIRED",
+            credentials: {
+              accessKeyId: settings.accessKeyId,
+              secretAccessKey: settings.secretAccessKey,
+            },
+          }),
+          settings.bucket,
+        ),
+      (error: unknown) => {
+        loaded = undefined;
+        throw error;
       },
-    }),
-    settings.bucket,
-  );
+    ));
+  return {
+    presignUpload: async (key, contentType, size) =>
+      (await load()).presignUpload(key, contentType, size),
+    presignDownload: async (key, filename, mimeType, inline) =>
+      (await load()).presignDownload(key, filename, mimeType, inline),
+    stat: async (key) => (await load()).stat(key),
+    copy: async (sourceKey, destinationKey) =>
+      (await load()).copy(sourceKey, destinationKey),
+    delete: async (key) => (await load()).delete(key),
+  };
 }

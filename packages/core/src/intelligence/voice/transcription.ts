@@ -2,7 +2,6 @@ import { createHash } from "node:crypto";
 import { z } from "zod";
 import { CapabilityError } from "@lictory/core/capabilities/core";
 import { env } from "@lictory/core/lib/env";
-import { experimental_transcribe as transcribe } from "ai";
 import {
   dictationConfig,
   OPENAI_REALTIME_URL,
@@ -13,7 +12,6 @@ import {
   transcriptionModel,
   transcriptionOptions,
 } from "@lictory/core/ai/provider";
-import { describeProviderError } from "@lictory/core/ai/analyzer";
 
 // Dictation for the Litto composer, in one of two modes (the provider
 // decides, contracts/ai-provider.ts):
@@ -161,6 +159,8 @@ export async function transcribeSegment(
       "A dictated clip must be between 0 and 30 seconds long.",
     );
   try {
+    // The AI SDK loads with the first clip, not at API boot.
+    const { experimental_transcribe: transcribe } = await import("ai");
     const result = await transcribe({
       model: await transcriptionModel(config),
       audio,
@@ -176,6 +176,7 @@ export async function transcribeSegment(
     // An empty clip (silence) is not a failure.
     if (error instanceof Error && error.name.includes("NoTranscriptGenerated"))
       return { text: "" };
+    const { describeProviderError } = await import("@lictory/core/ai/analyzer");
     throw new CapabilityError(
       "unavailable",
       error instanceof EndpointRefused

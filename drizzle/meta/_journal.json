@@ -533,6 +533,34 @@
       "when": 1797299042171,
       "tag": "0075_agent_session_parent",
       "breakpoints": true
+    },
+    {
+      "idx": 76,
+      "version": "7",
+      "when": 1797388890490,
+      "tag": "0076_work_item_hot_updates",
+      "breakpoints": true
+    },
+    {
+      "idx": 77,
+      "version": "7",
+      "when": 1797388925682,
+      "tag": "0077_unused_work_item_indexes",
+      "breakpoints": true
+    },
+    {
+      "idx": 78,
+      "version": "7",
+      "when": 1797396241318,
+      "tag": "0078_redundant_prefix_indexes",
+      "breakpoints": true
+    },
+    {
+      "idx": 79,
+      "version": "7",
+      "when": 1797443739930,
+      "tag": "0079_draft_snapshots_out_of_line",
+      "breakpoints": true
     }
   ]
 }

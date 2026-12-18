@@ -20,7 +20,7 @@ import { Button } from "@lictory/ui/button";
 import { Tooltip } from "@lictory/ui/tooltip";
 import { Badge } from "@lictory/ui/primitives";
 import { useWorkspace } from "@lictory/platform/components/workspace/provider";
-import { CreateProject } from "@lictory/platform/components/workspace/onboarding";
+import { CreateProject } from "@lictory/platform/components/workspace/create-project";
 import {
   InlineError,
   ReadOnlyNotice,

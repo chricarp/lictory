@@ -20,6 +20,7 @@ import {
 } from "@lictory/core/factory/protocol";
 import {
   authenticateRunner,
+  claimProbe,
   heartbeat,
   registerRunner,
   type RunnerRow,
@@ -36,7 +37,7 @@ import {
   sessionWorkspace,
   startRun,
 } from "@lictory/core/factory/sessions";
-import { waitForSignal } from "@lictory/core/factory/signals";
+import { RECHECK_MS, watchSignals } from "@lictory/core/factory/signals";
 import { limit, noStore } from "@lictory/api/middleware";
 import { tokenBuckets } from "@lictory/api/token-bucket";
 
@@ -137,23 +138,38 @@ const inputsRequest = startRequest.extend({
   wait: z.number().int().min(0).max(MAX_POLL_SECONDS).default(MAX_POLL_SECONDS),
 });
 
-// Long-polls `check` until it yields or the wait ends; wakes early on a
-// Factory signal matching `match`.
+// Long-polls `check` until it yields or the wait ends. A watch on Factory
+// signals matching `match` is set before each check, so what commits while
+// the check runs wakes the wait; while the process's signal connection is
+// up nothing else is read until a signal, `due` (milliseconds until the
+// clock alone makes the check worth running, from the last check) or the
+// deadline. A check that found nothing although `ready` said it might waits
+// for a signal or a few seconds before trying again.
 async function poll<T>(
   c: Context,
   seconds: number,
-  check: () => Promise<T | null>,
-  match: Parameters<typeof waitForSignal>[0],
+  check: () => Promise<
+    { found: T } | { found: null; dueMs: number | null; ready?: boolean }
+  >,
+  match: Parameters<typeof watchSignals>[0],
 ) {
   const deadline = Date.now() + seconds * 1000;
   const abort = c.req.raw.signal;
   for (;;) {
-    const found = await check();
-    if (found !== null) return found;
-    const left = deadline - Date.now();
-    if (left <= 0 || abort.aborted) return null;
-    // Signals wake the wait; the periodic check covers lost signals.
-    await waitForSignal(match, Math.min(left, 3_000), abort);
+    const watch = watchSignals(match);
+    try {
+      const result = await check();
+      if (!("dueMs" in result)) return result.found;
+      const left = deadline - Date.now();
+      if (left <= 0 || abort.aborted) return null;
+      const { dueMs, ready } = result;
+      await watch.wait(
+        Math.max(0, Math.min(left, ready ? RECHECK_MS : (dueMs ?? Infinity))),
+        abort,
+      );
+    } finally {
+      watch.close();
+    }
   }
 }
 
@@ -192,7 +208,17 @@ export function runnerRoutes() {
       const assignment = await poll(
         c,
         wait,
-        () => claimSession(db, runner),
+        async () => {
+          // One statement while idle; the claim's transaction only when a
+          // session could be claimed or a lease or work limit ran out.
+          const probe = await claimProbe(db, runner);
+          const due = probe.dueMs !== null && probe.dueMs <= 0;
+          if (!probe.queued && !due) return { found: null, dueMs: probe.dueMs };
+          const found = await claimSession(db, runner);
+          return found
+            ? { found }
+            : { found: null, dueMs: probe.dueMs, ready: true };
+        },
         (signal) => signal.organizationId === runner.organizationId,
       );
       return (
@@ -242,10 +268,15 @@ export function runnerRoutes() {
         wait,
         async () => {
           const current = await sessionStatusForRunner(db, runner, id);
-          // Read again only when something new may be there.
-          if (current && current.inputSequence <= after) return null;
+          // Read again only when something new may be there. Checked every
+          // few seconds even with signals: losing the session to a stop
+          // or a revocation sends none.
+          if (current && current.inputSequence <= after)
+            return { found: null, dueMs: null, ready: true };
           const next = await readInputs(db, runner, id, leaseToken, after);
-          return next.inputs.length ? next : null;
+          return next.inputs.length
+            ? { found: next }
+            : { found: null, dueMs: null, ready: true };
         },
         (signal) => signal.sessionId === id,
       );

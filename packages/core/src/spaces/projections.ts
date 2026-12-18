@@ -564,7 +564,7 @@ async function lineRows(
         ),
       );
     for (const p of state.pullRequests) {
-      const evaluation = evaluatePullRequest(state, p, snapshots);
+      const evaluation = await evaluatePullRequest(state, p, snapshots);
       rows.push(
         row(
           {

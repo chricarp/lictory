@@ -21,14 +21,14 @@ import { handleProblem, normalizeHandle } from "@lictory/core/lib/handles";
 import { paths } from "@lictory/core/lib/paths";
 import { useWorkspace } from "@lictory/platform/components/workspace/provider";
 import { MutationRejected } from "@lictory/platform/data/mutations";
-import { useFinishSetup } from "@lictory/platform/routes/organization";
+import { useFinishSetup } from "@lictory/platform/components/workspace/finish-setup";
 import {
   OnboardingFrame,
   OnboardingHeading,
   Steps,
   setupLabels,
 } from "@lictory/platform/components/workspace/onboarding-frame";
-import { ProjectFields } from "@lictory/platform/components/workspace/onboarding";
+import { ProjectFields } from "@lictory/platform/components/workspace/create-project";
 import {
   defaultInviteDiscipline,
   draftKey,

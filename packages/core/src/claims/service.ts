@@ -57,6 +57,7 @@ import {
   applyMutation,
   authorize,
   delegation,
+  insertReceipt,
   isAdmin,
   itemSummaries,
   lock,
@@ -65,6 +66,7 @@ import {
   type Actor,
   type Database,
   type Tx,
+  writerPreamble,
 } from "@lictory/core/domain/service";
 import { signalWork } from "@lictory/core/jobs/signal";
 
@@ -100,20 +102,15 @@ async function write<T extends Record<string, unknown>>(
 ): Promise<T & { mutationId: string; replayed: boolean }> {
   return db.transaction(async (tx) => {
     await lock(tx, organizationId);
-    const membership = await authorize(tx, actor.userId, organizationId);
     const id = mutationId ?? crypto.randomUUID();
+    const {
+      membership,
+      receipt: previous,
+      roster,
+    } = await writerPreamble(tx, actor.userId, organizationId, id);
     const fingerprint = createHash("sha256")
       .update(JSON.stringify({ operation, input }))
       .digest("hex");
-    const [previous] = await tx
-      .select()
-      .from(s.syncMutation)
-      .where(
-        and(
-          eq(s.syncMutation.organizationId, organizationId),
-          eq(s.syncMutation.id, id),
-        ),
-      );
     if (previous) {
       if (
         previous.userId !== actor.userId ||
@@ -129,20 +126,20 @@ async function write<T extends Record<string, unknown>>(
         replayed: true,
       };
     }
-    const roster = await organizationDirectory(tx, organizationId);
     const result = await run(tx, {
       roster,
       admin: isAdmin(membership),
       mutationId: id,
       now: new Date(),
     });
-    await tx.insert(s.syncMutation).values({
+    await insertReceipt(
+      tx,
       organizationId,
       id,
-      userId: actor.userId,
+      actor.userId,
       fingerprint,
-      summary: result,
-    });
+      result,
+    );
     return { ...result, mutationId: id, replayed: false };
   });
 }
@@ -278,18 +275,42 @@ export async function projectFacts(
   now: Date,
   options: { ignoreClaimId?: string; itemId?: string } = {},
 ): Promise<ProjectFacts> {
-  const entities = options.itemId
-    ? [
-        ...(await itemSummaries(
-          tx,
-          organizationId,
-          projectId,
-          roster,
-          await lineage(tx, organizationId, options.itemId),
-        )),
-        ...(await claimOrganizationEntities(tx, organizationId, projectId)),
-      ]
-    : await snapshot(tx, { organizationId, projectId });
+  // The rows and the blocking relations do not depend on each other: they
+  // are sent together.
+  const [entities, blocks] = await Promise.all([
+    options.itemId
+      ? Promise.all([
+          lineage(tx, organizationId, options.itemId).then((ids) =>
+            itemSummaries(tx, organizationId, projectId, roster, ids),
+          ),
+          claimOrganizationEntities(tx, organizationId, projectId),
+        ]).then(([summaries, claimRows]) => [...summaries, ...claimRows])
+      : snapshot(tx, { organizationId, projectId }),
+    tx
+      .select({
+        fromId: s.workItemRelation.fromId,
+        toId: s.workItemRelation.toId,
+      })
+      .from(s.workItemRelation)
+      .where(
+        and(
+          eq(s.workItemRelation.organizationId, organizationId),
+          eq(s.workItemRelation.kind, "blocks"),
+          inArray(
+            s.workItemRelation.toId,
+            tx
+              .select({ id: s.workItem.id })
+              .from(s.workItem)
+              .where(
+                and(
+                  eq(s.workItem.organizationId, organizationId),
+                  eq(s.workItem.projectId, projectId),
+                ),
+              ),
+          ),
+        ),
+      ),
+  ]);
   const project = entities.find(
     (e): e is EntityOf<"project"> => e.type === "project" && e.id === projectId,
   );
@@ -299,30 +320,6 @@ export async function projectFacts(
     (e): e is EntityOf<"workItem"> => e.type === "workItem",
   );
   const claims = entities.filter((e): e is ClaimEntity => e.type === "claim");
-  const blocks = await tx
-    .select({
-      fromId: s.workItemRelation.fromId,
-      toId: s.workItemRelation.toId,
-    })
-    .from(s.workItemRelation)
-    .where(
-      and(
-        eq(s.workItemRelation.organizationId, organizationId),
-        eq(s.workItemRelation.kind, "blocks"),
-        inArray(
-          s.workItemRelation.toId,
-          tx
-            .select({ id: s.workItem.id })
-            .from(s.workItem)
-            .where(
-              and(
-                eq(s.workItem.organizationId, organizationId),
-                eq(s.workItem.projectId, projectId),
-              ),
-            ),
-        ),
-      ),
-    );
   const byId = new Map<string, ClaimabilityItem>(items.map((i) => [i.id, i]));
   // Blockers count by their status, which their rows hold.
   const blocking = options.itemId
@@ -825,37 +822,31 @@ const isExpired = (claim: ClaimRow, now: Date) =>
 
 // ------------------------------------------------------------- claiming
 
-// Starts work under a claim that holds the item: records the statuses and
-// moves the item to the project's first started status through
-// `applyMutation`, attributed to the agent acting for its owner.
-async function startWork(
-  tx: Tx,
-  claim: ClaimRow,
-  actor: Actor,
-  roster: Roster,
-  mutationId: string,
-) {
-  const started = firstStatus(roster, claim.projectId, "started");
+// The started status claimed work moves into: the project's first.
+function startedStatus(roster: Roster, projectId: string) {
+  const started = firstStatus(roster, projectId, "started");
   if (!started)
     throw new DomainError(
       "validation",
       "The workflow has no active started status to move claimed work into.",
     );
-  await tx
-    .update(s.workItemClaim)
-    .set({ startedStatusId: started.id })
-    .where(
-      and(
-        eq(s.workItemClaim.organizationId, claim.organizationId),
-        eq(s.workItemClaim.id, claim.id),
-      ),
-    );
+  return started;
+}
+
+// Starts work under a claim that holds the item and already records the
+// started status (`startedStatus`): moves the item there through
+// `applyMutation`, attributed to the agent acting for its owner.
+async function startWork(
+  tx: Tx,
+  claim: ClaimRow,
+  actor: Actor,
+  mutationId: string,
+) {
   await command(tx, actor, claim.organizationId, mutationId, {
     type: "updateWorkItem",
     workItemId: claim.workItemId,
-    statusId: started.id,
+    statusId: claim.startedStatusId!,
   });
-  return started;
 }
 
 export async function claimItem(
@@ -939,6 +930,7 @@ export async function claimItem(
       )
         throw refusal(key, verdict);
       const leaseExpiresAt = new Date(now.getTime() + CLAIM_LEASE_MS);
+      const started = startedStatus(roster, row.projectId);
       const [claim] = await tx
         .insert(s.workItemClaim)
         .values({
@@ -953,14 +945,14 @@ export async function claimItem(
           state: "active",
           leaseExpiresAt,
           fromStatusId: item.statusId,
+          startedStatusId: started.id,
           createdAt: now,
         })
         .returning();
-      const started = await startWork(
+      await startWork(
         tx,
         claim!,
         actor,
-        roster,
         derivedMutationId(mutationId, "start"),
       );
       await recordActivity(tx, {

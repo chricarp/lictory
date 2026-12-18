@@ -454,7 +454,7 @@ timeouts even when Caddy considers the configuration valid.
 
 | Check                       | Where                                                                                                                     |
 | --------------------------- | ------------------------------------------------------------------------------------------------------------------------- |
-| API liveness / readiness    | `GET /healthz`, `GET /readyz` (container health check uses `/readyz`)                                                     |
+| API liveness / readiness    | `GET /healthz`, `GET /readyz` (container health check uses `/readyz`; the database answered within 30 s)                  |
 | zero-cache                  | `GET /keepalive` inside the network (health check, monitor)                                                               |
 | Collaboration               | `GET /livez`, `GET /readyz` inside the network (health check uses `/readyz`: owner lock held, not shutting down)          |
 | Worker, proxy               | Container health checks                                                                                                   |
@@ -532,13 +532,15 @@ several replicas depends on whether its state lives in PostgreSQL:
   with `FOR UPDATE SKIP LOCKED` plus a lease, chat runs with `SKIP LOCKED`,
   AI runs with a lease taken under the organization lock, and automatic
   cycles under the organization lock. Each replica LISTENs on `lictory_work`
-  and also polls.
+  and plans what the clock makes due.
 - **`migrate`: one at a time.** A one-shot job. An advisory lock makes a second
   run wait and then fail without applying anything.
 - **`zero-cache`: no.** One process holds the SQLite replica on its volume and
-  the replication slot. Running more needs Zero's multi-node setup (a
-  replication manager plus view syncers sharing a replica backup), which this
-  deployment does not configure.
+  the replication slot; its sync workers (`ZERO_NUM_SYNC_WORKERS`, default 2)
+  run as processes of their own, each serving its share of the clients on one
+  core. Two carry about 150 active clients in the 1 GB limit (peak 0.9 GB).
+  Running more needs Zero's multi-node setup (a replication manager plus view
+  syncers sharing a replica backup), which this deployment does not configure.
 - **`collaboration`: no.** Editors of one draft must share one in-memory
   room, so exactly one instance serves an installation. It holds a
   session-level PostgreSQL advisory lock on its unpooled connection; a second
@@ -568,7 +570,8 @@ it, every visitor shares one counter.
 Each API replica opens up to 10 database connections plus one LISTEN
 connection. Each worker replica opens `WORKER_DB_POOL_MAX` (4) plus one.
 The collaboration service opens up to 10 plus its LISTEN and owner-lock
-connections.
+connections. The API and collaboration service close pooled connections
+that stay idle for a minute, the worker those idle for 45 seconds.
 Before you add replicas, check the total against PostgreSQL's
 `max_connections`. The gateway's and zero-cache's upstreams are the `api`
 service name. Make sure each replica is reachable under that name and passes
