@@ -18,41 +18,25 @@ void test("a transaction started behind a full pipeline keeps its connection, an
   const table = `begin_${crypto.randomUUID().replaceAll("-", "")}`;
   const watch = postgres(url, { max: 1, onnotice: () => undefined });
   await watch`create table ${watch(table)} (n int)`;
-  const outcomes = { ok: 0, failed: [] as string[] };
-  let writes = 0;
+  const sql = postgres(url, { max: 2 });
   try {
-    // However many queries are in flight, some BEGIN lands exactly at the
-    // limit on one of the two connections.
-    for (let queued = 95; queued <= 210; queued++) {
-      const sql = postgres(url, { max: 2, onnotice: () => undefined });
-      try {
-        await Promise.all([sql`select 1 as warm`, sql`select 2 as warm`]);
-        const work: Promise<unknown>[] = [];
-        for (let i = 0; i < queued; i++) work.push(sql`select ${i}::int as i`);
-        work.push(
-          sql
-            .begin((tx) => tx`select 1`)
-            .then(
-              () => outcomes.ok++,
-              (error: { code?: string }) =>
-                outcomes.failed.push(error.code ?? "error"),
-            ),
-        );
-        await Promise.all(work);
-        await Promise.all([
-          sql`insert into ${sql(table)} values (${queued})`,
-          sql`insert into ${sql(table)} values (${queued})`,
-        ]);
-        writes += 2;
-      } finally {
-        await sql.end({ timeout: 1 });
-      }
+    // Hold one connection and warm the other. execute() dispatches each
+    // query in order before any responses arrive. With one active query
+    // and 99 waiting, BEGIN fills the driver's 100-entry sent queue.
+    const held = await sql.reserve();
+    try {
+      await sql`select 1`;
+      const work = Array.from({ length: 100 }, () => sql`select 1`.execute());
+      await Promise.all([...work, sql.begin((tx) => tx`select 1`)]);
+      await sql`insert into ${sql(table)} values (1)`;
+    } finally {
+      held.release();
     }
-    assert.deepEqual(outcomes.failed, []);
     const [row] = await watch<{ count: number }[]>`
       select count(*)::int as count from ${watch(table)}`;
-    assert.equal(row?.count, writes);
+    assert.equal(row?.count, 1);
   } finally {
+    await sql.end({ timeout: 1 });
     await watch`drop table if exists ${watch(table)}`;
     await watch.end();
   }
