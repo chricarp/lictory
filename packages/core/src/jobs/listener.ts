@@ -11,6 +11,12 @@ import {
 export function createJobDatabase(url: string, options: { max: number }) {
   const client = postgres(url, {
     max: options.max,
+    // A connection idle for 45 s closes: each one holds a PostgreSQL backend
+    // with the catalog cache and plan of the work planner (jobs/due.ts),
+    // which reads every queue's table. The pool hands out its longest-idle
+    // connection first, so an idle worker would keep all of them; longer
+    // than the planner's 30 s period, so the last one stays open.
+    idle_timeout: 45,
     onnotice: () => undefined,
   });
   return {
