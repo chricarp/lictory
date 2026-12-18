@@ -166,9 +166,14 @@ function preloadAppShell(): Plugin {
         const files = [...closure(layouts)].filter(
           (name) => !initial.has(name),
         );
-        const script = `(function(){if(${authPaths}.test(location.pathname))return;${JSON.stringify(
-          files.map((name) => `/${name}`),
-        )}.forEach(function(h){var l=document.createElement("link");l.rel="modulepreload";l.crossOrigin="";l.href=h;document.head.appendChild(l)})})()`;
+        // Escaped as wherever JSON goes into a script element: a file name
+        // can then never close the element or end a line of the script.
+        const hrefs = JSON.stringify(files.map((name) => `/${name}`))
+          .replaceAll("<", "\\u003c")
+          .replaceAll(">", "\\u003e")
+          .replaceAll(" ", "\\u2028")
+          .replaceAll(" ", "\\u2029");
+        const script = `(function(){if(${authPaths}.test(location.pathname))return;${hrefs}.forEach(function(h){var l=document.createElement("link");l.rel="modulepreload";l.crossOrigin="";l.href=h;document.head.appendChild(l)})})()`;
         return [{ tag: "script", children: script, injectTo: "head" }];
       },
     },
