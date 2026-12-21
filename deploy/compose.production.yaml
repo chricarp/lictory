@@ -275,7 +275,7 @@ services:
       DATABASE_MONITORING_URL: postgresql://lictory_ops:${LICTORY_OPS_PASSWORD:?}@postgres:5432/${LICTORY_DB_NAME:?}
 
   zero-cache:
-    image: ${ZERO_IMAGE:-rocicorp/zero:1.12.0@sha256:213d3bc4c667458c2ca6b65c963db4e484298dc25586f3cd93033bbdeaf32cb1}
+    image: ${ZERO_IMAGE:-rocicorp/zero:1.13.0@sha256:4ffcd77c763252d7c5eb011fe74023c10f437d80d0037eb15812dc70a88a0320}
     <<: *hardening
     restart: unless-stopped
     networks: [internal]
