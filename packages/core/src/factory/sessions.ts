@@ -749,7 +749,7 @@ export async function startSessionIn(
         },
       },
     ]);
-    const session = await updateSession(tx, row!.id, {
+    const session = await updateSession(tx, row!, {
       eventSequence: sequence,
     });
     await projectSession(tx, session);
@@ -821,7 +821,7 @@ export async function sendSessionMessageIn(
     const eventSequence = await appendEvents(tx, session, [
       { type: "user_message", data },
     ]);
-    const row = await updateSession(tx, session.id, {
+    const row = await updateSession(tx, session, {
       inputSequence,
       eventSequence,
     });
@@ -862,7 +862,7 @@ export async function interruptSession(
         },
       },
     ]);
-    const row = await updateSession(tx, session.id, {
+    const row = await updateSession(tx, session, {
       inputSequence,
       eventSequence,
     });
@@ -906,7 +906,7 @@ export async function cancelSession(
       },
     ]);
     await endRun(tx, session);
-    const row = await updateSession(tx, session.id, {
+    const row = await updateSession(tx, session, {
       status: "canceled",
       inputSequence,
       eventSequence,
@@ -1041,7 +1041,7 @@ export async function retrySession(
         },
       },
     ]);
-    const row = await updateSession(tx, session.id, {
+    const row = await updateSession(tx, session, {
       status: "queued",
       inputSequence,
       eventSequence,
@@ -1408,7 +1408,7 @@ export async function answerApproval(
           ]
         : []),
     ]);
-    const row = await updateSession(tx, session.id, {
+    const row = await updateSession(tx, session, {
       inputSequence,
       eventSequence,
       ...(resume ? { status: "running" as const } : {}),
@@ -1498,7 +1498,7 @@ export async function askPerson(
             },
           ]),
     ]);
-    const row = await updateSession(tx, session.id, {
+    const row = await updateSession(tx, session, {
       eventSequence,
       status: "waiting",
     });
@@ -1835,7 +1835,7 @@ export async function claimSession(
           ]);
           const row = await updateSession(
             tx,
-            session.id,
+            session,
             {
               status: "failed",
               error: `${agent.name}'s owner is no longer a member of the organization.`,
@@ -1881,7 +1881,7 @@ export async function claimSession(
         ]);
         const row = await updateSession(
           tx,
-          session.id,
+          session,
           {
             status: "assigned",
             runnerId: runner.id,
@@ -1994,7 +1994,7 @@ export async function startRun(
     ]);
     const row = await updateSession(
       tx,
-      session.id,
+      session,
       {
         status: "running",
         startedAt: now,
@@ -2170,7 +2170,7 @@ export async function appendRunnerEvents(
     ]);
     const row = await updateSession(
       tx,
-      session.id,
+      session,
       {
         runnerSequence: fresh.at(-1)!.seq,
         eventSequence,
@@ -2382,7 +2382,7 @@ export async function completeRun(
           : await changedFileCount(tx, session.id);
       const row = await updateSession(
         tx,
-        session.id,
+        session,
         {
           status: body.outcome,
           resultSummary: summary,
@@ -2455,7 +2455,7 @@ export async function releaseRun(
     await endRun(tx, session);
     const row = await updateSession(
       tx,
-      session.id,
+      session,
       {
         status: "queued",
         runnerId: null,
@@ -2512,7 +2512,7 @@ export async function recordSessionRepository(
     const session = await lockSession(tx, organizationId, sessionId);
     if (!session || session.repositoryId === repositoryId) return;
     if (session.repositoryId) return;
-    const row = await updateSession(tx, session.id, { repositoryId });
+    const row = await updateSession(tx, session, { repositoryId });
     await projectSession(tx, row);
   });
 }
@@ -2546,7 +2546,7 @@ export async function recordSessionPullRequestRefused(
     const sequence = await appendEvents(tx, session, [
       { type: "error", data: { message, key } },
     ]);
-    const row = await updateSession(tx, session.id, {
+    const row = await updateSession(tx, session, {
       eventSequence: sequence,
     });
     await projectSession(tx, row);
@@ -2604,7 +2604,7 @@ export async function recordContinuedPullRequest(
         },
       },
     ]);
-    const row = await updateSession(tx, session.id, {
+    const row = await updateSession(tx, session, {
       pullRequestId: pullRequest.id,
       pullRequestUrl: pullRequest.url,
       eventSequence,
@@ -2665,7 +2665,7 @@ export async function recordSessionPullRequest(
       },
     },
   ]);
-  const row = await updateSession(tx, session.id, {
+  const row = await updateSession(tx, session, {
     pullRequestId: input.pullRequestId,
     pullRequestUrl: input.url,
     eventSequence,
@@ -2777,7 +2777,7 @@ export async function recoverExpiredSessions(
       await endRun(tx, session);
       const row = await updateSession(
         tx,
-        session.id,
+        session,
         {
           status: exhausted ? "failed" : "queued",
           runnerId: exhausted ? session.runnerId : null,
@@ -2872,7 +2872,7 @@ async function stopOvertimeSessions(
       await endRun(tx, session);
       const row = await updateSession(
         tx,
-        session.id,
+        session,
         {
           status: "failed",
           leaseToken: null,
@@ -2936,7 +2936,7 @@ export async function parkHostedSession(
     if (usage)
       await projectSession(
         tx,
-        await updateSession(tx, session.id, withRunUsage(session, usage)),
+        await updateSession(tx, session, withRunUsage(session, usage)),
       );
     return { status: session.status };
   });
