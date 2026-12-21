@@ -226,7 +226,7 @@ RUN apk add --no-cache libcap-utils && setcap -r /usr/bin/caddy
 # Reverse proxy with the SPA's static files (deploy/proxy/Caddyfile): the
 # Alpine release the Caddy image is built on, with what that image adds and
 # the proxy uses (CA certificates, MIME types) and the binary above.
-FROM alpine:3.24.4@sha256:f59abe656b692d901e184be3445e084786602108599d2a51d229c0f5a48c71bf AS proxy
+FROM alpine:3.25.0@sha256:69447917796609cfd4bc55d0e4989e311549510ca3c5ee4eb768e25dce5f78bc AS proxy
 # Preserve the project and bundled-source notices in distributed images.
 COPY LICENSE THIRD_PARTY_NOTICES.md /usr/share/licenses/lictory/
 COPY LICENSES /usr/share/licenses/lictory/bundled/
