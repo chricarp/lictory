@@ -1,11 +1,13 @@
 const LINKS = new Set(["a", "Link", "TrackedLink"]);
 const BUTTONS = new Set(["button", "Button"]);
 
+/** @param {{ type?: string, name?: string } | null | undefined} node */
 function jsxName(node) {
   if (!node || node.type !== "JSXIdentifier") return null;
-  return node.name;
+  return node.name ?? null;
 }
 
+/** @param {any} node */
 function isRenderRoot(node) {
   const container = node.parent;
   const attribute = container?.parent;
@@ -19,7 +21,7 @@ function isRenderRoot(node) {
 
 const rule = {
   meta: {
-    type: "problem",
+    type: /** @type {const} */ ("problem"),
     docs: {
       description:
         "Disallow nested interactive controls such as a button inside a link.",
@@ -32,10 +34,12 @@ const rule = {
         'A <{{inner}}> inside <{{outer}}> nests two controls. Use <Button render={<Link href="…" />}> or keep the button and the link as siblings.',
     },
   },
+  /** @param {import("eslint").Rule.RuleContext} context */
   create(context) {
     /** @type {(string | null)[]} */
     const stack = [];
     return {
+      /** @param {any} node */
       JSXElement(node) {
         const name = jsxName(node.openingElement.name);
         const ancestors = isRenderRoot(node) ? stack.slice(0, -1) : stack;
