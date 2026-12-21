@@ -21,6 +21,16 @@ updates:
       # message types speak one protocol: they move together.
       hocuspocus:
         patterns: ["@hocuspocus/*"]
+      # Next.js and its ESLint packages ship together. The development group
+      # only sees eslint-config-next, so a grouped lint bump must not leave
+      # the runtime behind.
+      next:
+        patterns: ["next", "@next/*", "eslint-config-next"]
+      # Tiptap's editor packages share one document model. y-tiptap follows
+      # the collaboration binding, not this line.
+      tiptap:
+        patterns: ["@tiptap/*"]
+        exclude-patterns: ["@tiptap/y-tiptap"]
     # TypeScript 7 ships no JavaScript compiler API, and typescript-eslint
     # (type-aware lint, also loaded by eslint-config-next) refuses to load on
     # it. Lift this once a typescript-eslint release supports TypeScript 7
