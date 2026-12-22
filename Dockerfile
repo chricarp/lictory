@@ -223,10 +223,11 @@ CMD ["node", "migrate.mjs"]
 FROM caddy:2.11-alpine@sha256:003a97808e781aa9f7e75cc2f43d34d461099031faf5e20faefb9f61126836f0 AS caddy
 RUN apk add --no-cache libcap-utils && setcap -r /usr/bin/caddy
 
-# Reverse proxy with the SPA's static files (deploy/proxy/Caddyfile): the
-# Alpine release the Caddy image is built on, with what that image adds and
-# the proxy uses (CA certificates, MIME types) and the binary above.
-FROM alpine:3.24.4@sha256:f59abe656b692d901e184be3445e084786602108599d2a51d229c0f5a48c71bf AS proxy
+# Reverse proxy with the SPA's static files (deploy/proxy/Caddyfile): Alpine
+# with what the Caddy image adds and the proxy uses (CA certificates, MIME
+# types) and the binary above, which is static, so the Alpine release need not
+# match the Caddy image's.
+FROM alpine:3.25.0@sha256:69447917796609cfd4bc55d0e4989e311549510ca3c5ee4eb768e25dce5f78bc AS proxy
 # Preserve the project and bundled-source notices in distributed images.
 COPY LICENSE THIRD_PARTY_NOTICES.md /usr/share/licenses/lictory/
 COPY LICENSES /usr/share/licenses/lictory/bundled/

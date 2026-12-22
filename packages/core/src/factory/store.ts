@@ -246,7 +246,7 @@ export async function lockSession(
 // retry starts over) is taken as given.
 export async function updateSession(
   tx: Tx,
-  id: string,
+  session: Pick<SessionRow, "id" | "organizationId">,
   values: Partial<typeof s.agentSession.$inferInsert>,
   now = new Date(),
 ) {
@@ -268,9 +268,18 @@ export async function updateSession(
   const [row] = await tx
     .update(s.agentSession)
     .set({ ...values, ...clock, updatedAt: new Date() })
-    .where(eq(s.agentSession.id, id))
+    .where(
+      and(
+        eq(s.agentSession.organizationId, session.organizationId),
+        eq(s.agentSession.id, session.id),
+      ),
+    )
     .returning();
-  return row!;
+  if (!row)
+    throw new Error(
+      `No agent session ${session.id} in organization ${session.organizationId}.`,
+    );
+  return row;
 }
 
 // Expires every pending approval of a session that stopped.

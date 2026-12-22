@@ -10,12 +10,12 @@
     "typecheck": "tsc --noEmit -p ."
   },
   "dependencies": {
-    "@hocuspocus/server": "4.9.0",
+    "@hocuspocus/server": "4.10.0",
     "@lictory/core": "workspace:*",
     "postgres": "^3.4.9"
   },
   "devDependencies": {
-    "@hocuspocus/provider": "4.9.0",
+    "@hocuspocus/provider": "4.10.0",
     "drizzle-orm": "^0.45.4"
   },
   "license": "MIT"
