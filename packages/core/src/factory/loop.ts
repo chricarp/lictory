@@ -456,7 +456,7 @@ async function tellSession(
     },
     { type: "user_message", data },
   ]);
-  const row = await updateSession(tx, session.id, {
+  const row = await updateSession(tx, session, {
     inputSequence: sequence,
     eventSequence,
   });
@@ -699,7 +699,7 @@ const resumer = (): SessionResumer => ({
         ]);
         await projectSession(
           tx,
-          await updateSession(tx, session.id, { eventSequence }),
+          await updateSession(tx, session, { eventSequence }),
         );
       }
       const [policy] = await tx
@@ -781,7 +781,7 @@ const resumer = (): SessionResumer => ({
       ]);
       await expireApprovals(tx, session.id);
       await revokeSessionTokens(tx, session.id);
-      const row = await updateSession(tx, session.id, {
+      const row = await updateSession(tx, session, {
         status: "canceled",
         eventSequence,
         completedAt: new Date(),
