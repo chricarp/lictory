@@ -10,6 +10,7 @@ import { Textarea } from "@ui-sdk/react/textarea";
 import { MissingState } from "@lictory/ui/status-page";
 import {
   CircleStop,
+  ExternalLink,
   GitBranch,
   GitPullRequest,
   Hand,
@@ -443,6 +444,16 @@ export function SessionView() {
               <Meta icon={<Server />} label="Runner">
                 {runner.name}
               </Meta>
+            )}
+            {session.jobUrl && (
+              <a
+                href={session.jobUrl}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="inline-flex items-center gap-1 rounded-sm text-foreground focus-ring outline-none hover:underline"
+              >
+                Open Shift job <ExternalLink aria-hidden size={12} />
+              </a>
             )}
             {agent && <Meta>{harnessLabel(agent.harness)}</Meta>}
           </>

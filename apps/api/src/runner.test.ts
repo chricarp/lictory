@@ -147,6 +147,34 @@ void test("a runner registers, claims a session on a lease, streams fenced event
     403,
   );
 
+  const beat = await post(
+    "/heartbeat",
+    { ...machine, sessions: [] },
+    credential,
+  );
+  const { capabilities } = (await beat.json()) as {
+    capabilities: { harnesses: string[] };
+  };
+  for (const id of ["copilot", "antigravity", "grok", "kiro", "pi", "acp"])
+    assert.ok(capabilities.harnesses.includes(id));
+  assert.equal(
+    (
+      await post(
+        "/heartbeat",
+        {
+          ...machine,
+          harnesses: capabilities.harnesses.map((id) => ({
+            id,
+            version: null,
+          })),
+          sessions: [],
+        },
+        credential,
+      )
+    ).status,
+    200,
+  );
+
   // Nothing queued: the long-poll answers "nothing yet".
   assert.equal((await post("/claim", { wait: 0 }, credential)).status, 204);
 

@@ -223,6 +223,7 @@ export function setSessionCompletionListener(
 export async function sessionPushed(completion: SessionCompletion) {
   try {
     await completionListener.pushed(completion);
+    return true;
   } catch (error) {
     console.error(
       JSON.stringify({
@@ -231,5 +232,6 @@ export async function sessionPushed(completion: SessionCompletion) {
         error: error instanceof Error ? error.message : String(error),
       }),
     );
+    return false;
   }
 }

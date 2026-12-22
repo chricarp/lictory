@@ -323,6 +323,8 @@ export function sessionEntity(
     repositoryId: row.repositoryId,
     baseBranch: row.baseBranch,
     branch: row.branch,
+    ...(row.jobUrl && { jobUrl: row.jobUrl }),
+    ...(row.headSha && { headSha: row.headSha }),
     channelId: row.channelId,
     threadRootMessageId: row.threadRootMessageId,
     // Continues → this session ← continued by: both ways on its page.

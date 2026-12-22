@@ -12,6 +12,7 @@ import {
   completeRequest,
   eventsRequest,
   heartbeatRequest,
+  runnerCapabilities,
   limits,
   modelRequest,
   registerRequest,
@@ -194,9 +195,10 @@ export function runnerRoutes() {
   app.post(
     "/api/runner/v1/heartbeat",
     limit(64 * 1024),
-    handle(async (runner, c) =>
-      heartbeat(db, runner, await body(c, heartbeatRequest)),
-    ),
+    handle(async (runner, c) => ({
+      ...(await heartbeat(db, runner, await body(c, heartbeatRequest))),
+      capabilities: runnerCapabilities,
+    })),
   );
 
   // Long-polls for an assignment; 204 when nothing was claimable in time.
@@ -240,7 +242,10 @@ export function runnerRoutes() {
     "/api/runner/v1/sessions/:id/events",
     limit(limits.batchBytes + 64 * 1024),
     handle(async (runner, c) => {
-      const { leaseToken, events, usage } = await body(c, eventsRequest);
+      const { leaseToken, events, usage, jobUrl } = await body(
+        c,
+        eventsRequest,
+      );
       return appendRunnerEvents(
         db,
         runner,
@@ -249,6 +254,7 @@ export function runnerRoutes() {
         events,
         undefined,
         usage,
+        jobUrl,
       );
     }),
   );

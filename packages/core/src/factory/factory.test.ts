@@ -1,3 +1,4 @@
+import { eventsRequest } from "@lictory/core/factory/protocol";
 import assert from "node:assert/strict";
 import { after, before, test } from "node:test";
 import { and, eq } from "drizzle-orm";
@@ -36,11 +37,13 @@ import {
   modelAccess,
   readInputs,
   recoverExpiredSessions,
+  publishPendingBranches,
   releaseRun,
   startRun,
 } from "@lictory/core/factory/sessions";
 import {
   setSessionThreadPublisher,
+  setSessionCompletionListener,
   type SessionThreadEvent,
 } from "@lictory/core/factory/ports";
 import type {
@@ -908,11 +911,10 @@ void test("a session records what each run used; a repeated report counts once",
   const total = { inputTokens: 26_000, outputTokens: 2_000, turns: 10 };
   assert.deepEqual(done.usage, total);
   assert.deepEqual(await projected(), total);
-  // A completion sent again (its answer lost) is refused and adds nothing.
-  await refused(
-    completeRun(db, machineRow, session.id, body, expired),
-    "conflict",
-    "lease_lost",
+  // A completion sent again (its answer lost) returns the same result.
+  assert.deepEqual(
+    await completeRun(db, machineRow, session.id, body, expired),
+    done,
   );
   assert.deepEqual(await projected(), total);
   assert.equal(
@@ -2079,6 +2081,12 @@ void test("a runner agent asks a person with its session token; the session wait
       type: "status",
       data: { phase: "awaiting_message", message: "Waiting for the answer." },
     },
+    // Even knowing its key, a runner cannot withdraw an askPerson question.
+    {
+      seq: 2,
+      type: "status",
+      data: { phase: "request_closed", requestId: approval!.requestKey },
+    },
   ]);
   assert.deepEqual(
     (
@@ -2572,4 +2580,148 @@ void test("an agent works at most its limit of sessions at once, also when runne
   ]);
   const next = (await claimSession(db, machines[0]!))!;
   assert.equal((await sessionRow(next.sessionId)).agentId, forge.id);
+});
+
+void test("a runner withdraws its own outstanding request without making a decision", async () => {
+  const owner = await user("Rita");
+  const org = await organization(owner);
+  const agent = await createAgent(owner, org);
+  const r = await runner(owner, org, false);
+  const session = await start(owner, org, agent.id);
+  const { leaseToken } = (await claimSession(db, r))!;
+  await startRun(db, r, session.id, leaseToken);
+  const ask = (seq: number, requestId: string) => ({
+    seq,
+    type: "approval_request",
+    data: { requestId, title: "Run tests?", tool: "shell", input: "bun test" },
+  });
+  const close = (seq: number, requestId: string) => ({
+    seq,
+    type: "status",
+    data: { phase: "request_closed", requestId },
+  });
+  const jobUrl = "https://shift.example.test/jobs/job_123";
+  for (const unsafe of [
+    "javascript:alert(1)",
+    "https://user@shift.example.test/jobs/123",
+    jobUrl + "?token=secret",
+    jobUrl + "#secret",
+    "http://shift.example.test/jobs/job_123",
+  ])
+    assert.equal(
+      eventsRequest.safeParse({
+        leaseToken,
+        events: [ask(1, "a")],
+        jobUrl: unsafe,
+      }).success,
+      false,
+    );
+  await appendRunnerEvents(
+    db,
+    r,
+    session.id,
+    leaseToken,
+    [ask(1, "a"), ask(2, "b")],
+    undefined,
+    undefined,
+    jobUrl,
+  );
+  const first = await appendRunnerEvents(
+    db,
+    r,
+    session.id,
+    leaseToken,
+    [close(3, "a")],
+    undefined,
+    undefined,
+    jobUrl + "x",
+  );
+  assert.equal(first.status, "waiting");
+  const second = await appendRunnerEvents(db, r, session.id, leaseToken, [
+    close(4, "b"),
+    close(5, "a"),
+  ]);
+  assert.equal(second.status, "running");
+  const row = await sessionRow(session.id);
+  assert.equal(row.jobUrl, jobUrl);
+  const requests = await db
+    .select()
+    .from(s.agentApproval)
+    .where(
+      and(
+        eq(s.agentApproval.organizationId, org),
+        eq(s.agentApproval.sessionId, session.id),
+      ),
+    );
+  assert.equal(requests.length, 2);
+  for (const request of requests) {
+    assert.equal(request.status, "expired");
+    assert.equal(request.decidedById, null);
+  }
+  assert.equal(
+    (await eventsOf(session.id)).some((e) => e.type === "approval_answer"),
+    false,
+  );
+});
+
+void test("only the original completion can replay and the worker recovers a missed publication once", async () => {
+  const owner = await user("Kim");
+  const org = await organization(owner);
+  const agent = await createAgent(owner, org);
+  const r = await runner(owner, org, false);
+  const session = await start(owner, org, agent.id);
+  const { leaseToken } = (await claimSession(db, r))!;
+  const body = {
+    leaseToken,
+    lastSeq: 0,
+    outcome: "completed" as const,
+    summary: "Ready",
+    branch: "work/task",
+    headSha: "a".repeat(40),
+  };
+  let calls = 0;
+  let delivered = "";
+  setSessionCompletionListener({
+    pushed: async (completion) => {
+      calls++;
+      if (calls === 1) throw new Error("Temporary interruption");
+      delivered = completion.sessionId;
+    },
+  });
+  try {
+    await refused(
+      completeRun(db, r, session.id, { ...body, branch: undefined }),
+      "validation",
+    );
+    const result = await completeRun(db, r, session.id, body);
+    assert.equal(result.headSha, body.headSha);
+    assert.equal("completionReceipt" in result, false);
+    assert.equal("pendingPublication" in result, false);
+    const before = await eventsOf(session.id);
+    assert.deepEqual(await completeRun(db, r, session.id, body), result);
+    for (const changed of [
+      { headSha: "b".repeat(40) },
+      { summary: "Changed" },
+      { leaseToken: "stale" },
+    ])
+      await refused(
+        completeRun(db, r, session.id, { ...body, ...changed }),
+        "conflict",
+        "lease_lost",
+      );
+    assert.deepEqual(await eventsOf(session.id), before);
+    assert.equal(calls, 1);
+    const due = (await sessionRow(session.id)).publicationDueAt!;
+    assert.ok(due);
+    await Promise.all([
+      publishPendingBranches(db, 10, undefined, due),
+      publishPendingBranches(db, 10, undefined, due),
+    ]);
+    assert.equal(delivered, session.id);
+    assert.equal(calls, 2);
+    assert.equal((await sessionRow(session.id)).pendingPublication, null);
+    assert.equal(await publishPendingBranches(db, 10, undefined, due), 0);
+  } finally {
+    setSessionCompletionListener(null);
+  }
 });

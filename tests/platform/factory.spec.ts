@@ -10,6 +10,7 @@ import {
   registerRunner,
 } from "@lictory/core/factory/runners";
 import {
+  appendRunnerEvents,
   claimSession,
   completeRun,
   startRun,
@@ -337,6 +338,7 @@ test("a person continues a completed session in a new one on its branch, linked 
   const ownerId = seeded.owner.id;
   const organizationId = seeded.organizationId;
   // A session that completed on a runner, recorded as the runner would.
+  const jobUrl = "https://shift.example.test/jobs/job_123";
   const parent = await withDb(async (db) => {
     const agent = await createAgent(db, ownerId, organizationId, {
       name: "Forge",
@@ -375,18 +377,38 @@ test("a person continues a completed session in a new one on its branch, linked 
     );
     const lease = (await claimSession(db, machine))!;
     await startRun(db, machine, session.id, lease.leaseToken);
+    await appendRunnerEvents(
+      db,
+      machine,
+      session.id,
+      lease.leaseToken,
+      [{ seq: 1, type: "message", data: { text: "Preparing the changelog." } }],
+      undefined,
+      undefined,
+      jobUrl,
+    );
     await completeRun(db, machine, session.id, {
       leaseToken: lease.leaseToken,
       outcome: "completed",
       summary: "Added CHANGES.md.",
       branch: session.branch!,
-      lastSeq: 0,
+      lastSeq: 1,
     });
     return session;
   });
   await signIn(page, seeded.owner.email);
   await page.goto(`/${seeded.slug}/factory/sessions/${parent.id}`);
   const header = page.locator("[data-page-header]");
+  const job = page.getByRole("link", { name: "Open Shift job" });
+  await expect(job).toHaveAttribute("href", jobUrl);
+  await page
+    .context()
+    .route(jobUrl, (route) => route.fulfill({ body: "Shift job" }));
+  const opened = page.waitForEvent("popup");
+  await job.press("Enter");
+  const shift = await opened;
+  await expect(shift).toHaveURL(jobUrl);
+  await shift.close();
   // A completed session is not messaged; it is continued.
   await expect(page.getByLabel("Message the agent")).toBeHidden();
   await header.getByRole("button", { name: "Continue…" }).click();
@@ -405,6 +427,7 @@ test("a person continues a completed session in a new one on its branch, linked 
   ).toBeVisible();
   const meta = page.locator("[data-session-meta]");
   await expect(meta).toContainText(parent.branch!);
+  await expect(job).toHaveCount(0);
 
   // Both pages link to each other; the earlier one is continued once.
   await meta.getByRole("link", { name: "Continues earlier session" }).click();

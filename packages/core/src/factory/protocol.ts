@@ -37,12 +37,23 @@ export const limits = {
 
 // ------------------------------------------------------------- harnesses
 
-export const harnessIds = [
+export const cliHarnessIds = [
   "claude-code",
   "codex",
   "opencode",
   "gemini",
   "lictory",
+] as const;
+// Third-party runners advertise additional harnesses only after the
+// server has confirmed the names it accepts in its heartbeat response.
+export const harnessIds = [
+  ...cliHarnessIds,
+  "copilot",
+  "antigravity",
+  "grok",
+  "kiro",
+  "pi",
+  "acp",
 ] as const;
 export type HarnessId = (typeof harnessIds)[number];
 export const harnessLabels: Record<HarnessId, string> = {
@@ -51,6 +62,12 @@ export const harnessLabels: Record<HarnessId, string> = {
   opencode: "OpenCode",
   gemini: "Gemini CLI",
   lictory: "Lictory (built in)",
+  copilot: "GitHub Copilot",
+  antigravity: "Antigravity",
+  grok: "Grok Build",
+  kiro: "Kiro",
+  pi: "Pi",
+  acp: "ACP agent",
 };
 
 export const isolationModes = ["host", "container"] as const;
@@ -97,6 +114,7 @@ export const runnerEventTypes = [
 export const runnerPhases = {
   awaitingMessage: "awaiting_message",
   working: "working",
+  requestClosed: "request_closed",
 } as const;
 
 const text = (max: number) => z.string().max(max * 2);
@@ -155,6 +173,7 @@ export const runnerEventData = {
   summary: z.object({ text: text(limits.text) }),
   status: z.object({
     phase: z.string().max(80),
+    requestId: z.string().min(1).max(200).optional(),
     message: z.string().max(1000).optional(),
   }),
 } satisfies Record<(typeof runnerEventTypes)[number], z.ZodType>;
@@ -326,7 +345,24 @@ export const heartbeatRequest = machineReport.extend({
     .nullable()
     .optional(),
 });
+export const runnerCapabilities = {
+  harnesses: harnessIds,
+  jobUrl: true,
+  headSha: true,
+  completionReceipt: true,
+  requestClosed: true,
+} as const;
 export const heartbeatResponse = z.object({
+  capabilities: z
+    .object({
+      harnesses: z.array(z.string()),
+      jobUrl: z.boolean(),
+      headSha: z.boolean(),
+      completionReceipt: z.boolean(),
+      requestClosed: z.boolean(),
+    })
+    .partial()
+    .optional(),
   serverTime: z.string(),
   leases: z.array(
     z.object({
@@ -391,7 +427,24 @@ export const releaseRequest = leased.extend({
   usage: sessionUsage.optional(),
 });
 
+// This becomes a public link in the session. Never carry credentials,
+// query parameters or fragments into a projection.
+export const shiftJobUrl = z
+  .url()
+  .max(2048)
+  .refine((value) => {
+    if (!URL.canParse(value)) return false;
+    const url = new URL(value);
+    return (
+      value === url.origin + url.pathname &&
+      (url.protocol === "https:" ||
+        (url.protocol === "http:" &&
+          ["localhost", "127.0.0.1", "[::1]"].includes(url.hostname))) &&
+      /^\/jobs\/[a-zA-Z0-9_-]+$/.test(url.pathname)
+    );
+  });
 export const eventsRequest = leased.extend({
+  jobUrl: shiftJobUrl.optional(),
   events: z.array(z.unknown()).min(1).max(limits.batchEvents),
   // The run's usage so far, when its harness reports it (optional: older
   // runners do not send it).
@@ -426,11 +479,13 @@ export const inputsResponse = z.object({
   inputs: z.array(sessionInput),
 });
 
+export const pushedSha = z.string().regex(/^[0-9a-f]{40}(?:[0-9a-f]{24})?$/i);
 export const completeRequest = leased.extend({
   outcome: z.enum(["completed", "failed"]),
   summary: z.string().max(limits.text).optional(),
   error: z.string().max(4000).optional(),
   branch: z.string().max(250).optional(),
+  headSha: pushedSha.optional(),
   // Events the runner wrote, so the server knows none are missing.
   lastSeq: z.number().int().nonnegative(),
   // What the run consumed, when its harness reports it.

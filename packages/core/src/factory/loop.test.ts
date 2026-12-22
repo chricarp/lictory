@@ -539,12 +539,41 @@ void test("replies steer only for the requester and the owner; approvals only th
   )!;
   assert.equal((answered.payload as { status: string }).status, "approved");
 
+  // A local answer withdraws only the still-open card. A late withdrawal
+  // cannot replace a person's earlier decision on another request.
+  await appendRunnerEvents(db, f.runner, session!.id, assignment.leaseToken, [
+    {
+      seq: 4,
+      type: "approval_request",
+      data: { requestId: "r2", title: "Which test suite?" },
+    },
+  ]);
+  await appendRunnerEvents(db, f.runner, session!.id, assignment.leaseToken, [
+    {
+      seq: 5,
+      type: "status",
+      data: { phase: "request_closed", requestId: "r1" },
+    },
+    {
+      seq: 6,
+      type: "status",
+      data: { phase: "request_closed", requestId: "r2" },
+    },
+  ]);
+  const cards = (await f.thread(root))
+    .map((m) => m.payload as { type?: string; status?: string } | null)
+    .filter((card) => card?.type === "agentApproval");
+  assert.deepEqual(
+    cards.map((card) => card?.status),
+    ["approved", "expired"],
+  );
+
   // The summary arrives in the thread when the session completes.
   await completeRun(db, f.runner, session!.id, {
     leaseToken: assignment.leaseToken,
     outcome: "completed",
     summary: "Migrated refunds, kept the old column.",
-    lastSeq: 3,
+    lastSeq: 6,
   });
   const final = await f.thread(root);
   assert.equal(

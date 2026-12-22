@@ -478,6 +478,29 @@ signal), polls re-check every 3 seconds, so a lost signal only delays. Each runn
 requests, refilled at 20 per second) in each API process; registration is
 limited per client address.
 
+### Optional runner capabilities
+
+Register and send the first heartbeat using only the original harness names.
+The heartbeat response can include `capabilities`. Use only the features it
+advertises. An older server omits this object and accepts the original v1
+messages. The CLI runner continues to report its own five harnesses.
+
+- `harnesses` lists the names the server accepts on later heartbeats. Shift
+  can also report `copilot`, `antigravity`, `grok`, `kiro`, `pi` and `acp`.
+- `jobUrl` lets an events batch link the session to its Shift job. The first
+  link sticks for that attempt. Use HTTPS (HTTP only on loopback), the path
+  `/jobs/<id>`, and no credentials, query or fragment.
+- `requestClosed` lets Shift send a `status` event with phase
+  `request_closed` and the original `requestId`. This expires a matching
+  runner request answered in Shift. It cannot grant permission, override a
+  person's answer or withdraw an `askPerson` question.
+- `headSha` accepts the full pushed commit ID alongside the branch on
+  completion. It records the runner's report. Delivery checks still use
+  evidence from the code host.
+- `completionReceipt` allows the same runner to repeat the identical
+  completion after losing the response. A private digest binds the result
+  to that lease and payload. The replay makes no writes.
+
 ### Leases and fencing
 
 A claim (`FOR UPDATE SKIP LOCKED` on the oldest eligible queued session:
@@ -892,8 +915,10 @@ they change in place without a revision.
 - `SessionWorkspaceResolver` (`setSessionWorkspaceResolver`): repositories
   and credentials, from Code.
 - `SessionCompletionListener` (`setSessionCompletionListener`): called after
-  a completion that reported a pushed branch committed; Code opens its pull
-  request. `recordSessionPullRequest(tx, …)` runs in Code's outbox
+  a completion that reported a pushed branch commits. The same transaction
+  saves the publication request. The worker retries undelivered requests
+  with a one-minute lease. Code opens the pull request through its outbox,
+  keyed by session and attempt. `recordSessionPullRequest(tx, …)` runs in Code's outbox
   transaction (exclusive organization lock) and `publishSessionPullRequest`
   after it: the card's payload gains the pull request and the agent posts
   "Opened pull request …" once. "Completed" still moves nothing in delivery.

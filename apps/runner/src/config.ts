@@ -4,7 +4,7 @@ import { dirname, join } from "node:path";
 import { z } from "zod";
 import {
   HEARTBEAT_SECONDS,
-  harnessIds,
+  cliHarnessIds,
   isolationModes,
 } from "@lictory/core/factory/protocol";
 // The product version, which release builds set in the root package.json
@@ -71,7 +71,9 @@ export const configSchema = z.object({
     .default("workspace-write"),
   // Keep a session's worktree after it ends (for inspection).
   keepWorktrees: z.boolean().default(false),
-  harnesses: z.partialRecord(z.enum(harnessIds), harnessSettings).default({}),
+  harnesses: z
+    .partialRecord(z.enum(cliHarnessIds), harnessSettings)
+    .default({}),
 });
 export type RunnerConfig = z.infer<typeof configSchema>;
 

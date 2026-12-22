@@ -656,7 +656,7 @@ export const agentApproval = stateMachine({
     approved: "Approved by a person.",
     denied: "Denied by a person.",
     answered: "Answered in words by a person (a question, not a permission).",
-    expired: "The session ended before anyone answered.",
+    expired: "The session ended or the runner closed the request.",
   },
   steps: {
     answer: {
@@ -666,7 +666,7 @@ export const agentApproval = stateMachine({
       refused: (state) => `This request was already ${state}.`,
     },
     expire: {
-      does: "Expire when its session ends",
+      does: "Expire when its session ends or the runner closes the request",
       from: ["pending"],
       to: "expired",
       automatic: true,

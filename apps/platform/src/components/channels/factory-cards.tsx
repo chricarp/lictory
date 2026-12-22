@@ -558,7 +558,9 @@ function ApprovalCard({ card: approval }: { card: ApprovalCardPayload }) {
                 ? `Denied by ${memberName(approval.decidedById)}`
                 : approval.status === "answered"
                   ? `Answered by ${memberName(approval.decidedById)}`
-                  : "Expired before anyone answered"}
+                  : approval.note
+                    ? "Closed"
+                    : "Expired before anyone answered"}
             {approval.note ? `: “${approval.note}”` : ""}
           </p>
         )}

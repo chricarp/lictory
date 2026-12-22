@@ -20,6 +20,7 @@ import type {
   StartedByResponsibility,
 } from "@lictory/core/contracts/responsibilities";
 import type { SessionBriefingRecord } from "@lictory/core/factory/entities";
+import type { SessionCompletion } from "@lictory/core/factory/ports";
 import type { SessionUsage } from "@lictory/core/factory/protocol";
 
 // The Factory: agents, the runners that execute their sessions and the
@@ -383,6 +384,13 @@ export const agentSession = pgTable(
     repositoryId: text("repository_id"),
     baseBranch: text("base_branch"),
     branch: text("branch"),
+    jobUrl: text("job_url"),
+    headSha: text("head_sha"),
+    // Private to the runner protocol. Only a digest of the final request.
+    completionReceipt: text("completion_receipt"),
+    // One publication per completed session. A future due time leases it.
+    pendingPublication: jsonb("pending_publication").$type<SessionCompletion>(),
+    publicationDueAt: timestamp("publication_due_at", { withTimezone: true }),
     // The conversation that steers the session (owned by Channels; no
     // foreign keys across modules).
     channelId: text("channel_id"),
@@ -438,6 +446,9 @@ export const agentSession = pgTable(
     completedAt: timestamp("completed_at", { withTimezone: true }),
   },
   (t) => [
+    index("agent_session_publication_idx")
+      .on(t.publicationDueAt)
+      .where(sql`${t.publicationDueAt} is not null`),
     index("agent_session_queue_idx").on(
       t.organizationId,
       t.status,
