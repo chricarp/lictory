@@ -10,6 +10,11 @@ updates:
       default-days: 7
     open-pull-requests-limit: 5
     groups:
+      # Next.js and its ESLint packages ship together. Dependabot puts a
+      # dependency in the first group it matches, so this group stays above
+      # `development`, which would take the ESLint packages alone.
+      next:
+        patterns: ["next", "@next/*", "eslint-config-next"]
       development:
         dependency-type: development
         update-types: [minor, patch]
@@ -21,11 +26,6 @@ updates:
       # message types speak one protocol: they move together.
       hocuspocus:
         patterns: ["@hocuspocus/*"]
-      # Next.js and its ESLint packages ship together. The development group
-      # only sees eslint-config-next, so a grouped lint bump must not leave
-      # the runtime behind.
-      next:
-        patterns: ["next", "@next/*", "eslint-config-next"]
       # Tiptap's editor packages share one document model. y-tiptap follows
       # the collaboration binding, not this line.
       tiptap:
