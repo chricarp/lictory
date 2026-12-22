@@ -275,7 +275,7 @@ services:
       DATABASE_MONITORING_URL: postgresql://lictory_ops:${LICTORY_OPS_PASSWORD:?}@postgres:5432/${LICTORY_DB_NAME:?}
 
   zero-cache:
-    image: ${ZERO_IMAGE:-rocicorp/zero:1.12.0@sha256:213d3bc4c667458c2ca6b65c963db4e484298dc25586f3cd93033bbdeaf32cb1}
+    image: ${ZERO_IMAGE:-rocicorp/zero:1.13.0@sha256:4ffcd77c763252d7c5eb011fe74023c10f437d80d0037eb15812dc70a88a0320}
     <<: *hardening
     restart: unless-stopped
     networks: [internal]
@@ -375,6 +375,11 @@ services:
       # before it starts the new one: nothing else can be reconnecting to the
       # replication slot, so take it over at once instead of after 20 s.
       ZERO_UPSTREAM_PG_RESUME_ORPHANED_SLOT_GRACE_PERIOD_MS: "0"
+      # Zero 1.13 turns this on by default. It lets several replication
+      # managers overlap, which one zero-cache never does, and stops writing
+      # the change log in ZERO_CHANGE_DB: a rollback to an older Zero would
+      # then resync every replica and client from scratch.
+      ZERO_UPSTREAM_PG_HIGH_AVAILABILITY_REPLICATION: "false"
       ZERO_ENABLE_TELEMETRY: "false"
       ZERO_LOG_FORMAT: json
       # Warnings and errors. At info zero-cache logs about two lines for every

@@ -8,7 +8,7 @@
         "@axe-core/playwright": "^4.14.1",
         "@next/eslint-plugin-next": "16.5.1",
         "@playwright/test": "^1.66.0",
-        "@rocicorp/zero": "1.12.0",
+        "@rocicorp/zero": "1.13.0",
         "@tailwindcss/postcss": "^4",
         "@types/eslint-plugin-jsx-a11y": "^6.10.1",
         "@types/mdast": "^4.0.4",
@@ -48,7 +48,7 @@
         "@hono/node-server": "2.1.11",
         "@lictory/core": "workspace:*",
         "@lictory/zero": "workspace:*",
-        "@rocicorp/zero": "1.12.0",
+        "@rocicorp/zero": "1.13.0",
         "better-auth": "^1.7.7",
         "drizzle-orm": "^0.45.4",
         "hono": "4.13.16",
@@ -123,7 +123,7 @@
         "@fontsource-variable/geist": "5.3.0",
         "@fontsource-variable/geist-mono": "5.3.0",
         "@hocuspocus/provider": "4.10.0",
-        "@rocicorp/zero": "1.12.0",
+        "@rocicorp/zero": "1.13.0",
         "@tanstack/react-router": "1.170.45",
         "@tiptap/core": "3.35.1",
         "@tiptap/extension-collaboration": "3.35.1",
@@ -264,7 +264,7 @@
       "version": "0.0.0",
       "dependencies": {
         "@lictory/core": "workspace:*",
-        "@rocicorp/zero": "1.12.0",
+        "@rocicorp/zero": "1.13.0",
         "zod": "^4.6.7",
       },
     },
@@ -1252,13 +1252,13 @@
 
     "@react-email/text": ["@react-email/text@0.1.6", "", { "peerDependencies": { "react": "^18.0 || ^19.0 || ^19.0.0-rc" } }, "sha512-TYqkioRS45wTR5il3dYk/SbUjjEdhSwh9BtRNB99qNH1pXAwA45H7rAuxehiu8iJQJH0IyIr+6n62gBz9ezmsw=="],
 
-    "@rocicorp/lock": ["@rocicorp/lock@2.0.1", "", {}, "sha512-dKWMCEPZWrgzeeBsSlihM0bVzc6Oe/wfPIxbl9ZCULDU/o7g9i2Sh9qRWLagDXSZcHBuVV9YLMbjQ1okrp+tYg=="],
+    "@rocicorp/lock": ["@rocicorp/lock@2.0.2", "", {}, "sha512-pUwaB5m7Qh3/jrhMSk+HiC7p/uAxku3Gu5NgYNkI5wBhCeJU6VI5rq0xHKIyrPsUhbONEmXuSF45trxy2r9dWg=="],
 
     "@rocicorp/logger": ["@rocicorp/logger@6.2.0", "", {}, "sha512-nMdcZdEsqUmfS21txzB09Cs7wQGt+zZhK8umETrU60llITfEpZVGXJTzY5ilS6mXV/ZygKXh9fwsCfg4FF14Sg=="],
 
-    "@rocicorp/zero": ["@rocicorp/zero@1.12.0", "", { "dependencies": { "@badrap/valita": "0.5.5", "@databases/escape-identifier": "^1.0.3", "@databases/sql": "^3.3.0", "@dotenvx/dotenvx": "^1.66.0", "@drdgvhbh/postgres-error-codes": "^0.0.6", "@fastify/cors": "^10.1.0", "@fastify/websocket": "^11.2.0", "@google-cloud/precise-date": "^4.0.0", "@opentelemetry/api": "1.9.1", "@opentelemetry/api-logs": "0.223.0", "@opentelemetry/auto-instrumentations-node": "0.81.2", "@opentelemetry/exporter-metrics-otlp-http": "0.223.0", "@opentelemetry/resources": "2.12.0", "@opentelemetry/sdk-metrics": "2.12.0", "@opentelemetry/sdk-node": "0.223.0", "@opentelemetry/sdk-trace-node": "2.12.0", "@opentelemetry/semantic-conventions": "1.43.0", "@postgresql-typed/oids": "^0.2.0", "@rocicorp/lock": "^2.0.1", "@rocicorp/logger": "^6.1.0", "@rocicorp/zero-sqlite3": "^1.1.7", "@standard-schema/spec": "^1.1.0", "@types/basic-auth": "^1.1.8", "@types/ws": "^8.18.1", "basic-auth": "^2.0.1", "chalk-template": "^1.1.2", "chokidar": "^4.0.3", "cloudevents": "^10.0.0", "command-line-args": "^6.0.2", "command-line-usage": "^7.0.4", "compare-utf8": "^0.2.3", "defu": "^6.1.7", "eventemitter3": "^5.0.4", "fastify": "^5.12.7", "is-in-subnet": "^4.0.1", "jose": "^5.10.0", "json-custom-numbers": "^3.1.1", "kasi": "^1.1.2", "nanoid": "^5.1.16", "oxc-parser": "^0.129.0", "oxfmt": "^0.74.0", "parse-prometheus-text-format": "^1.1.1", "pg-format": "npm:pg-format-fix@^1.0.5", "postgres": "3.4.7", "semver": "^7.8.0", "url-pattern": "^1.0.3", "urlpattern-polyfill": "^10.1.0", "ws": "^8.22.0" }, "bin": { "zero-out": "./out/zero/src/zero-out.js", "ast-to-zql": "./out/zero/src/ast-to-zql.js", "zero-cache": "./out/zero/src/cli.js", "zero-cache-dev": "./out/zero/src/zero-cache-dev.js", "transform-query": "./out/zero/src/transform-query.js", "zero-build-schema": "./out/zero/src/build-schema.js", "zero-deploy-permissions": "./out/zero/src/deploy-permissions.js" } }, "sha512-ws7yDY2ZUEnin4ai8t5SH3+u+Rai1jPYi82JgTm7lRI/sF7v7Euaj3sbr5aPnpo6DvL4arh1RBoM/WI9bmJ9mA=="],
+    "@rocicorp/zero": ["@rocicorp/zero@1.13.0", "", { "dependencies": { "@badrap/valita": "0.5.5", "@databases/escape-identifier": "^1.0.3", "@databases/sql": "^3.3.0", "@dotenvx/dotenvx": "^1.66.0", "@drdgvhbh/postgres-error-codes": "^0.0.6", "@fastify/cors": "^10.1.0", "@fastify/websocket": "^11.2.0", "@google-cloud/precise-date": "^4.0.0", "@opentelemetry/api": "1.9.1", "@opentelemetry/api-logs": "0.223.0", "@opentelemetry/auto-instrumentations-node": "0.81.2", "@opentelemetry/exporter-metrics-otlp-http": "0.223.0", "@opentelemetry/resources": "2.12.0", "@opentelemetry/sdk-metrics": "2.12.0", "@opentelemetry/sdk-node": "0.223.0", "@opentelemetry/sdk-trace-node": "2.12.0", "@opentelemetry/semantic-conventions": "1.43.0", "@postgresql-typed/oids": "^0.2.0", "@rocicorp/lock": "^2.0.2", "@rocicorp/logger": "^6.1.0", "@rocicorp/zero-sqlite3": "^1.2.0", "@standard-schema/spec": "^1.1.0", "@types/basic-auth": "^1.1.8", "@types/ws": "^8.18.1", "basic-auth": "^2.0.1", "chalk-template": "^1.1.2", "chokidar": "^4.0.3", "cloudevents": "^10.0.0", "command-line-args": "^6.0.2", "command-line-usage": "^7.0.4", "compare-utf8": "^0.2.3", "defu": "^6.1.7", "eventemitter3": "^5.0.4", "fastify": "^5.12.7", "is-in-subnet": "^4.0.1", "jose": "^5.10.0", "json-custom-numbers": "^3.1.1", "kasi": "^1.1.2", "nanoid": "^5.1.16", "oxc-parser": "^0.129.0", "oxfmt": "^0.74.0", "parse-prometheus-text-format": "^1.1.1", "pg-format": "npm:pg-format-fix@^1.0.5", "postgres": "3.4.7", "semver": "^7.8.0", "url-pattern": "^1.0.3", "urlpattern-polyfill": "^10.1.0", "ws": "^8.23.0" }, "bin": { "zero-out": "./out/zero/src/zero-out.js", "ast-to-zql": "./out/zero/src/ast-to-zql.js", "zero-cache": "./out/zero/src/cli.js", "zero-db-check": "./out/zero/src/zero-db-check.js", "zero-cache-dev": "./out/zero/src/zero-cache-dev.js", "transform-query": "./out/zero/src/transform-query.js", "zero-build-schema": "./out/zero/src/build-schema.js", "zero-deploy-permissions": "./out/zero/src/deploy-permissions.js" } }, "sha512-J7B9ej24CUL6lkWsUKg1jLv5SNsf6JGDujzi2QYNM55jnkZ22ztdYcyaWeqzbMvm7Tf2/ml+NC7BEmJw4G/JKg=="],
 
-    "@rocicorp/zero-sqlite3": ["@rocicorp/zero-sqlite3@1.1.7", "", { "dependencies": { "node-gyp-build": "^4.8.4" }, "bin": { "zero-sqlite3": "shell.js" } }, "sha512-aLcgrhws7mlr7pbe7pD/QDie5u4dzOrrkzYZMLdd338nKrE6vqbvIY2hBPyOJ81BAY/aJzZXYpDMxNTMlPl86A=="],
+    "@rocicorp/zero-sqlite3": ["@rocicorp/zero-sqlite3@1.2.0", "", { "dependencies": { "node-gyp-build": "^4.8.4" }, "hasInstallScript": true, "bin": { "zero-sqlite3": "shell.js" } }, "sha512-Drwcuc+hLJrKL7tBoAGTLsbB8cQ/oVs/JM3T4uhblFZPJQeV/nTl715AKzIMNfDMT8XzCldJb92+M9gitCww7g=="],
 
     "@rolldown/binding-android-arm-eabi": ["@rolldown/binding-android-arm-eabi@1.4.0", "", { "os": "android", "cpu": "arm" }, "sha512-XvouOmCwiV6erLhn4u3gtzT3RE/tXmtG+0HS4r7t1sbUmSLzK4ZUsi8/dexfb/jGEgmjdh+9vWjsOz6pjpHw0Q=="],
 
