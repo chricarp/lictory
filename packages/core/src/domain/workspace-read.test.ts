@@ -33,7 +33,7 @@ const admin = postgres(adminUrl, { max: 1, onnotice: () => undefined });
 const url = new URL(adminUrl);
 url.pathname = `/${databaseName}`;
 const client = postgres(url.toString(), { max: 5, onnotice: () => undefined });
-const db = drizzle(client, { schema: s }) as unknown as Database;
+const db = drizzle(client, { schema: s }) as Database;
 let created = false;
 before(async () => {
   await admin`CREATE DATABASE ${admin(databaseName)}`;

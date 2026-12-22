@@ -1,4 +1,11 @@
-import { useEffect, useId, useMemo, useRef, useState } from "react";
+import {
+  useEffect,
+  useEffectEvent,
+  useId,
+  useMemo,
+  useRef,
+  useState,
+} from "react";
 import { MissingState } from "@lictory/ui/status-page";
 import {
   ArrowUpRight,
@@ -980,11 +987,11 @@ function FilesChanged({ pr }: { pr: CodePullRequestEntity }) {
   };
   // Opening the view is asking: the files are read from the host then.
   const asked = useRef(false);
+  const loadOnOpen = useEffectEvent(() => void load());
   useEffect(() => {
     if (asked.current) return;
     asked.current = true;
-    void load();
-    // eslint-disable-next-line react-hooks/exhaustive-deps
+    loadOnOpen();
   }, []);
   const stale = files && files.headSha !== pr.headSha;
   return (

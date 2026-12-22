@@ -145,7 +145,7 @@ void test("the history shows which conversations wait for the person", async () 
           ...(state === "output-available" ? { output: { answers: [] } } : {}),
         },
       ],
-    }) as unknown as ChatMessage;
+    }) as ChatMessage;
   const approval = {
     id: "a1",
     role: "assistant",
@@ -158,7 +158,7 @@ void test("the history shows which conversations wait for the person", async () 
         approval: { id: "ap1" },
       },
     ],
-  } as unknown as ChatMessage;
+  } as ChatMessage;
   const [asking, approving, answered, replied] = [
     crypto.randomUUID(),
     crypto.randomUUID(),

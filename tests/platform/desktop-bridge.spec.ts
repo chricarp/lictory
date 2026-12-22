@@ -52,7 +52,7 @@ async function installBridge(page: Page) {
 
 const recorded = (page: Page) =>
   page.evaluate(() => {
-    const r = (window as unknown as { desktopRecorded: Recorded })
+    const r = (window as typeof window & { desktopRecorded: Recorded })
       .desktopRecorded;
     return {
       notified: r.notified,
@@ -115,7 +115,7 @@ test("@smoke an assignment reaches the desktop notification; the badge counts wh
   await page.evaluate(
     (path) =>
       (
-        window as unknown as { desktopRecorded: Recorded }
+        window as typeof window & { desktopRecorded: Recorded }
       ).desktopRecorded.navigate(path),
     `/${seeded.slug}/items/DSK-1`,
   );

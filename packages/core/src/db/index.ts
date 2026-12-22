@@ -10,7 +10,7 @@ if (!databaseUrl) {
   throw new Error("DATABASE_URL is required");
 }
 
-const globalForDb = globalThis as unknown as {
+const globalForDb = globalThis as typeof globalThis & {
   sqlClient: ReturnType<typeof postgres> | undefined;
 };
 

@@ -587,7 +587,7 @@ async function freezeDraftAnchors(
       ),
     );
   for (const thread of threads) {
-    const anchor = thread.anchor as unknown as DraftAnchor;
+    const anchor = thread.anchor as DraftAnchor;
     const frozen = freezeDraftAnchor(doc, content, anchor);
     const next: StoredPageThreadAnchor = frozen
       ? { v: 1, kind: "commit", commitId, ...frozen }

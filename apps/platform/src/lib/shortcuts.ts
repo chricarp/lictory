@@ -412,9 +412,7 @@ export function canListHandleKey(
 
   const targetEl = asElement(event.target);
   const scope = container ?? list!;
-  const inList = Boolean(
-    targetEl && scope.contains(targetEl as unknown as Node),
-  );
+  const inList = Boolean(targetEl && scope.contains(targetEl as Node));
   // After client navigation or clicking non-interactive page space, focus sits
   // on `#main` (which wraps the list) rather than `document.body`.
   const containsList = Boolean(targetEl?.contains?.(list!));

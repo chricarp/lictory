@@ -28,7 +28,7 @@ export type NotificationSignal = z.infer<typeof notificationSignalSchema>;
 type NotificationListener = (event: NotificationSignal) => void;
 type PresenceListener = (event: PresenceEvent) => void;
 // Keyed by shape version so a hot-reloaded module never reuses an older hub.
-const globalHub = globalThis as unknown as {
+const globalHub = globalThis as {
   realtimeHubV6?: {
     subscribeReconnects: (listener: () => void) => () => void;
     subscribePresence: (listener: PresenceListener) => Promise<() => void>;

@@ -282,7 +282,7 @@ void test("a domain rejection is an application error with details and writes no
   // Malformed arguments are validation errors with issues, not crashes.
   const malformed = await f.push(f.ownerId, {
     ...f.mutation(createProject()),
-    command: { type: "createProject" } as unknown as Command,
+    command: { type: "createProject" } as Command,
   });
   assert.equal(malformed.error, "app");
   assert.equal(

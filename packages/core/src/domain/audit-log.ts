@@ -222,7 +222,7 @@ async function auditLogPage(
       action, target_type, target_id, target_label, detail
     from (${sql.join(branches, sql` union all `)}) entries
     order by created_at desc, id desc
-    limit ${take}`)) as unknown as Row[];
+    limit ${take}`)) as Row[];
 
   const page = rows.slice(0, limit);
   const last = page.at(-1);

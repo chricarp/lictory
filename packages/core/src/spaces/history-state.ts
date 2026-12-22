@@ -98,10 +98,7 @@ export async function commitSnapshots(
       ),
     );
   return new Map(
-    rows.map((r) => [
-      r.id,
-      { title: r.title, content: r.content as unknown as PageNode },
-    ]),
+    rows.map((r) => [r.id, { title: r.title, content: r.content as PageNode }]),
   );
 }
 

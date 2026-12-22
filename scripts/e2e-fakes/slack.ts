@@ -657,7 +657,7 @@ export async function startFakeSlack(port: number) {
         fake.setEventsUrl(String(body.url));
         return send(response, 204);
       case "POST /__fake/slack/people":
-        fake.addPerson(body as unknown as Person);
+        fake.addPerson(body as Person);
         return send(response, 204);
       case "POST /__fake/slack/channels":
         fake.addChannel(

@@ -113,10 +113,7 @@ void test("unchanged rows keep their identity across updates", () => {
     again,
   );
   assert.notEqual(renamed, first);
-  assert.equal(
-    (renamed["project:p"] as unknown as { name: string }).name,
-    "Pay",
-  );
+  assert.equal((renamed["project:p"] as { name: string }).name, "Pay");
   const removed = reconcileRows([], cache, renamed);
   assert.deepEqual(removed, {});
 });

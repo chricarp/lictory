@@ -93,8 +93,7 @@ export function documentChange(message: Uint8Array) {
 // Connection, and without it every update is simply stored on its own.
 const QUEUED_UPDATES = 256;
 function queuedUpdates(connection: Connection, documentName: string) {
-  const queue = (connection as unknown as { messageQueue?: unknown })
-    .messageQueue;
+  const queue: unknown = Reflect.get(connection, "messageQueue");
   const found: { message: Uint8Array; update: Uint8Array }[] = [];
   if (!Array.isArray(queue)) return found;
   for (const message of queue.slice(1, 1 + QUEUED_UPDATES)) {

@@ -21,16 +21,15 @@ export function startSessionCheck(key: string, url: string, init: RequestInit) {
   const request = fetch(url, init);
   // The check consumes it; until then a failure is not unhandled.
   request.catch(() => undefined);
-  (globalThis as unknown as Record<string, unknown>)[key] = request;
+  Object.assign(globalThis, { [key]: request });
 }
 
 export const earlySessionScript = `(${startSessionCheck.toString()})(${JSON.stringify(earlySessionKey)},${JSON.stringify(sessionRequest.url)},${JSON.stringify(sessionRequest.init)});`;
 
 /** The document's early session request, once; undefined after that. */
 export function takeEarlySession(): Promise<Response> | undefined {
-  const holder = globalThis as unknown as Record<string, unknown>;
-  const request = holder[earlySessionKey];
+  const request: unknown = Reflect.get(globalThis, earlySessionKey);
   if (!(request instanceof Promise)) return undefined;
-  delete holder[earlySessionKey];
+  Reflect.deleteProperty(globalThis, earlySessionKey);
   return request as Promise<Response>;
 }

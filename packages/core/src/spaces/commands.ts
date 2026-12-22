@@ -78,7 +78,7 @@ export async function initialPageCommit(title: string, start?: unknown) {
   }
   return {
     title,
-    content: content as unknown as Record<string, unknown>,
+    content: content as Record<string, unknown>,
     markdown: documentToMarkdown(content),
     schemaVersion: PAGE_SCHEMA_VERSION,
     hash: documentHash(title, content),

@@ -361,6 +361,9 @@ const projects = new Set(
 const docsNeeded = projects.has("docs");
 if (!docsNeeded)
   console.log("No documentation tests selected: the docs site is not built.");
+// Platform workflows follow links to the website (legal notices); a run of
+// only `bun scripts/drive.ts` needs neither.
+const marketingNeeded = projects.has("marketing") || projects.has("platform");
 // File durations are recorded only from a complete run: a filtered or sharded
 // run would record part of a file as all of it.
 if (process.env.E2E_UPDATE_TIMINGS && (shard || playwrightArgs.length))
@@ -418,13 +421,19 @@ try {
       // banner can be tested; its relay path does not exist on the test server,
       // so nothing loads or leaves the machine. The platform, API and worker
       // run without analytics (tests/platform/analytics-off.spec.ts).
-      () =>
-        run("bun", ["run", "--cwd", "apps/marketing", "build:cloudflare"], {
-          ...buildEnv,
-          SITE_URL: siteUrl,
-          NEXT_PUBLIC_POSTHOG_PROJECT_TOKEN: "phc_e2e_placeholder",
-          NEXT_PUBLIC_POSTHOG_HOST: "http://127.0.0.1:9",
-        }),
+      async () => {
+        if (marketingNeeded)
+          await run(
+            "bun",
+            ["run", "--cwd", "apps/marketing", "build:cloudflare"],
+            {
+              ...buildEnv,
+              SITE_URL: siteUrl,
+              NEXT_PUBLIC_POSTHOG_PROJECT_TOKEN: "phc_e2e_placeholder",
+              NEXT_PUBLIC_POSTHOG_HOST: "http://127.0.0.1:9",
+            },
+          );
+      },
       async () => {
         if (docsNeeded)
           await run("bun", ["run", "--filter", "@lictory/docs", "build"], {
@@ -534,27 +543,28 @@ try {
     COLLABORATION_ORIGIN: `http://127.0.0.1:${ports.collaboration}`,
     PLATFORM_DIST_DIR: "apps/platform/dist",
   });
-  start(
-    "marketing",
-    "node_modules/.bin/wrangler",
-    [
-      "dev",
-      "--config",
-      "apps/marketing/wrangler.jsonc",
-      "--ip",
-      "127.0.0.1",
-      "--port",
-      String(ports.marketing),
-      "--inspector-port",
-      String(ports.marketingInspector),
-      "--var",
-      `SITE_URL:${siteUrl}`,
-      "--show-interactive-dev-session=false",
-      "--log-level",
-      "warn",
-    ],
-    { ...process.env, WRANGLER_SEND_METRICS: "false" },
-  );
+  if (marketingNeeded)
+    start(
+      "marketing",
+      "node_modules/.bin/wrangler",
+      [
+        "dev",
+        "--config",
+        "apps/marketing/wrangler.jsonc",
+        "--ip",
+        "127.0.0.1",
+        "--port",
+        String(ports.marketing),
+        "--inspector-port",
+        String(ports.marketingInspector),
+        "--var",
+        `SITE_URL:${siteUrl}`,
+        "--show-interactive-dev-session=false",
+        "--log-level",
+        "warn",
+      ],
+      { ...process.env, WRANGLER_SEND_METRICS: "false" },
+    );
 
   if (docsNeeded)
     start(
@@ -585,7 +595,7 @@ try {
       `http://127.0.0.1:${ports.collaboration}/readyz`,
     );
   await waitFor("edge", `${platformUrl}/sign-in`);
-  await waitFor("marketing", `${siteUrl}/`);
+  if (marketingNeeded) await waitFor("marketing", `${siteUrl}/`);
   if (docsNeeded) await waitFor("docs", `${docsUrl}/`);
 
   let failed = false;

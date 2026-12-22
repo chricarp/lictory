@@ -201,7 +201,7 @@ async function fixture() {
           eq(s.codePullRequest.number, number),
         ),
       );
-    return row?.data as unknown as CodePullRequestEntity | undefined;
+    return row?.data as CodePullRequestEntity | undefined;
   };
   const links = async (workItemId: string) =>
     (await service.workItemCode({ userId: owner }, organizationId, workItemId))

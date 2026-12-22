@@ -493,13 +493,17 @@ test("inside the desktop app the shell sits under the app's own title bar and fo
   // origins are refused.
   await page.evaluate((path) => {
     (
-      window as unknown as { desktopTest: { navigate: (p: string) => void } }
+      window as typeof window & {
+        desktopTest: { navigate: (p: string) => void };
+      }
     ).desktopTest.navigate(path);
   }, paths.inbox(seeded.slug));
   await expect(page).toHaveURL(paths.inbox(seeded.slug));
   await page.evaluate(() => {
     (
-      window as unknown as { desktopTest: { navigate: (p: string) => void } }
+      window as typeof window & {
+        desktopTest: { navigate: (p: string) => void };
+      }
     ).desktopTest.navigate("https://example.com/elsewhere");
   });
   await expect(page).toHaveURL(paths.inbox(seeded.slug));
@@ -508,8 +512,8 @@ test("inside the desktop app the shell sits under the app's own title bar and fo
   expect(
     await page.evaluate(
       () =>
-        (window as unknown as { desktopTest: { badges: number[] } }).desktopTest
-          .badges,
+        (window as typeof window & { desktopTest: { badges: number[] } })
+          .desktopTest.badges,
     ),
   ).toContain(0);
 });

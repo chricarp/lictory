@@ -324,13 +324,14 @@ export function ItemDetail({
       item.id,
     ],
   );
+  // Keep browser back/forward and incoming links aligned with the surface.
   const query = searchParams.toString();
-  useEffect(() => {
-    // Keep browser back/forward and incoming links aligned with the surface.
+  const [modeQuery, setModeQuery] = useState(query);
+  if (modeQuery !== query) {
+    setModeQuery(query);
     const next = modeFrom(new URLSearchParams(query));
-    // eslint-disable-next-line react-hooks/set-state-in-effect
     setModeState((current) => (sameMode(current, next) ? current : next));
-  }, [query]);
+  }
   const branchScreen =
     mode.kind === "branch" ||
     mode.kind === "pr" ||

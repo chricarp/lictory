@@ -5,7 +5,7 @@ import {
   createContext,
   isValidElement,
   useContext,
-  useMemo,
+  useState,
   type ComponentProps,
   type ReactElement,
   type ReactNode,
@@ -59,6 +59,9 @@ export function collectOptions(
   return found;
 }
 
+const itemsOf = (options: SelectOption[]) =>
+  options.map(({ value, label, disabled }) => ({ value, label, disabled }));
+
 const Options = createContext<ReadonlyMap<string, ReactNode>>(new Map());
 
 type SelectProps = {
@@ -102,13 +105,10 @@ function Select({
     .join("\u0001");
   // The select finds options by typing from this data, not from what is
   // rendered, so a disabled option has to be marked here too.
-  const items = useMemo(
-    () =>
-      found.map(({ value, label, disabled }) => ({ value, label, disabled })),
-    // The labels, not the array's identity, decide what the trigger shows.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-    [key],
-  );
+  // The labels, not the array's identity, decide what the trigger shows.
+  const [listed, setListed] = useState(() => ({ key, items: itemsOf(found) }));
+  if (listed.key !== key) setListed({ key, items: itemsOf(found) });
+  const { items } = listed;
   const nodes = new Map(found.map((o) => [o.value, o.node]));
   return (
     <SelectPrimitive<string>

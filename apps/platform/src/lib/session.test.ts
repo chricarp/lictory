@@ -82,7 +82,6 @@ void test("an answer of the wrong shape is refused, not half-read", async () => 
 
 // The document sends the first check before the code arrives
 // (lib/early-session): the first read takes that answer, once.
-const early = globalThis as unknown as Record<string, unknown>;
 const json = (body: unknown) =>
   new Response(JSON.stringify(body), {
     headers: { "content-type": "application/json" },
@@ -94,9 +93,11 @@ void test("the first check takes the document's early answer, later checks fetch
     fetched += 1;
     return Promise.resolve(json({ user: null, attachments: false }));
   };
-  early[earlySessionKey] = Promise.resolve(
-    json({ user: null, attachments: true, email: false }),
-  );
+  Object.assign(globalThis, {
+    [earlySessionKey]: Promise.resolve(
+      json({ user: null, attachments: true, email: false }),
+    ),
+  });
   const first = await loadSession(true);
   assert.equal(first.email, false);
   assert.equal(fetched, 0);
@@ -113,9 +114,9 @@ void test("an early check lost on the way is sent again", async () => {
   };
   const lost = Promise.reject(new TypeError("Failed to fetch"));
   lost.catch(() => undefined);
-  early[earlySessionKey] = lost;
+  Object.assign(globalThis, { [earlySessionKey]: lost });
   const session = await loadSession(true);
   assert.equal(session.email, false);
   assert.equal(fetched, 1);
-  assert.equal(early[earlySessionKey], undefined);
+  assert.equal(Reflect.get(globalThis, earlySessionKey), undefined);
 });

@@ -192,7 +192,7 @@ test("revisiting a work item paints its local history on the first frame", async
   await page.evaluate(() => {
     const gaps: string[] = [];
     let frames = 0;
-    (window as unknown as { revisit: unknown }).revisit = {
+    (window as typeof window & { revisit: unknown }).revisit = {
       gaps,
       frames: () => frames,
     };
@@ -224,14 +224,16 @@ test("revisiting a work item paints its local history on the first frame", async
   const frames = () =>
     page.evaluate(() =>
       (
-        window as unknown as { revisit: { frames: () => number } }
+        window as typeof window & { revisit: { frames: () => number } }
       ).revisit.frames(),
     );
   const settled = (await frames()) + 30;
   await expect.poll(frames).toBeGreaterThan(settled);
   expect(
     await page.evaluate(
-      () => (window as unknown as { revisit: { gaps: string[] } }).revisit.gaps,
+      () =>
+        (window as typeof window & { revisit: { gaps: string[] } }).revisit
+          .gaps,
     ),
   ).toEqual([]);
 });

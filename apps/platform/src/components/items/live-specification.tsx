@@ -3,6 +3,7 @@ import { Textarea } from "@ui-sdk/react/textarea";
 import {
   useCallback,
   useEffect,
+  useEffectEvent,
   useId,
   useLayoutEffect,
   useMemo,
@@ -82,6 +83,7 @@ import {
 } from "@lictory/platform/components/spaces/editor/session";
 import {
   caretElement,
+  caretUser,
   Editors,
   SaveFailedNotice,
   SaveIndicator,
@@ -200,28 +202,32 @@ export default function LiveSpecificationDraft(props: LiveSpecificationProps) {
   // for: nothing of the old one is kept).
   const discarding = useRef(false);
   const { legacyText, onLegacyKept } = props;
+  const keepLegacy = useEffectEvent(
+    (text: { title: string; content: string }, key: string) => {
+      const blocks = parseMarkdown(text.content).doc.content ?? [];
+      specDraftRecoveryStore(key).put({
+        // Stable, so a repeated mount keeps one entry.
+        id: `legacy:${branchId ?? "main"}`,
+        documentName: LEGACY_DOCUMENT,
+        keptAt: Date.now(),
+        title: text.title !== props.line.headTitle ? text.title : null,
+        blocks,
+        markdown: text.content,
+      });
+      onLegacyKept?.();
+    },
+  );
+  // Once per kept text.
   useEffect(() => {
-    if (!legacyText) return;
-    const blocks = parseMarkdown(legacyText.content).doc.content ?? [];
-    specDraftRecoveryStore(recoveryKey).put({
-      // Stable, so a repeated mount keeps one entry.
-      id: `legacy:${branchId ?? "main"}`,
-      documentName: LEGACY_DOCUMENT,
-      keptAt: Date.now(),
-      title:
-        legacyText.title !== props.line.headTitle ? legacyText.title : null,
-      blocks,
-      markdown: legacyText.content,
-    });
-    onLegacyKept?.();
-    // Once per kept text.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
+    if (legacyText) keepLegacy(legacyText, recoveryKey);
   }, [legacyText, recoveryKey]);
+  // The person's name is set once per connection.
   const name = memberName(userId);
+  const nameNow = useEffectEvent(() => name);
   useEffect(() => {
     const next = new DraftSession(documentName, {
       userId,
-      name,
+      name: nameNow(),
       color: personColor(userId),
     });
     // eslint-disable-next-line react-hooks/set-state-in-effect -- the session is an external connection created by this effect
@@ -258,8 +264,6 @@ export default function LiveSpecificationDraft(props: LiveSpecificationProps) {
         });
       setSession(null);
     };
-    // The person's name is set once per connection.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [documentName, userId, recoveryKey, opening]);
   if (!session)
     return (
@@ -675,11 +679,8 @@ function DraftEditor({
     () => document.getElementById(fileInputId)?.click(),
     [fileInputId],
   );
-  const user = useMemo(
-    () => ({ userId, name: memberName(userId), color: personColor(userId) }),
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-    [userId],
-  );
+  const [user, setUser] = useState(() => caretUser(userId, memberName));
+  if (user.userId !== userId) setUser(caretUser(userId, memberName));
   const editor = useEditor(
     {
       editable: false,

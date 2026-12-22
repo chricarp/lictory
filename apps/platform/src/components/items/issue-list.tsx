@@ -19,6 +19,7 @@ import {
   useCallback,
   useDeferredValue,
   useEffect,
+  useEffectEvent,
   useId,
   useLayoutEffect,
   useMemo,
@@ -261,14 +262,17 @@ export function IssueList({
     setUrlSearch(filters.search ?? "");
     setSearch(filters.search ?? "");
   }
+  const inURL = useEffectEvent(
+    (value: string) => value === (filters.search ?? ""),
+  );
+  const writeSearch = useEffectEvent((value: string) =>
+    setFilters((f) => ({ ...f, search: value || undefined })),
+  );
   useEffect(() => {
-    if (search === (filters.search ?? "")) return;
-    const timer = setTimeout(
-      () => setFilters((f) => ({ ...f, search: search || undefined })),
-      250,
-    );
+    if (inURL(search)) return;
+    const timer = setTimeout(() => writeSearch(search), 250);
     return () => clearTimeout(timer);
-  }, [search]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [search]);
   const [focus, setFocus] = useState<string | undefined>(selectedId);
   // Hovering a row moves the keyboard cursor so j/k continue from it, but the
   // highlight follows the pointer: it clears once the pointer leaves the row.

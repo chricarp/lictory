@@ -121,7 +121,7 @@ const guardedConnections: Agent.Options = {
             return callback(refused(hostname), "", 4);
         }
         if ((options as { all?: boolean }).all)
-          return (callback as unknown as (e: null, a: LookupAddress[]) => void)(
+          return (callback as (e: null, a: LookupAddress[]) => void)(
             null,
             addresses,
           );

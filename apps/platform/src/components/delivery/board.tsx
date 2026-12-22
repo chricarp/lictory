@@ -48,6 +48,7 @@ import {
   identifier,
   projectTeams,
   typeOf,
+  type Delivery,
   type Project,
 } from "@lictory/core/lib/work-items";
 import {
@@ -114,6 +115,18 @@ const choiceRowClass = cn(
 // Closed work drops off the board after two weeks; history stays in lists.
 const DONE_WINDOW = 14 * 86_400_000;
 
+// A project's iterations that have not completed, oldest first.
+const openIterations = (delivery: Delivery, projectId: string) =>
+  [...delivery.iterations.values()]
+    .filter((i) => i.projectId === projectId && i.state !== "completed")
+    .sort((a, b) => a.number - b.number);
+const activeIteration = (delivery: Delivery, projectId: string) =>
+  openIterations(delivery, projectId).find((i) => i.state === "active");
+
+// Whether work on `teamId` passes a team filter's value.
+const matchesTeam = (value: string | undefined, teamId: string | null) =>
+  !value || (value === "none" ? !teamId : teamId === value);
+
 // Board and backlog are project views; `?team=` narrows them to one team of
 // the project, or to work without a team ("none").
 export function useTeamFilter(project: Project) {
@@ -143,8 +156,7 @@ export function useTeamFilter(project: Project) {
       .sort((a, b) => a.name.localeCompare(b.name)),
     teamName: (id: string | null) =>
       id ? delivery.teams.get(id)?.name : undefined,
-    matches: (teamId: string | null) =>
-      !value || (value === "none" ? !teamId : teamId === value),
+    matches: (teamId: string | null) => matchesTeam(value, teamId),
     setTeam: (next: string | undefined) => setParam("team", next),
     setParam,
     params,
@@ -211,10 +223,8 @@ function ProjectBoard({ project }: { project: Project }) {
   const { params, setParam } = teamFilter;
   const peek = useItemPeek();
   const itemMenu = useItemMenu();
-  const iterations = [...delivery.iterations.values()]
-    .filter((i) => i.projectId === project.id && i.state !== "completed")
-    .sort((a, b) => a.number - b.number);
-  const active = iterations.find((i) => i.state === "active");
+  const iterations = openIterations(delivery, project.id);
+  const active = activeIteration(delivery, project.id);
   const usesIterations = project.iterationMode !== "off";
   const iterationParam = params.get("iteration");
   const iterationId =
@@ -225,16 +235,25 @@ function ProjectBoard({ project }: { project: Project }) {
     ? delivery.iterations.get(iterationId)
     : undefined;
   const lane = (params.get("lanes") as Lane | null) ?? "none";
-  const assignees = params.get("assignee")?.split(",").filter(Boolean) ?? [];
-  const typeFilter = params.get("type")?.split(",").filter(Boolean) ?? [];
-  const statuses = activeStatuses(delivery, project.id);
+  const assigneeParam = params.get("assignee");
+  const typeParam = params.get("type");
+  const assignees = useMemo(
+    () => assigneeParam?.split(",").filter(Boolean) ?? [],
+    [assigneeParam],
+  );
+  const typeFilter = useMemo(
+    () => typeParam?.split(",").filter(Boolean) ?? [],
+    [typeParam],
+  );
+  const teamValue = teamFilter.value;
   const showCanceled = params.get("canceled") === "1";
   const setShowCanceled = (show: boolean) =>
     setParam("canceled", show ? "1" : undefined);
   const columns = useMemo(
-    () => statuses.filter((s) => showCanceled || s.category !== "canceled"),
-    // `statuses` is derived from these.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
+    () =>
+      activeStatuses(delivery, project.id).filter(
+        (s) => showCanceled || s.category !== "canceled",
+      ),
     [delivery, project.id, showCanceled],
   );
   // Fixed per mount: the done window needs day precision, not live updates.
@@ -244,7 +263,7 @@ function ProjectBoard({ project }: { project: Project }) {
       items
         .filter((i) => {
           if (i.projectId !== project.id || i.archivedAt) return false;
-          if (!teamFilter.matches(i.teamId)) return false;
+          if (!matchesTeam(teamValue, i.teamId)) return false;
           // Higher-level types group delivery work; plan their children here.
           if (isTopLevel(typeOf(delivery, i))) return false;
           if (iterationId && i.iterationId !== iterationId) return false;
@@ -264,9 +283,16 @@ function ProjectBoard({ project }: { project: Project }) {
           return true;
         })
         .sort(byRank),
-    // Filters are read from `params`; listing it covers each of them.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-    [items, project.id, iterationId, delivery, params, now],
+    [
+      items,
+      project.id,
+      iterationId,
+      delivery,
+      teamValue,
+      assignees,
+      typeFilter,
+      now,
+    ],
   );
   const lanes = useMemo(() => {
     if (lane === "none") return [{ key: "all", label: "", items: scoped }];

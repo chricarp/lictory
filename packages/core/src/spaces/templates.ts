@@ -197,7 +197,7 @@ export function templatePageContent(
   kind: PageTemplateKind,
   context: PageTemplateContext = {},
 ): CreatePageContent {
-  return templateDocument(kind, context) as unknown as CreatePageContent;
+  return templateDocument(kind, context) as CreatePageContent;
 }
 type CreatePageContent = NonNullable<
   Extract<Command, { type: "createPage" }>["content"]

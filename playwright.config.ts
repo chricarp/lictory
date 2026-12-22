@@ -75,5 +75,16 @@ export default defineConfig({
       testDir: "./tests/docs",
       use: { baseURL: docsURL },
     },
+    // `bun scripts/drive.ts`: opens one feature and records it. Declared only
+    // for that command, so the browser suite never runs it.
+    ...(process.env.DRIVE_FEATURE
+      ? [
+          {
+            name: "drive",
+            testDir: "./tests/drive",
+            use: { baseURL: platformURL },
+          },
+        ]
+      : []),
   ],
 });

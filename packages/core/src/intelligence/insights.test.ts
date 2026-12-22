@@ -135,7 +135,7 @@ void test("delivery insights flag blocked and ownerless work and use the active 
       kind: "blocks",
       fromId: blocker.id,
       toId: blocked.id,
-    } as unknown as Entity,
+    } as Entity,
   ];
   const insights = computeInsights({
     topic: "delivery",

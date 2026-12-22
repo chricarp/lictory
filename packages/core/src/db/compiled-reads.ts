@@ -76,7 +76,7 @@ type ParamSource =
 
 // Drizzle's own row mapping, which its select queries run on their rows:
 // public at runtime, left out of its type declarations.
-const { mapResultRow, orderSelectedFields } = drizzle as unknown as {
+const { mapResultRow, orderSelectedFields } = drizzle as typeof drizzle & {
   mapResultRow: (
     fields: Field[],
     row: unknown[],
@@ -168,7 +168,7 @@ function fieldCarrier(read: string, field: Field): Carrier {
   }
   const expression = is(value, SQL.Aliased) ? value.sql : value;
   const decoder = is(expression, SQL)
-    ? (expression as unknown as { decoder?: unknown }).decoder
+    ? (expression as SQL & { decoder?: unknown }).decoder
     : undefined;
   if (decoder instanceof StatedType) return carrierOf(decoder.type)!;
   throw new Error(
@@ -280,10 +280,7 @@ export async function sendStatement<Row = Record<string, unknown>>(
   params: unknown[],
 ): Promise<Row[]> {
   try {
-    return (await clientOf(db).unsafe(
-      text,
-      params as never[],
-    )) as unknown as Row[];
+    return (await clientOf(db).unsafe(text, params as never[])) as Row[];
   } catch (error) {
     throw new DrizzleQueryError(text, params, error as Error);
   }
@@ -316,7 +313,7 @@ export async function readOne<Row>(
   const compiled = read.compile();
   const rows = (await clientOf(db)
     .unsafe(compiled.text, fill(compiled.params, values, read.name) as never[])
-    .values()) as unknown as unknown[][];
+    .values()) as unknown[][];
   return mapRows(compiled, rows);
 }
 
@@ -390,9 +387,10 @@ export async function readAll<const T extends readonly CompiledRead<unknown>[]>(
       batch.text,
       fill(batch.params, values, batch.parts[0]?.name ?? "reads") as never[],
     )
-    .values()) as unknown as [number, unknown[]][];
+    .values()) as unknown[][];
   const byRead: unknown[][][] = batch.parts.map(() => []);
-  for (const [index, row] of rows) byRead[index]!.push(row);
+  for (const [index, row] of rows)
+    byRead[index as number]!.push(row as unknown[]);
   return batch.parts.map(({ compiled }, index) =>
     mapRows(compiled, byRead[index]!),
   ) as never;

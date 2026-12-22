@@ -111,20 +111,22 @@ function Home() {
   const claimability = useClaimability();
   const { sessions, agentById } = useFactory();
   const { index } = useSpaces();
-  const context = { items, projects, delivery, userId };
   const flight = useMemo(
-    () => inFlight(context, SHOWN),
-    // `context` is rebuilt from these each render.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
+    () => inFlight({ items, projects, delivery, userId }, SHOWN),
     [items, projects, delivery, userId],
   );
   const ready = useMemo(
     () =>
       readyToStart(
-        { ...context, startable: (item) => claimability(item).claimable },
+        {
+          items,
+          projects,
+          delivery,
+          userId,
+          startable: (item) => claimability(item).claimable,
+        },
         SHOWN,
       ),
-    // eslint-disable-next-line react-hooks/exhaustive-deps
     [items, projects, delivery, userId, claimability],
   );
   // The window is days, so the current hour is precise enough: a stable
@@ -134,7 +136,10 @@ function Home() {
     () =>
       recentOutcomes(
         {
-          ...context,
+          items,
+          projects,
+          delivery,
+          userId,
           sessions,
           agentOwner: (id) => agentById.get(id)?.ownerId,
           now: hour * HOUR,
@@ -146,7 +151,6 @@ function Home() {
         },
         SHOWN,
       ),
-    // eslint-disable-next-line react-hooks/exhaustive-deps
     [items, projects, delivery, userId, sessions, agentById, hour, waiting],
   );
   const recent = useMemo(() => {

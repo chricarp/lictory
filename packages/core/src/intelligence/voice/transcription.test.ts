@@ -45,8 +45,7 @@ void test("never returns the server key and reports provider refusals actionably
   await assert.rejects(
     createDictationSession("u", {
       apiKey: "sk-test",
-      fetch: (async () =>
-        new Response("nope", { status: 429 })) as unknown as typeof fetch,
+      fetch: async () => new Response("nope", { status: 429 }),
     }),
     (e: unknown) =>
       e instanceof CapabilityError &&
@@ -84,7 +83,7 @@ void test("a self-hosted text provider does not open OpenAI dictation unless the
   const spy = (async () => {
     calls++;
     return Response.json({ value: "ek", expires_at: 1 });
-  }) as unknown as typeof fetch;
+  }) as typeof fetch;
   try {
     await assert.rejects(
       createDictationSession("u", { fetch: spy }),

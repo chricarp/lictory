@@ -102,7 +102,7 @@ void test("the editor, Markdown import and canonical documents keep the same lin
   const element = (href: string) =>
     ({
       getAttribute: (name: string) => (name === "href" ? href : null),
-    }) as unknown as HTMLElement;
+    }) as HTMLElement;
   const pasted = (href: string) =>
     pageSchema.marks.link!.spec.parseDOM!.some(
       (rule) => "getAttrs" in rule && rule.getAttrs?.(element(href)) !== false,

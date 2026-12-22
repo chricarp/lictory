@@ -1272,7 +1272,7 @@ export async function expireSubscriptions(db: Database, now = new Date()) {
         eq(s.agentEventSubscription.kind, "mcp"),
         inArray(
           s.agentEventSubscription.status,
-          machine.steps.expire.from as unknown as Row["status"][],
+          machine.steps.expire.from as Row["status"][],
         ),
         lt(s.agentEventSubscription.refreshBefore, now),
       ),
