@@ -4,6 +4,7 @@ import nextTs from "eslint-config-next/typescript";
 import nextPlugin from "@next/eslint-plugin-next";
 import tseslint from "typescript-eslint";
 import jsxA11y from "eslint-plugin-jsx-a11y";
+import lictory from "./scripts/eslint/no-nested-interactive.mjs";
 
 const react = [
   "apps/marketing/**/*.{ts,tsx,mjs}",
@@ -94,6 +95,13 @@ export default defineConfig([
       // load elsewhere is a review concern, not something this rule can tell
       // apart.
       "jsx-a11y/no-autofocus": "off",
+    },
+  },
+  {
+    files: react,
+    plugins: { lictory },
+    rules: {
+      "lictory/no-nested-interactive": "error",
     },
   },
   {
