@@ -26,7 +26,7 @@ const allowed: Record<string, number> = {
   "jsx-a11y/mouse-events-have-key-events": 1,
   "jsx-a11y/no-noninteractive-element-interactions": 4,
   "jsx-a11y/no-noninteractive-tabindex": 4,
-  "jsx-a11y/no-static-element-interactions": 5,
+  "jsx-a11y/no-static-element-interactions": 4,
   "react-hooks/set-state-in-effect": 2,
 };
 // ESLint directives without a `-- reason`.

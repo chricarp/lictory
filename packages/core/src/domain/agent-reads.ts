@@ -61,8 +61,7 @@ export type VerifiedMembership = {
 
 type Sql = postgres.Sql | postgres.TransactionSql;
 function clientOf(db: Database | Tx): Sql {
-  const client = (db as unknown as { session?: { client?: Sql } }).session
-    ?.client;
+  const client = (db as { session?: { client?: Sql } }).session?.client;
   if (!client?.unsafe)
     throw new Error("Agent reads need a postgres.js Drizzle database.");
   return client;
@@ -600,15 +599,13 @@ export async function readClaimable(
     },
   );
   if (!stored[0]) throw directoryMissing();
-  const roster = stored[0].data as unknown as DirectoryProjection;
+  const roster = stored[0].data as DirectoryProjection;
   const projects = roster.projects.filter(
     (p) => !p.archivedAt && (!input.projectId || p.id === input.projectId),
   );
   if (input.projectId && !roster.projects.some((p) => p.id === input.projectId))
     throw new DomainError("not_found", "This project is unavailable.");
-  const entities = rows
-    .map((r) => r.data as unknown as Entity)
-    .sort(snapshotOrder);
+  const entities = rows.map((r) => r.data as Entity).sort(snapshotOrder);
   const now = new Date();
   const statuses = new Map(roster.statuses.map((x) => [x.id, x]));
   const types = new Map(roster.types.map((t) => [t.id, t]));
@@ -682,7 +679,7 @@ export async function readClaimable(
   );
   if (candidates.length) {
     const evidence = await claimPorts().evidence.evidence(
-      db as unknown as Tx,
+      db as Tx,
       organizationId,
       candidates,
     );

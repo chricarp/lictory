@@ -281,7 +281,7 @@ export async function dueWork(
 ): Promise<Due> {
   const sent = Date.now();
   // The driver's query, not Drizzle's: only it can be cancelled.
-  const { $client: client } = db as unknown as { $client: Sql };
+  const { $client: client } = db as Database & { $client: Sql };
   const query = client.unsafe<Record<string, number | string | null>[]>(
     statement.sql,
     statement.params as never[],

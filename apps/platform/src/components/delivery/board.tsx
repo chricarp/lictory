@@ -246,14 +246,14 @@ function ProjectBoard({ project }: { project: Project }) {
     [typeParam],
   );
   const teamValue = teamFilter.value;
-  const statuses = activeStatuses(delivery, project.id);
   const showCanceled = params.get("canceled") === "1";
   const setShowCanceled = (show: boolean) =>
     setParam("canceled", show ? "1" : undefined);
   const columns = useMemo(
-    () => statuses.filter((s) => showCanceled || s.category !== "canceled"),
-    // `statuses` is derived from these.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
+    () =>
+      activeStatuses(delivery, project.id).filter(
+        (s) => showCanceled || s.category !== "canceled",
+      ),
     [delivery, project.id, showCanceled],
   );
   // Fixed per mount: the done window needs day precision, not live updates.
