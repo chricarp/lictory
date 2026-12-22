@@ -44,8 +44,7 @@ export const cliHarnessIds = [
   "gemini",
   "lictory",
 ] as const;
-// Third-party runners advertise additional harnesses only after the
-// server has confirmed the names it accepts in its heartbeat response.
+// What a fleet runs besides.
 export const harnessIds = [
   ...cliHarnessIds,
   "copilot",
@@ -110,10 +109,15 @@ export const runnerEventTypes = [
 
 // Status phases a runner reports that move the session: the harness waits
 // on a person's next message (running → waiting), and works again
-// (waiting → running, once no approval request is pending).
+// (waiting → running, once no approval request is pending). `held`: the
+// runner cannot go on now (a budget, a provider that is down) and says why
+// in `message`; the work clock stops until it works again. `request_closed`:
+// a request the runner raised needs no answer any more, with `outcome` and,
+// when a person answered it, their name in `by`.
 export const runnerPhases = {
   awaitingMessage: "awaiting_message",
   working: "working",
+  held: "held",
   requestClosed: "request_closed",
 } as const;
 
@@ -175,6 +179,9 @@ export const runnerEventData = {
     phase: z.string().max(80),
     requestId: z.string().min(1).max(200).optional(),
     message: z.string().max(1000).optional(),
+    until: z.iso.datetime().optional(),
+    outcome: z.enum(["answered", "withdrawn"]).optional(),
+    by: z.string().max(200).optional(),
   }),
 } satisfies Record<(typeof runnerEventTypes)[number], z.ZodType>;
 
@@ -320,6 +327,53 @@ export const machineReport = z.object({
 });
 export type MachineReport = z.infer<typeof machineReport>;
 
+// Why something cannot start now, in words a person can act on, and when
+// that ends if it ends by itself.
+export const workWait = z.object({
+  text: z.string().trim().min(1).max(400),
+  until: z.iso.datetime().nullable(),
+});
+export type WorkWait = z.infer<typeof workWait>;
+
+// What a fleet of machines behind one runner takes: the agents it runs and
+// the repositories it works in, each with why it cannot start now. Work it
+// does not offer stays queued instead of failing there. An ordinary runner
+// reports none and takes everything its harnesses run.
+export const fleetReport = z.object({
+  // Where the fleet is managed.
+  url: z.url({ protocol: /^https?$/ }).max(500),
+  agents: z
+    .array(
+      z.object({
+        name: z.string().min(1).max(80),
+        harness: z.enum(harnessIds),
+        model: z.string().min(1).max(200),
+        wait: workWait.nullable(),
+      }),
+    )
+    .max(100),
+  // Addresses, or `host/owner/*` for every repository below it.
+  repositories: z
+    .array(z.object({ url: z.string().max(500), wait: workWait.nullable() }))
+    .max(500),
+  // It also takes work in repositories it does not list.
+  anyRepository: z.boolean(),
+});
+export type FleetReport = z.infer<typeof fleetReport>;
+
+// One name for a repository however its address is written: host and path,
+// without scheme, user, `.git` or a trailing slash.
+export function repositoryName(address: string) {
+  return address
+    .trim()
+    .toLowerCase()
+    .replace(/^[a-z+]+:\/\//, "")
+    .replace(/^[^@/]*@/, "")
+    .replace(/^([^/:]+):(?!\d+\/)/, "$1/")
+    .replace(/\/+$/, "")
+    .replace(/\.git$/, "");
+}
+
 export const registerRequest = machineReport.extend({
   token: z.string().min(1).max(200),
   name: z.string().trim().min(1).max(80),
@@ -331,6 +385,8 @@ export const registerResponse = z.object({
   name: z.string(),
   personal: z.boolean(),
   credential: z.string(),
+  // This server reads what a fleet offers (absent from older servers).
+  fleets: z.boolean().optional(),
 });
 
 export const heartbeatRequest = machineReport.extend({
@@ -349,25 +405,9 @@ export const heartbeatRequest = machineReport.extend({
     })
     .nullable()
     .optional(),
+  fleet: fleetReport.optional(),
 });
-export const runnerCapabilities = {
-  harnesses: harnessIds,
-  jobUrl: true,
-  headSha: true,
-  completionReceipt: true,
-  requestClosed: true,
-} as const;
 export const heartbeatResponse = z.object({
-  capabilities: z
-    .object({
-      harnesses: z.array(z.string()),
-      jobUrl: z.boolean(),
-      headSha: z.boolean(),
-      completionReceipt: z.boolean(),
-      requestClosed: z.boolean(),
-    })
-    .partial()
-    .optional(),
   serverTime: z.string(),
   leases: z.array(
     z.object({
@@ -391,6 +431,11 @@ export const assignment = z.object({
   organizationId: z.string(),
   title: z.string(),
   prompt: z.string(),
+  // How an agent works in a session (factory/instructions.ts), for runners
+  // that do not bundle it. `agent.instructions` is part of it.
+  guidance: z.string().optional(),
+  // The session only reads: what it changes is never pushed. A review.
+  readOnly: z.boolean().optional(),
   agent: z.object({
     id: z.string(),
     name: z.string(),
@@ -427,14 +472,16 @@ export type Assignment = z.infer<typeof assignment>;
 const leased = z.object({ leaseToken: z.string().min(1).max(200) });
 
 export const startRequest = leased;
-// A runner shutting down hands the session back with its run's usage.
+// A runner that cannot run the session now, or is shutting down, hands it
+// back with its run's usage. The reason is shown on the queued session.
 export const releaseRequest = leased.extend({
+  reason: workWait.optional(),
   usage: sessionUsage.optional(),
 });
 
 // This becomes a public link in the session. Never carry credentials,
 // query parameters or fragments into a projection.
-export const shiftJobUrl = z
+export const runnerJobUrl = z
   .url()
   .max(2048)
   .refine((value) => {
@@ -449,7 +496,7 @@ export const shiftJobUrl = z
     );
   });
 export const eventsRequest = leased.extend({
-  jobUrl: shiftJobUrl.optional(),
+  jobUrl: runnerJobUrl.optional(),
   events: z.array(z.unknown()).min(1).max(limits.batchEvents),
   // The run's usage so far, when its harness reports it (optional: older
   // runners do not send it).

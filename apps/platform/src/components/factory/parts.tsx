@@ -251,6 +251,13 @@ export function sessionOutcome(
   return firstLine(session.resultSummary) ?? "No summary from the agent.";
 }
 
+// Why a session does not start or go on now, on its row.
+function Wait({ session }: { session: SessionEntity }) {
+  return session.waitingFor ? (
+    <span className="min-w-0 truncate">{session.waitingFor.text}</span>
+  ) : null;
+}
+
 // One session in a list: the agent, the item key and title, who started it
 // (or what it changed, once finished), its state and when it last moved.
 // As a `log` row (the Sessions tab) every row has the same shape whatever its
@@ -304,6 +311,7 @@ export function SessionRow({
                 {formatDuration(ran)}
               </span>
             )}
+            <Wait session={session} />
             {finished && (
               <span className="min-w-0 truncate">
                 {sessionOutcome(session)}
@@ -354,6 +362,7 @@ export function SessionRow({
             <span className="flex shrink-0 items-center gap-1">
               started by <SessionStarter session={session} />
             </span>
+            <Wait session={session} />
           </>
         )
       }

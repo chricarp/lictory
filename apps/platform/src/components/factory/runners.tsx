@@ -5,6 +5,7 @@ import {
   CircleDashed,
   CircleOff,
   Laptop,
+  Network,
   Plus,
   Server,
   Trash2,
@@ -45,6 +46,12 @@ import { ListRow } from "@lictory/platform/components/shell/list-row";
 import { MetaPart } from "@lictory/platform/components/shell/meta-line";
 import { useFactory } from "@lictory/platform/components/factory/store";
 import {
+  ConnectFleet,
+  fleetOf,
+  FleetOffer,
+  FleetTest,
+} from "@lictory/platform/components/factory/fleet";
+import {
   expiresIn,
   runnerInstallCommand,
   type RunnerSystem,
@@ -70,7 +77,7 @@ export function FactoryRunners() {
   // Runners on an older release than the server: said once, above the
   // lists, and on each row.
   const behind = active.filter(
-    (r) => runnerVersionSkew(r.version, APP_VERSION) === "behind",
+    (r) => !r.fleet && runnerVersionSkew(r.version, APP_VERSION) === "behind",
   );
   const organization = active.filter((r) => !r.personal);
   const personal = active.filter((r) => r.personal);
@@ -228,11 +235,13 @@ function RunnerRow({
       });
     }
   };
-  const Icon = runner.personal ? Laptop : Server;
+  const fleet = fleetOf(runner);
+  const Icon = fleet ? Network : runner.personal ? Laptop : Server;
   // Registering is the runner's first contact; a runner that has not
   // connected since was registered but never started.
   const started = runner.lastSeenAt !== runner.registeredAt;
-  const behind = runnerVersionSkew(runner.version, APP_VERSION) === "behind";
+  const behind =
+    !fleet && runnerVersionSkew(runner.version, APP_VERSION) === "behind";
   const harnesses = runner.harnesses.length
     ? runner.harnesses
         .map((h) => harnessLabels[h.id as HarnessId] ?? h.id)
@@ -251,9 +260,11 @@ function RunnerRow({
         meta={
           <>
             {owner && <span className="shrink-0">{owner}’s</span>}
-            <MetaPart className="shrink-0 max-sm:hidden">
-              {osLabel(runner.os)} {runner.arch}
-            </MetaPart>
+            {!fleet && (
+              <MetaPart className="shrink-0 max-sm:hidden">
+                {osLabel(runner.os)} {runner.arch}
+              </MetaPart>
+            )}
             <span className="truncate">{harnesses}</span>
             {runner.version && (
               <span
@@ -357,7 +368,7 @@ function RunnerRow({
                 : !started
                   ? "Never connected. Run lictory-runner start on the machine."
                   : runner.lastSeenAt
-                    ? `Offline since ${absoluteTime(runner.lastSeenAt)} (${relativeTime(runner.lastSeenAt)}). Run lictory-runner doctor on the machine.`
+                    ? `Offline since ${absoluteTime(runner.lastSeenAt)} (${relativeTime(runner.lastSeenAt)}). ${fleet ? "Check that Shift runs and reaches this server." : "Run lictory-runner doctor on the machine."}`
                     : "Never connected"}
             </Fact>
             {/* What the runner last reported failing (the server out of
@@ -376,10 +387,26 @@ function RunnerRow({
                 </time>
               </Fact>
             )}
-            <Fact label="Machine">
-              {[runner.hostname, `${osLabel(runner.os)} ${runner.arch}`]
-                .filter(Boolean)
-                .join(" · ")}
+            {fleet && (
+              <Fact label="Takes">
+                <FleetOffer fleet={fleet.fleet} />
+              </Fact>
+            )}
+            <Fact label={fleet ? "Shift" : "Machine"}>
+              {fleet ? (
+                <a
+                  href={fleet.fleet.url}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="rounded-sm underline-offset-2 focus-ring outline-none hover:underline"
+                >
+                  {fleet.fleet.url}
+                </a>
+              ) : (
+                [runner.hostname, `${osLabel(runner.os)} ${runner.arch}`]
+                  .filter(Boolean)
+                  .join(" · ")
+              )}
             </Fact>
             <Fact label="Version">
               <span className="font-mono">
@@ -453,6 +480,11 @@ function RunnerRow({
               ))}
             </ul>
           )}
+          {fleet && (
+            <div className="mt-3">
+              <FleetTest runner={fleet} />
+            </div>
+          )}
           {canRevoke && !confirming && (
             <Button
               variant="secondary"
@@ -497,7 +529,9 @@ function Fact({ label, children }: { label: string; children: ReactNode }) {
 
 function AddRunnerDialog({ onClose }: { onClose: () => void }) {
   const { organization, isAdmin } = useWorkspace();
-  const [personal, setPersonal] = useState(!isAdmin);
+  const [kind, setKind] = useState<"organization" | "personal" | "fleet">(
+    isAdmin ? "organization" : "personal",
+  );
   const [token, setToken] = useState<{
     token: string;
     expiresAt: string;
@@ -520,7 +554,7 @@ function AddRunnerDialog({ onClose }: { onClose: () => void }) {
           "createRunnerRegistration",
           {
             organizationId: organization.id,
-            personal,
+            personal: kind === "personal",
           },
         ),
       );
@@ -551,31 +585,42 @@ function AddRunnerDialog({ onClose }: { onClose: () => void }) {
     >
       {!token ? (
         <div className="space-y-4">
-          <div className="grid gap-2 sm:grid-cols-2">
+          <div className="grid gap-2 sm:grid-cols-3">
             <Choice
-              selected={!personal}
+              selected={kind === "organization"}
               disabled={!isAdmin}
-              onSelect={() => setPersonal(false)}
+              onSelect={() => setKind("organization")}
               icon={<Server className="size-4" aria-hidden />}
               title="Organization runner"
               detail={isAdmin ? "Runs anyone’s agents" : "Administrators only"}
             />
             <Choice
-              selected={personal}
-              onSelect={() => setPersonal(true)}
+              selected={kind === "personal"}
+              onSelect={() => setKind("personal")}
               icon={<Laptop className="size-4" aria-hidden />}
               title="Personal runner"
               detail="Runs only your agents"
             />
+            <Choice
+              selected={kind === "fleet"}
+              disabled={!isAdmin}
+              onSelect={() => setKind("fleet")}
+              icon={<Network className="size-4" aria-hidden />}
+              title="A Shift fleet"
+              detail={isAdmin ? "Many machines" : "Administrators only"}
+            />
           </div>
+          {kind === "fleet" && <ConnectFleet />}
           {error && (
             <p role="alert" className="text-[13px] text-destructive">
               {error}
             </p>
           )}
-          <Button onClick={create} disabled={pending}>
-            {pending ? "Creating…" : "Create registration token"}
-          </Button>
+          {kind !== "fleet" && (
+            <Button onClick={create} disabled={pending}>
+              {pending ? "Creating…" : "Create registration token"}
+            </Button>
+          )}
         </div>
       ) : (
         <div className="space-y-3">

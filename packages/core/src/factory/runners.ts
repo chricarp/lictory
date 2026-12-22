@@ -1,4 +1,5 @@
 import { createHash, randomBytes, timingSafeEqual } from "node:crypto";
+import { isDeepStrictEqual } from "node:util";
 import { and, eq, gt, inArray, isNull, sql } from "drizzle-orm";
 import type { z } from "zod";
 import { organization } from "@lictory/core/db/auth-schema";
@@ -214,6 +215,7 @@ export async function registerRunner(
       name: row!.name,
       personal: Boolean(row!.ownerId),
       credential,
+      fleets: true,
     };
   });
 }
@@ -275,6 +277,7 @@ export async function heartbeat(
     runner.maxSessions !== report.maxSessions ||
     runner.isolation !== report.isolation ||
     JSON.stringify(runner.harnesses) !== JSON.stringify(report.harnesses) ||
+    !isDeepStrictEqual(runner.fleet, report.fleet ?? null) ||
     (report.labels !== undefined &&
       JSON.stringify(runner.labels) !== JSON.stringify(report.labels));
   const stale =
@@ -297,6 +300,7 @@ export async function heartbeat(
           labels: report.labels ?? runner.labels,
           maxSessions: report.maxSessions,
           isolation: report.isolation,
+          fleet: report.fleet ?? null,
           lastError: lastError.message,
           lastErrorAt: lastError.at,
           lastSeenAt: now,
@@ -558,7 +562,8 @@ export async function claimProbe(db: Database, runner: RunnerRow) {
                     + make_interval(secs => a.max_work_minutes * 60 - w.worked_seconds))
            from ${s.agentSession} w join ${s.agent} a on a.id = w.agent_id
           where w.organization_id = ${runner.organizationId}
-            and w.status in ('assigned', 'running') and a.kind = 'runner')
+            and w.status in ('assigned', 'running') and w.waiting_for is null
+            and a.kind = 'runner')
       ) - now()) * 1000 as due`,
   );
   return {

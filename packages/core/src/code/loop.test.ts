@@ -880,6 +880,7 @@ void test("Build: the reviewer agent reviews each head, the Definition of Done f
   assert.equal(review.requestedById, f.bo);
   assert.equal(review.repositoryId, pr.repositoryId);
   assert.equal(review.branch, pr.headBranch);
+  assert.equal(review.readOnly, true);
   assert.match(review.prompt, new RegExp(`Review pull request ${pr.id}`));
   assert.match(review.prompt, new RegExp(pr.headSha));
   await f.deliver("pull_request", {

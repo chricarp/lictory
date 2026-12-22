@@ -19,6 +19,7 @@ import type {
   SessionCredential,
 } from "@lictory/core/code/provider";
 import type { CodeHostProviders } from "@lictory/core/code/registry";
+import { repositoryName } from "@lictory/core/factory/protocol";
 import {
   createCodeService,
   type CodeServiceOptions,
@@ -701,20 +702,34 @@ export async function chooseSessionRepository(
   return rows[0]?.id ?? null;
 }
 
-const normalized = (url: string) =>
-  url
-    .trim()
-    .toLowerCase()
-    .replace(/\.git$/, "")
-    .replace(/\/+$/, "");
 function sameRepository(
   row: { cloneUrl: string; webUrl: string },
   url: string,
 ) {
-  const stated = normalized(url);
+  const stated = repositoryName(url);
   return (
-    normalized(row.cloneUrl) === stated || normalized(row.webUrl) === stated
+    repositoryName(row.cloneUrl) === stated ||
+    repositoryName(row.webUrl) === stated
   );
+}
+
+// The mirrored repository a session will work in, if any.
+export async function sessionRepository(
+  db: Database | Tx,
+  session: Parameters<typeof chooseSessionRepository>[1],
+) {
+  const id = await chooseSessionRepository(db, session);
+  if (!id) return null;
+  const [row] = await db
+    .select({ id: s.codeRepository.id, cloneUrl: s.codeRepository.cloneUrl })
+    .from(s.codeRepository)
+    .where(
+      and(
+        eq(s.codeRepository.organizationId, session.organizationId),
+        eq(s.codeRepository.id, id),
+      ),
+    );
+  return row ?? null;
 }
 
 // The repository a project works in when it has exactly one linked (on a

@@ -452,7 +452,8 @@ export function SessionView() {
                 rel="noopener noreferrer"
                 className="inline-flex items-center gap-1 rounded-sm text-foreground focus-ring outline-none hover:underline"
               >
-                Open Shift job <ExternalLink aria-hidden size={12} />
+                Open in {runner?.name ?? "Shift"}{" "}
+                <ExternalLink aria-hidden size={12} />
               </a>
             )}
             {agent && <Meta>{harnessLabel(agent.harness)}</Meta>}
@@ -574,6 +575,22 @@ export function SessionView() {
           )}
         </div>
       </div>
+      {session.waitingFor && (
+        <p
+          role="status"
+          className="shrink-0 border-t bg-warning/5 px-4 py-2 text-center text-xs font-medium text-[color-mix(in_oklab,var(--warning)_70%,var(--foreground))] sm:px-6 dark:bg-transparent"
+        >
+          {session.waitingFor.text}
+          {session.waitingFor.until && (
+            <>
+              {" Until "}
+              <time dateTime={session.waitingFor.until}>
+                {absoluteTime(session.waitingFor.until)}
+              </time>
+            </>
+          )}
+        </p>
+      )}
       {/* Waiting for a message: the composer says so to the person who
           can answer (one call to action, not a banner repeating it); the
           others, who have no composer, get the line instead. */}

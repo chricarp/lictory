@@ -92,6 +92,8 @@ function fakeSession(
     startedByResponsibility: null,
     steeringVersion: null,
     status,
+    waitingFor: null,
+    readOnly: false,
     title: "PAY-6: Duplicate charge when the provider times out",
     prompt: "",
     workItemId: null,

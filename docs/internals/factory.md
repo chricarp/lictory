@@ -298,7 +298,8 @@ A queued session that no online runner may take (none reports its agent's
 harness, none is online, or the only ones are other people's personal
 runners) would wait silently; the Factory, the session card, the item's
 claim and the project's queue say "No runner" instead, by the claim's own
-rule (`waitsForRunner` in `factory/entities.ts`). A dispatched session
+rule (`waitsForRunner` in `factory/entities.ts`). When a [fleet](#fleets)
+could run it but not now, its reason shows instead. A dispatched session
 queued behind busy runners reads "Queued", and its claim waits with it.
 
 A failed session waits on the person who started it (a policy's session is
@@ -478,28 +479,46 @@ signal), polls re-check every 3 seconds, so a lost signal only delays. Each runn
 requests, refilled at 20 per second) in each API process; registration is
 limited per client address.
 
-### Optional runner capabilities
+### Fleets
 
-Register and send the first heartbeat using only the original harness names.
-The heartbeat response can include `capabilities`. Use only the features it
-advertises. An older server omits this object and accepts the original v1
-messages. The CLI runner continues to report its own five harnesses.
+A **fleet** (Lictory Shift) is many machines behind one organization runner.
+Its heartbeat carries `fleet`: where it is managed, the agents it runs (name,
+harness, model), the repositories it works in (an address, or
+`host/owner/*`), whether it also takes any other repository, and for each one
+that cannot start now why and until when (`workWait`). `registerResponse`
+says `fleets: true`, so a fleet refuses an older server instead of failing
+its work.
 
-- `harnesses` lists the names the server accepts on later heartbeats. Shift
-  can also report `copilot`, `antigravity`, `grok`, `kiro`, `pi` and `acp`.
-- `jobUrl` lets an events batch link the session to its Shift job. The first
-  link sticks for that attempt. Use HTTPS (HTTP only on loopback), the path
-  `/jobs/<id>`, and no credentials, query or fragment.
-- `requestClosed` lets Shift send a `status` event with phase
-  `request_closed` and the original `requestId`. This expires a matching
-  runner request answered in Shift. It cannot grant permission, override a
-  person's answer or withdraw an `askPerson` question.
-- `headSha` accepts the full pushed commit ID alongside the branch on
-  completion. It records the runner's report. Delivery checks still use
-  evidence from the code host.
-- `completionReceipt` allows the same runner to repeat the identical
-  completion after losing the response. A private digest binds the result
-  to that lease and payload. The replay makes no writes.
+- **Offers.** `runnerWait` (`factory/entities.ts`) decides whether a fleet can
+  start a session. The claim asks it for the oldest queued sessions and takes
+  the first that can start; for the others it stores the answer as the
+  session's `waiting_for`, which every surface shows. The Runners page offers
+  the harnesses and models fleets report.
+- **Not now is not failed.** `release` with a `reason` puts a claimed session
+  back in the queue with that reason and its attempt; the same runner is not
+  offered it again for a minute. A `held` status keeps the claim while the
+  fleet waits for something that passes (a provider, a budget): the session
+  reads "On hold" with the reason and its work clock stands still until
+  `working`.
+- **Requests.** `request_closed` with the original `requestId` expires a
+  runner's request that needs no answer any more: `outcome` says `withdrawn`
+  or `answered`, with the person's name in `by`. It never grants permission,
+  overrides a person's answer or withdraws an `askPerson` question.
+- **Links and results.** `jobUrl` links the session to the runner's own page
+  for it (HTTPS, or HTTP on loopback; path `/jobs/<id>`, no credentials, query
+  or fragment); the first link of an attempt sticks. `headSha` records the
+  pushed commit the runner reports; delivery still trusts only the code host.
+  An identical completion sent again after a lost response is acknowledged
+  without a write (a private digest binds it to the lease and payload).
+- **Instructions.** An assignment carries `guidance`
+  (`factory/instructions.ts`), the instructions `lictory-runner` gives its
+  harnesses, so an agent works alike wherever it runs.
+
+### Read-only sessions
+
+A reviewer's session is `read_only`: its assignment says `readOnly`, the
+agent is told not to commit, runners push nothing and the server ignores a
+branch in the completion.
 
 ### Leases and fencing
 

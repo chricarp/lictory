@@ -1,4 +1,4 @@
-import { and, desc, eq, inArray, sql } from "drizzle-orm";
+import { and, desc, eq, inArray, isNull, sql } from "drizzle-orm";
 import * as s from "@lictory/core/db/schema";
 import type { Database, Tx } from "@lictory/core/domain/service";
 import {
@@ -241,7 +241,9 @@ export async function lockSession(
 
 // A status change also keeps the session's working time: a stretch begins
 // when it starts taking a slot (assigned, running) and is added to
-// `worked_seconds` when it stops (waiting, queued again, or ended). `now` is
+// `worked_seconds` when it stops (waiting, held by its runner, queued again,
+// or ended). A status ends what the session waited for on its runner unless
+// the same write says what it waits for (`waitingFor`). `now` is
 // when the change happened. A write that sets the working time itself (a
 // retry starts over) is taken as given.
 export async function updateSession(
@@ -250,14 +252,19 @@ export async function updateSession(
   values: Partial<typeof s.agentSession.$inferInsert>,
   now = new Date(),
 ) {
-  const working = inArray(s.agentSession.status, [...SLOT_STATUSES]);
+  if (values.status !== undefined && values.waitingFor === undefined)
+    values = { ...values, waitingFor: null };
+  const working = and(
+    inArray(s.agentSession.status, [...SLOT_STATUSES]),
+    isNull(s.agentSession.waitingFor),
+  );
   const at = sql`${now.toISOString()}::timestamptz`;
   const clock =
     values.status === undefined ||
     values.workedSeconds !== undefined ||
     values.workingSince !== undefined
       ? {}
-      : takesSlot(values.status)
+      : takesSlot(values.status) && !values.waitingFor
         ? {
             workingSince: sql`case when ${working} then coalesce(${s.agentSession.workingSince}, ${at}) else ${at} end`,
           }

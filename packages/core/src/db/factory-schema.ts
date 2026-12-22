@@ -19,9 +19,12 @@ import type {
   ResponsibilityTrigger,
   StartedByResponsibility,
 } from "@lictory/core/contracts/responsibilities";
-import type { SessionBriefingRecord } from "@lictory/core/factory/entities";
+import type {
+  SessionBriefingRecord,
+  SessionWait,
+} from "@lictory/core/factory/entities";
 import type { SessionCompletion } from "@lictory/core/factory/ports";
-import type { SessionUsage } from "@lictory/core/factory/protocol";
+import type { FleetReport, SessionUsage } from "@lictory/core/factory/protocol";
 
 // The Factory: agents, the runners that execute their sessions and the
 // sessions themselves (docs/internals/factory.md). Domain rows here are never
@@ -257,6 +260,9 @@ export const runner = pgTable(
     // it (the runner's clock).
     lastError: text("last_error"),
     lastErrorAt: timestamp("last_error_at", { withTimezone: true }),
+    // What a fleet behind this runner takes, as its last heartbeat said.
+    // Null for a single machine.
+    fleet: jsonb("fleet").$type<FleetReport>(),
     // Null only for the hosted runner, which Lictory creates.
     createdById: text("created_by_id").references(() => user.id),
     registeredAt: timestamp("registered_at", { withTimezone: true })
@@ -360,6 +366,11 @@ export const agentSession = pgTable(
       "started_by_responsibility",
     ).$type<StartedByResponsibility>(),
     status: agentSessionStatus("status").notNull().default("queued"),
+    // Why a queued session does not start on a runner that could run it, or
+    // why a running one is held there. Ends with the next status.
+    waitingFor: jsonb("waiting_for").$type<SessionWait>(),
+    // It only reads (a review): nothing it changes is published.
+    readOnly: boolean("read_only").notNull().default(false),
     title: text("title").notNull(),
     // The task in the words of whoever gave it (a person, or the policy).
     prompt: text("prompt").notNull(),
@@ -389,7 +400,9 @@ export const agentSession = pgTable(
     // Private to the runner protocol. Only a digest of the final request.
     completionReceipt: text("completion_receipt"),
     // One publication per completed session. A future due time leases it.
-    pendingPublication: jsonb("pending_publication").$type<SessionCompletion>(),
+    pendingPublication: jsonb("pending_publication").$type<
+      SessionCompletion & { failures?: number }
+    >(),
     publicationDueAt: timestamp("publication_due_at", { withTimezone: true }),
     // The conversation that steers the session (owned by Channels; no
     // foreign keys across modules).

@@ -12,7 +12,6 @@ import {
   completeRequest,
   eventsRequest,
   heartbeatRequest,
-  runnerCapabilities,
   limits,
   modelRequest,
   registerRequest,
@@ -194,11 +193,10 @@ export function runnerRoutes() {
 
   app.post(
     "/api/runner/v1/heartbeat",
-    limit(64 * 1024),
-    handle(async (runner, c) => ({
-      ...(await heartbeat(db, runner, await body(c, heartbeatRequest))),
-      capabilities: runnerCapabilities,
-    })),
+    limit(256 * 1024),
+    handle(async (runner, c) =>
+      heartbeat(db, runner, await body(c, heartbeatRequest)),
+    ),
   );
 
   // Long-polls for an assignment; 204 when nothing was claimable in time.
@@ -308,12 +306,13 @@ export function runnerRoutes() {
     }),
   );
 
-  // A runner shutting down hands the session back to the queue.
+  // A runner that cannot run it now, or is shutting down, hands the session
+  // back to the queue.
   app.post(
     "/api/runner/v1/sessions/:id/release",
     limit(8 * 1024),
     handle(async (runner, c) => {
-      const { leaseToken, usage } = await body(c, releaseRequest);
+      const { leaseToken, usage, reason } = await body(c, releaseRequest);
       return releaseRun(
         db,
         runner,
@@ -321,6 +320,7 @@ export function runnerRoutes() {
         leaseToken,
         undefined,
         usage,
+        reason,
       );
     }),
   );

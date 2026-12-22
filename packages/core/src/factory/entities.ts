@@ -1,6 +1,15 @@
 import type * as s from "@lictory/core/db/schema";
-import type { HarnessId, Isolation } from "@lictory/core/factory/protocol";
-import { ONLINE_SECONDS, sumUsage } from "@lictory/core/factory/protocol";
+import type {
+  FleetReport,
+  HarnessId,
+  Isolation,
+  WorkWait,
+} from "@lictory/core/factory/protocol";
+import {
+  ONLINE_SECONDS,
+  repositoryName,
+  sumUsage,
+} from "@lictory/core/factory/protocol";
 
 // The Factory's synchronized projections (`factory_entity.data`), as the
 // browser reads them. Built only from these functions, so credentials and
@@ -48,6 +57,14 @@ export type SessionBriefingRecord = {
   contextOmitted: number;
   noteIds: string[];
   notesOmitted: number;
+};
+
+// Why a session waits on a runner, as Lictory stores it.
+export type SessionWait = WorkWait & {
+  runnerId: string;
+  at: string;
+  // The runner had it and gave it back.
+  returned?: boolean;
 };
 
 // One version of an agent's steering (listAgentSteering).
@@ -142,6 +159,8 @@ export function runnerEntity(row: RunnerRow) {
       row.lastError && row.lastErrorAt
         ? { message: row.lastError, at: row.lastErrorAt.toISOString() }
         : null,
+    // What a fleet takes; null for a single machine.
+    fleet: row.fleet ?? null,
     registeredAt: row.registeredAt.toISOString(),
     revokedAt: iso(row.revokedAt),
   };
@@ -159,6 +178,59 @@ export function runnerOnline(
   return now - Date.parse(runner.lastSeenAt) < RUNNER_ONLINE_MS;
 }
 
+// Whether a fleet offers an agent of this harness and model (any model when
+// the agent names none), and why not now. Undefined when it does not.
+function fleetAgent(
+  fleet: FleetReport,
+  agent: Pick<AgentEntity, "harness" | "model">,
+) {
+  const offered = fleet.agents.filter(
+    (a) =>
+      a.harness === agent.harness && (!agent.model || a.model === agent.model),
+  );
+  return offered.find((a) => !a.wait) ?? offered[0];
+}
+
+// What keeps a runner from starting a session of `agent` in `repository`
+// (its address; null for none) now: null when nothing does. The claim asks
+// this and stores the answer on the session, so what people read is what
+// was decided.
+export function runnerWait(
+  runner: Pick<RunnerEntity, "name" | "fleet">,
+  agent: Pick<AgentEntity, "harness" | "model">,
+  repository: string | null,
+): WorkWait | null {
+  const { fleet, name } = runner;
+  if (!fleet) return null;
+  const offered = fleetAgent(fleet, agent);
+  if (!offered)
+    return {
+      text: `${name} offers no agent for the model ${agent.model}.`,
+      until: null,
+    };
+  if (offered.wait) return offered.wait;
+  if (repository === null) return null;
+  const wanted = repositoryName(repository);
+  const names = fleet.repositories.map((r) => repositoryName(r.url));
+  const exact = names.indexOf(wanted);
+  const listed =
+    fleet.repositories[
+      exact >= 0
+        ? exact
+        : names.findIndex(
+            (name) =>
+              name.endsWith("/*") && wanted.startsWith(name.slice(0, -1)),
+          )
+    ];
+  if (listed) return listed.wait;
+  return fleet.anyRepository
+    ? null
+    : {
+        text: `${name} does not take work in ${wanted}. Allow it there.`,
+        until: null,
+      };
+}
+
 // Whether a runner may take a session of this agent now, by the claim's own
 // rule (`claimSession`): online, reporting the agent's harness, the runner
 // the session asked for if any, and only its owner's agents on a personal
@@ -166,9 +238,12 @@ export function runnerOnline(
 export function runnerCanRun(
   runner: Pick<
     RunnerEntity,
-    "id" | "lastSeenAt" | "revokedAt" | "harnesses" | "ownerId"
+    "id" | "lastSeenAt" | "revokedAt" | "harnesses" | "ownerId" | "fleet"
   >,
-  agent: Pick<AgentEntity, "kind" | "harness" | "ownerId" | "archivedAt">,
+  agent: Pick<
+    AgentEntity,
+    "kind" | "harness" | "model" | "ownerId" | "archivedAt"
+  >,
   session: Pick<SessionEntity, "requestedRunnerId">,
   now = Date.now(),
 ) {
@@ -178,21 +253,24 @@ export function runnerCanRun(
     agent.harness !== null &&
     runnerOnline(runner, now) &&
     runner.harnesses.some((h) => h.id === agent.harness) &&
+    (!runner.fleet || !!fleetAgent(runner.fleet, agent)) &&
     (!session.requestedRunnerId || session.requestedRunnerId === runner.id) &&
     (!runner.ownerId || runner.ownerId === agent.ownerId)
   );
 }
 
 // A queued session no online runner can take: it waits silently unless
-// someone starts or adds a runner, so every surface says so.
+// someone starts or adds a runner, so every surface says so. A fleet that
+// said why it does not start the session answers better (`waitingFor`).
 export function waitsForRunner(
-  session: Pick<SessionEntity, "status" | "requestedRunnerId">,
+  session: Pick<SessionEntity, "status" | "requestedRunnerId"> &
+    Partial<Pick<SessionEntity, "waitingFor">>,
   agent:
-    | Pick<AgentEntity, "kind" | "harness" | "ownerId" | "archivedAt">
+    | Pick<AgentEntity, "kind" | "harness" | "model" | "ownerId" | "archivedAt">
     | undefined,
   runners: readonly Pick<
     RunnerEntity,
-    "id" | "lastSeenAt" | "revokedAt" | "harnesses" | "ownerId"
+    "id" | "lastSeenAt" | "revokedAt" | "harnesses" | "ownerId" | "fleet"
   >[],
   now = Date.now(),
 ) {
@@ -201,6 +279,10 @@ export function waitsForRunner(
     !!agent &&
     // Lictory runs hosted agents itself: they never wait for a machine.
     agent.kind !== "hosted" &&
+    !runners.some(
+      (runner) =>
+        runner.id === session.waitingFor?.runnerId && runnerOnline(runner, now),
+    ) &&
     !runners.some((runner) => runnerCanRun(runner, agent, session, now))
   );
 }
@@ -312,6 +394,15 @@ export function sessionEntity(
     // The steering version it received (null before briefings existed).
     steeringVersion: row.steeringVersion ?? null,
     status: row.status,
+    // Why it is queued although a runner could run it, or held there.
+    waitingFor: row.waitingFor
+      ? {
+          runnerId: row.waitingFor.runnerId,
+          text: row.waitingFor.text,
+          until: row.waitingFor.until,
+        }
+      : null,
+    readOnly: row.readOnly,
     title: row.title,
     prompt:
       row.prompt.length > PROMPT_PREVIEW

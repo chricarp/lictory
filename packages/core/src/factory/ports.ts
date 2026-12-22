@@ -89,6 +89,17 @@ export type SessionWorkspaceResolver = {
     baseBranch: string | null;
     branch: string | null;
   }): Promise<SessionWorkspace | null>;
+  // The address of the repository the session will work in, read before a
+  // runner claims it; null when it has none.
+  address(
+    tx: Tx,
+    session: {
+      organizationId: string;
+      projectId: string | null;
+      repositoryId: string | null;
+      repositoryUrl: string | null;
+    },
+  ): Promise<string | null>;
 };
 
 const explicitRepository: SessionWorkspaceResolver = {
@@ -101,6 +112,7 @@ const explicitRepository: SessionWorkspaceResolver = {
           auth: null,
         }
       : null,
+  address: async (_tx, session) => session.repositoryUrl,
 };
 let workspaceResolver: SessionWorkspaceResolver = explicitRepository;
 
@@ -114,6 +126,12 @@ export function resolveSessionWorkspace(
   session: Parameters<SessionWorkspaceResolver["resolve"]>[0],
 ) {
   return workspaceResolver.resolve(session);
+}
+
+export function sessionRepositoryAddress(
+  ...input: Parameters<SessionWorkspaceResolver["address"]>
+) {
+  return workspaceResolver.address(...input);
 }
 
 // A repository a person names in their own words when they ask an agent

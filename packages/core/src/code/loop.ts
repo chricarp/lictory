@@ -32,6 +32,7 @@ import {
   onlyProjectRepository,
   repositoryNamedIn,
   resolveSessionWorkspace,
+  sessionRepository,
 } from "@lictory/core/code/ports";
 import {
   createCodeService,
@@ -114,6 +115,8 @@ function workspaceResolver(
         },
       };
     },
+    address: async (tx, session) =>
+      (await sessionRepository(tx, session))?.cloneUrl ?? session.repositoryUrl,
   };
 }
 
@@ -387,6 +390,7 @@ async function dispatchReviews(
           branch: pr.headBranch,
           baseBranch: pr.baseBranch,
           channelId: policy.reportingChannelId,
+          readOnly: true,
           startedByPolicy: { level: policy.level, setById: policy.setById },
         },
         { trustedChannel: true },

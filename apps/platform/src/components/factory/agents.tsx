@@ -7,7 +7,11 @@ import {
   SESSION_LIMITS,
   type AgentEntity,
 } from "@lictory/core/factory/entities";
-import { harnessIds, harnessLabels } from "@lictory/core/factory/protocol";
+import {
+  cliHarnessIds,
+  harnessIds,
+  harnessLabels,
+} from "@lictory/core/factory/protocol";
 import { cn } from "@lictory/core/lib/utils";
 import { Button } from "@lictory/ui/button";
 import { Dialog } from "@lictory/ui/dialog";
@@ -463,12 +467,31 @@ export function AgentDialog({
     home: useId(),
     harness: useId(),
     model: useId(),
+    models: useId(),
     instructions: useId(),
     runner: useId(),
     workLimit: useId(),
     concurrent: useId(),
     shared: useId(),
   };
+  // What the machines report they run, besides what a runner always knows.
+  const offeredHarnesses = harnessIds.filter(
+    (id) =>
+      id === harness ||
+      (cliHarnessIds as readonly string[]).includes(id) ||
+      machines.some((m) => m.harnesses.some((h) => h.id === id)),
+  );
+  const models = [
+    ...new Set(
+      kind === "runner"
+        ? machines.flatMap((m) =>
+            (m.fleet?.agents ?? [])
+              .filter((a) => a.harness === harness)
+              .map((a) => a.model),
+          )
+        : [],
+    ),
+  ];
   const projects = directory.projects.filter((p) => !p.archivedAt);
   const fields = {
     name,
@@ -730,7 +753,7 @@ export function AgentDialog({
                     size="lg"
                     className="w-full"
                   >
-                    {harnessIds.map((id) => (
+                    {offeredHarnesses.map((id) => (
                       <DropdownSelectOption key={id} value={id}>
                         {harnessLabels[id]}
                       </DropdownSelectOption>
@@ -750,6 +773,7 @@ export function AgentDialog({
                   value={model}
                   maxLength={120}
                   disabled={kind === "runner" && harness === "lictory"}
+                  list={models.length ? ids.models : undefined}
                   placeholder={
                     kind === "hosted" || harness === "lictory"
                       ? "Organization default"
@@ -757,6 +781,13 @@ export function AgentDialog({
                   }
                   onChange={(e) => setModel(e.target.value)}
                 />
+                {models.length > 0 && (
+                  <datalist id={ids.models}>
+                    {models.map((id) => (
+                      <option key={id} value={id} />
+                    ))}
+                  </datalist>
+                )}
               </div>
             </div>
             {kind === "runner" && (
