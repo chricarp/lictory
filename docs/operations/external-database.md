@@ -91,7 +91,9 @@ first start, or on the next replica reset if the privilege comes later
 **Unverified TLS (`DATABASE_SSLMODE=require`).** Traffic is encrypted, but
 nothing proves the server is the database: someone on the network path could
 impersonate it. Use `verify-full`, with `DATABASE_CA_FILE` when the
-provider's CA is not publicly trusted.
+provider's CA is not publicly trusted. zero-cache is stricter since Zero 1.13:
+it verifies the certificates of providers it knows (Amazon RDS and Aurora,
+Supabase, Neon, PlanetScale, Azure, Render) with `require` too.
 
 **Unlimited slot WAL.** Without `max_slot_wal_keep_size`, a stopped
 zero-cache makes the server keep WAL until its disk fills. With a limit, the
@@ -357,7 +359,7 @@ On PostgreSQL 17.11 containers, without any managed provider:
   over `sslmode=verify-full` with a private CA through `NODE_EXTRA_CA_CERTS`,
   logged degraded mode, kept replicating after a change to an unreplicated
   table, and reset (exit for auto-reset, then a clean resync) after a column
-  was added to `sync_entity`; zero-cache 1.12.0 repeated all of this except
+  was added to `sync_entity`; zero-cache 1.13.0 repeated all of this except
   TLS (`sslmode=disable`, the same server version);
 - `wal_level = replica` failed `wal-level` and `replication-connection`;
   PgBouncer 1.26 in transaction mode passed logical replication through, and

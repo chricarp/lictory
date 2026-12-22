@@ -109,6 +109,7 @@ async function startZeroCache(
       ZERO_CHANGE_STREAMER_PORT: String(await freePort()),
       ZERO_NUM_SYNC_WORKERS: "1",
       ZERO_UPSTREAM_PG_RESUME_ORPHANED_SLOT_GRACE_PERIOD_MS: "0",
+      ZERO_UPSTREAM_PG_HIGH_AVAILABILITY_REPLICATION: "false",
       // zero-cache outside development requires one; never used here.
       ZERO_ADMIN_PASSWORD: "synthetic-test-password",
       ZERO_LOG_FORMAT: "json",

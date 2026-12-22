@@ -509,6 +509,7 @@ try {
     ZERO_NUM_SYNC_WORKERS: "2",
     ZERO_WEBSOCKET_COMPRESSION: "true",
     ZERO_UPSTREAM_DB: url,
+    ZERO_UPSTREAM_PG_HIGH_AVAILABILITY_REPLICATION: "false",
     ZERO_REPLICA_FILE: join(replicaDir, "replica.db"),
     ZERO_PORT: String(ports.zero),
     ZERO_CHANGE_STREAMER_PORT: String(ports.zeroChangeStreamer),

@@ -68,7 +68,7 @@ const urls = {
 const zeroImage =
   /rocicorp\/zero:[\w.-]+@sha256:[a-f0-9]{64}/.exec(
     readFileSync("deploy/compose.production.yaml", "utf8"),
-  )?.[0] ?? "rocicorp/zero:1.12.0";
+  )?.[0] ?? "rocicorp/zero:1.13.0";
 const summary: string[] = [
   `Server: ${admin.host}:${admin.port}, sslmode=${sslmode}`,
 ];
@@ -123,6 +123,8 @@ async function startZero() {
       `ZERO_ADMIN_PASSWORD=${secret()}`,
       "-e",
       "ZERO_AUTO_RESET=true",
+      "-e",
+      "ZERO_UPSTREAM_PG_HIGH_AVAILABILITY_REPLICATION=false",
       "-e",
       "ZERO_QUERY_URL=http://api.invalid/query",
       "-e",

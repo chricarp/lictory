@@ -44,7 +44,7 @@
     "@axe-core/playwright": "^4.14.1",
     "@next/eslint-plugin-next": "16.5.1",
     "@playwright/test": "^1.65.2",
-    "@rocicorp/zero": "1.12.0",
+    "@rocicorp/zero": "1.13.0",
     "@tailwindcss/postcss": "^4",
     "@types/eslint-plugin-jsx-a11y": "^6.10.1",
     "@types/mdast": "^4.0.4",
