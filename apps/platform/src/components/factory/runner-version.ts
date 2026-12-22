@@ -15,6 +15,12 @@ function parse(version: string | null | undefined) {
   return [major, minor, patch, date ?? "99999999", build ?? "0"].map(Number);
 }
 
+// "v0.27.0"; a fleet that connects as a runner names itself first
+// ("shift/0.1.0" reads "shift 0.1.0").
+export function runnerVersionLabel(version: string) {
+  return /^\d/.test(version) ? `v${version}` : version.replace("/", " ");
+}
+
 export type VersionSkew = "behind" | "ahead";
 
 export function runnerVersionSkew(

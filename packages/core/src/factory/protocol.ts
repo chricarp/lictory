@@ -272,16 +272,20 @@ export const tokenCount = (n: unknown) =>
 export const USAGE_DAYS = 7;
 
 // Several runs' usage together: the model when they all name the same one,
-// the cost only when every run reported one. Null for none.
+// the cost only when every run reported one, the turns only when every run
+// that used tokens did (a harness that counts none reports 0). Null for none.
 export function sumUsage(runs: readonly SessionUsage[]): SessionUsage | null {
   if (!runs.length) return null;
   const models = new Set(runs.map((r) => r.model));
   const model = models.size === 1 ? runs[0]!.model : undefined;
   const priced = runs.every((r) => r.costUsd !== undefined);
+  const counted = runs.every(
+    (r) => r.turns > 0 || r.inputTokens + r.outputTokens === 0,
+  );
   return {
     inputTokens: runs.reduce((n, r) => n + r.inputTokens, 0),
     outputTokens: runs.reduce((n, r) => n + r.outputTokens, 0),
-    turns: runs.reduce((n, r) => n + r.turns, 0),
+    turns: counted ? runs.reduce((n, r) => n + r.turns, 0) : 0,
     ...(model ? { model } : {}),
     ...(priced
       ? { costUsd: runs.reduce((n, r) => n + (r.costUsd ?? 0), 0) }
@@ -323,6 +327,7 @@ export const registerRequest = machineReport.extend({
 export const registerResponse = z.object({
   runnerId: z.string(),
   organizationId: z.string(),
+  organizationName: z.string().optional(),
   name: z.string(),
   personal: z.boolean(),
   credential: z.string(),

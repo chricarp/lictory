@@ -550,6 +550,7 @@ void test("registration tokens are single use, expire and respect who may add ru
     name: "build-1",
   });
   assert.equal(first.personal, false);
+  assert.ok(first.organizationName);
   assert.ok(first.credential.startsWith("lcr_"));
   // Each refusal says whether to retype the token or create a new one.
   await assert.rejects(

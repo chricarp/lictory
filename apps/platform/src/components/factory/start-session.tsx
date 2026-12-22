@@ -33,8 +33,11 @@ import { useFactory } from "@lictory/platform/components/factory/store";
 import { useCodeHosts } from "@lictory/platform/components/code/store";
 import { useClaimability } from "@lictory/platform/components/claims/claims";
 import {
+  chosenRepository,
   claimabilityNotice,
+  DEFAULT,
   defaultWorkItemPrompt,
+  OTHER,
   repositoryChoices,
   startableAgents,
 } from "@lictory/platform/components/factory/start-session-defaults";
@@ -44,9 +47,6 @@ export { startableAgents };
 // Start an agent session: which agent, what to do, and optionally the work
 // item and the repository (one linked to the item's project, picked by
 // name, or any address). The server checks who may start it.
-
-const DEFAULT = "default";
-const OTHER = "other";
 
 export function StartSessionDialog({
   onClose,
@@ -106,25 +106,19 @@ export function StartSessionDialog({
     () => repositoryChoices(repositories, item?.projectId ?? null),
     [repositories, item?.projectId],
   );
-  // A repository that does not serve the item's project falls back.
-  const picked = repository ?? choices.only?.id ?? DEFAULT;
-  const choice =
-    picked === OTHER || choices.repositories.some((r) => r.id === picked)
-      ? picked
-      : DEFAULT;
-  const chosenUrl =
-    choice === OTHER
-      ? repositoryUrl.trim()
-      : (choices.repositories.find((r) => r.id === choice)?.webUrl ?? "");
-
-  // Nothing to clone: no linked repository chosen, no project default
-  // and no address.
+  const {
+    choice,
+    url: chosenUrl,
+    none: noRepository,
+  } = chosenRepository(
+    choices,
+    repositories.length > 0,
+    repository,
+    repositoryUrl,
+  );
   const chosen = startable.find((a) => a.id === effectiveAgentId);
   // A hosted agent works in Lictory itself: it has no repository.
   const hosted = chosen?.kind === "hosted";
-  const noRepository =
-    !chosenUrl &&
-    (choice === OTHER || !repositories.length || !choices.fallback);
   const submit = async () => {
     if (pending || !effectiveAgentId || !prompt.trim()) return;
     setPending(true);
@@ -303,7 +297,7 @@ export function StartSessionDialog({
                   </DropdownSelectOption>
                 </DropdownSelect>
               ) : null}
-              {(!repositories.length || choice === OTHER) && (
+              {choice === OTHER && (
                 <Input
                   id={
                     repositories.length

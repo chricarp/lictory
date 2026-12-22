@@ -35,7 +35,10 @@ import {
   FactoryPage,
   SessionRow,
 } from "@lictory/platform/components/factory/parts";
-import { runnerVersionSkew } from "@lictory/platform/components/factory/runner-version";
+import {
+  runnerVersionLabel,
+  runnerVersionSkew,
+} from "@lictory/platform/components/factory/runner-version";
 import { HostedRunnerPanel } from "@lictory/platform/components/factory/agent-workplace";
 import { Panel } from "@lictory/platform/components/shell/panel";
 import { ListRow } from "@lictory/platform/components/shell/list-row";
@@ -260,7 +263,7 @@ function RunnerRow({
                     "text-[color-mix(in_oklab,var(--warning)_70%,var(--foreground))]",
                 )}
               >
-                v{runner.version}
+                {runnerVersionLabel(runner.version)}
               </span>
             )}
           </>
@@ -380,7 +383,9 @@ function RunnerRow({
             </Fact>
             <Fact label="Version">
               <span className="font-mono">
-                {runner.version ? `v${runner.version}` : "Unknown"}
+                {runner.version
+                  ? runnerVersionLabel(runner.version)
+                  : "Unknown"}
               </span>
               {behind
                 ? `: older than this server (v${APP_VERSION}). Rerun the installer, then restart the service.`

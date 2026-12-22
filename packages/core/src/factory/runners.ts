@@ -1,6 +1,7 @@
 import { createHash, randomBytes, timingSafeEqual } from "node:crypto";
 import { and, eq, gt, inArray, isNull, sql } from "drizzle-orm";
 import type { z } from "zod";
+import { organization } from "@lictory/core/db/auth-schema";
 import * as s from "@lictory/core/db/schema";
 import { recordAuditEvent } from "@lictory/core/domain/audit";
 import { DomainError } from "@lictory/core/domain/errors";
@@ -202,9 +203,14 @@ export async function registerRunner(
         prefix: row!.credentialPrefix,
       },
     });
+    const [org] = await tx
+      .select({ name: organization.name })
+      .from(organization)
+      .where(eq(organization.id, claimed.organizationId));
     return {
       runnerId: row!.id,
       organizationId: row!.organizationId,
+      organizationName: org!.name,
       name: row!.name,
       personal: Boolean(row!.ownerId),
       credential,

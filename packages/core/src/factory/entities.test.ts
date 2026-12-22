@@ -72,6 +72,10 @@ void test("a run's usage is validated at the protocol and summed without inventi
     outputTokens: 902,
     turns: 13,
   });
+  // Turns too: one harness that counts none leaves no total to show.
+  assert.equal(sumUsage([plain, { ...plain, turns: 0 }])?.turns, 0);
+  const unused = { inputTokens: 0, outputTokens: 0, turns: 0 };
+  assert.equal(sumUsage([plain, unused])?.turns, 1);
   assert.deepEqual(sumUsage([usage, usage]), {
     inputTokens: 82_000,
     outputTokens: 1_800,
