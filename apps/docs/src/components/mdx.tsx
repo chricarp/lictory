@@ -18,6 +18,12 @@ import {
 } from "@lictory/docs/components/factory";
 import { Lifecycle } from "@lictory/docs/components/lifecycle";
 import {
+  ShiftCommand,
+  ShiftForkNotice,
+  ShiftLink,
+  ShiftStatus,
+} from "@lictory/docs/components/shift";
+import {
   DirectPublishing,
   ReviewedChange,
   SpaceAccess,
@@ -85,6 +91,10 @@ export function getMDXComponents(components?: MDXComponents) {
     DirectPublishing,
     ReviewedChange,
     SpaceAccess,
+    ShiftCommand,
+    ShiftForkNotice,
+    ShiftLink,
+    ShiftStatus,
     ...components,
   } satisfies MDXComponents;
 }

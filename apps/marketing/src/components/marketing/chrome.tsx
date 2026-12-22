@@ -11,7 +11,9 @@ import {
   docsUrl,
   downloadPath,
   repositoryUrl,
+  shiftPath,
 } from "@lictory/marketing/lib/get-started";
+import { shift } from "@lictory/ui/shift";
 import { cn } from "@lictory/core/lib/utils";
 
 // Shared footer for the landing page, guides, comparisons and roundups.
@@ -80,6 +82,9 @@ export function MarketingFooter({ sections = "" }: { sections?: string }) {
           <div className="flex flex-col gap-2">
             <Link href={downloadPath} className={footerLinkClass}>
               Download
+            </Link>
+            <Link href={shiftPath} className={footerLinkClass}>
+              {shift.name}
             </Link>
             <a href={docsUrl} className={footerLinkClass}>
               Documentation

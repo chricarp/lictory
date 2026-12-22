@@ -1,0 +1,72 @@
+---
+title: Command line, tokens and MCP
+description: Start and answer Shift jobs from a terminal, a CI job or another agent, with scoped API tokens.
+---
+
+## Tokens
+
+| Kind                | Create it in                    | Acts as                          |
+| ------------------- | ------------------------------- | -------------------------------- |
+| **API token**       | **Settings → API tokens**       | You, within its scopes           |
+| **Service account** | **Settings → Service accounts** | Itself, in the projects you name |
+
+Scopes are `jobs:read`, `jobs:write`, `fleet:read` and `audit:read`. A token
+expires after 90 days unless you choose otherwise.
+
+Merging, project settings and a job's terminal always need a person who is
+signed in to the console. A service account cannot answer an agent either.
+
+## The command line
+
+It is not published as a package yet. Run it from the source with Node.js 26
+and [pnpm](https://pnpm.io):
+
+<ShiftCommand name="cli" title="On your machine" />
+
+`login` asks for an API token with `jobs:read` and `jobs:write`.
+
+```sh title="Start a job and follow it"
+lictory-shift start "Allow partial refunds" "Let the refund API take an amount." -p PAY --watch
+```
+
+| Command                                                    | What it does                                                 |
+| ---------------------------------------------------------- | ------------------------------------------------------------ |
+| `start <title> [task]`                                     | Starts a job. The task can come from standard input.         |
+| `jobs`                                                     | Lists jobs. `-p <key>`, `--mine`, `--all`, `--search <text>` |
+| `show <job>`                                               | One job, its change and what it still needs                  |
+| `watch <job>`                                              | Follows it until it ends                                     |
+| `say <job> <message>`                                      | Steers a running job, or sends a finished one back           |
+| `answer <job>`                                             | Prints what it asks                                          |
+| `answer <job> <yes\|no\|text>`                             | Answers it                                                   |
+| `cancel`, `hold`, `resume`, `retry`, `interrupt`, `finish` | The same steps as in the browser                             |
+| `projects`, `fleet`                                        | Lists them                                                   |
+
+`--json` prints what the server answered.
+
+### In CI
+
+Set `SHIFT_URL` and `SHIFT_TOKEN` instead of signing in, and `SHIFT_PROJECT` for
+a default project.
+
+```sh title="One job per commit, however often the step runs"
+lictory-shift start "Fix the failing build" -p PAY --once "build-$COMMIT_SHA" --watch < build.log
+```
+
+| Exit code | `watch` and `--watch` |
+| --------- | --------------------- |
+| 0         | The job finished      |
+| 1         | It failed             |
+| 2         | Somebody canceled it  |
+| 64        | Wrong command line    |
+
+## From another agent
+
+Shift is an MCP server at `/mcp`. For Claude Code:
+
+```sh title="Add Shift to Claude Code"
+claude mcp add --transport http shift https://shift.example.com/mcp \
+  --header "Authorization: Bearer $SHIFT_TOKEN"
+```
+
+The tools are `list_projects`, `start_job`, `list_jobs`, `read_job`,
+`message_job` and `cancel_job`. There is none to approve or merge.

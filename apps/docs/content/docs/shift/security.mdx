@@ -1,0 +1,51 @@
+---
+title: Security
+description: What Shift assumes about agents, what its sandbox and gates hold, and what they do not.
+---
+
+Shift assumes that the agent and everything it reads may be hostile: the
+repository, issues, web pages, model output. It trusts an administrator with
+their organization, and whoever controls a node with the work that runs there.
+
+## What holds
+
+| Risk                               | Answer                                                                                          |
+| ---------------------------------- | ----------------------------------------------------------------------------------------------- |
+| An agent steals provider keys      | They stay on the hub. A job gets a gateway key that ends with the attempt.                      |
+| An agent pushes elsewhere          | It has no git credential. The node pushes one branch, from its own copy.                        |
+| An agent attacks the machine       | One container per attempt: no root, no capabilities, read-only system, limits.                  |
+| An agent attacks your network      | Its only way out is a proxy that refuses private, loopback and metadata addresses.              |
+| Text talks an agent into something | Text permits nothing. Permissions, merges and settings need a person, or a policy a person set. |
+| A lost machine comes back          | Its lease is over. The hub refuses what it sends.                                               |
+| Something unproven is merged       | Evidence counts only for the exact commit, which the merge names.                               |
+| Somebody steals the database       | Credentials are encrypted with a key that is not in it. Tokens are stored as hashes.            |
+
+## What does not
+
+- **A container shares the machine's kernel.** For work you do not trust at
+  all, make the node a virtual machine and keep nothing else on it.
+- **What an agent can read, it can send.** Agents reach the internet unless the
+  [node](/shift/nodes#what-jobs-can-reach) or the [project](/shift/gates#network)
+  names the hosts. An allowed host is a way out too.
+- **Permission requests guide an honest agent.** A hostile one could approve its
+  own. The sandbox and the missing git credential are the limit.
+- **Jobs can read a subscription's token.** Provider keys are the safer choice.
+- **Whoever controls the hub controls its nodes.** Nodes run the code the hub
+  supplies. `--no-updates` stops that on a machine, rootless Docker limits it to
+  one user.
+- **Shift does not judge code.** Reviews and required checks do.
+- **`SHIFT_NODE_ISOLATION=process` is no sandbox.** An agent can then read what
+  the node's user can. Only for development and machines one team trusts.
+
+## Before you rely on it
+
+1. Put the hub and the nodes on different machines.
+2. Name the hosts jobs may reach.
+3. Set a budget for the organization.
+4. Require the checks you trust, and a person's approval.
+5. Back up `shift/deploy/.env` apart from the database.
+
+## Report a vulnerability
+
+<ShiftLink to="advisories">Report it privately on GitHub</ShiftLink>, not in an
+issue.

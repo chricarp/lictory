@@ -1,0 +1,71 @@
+---
+title: Models and agent profiles
+description: Connect model providers, your own model server or a subscription to Shift, and create the profiles agents work with.
+---
+
+A **model connection** says where answers come from. An **agent profile** says
+which agent uses it and what it must ask about.
+
+## Connect a model
+
+Open **Settings → Models** and choose **Connect**.
+
+| Connection                                   | You need                                                                      |
+| -------------------------------------------- | ----------------------------------------------------------------------------- |
+| Anthropic, OpenAI, Google Gemini, OpenRouter | An API key                                                                    |
+| Azure, Amazon Bedrock, Google Vertex AI      | Your cloud account's address and credentials                                  |
+| Self-hosted                                  | A server that speaks the OpenAI or Anthropic protocol, such as vLLM or Ollama |
+| The agent's own sign-in                      | A subscription, see [below](#subscriptions)                                   |
+
+Then **Find models** or add them by name, enter prices per million tokens and
+choose **Test**. A test is a real call and may cost a little.
+[Budgets in dollars](/shift/usage#budgets) need the prices.
+
+![Settings, Models: the connections of Northwind with their provider and models](/screenshots/shift-models.webp)
+
+Provider keys stay on the hub. A job gets a key for the hub's gateway that ends
+with the attempt. The gateway does not translate: an agent can only use a
+connection whose protocol it speaks.
+
+### Subscriptions
+
+**The agent's own sign-in** uses a subscription instead of a key.
+
+- Claude Code, GitHub Copilot and Kiro sign-ins are personal. They serve only
+  jobs their owner starts: no schedules, issues or colleagues' jobs.
+- Codex, OpenCode, Antigravity and Grok Build sign-ins can be shared.
+- Jobs can read a sign-in's token, unlike a provider key. The console marks it
+  **Readable by jobs**.
+- Their cost is unknown, so they cannot start under a budget in dollars.
+
+Check that your subscription's terms allow the use you plan.
+
+**Only for my own work** limits any connection to jobs you start yourself.
+Colleagues cannot message those jobs.
+
+## Agent profiles
+
+Open **Settings → Agent profiles** and choose **New profile**.
+
+![Settings, Agent profiles: each profile with its agent, model and what it asks about](/screenshots/shift-profiles.webp)
+
+- **Agent**: Claude Code, Codex, GitHub Copilot, OpenCode, Antigravity, Grok
+  Build, Kiro, Pi, or any agent that speaks the Agent Client Protocol. The
+  first three, OpenCode and Pi are installed; the others need
+  [an image of your own](/shift/nodes#your-own-tools).
+- **Models from**: a connection, or the node's own setup.
+- **Runs in**: a [pool](/shift/nodes#pools).
+- **Time limit**: 120 minutes by default, at most a day.
+- **Approvals**: what waits for a person.
+
+| Approvals                            | The agent asks before             |
+| ------------------------------------ | --------------------------------- |
+| **Asks for everything**              | Every edit and command            |
+| **Asks, except for edits** (default) | Commands                          |
+| **Agent decides when to ask**        | What it finds risky               |
+| **Never asks**                       | Nothing. The sandbox still holds. |
+
+Approvals guide an honest agent. The [sandbox](/shift/security) is what holds a
+hostile one.
+
+An archived profile starts nothing and can be restored.

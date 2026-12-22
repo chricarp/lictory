@@ -1242,6 +1242,176 @@ html {
   text-decoration: underline;
 }
 
+/* Lictory Shift (/shift): real screenshots in the scenes' tray, in the
+   page's theme. On the ink band they are always the dark ones. */
+.shift-shot {
+  display: block;
+}
+.shift-shot[data-theme="dark"],
+.dark .shift-shot[data-theme="light"],
+.ink .shift-shot[data-theme="light"] {
+  display: none;
+}
+.dark .shift-shot[data-theme="dark"],
+.ink .shift-shot[data-theme="dark"] {
+  display: block;
+}
+.shift-shot img {
+  width: 100%;
+  height: auto;
+  border-radius: 16px;
+  box-shadow: var(--window-shadow);
+}
+.shift-figure {
+  margin: 56px 0 0;
+}
+.shift-figure figcaption {
+  margin-top: 14px;
+  color: var(--muted-foreground);
+  font-size: 13px;
+  line-height: 20px;
+}
+.loop + .shift-figure {
+  margin-top: 48px;
+}
+.shift-audience,
+.shift-ways {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 32px;
+  margin-top: 64px;
+}
+.shift-audience > div {
+  padding-top: 20px;
+  border-top: 1px solid var(--border);
+}
+.shift-audience dt {
+  font-size: 16px;
+  font-weight: 500;
+  line-height: 24px;
+}
+.shift-audience dd {
+  margin-top: 8px;
+  color: var(--secondary-text);
+  font-size: 15px;
+  line-height: 24px;
+}
+/* What a change still needs, beside what is left to spend. */
+.shift-evidence {
+  display: grid;
+  grid-template-columns: minmax(0, 0.62fr) minmax(0, 1.38fr);
+  align-items: end;
+  gap: 32px;
+}
+.shift-panel {
+  overflow: hidden;
+  border-radius: 18px;
+  box-shadow: 0 0 0 1px var(--border);
+}
+.shift-panel img {
+  border-radius: 0;
+  box-shadow: none;
+}
+.shift-more {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 28px;
+  margin-top: 40px;
+  font-size: 15px;
+  line-height: 24px;
+}
+.shift-ways {
+  gap: 16px;
+  margin-top: 56px;
+}
+.shift-way {
+  padding: 28px;
+  border: 1px solid var(--border);
+  border-radius: 22px;
+  background: var(--card);
+}
+.shift-way h3 {
+  font-size: 20px;
+  font-weight: 600;
+  letter-spacing: -0.02em;
+}
+.shift-way > p {
+  margin-top: 6px;
+  color: var(--secondary-text);
+  font-size: 15px;
+  line-height: 24px;
+}
+.shift-way ul {
+  display: grid;
+  gap: 10px;
+  margin-top: 20px;
+  padding-top: 20px;
+  border-top: 1px solid var(--border);
+  font-size: 14px;
+  line-height: 22px;
+}
+.shift-way li {
+  display: grid;
+  grid-template-columns: 16px minmax(0, 1fr);
+  gap: 10px;
+}
+.shift-way li svg.lucide {
+  margin-top: 3px;
+  color: var(--positive);
+}
+.shift-status {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 32px 64px;
+  padding: 40px;
+  border: 1px solid var(--border);
+  border-radius: 22px;
+  background: var(--card);
+}
+.shift-status h2 {
+  font-family: var(--font-display), sans-serif;
+  font-size: 32px;
+  font-weight: 600;
+  line-height: 1.1;
+  letter-spacing: -0.04em;
+}
+.shift-status :is(p, li) {
+  color: var(--secondary-text);
+  font-size: 15px;
+  line-height: 24px;
+}
+.shift-status p {
+  margin-top: 12px;
+}
+.shift-status ul {
+  display: grid;
+  gap: 6px;
+  margin-top: 12px;
+  padding-left: 18px;
+  list-style: disc;
+}
+.shift-status li::marker {
+  color: var(--caution);
+}
+.final-cta .shift-notice {
+  max-width: 34rem;
+  color: var(--muted-foreground);
+  font-size: 13px;
+  line-height: 20px;
+}
+/* The landing page's way to it, under the runners. */
+.shift-link {
+  align-items: center;
+  margin-top: 40px;
+  padding: 28px 32px;
+}
+.section .shift-link h3 {
+  font-size: 18px;
+}
+.shift-link p {
+  margin-top: 6px;
+}
+
 /* FAQ */
 .faq-list details {
   border-bottom: 1px solid var(--border);
@@ -1630,6 +1800,33 @@ html {
     align-items: start;
     gap: 16px;
     margin-top: 72px;
+    padding: 24px;
+  }
+  .shift-link {
+    margin-top: 32px;
+  }
+  .shift-audience,
+  .shift-ways,
+  .shift-evidence,
+  .shift-status {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .shift-audience {
+    gap: 24px;
+    margin-top: 48px;
+  }
+  .shift-figure {
+    margin-top: 32px;
+  }
+  .shift-page .scene-stage {
+    padding: 8px;
+    border-radius: 24px;
+  }
+  .shift-evidence {
+    gap: 0;
+  }
+  .shift-way,
+  .shift-status {
     padding: 24px;
   }
   .factory-detail,

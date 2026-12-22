@@ -1,0 +1,69 @@
+---
+title: What Shift is
+description: Lictory Shift runs coding agents in sandboxes on your own Linux servers. How it works, how it relates to Lictory and what is not proven yet.
+---
+
+You describe a job in the browser. An agent works on it in a sandbox, asks when
+it is unsure and opens a pull request. The project's gates decide when that can
+merge.
+
+<ShiftStatus />
+
+![The Work page of Northwind: under Needs you an agent asks how long access logs should stay and another asks to run a database migration, one change is ready to merge and one has failed checks; five jobs are running](/screenshots/shift-work.webp)
+
+## How it works
+
+```text
+browser, CLI, issue, schedule
+  → hub     queues the job, holds keys and budgets
+  → node    runs the agent, pushes its branch
+  → hub     opens the pull request, checks the gates
+  → GitHub or GitLab
+```
+
+- The **hub** is the console, the queue and the model gateway, beside a
+  PostgreSQL database.
+- A **node** is a Linux machine with Docker. It connects out to the hub and
+  needs no open port.
+- A **job** is one piece of work in one repository, on one branch. Each run of
+  it is an **attempt**, in a sandbox of its own.
+- An **agent profile** says which agent works, with which model, and what it
+  must ask about.
+- A **project** joins a repository, its instructions and its merge policy.
+
+A node saves unfinished work to the repository every three minutes. When a
+machine dies, another goes on from there.
+
+## With Lictory or without
+
+|               | You plan in         | Pull requests, reviews and merges |
+| ------------- | ------------------- | --------------------------------- |
+| Shift alone   | Issues, or anywhere | Shift, on GitHub or GitLab        |
+| Lictory alone | Lictory             | Lictory                           |
+| Both          | Lictory             | Lictory; Shift runs the agents    |
+
+Lictory's own [runners](/factory/runners) already run coding agents, one
+program per machine. Add Shift when you want sandboxes, pools of machines,
+connections to several models and budgets. See
+[Connect Lictory](/shift/lictory).
+
+## Start here
+
+<Cards>
+  <Card title="Install" href="/shift/install">
+    The hub, on a server or on your machine to try it.
+  </Card>
+  <Card title="Jobs" href="/shift/jobs">
+    Start one, answer it, send it back.
+  </Card>
+  <Card title="Gates and merging" href="/shift/gates">
+    What a change needs before it can merge.
+  </Card>
+  <Card title="Security" href="/shift/security">
+    What the sandbox holds, and what it does not.
+  </Card>
+</Cards>
+
+The <ShiftLink to="source">source code</ShiftLink> is MIT licensed.
+
+<ShiftForkNotice />

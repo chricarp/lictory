@@ -1,7 +1,8 @@
 // Where the website sends visitors. Lictory is self-hosted: there is no hosted
 // workspace to sign up for. Getting started means trying it on your own
 // computer with one command; installing it on the team's server comes second,
-// then the source code. Kept free of imports: client components use it.
+// then the source code. Client components use it: import only pure data.
+import { shift } from "@lictory/ui/shift";
 
 /** The documentation, docs.lictory.com. */
 export const docsUrl = "https://docs.lictory.com";
@@ -26,3 +27,9 @@ export const downloadLabel = "Download";
 /** The documentation of the desktop app and of runners. */
 export const desktopDocsUrl = `${docsUrl}/basics/desktop`;
 export const runnerDocsUrl = `${docsUrl}/factory/runners`;
+
+/** Lictory Shift, the standalone software factory: its page and its docs. */
+export const shiftPath = shift.path;
+export const shiftLabel = "Shift";
+export const shiftDocsUrl = `${docsUrl}${shift.path}`;
+export const shiftInstallUrl = `${shiftDocsUrl}/install`;

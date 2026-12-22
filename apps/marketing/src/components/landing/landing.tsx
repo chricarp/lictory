@@ -1,6 +1,6 @@
 import Link from "next/link";
 import type { ReactNode } from "react";
-import { ArrowUpRight } from "lucide-react";
+import { ArrowRight, ArrowUpRight } from "lucide-react";
 
 import {
   faqs,
@@ -38,7 +38,8 @@ import {
 } from "@lictory/marketing/components/landing/scenes/delivery-scenes";
 import { openSource } from "@lictory/marketing/lib/open-source";
 import { TrackedLink } from "@lictory/marketing/components/marketing/tracked-link";
-import { downloadPath } from "@lictory/marketing/lib/get-started";
+import { shift } from "@lictory/ui/shift";
+import { downloadPath, shiftPath } from "@lictory/marketing/lib/get-started";
 
 export function Landing() {
   return (
@@ -211,6 +212,20 @@ function Agents() {
         </p>
       </div>
       <RunnersScene />
+
+      <div className="open-source shift-link">
+        <div>
+          <h3>Only need the coding agents?</h3>
+          <p>
+            {shift.name} runs jobs in sandboxes on your own Linux servers, with
+            merge gates and budgets. It works without Lictory, or as one of its
+            runners.
+          </p>
+        </div>
+        <Link href={shiftPath} className="source-link">
+          See {shift.name} <ArrowRight aria-hidden />
+        </Link>
+      </div>
 
       <div className="factory-detail">
         <div className="factory-detail-copy">

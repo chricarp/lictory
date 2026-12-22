@@ -1,0 +1,82 @@
+---
+title: Update, back up and troubleshoot
+description: Update the Shift hub and its nodes, back up and restore the database, run several hubs and fix common problems.
+---
+
+## Update
+
+[Back up](#back-up) first: the hub migrates its database when it starts.
+
+<ShiftCommand name="update" title="Update the hub" />
+
+Running jobs go on while the hub restarts. Nodes follow by themselves, one at a
+time in each pool. A node waits up to 30 minutes for its jobs, then gives back
+what still runs. If the new version does not start three times, the old one
+returns and the pool's update stops until somebody looks.
+
+## Back up
+
+Two things: `shift/deploy/.env`, once, and the database, regularly.
+
+```sh title="Back up, in lictory-shift/shift/deploy"
+docker compose exec -T postgres pg_dump -U shift -Fc shift > shift.dump
+```
+
+Nodes need no backup. Unfinished work is in your repositories.
+
+### Restore
+
+Put the same `.env` in place, then:
+
+```sh title="Restore, in lictory-shift/shift/deploy"
+docker compose up --detach --wait postgres
+docker compose stop hub
+docker compose exec -T postgres sh -c 'dropdb -U shift --if-exists shift && createdb -U shift shift'
+docker compose exec -T postgres pg_restore -U shift -d shift --no-owner < shift.dump
+docker compose up --detach --wait
+```
+
+This replaces the current database. If you use the included proxy, add
+`--profile proxy` before `up` in the last line.
+
+## Several hubs
+
+Not tried in production yet. Use your own PostgreSQL 17 and run the hub image
+with `SHIFT_ROLE=api` as often as you like and `SHIFT_ROLE=worker` at least
+once, all with the same keys. For live workspaces, list the direct address of
+every `api` process in the nodes' `SHIFT_TUNNEL_HUBS`.
+
+## Troubleshooting
+
+### A job stays queued
+
+The job says what it waits for. Usually:
+
+- No node of the profile's pool is online or has a free slot: open **Fleet**.
+- A budget is spent, or a model has no price: open **Settings → Usage**.
+- The project is paused or runs as many jobs as its policy allows.
+
+### The node does not join
+
+The token works once and expires. Create another in **Fleet → Add node** and
+run the installer again. The machine must reach the hub's address over HTTPS.
+Its log: `journalctl -u lictory-shift-node -f`.
+
+### A download fails in the sandbox
+
+The job's log names the refused host. Add it to `SHIFT_NODE_EGRESS_ALLOW` on the
+node, or to the project's hosts if the policy limits them. A host on a private
+network always has to be named in full.
+
+### The console loads but does not update
+
+A proxy buffers the stream. See
+[what your proxy must do](/shift/install#use-your-own-proxy).
+
+### The first-owner link is gone
+
+It is in the hub's log until somebody uses it:
+
+```sh title="Find the link, in lictory-shift/shift/deploy"
+docker compose logs hub | grep setup
+```

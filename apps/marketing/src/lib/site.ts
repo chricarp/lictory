@@ -1,6 +1,7 @@
 // Public facts about the website shared by metadata, structured data, robots,
 // the sitemap and llms.txt, so search engines and AI assistants read one story.
 
+import { shift } from "@lictory/ui/shift";
 import { openSource } from "@lictory/marketing/lib/open-source";
 import { comparisons } from "@lictory/marketing/content/comparisons";
 import { guides } from "@lictory/marketing/content/guides";
@@ -117,6 +118,13 @@ export const publicPages: readonly PublicPage[] = [
       "The Lictory desktop app for macOS, Windows and Linux, and lictory-runner for the machines that run your agents.",
     changeFrequency: "monthly",
     priority: 0.8,
+  },
+  {
+    path: shift.path,
+    title: `${shift.name}: coding agents on your own servers`,
+    description: `Start coding jobs from the browser, run each in a sandbox on your own Linux servers, and merge only the commit your checks and people approved. Open source, with or without ${siteName}.`,
+    changeFrequency: "monthly",
+    priority: 0.9,
   },
   ...comparisons.map((item): PublicPage => ({
     path: `/compare/${item.slug}`,

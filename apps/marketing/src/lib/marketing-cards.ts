@@ -1,6 +1,8 @@
+import { shift } from "@lictory/ui/shift";
 import { comparison as findComparison } from "@lictory/marketing/content/comparisons";
 import { guide as findGuide } from "@lictory/marketing/content/guides";
 import { roundup as findRoundup } from "@lictory/marketing/content/roundups";
+import { shiftHero } from "@lictory/marketing/components/shift/content";
 import { ogCard } from "@lictory/marketing/lib/og-card";
 import { siteCardTagline, siteUrl } from "@lictory/marketing/lib/site";
 
@@ -38,5 +40,14 @@ export function roundupCard(path: string) {
     titleSize: item.headline.length > 32 ? 64 : 76,
     subtitle: "Who each tool suits, sourced from the vendors’ own pages.",
     footer: [siteCardTagline, `${host}${path}`],
+  });
+}
+
+export function shiftCard() {
+  return ogCard({
+    eyebrow: shift.name,
+    title: shiftHero.cardTitle,
+    subtitle: shiftHero.card,
+    footer: [siteCardTagline, `${host}${shift.path}`],
   });
 }

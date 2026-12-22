@@ -64,7 +64,7 @@ const nextConfig: NextConfig = {
         },
         {
           source:
-            "/:page(self-hosted-jira-alternative|best-requirements-management-tools).md",
+            "/:page(shift|self-hosted-jira-alternative|best-requirements-management-tools).md",
           destination: "/markdown/:page.md",
         },
       ],

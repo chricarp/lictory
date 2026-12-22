@@ -1,0 +1,78 @@
+---
+title: Jobs
+description: Start a coding job in Shift, answer what the agent asks, steer it, open its workspace and send its change back.
+---
+
+A **job** is one piece of work on one branch. It ends with a pull request, or
+with an answer if nothing had to change.
+
+## Start one
+
+Choose **New job** or press `N`. Say what should be true at
+the end:
+
+```text
+A refund gives back the whole payment today. Let the API take an amount.
+Two refunds at the same time must never give back more than was paid.
+```
+
+Pick the project. The profile, base branch and priority have defaults.
+**Interactive** keeps the job open after each answer until you finish it.
+
+Jobs also start from [issues and schedules](/shift/projects#jobs-from-issues),
+the [command line and other agents](/shift/cli).
+
+## Follow it
+
+The job's page shows the conversation, each command and edit, and on the right
+the change, its cost and its attempts.
+
+![The finished job Allow partial refunds: the agent's plan and work, and beside it a pull request that is ready to merge with checks passed and an approval, its cost and its one attempt on builder-1](/screenshots/shift-job.webp)
+
+- **Message the agent** to steer it while it works.
+- **Interrupt** stops the current turn.
+- **Open workspace** shows its files and a terminal, if the administrator set up
+  [live workspaces](/shift/install#live-workspaces). What you type in the
+  terminal is not recorded.
+
+## Answer it
+
+A job that needs a person is under **Needs you** on the Work page. Answer there
+or on the job's page.
+
+- **A permission**: the exact command. **Allow once** or **Deny**.
+- **A question**: choose an answer or write one.
+
+![An agent asks to run a command: the command and its directory, with Allow once and Deny](/screenshots/shift-request.webp)
+
+## Send it back
+
+Write what should change into **Send back with changes** on a finished job. The
+agent goes on from its result, on the same branch and pull request. It starts a
+new conversation and gets the task, the earlier result and your message.
+
+## States
+
+| State        | Meaning                                      | You can                         |
+| ------------ | -------------------------------------------- | ------------------------------- |
+| **Queued**   | Waits for a node, a slot or a budget         | Hold, Cancel                    |
+| **On hold**  | Waits for you to resume it                   | Resume, Cancel                  |
+| **Starting** | A node prepares the sandbox                  | Cancel                          |
+| **Running**  | The agent works                              | Message, Interrupt, Cancel      |
+| **Waiting**  | The agent asked something, or is interactive | Answer, Message, Finish, Cancel |
+| **Finished** | Done; the change goes through the gates      | Send back, Approve, Merge       |
+| **Failed**   | It says why; saved work is kept              | Try again                       |
+| **Canceled** | Somebody stopped it                          | Try again                       |
+
+If a machine is lost, the job goes on elsewhere by itself. The fourth time in a
+row, it fails instead and says why.
+
+## Shortcuts
+
+| Key                                            | Does                            |
+| ---------------------------------------------- | ------------------------------- |
+| <kbd>Ctrl</kbd> or <kbd>⌘</kbd> + <kbd>K</kbd> | Search and commands             |
+| <kbd>N</kbd>                                   | New job                         |
+| <kbd>/</kbd>                                   | Search jobs                     |
+| <kbd>J</kbd> <kbd>K</kbd>                      | Next and previous job           |
+| <kbd>1</kbd> to <kbd>4</kbd>                   | Work, Projects, Fleet, Settings |
