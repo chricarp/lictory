@@ -5,7 +5,7 @@
 import { createServer, type IncomingMessage } from "node:http";
 import type { AddressInfo } from "node:net";
 import type { Hocuspocus } from "@hocuspocus/server";
-import { WebSocketServer } from "ws";
+import { WebSocketServer, type WebSocket } from "ws";
 
 // Per socket inbound budget: a burst (a large paste) plus a sustained rate
 // well above typing. A client beyond it is disconnected, which bounds what can
@@ -28,6 +28,19 @@ type Options = {
   // reports document content or identities.
   ready?: () => boolean;
 };
+
+// The socket behind each upgrade's request headers (Hocuspocus hands hooks
+// the request's headers, not the socket): what `resetSocket` closes.
+const socketsByHeaders = new WeakMap<Headers, WebSocket>();
+
+// Closes the socket a hook's request arrived on with Hocuspocus's "reset
+// connection" code: the editor reconnects with backoff and shows that it is
+// connecting (offline), keeping every unsaved change. For failures that say
+// nothing about access, such as a database error while signing in to a room.
+export const RESET_REASON = "Server unavailable; reconnecting.";
+export function resetSocket(headers: Headers, code: number) {
+  socketsByHeaders.get(headers)?.close(code, RESET_REASON);
+}
 
 function toRequest(request: IncomingMessage) {
   const headers = new Headers();
@@ -97,6 +110,7 @@ export async function listenCollaboration(options: Options) {
       // Oversized or malformed frames raise `error`; unhandled, it would end
       // the process.
       websocket.on("error", () => websocket.terminate());
+      socketsByHeaders.set(converted.headers, websocket);
       const connection = options.hocuspocus.handleConnection(
         websocket,
         converted,

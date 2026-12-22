@@ -1,4 +1,4 @@
-import { isCarriedApproval } from "@lictory/core/contracts/decomposition";
+import { isCarriedApproval } from "@lictory/core/contracts/approval-carry";
 import type {
   Command,
   Entity,

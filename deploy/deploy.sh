@@ -94,11 +94,22 @@ die() {
 # with \' escapes, or an unquoted value up to " # comment". Keep the copies
 # in deploy/bin/lictory, deploy.sh, lictory-backup, lictory-monitor and
 # lictory-restore-drill identical (packages/core/src/release/self-host.test.ts).
-env_value() {
-  local line value out="" char next quote i=0
-  line=$(grep -E "^[[:space:]]*(export[[:space:]]+)?$2[[:space:]]*=" "$1" 2>/dev/null | tail -n 1) || true
-  [ -n "$line" ] || return 0
-  value="${line#*=}"
+# env_decode does the same into $env_decoded, without the subshell (a fork)
+# that every $(env_value ...) costs; both run no other process.
+env_decode() {
+  local line="" candidate pattern
+  env_decoded=""
+  [ -f "$1" ] && [ -r "$1" ] || return 0
+  pattern="^[[:space:]]*(export[[:space:]]+)?$2[[:space:]]*="
+  while IFS= read -r candidate || [ -n "$candidate" ]; do
+    case "$candidate" in *"$2"*) if [[ "$candidate" =~ $pattern ]]; then line="$candidate"; fi ;; esac
+  done <"$1"
+  [ -z "$line" ] || env_decode_line "$line"
+}
+# env_decode_line <line>: the value of one assignment line, into $env_decoded.
+env_decode_line() {
+  local value out="" char next quote i=0
+  value="${1#*=}"
   value="${value#"${value%%[![:space:]]*}"}"
   case "$value" in
     \"* | \'*)
@@ -129,10 +140,16 @@ env_value() {
         i=$((i + 1))
       done
       ;;
-    *) out=$(printf '%s' "$value" | sed -E 's/[[:space:]]+#.*$//; s/[[:space:]]+$//') ;;
+    *)
+      out="$value"
+      # Up to " # comment", without trailing spaces.
+      if [[ "$out" =~ [[:space:]]+#.*$ ]]; then out="${out:0:${#out}-${#BASH_REMATCH[0]}}"; fi
+      if [[ "$out" =~ [[:space:]]+$ ]]; then out="${out:0:${#out}-${#BASH_REMATCH[0]}}"; fi
+      ;;
   esac
-  printf '%s' "$out"
+  env_decoded="$out"
 }
+env_value() { env_decode "$1" "$2"; printf '%s' "$env_decoded"; }
 setting() { env_value "$home/.env" "$1"; }
 external_database() { [ "$(setting LICTORY_DATABASE)" = external ]; }
 compose() { # compose <release-dir> <args...>
@@ -441,12 +458,41 @@ verify() { # verify <dir>
   active_matches "$dir" || return 1
 }
 
-active_matches() { # every service runs exactly the release's image
-  local dir="$1" service key expected running
+# containers_of <release-dir>: "service image-id state" for each running
+# container of the environment (state as status/health), from one Compose
+# and one Docker call for all services.
+containers_of() {
+  local ids
+  ids=$(compose "$1" ps -q 2>/dev/null) || return 0
+  [ -n "$ids" ] || return 0
+  # shellcheck disable=SC2086 # one argument per container ID
+  docker inspect --format '{{index .Config.Labels "com.docker.compose.service"}} {{.Image}} {{.State.Status}}{{if .State.Health}}/{{.State.Health.Status}}{{end}}' $ids 2>/dev/null || true
+}
+# container_field <containers> <service> <field>: a field (2 image, 3 state)
+# of the service's container in containers_of's output; empty without one.
+container_field() {
+  local name image state
+  while read -r name image state; do
+    [ "$name" = "$2" ] || continue
+    if [ "$3" = 2 ]; then printf '%s' "$image"; else printf '%s' "$state"; fi
+    return 0
+  done <<<"$1"
+}
+active_matches() { # active_matches <release-dir> [containers]: every service runs exactly the release's image
+  local dir="$1" containers service key expected running api_image="" proxy_image=""
+  if [ $# -ge 2 ]; then containers="$2"; else containers=$(containers_of "$dir"); fi
   for service in api worker collaboration proxy; do
-    case "$service" in api | worker | collaboration) key=API_IMAGE ;; proxy) key=PROXY_IMAGE ;; esac
-    expected=$(docker image inspect --format '{{.Id}}' "$(env_value "$dir/release.env" "$key")" 2>/dev/null || true)
-    running=$(docker inspect --format '{{.Image}}' "$(compose "$dir" ps -q "$service")" 2>/dev/null || true)
+    case "$service" in
+      api | worker | collaboration)
+        [ -n "$api_image" ] || api_image=$(docker image inspect --format '{{.Id}}' "$(env_value "$dir/release.env" API_IMAGE)" 2>/dev/null || true)
+        expected="$api_image"
+        ;;
+      proxy)
+        [ -n "$proxy_image" ] || proxy_image=$(docker image inspect --format '{{.Id}}' "$(env_value "$dir/release.env" PROXY_IMAGE)" 2>/dev/null || true)
+        expected="$proxy_image"
+        ;;
+    esac
+    running=$(container_field "$containers" "$service" 2)
     [ -n "$expected" ] && [ "$expected" = "$running" ] || {
       log "$service is not running the image of $(env_value "$dir/release.env" LICTORY_VERSION)."
       return 1
@@ -513,13 +559,15 @@ status() {
   local services="postgres zero-cache api worker collaboration proxy"
   # An external database has no container on this server.
   external_database && services="zero-cache api worker collaboration proxy"
+  local containers
+  containers=$(containers_of "$dir")
   for service in $services; do
-    state=$(docker inspect --format '{{.State.Status}}{{if .State.Health}}/{{.State.Health.Status}}{{end}}' \
-      "$(compose "$dir" ps -q "$service" 2>/dev/null)" 2>/dev/null || echo missing)
+    state=$(container_field "$containers" "$service" 3)
+    state="${state:-missing}"
     case "$state" in running | running/healthy) ;; *) ok=false ;; esac
     lines="$lines\"$service\":\"$state\","
   done
-  active_matches "$dir" 2>/dev/null || ok=false
+  active_matches "$dir" "$containers" 2>/dev/null || ok=false
   if [ "$json" = --json ]; then
     printf '{"environment":"%s","version":"%s","sha":"%s","channel":"%s","images":{"api":"%s","marketing":"%s","proxy":"%s","migrate":"%s","ops":"%s"},"services":{%s},"healthy":%s}\n' \
       "$environment" "$version" "$(env_value "$dir/release.env" LICTORY_GIT_SHA)" \

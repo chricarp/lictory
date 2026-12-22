@@ -2,15 +2,38 @@ import { useMemo } from "react";
 import {
   defaultAutonomyPolicy,
   effectiveAutonomy,
+  type AutonomyLevel,
 } from "@lictory/core/claims/contracts";
 import { byType } from "@lictory/core/lib/work-items";
-import { useWorkspace } from "@lictory/platform/components/workspace/provider";
+import {
+  useWorkspace,
+  type View,
+} from "@lictory/platform/components/workspace/provider";
+import { lastCall } from "@lictory/platform/lib/last-call";
 import {
   useCodeHosts,
   useCodeList,
 } from "@lictory/platform/components/code/store";
 import { useFactory } from "@lictory/platform/components/factory/store";
 import { codePullRequestAttention } from "@lictory/platform/components/code/attention";
+
+// Each project's autonomy level, read once per change for every surface
+// that counts what waits on me; the same map while the policies are
+// unchanged, so a change to a work item does not recompute the entries.
+let autonomyLevels = new Map<string, AutonomyLevel>();
+const autonomyByProject = lastCall((entities: View["entities"]) => {
+  const next = new Map(
+    byType(Object.values(entities), "autonomyPolicy").map((p) => [
+      p.projectId,
+      effectiveAutonomy(p).level,
+    ]),
+  );
+  const same =
+    next.size === autonomyLevels.size &&
+    [...next].every(([id, level]) => autonomyLevels.get(id) === level);
+  if (!same) autonomyLevels = next;
+  return autonomyLevels;
+});
 
 // Code pull requests waiting on me, derived from synchronized Code, Factory
 // and project policy state: open pull requests requesting my review, and
@@ -22,17 +45,12 @@ export function useCodeAttention() {
   const { rows: pullRequests } = useCodeList("codePullRequest", "open");
   const { agentById } = useFactory();
 
+  const autonomy = autonomyByProject(view.entities);
   return useMemo(() => {
     const activeProjects = new Set(projects.map((p) => p.id));
     const repoProjects = new Map(repositories.map((r) => [r.id, r.projectIds]));
     const loginOwners = new Map(
       identities.map((i) => [i.login.toLowerCase(), i.userId]),
-    );
-    const autonomyByProject = new Map(
-      byType(Object.values(view.entities), "autonomyPolicy").map((p) => [
-        p.projectId,
-        effectiveAutonomy(p).level,
-      ]),
     );
     return codePullRequestAttention({
       pullRequests,
@@ -40,8 +58,7 @@ export function useCodeAttention() {
       myLogins,
       agentOwner: (id) => agentById.get(id)?.ownerId,
       repositoryProjectIds: (id) => repoProjects.get(id) ?? [],
-      autonomyLevel: (id) =>
-        autonomyByProject.get(id) ?? defaultAutonomyPolicy.level,
+      autonomyLevel: (id) => autonomy.get(id) ?? defaultAutonomyPolicy.level,
       canMergeProject: (id) =>
         activeProjects.has(id) && capabilitiesIn(id).changeProperties,
     }).map((entry) => {
@@ -63,7 +80,7 @@ export function useCodeAttention() {
     myLogins,
     repositories,
     identities,
-    view.entities,
+    autonomy,
     projects,
     capabilitiesIn,
     memberName,

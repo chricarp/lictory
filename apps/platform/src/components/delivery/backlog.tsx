@@ -1,7 +1,18 @@
 import { ContextControl } from "@lictory/platform/components/knowledge/context";
 import { LoadingState } from "@lictory/ui/spinner";
 import { Link } from "@lictory/platform/lib/navigation";
-import { useEffect, useMemo, useState } from "react";
+import {
+  memo,
+  useCallback,
+  useEffect,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+  type ReactNode,
+} from "react";
+import { hideUntilFound, useRowWindow } from "@lictory/ui/row-window";
+import { RowBlock } from "@lictory/ui/row-block";
 import {
   BarChart3,
   CalendarPlus,
@@ -41,7 +52,10 @@ import { PageHeader } from "@lictory/platform/components/shell/page-header";
 import { SectionCaption } from "@lictory/platform/components/shell/panel";
 import { MetaLine } from "@lictory/platform/components/shell/meta-line";
 import { Actor } from "@lictory/platform/components/identity/actor";
-import { useWorkspace } from "@lictory/platform/components/workspace/provider";
+import {
+  useDelivery,
+  useWorkspace,
+} from "@lictory/platform/components/workspace/provider";
 import { ClaimBadge } from "@lictory/platform/components/claims/claim-badge";
 import { useLiveClaims } from "@lictory/platform/components/claims/claims";
 import type { CodePullRequestEntity } from "@lictory/core/code/entities";
@@ -205,6 +219,33 @@ function ProjectBacklog({ project }: { project: Project }) {
     void mutate({ type: "rankWorkItem", workItemId: item.id, ...neighbours });
     refocusMoved(item.id);
   };
+  const claims = useLiveClaims();
+  const itemById = useMemo(() => new Map(items.map((i) => [i.id, i])), [items]);
+  // Rows act through the backlog's latest state; the handle keeps its
+  // identity, so memoized rows re-render only when their own data does.
+  const latest = useRef({ rank, sections: new Map<string, WorkItem[]>() });
+  const sections = new Map<string, WorkItem[]>();
+  useLayoutEffect(() => {
+    latest.current = { rank, sections };
+  });
+  const rowActions = useMemo<RowActions>(
+    () => ({
+      menu: itemMenu,
+      canMove: capabilities.changeProperties,
+      dragStart: (itemId) => setDrag(itemId),
+      dragEnd: () => {
+        setDrag(undefined);
+        setOver(undefined);
+      },
+      rank: (sectionId, itemId, to) => {
+        const rows = latest.current.sections.get(sectionId) ?? [];
+        const item = rows.find((r) => r.id === itemId);
+        if (item) latest.current.rank(rows, item, to);
+      },
+      onOpen: peek.onLinkClick,
+    }),
+    [itemMenu, capabilities.changeProperties, peek.onLinkClick],
+  );
   const sectionName = (id: string) => {
     const iteration =
       id === "backlog" ? undefined : delivery.iterations.get(id);
@@ -239,109 +280,95 @@ function ProjectBacklog({ project }: { project: Project }) {
     rows: WorkItem[],
     header: React.ReactNode,
     empty: string,
-  ) => (
-    <section
-      key={id}
-      aria-label={id === "backlog" ? "Backlog" : "Iteration"}
-      className={cn(
-        "rounded-xl bg-card shadow-(--shadow-border)",
-        over?.section === id && "ring-1 ring-primary/40",
-      )}
-      onDragOver={(e) => {
-        if (!drag) return;
-        e.preventDefault();
-        const rowsEls = [
-          ...e.currentTarget.querySelectorAll<HTMLElement>("[data-row]"),
-        ].filter((r) => r.dataset.row !== drag);
-        const index = rowsEls.findIndex((r) => {
-          const rect = r.getBoundingClientRect();
-          return e.clientY < rect.top + rect.height / 2;
-        });
-        const at = index === -1 ? rowsEls.length : index;
-        if (over?.section !== id || over.index !== at)
-          setOver({ section: id, index: at });
-      }}
-      onDragLeave={(e) => {
-        if (!e.currentTarget.contains(e.relatedTarget as Node | null))
-          setOver(undefined);
-      }}
-      onDrop={(e) => {
-        e.preventDefault();
-        move(id, rows, over?.section === id ? over.index : rows.length);
-      }}
-    >
-      {header}
-      {/* A group of plain work (tasks, bugs) has no specification column:
+  ) => {
+    sections.set(id, rows);
+    return (
+      <section
+        key={id}
+        aria-label={id === "backlog" ? "Backlog" : "Iteration"}
+        className={cn(
+          "rounded-xl bg-card shadow-(--shadow-border)",
+          over?.section === id && "ring-1 ring-primary/40",
+        )}
+        onDragOver={(e) => {
+          if (!drag) return;
+          e.preventDefault();
+          // A long section draws only the rows near the viewport (the
+          // pointer is among them); each carries its index in the section.
+          const drawn = [
+            ...e.currentTarget.querySelectorAll<HTMLElement>(
+              "[data-row-index]",
+            ),
+          ];
+          const dragged = drawn.find((r) => r.dataset.row === drag);
+          const draggedAt = dragged ? Number(dragged.dataset.rowIndex) : -1;
+          const others = drawn.filter((r) => r !== dragged);
+          const indexOf = (r: HTMLElement) => {
+            const index = Number(r.dataset.rowIndex);
+            return draggedAt !== -1 && index > draggedAt ? index - 1 : index;
+          };
+          const below = others.find((r) => {
+            const rect = r.getBoundingClientRect();
+            return e.clientY < rect.top + rect.height / 2;
+          });
+          const last = others.at(-1);
+          const at = below ? indexOf(below) : last ? indexOf(last) + 1 : 0;
+          if (over?.section !== id || over.index !== at)
+            setOver({ section: id, index: at });
+        }}
+        onDragLeave={(e) => {
+          if (!e.currentTarget.contains(e.relatedTarget as Node | null))
+            setOver(undefined);
+        }}
+        onDrop={(e) => {
+          e.preventDefault();
+          move(id, rows, over?.section === id ? over.index : rows.length);
+        }}
+      >
+        {header}
+        {/* A group of plain work (tasks, bugs) has no specification column:
           a column of dashes only narrows the titles. */}
-      {rows.length === 0 ? (
-        <p className="border-t px-4 py-4 text-[13px] text-muted-foreground">
-          {empty}
-        </p>
-      ) : (
-        <>
-          <BacklogColumns specification={specified(rows)} />
-          <ul className="border-t sm:border-t-0">
-            {rows.map((item, index) => (
-              <li key={item.id}>
-                {over?.section === id && over.index === index && drag && (
-                  <div className="h-0.5 bg-primary" aria-hidden />
-                )}
-                <BacklogRow
-                  item={item}
-                  specification={specified(rows)}
-                  pullRequests={pullRequests.get(item.id)}
-                  label={identifier(project, item.number)}
-                  href={paths.item(
-                    organization.slug,
-                    project.key,
-                    identifier(project, item.number),
-                  )}
-                  teamName={
-                    teamFilter.value
-                      ? undefined
-                      : teamFilter.teamName(item.teamId)
-                  }
-                  estimate={estimateLabel(project, item.estimate)}
-                  draggable={capabilities.changeProperties}
-                  dragging={drag === item.id}
-                  selected={peek.peeked === identifier(project, item.number)}
-                  onOpen={peek.onLinkClick}
-                  onDragStart={() => setDrag(item.id)}
-                  onDragEnd={() => {
-                    setDrag(undefined);
-                    setOver(undefined);
-                  }}
-                  menu={{
-                    menu: itemMenu,
-                    rank: {
-                      index,
-                      count: rows.length,
-                      onRank: (to) => rank(rows, item, to),
-                    },
-                  }}
-                  actions={
-                    capabilities.changeProperties && (
-                      <MoveMenu
-                        itemId={item.id}
-                        label={identifier(project, item.number)}
-                        index={index}
-                        count={rows.length}
-                        where={sectionName(id)}
-                        onRank={(to) => rank(rows, item, to)}
-                      />
-                    )
-                  }
-                />
-              </li>
-            ))}
-            {over?.section === id && over.index >= rows.length && drag && (
-              <div className="h-0.5 bg-primary" aria-hidden />
-            )}
-          </ul>
-        </>
-      )}
-    </section>
-  );
+        {rows.length === 0 ? (
+          <p className="border-t px-4 py-4 text-[13px] text-muted-foreground">
+            {empty}
+          </p>
+        ) : (
+          <>
+            <BacklogColumns specification={specified(rows)} />
+            <SectionRows
+              rows={rows}
+              sectionId={id}
+              where={sectionName(id)}
+              dropAt={over?.section === id && drag ? over.index : undefined}
+              drag={drag}
+              specification={specified(rows)}
+              actions={rowActions}
+              row={(item) => ({
+                label: identifier(project, item.number),
+                href: paths.item(
+                  organization.slug,
+                  project.key,
+                  identifier(project, item.number),
+                ),
+                teamName: teamFilter.value
+                  ? undefined
+                  : teamFilter.teamName(item.teamId),
+                estimate: estimateLabel(project, item.estimate),
+                selected: peek.peeked === identifier(project, item.number),
+                pullRequests: pullRequests.get(item.id),
+                claim: claims.get(item.id),
+                parent: item.parentId ? itemById.get(item.parentId) : undefined,
+              })}
+            >
+              {over?.section === id && over.index >= rows.length && drag && (
+                <div className="h-0.5 bg-primary" aria-hidden />
+              )}
+            </SectionRows>
+          </>
+        )}
+      </section>
+    );
+  };
   const points = (rows: WorkItem[]) =>
     rows.reduce((sum, i) => sum + (i.estimate ?? 0), 0);
   return (
@@ -856,8 +883,48 @@ export function BacklogColumns({
   );
 }
 
-export function BacklogRow({
+// A backlog row that looks its project, parent and claim up itself (team
+// backlogs). Long lists pass them to BacklogRowView instead.
+export function BacklogRow(
+  props: Omit<
+    Parameters<typeof BacklogRowView>[0],
+    "project" | "parent" | "claim"
+  >,
+) {
+  const { projects, items } = useWorkspace();
+  const { item } = props;
+  const project = projects.find((p) => p.id === item.projectId);
+  const parent = item.parentId
+    ? itemIndex(items).get(item.parentId)
+    : undefined;
+  const claim = useLiveClaims().get(item.id);
+  return (
+    <BacklogRowView
+      {...props}
+      project={project}
+      parent={parent}
+      claim={claim}
+    />
+  );
+}
+
+// Items by id, built once per list however many rows ask.
+const itemIndexes = new WeakMap<readonly WorkItem[], Map<string, WorkItem>>();
+function itemIndex(items: readonly WorkItem[]) {
+  let index = itemIndexes.get(items);
+  if (!index) {
+    index = new Map(items.map((i) => [i.id, i]));
+    itemIndexes.set(items, index);
+  }
+  return index;
+}
+
+const BacklogRowView = memo(function BacklogRowView({
   item,
+  project,
+  parent,
+  claim,
+  rowIndex,
   label,
   href,
   teamName,
@@ -874,6 +941,11 @@ export function BacklogRow({
   menu,
 }: {
   item: WorkItem;
+  project: Project | undefined;
+  parent: WorkItem | undefined;
+  claim: ReturnType<ReturnType<typeof useLiveClaims>["get"]>;
+  // Its place in a section that draws only the rows in view.
+  rowIndex?: number;
   label: string;
   // The list shows the specification column (some row has one).
   specification?: boolean;
@@ -895,21 +967,17 @@ export function BacklogRow({
   // The backlog's item menu, with the row's place in its section.
   menu?: { menu: ItemMenu } & Omit<ItemMenuTarget, "itemId">;
 }) {
-  const { delivery, projects, items } = useWorkspace();
-  const project = projects.find((p) => p.id === item.projectId);
+  const delivery = useDelivery();
   const status = delivery.statuses.get(item.statusId);
   // A ranked backlog keeps its order, so a child names its parent: the
   // breakdown of an agreed specification stays visible where it is planned.
-  const parent = item.parentId
-    ? items.find((i) => i.id === item.parentId)
-    : undefined;
-  const claim = useLiveClaims().get(item.id);
   return (
     <ItemMenuArea
       menu={menu?.menu}
       target={{ itemId: item.id, rank: menu?.rank }}
       render={<div />}
       data-row={item.id}
+      data-row-index={rowIndex}
       data-peek-item
       draggable={draggable}
       onDragStart={(e) => {
@@ -1047,4 +1115,203 @@ export function BacklogRow({
       )}
     </ItemMenuArea>
   );
+});
+
+type RowActions = {
+  menu: ReturnType<typeof useItemMenu>;
+  canMove: boolean;
+  dragStart: (itemId: string) => void;
+  dragEnd: () => void;
+  rank: (sectionId: string, itemId: string, to: RankMove) => void;
+  onOpen: (event: React.MouseEvent, id: string) => void;
+};
+type RowData = {
+  label: string;
+  href: string;
+  teamName: string | undefined;
+  estimate: string | null;
+  selected: boolean;
+  pullRequests: readonly CodePullRequestEntity[] | undefined;
+  claim: ReturnType<ReturnType<typeof useLiveClaims>["get"]>;
+  parent: WorkItem | undefined;
+};
+
+// A section's rows. Long sections draw the rows near the viewport (see
+// @lictory/ui/row-window); the others are placeholders of their height that
+// hold the text find-in-page searches.
+function SectionRows({
+  rows,
+  sectionId,
+  where,
+  dropAt,
+  drag,
+  specification,
+  actions,
+  row,
+  children,
+}: {
+  rows: WorkItem[];
+  sectionId: string;
+  where: string;
+  dropAt: number | undefined;
+  drag: string | undefined;
+  specification: boolean;
+  actions: RowActions;
+  row: (item: WorkItem) => RowData;
+  children: ReactNode;
+}) {
+  const { projects } = useWorkspace();
+  const keys = useMemo(() => rows.map((r) => r.id), [rows]);
+  const estimate = useCallback(() => ROW_ESTIMATE, []);
+  const { listRef, blocks, drawn, height, measure } = useRowWindow({
+    keys,
+    estimate,
+    keep: [drag ? keys.indexOf(drag) : -1, dropAt, dropAt && dropAt - 1],
+    positions: true,
+  });
+  const drawRow = (item: WorkItem, index: number) => {
+    const data = row(item);
+    if (!drawn(index))
+      return (
+        <RowPlaceholder
+          key={item.id}
+          index={index}
+          height={height(index)}
+          text={`${data.label} ${item.title}`}
+        />
+      );
+    return (
+      <li key={item.id} ref={measure(item.id)}>
+        {dropAt === index && <div className="h-0.5 bg-primary" aria-hidden />}
+        <BacklogItem
+          item={item}
+          project={projects.find((p) => p.id === item.projectId)}
+          index={index}
+          count={rows.length}
+          sectionId={sectionId}
+          where={where}
+          specification={specification}
+          dragging={drag === item.id}
+          actions={actions}
+          {...data}
+        />
+      </li>
+    );
+  };
+  const drawnRows: ReactNode[] = [];
+  for (const block of blocks) {
+    if (block.open) {
+      for (let index = block.start; index < block.end; index++)
+        drawnRows.push(drawRow(rows[index]!, index));
+      continue;
+    }
+    const inBlock = rows.slice(block.start, block.end);
+    drawnRows.push(
+      <RowBlock
+        key={`block-${block.start}`}
+        start={block.start}
+        height={block.height}
+        heights={inBlock.map((_, i) => height(block.start + i))}
+        texts={inBlock.map((item) => `${row(item).label} ${item.title}`)}
+        className={placeholderClass}
+      />,
+    );
+  }
+  return (
+    <ul ref={listRef} className="border-t sm:border-t-0">
+      {drawnRows}
+      {children}
+    </ul>
+  );
 }
+
+// Before a row is drawn: one line on wider screens.
+const ROW_ESTIMATE = 36;
+const placeholderClass = "overflow-hidden px-4 text-[13px] leading-9";
+
+const RowPlaceholder = memo(function RowPlaceholder({
+  index,
+  height,
+  text,
+}: {
+  index: number;
+  height: number;
+  text: string;
+}) {
+  return (
+    <li
+      data-row-placeholder={index}
+      aria-hidden
+      style={{ height }}
+      className={placeholderClass}
+    >
+      <span ref={hideUntilFound}>{text}</span>
+    </li>
+  );
+});
+
+const BacklogItem = memo(function BacklogItem({
+  item,
+  project,
+  index,
+  count,
+  sectionId,
+  where,
+  specification,
+  dragging,
+  actions,
+  label,
+  href,
+  teamName,
+  estimate,
+  selected,
+  pullRequests,
+  claim,
+  parent,
+}: {
+  item: WorkItem;
+  project: Project | undefined;
+  index: number;
+  count: number;
+  sectionId: string;
+  where: string;
+  specification: boolean;
+  dragging: boolean;
+  actions: RowActions;
+} & RowData) {
+  const onRank = (to: RankMove) => actions.rank(sectionId, item.id, to);
+  return (
+    <BacklogRowView
+      item={item}
+      project={project}
+      parent={parent}
+      claim={claim}
+      rowIndex={index}
+      specification={specification}
+      pullRequests={pullRequests}
+      label={label}
+      href={href}
+      teamName={teamName}
+      estimate={estimate}
+      draggable={actions.canMove}
+      dragging={dragging}
+      selected={selected}
+      onOpen={actions.onOpen}
+      onDragStart={() => actions.dragStart(item.id)}
+      onDragEnd={actions.dragEnd}
+      menu={{ menu: actions.menu, rank: { index, count, onRank } }}
+      actions={
+        actions.canMove && (
+          <MoveMenu
+            itemId={item.id}
+            label={label}
+            index={index}
+            count={count}
+            where={where}
+            onRank={onRank}
+          />
+        )
+      }
+    />
+  );
+});

@@ -1,11 +1,11 @@
-import { and, eq, inArray, sql } from "drizzle-orm";
+import { and, eq, inArray, isNull, not, or } from "drizzle-orm";
 import * as s from "@lictory/core/db/schema";
 import { anyOf } from "@lictory/core/db/any-of";
+import { sendStatement } from "@lictory/core/db/compiled-reads";
 import { logoUrl, type LogoKind } from "@lictory/core/branding/logo";
 import {
   diffProjections,
   directoryKey,
-  organizationLevelTypes,
   organizationProfileKey,
   projectionRow,
   type DirectoryProjection,
@@ -21,7 +21,7 @@ import { rebuildCodeProjections } from "@lictory/core/code/projections";
 import {
   lock,
   organizationDirectory,
-  snapshot,
+  organizationEntities,
   type Database,
   type Tx,
 } from "@lictory/core/domain/service";
@@ -32,6 +32,15 @@ import {
 // not committed and a failed projection write rolls the domain change back.
 
 const BATCH = 500;
+
+function sameRow(a: ProjectionRow, b: typeof s.syncEntity.$inferSelect) {
+  return (
+    a.projectId === b.projectId &&
+    a.workItemId === b.workItemId &&
+    a.type === b.type &&
+    canonicalJson(a.data) === canonicalJson(b.data)
+  );
+}
 
 // jsonb does not keep key order, so stored rows compare by canonical JSON.
 export function canonicalJson(value: unknown): string {
@@ -46,6 +55,58 @@ export function canonicalJson(value: unknown): string {
   );
 }
 
+// Upserts projection rows in one statement per batch, written once. A row
+// that would stay as it is is not written: an update that only moves
+// `updated_at` still writes a row version and its WAL, is replicated to
+// zero-cache and pokes every client that holds the row (13% of projection
+// updates, measured 2026-12-16). Stored rows that differ are updated in
+// place and only new keys go through `on conflict`, which locks a row it
+// meets (a WAL record and a dirtied page) before it updates or skips it.
+// jsonb compares by value, whatever the key order. Keys are client-chosen
+// ids: a row is never moved across tenants, and a key another organization
+// holds fails the write.
+const upsertStatement = `with input as (
+  select * from jsonb_to_recordset($1::jsonb)
+    as x(key text, project_id text, work_item_id text, type text, data jsonb)
+), stored as (
+  select i.*, e.organization_id as owner,
+    (e.project_id, e.work_item_id, e.type, e.data)
+      is not distinct from (i.project_id, i.work_item_id, i.type, i.data)
+      as same
+  from input i left join sync_entity e using (key)
+), updated as (
+  update sync_entity e set
+    project_id = c.project_id,
+    work_item_id = c.work_item_id,
+    type = c.type,
+    data = c.data,
+    updated_at = now()
+  from stored c
+  where e.key = c.key and e.organization_id = $2
+    and c.owner = $2 and not c.same
+  returning 1
+), inserted as (
+  insert into sync_entity as e
+    (key, organization_id, project_id, work_item_id, type, data, updated_at)
+  select key, $2, project_id, work_item_id, type, data, now() from stored
+  where owner is null
+  -- A row another writer added since this statement began.
+  on conflict (key) do update set
+    project_id = excluded.project_id,
+    work_item_id = excluded.work_item_id,
+    type = excluded.type,
+    data = excluded.data,
+    updated_at = now()
+  where e.organization_id = $2
+    and (e.project_id, e.work_item_id, e.type, e.data)
+      is distinct from
+      (excluded.project_id, excluded.work_item_id, excluded.type, excluded.data)
+  returning 1
+)
+select (select count(*) from updated)::int
+    + (select count(*) from inserted)::int as written,
+  (select count(*) from stored where owner <> $2)::int as foreign`;
+
 async function upsertRows(
   tx: Tx,
   organizationId: string,
@@ -56,41 +117,42 @@ async function upsertRows(
       throw new Error(
         `Projection ${row.key} belongs to another organization than its writer.`,
       );
+  let written = 0;
   for (let index = 0; index < rows.length; index += BATCH) {
     const batch = rows.slice(index, index + BATCH);
-    const written = await tx
-      .insert(s.syncEntity)
-      .values(batch)
-      .onConflictDoUpdate({
-        target: s.syncEntity.key,
-        set: {
-          projectId: sql`excluded.project_id`,
-          workItemId: sql`excluded.work_item_id`,
-          type: sql`excluded.type`,
-          data: sql`excluded.data`,
-          updatedAt: sql`now()`,
-        },
-        // Keys are client-chosen ids; a row is never moved across tenants.
-        setWhere: eq(s.syncEntity.organizationId, organizationId),
-      })
-      .returning({ key: s.syncEntity.key });
-    if (written.length !== batch.length)
+    const [result] = await sendStatement<{ written: number; foreign: number }>(
+      tx,
+      upsertStatement,
+      [
+        JSON.stringify(
+          batch.map((row) => ({
+            key: row.key,
+            project_id: row.projectId,
+            work_item_id: row.workItemId,
+            type: row.type,
+            data: row.data,
+          })),
+        ),
+        organizationId,
+      ],
+    );
+    if (result!.foreign)
       throw new Error(
         "A projection key is already used by another organization.",
       );
+    written += result!.written;
   }
+  return written;
 }
 
+const deleteStatement =
+  "delete from sync_entity where organization_id = $1 and key = any($2::text[])";
 async function deleteKeys(tx: Tx, organizationId: string, keys: string[]) {
   for (let index = 0; index < keys.length; index += BATCH)
-    await tx
-      .delete(s.syncEntity)
-      .where(
-        and(
-          eq(s.syncEntity.organizationId, organizationId),
-          anyOf(s.syncEntity.key, keys.slice(index, index + BATCH)),
-        ),
-      );
+    await sendStatement(tx, deleteStatement, [
+      organizationId,
+      keys.slice(index, index + BATCH),
+    ]);
 }
 
 export async function writeOperations(
@@ -108,23 +170,27 @@ export async function writeOperations(
       deletes.add(op.key);
       upserts.delete(op.key);
     }
-  await upsertRows(tx, organizationId, [...upserts.values()]);
-  await deleteKeys(tx, organizationId, [...deletes]);
+  // Disjoint keys: both are sent at once.
+  await Promise.all([
+    upsertRows(tx, organizationId, [...upserts.values()]),
+    deleteKeys(tx, organizationId, [...deletes]),
+  ]);
 }
 
-// Writes what changed between two snapshots of the same scope.
+// Writes what changed between two snapshots of the same scope, and entities
+// of other scopes the same writer changed (`writeEntities`) with them.
 export async function writeProjections(
   tx: Tx,
   organizationId: string,
   before: Entity[],
   after: Entity[],
   fallback?: ProjectionScope,
+  others: { entity: Entity; scope?: ProjectionScope }[] = [],
 ) {
-  await writeOperations(
-    tx,
-    organizationId,
-    diffProjections(before, after, fallback),
-  );
+  await writeOperations(tx, organizationId, [
+    ...others.map(upsertOf),
+    ...diffProjections(before, after, fallback),
+  ]);
 }
 
 // Writes entities that live in another scope than the command's own (a
@@ -135,14 +201,17 @@ export async function writeEntities(
   entries: { entity: Entity; scope?: ProjectionScope }[],
 ) {
   if (!entries.length) return;
-  await writeOperations(
-    tx,
-    organizationId,
-    entries.map(({ entity, scope }) => ({
-      operation: "upsert" as const,
-      row: projectionRow(entity, scope),
-    })),
-  );
+  await writeOperations(tx, organizationId, entries.map(upsertOf));
+}
+
+function upsertOf({
+  entity,
+  scope,
+}: {
+  entity: Entity;
+  scope?: ProjectionScope;
+}): ProjectionOperation {
+  return { operation: "upsert", row: projectionRow(entity, scope) };
 }
 
 async function organizationProfile(
@@ -201,6 +270,9 @@ async function organizationProfile(
 export type KnownDirectory = {
   directory: DirectoryProjection;
   profile: OrganizationProfile;
+  // The stored directory and profile rows, read in the same transaction
+  // when nothing since could have written them.
+  stored?: { key: string; data: unknown }[];
 };
 
 async function directoryRows(
@@ -254,18 +326,19 @@ export async function writeDirectoryProjection(
 ) {
   const [rows, stored] = await Promise.all([
     directoryRows(tx, organizationId, known),
-    tx
-      .select({ key: s.syncEntity.key, data: s.syncEntity.data })
-      .from(s.syncEntity)
-      .where(
-        and(
-          eq(s.syncEntity.organizationId, organizationId),
-          inArray(s.syncEntity.key, [
-            directoryKey(organizationId),
-            organizationProfileKey(organizationId),
-          ]),
+    known?.stored ??
+      tx
+        .select({ key: s.syncEntity.key, data: s.syncEntity.data })
+        .from(s.syncEntity)
+        .where(
+          and(
+            eq(s.syncEntity.organizationId, organizationId),
+            inArray(s.syncEntity.key, [
+              directoryKey(organizationId),
+              organizationProfileKey(organizationId),
+            ]),
+          ),
         ),
-      ),
   ]);
   // A deleted organization cascades its projections away.
   if (!rows.length) return false;
@@ -322,65 +395,123 @@ export async function organizationsOf(db: Database | Tx, userId: string) {
 
 // Every projection row the organization should have, computed from the
 // domain tables: organization-level rows, each work item's history and the
-// directory and profile.
-export async function expectedProjections(tx: Tx, organizationId: string) {
-  const rows = new Map<string, ProjectionRow>();
-  for (const entity of await snapshot(tx, { organizationId })) {
-    const row = projectionRow(entity);
-    rows.set(row.key, row);
-  }
-  const items = await tx
-    .select({ id: s.workItem.id, projectId: s.workItem.projectId })
-    .from(s.workItem)
-    .where(eq(s.workItem.organizationId, organizationId));
-  for (const item of items) {
-    const scope = { projectId: item.projectId, workItemId: item.id };
-    for (const entity of await snapshot(tx, { organizationId, ...scope })) {
-      if (organizationLevelTypes.has(entity.type)) continue;
+// directory and profile, a chunk of items at a time (`organizationEntities`).
+// Each chunk names its items: every item-scope row of those items is in it.
+export async function* expectedProjectionChunks(
+  tx: Tx,
+  organizationId: string,
+  chunkSize?: number,
+): AsyncGenerator<{ workItemIds: string[]; rows: ProjectionRow[] }> {
+  for await (const chunk of organizationEntities(
+    tx,
+    organizationId,
+    chunkSize,
+  )) {
+    const rows = new Map<string, ProjectionRow>();
+    for (const { entity, scope } of chunk.entities) {
       const row = projectionRow(entity, scope);
       rows.set(row.key, row);
     }
+    yield { workItemIds: chunk.workItemIds, rows: [...rows.values()] };
   }
-  for (const row of await directoryRows(tx, organizationId))
-    rows.set(row.key, row);
+  yield { workItemIds: [], rows: await directoryRows(tx, organizationId) };
+}
+
+// The same rows in one map, for a comparison that holds them all (tests).
+export async function expectedProjections(tx: Tx, organizationId: string) {
+  const rows = new Map<string, ProjectionRow>();
+  for await (const chunk of expectedProjectionChunks(tx, organizationId))
+    for (const row of chunk.rows) rows.set(row.key, row);
   return rows;
 }
 
 // Reconciles `sync_entity` with the domain (operator recovery and the test
 // invariant). Rows that differ are rewritten, missing ones added, stale ones
-// removed. Runs under the organization lock.
-export async function rebuildProjections(db: Database, organizationId: string) {
+// removed. Runs under the organization lock, a chunk of items at a time:
+// memory follows the chunk, not the organization, beyond the keys of the
+// organization-level rows.
+export async function rebuildProjections(
+  db: Database,
+  organizationId: string,
+  options: { chunkSize?: number } = {},
+) {
   return db.transaction(async (tx) => {
     await lock(tx, organizationId);
-    const expected = await expectedProjections(tx, organizationId);
-    const stored = await tx
-      .select()
+    let upserted = 0;
+    let unchanged = 0;
+    let deleted = 0;
+    // Rows without a work item: the organization's own, and summaries.
+    const organizationKeys = new Set<string>();
+    const itemIds: string[] = [];
+    for await (const chunk of expectedProjectionChunks(
+      tx,
+      organizationId,
+      options.chunkSize,
+    )) {
+      const keys = chunk.rows.flatMap((row) =>
+        row.workItemId ? [] : [row.key],
+      );
+      for (const key of keys) organizationKeys.add(key);
+      itemIds.push(...chunk.workItemIds);
+      // The stored rows of this chunk: those it expects, and every row of
+      // its items, which it must hold.
+      const stored = await tx
+        .select()
+        .from(s.syncEntity)
+        .where(
+          and(
+            eq(s.syncEntity.organizationId, organizationId),
+            or(
+              anyOf(s.syncEntity.key, keys),
+              anyOf(s.syncEntity.workItemId, chunk.workItemIds),
+            ),
+          ),
+        );
+      const existing = new Map(stored.map((r) => [r.key, r]));
+      const upserts = chunk.rows.filter((row) => {
+        const current = existing.get(row.key);
+        return !current || !sameRow(row, current);
+      });
+      const expected = new Set(chunk.rows.map((row) => row.key));
+      const stale = stored.flatMap((row) =>
+        row.workItemId && !expected.has(row.key) ? [row.key] : [],
+      );
+      // Deleted before the next chunk: a row filed under another item is
+      // removed here and written again by the chunk that expects it.
+      await deleteKeys(tx, organizationId, stale);
+      await upsertRows(tx, organizationId, upserts);
+      deleted += stale.length;
+      upserted += upserts.length;
+      unchanged += chunk.rows.length - upserts.length;
+    }
+    // Rows without a work item that nothing expects, and rows of items that
+    // no longer exist. Keys only.
+    const others = await tx
+      .select({ key: s.syncEntity.key, workItemId: s.syncEntity.workItemId })
       .from(s.syncEntity)
-      .where(eq(s.syncEntity.organizationId, organizationId));
-    const same = (a: ProjectionRow, b: (typeof stored)[number]) =>
-      a.projectId === b.projectId &&
-      a.workItemId === b.workItemId &&
-      a.type === b.type &&
-      canonicalJson(a.data) === canonicalJson(b.data);
-    const existing = new Map(stored.map((r) => [r.key, r]));
-    const upserts = [...expected.values()].filter((row) => {
-      const current = existing.get(row.key);
-      return !current || !same(row, current);
-    });
-    const deletes = stored
-      .filter((r) => !expected.has(r.key))
-      .map((r) => r.key);
-    await upsertRows(tx, organizationId, upserts);
+      .where(
+        and(
+          eq(s.syncEntity.organizationId, organizationId),
+          or(
+            isNull(s.syncEntity.workItemId),
+            not(anyOf(s.syncEntity.workItemId, itemIds)),
+          ),
+        ),
+      );
+    const deletes = others.flatMap((row) =>
+      row.workItemId || !organizationKeys.has(row.key) ? [row.key] : [],
+    );
     await deleteKeys(tx, organizationId, deletes);
+    deleted += deletes.length;
     // Lictory Spaces keep their own projections and effective access.
     const spaces = await rebuildSpaceProjections(tx, organizationId);
     // The Code module keeps its own projections too.
     const code = await rebuildCodeProjections(tx, organizationId);
     return {
       code,
-      upserted: upserts.length,
-      deleted: deletes.length,
-      unchanged: expected.size - upserts.length,
+      upserted,
+      deleted,
+      unchanged,
       spaces,
     };
   });

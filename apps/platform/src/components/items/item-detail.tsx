@@ -252,7 +252,6 @@ export function ItemDetail({
     type,
     project,
     entities: itemView.entities,
-    view: itemView.view,
     userId: workspace.userId,
     disciplineIds: workspace.disciplineIds,
     memberName: workspace.memberName,

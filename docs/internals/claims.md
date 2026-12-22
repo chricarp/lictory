@@ -57,7 +57,11 @@ identity, so external agents use the same loop as runner agents.
 `claimability(item, facts)` in `claims/claimability.ts` is the one rule. The
 claim transaction enforces it, `listClaimableItems` and the Factory queue
 show it, and the browser computes it from its synchronized store with the
-same function. An item is claimable when:
+same function. `listClaimableItems` gathers its facts in one statement from
+the stored projections and the domain's relations and backoffs
+(`readClaimable` in `domain/agent-reads.ts`) instead of a snapshot per
+project; `benchmarks/read-path.test.ts` holds its answer equal to the
+snapshot path (`listClaimable`). An item is claimable when:
 
 - its project delivers natively (`external_delivery` otherwise: the delivery
   tool owns execution);
@@ -238,11 +242,14 @@ work.
 ## The dispatcher
 
 `runDispatcher` (`claims/dispatcher.ts`) is deterministic worker code (the
-`factory` job, every `WORKER_FACTORY_INTERVAL_MS`, default one minute, and
-woken by the `factory` work signal: policy and claim changes, and accepting
-an item's delivery scope, so accepted work is dispatched within seconds
-rather than at the next round). It only visits organizations with live
-claims or a project on Build or Autopilot. Per organization, under its lock:
+`factory` job, every `WORKER_FACTORY_INTERVAL_MS`, default one minute, while
+there are live claims or a Build or Autopilot project with a runner online,
+and woken by the `factory` work signal: policy and claim changes, and
+accepting an item's delivery scope, so accepted work is dispatched within
+seconds rather than at the next round). It only visits organizations with
+live claims, or a project on Build or Autopilot and a runner online
+(`AgentDirectory.mayRun`; without one nothing could be reserved), so idle
+organizations cost nothing. Per organization, under its lock:
 
 1. Renew the claims of sessions still queued, then expire claims whose
    lease ended and return their items.

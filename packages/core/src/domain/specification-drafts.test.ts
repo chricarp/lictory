@@ -18,6 +18,7 @@ import {
 } from "@lictory/core/contracts/protocol";
 import { seedOrganization } from "@lictory/core/domain/organization";
 import {
+  authorize,
   directory,
   executeMutation,
   snapshot,
@@ -26,7 +27,9 @@ import { projectionDrift } from "@lictory/core/domain/projection-reader.test-hel
 import {
   appendDraftUpdates,
   DraftWriter,
+  hasSession,
   loadDraft,
+  openDraftEpochs,
   type DraftRef,
 } from "@lictory/core/spaces/drafts";
 import {
@@ -781,4 +784,99 @@ void test("discarding a draft's changes starts a new epoch at the head, for ever
     /edit specifications|Edit specifications|capabilit/i,
   );
   assert.equal((await f.revisions()).length, 1);
+});
+
+void test("set-based specification draft access agrees with the per-draft checks in every state", async () => {
+  const f = await fixture();
+  const main = await open(f);
+  await edit(f, main, f.owner, appendTo(0, " Draft text."));
+  const [first] = await f.revisions();
+  const branchId = crypto.randomUUID();
+  await f.command(
+    {
+      type: "createBranch",
+      workItemId: f.workItemId,
+      baseRevisionId: first!.id,
+      branchId,
+      name: "ben/retries",
+    },
+    f.reviewer,
+  );
+  const branch = await open(f, branchId, f.reviewer);
+  const people = [f.owner, f.reviewer, f.outsider];
+  const refs = [main, branch, { ...main, epoch: main.epoch + 1 }];
+  const compare = async (state: string) => {
+    const requests = people.flatMap((userId) =>
+      refs.map((ref) => ({ author: f.author(userId), ref })),
+    );
+    const grants = await canEditSpecificationDraft.many!(db, requests);
+    const opened = await openDraftEpochs(db, refs);
+    for (const [i, { author, ref }] of requests.entries()) {
+      const expected = await db.transaction(async (tx) => {
+        const edit = await canEditSpecificationDraft(tx, author.userId, ref);
+        return {
+          open: opened.has(ref),
+          session: await hasSession(tx, author),
+          member: await authorize(tx, author.userId, ref.organizationId).then(
+            () => true,
+            () => false,
+          ),
+          read: edit,
+          edit,
+        };
+      });
+      assert.deepEqual(
+        grants[i],
+        expected,
+        `${state}: ${people.indexOf(author.userId)} on ${refs.indexOf(ref)}`,
+      );
+    }
+    return grants;
+  };
+  const initial = await compare("initial");
+  assert.ok(initial.some((g) => g.edit));
+  assert.ok(initial.some((g) => !g.edit));
+  await f.command(
+    {
+      type: "setBranchCollaborator",
+      workItemId: f.workItemId,
+      branchId,
+      userId: f.outsider,
+      assigned: true,
+    },
+    f.reviewer,
+  );
+  await db
+    .update(s.workItem)
+    .set({ mainProtected: true })
+    .where(eq(s.workItem.id, f.workItemId));
+  await compare("protected main, a collaborator");
+  await db
+    .update(s.workItem)
+    .set({ mainProtected: false })
+    .where(eq(s.workItem.id, f.workItemId));
+  await db
+    .update(s.discipline)
+    .set({ canEditSpecifications: false })
+    .where(eq(s.discipline.organizationId, f.organizationId));
+  await compare("no discipline edits specifications");
+  await db
+    .update(s.project)
+    .set({ archivedAt: new Date() })
+    .where(eq(s.project.id, f.projectId));
+  await db
+    .update(s.session)
+    .set({ expiresAt: new Date(Date.now() - 1_000) })
+    .where(eq(s.session.id, f.author(f.reviewer).sessionId));
+  await compare("archived project, expired session");
+  await db
+    .update(s.project)
+    .set({ archivedAt: null })
+    .where(eq(s.project.id, f.projectId));
+  await db
+    .update(s.specificationBranch)
+    .set({ deletedAt: new Date() })
+    .where(eq(s.specificationBranch.id, branchId));
+  await db.delete(s.member).where(eq(s.member.userId, f.outsider));
+  await compare("deleted branch, a member removed");
 });

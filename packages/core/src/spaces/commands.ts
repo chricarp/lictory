@@ -19,18 +19,7 @@ import {
   type SpaceActor,
 } from "@lictory/core/spaces/access";
 import { applyPageDiscussionCommand } from "@lictory/core/spaces/discussions";
-import {
-  canonicalizeDocument,
-  documentHash,
-  documentToMarkdown,
-  emptyDocument,
-  PageDocumentError,
-  PAGE_SCHEMA_VERSION,
-} from "@lictory/core/spaces/document";
-import {
-  applyPageHistoryCommand,
-  openLineDraft,
-} from "@lictory/core/spaces/history";
+import { pageDocument, pageHistory } from "@lictory/core/spaces/engines";
 import { indexPublishedPage } from "@lictory/core/spaces/knowledge";
 import {
   writeSpaceProjections,
@@ -69,7 +58,15 @@ const fail = (
 // The first commit of a new page: its title and the engine's canonical
 // empty document, or the starting content it was created with (a template,
 // docs/internals/spaces.md).
-export function initialPageCommit(title: string, start?: unknown) {
+export async function initialPageCommit(title: string, start?: unknown) {
+  const {
+    canonicalizeDocument,
+    documentHash,
+    documentToMarkdown,
+    emptyDocument,
+    PageDocumentError,
+    PAGE_SCHEMA_VERSION,
+  } = await pageDocument();
   let content;
   try {
     content =
@@ -396,6 +393,7 @@ async function changePublishing(
     return;
   }
   // Seeded from main's head, so editors start from the published content.
+  const { openLineDraft } = await pageHistory();
   for (const line of lines)
     await openLineDraft(
       tx,
@@ -422,7 +420,8 @@ export async function applySpaceCommand(
   c: SpaceCommand,
 ): Promise<SpaceCommandSummary | undefined> {
   if (isPageDiscussionCommand(c)) return applyPageDiscussionCommand(tx, ctx, c);
-  if (isPageHistoryCommand(c)) return applyPageHistoryCommand(tx, ctx, c);
+  if (isPageHistoryCommand(c))
+    return (await pageHistory()).applyPageHistoryCommand(tx, ctx, c);
   const { organizationId, userId, roster } = ctx;
   const actor: SpaceActor = { organizationId, userId };
   const now = new Date();
@@ -690,7 +689,7 @@ export async function applySpaceCommand(
         createdById: userId,
       });
       const commitId = crypto.randomUUID();
-      const initial = initialPageCommit(c.title, c.content);
+      const initial = await initialPageCommit(c.title, c.content);
       await tx.insert(s.pageCommit).values({
         id: commitId,
         organizationId,
@@ -721,13 +720,9 @@ export async function applySpaceCommand(
       const draftId =
         space.publishing === "direct"
           ? (
-              await openLineDraft(
-                tx,
-                organizationId,
-                c.pageId,
-                branchId,
-                commitId,
-              )
+              await (
+                await pageHistory()
+              ).openLineDraft(tx, organizationId, c.pageId, branchId, commitId)
             ).id
           : undefined;
       await project({

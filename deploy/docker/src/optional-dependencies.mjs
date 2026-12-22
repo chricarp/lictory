@@ -7,6 +7,16 @@
 import { existsSync, readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 
+/** Optional imports the server bundles (service-bundle.mjs) leave in place:
+ * ws's optional peers, and livekit-client, which @ai-sdk/mistral's realtime
+ * client imports only when used. The image never traces the bundles, so
+ * these need no entry in bundledOptional. */
+export const serviceBundleOptional = [
+  "bufferutil",
+  "utf-8-validate",
+  "livekit-client",
+];
+
 /** Optional dependencies of code a package bundles into its own files, which
  * its manifest does not declare. crossws bundles ws
  * (dist/_chunks/libs/ws.mjs), and @hocuspocus/server bundles crossws into

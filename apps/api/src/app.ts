@@ -10,7 +10,8 @@ import { trackCommitted } from "@lictory/core/capabilities/workspace";
 import { db } from "@lictory/core/db";
 import { auth } from "@lictory/core/lib/auth";
 import { matchesPlatformOrigin } from "@lictory/core/lib/auth-base-url";
-import { handleMcpHttp } from "@lictory/core/mcp/server";
+import { requestSession } from "@lictory/core/lib/session-lookup";
+import { encodeMcpResponse, handleMcpHttp } from "@lictory/core/mcp/server";
 import { limit, MB, sameOriginWrites } from "@lictory/api/middleware";
 import { eventRoutes } from "@lictory/api/routes/events";
 import { intelligenceRoutes } from "@lictory/api/routes/intelligence";
@@ -58,13 +59,19 @@ export function createApp(options: { draining?: () => boolean } = {}) {
   const mcpRequests = tokenBuckets(MCP_RATE);
 
   app.get("/healthz", (c) => c.text("ok"));
-  // Ready while the database answers and the process is not draining.
+  // Ready while the database answers and the process is not draining. An
+  // answer counts for 30 s, so the health check (every 10 s) and monitors
+  // query PostgreSQL at most twice a minute; a failure is never reused.
+  let databaseAnsweredAt = Number.NEGATIVE_INFINITY;
   app.get("/readyz", async (c) => {
     if (options.draining?.()) return c.text("draining", 503);
+    if (performance.now() - databaseAnsweredAt < 30_000) return c.text("ready");
     try {
       await db.execute(sql`select 1`);
+      databaseAnsweredAt = performance.now();
       return c.text("ready");
     } catch {
+      databaseAnsweredAt = Number.NEGATIVE_INFINITY;
       return c.text("database unavailable", 503);
     }
   });
@@ -151,9 +158,18 @@ export function createApp(options: { draining?: () => boolean } = {}) {
       headers: request.headers,
     });
     if (body === null) return new Response(null, { status });
-    return Response.json(body, {
+    const encoded = encodeMcpResponse(
+      body,
+      request.headers.get("accept-encoding"),
+    );
+    return new Response(encoded.body, {
       status,
-      headers: { "Cache-Control": "no-store" },
+      headers: {
+        "Content-Type": "application/json",
+        "Cache-Control": "no-store",
+        Vary: "Accept-Encoding",
+        ...(encoded.encoding ? { "Content-Encoding": encoded.encoding } : {}),
+      },
     });
   });
   // No server-initiated streams or sessions.
@@ -185,7 +201,7 @@ export function createApp(options: { draining?: () => boolean } = {}) {
   });
   const zeroSession = async (request: Request, key: string | undefined) => {
     if (!validApiKey(key, request.headers.get("x-api-key"))) return null;
-    return (await auth.api.getSession({ headers: request.headers }))?.user.id;
+    return (await requestSession(request.headers))?.user.id;
   };
   app.post("/api/zero/query", limit(1 * MB), async (c) => {
     const userID = await zeroSession(c.req.raw, process.env.ZERO_QUERY_API_KEY);

@@ -24,7 +24,15 @@ import {
   personDecisionRefusal,
 } from "@lictory/core/capabilities/human-only";
 import { toCapabilityError } from "@lictory/core/capabilities/errors";
-import { assertOrganizationAccess } from "@lictory/core/domain/organization-access";
+import type { VerifiedMembership } from "@lictory/core/domain/agent-reads";
+import {
+  deletionScheduledError,
+  isOwnerRole,
+} from "@lictory/core/domain/organization-access";
+import {
+  isTwoFactorHeld,
+  twoFactorRequiredError,
+} from "@lictory/core/domain/two-factor-policy";
 import { intakeCapabilities } from "@lictory/core/capabilities/intake";
 import { intelligenceCapabilities } from "@lictory/core/capabilities/intelligence";
 import { notificationCapabilities } from "@lictory/core/capabilities/notifications";
@@ -108,6 +116,19 @@ export function capabilitiesFor(principal: Principal) {
   );
 }
 
+// Everything `capabilitiesFor` reads from the principal, as a key: principals
+// with the same key are offered the same capabilities. Nothing personal or
+// organization-specific, so lists built once per key can be shared.
+export function capabilitySetKey(principal: Principal) {
+  return `${principal.surface}:${principal.access === "read" ? "read" : "write"}:${
+    principal.agent
+      ? principal.agent.projectIds
+        ? "projects"
+        : "agent"
+      : "person"
+  }`;
+}
+
 // Agents calling an operation that deliberately stays in the browser get the
 // reason and where the person does it, rather than "unknown".
 export function humanOnlyError(name: string) {
@@ -149,12 +170,103 @@ function organizationMatches(
     .limit(2);
 }
 
-async function resolveMcpOrganization(ctx: CapabilityContext, input: unknown) {
+// The person's memberships an organization reference names (by id, or by
+// id or slug), with what may hold them there: the organization's two-factor
+// requirement and a scheduled deletion. One read serves the slug and key
+// resolution and the access holds of a call; it is remembered for that call
+// only.
+type Membership = {
+  id: string;
+  name: string;
+  role: string;
+  requireTwoFactor: boolean | null;
+  twoFactorEnabled: boolean | null;
+  deleteAfter: Date | null;
+};
+type Memberships = (
+  reference: string,
+  acceptSlug: boolean,
+) => Promise<Membership[]>;
+
+function membershipsFor(ctx: CapabilityContext): Memberships {
+  const read = new Map<string, Promise<Membership[]>>();
+  return (reference, acceptSlug) => {
+    const key = `${acceptSlug ? "slug" : "id"}:${reference}`;
+    let rows = read.get(key);
+    if (!rows) {
+      rows = ctx.db
+        .select({
+          id: s.organization.id,
+          name: s.organization.name,
+          role: s.member.role,
+          requireTwoFactor: s.organizationSecurityPolicy.requireTwoFactor,
+          twoFactorEnabled: s.user.twoFactorEnabled,
+          deleteAfter: s.organizationDeletion.deleteAfter,
+        })
+        .from(s.member)
+        .innerJoin(
+          s.organization,
+          eq(s.organization.id, s.member.organizationId),
+        )
+        .innerJoin(s.user, eq(s.user.id, s.member.userId))
+        .leftJoin(
+          s.organizationSecurityPolicy,
+          eq(
+            s.organizationSecurityPolicy.organizationId,
+            s.member.organizationId,
+          ),
+        )
+        .leftJoin(
+          s.organizationDeletion,
+          eq(s.organizationDeletion.organizationId, s.member.organizationId),
+        )
+        .where(
+          and(
+            eq(s.member.userId, ctx.principal.userId),
+            acceptSlug
+              ? or(
+                  eq(s.organization.id, reference),
+                  eq(s.organization.slug, reference),
+                )
+              : eq(s.organization.id, reference),
+          ),
+        )
+        // A Drizzle query runs again on every `await`: keep its result, so
+        // the MCP organization lookup and the hold check share one read.
+        .then((found) => found);
+      read.set(key, rows);
+    }
+    return rows;
+  };
+}
+
+const distinctIds = (rows: Membership[]) => [...new Set(rows.map((r) => r.id))];
+
+// The holds on organization access (as `assertOrganizationAccess`): an
+// organization requiring two-factor holds a member without it, and one
+// scheduled for deletion holds everyone but its owners where `owners`
+// allows them. Non-members pass: the domain's membership check answers them
+// without revealing anything about the organization.
+function assertNotHeld(rows: Membership[], owners: boolean) {
+  const [row] = rows;
+  if (!row) return;
+  if (rows.some((r) => isTwoFactorHeld(r.requireTwoFactor, r.twoFactorEnabled)))
+    throw twoFactorRequiredError(row.name);
+  if (!row.deleteAfter) return;
+  const owner = isOwnerRole(row.role);
+  if (owners && owner) return;
+  throw deletionScheduledError(row.name, row.deleteAfter, owner);
+}
+
+async function resolveMcpOrganization(
+  memberships: Memberships,
+  input: unknown,
+) {
   if (!input || typeof input !== "object" || !("organizationId" in input))
     return input;
   const reference = input.organizationId;
   if (typeof reference !== "string") return input;
-  const matches = await organizationMatches(ctx, reference, true);
+  const matches = distinctIds(await memberships(reference, true));
   if (!matches.length)
     throw new CapabilityError(
       "forbidden",
@@ -167,13 +279,13 @@ async function resolveMcpOrganization(ctx: CapabilityContext, input: unknown) {
     );
   return {
     ...input,
-    organizationId: matches[0]!.id,
+    organizationId: matches[0]!,
     // Organization notification preferences use the organization as scopeId.
     ...("scope" in input &&
     input.scope === "organization" &&
     "scopeId" in input &&
     input.scopeId === reference
-      ? { scopeId: matches[0]!.id }
+      ? { scopeId: matches[0]! }
       : {}),
   };
 }
@@ -435,7 +547,11 @@ function refuseUnknownFields(capability: AnyCapability, input: unknown) {
 // organization's projects (every member reads every project); the domain
 // services then authorize the id as usual.
 const workItemKey = /^([A-Za-z][A-Za-z0-9]{1,9})-(\d+)$/;
-async function resolveWorkItemKey(ctx: CapabilityContext, input: unknown) {
+async function resolveWorkItemKey(
+  ctx: CapabilityContext,
+  memberships: Memberships,
+  input: unknown,
+) {
   if (!input || typeof input !== "object") return input;
   const fields = input as Record<string, unknown>;
   const reference = fields.workItemId;
@@ -445,9 +561,9 @@ async function resolveWorkItemKey(ctx: CapabilityContext, input: unknown) {
   const match = workItemKey.exec(reference.trim());
   if (!match) return input;
   // An unknown organization is reported after validation, as for any call.
-  const organizations = await organizationMatches(ctx, organization, true);
+  const organizations = distinctIds(await memberships(organization, true));
   if (organizations.length !== 1) return input;
-  const organizationId = organizations[0]!.id;
+  const organizationId = organizations[0]!;
   const [found] = await ctx.db
     .select({ id: s.workItem.id })
     .from(s.workItem)
@@ -511,29 +627,44 @@ export async function invoke(
           : "This access token is read-only. Create a token with write access to make changes.",
       );
     let raw: unknown = rawInput ?? {};
-    if (ctx.principal.surface === "mcp") {
+    const memberships = membershipsFor(ctx);
+    const mcp = ctx.principal.surface === "mcp";
+    if (mcp) {
       refuseUnknownFields(capability, raw);
-      raw = await resolveWorkItemKey(ctx, raw);
+      raw = await resolveWorkItemKey(ctx, memberships, raw);
     }
     const parsed = capability.input.parse(raw);
-    const input =
-      ctx.principal.surface === "mcp"
-        ? await resolveMcpOrganization(ctx, parsed)
-        : parsed;
+    const input = mcp
+      ? await resolveMcpOrganization(memberships, parsed)
+      : parsed;
     organizationId = organizationOf(input);
     await assertAgentScope(ctx, capability, input);
     // An organization that requires two-factor holds members without it,
     // and one scheduled for deletion holds everyone but its owners in the
     // few capabilities that allow it, on every surface, before any
     // capability runs (domain services check again through `authorize`).
-    if (organizationId)
-      await assertOrganizationAccess(
-        ctx.db,
-        ctx.principal.userId,
-        organizationId,
-        { owners: capability.whileDeletionScheduled === "owners" },
+    let membership: VerifiedMembership | undefined;
+    if (organizationId) {
+      // The reference as the caller gave it: MCP resolved it with this read.
+      const reference = (mcp ? organizationOf(parsed) : null) ?? organizationId;
+      const rows = (await memberships(reference, mcp)).filter(
+        (m) => m.id === organizationId,
       );
-    const output = await capability.run(ctx, input);
+      assertNotHeld(rows, capability.whileDeletionScheduled === "owners");
+      // What `authorize` admits: a member, not held by two-factor (checked
+      // above) and in an organization not scheduled for deletion.
+      const [row] = rows;
+      if (row && !row.deleteAfter)
+        membership = {
+          organizationId,
+          userId: ctx.principal.userId,
+          role: row.role,
+        };
+    }
+    const output = await capability.run(
+      membership ? { ...ctx, membership } : ctx,
+      input,
+    );
     if (output && typeof output === "object" && "mutationId" in output)
       mutationId = String(output.mutationId);
     return output;

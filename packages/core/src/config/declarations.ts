@@ -1072,24 +1072,29 @@ export const declarations: readonly Declaration[] = [
   // ----------------------------------------------------------------- worker
   ...(
     [
-      ["WORKER_AI_INTERVAL_MS", "30000", 1, "Polling interval for AI runs."],
+      [
+        "WORKER_AI_INTERVAL_MS",
+        "30000",
+        1,
+        "Polling interval for AI runs while the worker's planner fails, and the wait after a planned check that found none. Otherwise runs start on their signal or when due.",
+      ],
       [
         "WORKER_EMAIL_INTERVAL_MS",
         "30000",
         1,
-        "Polling interval for notification email.",
+        "Polling interval for notification email while the worker's planner fails, and the wait after a planned check that found none. Otherwise email is sent on its signal or when a retry is due.",
       ],
       [
         "WORKER_SCHEDULES_INTERVAL_MS",
         "300000",
         1,
-        "How often automatic cycles are advanced.",
+        "Polling interval for automatic cycles while the worker's planner fails, and the wait after a planned check that changed nothing. Otherwise cycles advance when a boundary is due.",
       ],
       [
         "WORKER_FACTORY_INTERVAL_MS",
         "60000",
         1,
-        "How often the factory dispatcher expires claims and starts claimable work.",
+        "How often the factory dispatcher expires claims and starts claimable work while there are live claims or a Build or Autopilot project with a runner online.",
       ],
       [
         "WORKER_SHUTDOWN_TIMEOUT_MS",

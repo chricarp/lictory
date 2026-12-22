@@ -1,4 +1,5 @@
 import { getTableName, type Table } from "drizzle-orm";
+import { readAll, type CompiledRead } from "@lictory/core/db/compiled-reads";
 import { tableWrites } from "@lictory/core/db/table-writes";
 import type { Tx } from "@lictory/core/domain/service";
 
@@ -52,6 +53,50 @@ export class ScopeReads {
     return value;
   }
 
+  // Compiled reads (`compiled-reads.ts`) under the same rules, the ones that
+  // go to the database sent together as one statement. Each is named by its
+  // compiled name and the values it reads with.
+  async readAll(
+    db: unknown,
+    entries: readonly ScopeEntry[],
+    values: Record<string, unknown>,
+  ): Promise<unknown[][]> {
+    const keys = entries.map(
+      ({ read }) => `${read.name}:${JSON.stringify(read.values(values))}`,
+    );
+    const results: Promise<unknown>[] = [];
+    const missing: number[] = [];
+    for (const [index, key] of keys.entries()) {
+      const saved =
+        this.#phase === "running" ? undefined : this.#saved.get(key);
+      const reusable =
+        saved &&
+        (this.#phase === "recording" ||
+          !saved.tables.some((table) => this.#changed!.has(table)));
+      if (reusable) results[index] = saved.value;
+      else missing.push(index);
+    }
+    if (missing.length) {
+      const fetched = readAll(
+        db,
+        missing.map((index) => entries[index]!.read),
+        values,
+      );
+      for (const [position, index] of missing.entries()) {
+        let value: Promise<unknown> = fetched.then((rows) => rows[position]);
+        if (this.#phase === "recording") {
+          value = value.then(frozen);
+          this.#saved.set(keys[index]!, {
+            tables: entries[index]!.tables.map((table) => getTableName(table)),
+            value,
+          });
+        }
+        results[index] = value;
+      }
+    }
+    return (await Promise.all(results)) as unknown[][];
+  }
+
   // An entity built from a row: the same object for the same row, so an
   // entity whose row was reused is reused as well.
   entity<E>(row: object, type: string, build: () => E): E {
@@ -88,6 +133,63 @@ export class ScopeReads {
       ...new Set([...this.#saved.values()].flatMap((read) => read.tables)),
     ].sort();
   }
+}
+
+// A compiled read and every table it reads, joins and subqueries included.
+export type ScopeEntry = {
+  read: CompiledRead<unknown>;
+  tables: readonly Table[];
+};
+
+// Compiled reads through a command's memo when there is one, else as one
+// statement.
+export function readScoped(
+  db: unknown,
+  reads: ScopeReads | undefined,
+  entries: readonly ScopeEntry[],
+  values: Record<string, unknown>,
+): Promise<unknown[][]> {
+  if (!entries.length) return Promise.resolve([]);
+  return reads
+    ? reads.readAll(db, entries, values)
+    : readAll(
+        db,
+        entries.map((entry) => entry.read),
+        values,
+      );
+}
+
+// Named compiled reads, fetched together: each name gets its rows, a name
+// left out (`false`) gets none.
+export type Entry<Row> = {
+  read: CompiledRead<Row>;
+  tables: readonly Table[];
+};
+export const entry = <Row>(
+  read: CompiledRead<Row>,
+  tables: readonly Table[],
+): Entry<Row> => ({ read, tables });
+export async function fetchEntries<
+  E extends Record<string, Entry<unknown> | false>,
+>(
+  db: unknown,
+  reads: ScopeReads | undefined,
+  entries: E,
+  values: Record<string, unknown>,
+): Promise<{ [K in keyof E]: E[K] extends Entry<infer R> ? R[] : never[] }> {
+  const named = Object.entries(entries).filter(
+    (pair): pair is [string, Entry<unknown>] => Boolean(pair[1]),
+  );
+  const rows = await readScoped(
+    db,
+    reads,
+    named.map(([, value]) => value),
+    values,
+  );
+  const result: Record<string, unknown[]> = {};
+  for (const key of Object.keys(entries)) result[key] = [];
+  for (const [index, [key]] of named.entries()) result[key] = rows[index]!;
+  return result as never;
 }
 
 // Under test, values shared between the two snapshots are frozen: code that

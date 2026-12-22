@@ -169,6 +169,10 @@ services:
       - work_mem=${POSTGRES_WORK_MEM:-8MB}
       - -c
       - maintenance_work_mem=256MB
+      # Autovacuum workers (three) take this instead of maintenance_work_mem,
+      # so together they cannot claim 768 MB of a 1.5 GB container.
+      - -c
+      - autovacuum_work_mem=64MB
       - -c
       - random_page_cost=1.1
       - -c
@@ -189,6 +193,14 @@ services:
       - min_wal_size=256MB
       - -c
       - checkpoint_completion_target=0.9
+      # The first change to a page after a checkpoint writes the whole page
+      # to WAL. Checkpoints every 15 minutes instead of 5 write fewer of them,
+      # and lz4 compresses the ones left; crash recovery replays at most
+      # max_wal_size.
+      - -c
+      - checkpoint_timeout=15min
+      - -c
+      - wal_compression=lz4
       - -c
       - timezone=UTC
       - -c
@@ -270,6 +282,67 @@ services:
     mem_limit: ${ZERO_MEM_LIMIT:-1g}
     # Lets zero-cache finish cleanup and drain WebSockets during deploys.
     stop_grace_period: 5m
+    # zero-cache in one Node process plus one per sync worker instead of six
+    # plus one per sync worker: the runner, dispatcher, change streamer,
+    # reaper, replicator and checkpointer share one process (Zero's
+    # SINGLE_PROCESS mode); sync workers, and the slot keeper that holds the
+    # replication slot during an initial sync, start as processes of their
+    # own as usual, so client sync keeps its cores. A worker that stops ends
+    # the process, as with forked workers, and Docker restarts it. Without the
+    # internals this relies on (another ZERO_IMAGE), it starts zero-cache as
+    # the image does. Browser tests run this same script
+    # (scripts/test-e2e.ts); packages/core/src/release/zero-cache.test.ts pins
+    # what it relies on.
+    command:
+      - |
+        cat > /tmp/zero-cache.mjs <<'EOF'
+        const src = process.cwd() + '/node_modules/@rocicorp/zero/out/zero-cache/src/';
+        let entry;
+        try {
+          const { ProcessManager, exitAfter } = await import(src + 'services/life-cycle.js');
+          const { runWorker } = await import(src + 'server/runner/run-worker.js');
+          const urls = await import(src + 'server/worker-urls.js');
+          const { addWorker } = ProcessManager.prototype;
+          const shared = ['MAIN_URL', 'CHANGE_STREAMER_URL', 'REAPER_URL', 'REPLICATOR_URL', 'SERVING_CHECKPOINTER_URL'];
+          if ([exitAfter, runWorker, addWorker].every((f) => typeof f === 'function') && shared.every((url) => urls[url] instanceof URL)) {
+            // Loaded while SINGLE_PROCESS is set, these workers do not start
+            // themselves; Zero runs them in this process.
+            process.env.SINGLE_PROCESS = '1';
+            for (const url of shared) await import(urls[url].href);
+            ProcessManager.prototype.addWorker = function (worker, type, name, ...rest) {
+              if (name === 'change-streamer.js') {
+                // The slot keeper it may start before it is ready is a process.
+                process.env.SINGLE_PROCESS = '0';
+                worker.once('message', () => { process.env.SINGLE_PROCESS = '1'; });
+              } else if (String(name).startsWith('replicator.js')) {
+                // So are the sync workers, started once the replica is ready.
+                worker.once('message', () => { process.env.SINGLE_PROCESS = '0'; });
+              }
+              // A stopped worker exits the process instead of leaving it running.
+              worker.on('close', () => { process.env.SINGLE_PROCESS = '0'; });
+              return addWorker.call(this, worker, type, name, ...rest);
+            };
+            entry = async () => {
+              // Forked workers take the environment as it is when they start
+              // (with SINGLE_PROCESS off): Zero would otherwise copy it first
+              // to add this secret.
+              const { randomBytes } = await import('node:crypto');
+              process.env.ZERO_CHANGE_STREAMER_SECRET ||= randomBytes(32).toString('base64url');
+              // A forceful signal also ends the process.
+              process.on('exit', (code) => setImmediate(() => process.exit(code)));
+              await exitAfter({ info: console.log, warn: console.warn, error: console.error }, () => runWorker(null, process.env));
+            };
+          }
+        } catch (error) {
+          console.warn('zero-cache: shared-process start unavailable', error);
+        }
+        if (entry) await entry();
+        else {
+          process.env.SINGLE_PROCESS = '0';
+          await import(src + '../../zero/src/cli.js');
+        }
+        EOF
+        exec node /tmp/zero-cache.mjs
     environment:
       NODE_ENV: production
       # Logical replication needs a direct connection (no pooler).
@@ -288,15 +361,27 @@ services:
       ZERO_QUERY_FORWARD_COOKIES: "true"
       ZERO_MUTATE_FORWARD_COOKIES: "true"
       ZERO_ENABLE_CRUD_MUTATIONS: "false"
+      # Per-message deflate on the sync WebSocket (browsers offer it, the edge
+      # proxy passes it through): about 6x fewer bytes to clients for about
+      # 0.3 MB of zlib state per connection and no measurable CPU.
+      ZERO_WEBSOCKET_COMPRESSION: "true"
       ZERO_AUTH_REVALIDATE_INTERVAL_SECONDS: "60"
       ZERO_NUM_SYNC_WORKERS: ${ZERO_NUM_SYNC_WORKERS:-2}
       ZERO_UPSTREAM_MAX_CONNS: ${ZERO_UPSTREAM_MAX_CONNS:-4}
       ZERO_CVR_MAX_CONNS: ${ZERO_CVR_MAX_CONNS:-8}
       ZERO_INITIAL_SYNC_TABLE_COPY_WORKERS: "2"
       ZERO_AUTO_RESET: "true"
+      # One zero-cache per database, and Compose stops the old container
+      # before it starts the new one: nothing else can be reconnecting to the
+      # replication slot, so take it over at once instead of after 20 s.
+      ZERO_UPSTREAM_PG_RESUME_ORPHANED_SLOT_GRACE_PERIOD_MS: "0"
       ZERO_ENABLE_TELEMETRY: "false"
       ZERO_LOG_FORMAT: json
-      ZERO_LOG_LEVEL: ${ZERO_LOG_LEVEL:-info}
+      # Warnings and errors. At info zero-cache logs about two lines for every
+      # client a change reaches (with 50 people online, 17 lines and 7 kB per
+      # write: 4.9 MB in four minutes) and spends about 6% of its CPU on them;
+      # ZERO_LOG_LEVEL=info brings them back while diagnosing.
+      ZERO_LOG_LEVEL: ${ZERO_LOG_LEVEL:-warn}
     volumes:
       - zero_replica:/data
     healthcheck:
@@ -357,11 +442,7 @@ services:
     # Loopback-only status endpoint: unhealthy when a job run is stuck or the
     # worker is shutting down (failing jobs are reported by deploy/monitor).
     healthcheck:
-      test:
-        - CMD
-        - node
-        - -e
-        - fetch('http://127.0.0.1:3003/healthz').then(r=>process.exit(r.ok?0:1),()=>process.exit(1))
+      test: ["CMD", "lictory-healthcheck", "/healthz", "3003"]
       interval: 30s
       timeout: 5s
       start_interval: 1s
@@ -395,11 +476,7 @@ services:
       COLLABORATION_PORT: "3004"
       NODE_OPTIONS: --max-old-space-size=${COLLABORATION_HEAP_MB:-256}
     healthcheck:
-      test:
-        - CMD
-        - node
-        - -e
-        - fetch('http://127.0.0.1:3004/readyz').then(r=>process.exit(r.ok?0:1),()=>process.exit(1))
+      test: ["CMD", "lictory-healthcheck", "/readyz", "3004"]
       interval: 10s
       timeout: 5s
       start_interval: 1s

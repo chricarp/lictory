@@ -6,6 +6,9 @@ import {
   PAGE_SCHEMA_VERSION,
   workListFilters,
 } from "./schema";
+import { sortKeys as sort, stableSerialize } from "./serialize";
+
+export { stableSerialize };
 
 export type PageNode = {
   type: string;
@@ -21,20 +24,6 @@ export class PageDocumentError extends Error {
     super(message);
     this.name = "PageDocumentError";
   }
-}
-export function stableSerialize(value: unknown): string {
-  return JSON.stringify(sort(value));
-}
-function sort(value: unknown): unknown {
-  if (Array.isArray(value)) return value.map(sort);
-  if (value && typeof value === "object")
-    return Object.fromEntries(
-      Object.entries(value)
-        .filter(([, v]) => v !== undefined)
-        .sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0))
-        .map(([k, v]) => [k, sort(v)]),
-    );
-  return value;
 }
 function object(value: unknown): Record<string, unknown> {
   if (!value || typeof value !== "object" || Array.isArray(value))

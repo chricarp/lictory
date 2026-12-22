@@ -14,7 +14,10 @@ import { matchesPerson } from "@lictory/core/lib/handles";
 import { cn } from "@lictory/core/lib/utils";
 import { searchMembers } from "@lictory/platform/data/lookups";
 import type { DirectoryMember } from "@lictory/core/contracts/protocol";
-import { useWorkspace } from "@lictory/platform/components/workspace/provider";
+import {
+  useWorkspace,
+  useWorkspacePeople,
+} from "@lictory/platform/components/workspace/provider";
 import { Avatar } from "@lictory/ui/primitives";
 import { dropdownContentClass, dropdownItemClass } from "@lictory/ui/dropdown";
 import { Popover, Picker, type PickerOption } from "@lictory/ui/popover";
@@ -101,7 +104,7 @@ function usePeopleOptions({
   excludeIds?: string[];
   memberValue?: (member: DirectoryMember) => string;
 }) {
-  const { directory, userId } = useWorkspace();
+  const { directory, userId } = useWorkspacePeople();
   return useMemo(() => {
     const q = query.trim().toLowerCase();
     const extraOptions = (extras ?? []).filter((option) =>
@@ -180,7 +183,7 @@ export function AssigneePicker({
   onChange?: (assigneeId: string | null) => void;
   compact?: boolean;
 }) {
-  const { memberName } = useWorkspace();
+  const { memberName } = useWorkspacePeople();
   const name = assigneeId ? memberName(assigneeId) : null;
   const content = (
     <PersonTrigger
@@ -428,7 +431,7 @@ function useMemberSearch(
   excludeIds?: string[],
   manual = false,
 ) {
-  const { userId, directory } = useWorkspace();
+  const { userId, directory } = useWorkspacePeople();
   const excluded = useMemo(() => new Set(excludeIds ?? []), [excludeIds]);
   const [members, setMembers] = useState<DirectoryMember[]>([]);
   const [loading, setLoading] = useState(true);

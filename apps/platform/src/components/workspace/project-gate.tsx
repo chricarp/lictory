@@ -1,5 +1,11 @@
 import { LoadingState } from "@lictory/ui/spinner";
-import { createContext, useContext, type ReactNode } from "react";
+import {
+  createContext,
+  lazy,
+  Suspense,
+  useContext,
+  type ReactNode,
+} from "react";
 import { Link } from "@lictory/platform/lib/navigation";
 import { useParams } from "@lictory/platform/lib/navigation";
 import { FolderSearch } from "lucide-react";
@@ -8,11 +14,17 @@ import { MissingState } from "@lictory/ui/status-page";
 import { paths } from "@lictory/core/lib/paths";
 import type { Project } from "@lictory/core/lib/work-items";
 import { useWorkspace } from "@lictory/platform/components/workspace/provider";
-import { Onboarding } from "@lictory/platform/components/workspace/onboarding";
 import {
   SyncIssue,
   isSyncBlocked,
 } from "@lictory/platform/components/workspace/sync-issue";
+
+// Only an organization without projects shows it (with its animations).
+const Onboarding = lazy(() =>
+  import("@lictory/platform/components/workspace/onboarding").then(
+    (module) => ({ default: module.Onboarding }),
+  ),
+);
 
 const ProjectContext = createContext<Project | null>(null);
 
@@ -28,7 +40,12 @@ export function ProjectGate({ children }: { children: ReactNode }) {
       return <LoadingState label="Opening workspace" />;
     if (isSyncBlocked(view.status))
       return <SyncIssue status={view.status} error={view.error} />;
-    if (!projects.length) return <Onboarding canCreate={isAdmin} />;
+    if (!projects.length)
+      return (
+        <Suspense fallback={<LoadingState label="Opening workspace" />}>
+          <Onboarding canCreate={isAdmin} />
+        </Suspense>
+      );
     return (
       <MissingState
         illustration="search"

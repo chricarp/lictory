@@ -3,6 +3,7 @@ import * as Y from "yjs";
 import * as s from "@lictory/core/db/schema";
 import { PROTOCOL, type Command } from "@lictory/core/contracts/protocol";
 import { postMessage } from "@lictory/core/channels/writer";
+import { claimItem, releaseClaim } from "@lictory/core/claims/service";
 import { seedOrganization } from "@lictory/core/domain/organization";
 import {
   directory,
@@ -86,6 +87,14 @@ export async function writePathFixture(
   await seedOrganization(db, organizationId);
   const ownerId = people[0]!.id;
   const reviewerId = people[1]!.id;
+  // An agent acting for the owner, as MCP calls it.
+  const agent = {
+    userId: ownerId,
+    surface: "mcp" as const,
+    agentId: `token-${tag}`,
+    agentName: "Forge",
+    client: "benchmark",
+  };
   const run = (command: Command, actor: "owner" | "reviewer" = "owner") =>
     executeMutation(
       db,
@@ -107,6 +116,10 @@ export async function writePathFixture(
     roster.statuses.find(
       (status) =>
         status.projectId === projectId && status.category === category,
+    )!.id;
+  const statusByName = (name: string) =>
+    roster.statuses.find(
+      (status) => status.projectId === projectId && status.name === name,
     )!.id;
   const disciplineId = (name: string) =>
     roster.disciplines.find(
@@ -161,6 +174,7 @@ export async function writePathFixture(
     "relation",
     "archive",
     "branch",
+    "stale",
   ];
   const pick = (group: (typeof groups)[number], sample: number) => {
     const pool = stories.filter(
@@ -376,6 +390,17 @@ export async function writePathFixture(
       },
     },
     {
+      name: "updateWorkItem assignee",
+      command: (sample) => {
+        const workItemId = pick("property", sample);
+        return {
+          type: "updateWorkItem",
+          workItemId,
+          assigneeId: turn(`assignee:${workItemId}`) % 2 ? reviewerId : null,
+        };
+      },
+    },
+    {
       name: "rankWorkItem",
       command: (sample) => ({
         type: "rankWorkItem",
@@ -396,6 +421,66 @@ export async function writePathFixture(
           content: `${description}\n\nRevision note ${++sequence}.\n`,
           summary: "Clarify the retry window",
         };
+      },
+    },
+    {
+      // An edit of a specification a reviewer approved: the approval goes
+      // stale. A second pending review keeps the item from becoming ready
+      // (a ready specification cannot be edited).
+      name: "updateSpecification stales approval",
+      setup: async (sample) => {
+        const workItemId = pick("stale", sample);
+        const baseRevisionId = await latestRevision(workItemId);
+        const reviewIds = [crypto.randomUUID(), crypto.randomUUID()];
+        for (const [index, reviewId] of reviewIds.entries())
+          await run({
+            type: "requestReview",
+            workItemId,
+            baseRevisionId,
+            reviewId,
+            disciplineId: engineering,
+            userId: index === 0 ? reviewerId : null,
+            required: true,
+          });
+        await run(
+          {
+            type: "decideReview",
+            workItemId,
+            baseRevisionId,
+            reviewId: reviewIds[0]!,
+            decision: "approve",
+          },
+          "reviewer",
+        );
+        return reviewIds;
+      },
+      command: async (sample) => {
+        const workItemId = pick("stale", sample);
+        return {
+          type: "updateSpecification",
+          workItemId,
+          baseRevisionId: await latestRevision(workItemId),
+          title: "Story: retry failed payments with idempotent keys",
+          content: `${description}\n\nRevision note ${++sequence}.\n`,
+          summary: "Clarify the retry window",
+        };
+      },
+      // The edit asks the reviewers again on the new revision: withdraw
+      // those requests, so the next sample can make its own.
+      cleanup: async (sample) => {
+        const workItemId = pick("stale", sample);
+        const open = await db
+          .select({ id: s.review.id })
+          .from(s.review)
+          .where(
+            and(
+              eq(s.review.organizationId, organizationId),
+              eq(s.review.workItemId, workItemId),
+              eq(s.review.status, "requested"),
+            ),
+          );
+        for (const review of open)
+          await run({ type: "cancelReview", workItemId, reviewId: review.id });
       },
     },
     {
@@ -641,6 +726,54 @@ export async function writePathFixture(
         );
       },
     },
+    {
+      // An agent claims a selected task: the claim, its lease and the move
+      // to a started status (through the command boundary) in one writer.
+      name: "claimItem",
+      setup: async () => {
+        const workItemId = crypto.randomUUID();
+        await run({
+          type: "createWorkItem",
+          projectId,
+          workItemId,
+          typeId: typeId("Task"),
+          parentId: null,
+          title: "Task: reconcile late provider answers",
+          description: "",
+        });
+        await run({
+          type: "updateWorkItem",
+          workItemId,
+          statusId: statusByName("Todo"),
+        });
+        return workItemId;
+      },
+      write: (_sample, workItemId) =>
+        claimItem(db, agent, {
+          organizationId,
+          workItemId: workItemId as string,
+        }),
+      cleanup: async (_sample, workItemId) => {
+        const [claim] = await db
+          .select({ id: s.workItemClaim.id })
+          .from(s.workItemClaim)
+          .where(
+            and(
+              eq(s.workItemClaim.organizationId, organizationId),
+              eq(s.workItemClaim.workItemId, workItemId as string),
+            ),
+          );
+        await releaseClaim(db, agent, {
+          organizationId,
+          claimId: claim!.id,
+        });
+        await run({
+          type: "archiveWorkItem",
+          workItemId: workItemId as string,
+          archived: true,
+        });
+      },
+    },
   ];
 
   return {
@@ -653,9 +786,12 @@ export async function writePathFixture(
       return epics.length + stories.length;
     },
     // Adds items until the project holds `size` of them.
-    async grow(size: number) {
-      while (epics.length + stories.length < size)
+    async grow(size: number, progress?: (items: number) => void) {
+      while (epics.length + stories.length < size) {
         await run(createItem(crypto.randomUUID()));
+        if ((epics.length + stories.length) % 250 === 0)
+          progress?.(epics.length + stories.length);
+      }
     },
     // One measured execution of a scenario: only the command itself is timed.
     async sample(

@@ -2,7 +2,7 @@ import { Hono } from "hono";
 import { db } from "@lictory/core/db";
 import { realtime } from "@lictory/core/domain/realtime";
 import { authorize } from "@lictory/core/domain/service";
-import { auth } from "@lictory/core/lib/auth";
+import { requestSession } from "@lictory/core/lib/session-lookup";
 import { readableChannelIds } from "@lictory/core/channels/access";
 
 // Ephemeral signals for an open workspace: presence and "your inbox
@@ -22,7 +22,7 @@ export function eventRoutes() {
   app.get("/api/events", async (c) => {
     const request = c.req.raw;
     const organizationId = c.req.query("organizationId");
-    const session = await auth.api.getSession({ headers: request.headers });
+    const session = await requestSession(request.headers);
     if (!session) return new Response(null, { status: 401 });
     if (!organizationId) return new Response(null, { status: 400 });
     try {

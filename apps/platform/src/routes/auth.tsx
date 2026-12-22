@@ -1,16 +1,15 @@
-import { useEffect, useState } from "react";
+import { Outlet } from "@tanstack/react-router";
 import { safeCallbackPath } from "@lictory/core/lib/paths";
 import { oauthErrorMessage } from "@lictory/core/lib/oauth-errors";
 import { Button } from "@lictory/ui/button";
-import { LoadingState } from "@lictory/ui/spinner";
 import { StateIllustration } from "@lictory/ui/state-illustration";
 import {
   AuthFooter,
   AuthHeading,
+  AuthLayout,
   AuthLink,
 } from "@lictory/platform/components/auth/auth-layout";
 import { ForgotPasswordForm } from "@lictory/platform/components/auth/forgot-password-form";
-import { HandleForm } from "@lictory/platform/components/auth/handle-form";
 import { AccountLegalNotice } from "@lictory/platform/components/auth/legal-notice";
 import { PasskeySignIn } from "@lictory/platform/components/auth/passkey-sign-in";
 import { ResetPasswordForm } from "@lictory/platform/components/auth/reset-password-form";
@@ -24,13 +23,17 @@ import {
   useSignInOptions,
 } from "@lictory/platform/lib/session";
 import { PageTitle } from "@lictory/platform/routes/title";
-import {
-  OnboardingFrame,
-  OnboardingHeading,
-} from "@lictory/platform/components/workspace/onboarding-frame";
 
 // Account flows: public pages inside the auth layout. Every destination after
 // a step comes from `callbackUrl`/`next` and is limited to this app.
+
+export function AuthRouteLayout() {
+  return (
+    <AuthLayout>
+      <Outlet />
+    </AuthLayout>
+  );
+}
 
 function useCallbackPath(name = "callbackUrl") {
   return safeCallbackPath(useSearchParams().get(name));
@@ -281,53 +284,5 @@ export function AuthErrorPage() {
         Try again
       </Button>
     </>
-  );
-}
-
-type Suggestions = { current: string | null; suggestions: string[] };
-
-// Required step for every new account (email or social) before the app. The
-// route guarantees a signed-in session without a handle.
-export function WelcomePage() {
-  const destination = useCallbackPath("next");
-  const [data, setData] = useState<Suggestions>();
-  useEffect(() => {
-    let cancelled = false;
-    fetch("/api/handle", { cache: "no-store" })
-      .then(async (response) => {
-        const body = (await response.json().catch(() => null)) as
-          (Suggestions & { error?: { message?: string } }) | null;
-        if (!response.ok || !body)
-          throw new Error(
-            body?.error?.message ?? "Handle suggestions are unavailable.",
-          );
-        return body;
-      })
-      .then((body) => !cancelled && setData(body))
-      .catch(() => {
-        // Choosing a handle never depends on suggestions.
-        if (!cancelled) setData({ current: null, suggestions: [] });
-      });
-    return () => {
-      cancelled = true;
-    };
-  }, []);
-  // The first step of setting up: drawn like the steps that follow it.
-  return (
-    <OnboardingFrame accountLink={false}>
-      <PageTitle title="Choose your handle" />
-      <OnboardingHeading title="Choose your handle">
-        How teammates and agents @mention you.
-      </OnboardingHeading>
-      {data ? (
-        <HandleForm
-          initial={data.suggestions[0] ?? ""}
-          suggestions={data.suggestions}
-          next={destination}
-        />
-      ) : (
-        <LoadingState label="Preparing suggestions" />
-      )}
-    </OnboardingFrame>
   );
 }

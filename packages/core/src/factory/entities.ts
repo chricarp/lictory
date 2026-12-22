@@ -150,12 +150,13 @@ export type RunnerEntity = ReturnType<typeof runnerEntity>;
 
 // Online means a heartbeat within the last minute. The projection records
 // heartbeats at most once a minute, so readers allow a little more.
+export const RUNNER_ONLINE_MS = (ONLINE_SECONDS + 75) * 1000;
 export function runnerOnline(
   runner: Pick<RunnerEntity, "lastSeenAt" | "revokedAt">,
   now = Date.now(),
 ) {
   if (runner.revokedAt || !runner.lastSeenAt) return false;
-  return now - Date.parse(runner.lastSeenAt) < (ONLINE_SECONDS + 75) * 1000;
+  return now - Date.parse(runner.lastSeenAt) < RUNNER_ONLINE_MS;
 }
 
 // Whether a runner may take a session of this agent now, by the claim's own

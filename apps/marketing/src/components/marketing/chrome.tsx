@@ -1,6 +1,6 @@
 import Link from "next/link";
 
-import { PrivacyPreferencesButton } from "@lictory/ui/consent/consent-ui";
+import { PrivacyPreferencesButton } from "@lictory/marketing/components/consent/site-consent";
 import { Logo } from "@lictory/ui/logo";
 import {
   comparisonPath,

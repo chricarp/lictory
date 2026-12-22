@@ -1,6 +1,5 @@
 import { isDeepStrictEqual } from "node:util";
 import { and, asc, desc, eq, inArray, lt, or, sql } from "drizzle-orm";
-import { isToolUIPart } from "ai";
 import * as s from "@lictory/core/db/schema";
 import { CapabilityError } from "@lictory/core/capabilities/core";
 import { lock, type Database, type Tx } from "@lictory/core/domain/service";
@@ -34,6 +33,11 @@ export const runSummary = (run: ChatRun): ChatRunSummary => ({
   error: run.error,
   updatedAt: run.updatedAt.toISOString(),
 });
+// The SDK's isToolUIPart, without loading the SDK with the API.
+const isToolUIPart = (
+  part: ChatMessage["parts"][number],
+): part is ChatToolPart =>
+  part.type === "dynamic-tool" || part.type.startsWith("tool-");
 export const toolName = (part: ChatToolPart) =>
   part.type === "dynamic-tool" ? part.toolName : part.type.slice(5);
 export const pendingTool = (

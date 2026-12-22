@@ -59,6 +59,7 @@ import {
   setProfilePhoto,
 } from "@lictory/core/profile/server";
 import { limit, MB, noStore } from "@lictory/api/middleware";
+import { requestUser } from "@lictory/core/lib/session-lookup";
 
 // Browser-facing routes: thin adapters from HTTP to capabilities and the
 // domain services. Paths and response shapes are those of the former Next.js
@@ -73,11 +74,7 @@ const store = { headers: noStore };
 const twoFactorEnabled = (user: object) =>
   (user as { twoFactorEnabled?: boolean | null }).twoFactorEnabled === true;
 
-async function currentUser(request: Request) {
-  return (
-    (await auth.api.getSession({ headers: request.headers }))?.user ?? null
-  );
-}
+const currentUser = (request: Request) => requestUser(request.headers);
 
 // Dispatches `{ action, ...input }` bodies to named capabilities.
 function actionRoute(

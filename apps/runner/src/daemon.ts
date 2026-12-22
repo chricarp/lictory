@@ -7,6 +7,7 @@ import {
 import { ProtocolError, RunnerClient, delay } from "@lictory/runner/client";
 import {
   RUNNER_VERSION,
+  STATE_STALE_MS,
   homeDirectory,
   readState,
   runnerLiveness,
@@ -20,17 +21,20 @@ import {
   type Detected,
 } from "@lictory/runner/harness/index";
 import type { AgentHarness } from "@lictory/runner/harness/types";
-import { CliError, EXIT, duration, stamp } from "@lictory/runner/output";
+import {
+  CliError,
+  REVOKED_MESSAGE,
+  duration,
+  stamp,
+} from "@lictory/runner/output";
 import { SessionRun, type SessionEnd } from "@lictory/runner/session";
 
-// A daemon writes its state at least this often; older state is not a
-// running runner (see runnerLiveness).
-export const STATE_STALE_MS = 3 * HEARTBEAT_SECONDS * 1000;
-
-export const REVOKED_MESSAGE = (config: RunnerConfig) =>
-  `The server refused this runner's credential: ${config.name} was removed or revoked in Factory → Runners. ` +
-  `Create a token there, run \`lictory-runner register --url ${config.url} --token <token> --force\`, then start again. ` +
-  `It exits so its service does not restart it (code ${EXIT.needsPerson}; 0 under launchd).`;
+// Without sessions a heartbeat only keeps the runner online (the server
+// records one at most every 45 s and shows the runner online for about two
+// minutes after it), so an idle runner sends one this often instead of
+// every HEARTBEAT_SECONDS; with sessions every beat renews their leases.
+// A failed beat, or a new problem to report, is sent at the next tick.
+const IDLE_HEARTBEAT_MS = STATE_STALE_MS;
 
 function stopHint(os = platform()) {
   if (os === "linux") return "Ctrl-C, or systemctl --user stop lictory-runner";
@@ -179,10 +183,20 @@ export async function startDaemon(
     problem = { message: message.slice(0, 500), at: new Date().toISOString() };
   };
   const heartbeatFailures = failureLog(log, "Heartbeat");
+  // When the server last took a heartbeat, and the problem it carried.
+  let beatAt = 0;
+  let reported: { message: string; at: string } | null = null;
   const beat = async () => {
     // Written before the request too, so a slow server never makes a
     // running runner look stopped.
     await saveState();
+    if (
+      !sessions.size &&
+      problem === reported &&
+      Date.now() - beatAt < IDLE_HEARTBEAT_MS - 1_000
+    )
+      return;
+    const carried = problem;
     try {
       const result = await client.heartbeat({
         ...report,
@@ -194,6 +208,8 @@ export async function startDaemon(
       });
       state.lastHeartbeatAt = new Date().toISOString();
       state.lastError = null;
+      beatAt = Date.now();
+      reported = carried;
       for (const lease of result?.leases ?? [])
         if (!lease.held)
           sessions

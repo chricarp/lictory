@@ -32,6 +32,7 @@ import {
   type EntityOf,
 } from "@lictory/core/contracts/protocol";
 import { reconcile, optimistic } from "@lictory/core/contracts/optimistic";
+import { rankBetween } from "@lictory/core/contracts/rank";
 import { seedOrganization } from "@lictory/core/domain/organization";
 import {
   rebuildProjections,
@@ -4499,6 +4500,46 @@ void test("duplicate relations report the existing id and reversed neighbours ar
     }),
     /own rank neighbour/,
   );
+});
+
+void test("moves between the same neighbours take the next free rank of the same sequence", async () => {
+  const f = await fixture();
+  const low = await create(f, f.types.Task);
+  const high = await create(f, f.types.Task);
+  const [a, b] = [(await itemOf(f, low)).rank, (await itemOf(f, high)).rank];
+  // More moves than the first batch of candidates (32): the later ones
+  // come from the second.
+  const moved: string[] = [];
+  for (let i = 0; i < 40; i++) moved.push(await create(f, f.types.Task));
+  for (const workItemId of moved)
+    await f.command({
+      type: "rankWorkItem",
+      workItemId,
+      afterId: low,
+      beforeId: high,
+    });
+  let expected = rankBetween(a, b);
+  for (const workItemId of moved) {
+    assert.equal((await itemOf(f, workItemId)).rank, expected);
+    expected = rankBetween(expected, b);
+  }
+  // A rank freed inside the sequence is the next one taken.
+  await f.command({
+    type: "rankWorkItem",
+    workItemId: moved[5]!,
+    afterId: null,
+    beforeId: low,
+  });
+  const freed = await create(f, f.types.Task);
+  await f.command({
+    type: "rankWorkItem",
+    workItemId: freed,
+    afterId: low,
+    beforeId: high,
+  });
+  let sixth = rankBetween(a, b);
+  for (let i = 0; i < 5; i++) sixth = rankBetween(sixth, b);
+  assert.equal((await itemOf(f, freed)).rank, sixth);
 });
 
 void test("discussion anchors must name a section that exists", async () => {

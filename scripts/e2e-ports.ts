@@ -11,6 +11,7 @@ export function e2ePorts(offset: number) {
     workerHealth: 3003 + offset,
     collaboration: 3004 + offset,
     marketing: 3101 + offset,
+    marketingInspector: 9302 + offset,
     docs: 3201 + offset,
     docsInspector: 9301 + offset,
     zero: 4858 + offset * 10,

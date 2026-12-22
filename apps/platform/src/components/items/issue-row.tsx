@@ -2,6 +2,7 @@ import { Actor } from "@lictory/platform/components/identity/actor";
 import { Checkbox } from "@lictory/ui/checkbox";
 import { Link } from "@lictory/platform/lib/navigation";
 import { memo } from "react";
+import type { Measure } from "@lictory/ui/row-window";
 import { cn } from "@lictory/core/lib/utils";
 import {
   absoluteTime,
@@ -37,6 +38,12 @@ import {
   type ItemMenu,
 } from "@lictory/platform/components/items/item-context-menu";
 
+export type IssueRowPatch = {
+  statusId?: string;
+  priority?: WorkItem["priority"];
+  assigneeId?: string | null;
+};
+
 export const IssueRow = memo(function IssueRow({
   item,
   project,
@@ -59,6 +66,7 @@ export const IssueRow = memo(function IssueRow({
   showEstimate = true,
   menu,
   menuTarget = false,
+  measure,
 }: {
   item: WorkItem;
   project: Project | undefined;
@@ -74,16 +82,12 @@ export const IssueRow = memo(function IssueRow({
   // Kept for callers; avatars look people up themselves.
   memberName?: (id: string | null) => string;
   // Absent when the viewer's roles cannot change properties.
-  onUpdate?: (patch: {
-    statusId?: string;
-    priority?: WorkItem["priority"];
-    assigneeId?: string | null;
-  }) => void;
+  onUpdate?: (itemId: string, patch: IssueRowPatch) => void;
   // Absent when the viewer cannot perform bulk property edits.
   onToggleSelect?: (itemId: string, shiftKey: boolean) => void;
   // Pointer entering and leaving the row moves and hides the list's cursor.
-  onFocus: () => void;
-  onBlur: () => void;
+  onFocus: (itemId: string) => void;
+  onBlur: (itemId: string) => void;
   hint?: string;
   // Compact rows preview the item on hover and keyboard focus.
   preview?: ItemPreviewTarget;
@@ -95,8 +99,17 @@ export const IssueRow = memo(function IssueRow({
   menu?: ItemMenu;
   // The open item menu acts on this row (it, or the selection it is in).
   menuTarget?: boolean;
+  // Measures the row in a windowed list.
+  measure?: Measure;
 }) {
   const delivery = useDelivery();
+  const update =
+    onUpdate &&
+    ((patch: IssueRowPatch) => {
+      onUpdate(item.id, patch);
+    });
+  const enter = () => onFocus(item.id);
+  const leave = () => onBlur(item.id);
   const type = typeOf(delivery, item);
   const itemKey = identifier(project, item.number);
   const checkbox = onToggleSelect ? (
@@ -140,6 +153,7 @@ export const IssueRow = memo(function IssueRow({
         data-focused={focused || undefined}
         data-selected={checked || undefined}
         data-menu-target={menuTarget || undefined}
+        measure={measure}
         className={cn(
           "group relative border-b px-3 py-1.5 text-[13px] last:border-b-0",
           menuTarget && "ring-2 ring-ring ring-inset",
@@ -153,8 +167,8 @@ export const IssueRow = memo(function IssueRow({
                   ? "bg-muted/70"
                   : "hover:bg-muted/50",
         )}
-        onMouseEnter={onFocus}
-        onMouseLeave={onBlur}
+        onMouseEnter={enter}
+        onMouseLeave={leave}
         onPointerEnter={
           preview &&
           ((event) => {
@@ -195,7 +209,7 @@ export const IssueRow = memo(function IssueRow({
               projectId={item.projectId}
               statusId={item.statusId}
               compact
-              onChange={onUpdate && ((statusId) => onUpdate({ statusId }))}
+              onChange={update && ((statusId) => update({ statusId }))}
             />
           </span>
           <TypeIcon type={type} />
@@ -225,6 +239,7 @@ export const IssueRow = memo(function IssueRow({
       data-focused={focused || undefined}
       data-selected={checked || undefined}
       data-menu-target={menuTarget || undefined}
+      measure={measure}
       className={cn(
         "group relative flex items-center gap-2 border-b px-3 text-[13px] last:border-b-0",
         menuTarget && "ring-2 ring-ring ring-inset",
@@ -239,20 +254,20 @@ export const IssueRow = memo(function IssueRow({
                 ? "bg-muted/70"
                 : "hover:bg-muted/50",
       )}
-      onMouseEnter={onFocus}
-      onMouseLeave={onBlur}
+      onMouseEnter={enter}
+      onMouseLeave={leave}
     >
       {checkbox}
       <IssuePriority
         priority={item.priority}
         compact
-        onChange={onUpdate && ((priority) => onUpdate({ priority }))}
+        onChange={update && ((priority) => update({ priority }))}
       />
       <IssueStatus
         projectId={item.projectId}
         statusId={item.statusId}
         compact
-        onChange={onUpdate && ((statusId) => onUpdate({ statusId }))}
+        onChange={update && ((statusId) => update({ statusId }))}
       />
       <TypeIcon type={type} />
       <IssueIdentifier
@@ -357,7 +372,7 @@ export const IssueRow = memo(function IssueRow({
         <AssigneePicker
           assigneeId={item.assigneeId}
           compact
-          onChange={onUpdate && ((assigneeId) => onUpdate({ assigneeId }))}
+          onChange={update && ((assigneeId) => update({ assigneeId }))}
         />
       </span>
       <time

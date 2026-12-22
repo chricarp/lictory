@@ -22,7 +22,8 @@ import {
   rebuildProjections,
   refreshMemberships,
 } from "@lictory/core/domain/projections";
-import { executeMutation } from "@lictory/core/domain/service";
+import { authorize, executeMutation } from "@lictory/core/domain/service";
+import { hasSession, openDraftEpochs } from "@lictory/core/spaces/drafts";
 import { documentHash } from "@lictory/core/spaces/document";
 import {
   CapabilityError,
@@ -1206,4 +1207,189 @@ void test("every organization's projections equal a rebuild from the domain", as
     .from(s.organization))
     if (!bypassesDomain.has(id)) drift.push(...(await projectionDrift(db, id)));
   assert.deepEqual(drift, []);
+});
+
+void test("set-based draft access agrees with the per-draft checks in every state", async () => {
+  const f = await fixture();
+  bypassesDomain.add(f.organizationId);
+  const outsider = await user("Olga");
+  const people = [f.owner, f.alice, f.bob, f.carol, outsider];
+  // One session each; Carol's expires below.
+  const sessions = new Map<string, string>();
+  for (const userId of people) {
+    const id = crypto.randomUUID();
+    await db.insert(s.session).values({
+      id,
+      token: crypto.randomUUID(),
+      userId,
+      expiresAt: new Date(Date.now() + 3_600_000),
+      createdAt: new Date(),
+      updatedAt: new Date(),
+    });
+    sessions.set(userId, id);
+  }
+  // Spaces of every home, mode and publishing rule, a named branch with a
+  // collaborator, and pages in each.
+  const organizationSpace = await f.space(f.owner);
+  const teamSpace = await f.space(f.bob, {
+    home: { projectId: f.projectId, teamId: f.teamId },
+  });
+  const reviewed = await f.space(f.owner, {
+    home: { projectId: f.projectId },
+    publishing: "reviewed",
+  });
+  const restricted = await f.space(f.owner, { accessMode: "restricted" });
+  await f.run(f.owner, {
+    type: "setSpaceGrant",
+    spaceId: restricted,
+    userId: f.carol,
+    level: "edit",
+  });
+  await f.run(f.owner, {
+    type: "setSpaceGrant",
+    spaceId: teamSpace,
+    userId: f.carol,
+    level: "comment",
+  });
+  const refs: { organizationId: string; draftId: string; epoch: number }[] = [];
+  const pages = [];
+  for (const [creator, spaceId] of [
+    [f.owner, organizationSpace],
+    [f.bob, teamSpace],
+    [f.owner, reviewed],
+    [f.owner, restricted],
+  ] as const) {
+    const created = await f.page(creator, spaceId);
+    pages.push(created);
+    if (created.draftId)
+      refs.push({
+        organizationId: f.organizationId,
+        draftId: created.draftId,
+        epoch: 1,
+      });
+  }
+  const named = pages[1]!;
+  const branchId = crypto.randomUUID();
+  await db.insert(s.pageBranch).values({
+    id: branchId,
+    organizationId: f.organizationId,
+    pageId: named.pageId,
+    name: "retry-policy",
+    headCommitId: named.commitId,
+    baseCommitId: named.commitId,
+    authorId: f.alice,
+  });
+  await db.insert(s.pageBranchCollaborator).values({
+    organizationId: f.organizationId,
+    branchId,
+    userId: f.bob,
+  });
+  const branchDraftId = crypto.randomUUID();
+  await db.insert(s.spaceDraft).values({
+    id: branchDraftId,
+    organizationId: f.organizationId,
+    pageId: named.pageId,
+    branchId,
+    baseCommitId: named.commitId,
+  });
+  refs.push({
+    organizationId: f.organizationId,
+    draftId: branchDraftId,
+    epoch: 1,
+  });
+  // A request for an epoch the draft does not have, and for a missing draft.
+  refs.push({ ...refs[0]!, epoch: 2 });
+  refs.push({ ...refs[0]!, draftId: crypto.randomUUID() });
+
+  const compare = async (state: string) => {
+    const requests = people.flatMap((userId) =>
+      refs.map((ref) => ({
+        author: { userId, sessionId: sessions.get(userId)! },
+        ref,
+      })),
+    );
+    const grants = await canWriteDraft.many!(db, requests);
+    assert.equal(canReadDraft.many, canWriteDraft.many);
+    const open = await openDraftEpochs(db, refs);
+    for (const [i, { author, ref }] of requests.entries()) {
+      const expected = await db.transaction(async (tx) => ({
+        open: open.has(ref),
+        session: await hasSession(tx, author),
+        member: await authorize(tx, author.userId, ref.organizationId).then(
+          () => true,
+          () => false,
+        ),
+        read: await canReadDraft(tx, author.userId, ref),
+        edit: await canWriteDraft(tx, author.userId, ref),
+      }));
+      assert.deepEqual(
+        grants[i],
+        expected,
+        `${state}: ${people.indexOf(author.userId)} on ${refs.indexOf(ref)}`,
+      );
+    }
+    // Locking the member rows (the writer's form) answers the same.
+    assert.deepEqual(
+      await db.transaction((tx) =>
+        canWriteDraft.many!(tx, requests, { lockMembers: true }),
+      ),
+      grants,
+    );
+    return grants;
+  };
+
+  const first = await compare("initial");
+  // Not a constant answer: someone edits, someone only reads, someone neither.
+  assert.ok(first.some((g) => g.edit));
+  assert.ok(first.some((g) => g.read && !g.edit));
+  assert.ok(first.some((g) => !g.read));
+
+  await db
+    .update(s.session)
+    .set({ expiresAt: new Date(Date.now() - 1_000) })
+    .where(eq(s.session.id, sessions.get(f.carol)!));
+  await f.run(f.bob, {
+    type: "archivePage",
+    pageId: named.pageId,
+    archived: true,
+  });
+  await db
+    .update(s.pageBranch)
+    .set({ deletedAt: new Date(), deletedById: f.owner })
+    .where(eq(s.pageBranch.id, branchId));
+  await compare("expired session, archived page, deleted branch");
+
+  await f.run(f.bob, {
+    type: "archivePage",
+    pageId: named.pageId,
+    archived: false,
+  });
+  await f.run(f.owner, {
+    type: "archiveSpace",
+    spaceId: restricted,
+    archived: true,
+  });
+  await db
+    .update(s.spaceDraft)
+    .set({ fencedAt: new Date() })
+    .where(eq(s.spaceDraft.id, refs[0]!.draftId));
+  await compare("archived space, fenced draft");
+
+  await db.insert(s.organizationSecurityPolicy).values({
+    organizationId: f.organizationId,
+    requireTwoFactor: true,
+  });
+  await db
+    .update(s.user)
+    .set({ twoFactorEnabled: true })
+    .where(eq(s.user.id, f.bob));
+  await compare("two-factor required");
+
+  await db.insert(s.organizationDeletion).values({
+    organizationId: f.organizationId,
+    requestedById: f.owner,
+    deleteAfter: new Date(Date.now() + 86_400_000),
+  });
+  await db.delete(s.member).where(eq(s.member.userId, f.alice));
+  await compare("deletion scheduled, a member removed");
 });

@@ -1,90 +1,24 @@
-"use client";
-
 import { ArrowDown, Download } from "lucide-react";
-import {
-  useEffect,
-  useState,
-  useSyncExternalStore,
-  type ReactNode,
-} from "react";
+import type { ReactNode } from "react";
 
+import {
+  heroVariant,
+  type HeroVariant,
+} from "@lictory/marketing/behaviors/download";
 import { CtaLink } from "@lictory/marketing/components/marketing/cta-link";
 import { TrackedLink } from "@lictory/marketing/components/marketing/tracked-link";
 import {
   desktopDownloads,
   desktopSystems,
   otherSystems,
-  primaryDownload,
   releaseName,
   type DesktopDownload,
 } from "@lictory/marketing/content/downloads";
-import {
-  browserHints,
-  detectSystem,
-  type DetectedSystem,
-} from "@lictory/marketing/lib/download-platform";
 
-type HighEntropyValues = {
-  platform?: string;
-  mobile?: boolean;
-  architecture?: string;
-  bitness?: string;
-};
-type UserAgentData = {
-  platform?: string;
-  mobile?: boolean;
-  getHighEntropyValues?: (hints: string[]) => Promise<HighEntropyValues>;
-};
-
-// Nothing to subscribe to: a browser does not change its system.
-const noSubscription = () => () => undefined;
-
-/**
- * The visitor's system: `null` in the server's HTML and while hydrating (the
- * page then offers every system), the User-Agent's answer right after, and
- * Chromium's architecture hint once it arrives (its User-Agent string says
- * x64 even on arm64). Nothing leaves the browser.
- */
-function useDetectedSystem(): DetectedSystem | null {
-  // A string, so the snapshot compares equal between renders.
-  const fromUserAgent = useSyncExternalStore(
-    noSubscription,
-    () => JSON.stringify(detectSystem(browserHints(navigator))),
-    () => null,
-  );
-  const [refined, setRefined] = useState<DetectedSystem | null>(null);
-  useEffect(() => {
-    const data = (navigator as Navigator & { userAgentData?: UserAgentData })
-      .userAgentData;
-    if (!data?.getHighEntropyValues) return;
-    let current = true;
-    data.getHighEntropyValues(["architecture", "bitness"]).then(
-      (values) => {
-        if (!current) return;
-        setRefined(
-          detectSystem({
-            ...browserHints(navigator),
-            userAgentData: {
-              platform: values.platform ?? data.platform,
-              mobile: values.mobile ?? data.mobile,
-              architecture: values.architecture,
-              bitness: values.bitness,
-            },
-          }),
-        );
-      },
-      // Without the hint, the User-Agent's answer stands.
-      () => undefined,
-    );
-    return () => {
-      current = false;
-    };
-  }, []);
-  return (
-    refined ??
-    (fromUserAgent ? (JSON.parse(fromUserAgent) as DetectedSystem) : null)
-  );
-}
+// Server-rendered for a browser that has not said which system it runs
+// (data-system="pending": every system to choose from). Each other answer is
+// rendered too, hidden; behaviors/download.ts reads the browser and shows the
+// matching one. Nothing leaves the browser.
 
 const tracking = {
   cta: "download",
@@ -97,39 +31,61 @@ const textLink =
 
 /** The download for this computer, or a choice when it cannot be told. */
 export function DownloadHero() {
-  const system = useDetectedSystem();
-  const primary = system ? primaryDownload(system) : null;
+  const variants: HeroVariant[] = [
+    "none",
+    "mobile",
+    "chromeos",
+    "choice",
+    ...desktopDownloads.map((download) => download.id),
+  ];
   return (
     <section
       aria-label="Download the desktop app"
-      data-system={primary?.id ?? system?.kind ?? "pending"}
+      data-system="pending"
+      data-download-hero=""
       className="mt-10 rounded-xl border border-border bg-card p-6 sm:p-8"
     >
-      {!desktopDownloads.some((download) => download.available) ? (
-        <Note>
-          The desktop app is not in {releaseName} yet. Use Lictory in the
-          browser.
-        </Note>
-      ) : primary && !primary.available ? (
-        <Note>
-          {releaseName} has no {primary.label}.
-        </Note>
-      ) : primary ? (
-        <Promoted download={primary} />
-      ) : system?.kind === "mobile" ? (
-        <Note>
-          The desktop app is for computers: macOS, Windows and Linux. On a phone
-          or tablet, use Lictory in the browser.
-        </Note>
-      ) : system?.kind === "chromeos" ? (
-        <Note>
-          There is no desktop app for ChromeOS. Use Lictory in Chrome.
-        </Note>
-      ) : (
-        <Choice />
-      )}
+      {[...new Set(variants)].map((variant) => (
+        <div
+          key={variant}
+          data-variant={variant}
+          hidden={variant !== heroVariant(null)}
+          className="contents"
+        >
+          <HeroContent variant={variant} />
+        </div>
+      ))}
     </section>
   );
+}
+
+function HeroContent({ variant }: { variant: HeroVariant }) {
+  if (variant === "none")
+    return (
+      <Note>
+        The desktop app is not in {releaseName} yet. Use Lictory in the browser.
+      </Note>
+    );
+  if (variant === "mobile")
+    return (
+      <Note>
+        The desktop app is for computers: macOS, Windows and Linux. On a phone
+        or tablet, use Lictory in the browser.
+      </Note>
+    );
+  if (variant === "chromeos")
+    return (
+      <Note>There is no desktop app for ChromeOS. Use Lictory in Chrome.</Note>
+    );
+  if (variant === "choice") return <Choice />;
+  const download = desktopDownloads.find(({ id }) => id === variant)!;
+  if (!download.available)
+    return (
+      <Note>
+        {releaseName} has no {download.label}.
+      </Note>
+    );
+  return <Promoted download={download} />;
 }
 
 function Promoted({ download }: { download: DesktopDownload }) {

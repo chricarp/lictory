@@ -9,7 +9,6 @@ import { passkey } from "@better-auth/passkey";
 
 import { db } from "@lictory/core/db";
 import { eq } from "drizzle-orm";
-import { createInvitationEmail } from "@lictory/core/emails/invitation-email";
 import { emailBrand } from "@lictory/core/branding/server";
 import { sendEmail } from "@lictory/core/lib/mailer";
 import * as schema from "@lictory/core/db/auth-schema";
@@ -22,6 +21,7 @@ import {
 
 import { authSchemaOptions } from "@lictory/core/lib/auth-schema-options";
 import { platformUrl } from "@lictory/core/lib/auth-base-url";
+import { sessionCookie } from "@lictory/core/lib/session-cookie";
 import { env } from "@lictory/core/lib/env";
 import { oauthProxyConfig } from "@lictory/core/lib/oauth-proxy";
 import {
@@ -144,7 +144,9 @@ export const auth = betterAuth({
   appName: "Lictory",
   baseURL: platformUrl(),
   trustedOrigins: [platformUrl(), ...oauthProxy.trustedOrigins],
-  secret: process.env.BETTER_AUTH_SECRET,
+  // Given, so that Better Auth never falls back to a variable Lictory does
+  // not declare and the collaboration service verifies with the same value.
+  secret: sessionCookie().secret,
   database: drizzleAdapter(db, {
     provider: "pg",
     schema,
@@ -501,6 +503,8 @@ export const auth = betterAuth({
         // The invitation names the address it was sent to; the form starts
         // with it (the person can still change it).
         actionUrl.searchParams.set("email", email);
+        const { createInvitationEmail } =
+          await import("@lictory/core/emails/invitation-email");
         const rendered = createInvitationEmail({
           brand: await emailBrand(
             db,

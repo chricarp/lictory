@@ -19,6 +19,7 @@ import type {
   onStatelessPayload,
 } from "@hocuspocus/server";
 import { Forbidden, MessageTooBig, ResetConnection } from "@hocuspocus/common";
+import { resetSocket } from "@lictory/core/spaces/transport";
 import * as decoding from "lib0/decoding";
 import * as Y from "yjs";
 import { DomainError } from "@lictory/core/domain/errors";
@@ -26,7 +27,10 @@ import { authorize, type Database } from "@lictory/core/domain/service";
 import {
   DraftWriter,
   hasSession,
-  loadDraft,
+  type DraftGrant,
+  type DraftRequest,
+  loadDraftInto,
+  openDraftEpochs,
   type DraftAccess,
   type DraftAuthor,
   type DraftRef,
@@ -41,6 +45,8 @@ import {
 export { CLOSE_REASONS } from "@lictory/core/spaces/collaboration-protocol";
 
 export type CollaborationContext = DraftAuthor & { ref: DraftRef };
+const contextOf = (connection: Connection) =>
+  connection.context as CollaborationContext;
 
 type Options = {
   db: Database;
@@ -51,6 +57,7 @@ type Options = {
   // Document names are opaque; the server decides which draft epoch one means.
   resolve: (documentName: string) => Promise<DraftRef | null>;
   canRead: DraftAccess;
+  // Must imply `canRead` for the same draft.
   canEdit: DraftAccess;
   // How long a database failure is retried before the connection is reset.
   retryForMs?: number;
@@ -79,6 +86,35 @@ export function documentChange(message: Uint8Array) {
   };
 }
 
+// The document updates waiting on a connection behind the message being
+// handled, up to the first message that is not one (awareness and other
+// documents' messages are passed over). Hocuspocus handles a connection's
+// messages one at a time; its queue is an internal of Hocuspocus 4's
+// Connection, and without it every update is simply stored on its own.
+const QUEUED_UPDATES = 256;
+function queuedUpdates(connection: Connection, documentName: string) {
+  const queue = (connection as unknown as { messageQueue?: unknown })
+    .messageQueue;
+  const found: { message: Uint8Array; update: Uint8Array }[] = [];
+  if (!Array.isArray(queue)) return found;
+  for (const message of queue.slice(1, 1 + QUEUED_UPDATES)) {
+    if (!(message instanceof Uint8Array)) break;
+    let change: ReturnType<typeof documentChange>;
+    try {
+      const decoder = decoding.createDecoder(message);
+      const key = decoding.readVarString(decoder);
+      if (key.split("\0")[0] !== documentName) continue;
+      change = documentChange(message);
+    } catch {
+      break;
+    }
+    if (!change) continue;
+    if (change.kind !== "update") break;
+    found.push({ message, update: change.update });
+  }
+  return found;
+}
+
 // Hocuspocus closes the connection with the `code` and `reason` of what a hook
 // throws.
 class Refusal extends Error {
@@ -90,6 +126,25 @@ class Refusal extends Error {
   }
 }
 const forbidden = (reason: string) => new Refusal(Forbidden.code, reason);
+
+// Opening a draft failed for a reason that says nothing about access (the
+// database is unreachable, a query failed): the socket is reset, so the
+// editor reconnects and shows it is connecting instead of "no access". A
+// refusal or a domain answer passes through unchanged.
+function openFailure(
+  sockets: Iterable<Headers>,
+  documentName: string,
+  error: unknown,
+): never {
+  if (error instanceof Refusal) throw error;
+  if (
+    error instanceof DomainError &&
+    (error.category === "forbidden" || error.category === "not_found")
+  )
+    throw forbidden(closeReasonsFor(documentName).replaced);
+  for (const headers of sockets) resetSocket(headers, ResetConnection.code);
+  throw new Refusal(ResetConnection.code, ResetConnection.reason);
+}
 
 // How a refused save closes the connection. Only domain messages (short, no
 // content) reach the client and the log; anything else (a database failure)
@@ -118,15 +173,91 @@ export function draftCollaboration(options: Options) {
     return stored.get(documentName)!;
   };
 
+  // Sockets signed in to a room that has not loaded yet, by document name.
+  const opening = new Map<string, Set<Headers>>();
+
+  // Updates stored ahead of their turn, by message (see beforeHandleMessage).
+  const ahead = new WeakMap<Uint8Array, Promise<number>>();
+
   let timer: ReturnType<typeof setInterval> | undefined;
 
-  const access = async (author: DraftAuthor, ref: DraftRef) =>
-    options.db.transaction(async (tx) => {
-      if (!(await hasSession(tx, author))) return null;
-      await authorize(tx, author.userId, ref.organizationId);
-      if (!(await options.canRead(tx, author.userId, ref))) return null;
-      return { edit: await options.canEdit(tx, author.userId, ref) };
+  // What signed-in sessions may do with drafts, for each request (an author,
+  // a draft epoch and whether editing is asked for): one statement with the
+  // adapters' set-based `many` (production), otherwise per session in one
+  // transaction with the per-draft checks (test doubles). Editing implies
+  // reading (`canEdit` implies `canRead`), so reading is checked only when
+  // editing is refused or not asked for.
+  const grantsOf = async (
+    requests: readonly (DraftRequest & { edit: boolean })[],
+  ): Promise<DraftGrant[]> => {
+    const many = options.canEdit.many;
+    if (many && options.canRead.many === many)
+      return many(options.db, requests);
+    const open = await openDraftEpochs(
+      options.db,
+      requests.map((request) => request.ref),
+    );
+    const grants = new Array<DraftGrant>(requests.length);
+    const sessions = new Map<string, number[]>();
+    requests.forEach(({ author }, i) => {
+      const key = `${author.userId}\u0000${author.sessionId}`;
+      sessions.set(key, [...(sessions.get(key) ?? []), i]);
     });
+    await Promise.all(
+      [...sessions.values()].map((at) =>
+        options.db.transaction(async (tx) => {
+          const { author } = requests[at[0]!]!;
+          const session = await hasSession(tx, author);
+          const members = new Map<string, boolean>();
+          for (const i of at) {
+            const { ref, edit: wanted } = requests[i]!;
+            let member = members.get(ref.organizationId);
+            if (member === undefined && session) {
+              member = await authorize(
+                tx,
+                author.userId,
+                ref.organizationId,
+              ).then(
+                () => true,
+                () => false,
+              );
+              members.set(ref.organizationId, member);
+            }
+            const edit = Boolean(
+              member &&
+              wanted &&
+              (await options.canEdit(tx, author.userId, ref)),
+            );
+            const read =
+              edit ||
+              Boolean(
+                member && (await options.canRead(tx, author.userId, ref)),
+              );
+            grants[i] = {
+              open: open.has(ref),
+              session,
+              member: Boolean(member),
+              read,
+              edit,
+            };
+          }
+        }),
+      ),
+    );
+    return grants;
+  };
+
+  // How a connection may continue: "edit", "read", or why it must close.
+  const verdict = (grant: DraftGrant, edit: boolean) =>
+    !grant.open
+      ? ("replaced" as const)
+      : !grant.session
+        ? ("signedOut" as const)
+        : grant.member && edit && grant.edit
+          ? ("edit" as const)
+          : grant.member && grant.read
+            ? ("read" as const)
+            : ("noAccess" as const);
 
   const extension: Extension = {
     async onConfigure({ instance }: onConfigurePayload) {
@@ -139,39 +270,65 @@ export function draftCollaboration(options: Options) {
             "Direct connections bypass draft storage and are disabled.",
           ),
         );
+      // A failed check keeps the connections until the next one.
       timer = setInterval(() => {
-        void revalidate(instance);
+        revalidate(instance).catch(() => undefined);
       }, options.revalidateEveryMs ?? 30_000);
       timer.unref?.();
     },
 
     async onAuthenticate(payload: onAuthenticatePayload) {
-      const author = await options.authenticate(payload);
-      if (!author)
-        throw forbidden(closeReasonsFor(payload.documentName).signedOut);
-      const ref = await options.resolve(payload.documentName);
-      // Unknown, fenced and replaced drafts read the same, so the answer
-      // says nothing about drafts the person cannot see.
-      if (!ref) throw forbidden(closeReasonsFor(payload.documentName).replaced);
-      const allowed = await access(author, ref).catch(() => null);
-      if (!allowed)
-        throw forbidden(closeReasonsFor(payload.documentName).noAccess);
-      payload.connectionConfig.readOnly = !allowed.edit;
-      return { ...author, ref } satisfies CollaborationContext;
+      const reasons = closeReasonsFor(payload.documentName);
+      try {
+        const author = await options.authenticate(payload);
+        if (!author) throw forbidden(reasons.signedOut);
+        const ref = await options.resolve(payload.documentName);
+        // Unknown, fenced and replaced drafts read the same, so the answer
+        // says nothing about drafts the person cannot see.
+        if (!ref) throw forbidden(reasons.replaced);
+        const [grant] = await grantsOf([{ author, ref, edit: true }]);
+        const decided = verdict(grant!, true);
+        if (decided === "replaced") throw forbidden(reasons.replaced);
+        if (decided === "signedOut") throw forbidden(reasons.signedOut);
+        if (decided === "noAccess") throw forbidden(reasons.noAccess);
+        payload.connectionConfig.readOnly = decided === "read";
+        // Waits for the room to load: a failed load resets this socket too.
+        if (!payload.instance.documents.has(payload.documentName)) {
+          const waiting = opening.get(payload.documentName) ?? new Set();
+          waiting.add(payload.requestHeaders);
+          opening.set(payload.documentName, waiting);
+        }
+        return { ...author, ref } satisfies CollaborationContext;
+      } catch (error) {
+        openFailure([payload.requestHeaders], payload.documentName, error);
+      }
     },
 
     async onLoadDocument({
       document,
       documentName,
       context,
+      requestHeaders,
     }: onLoadDocumentPayload) {
       const { ref } = context as CollaborationContext;
-      const { state, sequence } = await loadDraft(options.db, ref);
-      Y.applyUpdate(document, state);
+      // Every socket that signed in to this room while it loads gets the
+      // load's answer (Hocuspocus shares one load between them).
+      const waiting = opening.get(documentName) ?? new Set();
+      waiting.add(requestHeaders);
+      opening.set(documentName, waiting);
+      const { sequence, log } = await loadDraftInto(options.db, ref, document)
+        .catch((error: unknown) => openFailure(waiting, documentName, error))
+        .finally(() => opening.delete(documentName));
       remember(documentName, sequence);
       writers.set(
         documentName,
-        new DraftWriter(options.db, ref, options.canEdit, options.retryForMs),
+        new DraftWriter(
+          options.db,
+          ref,
+          options.canEdit,
+          options.retryForMs,
+          log,
+        ),
       );
       return document;
     },
@@ -182,31 +339,68 @@ export function draftCollaboration(options: Options) {
       documentName,
       update: message,
     }: beforeHandleMessagePayload) {
+      // Stored with an earlier message of this connection (and applied to
+      // the room then, see below).
+      let saving = ahead.get(message);
+      ahead.delete(message);
       if (connection.readOnly) return;
-      const change = documentChange(message);
-      if (!change) return;
-      // A reconnecting client's SyncStep2 usually repeats what is stored.
-      if (
-        change.kind === "step2" &&
-        Y.snapshotContainsUpdate(Y.snapshot(document), change.update)
-      )
-        return;
-      const writer = writers.get(documentName);
-      if (!writer) throw forbidden(SAVE_REFUSALS.draftGone);
-      const { userId, sessionId } = connection.context as CollaborationContext;
-      const sequence = await writer
-        .submit({ userId, sessionId }, change.update)
-        .catch((error: unknown) => {
-          const event = refusal(error);
-          // Closing only this document would leave the client connected but
-          // unsynced; resetting the socket makes it reconnect and resend.
-          if (event.code === ResetConnection.code)
-            connection.webSocket.close(event.code, event.reason);
-          throw event;
+      if (!saving) {
+        const change = documentChange(message);
+        if (!change) return;
+        // A reconnecting client's SyncStep2 usually repeats what is stored.
+        if (
+          change.kind === "step2" &&
+          Y.snapshotContainsUpdate(Y.snapshot(document), change.update)
+        )
+          return;
+        const writer = writers.get(documentName);
+        if (!writer) throw forbidden(SAVE_REFUSALS.draftGone);
+        const { userId, sessionId } = contextOf(connection);
+        // The updates this connection sent behind this one (a burst of
+        // keystrokes while this one was being stored) join its transaction.
+        // Each is applied and broadcast once it is stored, and acknowledged in
+        // its own turn.
+        const behind =
+          change.kind === "update"
+            ? queuedUpdates(connection, documentName)
+            : [];
+        const updates = [
+          change.update,
+          ...behind.map((queued) => queued.update),
+        ];
+        const savings = writer.submitAll({ userId, sessionId }, updates);
+        // What is stored is applied to the room as soon as it is stored, in
+        // order, whatever happens to the connection before each update's own
+        // turn: it may turn read-only (Hocuspocus then skips the update) or
+        // close (its queue is dropped). Stored and shown stay the same set; an
+        // update applied twice changes nothing the second time.
+        const origin = { source: "connection", connection };
+        savings.forEach((saved, i) => {
+          void saved.then(
+            () => Y.applyUpdate(document, updates[i]!, origin),
+            () => undefined,
+          );
         });
-      document.broadcastStateless(
-        draftStoredPayload(remember(documentName, sequence)),
-      );
+        const [first, ...rest] = savings;
+        rest.forEach((later, i) => {
+          later.catch(() => undefined);
+          ahead.set(behind[i]!.message, later);
+        });
+        saving = first!;
+      }
+      const sequence = await saving.catch((error: unknown) => {
+        const event = refusal(error);
+        // Closing only this document would leave the client connected but
+        // unsynced; resetting the socket makes it reconnect and resend.
+        if (event.code === ResetConnection.code)
+          connection.webSocket.close(event.code, event.reason);
+        throw event;
+      });
+      // Updates stored together share a sequence: editors hear it once.
+      if (sequence > (stored.get(documentName) ?? 0))
+        document.broadcastStateless(
+          draftStoredPayload(remember(documentName, sequence)),
+        );
     },
 
     async connected({ connection, documentName }: connectedPayload) {
@@ -235,10 +429,14 @@ export function draftCollaboration(options: Options) {
         connection.sendStateless(draftStoredPayload(sequence));
     },
 
+    // The room is gone: a new one for the same draft gets a writer of its
+    // own, so this one leaves the maps at once, then finishes its saves and
+    // compacts the log it wrote.
     async afterUnloadDocument({ documentName }) {
-      await writers.get(documentName)?.idle();
+      const writer = writers.get(documentName);
       writers.delete(documentName);
       stored.delete(documentName);
+      await writer?.settle();
     },
 
     async onDestroy() {
@@ -257,30 +455,34 @@ export function draftCollaboration(options: Options) {
   // after beforeHandleMessage, so promoting mid-message could apply an update
   // the hook skipped as read-only. A person who gains edit access reconnects.
   async function revalidate(instance: Hocuspocus, userId?: string) {
-    const checks = [...instance.documents.values()].map(async (document) => {
-      const connections = document
+    const connections = [...instance.documents.values()].flatMap((document) =>
+      document
         .getConnections()
-        .filter(
-          (c) =>
-            !userId || (c.context as CollaborationContext).userId === userId,
-        );
-      if (!connections.length) return;
-      if (!(await stillCurrent(document.name, connections[0]!))) {
-        for (const connection of connections)
-          connection.close(forbidden(closeReasonsFor(document.name).replaced));
-        return;
-      }
-      await Promise.all(
-        connections.map(async (connection) => {
-          const context = connection.context as CollaborationContext;
-          const allowed = await access(context, context.ref).catch(() => null);
-          if (!allowed)
-            connection.close(forbidden(closeReasonsFor(document.name).revoked));
-          else if (!allowed.edit) connection.readOnly = true;
-        }),
-      );
+        .filter((c) => !userId || contextOf(c).userId === userId),
+    );
+    if (!connections.length) return;
+    // One answer for every open connection. A database failure keeps them
+    // all (and is reported by the caller): nothing new reaches a reader
+    // without a stored write, and every write is checked in its own
+    // transaction; the next check decides.
+    const grants = await grantsOf(
+      connections.map((connection) => {
+        const { userId, sessionId, ref } = contextOf(connection);
+        return {
+          author: { userId, sessionId },
+          ref,
+          edit: !connection.readOnly,
+        };
+      }),
+    );
+    connections.forEach((connection, i) => {
+      const reasons = closeReasonsFor(connection.document.name);
+      const decided = verdict(grants[i]!, !connection.readOnly);
+      if (decided === "replaced") connection.close(forbidden(reasons.replaced));
+      else if (decided === "signedOut" || decided === "noAccess")
+        connection.close(forbidden(reasons.revoked));
+      else if (decided === "read") connection.readOnly = true;
     });
-    await Promise.all(checks);
   }
 
   // Closes the rooms of these drafts when their epoch is no longer the
@@ -290,31 +492,32 @@ export function draftCollaboration(options: Options) {
     draftIds: readonly string[],
   ) {
     const wanted = new Set(draftIds);
-    await Promise.all(
-      [...instance.documents.values()].map(async (document) => {
-        const [first] = document.getConnections();
-        if (!first) return;
-        const { ref } = first.context as CollaborationContext;
-        if (!wanted.has(ref.draftId)) return;
-        if (await stillCurrent(document.name, first)) return;
-        for (const connection of document.getConnections())
-          connection.close(forbidden(closeReasonsFor(document.name).replaced));
-      }),
-    );
+    const rooms = [...instance.documents.values()]
+      .map((document) => ({ document, first: document.getConnections()[0] }))
+      .filter(
+        (room): room is { document: typeof room.document; first: Connection } =>
+          room.first !== undefined &&
+          wanted.has(contextOf(room.first).ref.draftId),
+      );
+    const open = await openRooms(rooms.map((room) => room.first));
+    for (const { document, first } of rooms) {
+      if (open.has(first)) continue;
+      for (const connection of document.getConnections())
+        connection.close(forbidden(closeReasonsFor(document.name).replaced));
+    }
   }
 
-  // Whether a room's document name still resolves to the epoch its
-  // connections opened. A database failure keeps the room (the next check
-  // decides); writes are refused for an old epoch either way.
-  async function stillCurrent(documentName: string, connection: Connection) {
-    const { ref } = connection.context as CollaborationContext;
-    const current = await options
-      .resolve(documentName)
-      .catch(() => ref as DraftRef | null);
-    return (
-      current !== null &&
-      current.draftId === ref.draftId &&
-      current.epoch === ref.epoch
+  // Of these rooms (by a connection of each), those whose draft epoch is
+  // still the one their connections opened, in one query per kind of draft.
+  // A database failure keeps every room (the next check decides); writes are
+  // refused for an old epoch either way.
+  async function openRooms(connections: Connection[]) {
+    const open = await openDraftEpochs(
+      options.db,
+      connections.map((c) => contextOf(c).ref),
+    ).catch(() => null);
+    return new Set(
+      connections.filter((c) => !open || open.has(contextOf(c).ref)),
     );
   }
 

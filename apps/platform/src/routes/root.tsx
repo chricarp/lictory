@@ -1,17 +1,20 @@
 import { useEffect, useRef, useState } from "react";
 import { Outlet, useRouterState } from "@tanstack/react-router";
-import { ConsentProvider } from "@lictory/ui/consent/consent-provider";
 import { Toaster } from "@lictory/ui/toast";
 import { LoadingState } from "@lictory/ui/spinner";
 import { publicConfig } from "@lictory/platform/lib/public-config";
+import { ConsentRoot } from "@lictory/platform/routes/consent";
 
 export function RootLayout() {
   return (
-    <ConsentProvider privacyHref={publicConfig.legal.privacyUrl ?? undefined}>
+    <ConsentRoot
+      privacyHref={publicConfig.legal.privacyUrl ?? undefined}
+      fallback={<LoadingScreen />}
+    >
       <Outlet />
       <RouteAnnouncer />
       <Toaster />
-    </ConsentProvider>
+    </ConsentRoot>
   );
 }
 

@@ -335,7 +335,9 @@ exception is narrow:
   organization membership (locking the membership row, because Better Auth
   commits membership changes outside the organization lock), space edit access
   and branch collaboration, then appends a bounded batch with the actor and a
-  sequence number.
+  sequence number. One statement decides every author of the batch
+  (`DraftAccess.many`), and one more stores the batch, so a save is the lock,
+  the check and the insert inside one transaction.
 - Every update is decoded before it is stored, so a malformed update can never
   make a draft unloadable, and each update is stored once per draft epoch
   (keyed by its digest): retrying after a commit whose acknowledgement was lost
@@ -356,8 +358,15 @@ every document change in that hook, so:
 - other editors only ever receive edits the database holds, and the author's
   "Saved" (no unsynced changes left) means stored;
 - each loaded draft has one writer that groups everything arriving while its
-  previous transaction is in flight into the next one (group commit): a busy
-  page costs one transaction per database round trip, not one per keystroke;
+  previous transaction is in flight into the next one (group commit),
+  including the updates an editor's connection has already queued behind the
+  one being stored (each is applied and sent to the other editors as soon as
+  it is stored, even if the connection turns read-only or closes before its
+  own turn, and acknowledged in its own turn; a burst is stored in order up
+  to its first refused or failed update and never past it), and stores what
+  one author sent in a transaction as one merged row:
+  a busy page costs one transaction per database round trip and one row per
+  author, not one per keystroke;
 - a database failure is retried with backoff while the edits stay unsaved and
   private; after a bounded time the connection is reset and the client
   reconnects and offers its unsaved changes again (the Yjs sync exchange sends
@@ -376,14 +385,26 @@ organization lock fully busy with 10 ms exclusive mutations.
 
 Revocation stops outgoing updates too: access changes signal the collaboration
 service after commit, and every connection is also revalidated every 30
-seconds, so a missed signal leaves a revoked reader connected for at most that
-long. Writes are always checked against current access. Revalidation only ever
+seconds (one statement for every open connection of the service), so a
+missed signal leaves a revoked reader connected for at most that long. Writes
+are always checked against current access. Revalidation only ever
 removes rights from an open connection: someone who gains edit access
 reconnects, because Hocuspocus re-reads a connection's read-only flag after the
 storage hook and promoting it mid-message could apply an unstored update.
 
-Compaction of the update log is a worker job with a lease and a fence; it never
-removes or alters commits.
+The update log is compacted by the draft's writer in the collaboration
+service, in a transaction of its own under the same locks as a write: after
+1,024 stored updates while the draft is edited, and when its last editor
+leaves once the log outweighs the snapshot. Everything but the newest 64
+updates becomes part of the snapshot (the garbage-collected Yjs state, so
+deleted text is not kept), and each author's folded updates are replaced in
+the log by one update of theirs, stored at the sequence of their last one.
+So the log still says who wrote since the last commit, and a replaced epoch
+is still its seed plus its log. A commit whose cut lies before the fold
+point is refused ("compacted since you saw it") and is sent again from the
+current draft. Compaction never removes or alters commits. A draft is read by
+applying its snapshot and updates to one document in a single transaction,
+which stays linear in the number of updates (`Y.mergeUpdates` is quadratic).
 
 ### The collaboration service in operation
 
@@ -394,10 +415,15 @@ removes or alters commits.
   document names inside its messages, so the path only routes and one socket
   serves every page a tab has open. The service checks the Origin itself as
   well, and answers `/livez` and `/readyz` for health probes.
-- **Authentication.** The Better Auth session cookie of the upgrade request,
-  checked with the same Better Auth configuration as the API. Nothing in the
-  URL and no provider token is ever trusted; the browser provider sends an
-  empty token. Each stored batch re-checks that session in its transaction.
+- **Authentication.** The Better Auth session cookie of the upgrade request:
+  its signature is verified with the API's secret and cookie name
+  (`sessionCookie`) and the session read straight from the `session` table,
+  so the service loads no Better Auth. Nothing in the URL and no provider
+  token is ever trusted; the browser provider sends an empty token. Each
+  stored batch re-checks that session in its transaction. A database failure
+  while a draft opens (reading the session, the draft or access, loading the
+  room) resets the socket, so the editor shows it is reconnecting and tries
+  again, never "You do not have access".
 - **Document names** are `<draft id>.<epoch>` (`draftDocumentName`), and
   `spec.<draft id>.<epoch>` for specification drafts; the browser takes them
   from the page's (or item's) synchronized state, never builds them from

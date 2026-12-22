@@ -454,3 +454,64 @@ void test("labels, milestones and type changes keep the projections exact", asyn
   });
   assert.equal((await f.item(epic)).typeId, f.types.Story);
 });
+
+void test("configuration no item depends on compares the project alone and stays exact", async () => {
+  const f = await fixture();
+  const epic = await f.create("Epic");
+  const story = await f.create("Story", epic);
+  const started = f.status("started");
+  const teamId = crypto.randomUUID();
+  const iterationId = crypto.randomUUID();
+  await f.apply({
+    type: "updateProject",
+    projectId: f.projectId,
+    iterationMode: "manual",
+  });
+  await f.apply({
+    type: "createTeam",
+    projectId: f.projectId,
+    teamId,
+    name: "Payments",
+  });
+  await f.apply({
+    type: "createIteration",
+    projectId: f.projectId,
+    iterationId,
+    name: "Sprint 1",
+    goal: null,
+    startsAt: "2030-01-07",
+    endsAt: "2030-01-20",
+  });
+  await f.apply({
+    type: "updateWorkItem",
+    workItemId: story,
+    statusId: started,
+    teamId,
+    iterationId,
+  });
+  const summary = JSON.stringify(await f.item(story));
+  // Every one of these leaves the items' entities as they were.
+  for (const command of [
+    { type: "updateStatus", statusId: started, name: "Doing", color: "red" },
+    { type: "updateStatus", statusId: started, beforeId: null },
+    {
+      type: "createStatus",
+      statusId: crypto.randomUUID(),
+      name: "Waiting",
+      color: "gray",
+      category: "started",
+    },
+    { type: "updateTeam", teamId, name: "Billing", description: "Invoices" },
+    { type: "updateTeam", teamId, archived: true },
+    { type: "updateIteration", iterationId, name: "Sprint one", goal: "Pay" },
+  ] as const)
+    await f.apply({ ...command, projectId: f.projectId });
+  assert.equal(JSON.stringify(await f.item(story)), summary);
+  // A category change is not one of them: the item leaves progress.
+  await f.apply({
+    type: "updateStatus",
+    projectId: f.projectId,
+    statusId: started,
+    category: "unstarted",
+  });
+});

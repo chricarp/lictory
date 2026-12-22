@@ -1,5 +1,9 @@
-import postgres from "postgres";
 import { z } from "zod";
+import {
+  listenForSignals,
+  listenerUrl,
+  type WorkListener,
+} from "@lictory/core/jobs/listener";
 
 // Ephemeral signals for the /api/events stream: presence and "refetch your
 // inbox". Data synchronization goes through Zero, never through this hub.
@@ -25,7 +29,7 @@ type NotificationListener = (event: NotificationSignal) => void;
 type PresenceListener = (event: PresenceEvent) => void;
 // Keyed by shape version so a hot-reloaded module never reuses an older hub.
 const globalHub = globalThis as {
-  realtimeHubV5?: {
+  realtimeHubV6?: {
     subscribeReconnects: (listener: () => void) => () => void;
     subscribePresence: (listener: PresenceListener) => Promise<() => void>;
     subscribeNotifications: (
@@ -39,51 +43,68 @@ function createHub() {
   const presenceListeners = new Set<PresenceListener>();
   const notificationListeners = new Set<NotificationListener>();
   const reconnectListeners = new Set<() => void>();
-  let listening = false;
-  // LISTEN is session-scoped and cannot use a transaction pooler.
-  const directUrl = process.env.DATABASE_URL_UNPOOLED?.trim();
-  const client = postgres(
-    directUrl?.length ? directUrl : process.env.DATABASE_URL!,
-    {
-      max: 1,
-      onnotice: () => undefined,
-    },
-  );
-  let ready: Promise<unknown> | undefined;
-  // Channels are listened to one after another: concurrent `listen` calls
-  // racing the first connection can resolve before the LISTEN is active.
-  const listenAll = async () => {
-    await client.listen(
-      "lictory_presence",
-      (payload) => {
-        try {
-          const event = presenceSchema.parse(JSON.parse(payload));
-          for (const callback of presenceListeners) callback(event);
-        } catch {
-          /* ignore malformed presence */
-        }
-      },
-      () => {
-        // postgres.js calls this on every (re)connect. Signals sent while
-        // disconnected are lost, so subscribers refetch after a reconnect.
-        if (listening) for (const callback of reconnectListeners) callback();
-        listening = true;
-      },
+  // Both channels ride the process's shared LISTEN connection
+  // (jobs/listener.ts), opened on the first subscriber and kept: it
+  // reconnects with backoff and tells after every reconnect.
+  let channels: { presence: WorkListener; notification: WorkListener } | null =
+    null;
+  let waiting: { resolve: () => void; reject: (error: unknown) => void }[] = [];
+  const listening = () =>
+    Boolean(
+      channels?.presence.listening() && channels.notification.listening(),
     );
-    await client.listen("lictory_notification", (payload) => {
-      try {
-        const event = notificationSignalSchema.parse(JSON.parse(payload));
-        for (const callback of notificationListeners) callback(event);
-      } catch {
-        /* ignore malformed signals */
-      }
-    });
+  const settle = (error?: unknown) => {
+    if (!error && !listening()) return;
+    const settled = waiting;
+    waiting = [];
+    for (const w of settled)
+      if (error) w.reject(error);
+      else w.resolve();
   };
-  const connect = () =>
-    (ready ??= listenAll().catch((error: unknown) => {
-      ready = undefined;
-      throw error;
-    }));
+  const start = () => {
+    const url = listenerUrl();
+    if (channels || !url) return;
+    channels = {
+      presence: listenForSignals(url, "lictory_presence", {
+        onSignal(payload) {
+          try {
+            const event = presenceSchema.parse(JSON.parse(payload));
+            for (const callback of presenceListeners) callback(event);
+          } catch {
+            /* ignore malformed presence */
+          }
+        },
+        onListening(reconnected) {
+          // Signals sent while disconnected are lost, so subscribers
+          // refetch after a reconnect.
+          if (reconnected)
+            for (const callback of reconnectListeners) callback();
+          settle();
+        },
+        // Waiting requests fail now; the connection keeps retrying.
+        onLost: (error) => settle(error),
+      }),
+      notification: listenForSignals(url, "lictory_notification", {
+        onSignal(payload) {
+          try {
+            const event = notificationSignalSchema.parse(JSON.parse(payload));
+            for (const callback of notificationListeners) callback(event);
+          } catch {
+            /* ignore malformed signals */
+          }
+        },
+        onListening: () => settle(),
+        onLost: () => undefined,
+      }),
+    };
+  };
+  const connect = () => {
+    start();
+    if (listening()) return Promise.resolve();
+    return new Promise<void>((resolve, reject) =>
+      waiting.push({ resolve, reject }),
+    );
+  };
   return {
     subscribeReconnects(listener: () => void) {
       reconnectListeners.add(listener);
@@ -107,10 +128,13 @@ function createHub() {
     },
     // Resolves once LISTEN is active, so signals sent afterwards arrive.
     connect,
-    // Graceful shutdown: drop the LISTEN connection.
+    // Graceful shutdown: drop the channels (and the shared connection when
+    // nothing else in the process listens).
     async close() {
-      await client.end({ timeout: 5 });
+      const open = channels;
+      channels = null;
+      await Promise.all([open?.presence.close(), open?.notification.close()]);
     },
   };
 }
-export const realtime = (globalHub.realtimeHubV5 ??= createHub());
+export const realtime = (globalHub.realtimeHubV6 ??= createHub());

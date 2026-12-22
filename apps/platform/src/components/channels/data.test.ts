@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import {
   channelLabel,
+  formatTime,
   groupReactions,
   indexChannels,
   lastOwnMessage,
@@ -322,4 +323,19 @@ void test("a dispatched session's title repeats its item only when named after i
     titledByItem({ workItemId: null, workItemKey: null }, "PAY-10: x"),
     false,
   );
+});
+
+void test("message times read as the browser formats a time", () => {
+  for (const at of [
+    0,
+    Date.UTC(2026, 11, 16, 9, 5),
+    Date.UTC(2026, 5, 1, 23, 59),
+  ])
+    assert.equal(
+      formatTime(at),
+      new Date(at).toLocaleTimeString(undefined, {
+        hour: "numeric",
+        minute: "2-digit",
+      }),
+    );
 });

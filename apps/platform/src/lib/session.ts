@@ -1,5 +1,11 @@
 import { useSyncExternalStore } from "react";
-import { z } from "zod";
+// zod's tree-shakable API: every page, the sign-in page included, waits
+// for this parse, and the full library would ship with it.
+import { z } from "zod/mini";
+import {
+  sessionRequest,
+  takeEarlySession,
+} from "@lictory/platform/lib/early-session";
 
 // The signed-in person, read once at boot from GET /api/session and again
 // after anything changes the account (sign-in, handle, profile, sign-out).
@@ -10,18 +16,18 @@ const userSchema = z.object({
   name: z.string(),
   email: z.string(),
   emailVerified: z.boolean(),
-  image: z.string().nullable().optional(),
-  handle: z.string().nullable().optional(),
-  appearance: z.string().nullable().optional(),
-  theme: z.string().nullable().optional(),
+  image: z.optional(z.nullable(z.string())),
+  handle: z.optional(z.nullable(z.string())),
+  appearance: z.optional(z.nullable(z.string())),
+  theme: z.optional(z.nullable(z.string())),
   // Single-character shortcuts (?, C, /, [, G chords, J/K/O/X) on or off.
-  singleKeyShortcuts: z.boolean().default(true),
-  twoFactorEnabled: z.boolean().optional(),
+  singleKeyShortcuts: z._default(z.boolean(), true),
+  twoFactorEnabled: z.optional(z.boolean()),
   // Instance policy (the server enforces it either way): instance
   // administrators open the admin console; organization creation may be
   // reserved to them.
-  instanceAdmin: z.boolean().default(false),
-  canCreateOrganization: z.boolean().default(false),
+  instanceAdmin: z._default(z.boolean(), false),
+  canCreateOrganization: z._default(z.boolean(), false),
 });
 const heldSchema = z.object({
   id: z.string(),
@@ -37,30 +43,32 @@ const defaultSignIn = {
   signUpMode: "invite" as const,
 };
 const sessionSchema = z.object({
-  user: userSchema.nullable(),
+  user: z.nullable(userSchema),
   // Organizations that require two-factor authentication this person has
   // not turned on yet. The server refuses their data either way.
-  twoFactorRequiredBy: z.array(heldSchema).default([]),
-  providers: z
-    .object({
+  twoFactorRequiredBy: z._default(z.array(heldSchema), []),
+  providers: z._default(
+    z.object({
       google: z.boolean(),
       microsoft: z.boolean(),
-      oidc: z.boolean().default(false),
-    })
-    .default(noProviders),
-  signIn: z
-    .object({
+      oidc: z._default(z.boolean(), false),
+    }),
+    noProviders,
+  ),
+  signIn: z._default(
+    z.object({
       password: z.boolean(),
-      ssoName: z.string().nullable(),
-      signUpMode: z.enum(["invite", "closed", "open"]).default("invite"),
-    })
-    .default(defaultSignIn),
+      ssoName: z.nullable(z.string()),
+      signUpMode: z._default(z.enum(["invite", "closed", "open"]), "invite"),
+    }),
+    defaultSignIn,
+  ),
   // Whether the server has object storage for attachments.
-  attachments: z.boolean().default(true),
+  attachments: z._default(z.boolean(), true),
   // Whether the server sends email (invitations, notifications).
-  email: z.boolean().default(true),
+  email: z._default(z.boolean(), true),
   // Days between scheduling an organization's deletion and the deletion.
-  organizationDeletionGraceDays: z.number().int().positive().default(30),
+  organizationDeletionGraceDays: z._default(z.int().check(z.positive()), 30),
 });
 
 export type SessionUser = z.infer<typeof userSchema>;
@@ -108,12 +116,23 @@ async function fetchSession(): Promise<Session> {
   const timeout = setTimeout(() => controller.abort(), sessionTimeoutMs);
   let body: unknown;
   try {
-    const response = await fetch("/api/session", {
-      cache: "no-store",
-      credentials: "same-origin",
-      headers: { Accept: "application/json" },
-      signal: controller.signal,
-    });
+    const request = () =>
+      fetch(sessionRequest.url, {
+        ...sessionRequest.init,
+        signal: controller.signal,
+      });
+    // The first check takes the request the document already sent
+    // (lib/early-session), or sends its own if that one was lost on the
+    // way; the timeout applies either way.
+    const early = takeEarlySession();
+    const response = await (early
+      ? new Promise<Response>((resolve, reject) => {
+          controller.signal.addEventListener("abort", () =>
+            reject(new DOMException("Timed out", "AbortError")),
+          );
+          early.catch(request).then(resolve, reject);
+        })
+      : request());
     if (!response.ok)
       throw new Error(
         `Your session could not be checked (HTTP ${response.status}). Reload to try again.`,

@@ -1,7 +1,5 @@
 import { createHash } from "node:crypto";
-import { and, eq, sql } from "drizzle-orm";
 import { z } from "zod";
-import * as s from "@lictory/core/db/schema";
 import { readAdministratorHealth } from "@lictory/core/domain/administrator-health";
 import { committedEvents } from "@lictory/core/lib/analytics/events";
 import { deliveryIndex } from "@lictory/core/lib/work-items";
@@ -13,7 +11,6 @@ import {
 import {
   directory,
   executeMutation as executeDomainMutation,
-  readWorkspace,
   type MutationOutcome,
   iterationReport,
   readinessHistory,
@@ -46,6 +43,14 @@ import {
   specificationPullRequest,
   suggestion,
 } from "@lictory/core/contracts/state-machines";
+import {
+  readItem,
+  readItemPage,
+  readItemTitles,
+  readProjectRows,
+  readStoredDirectory,
+} from "@lictory/core/domain/agent-reads";
+import { organizationLevelTypes } from "@lictory/core/contracts/projection";
 import {
   CapabilityError,
   defineCapability,
@@ -835,10 +840,11 @@ const getWorkspace = defineCapability({
       ),
   }),
   async run(ctx, { organizationId, projectId }) {
-    const roster = await directory(
+    const { organization, directory: roster } = await readStoredDirectory(
       ctx.db,
       ctx.principal.userId,
       organizationId,
+      ctx.membership,
     );
     if (projectId && !roster.projects.some((p) => p.id === projectId))
       throw new CapabilityError("not_found", "This project is unavailable.");
@@ -866,9 +872,9 @@ const getWorkspace = defineCapability({
     const me = scoped.members.find((m) => m.id === ctx.principal.userId);
     return {
       ...scoped,
-      organizations: roster.organizations
-        .filter((o) => o.id === organizationId)
-        .map((o) => ({ ...o, role: applicationRoleOf(o.role) })),
+      organizations: [
+        { ...organization, role: applicationRoleOf(organization.role) },
+      ],
       me: {
         userId: ctx.principal.userId,
         applicationRole: me?.role ?? "member",
@@ -981,11 +987,22 @@ const previewReadinessChecks = defineCapability({
 });
 
 type WorkItem = EntityOf<"workItem">;
-async function bootstrap(
+// A project's organization-level rows of the given types, with the
+// directory, from the stored projections.
+function projectRows(
   ctx: CapabilityContext,
-  scope: { organizationId: string; projectId?: string; workItemId?: string },
+  organizationId: string,
+  projectId: string | undefined,
+  types: readonly Entity["type"][],
 ) {
-  return readWorkspace(ctx.db, ctx.principal.userId, scope);
+  return readProjectRows(
+    ctx.db,
+    ctx.principal.userId,
+    organizationId,
+    projectId,
+    types,
+    ctx.membership,
+  );
 }
 function keyOf(item: WorkItem, projects: { id: string; key: string }[]) {
   const project = projects.find((p) => p.id === item.projectId);
@@ -1036,37 +1053,59 @@ const listWorkItems = defineCapability({
     limit: z.number().int().min(1).max(200).default(50),
   }),
   async run(ctx, q) {
-    const { entities, directory: roster } = await bootstrap(ctx, {
-      organizationId: q.organizationId,
+    const filters = {
       projectId: q.projectId,
-    });
+      teamId: q.teamId,
+      typeId: q.typeId,
+      statusId: q.statusId,
+      assigneeId: q.assigneeId,
+      parentId: q.parentId,
+      iterationId: q.iterationId,
+      refinementState: q.refinementState,
+      lifecycle: q.lifecycle,
+      includeArchived: q.includeArchived,
+    };
+    // A title or key search matches as it always has: a case-insensitive
+    // part of the title, or the whole key.
     const text = q.query?.trim().toLowerCase();
+    const ids = text
+      ? (
+          await readItemTitles(
+            ctx.db,
+            ctx.principal.userId,
+            q.organizationId,
+            filters,
+            ctx.membership,
+          )
+        )
+          .filter(
+            (i) =>
+              i.title.toLowerCase().includes(text) ||
+              (i.projectKey
+                ? `${i.projectKey}-${i.number}`
+                : String(i.number)
+              ).toLowerCase() === text,
+          )
+          .map((i) => i.id)
+      : undefined;
+    const {
+      directory: roster,
+      total,
+      items,
+    } = await readItemPage(
+      ctx.db,
+      ctx.principal.userId,
+      q.organizationId,
+      { ...filters, ids, offset: q.offset, limit: q.limit },
+      ctx.membership,
+    );
     const delivery = deliveryIndex(roster);
-    const stageOf = (item: WorkItem) => lifecycleStage(item, delivery);
-    const items = entities
-      .filter((e): e is WorkItem => e.type === "workItem")
-      .filter(
-        (i) =>
-          (q.includeArchived || !i.archivedAt) &&
-          (!q.teamId || i.teamId === q.teamId) &&
-          (!q.typeId || i.typeId === q.typeId) &&
-          (!q.statusId || i.statusId === q.statusId) &&
-          (q.assigneeId === undefined || i.assigneeId === q.assigneeId) &&
-          (!q.parentId || i.parentId === q.parentId) &&
-          (!q.iterationId || i.iterationId === q.iterationId) &&
-          (!q.refinementState || i.refinementState === q.refinementState) &&
-          (!q.lifecycle || stageOf(i) === q.lifecycle) &&
-          (!text ||
-            i.title.toLowerCase().includes(text) ||
-            keyOf(i, roster.projects).toLowerCase() === text),
-      )
-      .sort((a, b) => (a.rank < b.rank ? -1 : a.rank > b.rank ? 1 : 0));
     return {
-      total: items.length,
-      items: items.slice(q.offset, q.offset + q.limit).map((i) => ({
+      total,
+      items: items.map((i) => ({
         key: keyOf(i, roster.projects),
         ...i,
-        lifecycle: stageOf(i),
+        lifecycle: lifecycleStage(i, delivery),
       })),
     };
   },
@@ -1106,68 +1145,19 @@ const getWorkItem = defineCapability({
       message: "Give exactly one of workItemId or key.",
     }),
   async run(ctx, q) {
-    // Membership first: lookups below are only meaningful inside it.
-    const roster = await directory(
+    // One read: membership (unless the registry checked it), the item, its
+    // history, children and relations, and the directory that names them.
+    const {
+      directory: roster,
+      item,
+      entities,
+    } = await readItem(
       ctx.db,
       ctx.principal.userId,
       q.organizationId,
+      q.key ? { key: q.key } : { workItemId: q.workItemId! },
+      ctx.membership,
     );
-    let row: { id: string; projectId: string } | undefined;
-    if (q.key) {
-      const [projectKey, number] = q.key.toUpperCase().split("-");
-      const [found] = await ctx.db
-        .select({
-          id: s.workItem.id,
-          projectId: s.project.id,
-        })
-        .from(s.project)
-        .leftJoin(
-          s.workItem,
-          and(
-            eq(s.workItem.projectId, s.project.id),
-            eq(s.workItem.organizationId, s.project.organizationId),
-            eq(s.workItem.number, Number(number)),
-          ),
-        )
-        .where(
-          and(
-            eq(s.project.organizationId, q.organizationId),
-            sql`upper(${s.project.key}) = ${projectKey}`,
-          ),
-        );
-      if (!found)
-        throw new CapabilityError("not_found", `${q.key} does not exist.`);
-      if (!found.id)
-        throw new CapabilityError(
-          "not_found",
-          "This work item is unavailable.",
-        );
-      row = { id: found.id, projectId: found.projectId };
-    } else {
-      const [found] = await ctx.db
-        .select({ id: s.workItem.id, projectId: s.workItem.projectId })
-        .from(s.workItem)
-        .where(
-          and(
-            eq(s.workItem.organizationId, q.organizationId),
-            eq(s.workItem.id, q.workItemId!),
-          ),
-        );
-      if (!found)
-        throw new CapabilityError(
-          "not_found",
-          "This work item is unavailable.",
-        );
-      row = found;
-    }
-    const { entities } = await bootstrap(ctx, {
-      organizationId: q.organizationId,
-      projectId: row.projectId,
-      workItemId: row.id,
-    });
-    const item = entities.find(
-      (e): e is WorkItem => e.type === "workItem" && e.id === row.id,
-    )!;
     const own = entities.filter(
       (e) =>
         e.type !== "project" &&
@@ -1285,13 +1275,32 @@ const getInsights = defineCapability({
     teamId: id.optional(),
   }),
   async run(ctx, q) {
-    const roster = await directory(
+    // The team names the project when no project was given; otherwise one
+    // read brings the directory and the project's rows together.
+    const named =
+      q.teamId && !q.projectId
+        ? (
+            await readStoredDirectory(
+              ctx.db,
+              ctx.principal.userId,
+              q.organizationId,
+              ctx.membership,
+            )
+          ).directory.teams.find((t) => t.id === q.teamId)?.projectId
+        : undefined;
+    if (q.teamId && !q.projectId && !named)
+      throw new CapabilityError("not_found", "The team is unavailable.");
+    const { directory: scoped, entities } = await readProjectRows(
       ctx.db,
       ctx.principal.userId,
       q.organizationId,
+      q.projectId ?? named,
+      [...organizationLevelTypes],
+      ctx.membership,
+      { checkProject: false },
     );
     const team = q.teamId
-      ? roster.teams.find((t) => t.id === q.teamId)
+      ? scoped.teams.find((t) => t.id === q.teamId)
       : undefined;
     if (q.teamId && !team)
       throw new CapabilityError("not_found", "The team is unavailable.");
@@ -1301,10 +1310,8 @@ const getInsights = defineCapability({
         "validation",
         "The team belongs to another project.",
       );
-    const { entities, directory: scoped } = await bootstrap(ctx, {
-      organizationId: q.organizationId,
-      projectId,
-    });
+    if (projectId && !scoped.projects.some((p) => p.id === projectId))
+      throw new CapabilityError("not_found", "This item is unavailable.");
     const active =
       projectId && q.topic !== "refinement"
         ? scoped.iterations.find(
@@ -1314,7 +1321,9 @@ const getInsights = defineCapability({
     return computeInsights({
       topic: q.topic,
       entities,
-      directory: scoped,
+      // The stored directory carries no per-person organization list, and
+      // insights never read one.
+      directory: { organizations: [], ...scoped },
       projectId,
       teamId: q.teamId,
       now: new Date(),
@@ -1346,10 +1355,9 @@ const listLabels = defineCapability({
     includeArchived: z.boolean().default(false),
   }),
   async run(ctx, q) {
-    const { entities } = await bootstrap(ctx, {
-      organizationId: q.organizationId,
-      projectId: q.projectId,
-    });
+    const { entities } = await projectRows(ctx, q.organizationId, q.projectId, [
+      "label",
+    ]);
     return {
       labels: entities.filter(
         (e): e is EntityOf<"label"> =>
@@ -1372,10 +1380,9 @@ const listMilestones = defineCapability({
     includeArchived: z.boolean().default(false),
   }),
   async run(ctx, q) {
-    const { entities } = await bootstrap(ctx, {
-      organizationId: q.organizationId,
-      projectId: q.projectId,
-    });
+    const { entities } = await projectRows(ctx, q.organizationId, q.projectId, [
+      "milestone",
+    ]);
     return {
       milestones: entities.filter(
         (e): e is EntityOf<"milestone"> =>

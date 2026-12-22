@@ -6,14 +6,13 @@ import type {
   PageMergeBlocker,
 } from "@lictory/core/contracts/protocol";
 import type { Database, Tx } from "@lictory/core/domain/service";
-import {
-  documentHash,
-  mergeDocuments,
-  stableSerialize,
-  type Conflict,
-  type MergeResult,
-  type PageNode,
+import type {
+  Conflict,
+  MergeResult,
+  PageNode,
 } from "@lictory/core/spaces/document";
+import { stableSerialize } from "@lictory/core/spaces/document/serialize";
+import { pageDocument } from "@lictory/core/spaces/engines";
 import { draftDocumentName } from "@lictory/core/spaces/draft-access";
 import {
   discussionCounts,
@@ -163,11 +162,12 @@ export type PageMerge = {
 // Three-way merge of two lines: `ours` is the line receiving the changes
 // in a sync and the source of a pull request; `theirs` the other line.
 // Titles merge like a single block.
-export function mergePages(
+export async function mergePages(
   base: PageSnapshot,
   ours: PageSnapshot,
   theirs: PageSnapshot,
-): PageMerge {
+): Promise<PageMerge> {
+  const { mergeDocuments } = await pageDocument();
   const titleConflict =
     ours.title !== theirs.title &&
     base.title !== theirs.title &&
@@ -385,7 +385,7 @@ export const currentReview = (r: Pick<ReviewRow, "staleAt" | "withdrawnAt">) =>
 
 // The merge result of a pull request's current heads, or why there is
 // none. `snapshots` must hold the base and both heads.
-export function pullRequestMerge(
+export async function pullRequestMerge(
   state: Pick<PageLineState, "branches" | "commits">,
   pr: Pick<PullRequestRow, "sourceBranchId" | "targetBranchId">,
   snapshots: Map<string, PageSnapshot>,
@@ -403,11 +403,11 @@ export function pullRequestMerge(
   const baseSnapshot = base ? snapshots.get(base.id) : undefined;
   const merge =
     base && ours && theirs && baseSnapshot
-      ? mergePages(baseSnapshot, ours, theirs)
+      ? await mergePages(baseSnapshot, ours, theirs)
       : null;
   const resultHash =
     merge && !merge.conflicts.length
-      ? documentHash(merge.title, merge.content.document)
+      ? (await pageDocument()).documentHash(merge.title, merge.content.document)
       : null;
   const targetHash = state.commits.find(
     (c) => c.id === target.headCommitId,
@@ -444,7 +444,7 @@ export function pullRequestCommitIds(
 }
 
 export type PullRequestEvaluation = NonNullable<
-  ReturnType<typeof evaluatePullRequest>
+  Awaited<ReturnType<typeof evaluatePullRequest>>
 >;
 
 // What stands between an unmerged pull request and its merge, from page
@@ -456,13 +456,13 @@ export type PullRequestEvaluation = NonNullable<
 // result from someone who did not contribute to it; a current request for
 // changes of this result blocks; a Reviewed space merging into main needs
 // at least one required review.
-export function evaluatePullRequest(
+export async function evaluatePullRequest(
   state: PageLineState,
   pr: PullRequestRow,
   snapshots: Map<string, PageSnapshot>,
 ) {
   if (pr.status === "merged" || pr.deletedAt) return null;
-  const merged = pullRequestMerge(state, pr, snapshots);
+  const merged = await pullRequestMerge(state, pr, snapshots);
   if (!merged) return null;
   const { source, target, base, merge, resultHash, noChanges } = merged;
   const contributorIds = resultContributors(

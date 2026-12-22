@@ -108,7 +108,6 @@ export const codeConnection = pgTable(
   (t) => [
     unique("code_connection_org_id_unique").on(t.organizationId, t.id),
     check("code_connection_name_present", sql`length(trim(${t.name})) > 0`),
-    index("code_connection_org_idx").on(t.organizationId),
   ],
 );
 

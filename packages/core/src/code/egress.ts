@@ -1,5 +1,5 @@
 import { lookup as lookupAddress, type LookupAddress } from "node:dns";
-import { Agent } from "undici";
+import type { Agent } from "undici";
 import {
   isMetadataAddress,
   isPrivateHost,
@@ -96,7 +96,7 @@ export function selfManagedOrigin(input: string, product: string): string {
 }
 
 // Every connection checks the addresses it is about to use.
-const guardedAgent = new Agent({
+const guardedConnections: Agent.Options = {
   connect: {
     lookup: (hostname, options, callback) => {
       lookupAddress(hostname, { ...options, all: true }, (error, found) => {
@@ -129,7 +129,19 @@ const guardedAgent = new Agent({
       });
     },
   },
-});
+};
+// undici loads with the first guarded request, not with the server; every
+// request waits for its guarded agent.
+let guardedAgent: Promise<Agent> | undefined;
+const agent = () =>
+  (guardedAgent ??= import("undici").then(
+    ({ Agent }) => new Agent(guardedConnections),
+    (error: unknown) => {
+      // The next request tries the load again; this one fails, guarded.
+      guardedAgent = undefined;
+      throw error;
+    },
+  ));
 
 // The fetch every code host adapter uses by default.
 export const codeHostFetch = (async (
@@ -148,7 +160,7 @@ export const codeHostFetch = (async (
     return await fetch(input, {
       ...init,
       redirect: "manual",
-      dispatcher: guardedAgent,
+      dispatcher: await agent(),
     } as RequestInit);
   } catch (error) {
     const cause = (error as { cause?: unknown }).cause;

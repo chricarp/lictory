@@ -33,6 +33,13 @@ import {
 import { isInstanceAdmin } from "@lictory/core/lib/instance-policy";
 import { AI_ACTOR_ID } from "@lictory/core/contracts/ai";
 import { recordAuditEvent } from "@lictory/core/domain/audit";
+import {
+  InstanceAdminError,
+  instanceAuditActions,
+  recordInstanceAudit,
+  type InstanceActor,
+  type InstanceAuditAction,
+} from "@lictory/core/domain/instance-audit";
 
 // Instance administration: the accounts, instance administrators and
 // organizations of one installation, for the admin console and the server
@@ -47,60 +54,13 @@ import { recordAuditEvent } from "@lictory/core/domain/audit";
 
 type Database = PostgresJsDatabase<typeof s>;
 
-export type InstanceActor = {
-  // Null when the server CLI acted.
-  user: { id: string; name: string; email: string } | null;
-  via: "web" | "cli";
-};
-
-export class InstanceAdminError extends Error {
-  constructor(
-    readonly code: string,
-    message: string,
-    readonly status: 400 | 401 | 403 | 404 | 409 = 400,
-  ) {
-    super(message);
-  }
-}
-
-export const instanceAuditActions = {
-  "instance.set_up": "Set up the installation's first administrator",
-  "user.created": "Created an account",
-  "user.deactivated": "Deactivated an account",
-  "user.reactivated": "Reactivated an account",
-  "user.deleted": "Deleted their account",
-  "user.password_set": "Set an account's password",
-  "user.password_reset_sent": "Sent a password reset link",
-  "instance_admin.granted": "Made an instance administrator",
-  "instance_admin.revoked": "Removed an instance administrator",
-  "organization.created": "Created an organization",
-  "organization.member_added": "Added someone to an organization",
-  "organization.deletion_scheduled": "Scheduled an organization's deletion",
-  "organization.deletion_cancelled": "Cancelled an organization's deletion",
-  "organization.deleted": "Deleted an organization",
-  "ai.configured": "Changed the AI provider settings",
-} as const;
-export type InstanceAuditAction = keyof typeof instanceAuditActions;
-
-export async function recordInstanceAudit(
-  db: Database,
-  actor: InstanceActor,
-  action: InstanceAuditAction,
-  target: { type: string; id: string; label: string } | null,
-  detail: Record<string, unknown> = {},
-) {
-  await db.insert(s.instanceAuditEvent).values({
-    actorId: actor.user?.id ?? null,
-    actorName: actor.user?.name ?? null,
-    actorEmail: actor.user?.email ?? null,
-    via: actor.via,
-    action,
-    targetType: target?.type ?? null,
-    targetId: target?.id ?? null,
-    targetLabel: target?.label ?? null,
-    detail,
-  });
-}
+export {
+  InstanceAdminError,
+  instanceAuditActions,
+  recordInstanceAudit,
+  type InstanceActor,
+  type InstanceAuditAction,
+} from "@lictory/core/domain/instance-audit";
 
 // The signed-in instance administrator behind a request, or an error.
 export async function requireInstanceAdmin(headers: Headers) {

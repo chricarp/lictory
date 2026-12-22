@@ -52,6 +52,7 @@ import {
 } from "@lictory/core/factory/sessions";
 import {
   agentEntity,
+  RUNNER_ONLINE_MS,
   runnerCanRun,
   runnerEntity,
 } from "@lictory/core/factory/entities";
@@ -128,6 +129,21 @@ function plainMessage(body: string) {
 // ------------------------------------------------------ claims' ports
 
 const claimAgents: ClaimAgentDirectory = {
+  // Organizations with a runner online for `runnable` below (the same
+  // clock), with a minute to spare.
+  mayRun: async (db, now) => {
+    const rows = await db
+      .selectDistinct({ organizationId: s.runner.organizationId })
+      .from(s.runner)
+      .where(
+        and(
+          eq(s.runner.hosted, false),
+          isNull(s.runner.revokedAt),
+          sql`${s.runner.lastSeenAt} > ${new Date(now.getTime() - RUNNER_ONLINE_MS - 60_000).toISOString()}::timestamptz`,
+        ),
+      );
+    return new Set(rows.map((r) => r.organizationId));
+  },
   agents: async (tx, organizationId, now = new Date()) => {
     const rows = await tx
       .select()

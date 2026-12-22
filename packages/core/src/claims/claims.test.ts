@@ -820,6 +820,63 @@ void test("autonomy policy: project administrators only, validated, audited and 
   assert.deepEqual(await f.drift(), []);
 });
 
+void test("dispatcher: organizations where no agent may run are not visited until one may", async () => {
+  const f = await fixture();
+  const launched: SessionLaunch[] = [];
+  const online = new Set<string>();
+  let asked = 0;
+  configureClaimPorts({
+    agents: {
+      agents: () => Promise.resolve(agents(f)),
+      mayRun: () => {
+        asked++;
+        return Promise.resolve(new Set(online));
+      },
+    },
+    launcher: {
+      launch: (request) => {
+        launched.push(request);
+        return Promise.resolve({ started: true, sessionId: "session-1" });
+      },
+    },
+  });
+  const item = await f.agreed();
+  await setAutonomyPolicy(
+    db,
+    { userId: f.ada },
+    {
+      organizationId: f.organizationId,
+      projectId: f.projectId,
+      policy: {
+        ...defaultAutonomyPolicy,
+        level: "build",
+        implementerAgentIds: ["forge"],
+        maxConcurrentSessions: 1,
+      },
+    },
+  );
+  const offline = await runDispatcher(db);
+  assert.ok(asked > 0);
+  assert.equal(launched.length, 0);
+  // Other tests' organizations may be visited; this one is not.
+  assert.equal(
+    (await f.item(item)).statusId,
+    f.statuses.Todo,
+    "nothing is reserved while no runner is online",
+  );
+  online.add(f.organizationId);
+  const visited = await runDispatcher(db);
+  assert.equal(visited.organizations, offline.organizations + 1);
+  assert.deepEqual(
+    launched.map((l) => l.workItemId),
+    [item],
+  );
+  // Its live claim keeps it visited whatever its runners do.
+  online.clear();
+  const claimed = await runDispatcher(db);
+  assert.equal(claimed.organizations, visited.organizations);
+});
+
 void test("dispatcher: rank order up to the concurrency limit, never two sessions for one item", async () => {
   const f = await fixture();
   const launched: SessionLaunch[] = [];

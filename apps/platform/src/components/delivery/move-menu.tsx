@@ -11,6 +11,7 @@ import {
   MenuGroup,
 } from "@lictory/ui/menu";
 import { cn } from "@lictory/core/lib/utils";
+import { pinRow } from "@lictory/ui/row-window";
 import type { RankMove } from "@lictory/platform/components/delivery/move";
 
 const rankItems: { to: RankMove; label: string }[] = [
@@ -26,6 +27,7 @@ export const moveTrigger = (itemId: string) =>
   document.querySelector<HTMLElement>(`[data-move-trigger="${itemId}"]`);
 
 export function refocusMoved(itemId: string) {
+  pinRow(itemId);
   requestAnimationFrame(() =>
     requestAnimationFrame(() => {
       const trigger = moveTrigger(itemId);
