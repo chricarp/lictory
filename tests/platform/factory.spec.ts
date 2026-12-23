@@ -456,6 +456,16 @@ test("a fleet offers its agents but cannot be chosen as a harness machine", asyn
     key: "FAC",
     users: ["Ada"],
   });
+  await signIn(page, seeded.owner.email);
+  await page.goto(`/${seeded.slug}/factory/agents`);
+  await page.getByRole("button", { name: "New agent" }).first().click();
+  const dialog = page.getByRole("dialog", { name: "New agent" });
+  await dialog.getByRole("button", { name: "Start from scratch" }).click();
+  await dialog.getByText("On a runner", { exact: true }).click();
+  await expect(dialog.getByLabel("Harness", { exact: true })).toContainText(
+    "Claude Code",
+  );
+  // The fleet may arrive after the dialog opened.
   await withDb(async (db) => {
     const { token } = await createRunnerRegistration(
       db,
@@ -501,12 +511,6 @@ test("a fleet offers its agents but cannot be chosen as a harness machine", asyn
       },
     });
   });
-  await signIn(page, seeded.owner.email);
-  await page.goto(`/${seeded.slug}/factory/agents`);
-  await page.getByRole("button", { name: "New agent" }).first().click();
-  const dialog = page.getByRole("dialog", { name: "New agent" });
-  await dialog.getByRole("button", { name: "Start from scratch" }).click();
-  await dialog.getByText("On a runner", { exact: true }).click();
   const runs = dialog.getByLabel("Runs", { exact: true });
   await expect(runs).toContainText("Builder");
   await runs.click();

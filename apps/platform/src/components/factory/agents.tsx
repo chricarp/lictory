@@ -422,12 +422,14 @@ export function AgentDialog({
   );
   // A harness, or the one agent of a fleet, as `fleet:<id>`. Where only a
   // fleet runs sessions, no harness would ever start.
-  const [engine, setEngine] = useState<string>(() => {
-    if (agent?.fleetAgentId) return `fleet:${agent.fleetAgentId}`;
-    if (agent) return agent.harness ?? "claude-code";
-    const first = own.every((m) => m.fleet) ? offered[0] : undefined;
-    return first ? `fleet:${first.id}` : "claude-code";
-  });
+  // Until the person picks, a fleet that arrives after the dialog opened counts.
+  const only = own.every((m) => m.fleet) ? offered[0] : undefined;
+  const [picked, setEngine] = useState<string | null>(
+    agent?.fleetAgentId
+      ? `fleet:${agent.fleetAgentId}`
+      : agent && (agent.harness ?? "claude-code"),
+  );
+  const engine = picked ?? (only ? `fleet:${only.id}` : "claude-code");
   const fleetAgentId = engine.startsWith("fleet:") ? engine.slice(6) : null;
   const [model, setModel] = useState(agent?.model ?? "");
   const [instructions, setInstructions] = useState(
