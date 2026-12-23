@@ -1,8 +1,13 @@
 import { and, eq, inArray, isNotNull, isNull, or } from "drizzle-orm";
 import { recoverSteering } from "@lictory/core/factory/store";
 import * as s from "@lictory/core/db/schema";
-import type { Database, Tx } from "@lictory/core/domain/service";
 import {
+  organizationDirectory,
+  type Database,
+  type Tx,
+} from "@lictory/core/domain/service";
+import {
+  canReviewCode,
   fleetApprovalRefusal,
   fleetRequires,
   personApprovals,
@@ -34,7 +39,7 @@ async function fleetFacts(
         isNotNull(s.runner.fleet),
       ),
     );
-  if (!fleets.length) return null;
+  if (!fleets.some((r) => !r.revokedAt)) return null;
   const sessions = await db
     .select({
       id: s.agentSession.id,
@@ -45,6 +50,8 @@ async function fleetFacts(
       steeredBy: s.agentSession.steeredBy,
       runnerId: s.agentSession.runnerId,
       readOnly: s.agentSession.readOnly,
+      headSha: s.agentSession.headSha,
+      completedAt: s.agentSession.completedAt,
     })
     .from(s.agentSession)
     .where(
@@ -110,7 +117,28 @@ export async function fleetRequirements(
         ),
       ),
   ]);
-  for (const pr of prs)
+  const access = reviews.some((r) => !r.agentId && r.decision === "approve")
+    ? await Promise.all([
+        organizationDirectory(db, organizationId),
+        db
+          .select()
+          .from(s.codeRepositoryProject)
+          .where(
+            and(
+              eq(s.codeRepositoryProject.organizationId, organizationId),
+              inArray(
+                s.codeRepositoryProject.repositoryId,
+                prs.map((p) => p.repositoryId),
+              ),
+            ),
+          ),
+      ])
+    : null;
+  for (const pr of prs) {
+    const projects =
+      access?.[1]
+        .filter((r) => r.repositoryId === pr.repositoryId)
+        .map((r) => r.projectId) ?? [];
     required.set(
       pr.id,
       fleetRequires(
@@ -120,12 +148,13 @@ export async function fleetRequirements(
         personApprovals({
           headSha: pr.headSha,
           reviews: reviews.filter((r) => r.pullRequestId === pr.id),
-        }),
+        }).filter((id) => access && canReviewCode(access[0], id, projects)),
         checks.find(
           (c) => c.repositoryId === pr.repositoryId && c.sha === pr.headSha,
         )?.runs ?? [],
       ),
     );
+  }
   return required;
 }
 

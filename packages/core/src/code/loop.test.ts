@@ -1722,8 +1722,24 @@ void test("a fleet's approval rule follows its push to a pull request a person o
       prompt: "Add the refund test.",
     },
   );
+  const { assignment } = await claimAndStart(runner, f.forge.id);
+  await completeRun(db, runner, assignment.sessionId, {
+    leaseToken: assignment.leaseToken,
+    outcome: "completed",
+    lastSeq: 0,
+  });
+  assert.deepEqual(
+    (await f.service.getPullRequest({ userId: f.ada }, organizationId, pr.id))
+      .mergeBlockers,
+    [],
+  );
+  const continued = await continueSession(
+    db,
+    { userId: f.ada },
+    { organizationId, sessionId: session.id, text: "Push the test." },
+  );
   await implement({ ...f, runner }, f.repos.pay);
-  assert.equal((await f.session(session.id)).pullRequestId, pr.id);
+  assert.equal((await f.session(continued.id)).pullRequestId, pr.id);
   const updated = await f.service.getPullRequest(
     { userId: f.ada },
     organizationId,
@@ -1921,17 +1937,34 @@ void test("four eyes: whoever steered the agent cannot approve, though another p
     });
   await assert.rejects(merge(), /Shift requires approval/);
   const roster = await directory(db, f.ada, f.organizationId);
-  await f.run({
-    type: "setDisciplineMember",
-    projectId: f.projectId,
-    disciplineId: roster.disciplines.find(
-      (d) => d.projectId === f.projectId && d.name === "Engineering",
-    )!.id,
-    userId: f.cy,
-    member: true,
-  });
+  const access = (member: boolean) =>
+    f.run({
+      type: "setDisciplineMember",
+      projectId: f.projectId,
+      disciplineId: roster.disciplines.find(
+        (d) => d.projectId === f.projectId && d.name === "Engineering",
+      )!.id,
+      userId: f.cy,
+      member,
+    });
+  await access(true);
   await approve(f.cy);
+  await access(false);
+  await assert.rejects(merge(), /Shift requires approval/);
+  await access(true);
   await merge();
+  // Someone directs the agent after approval but before the worker sends the merge.
+  await continueSession(
+    db,
+    { userId: f.cy },
+    {
+      organizationId: f.organizationId,
+      sessionId: session.id,
+      text: "Add a regression test.",
+    },
+  );
+  const write = (await f.writes()).find((w) => w.kind === "merge")!;
+  assert.equal(await f.outbox.send(f.organizationId, write.id), "failed");
 });
 
 void test("four eyes also counts steering by the previous API", async () => {

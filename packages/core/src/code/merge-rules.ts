@@ -1,3 +1,7 @@
+import {
+  capabilitiesOf,
+  type Directory,
+} from "@lictory/core/contracts/protocol";
 import { codePullRequest } from "@lictory/core/contracts/state-machines";
 import type { FleetReport } from "@lictory/core/factory/protocol";
 
@@ -74,6 +78,21 @@ export function mergeBlockers(pr: MergeCandidate): string[] {
   return blockers;
 }
 
+export function canReviewCode(
+  roster: Pick<Directory, "members" | "disciplines" | "projects">,
+  userId: string,
+  projectIds: string[],
+) {
+  return (
+    roster.members.some((m) => m.id === userId) &&
+    projectIds.some(
+      (id) =>
+        roster.projects.some((p) => p.id === id && !p.archivedAt) &&
+        capabilitiesOf(roster.disciplines, userId, id).changeProperties,
+    )
+  );
+}
+
 // Host logins are preferences a member or their agent can edit. Only
 // a review here identifies both the person and the commit they approved.
 export const personApprovals = (pr: {
@@ -105,6 +124,8 @@ type FleetSession = {
   repositoryId: string | null;
   requestedById: string;
   steeredBy?: readonly string[] | null;
+  headSha?: string | null;
+  completedAt?: string | Date | null;
   runnerId: string | null;
   readOnly?: boolean;
 };
@@ -128,7 +149,9 @@ function fleetWork(
       !x.readOnly &&
       (x.id === pr.agentSessionId ||
         x.pullRequestId === pr.id ||
+        // An ended session that never pushed only shared the branch name.
         (!x.pullRequestId &&
+          (!x.completedAt || x.headSha) &&
           x.branch === pr.headBranch &&
           x.repositoryId === pr.repositoryId)),
   );
