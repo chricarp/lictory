@@ -62,6 +62,7 @@ import {
   boundEvent,
   limits,
   runnerEventSchema,
+  repositoryProblem,
   pushedSha,
   runnerPhases,
   runnerJobUrl,
@@ -132,24 +133,6 @@ function derivedId(mutationId: string) {
     .digest("hex");
   const variant = ((parseInt(h[16]!, 16) & 3) | 8).toString(16);
   return `${h.slice(0, 8)}-${h.slice(8, 12)}-4${h.slice(13, 16)}-${variant}${h.slice(17, 20)}-${h.slice(20, 32)}`;
-}
-
-// Repository addresses a runner may clone: https or ssh, never with
-// credentials embedded (they would be stored and shown to everyone).
-export function repositoryProblem(url: string) {
-  const scp = /^[\w.-]+@[\w.-]+:[\w./~-]+$/;
-  if (scp.test(url)) return null;
-  let parsed: URL;
-  try {
-    parsed = new URL(url);
-  } catch {
-    return "Enter the repository's https or ssh clone address.";
-  }
-  if (!["https:", "ssh:", "http:"].includes(parsed.protocol))
-    return "Enter the repository's https or ssh clone address.";
-  if (parsed.password || (parsed.protocol !== "ssh:" && parsed.username))
-    return "Remove the credentials from the address. Runners get repository access from the code host integration or their own git credentials.";
-  return null;
 }
 
 const branchShape =

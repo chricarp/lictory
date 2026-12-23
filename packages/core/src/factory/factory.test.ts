@@ -2896,6 +2896,37 @@ void test("a fleet runs the one agent each session names, where that agent may w
   assert.equal((await claimSession(db, r))!.agent.fleetAgentId, "builder-2");
 });
 
+void test("a session address must not put a query or fragment into its projection", async () => {
+  const owner = await user("Lea");
+  const org = await organization(owner);
+  const agent = await createAgent(owner, org);
+  for (const suffix of ["?token=example", "#token=example"])
+    await refused(
+      start(owner, org, agent.id, { repositoryUrl: webRepository + suffix }),
+      "validation",
+    );
+});
+
+void test("a heartbeat without a fleet report cannot erase its merge rules", async () => {
+  const owner = await user("Lea");
+  const org = await organization(owner);
+  const { row } = await fleetRunner(owner, org, {
+    url: "https://shift.example.test",
+    rules: { ...noRules, fourEyes: true },
+    agents: [offered("builder")],
+    repositories: [],
+  });
+  await assert.rejects(
+    heartbeat(db, row, { ...machine, sessions: [] }),
+    /fleet report/,
+  );
+  const [runner] = await db
+    .select()
+    .from(s.runner)
+    .where(eq(s.runner.id, row.id));
+  assert.equal(runner?.fleet?.rules.fourEyes, true);
+});
+
 void test("a claim uses the latest offer and cannot outlive revocation", async () => {
   const owner = await user("Lea");
   const org = await organization(owner);

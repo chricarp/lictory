@@ -291,6 +291,13 @@ export async function heartbeat(
   report: z.infer<typeof heartbeatRequest>,
   now = new Date(),
 ) {
+  // Once a fleet has taken work, its rules still govern that work. A
+  // heartbeat from an older client cannot turn it into a plain machine.
+  if (isFleet(runner) && !report.fleet)
+    throw new DomainError(
+      "validation",
+      "Include the fleet report with every heartbeat from this runner.",
+    );
   // An older runner sends no lastError: what it reported before stays.
   const lastError =
     report.lastError === undefined
@@ -332,12 +339,18 @@ export async function heartbeat(
           labels: report.labels ?? runner.labels,
           maxSessions: report.maxSessions,
           isolation: report.isolation,
-          fleet: report.fleet ?? null,
+          fleet: report.fleet,
           lastError: lastError.message,
           lastErrorAt: lastError.at,
           lastSeenAt: now,
         })
-        .where(and(eq(s.runner.id, runner.id), isNull(s.runner.revokedAt)))
+        .where(
+          and(
+            eq(s.runner.organizationId, runner.organizationId),
+            eq(s.runner.id, runner.id),
+            isNull(s.runner.revokedAt),
+          ),
+        )
         .returning();
       if (row) await projectRunner(tx, row);
     }

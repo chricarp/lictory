@@ -319,13 +319,51 @@ export const workWait = z.object({
 });
 export type WorkWait = z.infer<typeof workWait>;
 
+// Repository addresses a runner may clone: https or ssh, never with
+// credentials embedded (they would be stored and shown to everyone).
+export function repositoryProblem(url: string) {
+  const scp = /^[\w.-]+@[\w.-]+:[\w./~-]+$/;
+  if (scp.test(url)) return null;
+  let parsed: URL;
+  try {
+    parsed = new URL(url);
+  } catch {
+    return "Enter the repository's https or ssh clone address.";
+  }
+  if (!["https:", "ssh:", "http:"].includes(parsed.protocol))
+    return "Enter the repository's https or ssh clone address.";
+  if (parsed.search || parsed.hash)
+    return "Remove the query or fragment from the repository address before sharing it.";
+  if (parsed.password || (parsed.protocol !== "ssh:" && parsed.username))
+    return "Remove the credentials from the address. Runners get repository access from the code host integration or their own git credentials.";
+  return null;
+}
+
+// A fleet can also name a repository as host/owner/repo or host/owner/*.
+const fleetRepository = z
+  .string()
+  .trim()
+  .min(1)
+  .max(500)
+  .refine(
+    (value) =>
+      /^[\w.-]+(?::\d+)?\/[\w./~*-]+$/.test(value) || !repositoryProblem(value),
+    "Use a repository address without credentials, query or fragment.",
+  );
+
 // What a fleet of machines behind one runner takes: the agents it runs and
 // the repositories it works in, with why an agent cannot start there now.
 // Work it does not offer stays queued instead of failing there. An ordinary
 // runner reports none and takes everything its harnesses run.
 export const fleetReport = z.object({
   // Where the fleet is managed.
-  url: z.url({ protocol: /^https?$/ }).max(500),
+  url: z
+    .url({ protocol: /^https?$/ })
+    .max(500)
+    .refine(
+      (url) => !repositoryProblem(url),
+      "Use a fleet address without credentials, query or fragment.",
+    ),
   // What its organization requires before a merge. Lictory merges what the
   // fleet's sessions make, so it applies the first two itself
   // (`fleetBlocker`); the others it can only name.
@@ -356,7 +394,7 @@ export const fleetReport = z.object({
   repositories: z
     .array(
       z.object({
-        url: z.string().max(500).nullable(),
+        url: fleetRepository.nullable(),
         waits: z.record(z.string().max(160), workWait),
       }),
     )

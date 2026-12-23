@@ -12,6 +12,7 @@ import {
 import {
   completeRequest,
   eventsRequest,
+  fleetReport,
   sumUsage,
 } from "@lictory/core/factory/protocol";
 
@@ -132,4 +133,44 @@ void test("a run's usage is validated at the protocol and summed without inventi
     model: "claude-test",
     costUsd: 0.84,
   });
+});
+
+void test("fleet addresses are safe to show in the synchronized runner", () => {
+  const url = "https://shift.example.test";
+  const report = {
+    url,
+    rules: {
+      approval: false,
+      fourEyes: false,
+      checks: false,
+      protectedPaths: false,
+    },
+    agents: [],
+    repositories: [],
+  };
+  const repository = (address: string) =>
+    fleetReport.safeParse({
+      ...report,
+      repositories: [{ url: address, waits: {} }],
+    }).success;
+  for (const address of [
+    "https://user:password@shift.example.test/repo",
+    "https://token@shift.example.test/repo",
+    "https://shift.example.test/repo?token=example",
+    "https://shift.example.test/repo#token=example",
+  ]) {
+    assert.equal(
+      fleetReport.safeParse({ ...report, url: address }).success,
+      false,
+    );
+    assert.equal(repository(address), false);
+  }
+  for (const address of [
+    "git@git.example.test:acme/web.git",
+    "ssh://git@git.example.test/acme/web.git",
+    "https://git.example.test/acme/web",
+    "git.example.test/acme/*",
+    "git.example.test:8080/acme/web",
+  ])
+    assert.equal(repository(address), true);
 });
