@@ -86,7 +86,7 @@ const machine = {
   isolation: "host",
 };
 
-function post(path: string, body: unknown, credential?: string) {
+async function post(path: string, body: unknown, credential?: string) {
   return m.app.request(`/api/runner/v1${path}`, {
     method: "POST",
     headers: {
