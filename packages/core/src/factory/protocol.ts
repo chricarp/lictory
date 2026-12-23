@@ -443,10 +443,11 @@ export const registrationResponse = z.object({
 });
 
 export const heartbeatRequest = machineReport.extend({
-  // Sessions the runner is executing; their leases are renewed.
+  // Sessions the runner holds; their leases are renewed. More than its slots:
+  // those that wait for a person take none.
   sessions: z
     .array(z.object({ sessionId: z.string(), leaseToken: z.string() }))
-    .max(64),
+    .max(256),
   // The last problem the runner met while it runs (the server unreachable,
   // asking for work refused), with when, so the runner's page can say why
   // it went offline or what failed, not only that it did. Optional: older

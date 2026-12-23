@@ -322,20 +322,17 @@ void test("a fleet reads whose token it has without spending it, and ends its ow
 
 void test("each runner is rate limited", async () => {
   const { userId, organizationId } = await workspace();
-  const { token } = await m.createRunnerRegistration(
-    m.appDb,
-    userId,
-    organizationId,
-    {
-      personal: true,
-    },
-  );
-  const registered = await post("/register", {
-    ...machine,
-    token,
-    name: "laptop",
-  });
-  const { credential } = (await registered.json()) as { credential: string };
+  const enroll = async (name: string, personal: boolean) => {
+    const { token } = await m.createRunnerRegistration(
+      m.appDb,
+      userId,
+      organizationId,
+      { personal },
+    );
+    const registered = await post("/register", { ...machine, token, name });
+    return ((await registered.json()) as { credential: string }).credential;
+  };
+  const credential = await enroll("laptop", true);
   const statuses: number[] = [];
   // 300 at once, refilled at 20 a second: well within a thousand calls.
   for (let i = 0; i < 1000; i++) {
@@ -352,4 +349,43 @@ void test("each runner is rate limited", async () => {
   }
   assert.equal(statuses.at(-1), 429);
   assert.ok(statuses.slice(0, -1).every((status) => status === 409));
+
+  // A fleet asks for many machines, and holds more sessions than it has slots.
+  const fleet = {
+    url: "https://shift.example.test",
+    rules: {
+      approval: false,
+      fourEyes: false,
+      checks: false,
+      protectedPaths: false,
+    },
+    agents: [],
+    repositories: [],
+  };
+  const shift = await enroll("shift", false);
+  const beat = await post(
+    "/heartbeat",
+    {
+      ...machine,
+      fleet,
+      sessions: Array.from({ length: 200 }, () => ({
+        sessionId: crypto.randomUUID(),
+        leaseToken: "x",
+      })),
+    },
+    shift,
+  );
+  assert.equal(beat.status, 200);
+  for (let i = 0; i < 50; i++) {
+    const asked = await Promise.all(
+      Array.from({ length: 10 }, () =>
+        post(
+          `/sessions/${crypto.randomUUID()}/start`,
+          { leaseToken: "x" },
+          shift,
+        ),
+      ),
+    );
+    assert.ok(asked.every((response) => response.status === 409));
+  }
 });

@@ -5,6 +5,7 @@ import { CapabilityError, httpStatus } from "@lictory/core/capabilities/core";
 import { toCapabilityError } from "@lictory/core/capabilities/errors";
 import { linkedRepositories } from "@lictory/core/code/ports";
 import { db } from "@lictory/core/db";
+import { isFleet } from "@lictory/core/factory/entities";
 import { DomainError } from "@lictory/core/domain/errors";
 import { proxyModelStream } from "@lictory/core/factory/model-proxy";
 import {
@@ -53,6 +54,8 @@ import { tokenBuckets } from "@lictory/api/token-bucket";
 // Per-runner token buckets: bursts of event batches are fine, a runaway
 // loop is not. In-process: each API replica limits independently.
 const BUCKET = tokenBuckets({ capacity: 300, refillPerSecond: 20 });
+// A fleet asks for all its machines and for the sessions that wait there.
+const FLEET = tokenBuckets({ capacity: 1200, refillPerSecond: 80 });
 const REGISTER = tokenBuckets({ capacity: 10, refillPerSecond: 10 / 60 });
 
 const rateLimited = () =>
@@ -105,7 +108,8 @@ async function runnerOf(c: Context) {
     ?.trim();
   const runner = secret ? await authenticateRunner(db, secret) : null;
   if (!runner) throw unauthorized();
-  if (!BUCKET.take(runner.id).ok) throw rateLimited();
+  if (!(isFleet(runner) ? FLEET : BUCKET).take(runner.id).ok)
+    throw rateLimited();
   return runner;
 }
 

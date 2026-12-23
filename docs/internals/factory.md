@@ -479,8 +479,9 @@ due) and sleeps until a signal, that due time or the end of the poll; it runs
 the claim's transaction only when the probe finds something. While the
 listener is down, and for input polls (a stop or a revocation sends no
 signal), polls re-check every 3 seconds, so a lost signal only delays. Each runner has a token bucket (300
-requests, refilled at 20 per second) in each API process; registration is
-limited per client address.
+requests, refilled at 20 per second; a fleet 1,200 and 80) in each API
+process; registration is limited per client address. A heartbeat renews at
+most 256 leases: sessions that wait for a person keep theirs and take no slot.
 
 ### Fleets
 
