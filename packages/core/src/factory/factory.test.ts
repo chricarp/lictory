@@ -1320,6 +1320,7 @@ void test("continuing a completed session starts a new one on its branch, linked
   assert.equal(third.parentSessionId, child.id);
   assert.equal(third.branch, parent.branch);
   assert.equal(third.requestedById, memberId);
+  assert.deepEqual(third.steeredBy, [ownerId]);
   const thirdLease = (await claimSession(db, machineRow))!;
   await startRun(db, machineRow, third.id, thirdLease.leaseToken);
   const token = (await authenticateAccessToken(db, thirdLease.lictory.token))!;

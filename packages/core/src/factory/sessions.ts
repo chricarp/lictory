@@ -1169,6 +1169,7 @@ async function continuedContext(
       .from(s.agentSessionEvent)
       .where(
         and(
+          eq(s.agentSessionEvent.organizationId, parent.organizationId),
           eq(s.agentSessionEvent.sessionId, parent.id),
           inArray(s.agentSessionEvent.type, ["user_message", "message"]),
         ),
@@ -1195,7 +1196,12 @@ async function continuedContext(
   const [asked] = await tx
     .select({ title: s.agentApproval.title, status: s.agentApproval.status })
     .from(s.agentApproval)
-    .where(eq(s.agentApproval.sessionId, parent.id))
+    .where(
+      and(
+        eq(s.agentApproval.organizationId, parent.organizationId),
+        eq(s.agentApproval.sessionId, parent.id),
+      ),
+    )
     .orderBy(desc(s.agentApproval.createdAt))
     .limit(1);
   const unanswered = asked?.status === "expired" ? asked.title.trim() : null;
@@ -1375,7 +1381,16 @@ export async function continueSession(
         sessionId,
       },
       publish,
-      { trustedChannel: Boolean(server.channel), steeredBy: server.steeredBy },
+      {
+        trustedChannel: Boolean(server.channel),
+        // The continuation quotes the earlier task and conversation, even
+        // when that session never pushed or ran on a different machine.
+        steeredBy: steeredBy(
+          parent,
+          parent.requestedById,
+          ...(server.steeredBy ?? []),
+        ),
+      },
     );
     // The earlier session's page links to it ("Continued by").
     await projectSession(tx, parent);
