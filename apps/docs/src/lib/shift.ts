@@ -3,35 +3,19 @@ import { shift } from "@lictory/ui/shift";
 // Commands of the Shift section that name its repository or images. The
 // addresses come from packages/ui/src/shift.ts, so a rename is one edit.
 
-const directory = shift.repositoryUrl.split("/").at(-1)!;
-const setup = `sh ${directory}/shift/deploy/setup.sh`;
-const clone = `git clone --depth 1 ${shift.repositoryUrl}`;
-const url = "https://shift.example.com";
+const release = `${shift.repositoryUrl}/releases/latest/download`;
 
 export const shiftCommands = {
-  try: { lang: "sh", code: `${clone}\n${setup} http://localhost:4800` },
-  install: { lang: "sh", code: `${clone}\n${setup} ${url} --proxy` },
-  "install-own-proxy": { lang: "sh", code: `${clone}\n${setup} ${url}` },
-  "setup-again": { lang: "sh", code: `${setup} ${url} --proxy` },
-  update: {
+  try: { lang: "sh", code: `curl -fsSL ${release}/try.sh | sh` },
+  "try-remove": {
     lang: "sh",
-    code: `cd ${directory} && git pull
-docker compose --project-directory shift/deploy pull
-sh shift/deploy/setup.sh ${url} --proxy`,
+    code: `curl -fsSL ${release}/try.sh | sh -s -- --remove`,
   },
-  "engine-image": {
-    lang: "docker",
-    code: `FROM ${shift.engineImage}:latest
-USER root
-RUN apt-get update && apt-get install -y openjdk-21-jdk-headless
-USER shift`,
-  },
-  cli: {
+  install: {
     lang: "sh",
-    code: `${clone}
-cd ${directory}/shift && pnpm install
-alias lictory-shift="node $PWD/cli/src/main.ts"
-lictory-shift login ${url}`,
+    code: `curl -fsSL ${release}/lictory-shift.tar.gz | sudo tar xz -C /opt
+cd /opt/lictory-shift
+sudo sh setup.sh https://shift.example.com --proxy`,
   },
 } as const;
 

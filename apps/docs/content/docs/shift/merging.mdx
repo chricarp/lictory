@@ -1,0 +1,60 @@
+---
+title: Evidence and merging
+description: How Shift collects checks and approvals for one commit, who may merge a change and which rules hold for every project.
+---
+
+Checks and approvals count for the exact commit at the head of the pull request.
+Push another and they start again.
+
+![The same change after one more push: 3 checks passed, but it needs a person's approval; the only button is Approve](/screenshots/shift-moved.webp)
+
+**Merge** names the commit and looks at everything again right before. If the
+branch moved, it is refused.
+
+<Callout type="warn" title="Close the way around it">
+  Somebody can still merge on GitHub or GitLab itself. Shift reports a status
+  named **Lictory Shift** on each commit. Make it a required check there, and
+  the code host holds to it too.
+</Callout>
+
+## What blocks a merge
+
+- A check failed, or a required one is missing, running or skipped.
+- Somebody asked for changes. This stands after new commits until they approve.
+- Nobody approved this commit, unless Shift may merge.
+- The reviewing agent has not approved.
+
+An approval comes from a maintainer in Shift, or from somebody with write access
+on the code host.
+
+## Rules of a project
+
+A maintainer sets them in the project's **Rules**.
+
+![The rules of the Payments project: the agent for jobs here, instructions, required checks, who merges, the reviewing agent and protected paths](/screenshots/shift-rules.webp)
+
+**Who merges?**
+
+| Choice                               | Merges                                                                                |
+| ------------------------------------ | ------------------------------------------------------------------------------------- |
+| **A person** (default)               | A person, once somebody approved                                                      |
+| **A second person**                  | The same, but the approval must come from somebody who did not start or steer the job |
+| **Shift when all requirements pass** | Shift itself. It needs at least one required check.                                   |
+
+- **Required checks**: their exact names on the code host.
+- **Reviewing agent**: another agent reads each commit and approves or objects.
+- **Protected paths**: changes here always need a person. CI configuration and
+  files that instruct agents are on the list from the start.
+- **Where code may go**: which model connections jobs use, and which hosts they
+  reach.
+
+## Repairs
+
+When a check fails or a reviewer asks for changes, the agent gets the message
+and repairs the change, three times at most. Then it is yours. Change this in the
+project's **Automation**.
+
+## Rules for every project
+
+Administrators set a minimum under **Settings → Rules**. A project can be
+stricter, never weaker.

@@ -1,0 +1,38 @@
+---
+title: Start jobs automatically
+description: Start Shift jobs from labeled issues, a broken default branch, schedules and webhooks.
+---
+
+Open the project's **Automation**. Choose an **Agent for jobs here** under
+**Rules** first.
+
+![Automation of the Payments project: repairs, broken default branch and labeled issues, then three schedules and triggers](/screenshots/shift-automation.webp)
+
+## From the code host
+
+- **Repair the change when checks fail or a reviewer asks for changes** is on,
+  with three repairs per job.
+- **Start a repair job when the default branch fails** gives an agent the commit
+  and the failed checks. More failures join the same job until a newer run
+  passes. Off by default.
+- **Start jobs from labeled issues** takes issues with a label you choose. The
+  label must come from somebody with write access. Off by default.
+
+## Schedules
+
+**New schedule**: a task, a time and a time zone. "Update dependencies", Mondays
+at 6:00. A run is skipped while the last one has not finished. **Run now**
+starts it once.
+
+## Triggers
+
+A trigger starts a job when something calls its address, such as CI or an alert.
+**New trigger** shows the finished command with its secret, once.
+
+```sh title="Call a trigger"
+curl -fsS "$target" -H "Authorization: Bearer $SHIFT_TRIGGER_CI" \
+  --json '{"build":"1482","failed":"test"}'
+```
+
+The agent gets the trigger's task with what was sent below it, as data. The same
+body twice starts one job. Never send credentials.

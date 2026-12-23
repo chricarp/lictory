@@ -121,8 +121,8 @@ export const publicPages: readonly PublicPage[] = [
   },
   {
     path: shift.path,
-    title: `${shift.name}: coding agents on your own servers`,
-    description: `Start coding jobs from the browser, run each in a sandbox on your own Linux servers, and merge only the commit your checks and people approved. Open source, with or without ${siteName}.`,
+    title: `${shift.name}: coding agents on your own machines`,
+    description: `Run Claude Code, Codex and other coding agents on machines you own. Jobs survive a lost machine, and only the commit you approved merges. Open source.`,
     changeFrequency: "monthly",
     priority: 0.9,
   },

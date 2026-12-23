@@ -23,8 +23,8 @@ export type CtaTracking = {
     | "install_server"
     | "github"
     | "download"
-    /** Lictory Shift's installation guide and its repository. */
-    | "shift_install"
+    /** Lictory Shift's documentation and its repository. */
+    | "shift_docs"
     | "shift_github";
   /** `list`: the list of every download on /download. */
   placement: "header" | "hero" | "final" | "open_source" | "list";

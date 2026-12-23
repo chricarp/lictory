@@ -7,9 +7,6 @@
 export const shift = {
   name: "Lictory Shift",
   repositoryUrl: "https://github.com/chricarp/lictory-shift",
-  /** The hub's image; the engine agents run in has its own. */
-  image: "ghcr.io/chricarp/lictory-shift",
-  engineImage: "ghcr.io/chricarp/lictory-shift-engine",
   /** The same path on lictory.com and docs.lictory.com. */
   path: "/shift",
   license: "MIT",
@@ -23,15 +20,14 @@ export const shiftForkNotice = `${shift.name} includes an unofficial fork of T3 
  * has been tried for real; remove the constant's readers when none is left.
  */
 export const shiftStatus = {
-  summary: `${shift.name} is new and has no release yet.`,
+  summary: `${shift.name} is new. There is no release to download yet.`,
   tested:
-    "Its tests run whole jobs on arm64 Linux with a stand-in model provider and code host, including machines that are killed or cut off mid-job.",
+    "Tried so far, on arm64 Linux: machines killed in the middle of a job, and a broken main branch taken through repair, review and approval on a real GitLab server. The agents followed a script.",
   unproven: [
-    "Real model providers, from first prompt to pushed branch",
-    "Merges on real GitHub and GitLab repositories",
-    "Single sign-on with a real identity provider",
-    "x86-64 machines, Podman and macOS",
-    "Several hubs side by side",
-    "The release workflows, and months of running",
+    "Real model providers",
+    "A merge on github.com",
+    "Entra ID and Okta tenants, Slack and Teams",
+    "x86-64, macOS and Podman machines",
+    "A security review by somebody else",
   ],
 } as const;

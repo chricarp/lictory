@@ -1,66 +1,64 @@
 ---
 title: What Shift is
-description: Lictory Shift runs coding agents in sandboxes on your own Linux servers. How it works, how it relates to Lictory and what is not proven yet.
+description: Lictory Shift runs Claude Code, Codex and other coding agents on machines you own and shows what is proven about each change before you merge.
 ---
 
-You describe a job in the browser. An agent works on it in a sandbox, asks when
-it is unsure and opens a pull request. The project's gates decide when that can
-merge.
+Agents write it. You merge what's proven.
+
+You say what should change. An agent works on it in a container on a machine you
+own. You get a change with its checks, its reviews and what is still open.
 
 <ShiftStatus />
 
-![The Work page of Northwind: under Needs you an agent asks how long access logs should stay and another asks to run a database migration, one change is ready to merge and one has failed checks; five jobs are running](/screenshots/shift-work.webp)
+![The job Allow partial refunds, ready to merge: 3 checks passed, the agent ran pnpm test and two people approved; nothing is open; below, the commit with Approve and Merge](/screenshots/shift-review.webp)
 
 ## How it works
 
-```text
-browser, CLI, issue, schedule
-  → hub     queues the job, holds keys and budgets
-  → node    runs the agent, pushes its branch
-  → hub     opens the pull request, checks the gates
-  → GitHub or GitLab
+```text title="From a task to a merge"
+person, issue, schedule, webhook, CLI
+  → hub       queues the job, holds keys and budgets
+  → machine   runs the agent, pushes its branch
+  → hub       opens the pull request, collects the evidence
+  → person    merges it, or sends it back
 ```
 
-- The **hub** is the console, the queue and the model gateway, beside a
-  PostgreSQL database.
-- A **node** is a Linux machine with Docker. It connects out to the hub and
-  needs no open port.
-- A **job** is one piece of work in one repository, on one branch. Each run of
-  it is an **attempt**, in a sandbox of its own.
-- An **agent profile** says which agent works, with which model, and what it
-  must ask about.
-- A **project** joins a repository, its instructions and its merge policy.
+- The **hub** is the console, the queue and the model gateway, beside
+  PostgreSQL.
+- A **machine** is a Linux server with Docker. It calls the hub and needs no
+  open port.
+- A **project** is one repository with its rules and its environment.
+- An **agent** is a coding tool, such as Claude Code, with a model.
+- A **job** is one piece of work on one branch.
 
-A node saves unfinished work to the repository every three minutes. When a
-machine dies, another goes on from there.
+Unfinished work is saved to your repository. When a machine dies, another
+continues from the last save.
 
 ## With Lictory or without
 
-|               | You plan in         | Pull requests, reviews and merges |
-| ------------- | ------------------- | --------------------------------- |
-| Shift alone   | Issues, or anywhere | Shift, on GitHub or GitLab        |
-| Lictory alone | Lictory             | Lictory                           |
-| Both          | Lictory             | Lictory; Shift runs the agents    |
+|               | You plan in         | Reviews and merges             |
+| ------------- | ------------------- | ------------------------------ |
+| Shift alone   | Issues, or anywhere | Shift, with GitHub or GitLab   |
+| Lictory alone | Lictory             | Lictory                        |
+| Both          | Lictory             | Lictory; Shift runs the agents |
 
-Lictory's own [runners](/factory/runners) already run coding agents, one
-program per machine. Add Shift when you want sandboxes, pools of machines,
-connections to several models and budgets. See
+Lictory's own [runners](/factory/runners) already run coding agents. Add Shift
+when you want a fleet with containers, budgets and environments. See
 [Connect Lictory](/shift/lictory).
 
 ## Start here
 
 <Cards>
   <Card title="Install" href="/shift/install">
-    The hub, on a server or on your machine to try it.
+    Try it on your computer, or set up a server.
   </Card>
   <Card title="Jobs" href="/shift/jobs">
-    Start one, answer it, send it back.
+    From a sentence to a change.
   </Card>
-  <Card title="Gates and merging" href="/shift/gates">
-    What a change needs before it can merge.
+  <Card title="Evidence and merging" href="/shift/merging">
+    What a change needs, and who merges.
   </Card>
   <Card title="Security" href="/shift/security">
-    What the sandbox holds, and what it does not.
+    What holds a hostile agent, and what does not.
   </Card>
 </Cards>
 

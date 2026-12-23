@@ -217,8 +217,8 @@ function Agents() {
         <div>
           <h3>Only need the coding agents?</h3>
           <p>
-            {shift.name} runs jobs in sandboxes on your own Linux servers, with
-            merge gates and budgets. It works without Lictory, or as one of its
+            {shift.name} runs them on machines you own and shows what is proven
+            before you merge. It works without Lictory, or as one of its
             runners.
           </p>
         </div>

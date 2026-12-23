@@ -1,0 +1,62 @@
+---
+title: Agents, models and budgets
+description: Connect a model provider, your own model server or a subscription to Shift, create agents and set budgets that stop work.
+---
+
+Everything here is under **Settings → Agents and models** and
+**Settings → Spend**.
+
+![Agents and models: six agents with their coding tool, model and how they work, and five model connections](/screenshots/shift-agents.webp)
+
+## Connect a model
+
+| Connection                                   | You need                                                     |
+| -------------------------------------------- | ------------------------------------------------------------ |
+| Anthropic, OpenAI, Google Gemini, OpenRouter | An API key                                                   |
+| Azure, Amazon Bedrock, Google Vertex AI      | The address of your resource and a key                       |
+| Self-hosted, such as vLLM, Ollama or LiteLLM | Its address. It must speak the OpenAI or Anthropic protocol. |
+| The coding tool's own sign-in                | A [subscription](#subscriptions)                             |
+
+Keys stay on the hub. A job gets a key for the hub's gateway that ends with its
+run. Machines never need to reach the model server.
+
+For a server on the hub's own machine enter `http://localhost:11434/v1`. It must
+listen on more than localhost: `OLLAMA_HOST=0.0.0.0`.
+
+### Subscriptions
+
+- Claude and Copilot sign-ins belong to one person. They serve only jobs that
+  person starts: no schedules, no issues, no colleagues.
+- A job can read a sign-in's token, unlike an API key. The console marks it
+  **Readable by jobs**.
+- Read your plan's terms. For unattended work, use an API key.
+
+## Agents
+
+**New agent** joins a coding tool with a model: Claude Code, Codex, GitHub
+Copilot, OpenCode or Pi.
+
+| Works                    | Means                                                       |
+| ------------------------ | ----------------------------------------------------------- |
+| **On its own** (default) | Asks nobody. The container holds it.                        |
+| **Asks before commands** | Edits files, and waits for a person before it runs anything |
+
+Asking guides an honest agent. [What holds a hostile one](/shift/security) is
+its container.
+
+A job may take two hours unless you change the agent's time limit.
+
+## Budgets
+
+**New budget** covers the organization or one project, by day or month, in
+dollars, tokens or both. Once it is spent:
+
+- queued jobs do not start
+- running jobs get no more answers, and wait
+
+![Spend: budgets of the organization and two projects with what is used, then changes merged, jobs, known spend and tokens of the last 30 days](/screenshots/shift-spend.webp)
+
+Cost is tokens times the prices on the model connection, not your provider's
+bill. Under a budget in dollars, a model without a price cannot start; that
+includes subscriptions. The last calls may pass the limit, because their cost is
+known only afterwards.

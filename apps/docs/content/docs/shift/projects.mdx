@@ -1,10 +1,9 @@
 ---
-title: Code hosts and projects
-description: Connect GitHub or GitLab to Shift, create projects for your repositories, take issues in and run jobs on a schedule.
+title: Projects and environments
+description: Connect GitHub or GitLab to Shift, create a project for a repository and give its jobs an image, services, secrets and tools.
 ---
 
-A **project** is one repository, its instructions, its people and its
-[merge policy](/shift/gates).
+A **project** is one repository with its rules, its environment and its people.
 
 ## Connect a code host
 
@@ -15,60 +14,63 @@ Open **Settings → Code hosts** and choose **Connect**.
 | **GitHub, with a new app**       | You use GitHub. GitHub creates the app for you.             |
 | **GitHub, with an existing app** | You registered one: app ID, installation ID and private key |
 | **GitHub, with a token**         | You may not install apps                                    |
-| **GitLab, with a token**         | You use GitLab. The token needs the `api` scope.            |
+| **GitLab, with a token**         | You use GitLab                                              |
 
-For a server of your own, enter its address. With **Webhook** on, changes
-arrive at once. Off, Shift asks for them regularly, which also works when the
-code host cannot reach the hub.
-
-An existing GitHub app needs write access to contents, pull requests and
-issues, and read access to checks and commit statuses.
-
-On GitLab, Shift reads objections but not approvals: approve in Shift instead.
-It cannot rebase either, because GitLab sets that on the project.
+For a server of your own, enter its address. If it cannot call the hub, Shift
+asks it for news every two minutes.
 
 ## Create a project
 
-Choose **New project** and set:
+Choose **Projects → New project**, then the code host and the repository. The
+default branch is filled in. The key, such as `PAY`, starts every job's number.
 
-- **Name and key.** The key, such as `PAY`, starts every job's number.
-- **Visibility.** Everyone in the organization, or only project members and
-  owners.
-- **Repository and default branch.** Without a code host, a public repository
-  works too, but gets no pull requests.
-- **Default profile.** The [agent profile](/shift/models#agent-profiles) jobs
-  start with.
-- **Instructions.** Every job starts with these: how to test, what to leave
-  alone.
-- **Setup command.** Runs in the sandbox before the agent, such as
-  `pnpm install`.
+Without a code host, a public repository works too: name its address. You then
+get branches or patches, no pull requests.
 
-Only an administrator can choose a code host connection. Once a project has
-jobs its repository is fixed. Create another project for another repository.
+Under **Rules**, set the **Agent for jobs here** and **Instructions** every job
+starts with: how to test, what to leave alone.
 
-**Pause** starts nothing new and lets running jobs finish. An archived project
-can be restored.
+## Environment
 
-## Jobs from issues
+What a job finds around the repository, in the project's **Environment**.
 
-Under [Build or Autopilot](/shift/gates#how-much-runs-by-itself), an issue with
-one of the project's labels starts a job.
+![The environment of the Payments project: a setup command, an image, PostgreSQL and Redis, two secrets, an MCP server and a skill](/screenshots/shift-environment.webp)
 
-- The label must come from somebody with write access to the repository.
-- If somebody without write access edits the issue afterwards, it is not taken.
-- If the issue is closed or loses its label before the job starts, the job is
-  put on hold.
+### Setup command and image
 
-Shift comments a link to the job on the issue. The job runs in the name of the
-maintainer who last changed the policy.
+The **Setup command** runs in the container before the agent, such as
+`pnpm install`. The container uses the first of these:
 
-## Jobs on a schedule
+1. the **Image** named here
+2. the `image` in `.devcontainer/devcontainer.json` on the base branch
+3. Shift's own: Debian with Git, Node, pnpm, Yarn, Python, uv and a C compiler
 
-Open the project's **Schedules** and choose a time, a time zone and the task:
-"Update dependencies", every Monday at 06:00. **Run now** starts it once.
+An image of yours needs `git`, `tar`, `gzip`, `timeout` and glibc 2.35 or newer.
+Alpine does not work.
 
-A run is skipped while the previous one is active or the project is paused. A
-schedule that cannot start turns itself off and says why.
+### Services
 
-A person set the schedule, so it also runs under **Assist**, in that person's
-name.
+PostgreSQL, MySQL, Redis or any image with a port. A service starts with the job
+and answers on `127.0.0.1`. The job finds its address in variables such as
+`DATABASE_URL`, `MYSQL_URL` and `REDIS_URL`.
+
+### Secrets
+
+| Who can read it          | Use it for                                                                          |
+| ------------------------ | ----------------------------------------------------------------------------------- |
+| **Setup only** (default) | A registry token. The agent's environment leaves it out.                            |
+| **Setup and agent**      | A key the tests need. The agent can read it, and send it where the job may connect. |
+
+Setup and the agent share files. Remove any credential file before the setup
+ends.
+
+### Tools and skills
+
+Add MCP servers under **Tools**; write `${NAME}` where a secret belongs. A
+**skill** is an instruction the agent loads when a task calls for it.
+
+## Who sees it
+
+In **Access**: everyone in the organization, or only its members and the
+organization's owners. **Pause** starts nothing new and lets running jobs
+finish. An archived project can be restored.

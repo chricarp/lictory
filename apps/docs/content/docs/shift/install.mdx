@@ -1,95 +1,91 @@
 ---
 title: Install Shift
-description: Start the Shift hub with Docker Compose, create the first owner, use your own proxy and set up live workspaces.
+description: Try Shift on your own computer with one command, or install the hub on a server and take the four steps to the first job.
 ---
 
-You need a **hub** and at least one **node**. One server can be both while you
-try it. Keep them apart in production: a node runs code nobody has reviewed.
+<Callout type="warn" title="From the first release">
+  The commands on this page download a release. There is none yet, so they do
+  not work today.
+</Callout>
 
-|      | Needs                                                                |
-| ---- | -------------------------------------------------------------------- |
-| Hub  | Docker with Compose, 1 GB of memory, an HTTPS address                |
-| Node | Linux with systemd, Docker, git and curl. [Sizes](/shift/nodes#size) |
+## Try it
 
-<ShiftStatus />
+On a computer with Docker:
 
-## Start the hub
+<ShiftCommand name="try" title="Start a trial" />
+
+It starts a hub, PostgreSQL, one machine and a small sample repository, and
+prints a link. Create the first account, connect a model and start the job it
+suggests. The first start downloads about 1.5 GB.
+
+<Callout type="warn" title="Only for trying">
+  The container that runs the agents controls this computer's Docker, which on
+  Linux is as good as root. The agents never see Docker.
+</Callout>
+
+To remove it:
+
+<ShiftCommand name="try-remove" title="Remove the trial" />
+
+## On a server
+
+|         | Needs                                    | Memory | Free disk |
+| ------- | ---------------------------------------- | ------ | --------- |
+| Hub     | Docker with Compose, an HTTPS address    | 1 GB   | 5 GB      |
+| Machine | Linux with systemd, Docker, git and curl | 4 GB   | 20 GB     |
+
+One server can be both to begin with. Keep them apart in production: a machine
+runs code nobody has read yet.
 
 <Steps>
 <Step>
 
 ### Run the setup
 
-Point a name such as `shift.example.com` at the server and open ports 80 and 443. Then, on the server:
+Point a name such as `shift.example.com` at the server and open ports 80 and 443. Then:
 
 <ShiftCommand name="install" title="Install the hub" />
 
-It creates the keys, starts the hub, PostgreSQL and a proxy that gets its own
-certificate, and prints a link.
+It starts the hub, PostgreSQL and a proxy that gets its own certificate, and
+prints a link for the first owner.
+
+</Step>
+<Step>
+
+### Save two keys
+
+Copy `SHIFT_ENCRYPTION_KEY` and `SHIFT_SECRET` from `.env` to another place now.
+Backups leave them out, and no backup restores without them.
 
 </Step>
 <Step>
 
 ### Create the first owner
 
-Open the link. It works once and is also in the hub's log. Enter the
-organization, your name, email and a password of at least 12 characters.
-
-</Step>
-<Step>
-
-### Back up the keys
-
-Copy `shift/deploy/.env` somewhere safe. It holds the key that decrypts stored
-credentials. A database backup is useless without it.
+Open the link. It works once.
 
 </Step>
 </Steps>
 
+### Your own proxy
+
+Leave out `--proxy` and send traffic to `127.0.0.1:4800`. Your proxy must stream
+answers without buffering, allow WebSocket upgrades and set `X-Forwarded-For`.
+
+### A private network without HTTPS
+
+`sudo sh setup.sh http://192.168.1.20:4800`. Anyone on that network can read
+passwords, and code hosts cannot call back, so Shift asks them instead.
+
 ## The first job
 
-The console lists what is left, in this order:
+**Work** lists four steps, in any order. A step is done when the other side has
+answered.
 
-1. [Connect a model](/shift/models)
-2. [Connect GitHub or GitLab](/shift/projects#connect-a-code-host)
-3. [Add a node](/shift/nodes)
-4. [Create an agent profile](/shift/models#agent-profiles)
-5. [Create a project](/shift/projects)
-6. [Start the first job](/shift/jobs)
-
-## Try it on one machine
-
-<ShiftCommand name="try" title="Try it on your own machine" />
-
-Without HTTPS the setup accepts only `localhost` and `127.0.0.1`.
-
-## Use your own proxy
-
-Leave out `--proxy`:
-
-<ShiftCommand name="install-own-proxy" title="Install behind your own proxy" />
-
-Send traffic to `127.0.0.1:4800`. The proxy must:
-
-- stream answers without buffering
-- allow WebSocket upgrades
-- set `X-Forwarded-For`
-
-## Live workspaces
-
-A live workspace opens a running job in the browser: its files, a terminal and
-the conversation. Everything else works without it.
-
-It needs a second domain that serves nothing else, with a wildcard
-certificate. Take a different registered domain, not a subdomain of the
-console's: pages an agent serves must not share cookies with the console. In
-`shift/deploy/.env`:
-
-```sh title="shift/deploy/.env"
-SHIFT_WORKSPACE_DOMAIN=shift-jobs.example.net
-SHIFT_WORKSPACE_TLS=/etc/lictory-shift/tls   # holds fullchain.pem and privkey.pem
-```
-
-Point `*.shift-jobs.example.net` at the server and run the setup again:
-
-<ShiftCommand name="setup-again" title="Run the setup again" />
+1. **Connect a model.** An API key, a model server of yours or
+   [a subscription](/shift/agents#subscriptions). This makes an agent too.
+2. **Choose a repository.** Connect GitHub or GitLab, or name a public
+   repository by its address.
+3. **Add a machine.** The console shows the command to run on it.
+4. **Start the first job.** Take something small that
+   [a test can prove](/shift/jobs#start-one).

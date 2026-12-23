@@ -1,34 +1,19 @@
 import type { ReactNode } from "react";
-import Link from "next/link";
-import {
-  ArrowRight,
-  CalendarClock,
-  Check,
-  CircleX,
-  GitMerge,
-  Hand,
-  SquarePen,
-  UserCheck,
-  Zap,
-} from "lucide-react";
+import { ArrowRight } from "lucide-react";
 
 import {
-  shiftAudience,
-  shiftControls,
-  shiftDay,
-  shiftFacts,
   shiftFaqs,
   shiftHero,
-  shiftWays,
+  shiftKeysSession,
+  shiftProofs,
+  shiftReasons,
+  shiftWork,
 } from "@lictory/marketing/components/shift/content";
 import { MarketingFooter } from "@lictory/marketing/components/marketing/chrome";
 import { CtaLink } from "@lictory/marketing/components/marketing/cta-link";
 import { MarketingHeader } from "@lictory/marketing/components/marketing/header";
 import type { CtaTracking } from "@lictory/marketing/lib/cta-analytics";
-import {
-  shiftDocsUrl,
-  shiftInstallUrl,
-} from "@lictory/marketing/lib/get-started";
+import { shiftDocsUrl } from "@lictory/marketing/lib/get-started";
 import { shift, shiftForkNotice, shiftStatus } from "@lictory/ui/shift";
 
 // /shift: server-rendered without client components, so the published page
@@ -41,10 +26,8 @@ export function ShiftPage() {
       <MarketingHeader sections="/" page="shift" />
       <main id="main-content">
         <Hero />
-        <Day />
-        <Control />
-        <Machines />
-        <Ways />
+        <Proofs />
+        <Work />
         <Status />
         <Faq />
         <FinalCta />
@@ -68,18 +51,16 @@ function Shot({
   alt: string;
   size: readonly [number, number];
   /** The size of the phone's own file. */
-  phone?: readonly [number, number];
+  phone: readonly [number, number];
 }) {
   return (["light", "dark"] as const).map((theme) => (
     <picture key={theme} data-theme={theme} className="shift-shot">
-      {phone ? (
-        <source
-          media="(max-width: 767px)"
-          srcSet={`/shift/${name}-phone-${theme}.webp`}
-          width={phone[0]}
-          height={phone[1]}
-        />
-      ) : null}
+      <source
+        media="(max-width: 767px)"
+        srcSet={`/shift/${name}-phone-${theme}.webp`}
+        width={phone[0]}
+        height={phone[1]}
+      />
       <img
         src={`/shift/${name}-${theme}.webp`}
         alt={alt}
@@ -101,37 +82,15 @@ function Tray({ children, caption }: { children: ReactNode; caption: string }) {
   );
 }
 
-function Heading({
-  id,
-  label,
-  title,
-  compact = false,
-  children,
-}: {
-  id: string;
-  label: string;
-  title: string;
-  compact?: boolean;
-  children?: ReactNode;
-}) {
-  return (
-    <div className={compact ? "section-heading compact" : "section-heading"}>
-      <p className="marker">{label}</p>
-      <h2 id={`${id}-title`}>{title}</h2>
-      {children ? <p className="section-intro">{children}</p> : null}
-    </div>
-  );
-}
-
 function Actions({ placement }: { placement: CtaTracking["placement"] }) {
   return (
     <>
       <CtaLink
-        href={shiftInstallUrl}
-        tracking={{ cta: "shift_install", placement, page: "shift" }}
+        href={shiftDocsUrl}
+        tracking={{ cta: "shift_docs", placement, page: "shift" }}
         size="lg"
       >
-        Install it
+        Read the docs
         <ArrowRight aria-hidden className="size-4" />
       </CtaLink>
       <CtaLink
@@ -146,41 +105,45 @@ function Actions({ placement }: { placement: CtaTracking["placement"] }) {
   );
 }
 
-const StatusLine = () => (
-  <p className="cta-next-step">
-    New, no release yet.{" "}
-    <a href="#status" className="section-intro-link">
-      What is not proven
-    </a>
-  </p>
-);
-
 function Hero() {
   return (
     <section aria-labelledby="hero-title" className="hero site-width">
       <div className="hero-copy">
         <div>
           <p className="marker">{shift.name}</p>
-          <h1 id="hero-title">{shiftHero.title}</h1>
+          <h1 id="hero-title">
+            {/* One line per sentence, never a break inside the first. */}
+            {shiftHero.title.split(/(?<=\.) /).map((sentence, index) => (
+              <span key={sentence} className="block">
+                {index ? " " : null}
+                {sentence}
+              </span>
+            ))}
+          </h1>
         </div>
         <div className="hero-side">
           <p className="hero-lead">{shiftHero.lead}</p>
           <div className="hero-actions">
             <Actions placement="hero" />
           </div>
-          <StatusLine />
+          <p className="cta-next-step">
+            {shift.license} licensed. New, no release yet:{" "}
+            <a href="#status" className="section-intro-link">
+              where it stands
+            </a>
+          </p>
         </div>
       </div>
-      <Tray caption="Work, the first page: what needs you, then what runs.">
+      <Tray caption="A finished job: what speaks for its change, what is open, and the exact commit.">
         <Shot
-          name="work"
+          name="review"
+          size={[2320, 1468]}
           phone={[780, 1520]}
-          size={[2320, 1467]}
-          alt="The Work page. Under Needs you: an agent asks how long access logs should stay, another asks to run a database migration, one change is ready to merge and one has failed checks. Under Running: five jobs."
+          alt="The job Allow partial refunds, ready to merge. For it: 3 checks passed, the agent ran pnpm test, Jonas Weber and priya-r approved. Open: nothing. Below: the commit, with Approve and Merge, the request, what the agent says and the changed files."
         />
       </Tray>
-      <dl className="shift-audience">
-        {shiftAudience.map(({ title, body }) => (
+      <dl className="shift-facts">
+        {shiftReasons.map(({ title, body }) => (
           <div key={title}>
             <dt>{title}</dt>
             <dd>{body}</dd>
@@ -191,115 +154,72 @@ function Hero() {
   );
 }
 
-const dayIcons = [CalendarClock, SquarePen, Hand, CircleX, GitMerge] as const;
-
-function Day() {
+function Proof({
+  of: { title, body },
+  note,
+  children,
+}: {
+  of: { title: string; body: string };
+  note?: string;
+  children: ReactNode;
+}) {
   return (
-    <section
-      id="day"
-      aria-labelledby="day-title"
-      className="section site-width"
-    >
-      <Heading
-        id="day"
-        label="A day with it"
-        title="You start it, answer it and merge it"
-      >
-        The agent does what is in between, and you can read along, steer it or
-        open its workspace.
-      </Heading>
-      <ol className="loop" aria-label="A day with Shift">
-        {shiftDay.map(({ time, title, body, by, note }, index) => {
-          const Icon = dayIcons[index]!;
-          const By = by === "person" ? UserCheck : Zap;
-          return (
-            <li key={time} className="loop-stage">
-              <div className="loop-head">
-                <span className="loop-icon">
-                  <Icon aria-hidden />
-                </span>
-                <span className="loop-index">{time}</span>
-              </div>
-              <h3>{title}</h3>
-              <p>{body}</p>
-              <p className="loop-gate">
-                <By aria-hidden />
-                <span>
-                  <span className="sr-only">
-                    {by === "person" ? "By a person: " : "By a rule: "}
-                  </span>
-                  {note}
-                </span>
-              </p>
-            </li>
-          );
-        })}
-      </ol>
-      <Tray caption="A finished job: the conversation, the change and its gates, what it cost.">
-        <Shot
-          name="job"
-          phone={[780, 1520]}
-          size={[2320, 1467]}
-          alt="The job Allow partial refunds: the agent’s plan and work on the left, and on the right a pull request that is ready to merge with checks passed and an approval, its cost and its one attempt on builder-1."
-        />
-      </Tray>
-    </section>
+    <li className="shift-proof">
+      <div>
+        <h3>{title}</h3>
+        <p>{body}</p>
+        {note ? <p className="shift-proof-note">{note}</p> : null}
+      </div>
+      <div className="shift-panel">{children}</div>
+    </li>
   );
 }
 
-function Control() {
+function Proofs() {
   return (
     <section
-      id="control"
-      aria-labelledby="control-title"
-      className="agents ink"
+      id="proof"
+      aria-labelledby="proof-title"
+      className="agents ink shift-proofs"
     >
       <div className="site-width">
-        <Heading
-          id="control"
-          label="Control"
-          title="An agent can say it is done. The gates decide."
-        >
-          What it reads, an issue or a web page, permits nothing. A person does,
-          or a rule a person set.
-        </Heading>
-        <div className="shift-evidence">
-          <figure className="shift-figure">
-            <div className="shift-panel">
-              <Shot
-                name="blocked"
-                size={[606, 660]}
-                alt="A change that cannot merge yet: the test check failed, mateo-l requested changes and it needs a person’s approval. The Merge button is off."
-              />
-            </div>
-            <figcaption>A change says what it still needs.</figcaption>
-          </figure>
-          <figure className="shift-figure">
-            <div className="shift-panel">
-              <Shot
-                name="budgets"
-                phone={[718, 714]}
-                size={[1728, 516]}
-                alt="Three budgets: the organization’s daily tokens and the monthly dollars of Payments and Infrastructure, each with its use and when it resets."
-              />
-            </div>
-            <figcaption>
-              Budgets. A model without a known price cannot start under one in
-              dollars.
-            </figcaption>
-          </figure>
+        <div className="section-heading">
+          <p className="marker">Proof</p>
+          <h2 id="proof-title">Try to break it</h2>
+          <p className="section-intro">Three tests you can run yourself.</p>
         </div>
-        <dl className="trust-list">
-          {shiftControls.map(({ title, body }) => (
-            <div key={title}>
-              <dt>{title}</dt>
-              <dd>{body}</dd>
-            </div>
-          ))}
-        </dl>
+        <ol>
+          <Proof
+            of={shiftProofs.machine}
+            note="From a test run with a scripted model."
+          >
+            <Shot
+              name="recovered"
+              size={[1525, 820]}
+              phone={[780, 905]}
+              alt="The activity of a job: started on builder-1, builder-1 stopped responding, recovered on builder-2 as attempt 2, then the agent goes on and finishes."
+            />
+          </Proof>
+          <Proof of={shiftProofs.commit}>
+            <Shot
+              name="moved"
+              size={[1564, 334]}
+              phone={[780, 648]}
+              alt="The same change after another push. For it: 3 checks passed. Open: needs a person’s approval, no recorded test after the last edit. The only button is Approve."
+            />
+          </Proof>
+          <Proof
+            of={shiftProofs.keys}
+            note="With API keys. A subscription differs, see below."
+          >
+            <pre className="shift-session">
+              <code>{shiftKeysSession}</code>
+            </pre>
+          </Proof>
+        </ol>
         <p className="shift-more">
           <a href={`${shiftDocsUrl}/security`} className="section-intro-link">
-            What the sandbox holds, and what it does not
+            What holds, and what does not
           </a>
         </p>
       </div>
@@ -307,78 +227,36 @@ function Control() {
   );
 }
 
-function Machines() {
+function Work() {
   return (
     <section
-      id="machines"
-      aria-labelledby="machines-title"
+      id="work"
+      aria-labelledby="work-title"
       className="section site-width"
     >
-      <Heading
-        id="machines"
-        label="Your machines"
-        title="One server to begin with, a fleet when you need it"
-      >
-        One command starts the hub. Another adds a machine.
-      </Heading>
-      <Tray caption="The fleet: a default pool, and one that only a single project may use.">
+      <div className="section-heading">
+        <p className="marker">A day with it</p>
+        <h2 id="work-title">One list of what needs you</h2>
+        <p className="section-intro">
+          Answer a question, review a change. The rest goes on without you.
+        </p>
+      </div>
+      <Tray caption="Work, the first page: a day on three machines, and what waits for a person.">
         <Shot
-          name="fleet"
-          phone={[718, 1334]}
-          size={[2146, 730]}
-          alt="Two pools of nodes. Default has builder-1 with 2 of 8 slots in use and builder-2 with 2 of 4. Production access, for one project only, has vault-1, which is draining, and vault-2."
+          name="work"
+          size={[2320, 1468]}
+          phone={[780, 1520]}
+          alt="The Work page: the last 24 hours of three machines as a timeline, then Needs you with 7 rows. An agent asks how long access logs should stay, another asks to run a migration with Allow once and Deny, three changes are ready to review and one has failed checks."
         />
       </Tray>
-      <dl className="hosting-facts">
-        {shiftFacts.map(({ title, body }) => (
+      <dl className="shift-facts">
+        {shiftWork.map(({ title, body }) => (
           <div key={title}>
             <dt>{title}</dt>
             <dd>{body}</dd>
           </div>
         ))}
       </dl>
-    </section>
-  );
-}
-
-function Ways() {
-  return (
-    <section
-      id="with-lictory"
-      aria-labelledby="with-lictory-title"
-      className="section shift-ways-section site-width"
-    >
-      <Heading
-        id="with-lictory"
-        label="With Lictory"
-        title="Alone, or as Lictory’s fleet"
-      >
-        Two products. Each works without the other.
-      </Heading>
-      <ul className="shift-ways">
-        {shiftWays.map(({ name, when, points }) => (
-          <li key={name} className="shift-way">
-            <h3>{name}</h3>
-            <p>{when}</p>
-            <ul>
-              {points.map((point) => (
-                <li key={point}>
-                  <Check aria-hidden />
-                  {point}
-                </li>
-              ))}
-            </ul>
-          </li>
-        ))}
-      </ul>
-      <p className="shift-more">
-        <Link href="/" className="section-intro-link">
-          What Lictory is
-        </Link>
-        <a href={`${shiftDocsUrl}/lictory`} className="section-intro-link">
-          How the two connect
-        </a>
-      </p>
     </section>
   );
 }
@@ -416,7 +294,9 @@ function Faq() {
       aria-labelledby="faq-title"
       className="section site-width split"
     >
-      <Heading id="faq" compact label="Questions" title="Before you install" />
+      <div className="section-heading compact">
+        <h2 id="faq-title">Questions</h2>
+      </div>
       <div className="faq-list">
         {shiftFaqs.map(({ question, answer }) => (
           <details key={question}>
@@ -437,14 +317,19 @@ function FinalCta() {
     <section aria-labelledby="start-title" className="final-cta site-width">
       <div>
         <h2 id="start-title">Give it one small job</h2>
-        <p>One Linux server with Docker is enough to try it.</p>
+        <p>Something a test can prove.</p>
         <p className="shift-notice">{shiftForkNotice}</p>
       </div>
       <div>
         <div className="final-cta-actions">
           <Actions placement="final" />
         </div>
-        <StatusLine />
+        <p className="cta-next-step">
+          Planning in Lictory?{" "}
+          <a href={`${shiftDocsUrl}/lictory`} className="section-intro-link">
+            How the two connect
+          </a>
+        </p>
       </div>
     </section>
   );

@@ -1,55 +1,57 @@
 ---
 title: Connect Lictory
-description: Let a Shift fleet run the coding work your team plans in Lictory, and see what each of the two decides.
+description: Let Shift's machines run the agents your team works with in Lictory, and see what each of the two decides.
 ---
 
-Connected, Shift is one of your Lictory organization's
-[runners](/factory/runners). You assign an item to an agent in Lictory; a
-sandbox in your fleet does the work.
+Connected, your Lictory agents run on Shift's machines.
 
-|                                      | Decided in |
-| ------------------------------------ | ---------- |
-| What to build, who works on it       | Lictory    |
-| Pull request, reviews, merge, Done   | Lictory    |
-| Machines, sandboxes, models, budgets | Shift      |
+|                                         | Decided in |
+| --------------------------------------- | ---------- |
+| What to build, who works on it          | Lictory    |
+| Pull request, reviews, merge, Done      | Lictory    |
+| Questions from the agent                | Lictory    |
+| Machines, environments, models, budgets | Shift      |
 
-Shift pushes the branch and never opens a pull request for this work.
+<Callout type="warn" title="Who can run code">
+  Anyone who may start agents in that Lictory organization can run code on these
+  machines and use Shift's shared model connections, in the repositories you
+  list.
+</Callout>
 
 ## Connect
 
-1. In Lictory, open **Factory → Runners → Add runner**, choose an organization
-   runner and create a registration token.
-2. In Shift, open **Settings → Lictory** and choose **Connect**. Enter Lictory's
-   HTTPS address, the token and a name.
-3. Choose which projects take work from Lictory.
+1. In Lictory, open **Factory → Runners → Add runner**, choose **A Shift fleet**
+   and enter the address of your Shift.
+2. The link opens Shift with Lictory's address and a one-use token filled in.
+   Remove the repositories these machines should not work on, and connect.
+3. In Lictory, choose one of Shift's agents for an agent there, and start it.
 
-![Settings, Lictory in Shift: the connection to Northwind is online, with the projects that take its work](/screenshots/shift-lictory.webp)
+Shift only calls out: Lictory needs no way to reach it.
 
-**Let matching projects join** adds them for you: projects of the same
-repository that everyone in the organization sees, are on **Assist** and
-existed when you connected.
+![Settings, Lictory in Shift: Northwind is online, with its repositories and what keeps each agent from starting](/screenshots/shift-lictory.webp)
 
-A project that takes work from Lictory stays on
-[Assist](/shift/gates#how-much-runs-by-itself), so only one of the two decides
-merges. Adding it or giving it back needs a moment without active jobs.
+## Repositories
 
-## Answer in either
+`github.com/acme/web` is one, `github.com/acme/*` all of acme's. Each gets a
+private project in Shift, where you can set its
+[environment](/shift/projects#environment). Autonomy, merges and schedules stay
+in Lictory.
 
-A question from the agent shows in both. The first valid answer counts.
+If Shift already has a project for a repository, Lictory's sessions wait until
+you choose **Hand over** there.
 
-If Shift cannot reach Lictory for about 80 seconds it stops the work, because
-Lictory may have given it to another runner.
+Shift's required checks and protected paths do not apply to this work. Set them
+on the code host.
 
-Personal model connections never serve work from Lictory. Choose a profile with
-a company credential.
+## When work has to wait
 
-## Older Lictory servers
+Lictory shows the reason on each session: no machine, a spent budget, a provider
+that is down.
 
-A Lictory server from before this connection treats Shift as an ordinary
-runner. Then only Claude Code, Codex and OpenCode profiles work, questions are
-answered in Lictory, and the session has no link to the job.
+If Shift cannot reach Lictory, a job works on for up to 80 seconds. Then it
+stops, and continues from its last save when Lictory answers.
 
 ## Disconnect
 
-Choose **Disconnect** in Shift, then revoke the runner in Lictory. To
-reconnect, use a new token from the same organization.
+**Disconnect** in Shift stops the running jobs and ends the runner in Lictory.
+Reconnecting takes a new token of the same organization.

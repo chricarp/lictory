@@ -1,8 +1,9 @@
 import { JsonLd } from "@lictory/marketing/components/json-ld";
 import {
-  shiftControls,
   shiftFaqs,
   shiftHero,
+  shiftProofs,
+  shiftWork,
 } from "@lictory/marketing/components/shift/content";
 import { ShiftPage } from "@lictory/marketing/components/shift/shift-page";
 import { publicPageMetadata } from "@lictory/marketing/lib/public-metadata";
@@ -28,7 +29,9 @@ const softwareNode = {
   license: "https://opensource.org/license/mit",
   isAccessibleForFree: true,
   publisher: { "@id": schemaIds.organization },
-  featureList: shiftControls.map(({ title, body }) => `${title}: ${body}`),
+  featureList: [...shiftWork, ...Object.values(shiftProofs)].map(
+    ({ body }) => body,
+  ),
 };
 
 export default function Page() {

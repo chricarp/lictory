@@ -1,63 +1,79 @@
 ---
-title: Command line, tokens and MCP
-description: Start and answer Shift jobs from a terminal, a CI job or another agent, with scoped API tokens.
+title: Command line, API and MCP
+description: Start Shift jobs from a terminal, a CI job or another agent, wait for the result and continue a change in your own clone.
 ---
 
-## Tokens
+## Get it
 
-| Kind                | Create it in                    | Acts as                          |
-| ------------------- | ------------------------------- | -------------------------------- |
-| **API token**       | **Settings → API tokens**       | You, within its scopes           |
-| **Service account** | **Settings → Service accounts** | Itself, in the projects you name |
+It needs Node.js 26 and Git. Your hub serves the version that fits it:
 
-Scopes are `jobs:read`, `jobs:write`, `fleet:read` and `audit:read`. A token
-expires after 90 days unless you choose otherwise.
+```sh title="On your computer"
+hub=https://shift.example.com
+curl -fsS "$hub/cli" -o lictory-shift
+chmod +x lictory-shift
+./lictory-shift login "$hub"
+```
 
-Merging, project settings and a job's terminal always need a person who is
-signed in to the console. A service account cannot answer an agent either.
+`login` prints an address and a code. Open the address in a browser where you
+are signed in and enter the code. Then put the file on your `PATH`.
 
-## The command line
+## One job
 
-It is not published as a package yet. Run it from the source with Node.js 26
-and [pnpm](https://pnpm.io):
-
-<ShiftCommand name="cli" title="On your machine" />
-
-`login` asks for an API token with `jobs:read` and `jobs:write`.
+Inside a clone, the project is found by its `origin`. Elsewhere name it with
+`-p`.
 
 ```sh title="Start a job and follow it"
 lictory-shift start "Allow partial refunds" "Let the refund API take an amount." -p PAY --watch
 ```
 
-| Command                                                    | What it does                                                 |
-| ---------------------------------------------------------- | ------------------------------------------------------------ |
-| `start <title> [task]`                                     | Starts a job. The task can come from standard input.         |
-| `jobs`                                                     | Lists jobs. `-p <key>`, `--mine`, `--all`, `--search <text>` |
-| `show <job>`                                               | One job, its change and what it still needs                  |
-| `watch <job>`                                              | Follows it until it ends                                     |
-| `say <job> <message>`                                      | Steers a running job, or sends a finished one back           |
-| `answer <job>`                                             | Prints what it asks                                          |
-| `answer <job> <yes\|no\|text>`                             | Answers it                                                   |
-| `cancel`, `hold`, `resume`, `retry`, `interrupt`, `finish` | The same steps as in the browser                             |
-| `projects`, `fleet`                                        | Lists them                                                   |
+| Command                             | What it does                                              |
+| ----------------------------------- | --------------------------------------------------------- |
+| `start <title> [task\|-]`           | Starts a job. `-` reads the task from standard input.     |
+| `jobs`, `attention`                 | Lists jobs, or what needs a person                        |
+| `show <job>`, `diff <job>`          | One job, or its change                                    |
+| `watch <job>`                       | Follows it. `--until ready` waits for checks and repairs. |
+| `say <job> <message>`               | Steers a running job, or sends a finished one back        |
+| `answer <job>`                      | Prints what it asks                                       |
+| `answer <job> <request> <answer>`   | Answers `yes`, `no` or a text                             |
+| `checkout <job>`                    | Continues its change in your clone                        |
+| `handoff <job> [message]`           | Pushes your commits and lets the agent go on              |
+| `cancel`, `hold`, `resume`, `retry` | The same steps as in the console                          |
+| `projects`, `agents`, `machines`    | Lists them                                                |
 
-`--json` prints what the server answered.
+`--json` prints JSON.
 
-### In CI
+## In CI
 
-Set `SHIFT_URL` and `SHIFT_TOKEN` instead of signing in, and `SHIFT_PROJECT` for
-a default project.
+Set `SHIFT_URL`, `SHIFT_TOKEN` and `SHIFT_PROJECT`. Create the token under
+**Settings → Service accounts**, for the projects it needs.
 
 ```sh title="One job per commit, however often the step runs"
-lictory-shift start "Fix the failing build" -p PAY --once "build-$COMMIT_SHA" --watch < build.log
+lictory-shift start "Fix the failing build" - \
+  --once "build-$COMMIT_SHA" --watch --timeout 3600 < build.log
 ```
 
-| Exit code | `watch` and `--watch` |
-| --------- | --------------------- |
-| 0         | The job finished      |
-| 1         | It failed             |
-| 2         | Somebody canceled it  |
-| 64        | Wrong command line    |
+A repeat with the same `--once` returns the same job, also after it failed. Run
+it again with `retry`.
+
+| Exit code | Meaning                                                        |
+| --------- | -------------------------------------------------------------- |
+| 0         | It finished                                                    |
+| 1         | It failed                                                      |
+| 2         | Somebody canceled it                                           |
+| 3         | It needs a person, with `--exit-on-request` or `--until ready` |
+| 4         | The timeout passed. The job goes on.                           |
+| 5         | The hub cannot be reached                                      |
+| 6         | Refused                                                        |
+| 64        | Wrong command line                                             |
+
+## Tokens
+
+| Kind                | Create it in                    | Acts as                          |
+| ------------------- | ------------------------------- | -------------------------------- |
+| **Access token**    | **Settings → Access tokens**    | You, within its scopes           |
+| **Service account** | **Settings → Service accounts** | Itself, in the projects you name |
+
+No token can approve or merge. A service account cannot answer an agent either.
 
 ## From another agent
 
@@ -68,5 +84,7 @@ claude mcp add --transport http shift https://shift.example.com/mcp \
   --header "Authorization: Bearer $SHIFT_TOKEN"
 ```
 
-The tools are `list_projects`, `start_job`, `list_jobs`, `read_job`,
-`message_job` and `cancel_job`. There is none to approve or merge.
+Its tools list projects, agents and jobs, start, read, message and cancel a job
+and read its diff.
+
+The HTTP API is described at `/api` on your hub, and in `/openapi.json`.

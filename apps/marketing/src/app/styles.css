@@ -1271,37 +1271,55 @@ html {
   font-size: 13px;
   line-height: 20px;
 }
-.loop + .shift-figure {
-  margin-top: 48px;
-}
-.shift-audience,
-.shift-ways {
+.shift-facts {
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));
   gap: 32px;
-  margin-top: 64px;
+  margin-top: 56px;
 }
-.shift-audience > div {
+.shift-facts > div {
   padding-top: 20px;
   border-top: 1px solid var(--border);
 }
-.shift-audience dt {
+.shift-facts dt {
   font-size: 16px;
   font-weight: 500;
   line-height: 24px;
 }
-.shift-audience dd {
+.shift-facts dd {
   margin-top: 8px;
   color: var(--secondary-text);
   font-size: 15px;
   line-height: 24px;
 }
-/* What a change still needs, beside what is left to spend. */
-.shift-evidence {
+/* Three tests: what to do beside what it looked like. */
+.shift-proofs ol {
+  display: grid;
+  gap: 64px;
+  margin-top: 64px;
+}
+.shift-proof {
   display: grid;
   grid-template-columns: minmax(0, 0.62fr) minmax(0, 1.38fr);
-  align-items: end;
-  gap: 32px;
+  align-items: center;
+  gap: 64px;
+}
+.shift-proof h3 {
+  font-size: 24px;
+  font-weight: 600;
+  letter-spacing: -0.02em;
+  line-height: 1.2;
+}
+.shift-proof p {
+  margin-top: 12px;
+  color: var(--secondary-text);
+  font-size: 16px;
+  line-height: 26px;
+}
+.shift-proof .shift-proof-note {
+  color: var(--muted-foreground);
+  font-size: 13px;
+  line-height: 20px;
 }
 .shift-panel {
   overflow: hidden;
@@ -1312,52 +1330,19 @@ html {
   border-radius: 0;
   box-shadow: none;
 }
-.shift-more {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 8px 28px;
-  margin-top: 40px;
-  font-size: 15px;
-  line-height: 24px;
-}
-.shift-ways {
-  gap: 16px;
-  margin-top: 56px;
-}
-.shift-way {
+.shift-session {
+  overflow-wrap: anywhere;
+  white-space: pre-wrap;
   padding: 28px;
-  border: 1px solid var(--border);
-  border-radius: 22px;
   background: var(--card);
-}
-.shift-way h3 {
-  font-size: 20px;
-  font-weight: 600;
-  letter-spacing: -0.02em;
-}
-.shift-way > p {
-  margin-top: 6px;
-  color: var(--secondary-text);
-  font-size: 15px;
-  line-height: 24px;
-}
-.shift-way ul {
-  display: grid;
-  gap: 10px;
-  margin-top: 20px;
-  padding-top: 20px;
-  border-top: 1px solid var(--border);
-  font-size: 14px;
+  font-family: var(--font-geist-mono), ui-monospace, monospace;
+  font-size: 13px;
   line-height: 22px;
 }
-.shift-way li {
-  display: grid;
-  grid-template-columns: 16px minmax(0, 1fr);
-  gap: 10px;
-}
-.shift-way li svg.lucide {
-  margin-top: 3px;
-  color: var(--positive);
+.shift-more {
+  margin-top: 64px;
+  font-size: 15px;
+  line-height: 24px;
 }
 .shift-status {
   display: grid;
@@ -1805,14 +1790,28 @@ html {
   .shift-link {
     margin-top: 32px;
   }
-  .shift-audience,
-  .shift-ways,
-  .shift-evidence,
+  .shift-facts,
+  .shift-proof,
   .shift-status {
     grid-template-columns: minmax(0, 1fr);
   }
-  .shift-audience {
+  .shift-facts,
+  .shift-proof {
     gap: 24px;
+  }
+  .shift-facts {
+    margin-top: 40px;
+  }
+  .shift-proofs ol {
+    gap: 56px;
+    margin-top: 40px;
+  }
+  .shift-session {
+    padding: 20px;
+    font-size: 12px;
+    line-height: 20px;
+  }
+  .shift-more {
     margin-top: 48px;
   }
   .shift-figure {
@@ -1822,10 +1821,6 @@ html {
     padding: 8px;
     border-radius: 24px;
   }
-  .shift-evidence {
-    gap: 0;
-  }
-  .shift-way,
   .shift-status {
     padding: 24px;
   }
