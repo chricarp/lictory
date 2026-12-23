@@ -28,7 +28,7 @@ Connected, your Lictory agents run on Shift's machines.
 
 Shift only calls out: Lictory needs no way to reach it.
 
-![Settings, Lictory in Shift: Northwind is online, with its repositories and what keeps each agent from starting](/screenshots/shift-lictory.webp)
+![Settings, Lictory in Shift: Northwind is online, with its repositories and agents, one of which needs a machine with Pi](/screenshots/shift-lictory.webp)
 
 ## Repositories
 
@@ -40,13 +40,28 @@ in Lictory.
 If Shift already has a project for a repository, Lictory's sessions wait until
 you choose **Hand over** there.
 
-Shift's required checks and protected paths do not apply to this work. Set them
-on the code host.
+While that project is handed over, its own schedules, triggers, issue labels and
+merge rules end. The dialog names them.
+
+## Who merges
+
+Lictory merges, by its own rules and those you set in Shift under **Settings →
+Rules** for every project. The rules of a single project do not go along.
+
+| Rule of the organization | In Lictory                                                                                 |
+| ------------------------ | ------------------------------------------------------------------------------------------ |
+| Required checks          | Autopilot waits until each has passed on the commit                                        |
+| Protected paths          | With any set, Autopilot merges only what a person approved                                 |
+| A second person          | The approval comes from somebody who neither opened the pull request nor steered the agent |
+
+A person who merges by hand needs the approval too, but is not held by checks and
+paths. Set those on the code host as well if they must be.
 
 ## When work has to wait
 
 Lictory shows the reason on each session: no machine, a spent budget, a provider
-that is down.
+that is down. Work that has begun goes back to Lictory's queue when no machine is
+there for five minutes, with what it saved.
 
 If Shift cannot reach Lictory, a job works on for up to 80 seconds. Then it
 stops, and continues from its last save when Lictory answers.

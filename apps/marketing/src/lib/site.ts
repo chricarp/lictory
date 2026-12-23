@@ -122,7 +122,7 @@ export const publicPages: readonly PublicPage[] = [
   {
     path: shift.path,
     title: `${shift.name}: coding agents on your own servers`,
-    description: `Run Claude Code, Codex and other coding agents on machines you own. Jobs survive a lost machine, and only a commit that met your rules is merged. Open source.`,
+    description: `Run Claude Code, Codex and other coding agents on machines you own. When main breaks, a fix is ready for review. Only a commit that met your rules is merged. Open source.`,
     changeFrequency: "monthly",
     priority: 0.9,
   },

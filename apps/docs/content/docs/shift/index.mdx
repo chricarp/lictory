@@ -15,7 +15,7 @@ The pictures in these pages show sample data.
 ## How it works
 
 ```text title="From a task to a merge"
-person, issue, schedule, webhook, CLI
+person, broken main, issue, schedule, webhook, CLI
   → hub       queues the job, holds keys and budgets
   → machine   runs the agent, pushes its branch
   → hub       opens the pull request, collects the evidence
@@ -30,8 +30,12 @@ person, issue, schedule, webhook, CLI
 - An **agent** is a coding tool, such as Claude Code, with a model.
 - A **job** is one piece of work on one branch.
 
-Unfinished work is saved to your repository, or on the hub if Shift may not push.
-When a machine dies, another continues from the last save.
+Unfinished work is saved to your repository, or on the hub if Shift may not push
+or the code host is away. When a machine dies, another continues from the last
+save.
+
+A new project offers **When main breaks, have a fix ready**, switched on. It is a
+good first use: [what it does](/shift/automation#when-the-default-branch-breaks).
 
 ## Where things are
 
@@ -65,6 +69,9 @@ when you want a fleet with containers, budgets and environments. See
   </Card>
   <Card title="Jobs" href="/shift/jobs">
     From a sentence to a change.
+  </Card>
+  <Card title="Start jobs automatically" href="/shift/automation">
+    A broken main branch, pull requests, issues, schedules.
   </Card>
   <Card title="Evidence and merging" href="/shift/merging">
     What a change needs, and who merges.

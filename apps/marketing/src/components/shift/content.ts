@@ -32,6 +32,26 @@ export const shiftReasons: readonly Entry[] = [
   },
 ];
 
+/** The first thing worth having it for. */
+export const shiftNight = {
+  title: "When main breaks, have a fix ready",
+  lead: "Main fails in the evening. In the morning there is a change to review, or the reason why there is none.",
+  steps: [
+    {
+      title: "It runs again first",
+      body: "Passed the second time, it is flaky: Shift names the tests and starts no agent. A workflow that says it deploys is not run again.",
+    },
+    {
+      title: "Still red, one agent starts",
+      body: "It gets both results and ends with one of three: fixed, flaky or not ours.",
+    },
+    {
+      title: "You merge the fix",
+      body: "It comes as a pull request with its checks. If main is still red after that, Work and the alerts say so.",
+    },
+  ] as readonly Entry[],
+} as const;
+
 /** Three tests, each shown with what it looked like, and what it takes. */
 export const shiftProofs = {
   machine: {
@@ -65,11 +85,11 @@ SHIFT_GATEWAY_KEY=shiftmodel__…`;
 export const shiftWork: readonly Entry[] = [
   {
     title: "Work comes in by itself",
-    body: "From labeled issues, schedules, a broken main branch, a webhook, the command line or another agent.",
+    body: "From labeled issues, schedules, a webhook, the command line or another agent.",
   },
   {
     title: "Red checks go back",
-    body: "So do review comments. The agent repairs its change up to three times, then it is yours.",
+    body: "So do requested changes. The agent repairs its change up to three times, then it is yours. It can do the same for pull requests people opened.",
   },
   {
     title: "Budgets stop it",
@@ -81,7 +101,7 @@ export const shiftFaqs: ReadonlyArray<{ question: string; answer: string }> = [
   {
     question: "What does it need?",
     answer:
-      "Linux and Docker. The hub, with its PostgreSQL, takes 1 GB of memory. A machine for agents takes 4 GB and two cores per job. One server can be both to begin with.",
+      "Linux and Docker. The hub takes 1 GB of memory and brings PostgreSQL, or uses a version 17 of yours. A machine for agents takes 4 GB and two cores per job. One server can be both to begin with.",
   },
   {
     question: "Which models can it use?",
@@ -91,7 +111,12 @@ export const shiftFaqs: ReadonlyArray<{ question: string; answer: string }> = [
   {
     question: "Can it merge by itself?",
     answer:
-      "Only in projects where you allow it. It then needs a required check that passed, and a person for protected files.",
+      "Only in projects where you allow it. It then needs a required check that passed, and a person for protected files. Pull requests that people opened it never merges by itself.",
+  },
+  {
+    question: "What happens to our secrets?",
+    answer:
+      "A secret for setup is not given to the agent. Shift looks for it in what setup leaves behind and in every commit, and pushes none that has it. One you give to the agent, it can read.",
   },
   {
     question: "Does it hold a hostile agent?",
@@ -120,6 +145,12 @@ ${shiftHero.whyNow}
 
 ${bullets(shiftReasons)}
 
+## ${shiftNight.title}
+
+${shiftNight.lead}
+
+${bullets(shiftNight.steps)}
+
 ## Try to break it
 
 ${Object.values(shiftProofs)
@@ -136,7 +167,7 @@ ${bullets(shiftWork)}
 
 ## Where it stands
 
-${shiftStatus.summary} ${shiftStatus.tested} Still missing:
+${shiftStatus.summary} ${shiftStatus.tested} Not tried yet:
 
 ${shiftStatus.untried.map((item) => `- ${item}`).join("\n")}
 

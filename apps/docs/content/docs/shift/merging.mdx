@@ -47,6 +47,9 @@ started the job. The change then lists "No check on this commit" as open.
 - **Reviewing agent**: another agent reads each commit and approves or objects.
 - **Protected paths**: changes here always need a person. CI configuration and
   files that instruct agents are on the list from the start.
+- If the project has [secrets for setup only](/shift/projects#secrets), Shift
+  does not merge by itself what changes the setup: package manifests, lockfiles,
+  `.devcontainer` and the files the setup command names. A person approves it.
 - **Where code may go**: which model connections jobs use, and which hosts they
   reach.
 
@@ -54,7 +57,8 @@ started the job. The change then lists "No check on this commit" as open.
 
 When a check fails or a reviewer asks for changes, the agent gets the message
 and repairs the change, three times at most. Then it is yours. Change this in the
-project's **Automation**.
+project's **Automation**. Pull requests that people opened have
+[rules of their own](/shift/automation#pull-requests-people-made).
 
 ## Rules for every project
 

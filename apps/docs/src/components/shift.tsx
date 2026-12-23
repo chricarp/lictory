@@ -54,7 +54,7 @@ export function ShiftLink({
 export function ShiftStatus() {
   return (
     <Callout type="warn" title={shiftStatus.summary}>
-      <p>{shiftStatus.tested} Still missing:</p>
+      <p>{shiftStatus.tested} Not tried yet:</p>
       <ul>
         {shiftStatus.untried.map((item) => (
           <li key={item}>{item}</li>

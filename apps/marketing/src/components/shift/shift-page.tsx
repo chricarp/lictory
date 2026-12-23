@@ -5,6 +5,7 @@ import {
   shiftFaqs,
   shiftHero,
   shiftKeysSession,
+  shiftNight,
   shiftProofs,
   shiftReasons,
   shiftWork,
@@ -26,6 +27,7 @@ export function ShiftPage() {
       <MarketingHeader sections="/" page="shift" />
       <main id="main-content">
         <Hero />
+        <Night />
         <Proofs />
         <Work />
         <Status />
@@ -148,6 +150,51 @@ function Hero() {
   );
 }
 
+function Night() {
+  return (
+    <section
+      id="main"
+      aria-labelledby="main-title"
+      className="section site-width"
+    >
+      <div className="section-heading">
+        <p className="marker">Overnight</p>
+        <h2 id="main-title">{shiftNight.title}</h2>
+        <p className="section-intro">
+          {shiftNight.lead}{" "}
+          <a href={`${shiftDocsUrl}/automation`} className="section-intro-link">
+            How it works
+          </a>
+        </p>
+      </div>
+      <div className="shift-proof shift-night">
+        <dl className="shift-facts">
+          {shiftNight.steps.map(({ title, body }) => (
+            <div key={title}>
+              <dt>{title}</dt>
+              <dd>{body}</dd>
+            </div>
+          ))}
+        </dl>
+        <figure>
+          <div className="shift-panel">
+            <Shot
+              name="main"
+              size={[1456, 644]}
+              phone={[716, 726]}
+              alt="The default branch in a project’s automation. When main breaks, have a fix ready, and First run what failed once more are both on. Below, three workflows: Lint passed, Test failed and has the job PAY-22, Browser tests are flaky, with the test’s name."
+            />
+          </div>
+          <figcaption>
+            Sample data. One failure went to an agent, as PAY-22. The other
+            passed when it ran again.
+          </figcaption>
+        </figure>
+      </div>
+    </section>
+  );
+}
+
 function Proof({
   of: { title, body, note },
   children,
@@ -187,17 +234,17 @@ function Proofs() {
           <Proof of={shiftProofs.machine}>
             <Shot
               name="recovered"
-              size={[1525, 820]}
-              phone={[780, 905]}
+              size={[1480, 820]}
+              phone={[780, 988]}
               alt="The activity of a job: started on builder-1, builder-1 stopped responding, recovered on builder-2 as attempt 2, then the agent goes on and finishes."
             />
           </Proof>
           <Proof of={shiftProofs.commit}>
             <Shot
               name="moved"
-              size={[1564, 334]}
-              phone={[780, 648]}
-              alt="The same change after another push. For it: 3 checks passed. Open: needs a person’s approval, no recorded test after the last edit. The only button is Approve."
+              size={[1564, 270]}
+              phone={[780, 584]}
+              alt="The same change after another push. For it: 3 checks passed. Open: needs a person’s approval. The only button is Approve."
             />
           </Proof>
           <Proof of={shiftProofs.keys}>
@@ -230,12 +277,12 @@ function Work() {
           Answer a question, review a change. The rest goes on without you.
         </p>
       </div>
-      <Tray caption="Sample data. Work, the first page: a day on three machines, and what waits for a person.">
+      <Tray caption="Sample data. Work in the morning: the night on three machines, and what waits for a person.">
         <Shot
           name="work"
           size={[2320, 1468]}
           phone={[780, 1520]}
-          alt="The Work page: the last 24 hours of three machines as a timeline, then Needs you with 7 rows. An agent asks how long access logs should stay, another asks to run a migration with Allow once and Deny, three changes are ready to review and one has failed checks."
+          alt="The Work page in the morning: 19 merged, 33 finished, 3 failed since yesterday evening, then the last 24 hours of three machines as a timeline. Under Needs you, 6 rows: an agent asks how long access logs should stay, another wants to run a migration, with Allow once and Deny, one waits for a message, two changes wait for review and one has failed checks."
         />
       </Tray>
       <dl className="shift-facts">
@@ -264,7 +311,7 @@ function Status() {
           <p>{shiftStatus.tested}</p>
         </div>
         <div>
-          <h3>Still missing</h3>
+          <h3>Not tried yet</h3>
           <ul>
             {shiftStatus.untried.map((item) => (
               <li key={item}>{item}</li>

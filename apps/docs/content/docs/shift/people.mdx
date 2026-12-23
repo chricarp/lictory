@@ -34,7 +34,7 @@ An owner connects an OpenID Connect provider under **Settings → Sign-in**:
 project. A sign-in lasts 12 hours at most.
 
 **Accounts from the directory** gives your provider a SCIM address, so that
-somebody who leaves loses access at once.
+somebody who leaves [loses access at once](#when-somebody-leaves).
 
 Without a provider, require a **Second factor for owners and admins** on the
 same page.
@@ -47,6 +47,20 @@ On the hub's server. It prints a link that works once:
 sudo docker compose exec hub node hub/src/admin.ts recover owner@example.com
 ```
 
+## When somebody leaves
+
+Remove them under **Settings → People**, or let the directory do it. Their access,
+tokens, model credentials and schedules end at once.
+
+- **Their open jobs stop**, with the work saved. Whoever retries one takes it over.
+- **Service tokens and triggers** they made work for others. The dialog lists them:
+  end them, or keep them in your name. After the directory removed somebody, they
+  go on until you decide under **Former members**.
+
+Without a directory, but with single sign-on required, a person's session ends
+within 12 hours, and their tokens and schedules pause after 14 days without a
+sign-in.
+
 ## Notifications
 
 Under **Settings → Notifications**, choose **Enable push** on each device. Push
@@ -54,7 +68,13 @@ needs HTTPS. On an iPhone, first **Add to Home Screen** in Safari. Email needs
 `SHIFT_SMTP_URL` and `SHIFT_SMTP_FROM` in the hub's `.env`.
 
 Administrators send updates to Slack, Teams or a signed webhook under
-**Settings → Channels**.
+**Settings → Channels**. Until there is one, or somebody has push or email,
+**Work** says that nobody gets alerts.
+
+A lost machine, a connection that fails or a missed backup is reported once, and
+once more as **Resolved**. In the signed webhook both carry the same `incident.key`,
+with the `state` `resolved` at the end, so that an on-call tool can close what it
+opened.
 
 ## Audit log
 

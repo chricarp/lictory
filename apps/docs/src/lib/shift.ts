@@ -4,6 +4,7 @@ import { shift } from "@lictory/ui/shift";
 // addresses come from packages/ui/src/shift.ts, so a rename is one edit.
 
 const release = `${shift.repositoryUrl}/releases/latest/download`;
+const repository = new URL(shift.repositoryUrl).pathname.slice(1);
 
 export const shiftCommands = {
   try: { lang: "sh", code: `curl -fsSL ${release}/try.sh | sh` },
@@ -13,9 +14,14 @@ export const shiftCommands = {
   },
   install: {
     lang: "sh",
-    code: `curl -fsSL ${release}/lictory-shift.tar.gz | sudo tar xz -C /opt
-cd /opt/lictory-shift
-sudo sh setup.sh https://shift.example.com --proxy`,
+    code: `from=${release}
+curl -fsSL --remote-name-all "$from/lictory-shift.tar.gz" "$from/attestation.json"
+gh attestation verify lictory-shift.tar.gz --bundle attestation.json \\
+  --repo ${repository} \\
+  --signer-workflow ${repository}/.github/workflows/shift-release.yml &&
+  sudo tar xzf lictory-shift.tar.gz -C /opt &&
+  cd /opt/lictory-shift &&
+  sudo sh setup.sh https://shift.example.com --proxy`,
   },
 } as const;
 

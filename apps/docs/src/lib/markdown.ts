@@ -95,7 +95,7 @@ const renderers = {
   ShiftStatus: () =>
     block(
       [
-        `> **${shiftStatus.summary}** ${shiftStatus.tested} Still missing:`,
+        `> **${shiftStatus.summary}** ${shiftStatus.tested} Not tried yet:`,
         ">",
         ...shiftStatus.untried.map((item) => `> - ${item}`),
       ].join("\n"),

@@ -16,9 +16,13 @@ A refund gives back the whole payment today. Let the API take an amount.
 Two refunds at the same time must never give back more than was paid.
 ```
 
-Pick the project. Its agent and base branch are chosen already. Under
-**Options**, **Keep open** makes the job wait for your messages until you finish
-it.
+Pick the project. Its agent is chosen already. You can attach files, such as a
+screenshot of what is wrong. Under **Options**:
+
+- **Base branch**: another one than the project's default branch.
+- **Pull request**: the number of an open one. The agent
+  [repairs it](/shift/automation#pull-requests-people-made) on its own branch.
+- **Keep open**: the job waits for your messages until you finish it.
 
 "Improve the code" gives an agent nothing to be right about.
 
@@ -29,7 +33,7 @@ Then leave. The job goes on when you close the browser. Jobs also start
 
 What needs a person is first on **Work**, under **Needs you**.
 
-![The Work page: a timeline of three machines, then under Needs you a question about log retention, a command that waits for Allow once or Deny, changes to review and one with a failed check](/screenshots/shift-work.webp)
+![The Work page: 19 merged, 33 finished and 3 failed since yesterday, a timeline of three machines, then under Needs you a question about log retention, a command that waits for Allow once or Deny, changes to review and one with a failed check](/screenshots/shift-work.webp)
 
 - **A command**, if the agent [asks before commands](/shift/agents#agents):
   **Allow once** or **Deny**.
@@ -42,7 +46,8 @@ phone.
 ## Look at the change
 
 The job's page opens on **Review**: what speaks **For** the change, what is
-**Open**, what the agent says, and the diff file by file. **Activity** has every
+**Open**, what the agent ran and says, and the diff file by file. A test the agent
+ran before its last edit is marked, because it says nothing about the commit. **Activity** has every
 message, command and edit.
 
 - **Send it back.** Write what should change and choose **Send back**. The agent
@@ -69,13 +74,18 @@ message, command and edit.
 ## When something is down
 
 A lost machine, a model provider that is down, a rate limit or a spent budget is
-not a failure. The job waits, says why and goes on from its last save.
+not a failure. The job waits, says why and goes on.
 
-- The first save comes about 15 seconds after the first edit, then one every
-  three minutes.
-- A machine counts as lost after 90 seconds of silence.
-- The fourth loss in a row without a new save fails the job. Retry it
-  when the cause is fixed.
+| What happens                             | What the job does                                                                        |
+| ---------------------------------------- | ---------------------------------------------------------------------------------------- |
+| The machine is killed and starts again   | It first saves what was there. In our trial the agent repeated one step.                 |
+| The machine stays away                   | After 90 seconds of silence another one goes on from the last save.                      |
+| The code host does not answer            | The agent works on. After five minutes its work is saved on the hub instead.             |
+| The code host is away when the job ends  | The finished work waits and is published by itself when the host is back.                |
+| It fails for a reason nobody can explain | Shift tries again. The fourth time in a row fails the job; retry it when that is solved. |
+
+The first save comes about 15 seconds after the first edit, then one every three
+minutes. A job also fails when four machines were lost under it within an hour.
 
 ## Shortcuts
 

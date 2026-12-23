@@ -22,12 +22,13 @@ export const shiftForkNotice = `${shift.name} includes an unofficial fork of T3 
 export const shiftStatus = {
   summary: `${shift.name} is new. There is no release to download yet.`,
   tested:
-    "Tried so far, on arm64 Linux: jobs whose machine was killed, with agents that follow a script. And on a real GitLab server: a broken main branch taken through repair, review and approval, with a test making the agent's commits.",
+    "Tried so far, with agents that follow a script: jobs whose machine was killed, and on a real GitLab server (Community Edition 19.7) the whole way from a job to its merge, also for people's merge requests and a broken main branch.",
   untried: [
     "Jobs with real model providers",
-    "A merge on a real GitHub or GitLab server",
-    "Entra ID and Okta tenants, Slack and Teams",
-    "x86-64, macOS and Podman machines",
-    "A security review by somebody else",
+    "GitHub, gitlab.com and GitLab's paid features",
+    "Entra ID, Okta, Slack and Teams",
+    "A managed PostgreSQL",
+    "macOS, Podman, gVisor and Kata",
+    "A security test by somebody else",
   ],
 } as const;

@@ -1280,7 +1280,8 @@ html {
 .shift-figure {
   margin: 56px 0 0;
 }
-.shift-figure figcaption {
+.shift-figure figcaption,
+.shift-night figcaption {
   margin-top: 14px;
   color: var(--muted-foreground);
   font-size: 13px;
@@ -1335,6 +1336,16 @@ html {
   color: var(--muted-foreground);
   font-size: 13px;
   line-height: 20px;
+}
+/* The first story: its steps under each other beside one panel. */
+.shift-night {
+  align-items: start;
+  margin-top: 56px;
+}
+.shift-night .shift-facts {
+  grid-template-columns: minmax(0, 1fr);
+  gap: 24px;
+  margin-top: 0;
 }
 .shift-panel {
   overflow: hidden;
@@ -1829,7 +1840,8 @@ html {
   .shift-more {
     margin-top: 48px;
   }
-  .shift-figure {
+  .shift-figure,
+  .shift-night {
     margin-top: 32px;
   }
   .shift-page .scene-stage {

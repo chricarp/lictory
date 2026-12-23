@@ -14,9 +14,10 @@ On a computer with Docker:
 
 <ShiftCommand name="try" title="Start a trial" />
 
-It starts a hub, PostgreSQL, one machine and a small sample repository, and
-prints a link. Create the first account, connect a model and start the job it
-suggests. The first start downloads about 1.5 GB.
+It starts a hub, PostgreSQL, one machine and a small sample repository whose
+tests fail on `main`, and prints a link. Create the first account, connect a
+model and choose **Repair main**. Approve and merge the change, and the tests
+pass again. The first start downloads about 1.5 GB.
 
 <Callout type="warn" title="Only for trying">
   The container that runs the agents controls this computer's Docker, which on
@@ -29,10 +30,10 @@ To remove it:
 
 ## On a server
 
-|         | Needs                                    | Memory | Free disk |
-| ------- | ---------------------------------------- | ------ | --------- |
-| Hub     | Docker with Compose, an HTTPS address    | 1 GB   | 5 GB      |
-| Machine | Linux with systemd, Docker, git and curl | 4 GB   | 20 GB     |
+|         | Needs                                                                                 | Memory | Free disk |
+| ------- | ------------------------------------------------------------------------------------- | ------ | --------- |
+| Hub     | Linux with systemd, Docker with Compose, curl, `gh` or `cosign`, and an HTTPS address | 1 GB   | 5 GB      |
+| Machine | Linux with systemd, Docker, git and curl                                              | 4 GB   | 20 GB     |
 
 One server can be both to begin with. Keep them apart in production: a machine
 runs code nobody has read yet.
@@ -46,8 +47,10 @@ Point a name such as `shift.example.com` at the server and open ports 80 and 443
 
 <ShiftCommand name="install" title="Install the hub" />
 
-It starts the hub, PostgreSQL and a proxy that gets its own certificate, and
-prints a link for the first owner.
+`gh` confirms that Shift's release workflow built the file; it needs no account
+for that. If it does not, nothing is installed. The setup starts the hub,
+PostgreSQL and a proxy that gets its own certificate, prints a link for the first
+owner and schedules a [backup](/shift/operate#back-up) every night at 03:00.
 
 </Step>
 <Step>
@@ -67,6 +70,11 @@ Open the link. It works once.
 </Step>
 </Steps>
 
+### Your own PostgreSQL
+
+Version 17. [Name it in `.env`](/shift/operate#your-own-postgresql)
+before the first setup.
+
 ### Your own proxy
 
 Leave out `--proxy` and send traffic to `127.0.0.1:4800`. Your proxy must stream
@@ -85,11 +93,10 @@ answered.
 
 1. **Connect a model.** An API key, a model server of yours or
    [a subscription](/shift/agents#subscriptions). This makes an agent too.
-2. **Choose a repository.** Connect GitHub or GitLab, or name a public
-   repository by its address.
+2. **Choose a repository.** Connect GitHub or GitLab, name a public repository by
+   its address, or connect [Lictory](/shift/lictory), which brings its own.
 3. **Add a machine.** The console shows the command to run on it.
 4. **Start the first job.** Take something small that
    [a test can check](/shift/jobs#start-one).
 
-Next: [your first merged change](/shift/first-change). The sample repository of
-the trial has no code host, so its job ends with "Nobody checked this".
+Next: [your first merged change](/shift/first-change).

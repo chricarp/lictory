@@ -11,16 +11,18 @@ Nobody outside the project has reviewed its security yet.
 
 ## What holds
 
-| Risk                               | Answer                                                                               |
-| ---------------------------------- | ------------------------------------------------------------------------------------ |
-| An agent takes a model key         | API keys stay on the hub. A job gets a gateway key that ends with its run.           |
-| An agent pushes elsewhere          | It has no git credential. The machine pushes one branch, from its own copy.          |
-| An agent attacks the machine       | One container per run: no root, no capabilities, a read-only system, limits.         |
-| An agent attacks your network      | Its only way out is a proxy that refuses private, loopback and metadata addresses.   |
-| Text talks an agent into something | Text permits nothing. Merges and settings need a person, or a rule a person set.     |
-| A lost machine comes back          | Its lease is over. The hub refuses what it sends.                                    |
-| An unchecked commit is merged      | Evidence counts only for the exact commit, which the merge names.                    |
-| Somebody steals the database       | Credentials are encrypted with a key that is not in it. Tokens are stored as hashes. |
+| Risk                               | Answer                                                                                |
+| ---------------------------------- | ------------------------------------------------------------------------------------- |
+| An agent takes a model key         | API keys stay on the hub. A job gets a gateway key that ends with its run.            |
+| An agent pushes a secret           | The machine looks for the job's secrets in every new commit and pushes none with one. |
+| An agent pushes elsewhere          | It has no git credential. The machine pushes one branch, from its own copy.           |
+| An agent attacks the machine       | One container per run: no root, no capabilities, a read-only system, limits.          |
+| An agent attacks your network      | Its only way out is a proxy that refuses private, loopback and metadata addresses.    |
+| Text talks an agent into something | Text permits nothing. Merges and settings need a person, or a rule a person set.      |
+| A lost machine comes back          | Its lease is over. The hub refuses what it sends.                                     |
+| An unchecked commit is merged      | Evidence counts only for the exact commit, which the merge names.                     |
+| Somebody steals the database       | Credentials are encrypted with a key that is not in it. Tokens are stored as hashes.  |
+| Somebody left the company          | Sign-in, tokens, schedules and open jobs [end](/shift/people#when-somebody-leaves).   |
 
 ### See for yourself
 
@@ -36,12 +38,14 @@ env | grep KEY                               # one key, for Shift's gateway
 
 - **A job can read a subscription's token** and the secrets a project gives its
   agent. For code you do not trust, use API keys.
+- **Shift finds a secret by its value.** It does not see one in an archive,
+  encrypted or changed otherwise. [What it looks for](/shift/projects#secrets).
 - **Agents reach the internet** unless a machine, project or organization
   [names the hosts](/shift/machines#what-jobs-can-reach). What an agent can read,
   it can send.
 - **Containers share the machine's kernel.** Use machines that hold nothing else.
-  For another container runtime, set `SHIFT_NODE_OCI_RUNTIME`, such as `runsc`.
-  Shift's tests do not cover one.
+  Shift brings no gVisor or Kata. It runs jobs under the runtime you name in
+  `SHIFT_NODE_OCI_RUNTIME`, such as `runsc`; nobody has tried either.
 - **Your CI runs the agent's branch** before anybody has read it. Keep valuable
   secrets out of workflows that run on every branch.
 - **"Asks before commands" guides an honest agent.** A hostile one can approve

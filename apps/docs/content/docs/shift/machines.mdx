@@ -96,3 +96,13 @@ with special access to the projects that need it.
 | **Remove**     | The same, and it loses its access                          |
 
 **Stop everything**, in the menu of **Machines**, stops all work at once.
+
+## When a machine takes no work
+
+**Machines** says why: it is offline, its disk is nearly full, or Docker does not
+answer. Shift looks for Docker again every 15 seconds. The machine's own log has
+the same:
+
+```sh title="On the machine"
+journalctl -u lictory-shift-node -f
+```
