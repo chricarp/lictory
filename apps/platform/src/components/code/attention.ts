@@ -83,10 +83,6 @@ export function codePullRequestAttention<PR extends CodePullRequestCandidate>({
       continue;
     }
 
-    const isAgentPr =
-      pr.agentAuthored || Boolean(pr.agentId ?? pr.agentSessionId);
-    if (!isAgentPr) continue;
-
     const linkedProjects = [...new Set(pr.links.map((l) => l.projectId))];
     const repoProjects = repositoryProjectIds(pr.repositoryId);
     const governingProjects =
@@ -104,6 +100,10 @@ export function codePullRequestAttention<PR extends CodePullRequestCandidate>({
         out.push({ pullRequest: pr, reason: "review_requested" });
       continue;
     }
+    const isAgentPr =
+      pr.agentAuthored || Boolean(pr.agentId ?? pr.agentSessionId);
+    if (!isAgentPr) continue;
+
     // Autopilot merges linked agent pull requests itself once required checks
     // pass, matching `useAutopilotGoverns`.
     if (
