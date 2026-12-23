@@ -402,6 +402,8 @@ test("a person continues a completed session in a new one on its branch, linked 
   const header = page.locator("[data-page-header]");
   const job = page.getByRole("link", { name: "Open in build-1" });
   await expect(job).toHaveAttribute("href", jobUrl);
+  await job.focus();
+  await expect(job).toHaveAccessibleDescription(/build-1/);
   await page
     .context()
     .route(jobUrl, (route) => route.fulfill({ body: "Shift job" }));

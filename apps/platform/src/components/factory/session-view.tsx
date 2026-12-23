@@ -45,6 +45,7 @@ import { inputClass } from "@lictory/ui/input";
 import { Menu, MenuContent, MenuItem, MenuTrigger } from "@lictory/ui/menu";
 import { LoadingState } from "@lictory/ui/spinner";
 import { toast } from "@lictory/ui/toast";
+import { Tooltip } from "@lictory/ui/tooltip";
 import { Link, useParams, useRouter } from "@lictory/platform/lib/navigation";
 import { useWorkspace } from "@lictory/platform/components/workspace/provider";
 import { PageHeader } from "@lictory/platform/components/shell/page-header";
@@ -445,16 +446,21 @@ export function SessionView() {
                 {runner.name}
               </Meta>
             )}
+            {/* Who may see the job is decided there, and not known here. */}
             {session.jobUrl && (
-              <a
-                href={session.jobUrl}
-                target="_blank"
-                rel="noopener noreferrer"
-                className="inline-flex items-center gap-1 rounded-sm text-foreground focus-ring outline-none hover:underline"
+              <Tooltip
+                label={`For people with access to its project in ${runner?.name ?? "Shift"}`}
               >
-                Open in {runner?.name ?? "Shift"}{" "}
-                <ExternalLink aria-hidden size={12} />
-              </a>
+                <a
+                  href={session.jobUrl}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="inline-flex items-center gap-1 rounded-sm text-foreground focus-ring outline-none hover:underline"
+                >
+                  Open in {runner?.name ?? "Shift"}{" "}
+                  <ExternalLink aria-hidden size={12} />
+                </a>
+              </Tooltip>
             )}
             {agent && <Meta>{engineLabel(agent, runner ? [runner] : [])}</Meta>}
           </>
