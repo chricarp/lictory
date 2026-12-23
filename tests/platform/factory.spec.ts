@@ -7,6 +7,7 @@ import { createAgent } from "@lictory/core/factory/agents";
 import {
   authenticateRunner,
   createRunnerRegistration,
+  heartbeat,
   registerRunner,
 } from "@lictory/core/factory/runners";
 import {
@@ -443,4 +444,80 @@ test("a person continues a completed session in a new one on its branch, linked 
     .getByRole("button", { name: "Cancel session" })
     .click();
   await expect(header.getByText("Canceled", { exact: true })).toBeVisible();
+});
+
+test("a fleet offers its agents but cannot be chosen as a harness machine", async ({
+  page,
+}) => {
+  const seeded = await seedWorkspace({
+    name: "Factory",
+    key: "FAC",
+    users: ["Ada"],
+  });
+  await withDb(async (db) => {
+    const { token } = await createRunnerRegistration(
+      db,
+      seeded.owner.id,
+      seeded.organizationId,
+      { personal: false },
+    );
+    const machine = {
+      os: "linux",
+      arch: "x64",
+      version: "1",
+      harnesses: [],
+      maxSessions: 2,
+      isolation: "container" as const,
+    };
+    const { credential } = await registerRunner(db, {
+      ...machine,
+      token,
+      name: "Shift",
+    });
+    await heartbeat(db, (await authenticateRunner(db, credential))!, {
+      ...machine,
+      sessions: [],
+      fleet: {
+        url: "https://shift.example.test",
+        rules: {
+          approval: false,
+          fourEyes: false,
+          checks: false,
+          protectedPaths: false,
+        },
+        agents: [
+          {
+            id: "build",
+            name: "Builder",
+            harness: "Claude Code",
+            model: null,
+            minutes: 60,
+            wait: null,
+          },
+        ],
+        repositories: [{ url: null, waits: {} }],
+      },
+    });
+  });
+  await signIn(page, seeded.owner.email);
+  await page.goto(`/${seeded.slug}/factory/agents`);
+  await page.getByRole("button", { name: "New agent" }).first().click();
+  const dialog = page.getByRole("dialog", { name: "New agent" });
+  await dialog.getByRole("button", { name: "Start from scratch" }).click();
+  await dialog.getByText("On a runner", { exact: true }).click();
+  const runs = dialog.getByLabel("Runs", { exact: true });
+  await expect(runs).toContainText("Builder");
+  await runs.click();
+  await page.getByRole("option", { name: "Claude Code", exact: true }).click();
+  await dialog.getByLabel("Runner", { exact: true }).click();
+  await expect(
+    page.getByRole("option", { name: "Any runner that can run it" }),
+  ).toBeVisible();
+  await expect(page.getByRole("option", { name: "Shift" })).toHaveCount(0);
+  await page.keyboard.press("Escape");
+  await runs.click();
+  await page.getByRole("option", { name: /Builder/ }).click();
+  await dialog.getByLabel("Name", { exact: true }).fill("Forge");
+  await dialog.getByRole("button", { name: "Create agent" }).click();
+  await expect(page.getByRole("heading", { name: "Forge" })).toBeVisible();
 });

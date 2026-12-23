@@ -4,6 +4,7 @@ import { Archive, Check, Pencil, Play, Plus, RotateCcw } from "lucide-react";
 import { Textarea } from "@ui-sdk/react/textarea";
 import { callCapability } from "@lictory/core/capabilities/client";
 import {
+  isFleet,
   SESSION_LIMITS,
   type AgentEntity,
   type RunnerEntity,
@@ -828,12 +829,14 @@ export function AgentDialog({
                   <DropdownSelectOption value="">
                     Any runner that can run it
                   </DropdownSelectOption>
-                  {machines.map((runner) => (
-                    <DropdownSelectOption key={runner.id} value={runner.id}>
-                      {runner.name}
-                      {runner.personal ? " (personal)" : ""}
-                    </DropdownSelectOption>
-                  ))}
+                  {own
+                    .filter((runner) => !isFleet(runner))
+                    .map((runner) => (
+                      <DropdownSelectOption key={runner.id} value={runner.id}>
+                        {runner.name}
+                        {runner.personal ? " (personal)" : ""}
+                      </DropdownSelectOption>
+                    ))}
                 </DropdownSelect>
               </div>
             )}
