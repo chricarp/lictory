@@ -43,7 +43,7 @@ void test("a runner projected before fleets existed is an ordinary runner", () =
     ownerId: null,
     revokedAt: null,
     lastSeenAt: new Date().toISOString(),
-  } as unknown as RunnerEntity;
+  } as RunnerEntity;
   assert.equal(isFleet(old), false);
   assert.equal(isFleet({ fleet: null }), false);
   const agent = {
