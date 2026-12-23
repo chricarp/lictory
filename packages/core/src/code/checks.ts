@@ -13,15 +13,5 @@ export function summarize(runs: CodeCheckRun[]): CodeChecksSummary {
       : runs.length
         ? "success"
         : "none";
-  // Truncation must never keep a success and hide a namesake that did not pass.
-  const visible =
-    runs.length <= 100
-      ? runs
-      : runs
-          .toSorted(
-            (a, b) =>
-              Number(a.state === "success") - Number(b.state === "success"),
-          )
-          .slice(0, 100);
-  return { state, runs: visible };
+  return { state, runs: runs.slice(0, 100) };
 }

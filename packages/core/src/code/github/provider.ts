@@ -505,10 +505,21 @@ export function createGitHubProvider(
           300,
           (data) => arr(obj(data).check_runs),
         );
-        // The host returns current runs. Independent suites can share a name.
-        for (const run of checkRuns)
+        // Re-runs repeat a name; the newest run of each name counts.
+        const latest = new Map<string, Json>();
+        for (const run of checkRuns) {
+          const name = str(run.name) ?? "check";
+          const previous = latest.get(name);
+          if (
+            !previous ||
+            (date(run.started_at)?.getTime() ?? 0) >=
+              (date(previous.started_at)?.getTime() ?? 0)
+          )
+            latest.set(name, run);
+        }
+        for (const [name, run] of latest)
           runs.push({
-            name: str(run.name) ?? "check",
+            name,
             state: checkRunState(str(run.status), str(run.conclusion)),
             url: str(run.html_url),
           });

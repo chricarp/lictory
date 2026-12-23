@@ -369,9 +369,17 @@ export function createGitLabProvider(
         `${project(repository)}/repository/commits/${encodeURIComponent(sha)}/statuses?per_page=100`,
         300,
       );
+      // Retried jobs repeat a name; the newest counts.
+      const latest = new Map<string, Json>();
+      for (const s of statuses) {
+        const name = str(s.name) ?? "pipeline";
+        const previous = latest.get(name);
+        if (!previous || (num(s.id) ?? 0) > (num(previous.id) ?? 0))
+          latest.set(name, s);
+      }
       return summarize(
-        statuses.map((s) => ({
-          name: str(s.name) ?? "pipeline",
+        [...latest].map(([name, s]) => ({
+          name,
           state: statusState(str(s.status)),
           url: str(s.target_url),
           ...(s.allow_failure === true ? { required: false } : {}),
