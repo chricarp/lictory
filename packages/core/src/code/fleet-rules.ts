@@ -8,10 +8,10 @@ import { fleetBlocker, personApprovals } from "@lictory/core/code/merge-rules";
 export async function fleetBlockers(
   db: Database | Tx,
   organizationId: string,
-  pullRequests: (typeof s.codePullRequest.$inferSelect)[],
+  prs: (typeof s.codePullRequest.$inferSelect)[],
 ) {
   const blockers = new Map<string, string>();
-  const prs = pullRequests.filter((p) => p.agentSessionId);
+  // A person may have opened a pull request before a fleet worked on it.
   if (!prs.length) return blockers;
   // Revoked ones too: their rules hold for what they made.
   const fleets = await db
@@ -30,6 +30,7 @@ export async function fleetBlockers(
       .select({
         id: s.agentSession.id,
         branch: s.agentSession.branch,
+        pullRequestId: s.agentSession.pullRequestId,
         repositoryId: s.agentSession.repositoryId,
         requestedById: s.agentSession.requestedById,
         runnerId: s.agentSession.runnerId,
@@ -40,9 +41,10 @@ export async function fleetBlockers(
         and(
           eq(s.agentSession.organizationId, organizationId),
           or(
+            inArray(s.agentSession.pullRequestId, ids),
             inArray(
               s.agentSession.id,
-              prs.map((p) => p.agentSessionId!),
+              prs.flatMap((p) => p.agentSessionId ?? []),
             ),
             inArray(
               s.agentSession.branch,

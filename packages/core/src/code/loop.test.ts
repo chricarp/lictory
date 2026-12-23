@@ -1600,6 +1600,49 @@ void test("a link removed while a session waits keeps it from the fleet, with th
   );
 });
 
+void test("a fleet's approval rule follows its push to a pull request a person opened", async () => {
+  const f = await fixture();
+  const { organizationId } = f;
+  const { runner } = await fleetFor(f, { approval: true });
+  const head = "refunds";
+  host.pushBranch(f.repos.pay.externalId, head);
+  await f.service.openPullRequest(
+    { userId: f.ada },
+    {
+      organizationId,
+      repositoryId: f.repositoryIds.pay,
+      head,
+      title: "Refunds",
+    },
+  );
+  await f.outbox.processDue();
+  const [pr] = await f.pullRequests();
+  assert.ok(pr);
+  assert.equal(pr.agentSessionId, null);
+  const session = await startSession(
+    db,
+    { userId: f.ada },
+    {
+      organizationId,
+      agentId: f.forge.id,
+      repositoryId: f.repositoryIds.pay,
+      branch: head,
+      prompt: "Add the refund test.",
+    },
+  );
+  await implement({ ...f, runner }, f.repos.pay);
+  assert.equal((await f.session(session.id)).pullRequestId, pr.id);
+  const updated = await f.service.getPullRequest(
+    { userId: f.ada },
+    organizationId,
+    pr.id,
+  );
+  assert.equal(updated.agentSessionId, null);
+  assert.ok(
+    updated.mergeBlockers.some((reason) => reason.includes("Shift requires")),
+  );
+});
+
 void test("the fleet's four eyes hold Lictory's merges, Autopilot's too, until someone else approves", async () => {
   const f = await fixture();
   const story = await f.agreedStory("Refund retries");

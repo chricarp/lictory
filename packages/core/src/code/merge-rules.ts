@@ -97,12 +97,14 @@ export const personApprovals = (pr: {
 // Null when nothing is missing.
 export function fleetBlocker(
   pr: {
+    id: string;
     agentSessionId: string | null;
     headBranch: string;
     repositoryId: string;
   },
   sessions: readonly {
     id: string;
+    pullRequestId: string | null;
     branch: string | null;
     repositoryId: string | null;
     requestedById: string;
@@ -120,7 +122,10 @@ export function fleetBlocker(
     (x) =>
       !x.readOnly &&
       (x.id === pr.agentSessionId ||
-        (x.branch === pr.headBranch && x.repositoryId === pr.repositoryId)),
+        x.pullRequestId === pr.id ||
+        (!x.pullRequestId &&
+          x.branch === pr.headBranch &&
+          x.repositoryId === pr.repositoryId)),
   );
   const fleets = runners.filter((r) => work.some((x) => x.runnerId === r.id));
   const strict = fleets.find((r) => r.fleet?.rules.fourEyes);
