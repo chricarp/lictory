@@ -1502,6 +1502,8 @@ async function fleetFor(
   const credential = (await authenticateRunner(db, registered.credential))!;
   const beat = async (now: typeof waits) => {
     await heartbeat(db, credential, {
+      os: "linux",
+      arch: "x64",
       version: "1",
       harnesses: [],
       maxSessions: 4,

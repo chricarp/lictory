@@ -2370,6 +2370,7 @@ void test("a queued session waits for a runner when no online runner may take it
   const agent = {
     kind: "runner" as const,
     harness: "claude-code" as const,
+    fleetAgentId: null,
     ownerId: "ada",
     archivedAt: null,
   };
@@ -2379,6 +2380,7 @@ void test("a queued session waits for a runner when no online runner may take it
     lastSeenAt: seen,
     revokedAt: null,
     harnesses: [{ id: "claude-code", version: "2" }],
+    fleet: null,
     ownerId: null,
     ...extra,
   });
