@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
+import { fileURLToPath } from "node:url";
 import { after, before, test } from "node:test";
 import { and, asc, desc, eq } from "drizzle-orm";
 import { drizzle } from "drizzle-orm/postgres-js";
@@ -1126,9 +1127,12 @@ void test("Build: failing checks and the reviewer's requested changes send the i
   // Before activation the API wrote neither the column nor the synced field.
   await client`update agent_session set steered_by = default where organization_id = ${f.organizationId} and id = ${followUp.id}`;
   const key = `session:${followUp.id}`;
+  const backfill = fileURLToPath(
+    import.meta.resolve("../../../../scripts/backfills/session-steering.ts"),
+  );
   await client`update factory_entity set data = data - 'steeredBy', updated_at = '2020-01-01T00:00:00Z' where organization_id = ${f.organizationId} and key = ${key}`;
   for (let i = 0; i < 2; i++) {
-    execFileSync("bun", ["scripts/backfills/session-steering.ts"], {
+    execFileSync("bun", [backfill], {
       env: {
         ...process.env,
         DATABASE_MIGRATION_TARGET: "test",
