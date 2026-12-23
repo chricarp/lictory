@@ -147,8 +147,10 @@ Ready work stays claimable in the Factory queue, with the same reason.
 
 If Shift requires a person's approval, or approval by someone who did not
 start, message, answer or retry the agent, Lictory requires it too before it merges what the fleet made,
-also on Autopilot. Approve the current commit in Lictory. Shift's required checks and protected paths do not apply to
-these merges.
+also on Autopilot. Approve the current commit in Lictory. Shift's required
+checks and protected paths do not stop a person who merges. Autopilot merges
+only when each of those checks passed on the commit, and leaves the merge to a
+person when Shift protects any path.
 
 When a running session loses its machine or its model, it shows **On hold**
 with the reason, and its time limit stands still until it goes on.

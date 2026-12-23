@@ -13,7 +13,7 @@ import {
   linkedProjectIds,
 } from "@lictory/core/code/access";
 import { createConnections } from "@lictory/core/code/connections";
-import { fleetBlockers } from "@lictory/core/code/fleet-rules";
+import { fleetRequirements } from "@lictory/core/code/fleet-rules";
 import { mergeBlockers } from "@lictory/core/code/merge-rules";
 import type {
   CodeMergeMethod,
@@ -81,7 +81,7 @@ export type PullRequestEvidence = {
   agentId: string | null;
   agentSessionId: string | null;
   mergeable: boolean | null;
-  // What the fleet that made it still requires of a person.
+  // What the fleet that made it still requires before Autopilot merges.
   fleetBlocker: string | null;
   connectionId: string;
   checks: CheckEvidence;
@@ -234,7 +234,7 @@ export function createCodeEvidence(db: Database | Tx) {
         organizationId,
         prs.map((p) => ({ repositoryId: p.repositoryId, sha: p.headSha })),
       ),
-      fleetBlockers(db, organizationId, prs),
+      fleetRequirements(db, organizationId, prs),
     ]);
     return prs.map((p) => ({
       pullRequestId: p.id,
@@ -258,7 +258,7 @@ export function createCodeEvidence(db: Database | Tx) {
       agentId: p.agentId,
       agentSessionId: p.agentSessionId,
       mergeable: p.mergeable,
-      fleetBlocker: fleet.get(p.id) ?? null,
+      fleetBlocker: fleet.get(p.id)?.autopilot ?? null,
       connectionId: p.connectionId,
       checks: checkEvidence(
         p.headSha,

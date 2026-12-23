@@ -598,7 +598,13 @@ void test("a green pull request its fleet holds for approval waits on whoever ma
     agentSessionId: "session-1",
     checks: { state: "success", runs: [] },
   });
-  const waiting = (mine: boolean, canMerge: boolean, pr = held) =>
+  const reason = "Shift requires approval.";
+  const waiting = (
+    mine: boolean,
+    canMerge: boolean,
+    pr = held,
+    merge: string | null = reason,
+  ) =>
     codePullRequestAttention({
       pullRequests: [pr],
       userId: me,
@@ -607,7 +613,7 @@ void test("a green pull request its fleet holds for approval waits on whoever ma
       repositoryProjectIds: () => ["native"],
       autonomyLevel: () => "autopilot",
       canMergeProject: () => canMerge,
-      fleetApproval: () => ({ blocker: "Shift requires approval.", mine }),
+      fleetApproval: () => ({ merge, autopilot: reason, mine }),
     }).map((e) => e.reason);
   assert.deepEqual(waiting(true, true), ["review_requested"]);
   // The fleet may also push to a pull request a person opened.
@@ -615,6 +621,12 @@ void test("a green pull request its fleet holds for approval waits on whoever ma
   // The person who asked for the work may not approve it themselves.
   assert.deepEqual(waiting(false, true), []);
   assert.deepEqual(waiting(true, false), []);
+  // Only Autopilot is held, and this one is on it.
+  const linked = pullRequest({
+    agentSessionId: "session-1",
+    links: [{ workItemId: "w", projectId: "native", source: "agent_session" }],
+  });
+  assert.deepEqual(waiting(true, true, linked, null), ["review_requested"]);
 });
 
 void test("codePullRequestAttention surfaces green unblocked agent PRs for owners and Build mergers", () => {

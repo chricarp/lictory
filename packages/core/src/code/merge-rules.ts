@@ -27,7 +27,7 @@ export type MergeCandidate = {
   // its Definition of Done: no reported check is then no evidence, and the
   // merge waits for CI as Autopilot does.
   ciRequired?: boolean;
-  // What the fleet that made it still requires of a person (`fleetBlocker`).
+  // What the fleet that made it still requires of a person (`fleetRequires`).
   fleetBlocker?: string | null;
 };
 
@@ -150,22 +150,49 @@ export function fleetApprovalRefusal(
     : null;
 }
 
-// Lictory merges what a fleet made, so it holds the merge to the approval
-// the fleet's organization requires, however lenient the project here is.
-// Null when nothing is missing.
-export function fleetBlocker(
+// Lictory merges what a fleet made, so it holds the merge to what the
+// fleet's organization requires, however lenient the project here is.
+// `merge`: the approval any merge still needs. `autopilot`: that, or what a
+// person must decide because nothing here proves the fleet's checks passed
+// (`checks`, of the head) and its protected paths were left alone. Null:
+// nothing is missing.
+export function fleetRequires(
   pr: FleetPullRequest,
   sessions: readonly FleetSession[],
   runners: readonly Fleet[],
   approvedBy: readonly string[],
-) {
+  checks: readonly { name: string; state: string }[],
+): { merge: string | null; autopilot: string | null } {
   const { fleets, fourEyes, directed } = fleetWork(pr, sessions, runners);
+  const approved = approvedBy.some((id) => !fourEyes || !directed(id));
+  if (approved) return { merge: null, autopilot: null };
+  const both = (text: string) => ({ merge: text, autopilot: text });
   if (fourEyes)
-    return approvedBy.some((id) => !directed(id))
-      ? null
-      : `${fourEyes.name} requires approval by someone who did not start or steer the agent. Review this commit in Lictory.`;
+    return both(
+      `${fourEyes.name} requires approval by someone who did not start or steer the agent. Review this commit in Lictory.`,
+    );
   const reviewed = fleets.find((r) => r.fleet?.rules.approval);
-  return reviewed && !approvedBy.length
-    ? `${reviewed.name} requires a person's approval in Lictory.`
-    : null;
+  if (reviewed)
+    return both(`${reviewed.name} requires a person's approval in Lictory.`);
+  for (const { name, fleet } of fleets) {
+    if (!fleet) continue;
+    const { rules } = fleet;
+    const unproven = rules.requiredChecks?.filter((required) => {
+      const runs = checks.filter((c) => c.name === required);
+      return !runs.length || runs.some((c) => c.state !== "success");
+    });
+    const reason = rules.protectedPaths
+      ? `${name} protects paths, and Lictory cannot tell whether this changes one.`
+      : rules.checks && !unproven
+        ? `${name} requires checks, and does not say which.`
+        : unproven?.length
+          ? `${name} requires these checks to pass: ${unproven.join(", ")}.`
+          : null;
+    if (reason)
+      return {
+        merge: null,
+        autopilot: `${reason} A person approves or merges it.`,
+      };
+  }
+  return { merge: null, autopilot: null };
 }

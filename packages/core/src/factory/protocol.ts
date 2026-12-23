@@ -365,13 +365,15 @@ export const fleetReport = z.object({
       "Use a fleet address without credentials, query or fragment.",
     ),
   // What its organization requires before a merge. Lictory merges what the
-  // fleet's sessions make, so it applies the first two itself
-  // (`fleetBlocker`); the others it can only name.
+  // fleet's sessions make, so it applies the first two to every merge and
+  // the others to Autopilot's (`fleetRequires`).
   rules: z.object({
     approval: z.boolean(),
     fourEyes: z.boolean(),
     checks: z.boolean(),
     protectedPaths: z.boolean(),
+    // Which checks: without their names nothing here can prove them.
+    requiredChecks: z.array(z.string().min(1).max(200)).max(50).optional(),
   }),
   agents: z
     .array(

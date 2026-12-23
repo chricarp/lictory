@@ -3,7 +3,7 @@ import * as s from "@lictory/core/db/schema";
 import type { Database, Tx } from "@lictory/core/domain/service";
 import {
   fleetApprovalRefusal,
-  fleetBlocker,
+  fleetRequires,
   personApprovals,
 } from "@lictory/core/code/merge-rules";
 
@@ -63,42 +63,60 @@ async function fleetFacts(
   return { fleets, sessions };
 }
 
-// What the fleets that worked on these pull requests still require of a
-// person before a merge (`fleetBlocker`), by pull request.
-export async function fleetBlockers(
+// What the fleets that worked on these pull requests still require before a
+// merge (`fleetRequires`), by pull request.
+export async function fleetRequirements(
   db: Database | Tx,
   organizationId: string,
   prs: PullRequest[],
 ) {
-  const blockers = new Map<string, string>();
+  const required = new Map<string, ReturnType<typeof fleetRequires>>();
   const facts = await fleetFacts(db, organizationId, prs);
-  if (!facts) return blockers;
-  const reviews = await db
-    .select()
-    .from(s.codeReview)
-    .where(
-      and(
-        eq(s.codeReview.organizationId, organizationId),
-        inArray(
-          s.codeReview.pullRequestId,
-          prs.map((p) => p.id),
+  if (!facts) return required;
+  const [reviews, checks] = await Promise.all([
+    db
+      .select()
+      .from(s.codeReview)
+      .where(
+        and(
+          eq(s.codeReview.organizationId, organizationId),
+          inArray(
+            s.codeReview.pullRequestId,
+            prs.map((p) => p.id),
+          ),
+          isNull(s.codeReview.supersededAt),
         ),
-        isNull(s.codeReview.supersededAt),
+      ),
+    db
+      .select()
+      .from(s.codeCommitChecks)
+      .where(
+        and(
+          eq(s.codeCommitChecks.organizationId, organizationId),
+          inArray(
+            s.codeCommitChecks.sha,
+            prs.map((p) => p.headSha),
+          ),
+        ),
+      ),
+  ]);
+  for (const pr of prs)
+    required.set(
+      pr.id,
+      fleetRequires(
+        pr,
+        facts.sessions,
+        facts.fleets,
+        personApprovals({
+          headSha: pr.headSha,
+          reviews: reviews.filter((r) => r.pullRequestId === pr.id),
+        }),
+        checks.find(
+          (c) => c.repositoryId === pr.repositoryId && c.sha === pr.headSha,
+        )?.runs ?? [],
       ),
     );
-  for (const pr of prs) {
-    const blocker = fleetBlocker(
-      pr,
-      facts.sessions,
-      facts.fleets,
-      personApprovals({
-        headSha: pr.headSha,
-        reviews: reviews.filter((r) => r.pullRequestId === pr.id),
-      }),
-    );
-    if (blocker) blockers.set(pr.id, blocker);
-  }
-  return blockers;
+  return required;
 }
 
 // Why this person may not approve this pull request (`fleetApprovalRefusal`).

@@ -210,7 +210,7 @@ export function FleetOffer({ fleet }: { fleet: FleetReport }) {
       })}
       {missing.length > 0 && (
         <li className="text-muted-foreground">
-          Its {missing.join(" and ")} do not apply to merges from Lictory.
+          Its {missing.join(" and ")} hold Autopilot, not a person’s merge.
         </li>
       )}
     </ul>

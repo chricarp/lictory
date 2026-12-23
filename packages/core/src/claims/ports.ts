@@ -208,8 +208,8 @@ export type CodePullRequestEvidence = {
   // The host's review decision is "changes requested". Hosts do not say
   // for which commit, and Lictory does not mirror the review's text.
   hostChangesRequested?: boolean;
-  // What the fleet whose session made it still requires of a person before
-  // a merge, Autopilot's included.
+  // What the fleet whose session made it still requires before Autopilot
+  // merges.
   fleetBlocker?: string | null;
 };
 export type CodeEvidence =

@@ -609,7 +609,7 @@ function Merge({ pr }: { pr: CodePullRequestEntity }) {
   const noteId = useId();
   const { call, error } = useCall(pr);
   const ciRequired = useCiRequired(pr);
-  const { blocker: fleetBlocker } = useFleetApproval()(pr);
+  const { merge: fleetBlocker } = useFleetApproval()(pr);
   const blockers = mergeBlockers({ ...pr, ciRequired, fleetBlocker });
   const rows = requirements(pr, memberName, ciRequired, loginName);
   if (fleetBlocker)
@@ -801,6 +801,7 @@ function useAutopilotGoverns(pr: CodePullRequestEntity) {
 function AutopilotWaits({ pr }: { pr: CodePullRequestEntity }) {
   const policy = useAutopilotGoverns(pr);
   const { agentById } = useFactory();
+  const { merge, autopilot } = useFleetApproval()(pr);
   if (!policy) return null;
   const reviewer = policy.reviewerAgentId
     ? (agentById.get(policy.reviewerAgentId)?.name ?? "the reviewer agent")
@@ -821,7 +822,10 @@ function AutopilotWaits({ pr }: { pr: CodePullRequestEntity }) {
         ? "Waiting: checks are still running."
         : pr.checks.state === "failure"
           ? "Checks are failing."
-          : null;
+          : // The box lists what holds every merge; this holds only Autopilot's.
+            !merge && autopilot
+            ? autopilot
+            : null;
   return (
     <div className="flex items-start gap-2 text-xs" data-autopilot-waits>
       <Bot aria-hidden className="mt-px size-3.5 shrink-0" />

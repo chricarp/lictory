@@ -1714,6 +1714,49 @@ void test("the fleet's four eyes hold Lictory's merges, Autopilot's too, until s
   assert.equal(await merges(), 1);
 });
 
+void test("Autopilot leaves a merge to a person until the fleet's required checks are proven, and always with protected paths", async () => {
+  const cases = [
+    { rules: { checks: true, requiredChecks: ["ci"] }, merges: true },
+    { rules: { checks: true, requiredChecks: ["ci", "audit"] }, merges: false },
+    // An older fleet does not say which checks it requires.
+    { rules: { checks: true }, merges: false },
+    { rules: { protectedPaths: true }, merges: false },
+  ];
+  for (const { rules, merges } of cases) {
+    const f = await fixture();
+    await f.agreedStory("Refund retries");
+    await f.policy("autopilot");
+    const { runner } = await fleetFor(f, rules);
+    assert.equal((await runDispatcher(db)).started, 1);
+    await implement({ ...f, runner }, f.repos.pay);
+    const [pr] = await f.pullRequests();
+    const review = (ctx: CapabilityContext) =>
+      invoke(ctx, "reviewCodePullRequest", {
+        organizationId: f.organizationId,
+        pullRequestId: pr!.id,
+        decision: "approve",
+        expectedHeadSha: pr!.headSha,
+      });
+    const merged = async () => {
+      await runDispatcher(db);
+      return (await f.writes()).some((w) => w.kind === "merge");
+    };
+    await f.ci(f.repos.pay, pr!.number, pr!.headSha, "success");
+    const hawk = await claimAndStart(f.runner, f.hawk.id);
+    await review(context(hawk.principal));
+    assert.equal(await merged(), merges);
+    if (merges) continue;
+    // Nothing keeps a person from merging, and their approval is their word.
+    const { mergeBlockers } = (await invoke(web(f.ada), "getCodePullRequest", {
+      organizationId: f.organizationId,
+      pullRequestId: pr!.id,
+    })) as { mergeBlockers: string[] };
+    assert.deepEqual(mergeBlockers, []);
+    await review(web(f.bo));
+    assert.equal(await merged(), true);
+  }
+});
+
 void test("four eyes: whoever steered the agent cannot approve, though another person asked for the work", async () => {
   const f = await fixture();
   const { runner } = await fleetFor(f, { approval: true, fourEyes: true });

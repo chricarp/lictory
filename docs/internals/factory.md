@@ -512,15 +512,16 @@ is one: rows projected before fleets existed lack the key.
   by address, a repository Code mirrors that its project does not have. If the
   link goes while it waits, no fleet is sent it.
 - **The stricter rules apply.** Lictory merges what a fleet's sessions make.
-  `fleetBlocker` (`code/merge-rules.ts`) holds the merge, a person's or
-  Autopilot's, to the approval and the four eyes the fleet reports. A person approves the current
-  commit in Lictory. With four eyes, `fleetApprovalRefusal`
-  keeps out everyone who directed the agent: who asked for the work, and who sent
-  it a message, answered it (in Lictory, in a discussion it asked in, or on the
-  fleet, by name), interrupted or retried it (`agent_session.steered_by`).
-  Host login preferences establish no identity. The
-  fleet's required checks and protected paths do not apply here; the runner's
-  page says so.
+  `fleetRequires` (`code/merge-rules.ts`) holds every merge to the approval and
+  the four eyes the fleet reports. A person approves the current commit in
+  Lictory; host login preferences establish no identity. With four eyes,
+  `fleetApprovalRefusal` keeps out everyone who directed the agent: who asked for
+  the work, and who sent it a message, answered it (in Lictory, in a discussion it
+  asked in, or on the fleet, by name), interrupted or retried it
+  (`agent_session.steered_by`). Required checks and protected paths hold
+  Autopilot alone: it merges by itself only if each check the fleet names passed
+  on the head commit and the fleet protects no path. Otherwise a person approves
+  or merges.
 - **Not now is not failed.** `release` with a `reason` puts a claimed session
   back in the queue with that reason and its attempt. The same runner is
   offered it again after a minute, twice as long each time in a row (`returns`,
