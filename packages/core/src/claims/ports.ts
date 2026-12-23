@@ -92,7 +92,6 @@ export type FollowUpLaunch = {
   failingChecks: string[];
   // Reviews of the head recorded in Lictory that request changes.
   changesRequested: { by: string; body: string }[];
-  steeredBy: string[];
   // Someone requested changes on the code host (which says neither for
   // which commit nor why).
   hostChangesRequested: boolean;

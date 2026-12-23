@@ -432,7 +432,8 @@ void test("people in linked channels address agents by the Factory's rule; Slack
   });
   const [session] = await f.sessions();
   assert.match(session!.prompt, /draft the rotation runbook/);
-  assert.deepEqual(session!.steeredBy, [f.bo]);
+  // Whoever only talked before the agent was asked did not direct it.
+  assert.deepEqual(session!.steeredBy, []);
   // The quoted thread is Lictory's context, never the person's task.
   assert.doesNotMatch(session!.prompt, /Guest/);
   assert.match(

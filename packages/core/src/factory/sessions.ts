@@ -1259,7 +1259,6 @@ export type ContinuationOptions = {
   // A stable id: a second launch returns the session the first started.
   sessionId?: string;
   title?: string;
-  steeredBy?: string[];
   // Told after the earlier session's quote.
   context?: string;
   startedByPolicy?: StartSessionInput["startedByPolicy"];
@@ -1401,11 +1400,7 @@ export async function continueSession(
         trustedChannel: Boolean(server.channel),
         // The continuation quotes the earlier task and conversation, even
         // when that session never pushed or ran on a different machine.
-        steeredBy: steeredBy(
-          parent,
-          parent.requestedById,
-          ...(server.steeredBy ?? []),
-        ),
+        steeredBy: steeredBy(parent, parent.requestedById),
       },
     );
     // The earlier session's page links to it ("Continued by").

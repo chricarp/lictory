@@ -370,20 +370,12 @@ export async function recoverSteering(
       cross join lateral (${dispatchRetries(organizationId, sql`a.work_item_id`, sql`a.started_by_policy->>'claimId'`, sql`a.created_at`)}) retry
       where a.organization_id = ${organizationId} and a.id in (select id from lineage)
         and a.started_by_policy is not null
-    union
-    select r.reviewer_id from agent_session a
-      join activity h on h.organization_id = a.organization_id and h.work_item_id = a.work_item_id
-        and h.action = 'claim_follow_up' and h.detail->>'agentSessionId' = a.id
-      join code_review r on r.organization_id = a.organization_id
-        and r.pull_request_id = h.detail->>'pullRequestId' and r.head_sha = h.detail->>'headSha'
-      where a.organization_id = ${organizationId} and a.id in (select id from lineage)
-        and r.decision = 'request_changes' and r.agent_id is null
-        and r.created_at <= a.created_at and (r.superseded_at is null or r.superseded_at >= a.created_at)
   `);
   return rows.map((r) => r.person);
 }
 
-// Who directed the agent so far, with these people added.
+// Who directed the agent so far, with these people added. Asking for changes
+// in a review is reviewing, not directing: that reviewer may approve the result.
 export const steeredBy = (
   session: Pick<SessionRow, "steeredBy">,
   ...people: (string | null)[]

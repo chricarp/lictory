@@ -1121,7 +1121,8 @@ void test("Build: failing checks and the reviewer's requested changes send the i
   const followUp = followUps[0]!;
   // Forge for Ada, on the pull request's branch, started by Ada's policy.
   assert.equal(followUp.requestedById, f.ada);
-  assert.deepEqual(new Set(followUp.steeredBy), new Set([f.bo, f.ada]));
+  // Bo asked for changes in a review, so Bo may still approve the result.
+  assert.deepEqual(followUp.steeredBy, [f.ada]);
   // Before activation the API wrote neither the column nor the synced field.
   await client`update agent_session set steered_by = default where organization_id = ${f.organizationId} and id = ${followUp.id}`;
   const key = `session:${followUp.id}`;
@@ -1142,11 +1143,11 @@ void test("Build: failing checks and the reviewer's requested changes send the i
         initial: (await f.session(implemented.sessionId)).steeredBy,
         recovered: new Set(row!.data.steeredBy),
       },
-      { initial: [f.ada], recovered: new Set([f.bo, f.ada]) },
+      { initial: [f.ada], recovered: new Set([f.ada]) },
     );
     assert.deepEqual(
       new Set((await f.session(followUp.id)).steeredBy),
-      new Set([f.bo, f.ada]),
+      new Set([f.ada]),
     );
     // The recent sessions list sorts by this timestamp.
     assert.equal(row!.unchanged, true);
