@@ -375,6 +375,9 @@ export async function planFollowUps(
       rounds: MAX_FOLLOW_UPS,
       failingChecks: pr.checks.failing,
       changesRequested,
+      steeredBy: (pr.changesRequested ?? []).flatMap((r) =>
+        r.agentId ? [] : (r.userId ?? []),
+      ),
       hostChangesRequested,
     };
     if (past.rounds >= MAX_FOLLOW_UPS) {

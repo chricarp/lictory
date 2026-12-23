@@ -424,11 +424,15 @@ void test("people in linked channels address agents by the Factory's rule; Slack
     }),
   );
   assert.ok("message" in root);
+  await f.post(f.bo, "Keep the old key active for a day.", {
+    threadRootId: root.message.id,
+  });
   await f.post(f.ada, `${f.mention} draft the rotation runbook`, {
     threadRootId: root.message.id,
   });
   const [session] = await f.sessions();
   assert.match(session!.prompt, /draft the rotation runbook/);
+  assert.deepEqual(session!.steeredBy, [f.bo]);
   // The quoted thread is Lictory's context, never the person's task.
   assert.doesNotMatch(session!.prompt, /Guest/);
   assert.match(

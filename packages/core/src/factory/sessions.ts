@@ -497,6 +497,7 @@ export async function startSessionIn(
     // The caller chose the channel (the dispatcher's reporting channel, set
     // by a project administrator): the requester need not be a member.
     trustedChannel?: boolean;
+    steeredBy?: string[];
   } = {},
 ) {
   const { organizationId } = input;
@@ -719,6 +720,7 @@ export async function startSessionIn(
         organizationId,
         agentId: agent.id,
         requestedById: actor.userId,
+        steeredBy: options.steeredBy ?? [],
         requestedRunnerId,
         status: "queued",
         title,
@@ -1235,6 +1237,7 @@ export type ContinuationOptions = {
   // A stable id: a second launch returns the session the first started.
   sessionId?: string;
   title?: string;
+  steeredBy?: string[];
   // Told after the earlier session's quote.
   context?: string;
   startedByPolicy?: StartSessionInput["startedByPolicy"];
@@ -1372,7 +1375,7 @@ export async function continueSession(
         sessionId,
       },
       publish,
-      { trustedChannel: Boolean(server.channel) },
+      { trustedChannel: Boolean(server.channel), steeredBy: server.steeredBy },
     );
     // The earlier session's page links to it ("Continued by").
     await projectSession(tx, parent);

@@ -1505,6 +1505,7 @@ void test("follow-ups: failing checks and requested changes send the agent back 
     round: 1,
     rounds: 3,
     failingChecks: ["lint", "test"],
+    steeredBy: [f.bo],
     changesRequested: [
       { by: "Lens", body },
       { by: "Bo", body: "Add a test." },
