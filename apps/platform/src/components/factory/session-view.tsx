@@ -55,7 +55,7 @@ import {
 } from "@lictory/platform/components/shell/approval-request";
 import { AgentActor } from "@lictory/platform/components/identity/actor";
 import { Composer } from "@lictory/platform/components/channels/composer";
-import { harnessLabel } from "@lictory/platform/components/factory/labels";
+import { engineLabel } from "@lictory/platform/components/factory/labels";
 import { WORKS_IN_LICTORY } from "@lictory/platform/components/factory/agent-workplace";
 import { factoryPaths } from "@lictory/platform/components/factory/paths";
 import {
@@ -456,7 +456,7 @@ export function SessionView() {
                 <ExternalLink aria-hidden size={12} />
               </a>
             )}
-            {agent && <Meta>{harnessLabel(agent.harness)}</Meta>}
+            {agent && <Meta>{engineLabel(agent, runner ? [runner] : [])}</Meta>}
           </>
         )}
         {/* A branch exists only in a repository: a session that started

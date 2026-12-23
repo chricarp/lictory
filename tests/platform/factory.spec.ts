@@ -399,7 +399,7 @@ test("a person continues a completed session in a new one on its branch, linked 
   await signIn(page, seeded.owner.email);
   await page.goto(`/${seeded.slug}/factory/sessions/${parent.id}`);
   const header = page.locator("[data-page-header]");
-  const job = page.getByRole("link", { name: "Open Shift job" });
+  const job = page.getByRole("link", { name: "Open in build-1" });
   await expect(job).toHaveAttribute("href", jobUrl);
   await page
     .context()

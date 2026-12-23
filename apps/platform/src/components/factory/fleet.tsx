@@ -2,19 +2,25 @@ import { useId, useState } from "react";
 import { ExternalLink } from "lucide-react";
 import { callCapability } from "@lictory/core/capabilities/client";
 import {
+  isFleet,
   runnerOnline,
-  type AgentEntity,
+  runnerWait,
   type RunnerEntity,
   type SessionEntity,
 } from "@lictory/core/factory/entities";
 import {
-  harnessLabels,
   repositoryName,
   type FleetReport,
+  type WorkWait,
 } from "@lictory/core/factory/protocol";
 import { absoluteTime } from "@lictory/core/lib/work-items";
 import { Button, buttonClass } from "@lictory/ui/button";
+import {
+  DropdownSelect,
+  DropdownSelectOption,
+} from "@lictory/ui/dropdown-select";
 import { Input } from "@lictory/ui/input";
+import { Switch } from "@lictory/ui/switch";
 import { useRouter } from "@lictory/platform/lib/navigation";
 import { useWorkspace } from "@lictory/platform/components/workspace/provider";
 import { factoryPaths } from "@lictory/platform/components/factory/paths";
@@ -26,8 +32,18 @@ import {
 import { useFactory } from "@lictory/platform/components/factory/store";
 
 type Fleet = RunnerEntity & { fleet: FleetReport };
-const isFleet = (runner: RunnerEntity): runner is Fleet =>
-  !runner.revokedAt && runner.fleet !== null;
+type Offered = FleetReport["agents"][number];
+
+export const fleetOf = (runner: RunnerEntity): Fleet | null =>
+  !runner.revokedAt && isFleet(runner) ? runner : null;
+const fleetsIn = (runners: readonly RunnerEntity[]) =>
+  runners.flatMap((r) => fleetOf(r) ?? []);
+
+// "Claude Code · claude-opus-5 · 60 min a session"
+export const fleetAgentDetail = (agent: Offered) =>
+  [agent.harness, agent.model, `${agent.minutes} min a session`]
+    .filter(Boolean)
+    .join(" · ");
 
 // Connects a Shift fleet as an organization runner: its address, then a link
 // that opens Shift with everything filled in, then the runner it registers.
@@ -35,7 +51,7 @@ export function ConnectFleet() {
   const { organization } = useWorkspace();
   const { runners } = useFactory();
   const [address, setAddress] = useState(
-    () => runners.find(isFleet)?.fleet.url ?? "",
+    () => fleetsIn(runners)[0]?.fleet.url ?? "",
   );
   const [offer, setOffer] = useState<{
     link: string;
@@ -47,7 +63,7 @@ export function ConnectFleet() {
   const [pending, setPending] = useState(false);
   const field = useId();
   const connected = offer
-    ? runners.filter(isFleet).find((r) => !offer.known.has(r.id))
+    ? fleetsIn(runners).find((r) => !offer.known.has(r.id))
     : undefined;
   if (connected)
     return (
@@ -137,42 +153,64 @@ export function ConnectFleet() {
   );
 }
 
-// What a fleet takes, and why something it takes does not start now.
+function Wait({ who, wait }: { who?: string; wait: WorkWait }) {
+  return (
+    <span className="block text-[color-mix(in_oklab,var(--warning)_70%,var(--foreground))]">
+      {who && `${who}: `}
+      {wait.text}
+      {wait.until && ` Tries again ${absoluteTime(wait.until)}.`}
+    </span>
+  );
+}
+
+// What a fleet takes, why something it takes does not start now, and which
+// of its rules Lictory's merges leave out.
 export function FleetOffer({ fleet }: { fleet: FleetReport }) {
-  const rows = [
-    ...fleet.agents.map((agent) => ({
-      key: `agent:${agent.name}`,
-      name: agent.name,
-      detail: `${harnessLabels[agent.harness]} · ${agent.model}`,
-      wait: agent.wait,
-    })),
-    ...fleet.repositories.map((repository) => ({
-      key: `repository:${repository.url}`,
-      name: repositoryName(repository.url),
-      detail: null,
-      wait: repository.wait,
-    })),
-  ];
+  const { agents, repositories, rules } = fleet;
+  const nameOf = (id: string) => agents.find((a) => a.id === id)?.name ?? id;
+  const missing = [
+    rules.checks && "required checks",
+    rules.protectedPaths && "protected paths",
+  ].filter(Boolean);
   return (
     <ul className="space-y-1 text-xs">
-      {rows.map((row) => (
-        <li key={row.key} className="break-words">
-          <span className="font-medium">{row.name}</span>
-          {row.detail && (
-            <span className="text-muted-foreground"> {row.detail}</span>
-          )}
-          {row.wait && (
-            <span className="block text-[color-mix(in_oklab,var(--warning)_70%,var(--foreground))]">
-              {row.wait.text}
-              {row.wait.until &&
-                ` Tries again ${absoluteTime(row.wait.until)}.`}
-            </span>
-          )}
+      {agents.map((agent) => (
+        <li key={agent.id} className="break-words">
+          <span className="font-medium">{agent.name}</span>{" "}
+          <span className="text-muted-foreground">
+            {fleetAgentDetail(agent)}
+          </span>
+          {agent.wait && <Wait wait={agent.wait} />}
         </li>
       ))}
-      {fleet.anyRepository && (
+      {repositories.map(({ url, waits }) => {
+        // An agent that starts nowhere says so once, above.
+        const waiting = Object.entries(waits).filter(
+          ([id]) => !agents.find((a) => a.id === id)?.wait,
+        );
+        const [first] = waiting;
+        const same =
+          first !== undefined &&
+          waiting.length === agents.filter((a) => !a.wait).length &&
+          waiting.every(([, wait]) => wait.text === first[1].text);
+        return (
+          <li key={url ?? ""} className="break-words">
+            <span className="font-medium">
+              {url === null ? "Work without a repository" : repositoryName(url)}
+            </span>
+            {same ? (
+              <Wait wait={first[1]} />
+            ) : (
+              waiting.map(([id, wait]) => (
+                <Wait key={id} who={nameOf(id)} wait={wait} />
+              ))
+            )}
+          </li>
+        );
+      })}
+      {missing.length > 0 && (
         <li className="text-muted-foreground">
-          Any repository linked to a project
+          Its {missing.join(" and ")} do not apply to merges from Lictory.
         </li>
       )}
     </ul>
@@ -183,44 +221,49 @@ const TEST_PROMPT =
   "This is a test of the connection. Call listOrganizations with Lictory's tools, then finish with one sentence that says what it returned. Change nothing.";
 
 // Runs a session on the fleet, which proves the way there and back: the
-// claim, the machine, the model and Lictory's tools.
+// claim, the machine, the model and Lictory's tools. An agent of the
+// fleet's nobody here points at yet gets one first.
 export function FleetTest({ runner }: { runner: Fleet }) {
   const { organization, userId } = useWorkspace();
   const { agents } = useFactory();
   const router = useRouter();
+  const ready = runner.fleet.agents.filter(
+    (a) => !runnerWait(runner, { fleetAgentId: a.id }, null),
+  );
+  const [chosen, setChosen] = useState<string | null>(null);
+  const [name, setName] = useState<string | null>(null);
+  const [shared, setShared] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [pending, setPending] = useState(false);
-  const offered = runner.fleet.agents.find((a) => !a.wait);
+  const ids = { agent: useId(), name: useId(), shared: useId() };
+  const offered = ready.find((a) => a.id === chosen) ?? ready[0];
   if (!offered) return null;
-  const runs = (agent: AgentEntity) =>
-    agent.kind === "runner" &&
-    !agent.archivedAt &&
-    (agent.shared || agent.ownerId === userId) &&
-    runner.fleet.agents.some(
-      (a) =>
-        !a.wait &&
-        a.harness === agent.harness &&
-        (!agent.model || a.model === agent.model),
-    );
-  const existing = agents.find(runs);
+  const existing = agents.find(
+    (a) =>
+      a.fleetAgentId === offered.id &&
+      !a.archivedAt &&
+      (a.shared || a.ownerId === userId),
+  );
+  const called = (name ?? offered.name).trim();
   const test = async () => {
     setPending(true);
     setError(null);
     try {
-      let agentId = existing?.id;
-      if (!agentId) {
-        agentId = crypto.randomUUID();
-        const handle = offered.name.toLowerCase().replace(/[^a-z0-9]+/g, "_");
+      const agentId = existing?.id ?? crypto.randomUUID();
+      if (!existing) {
+        const handle = called
+          .toLowerCase()
+          .replace(/[^a-z0-9]+/g, "_")
+          .replace(/^[^a-z]+/, "");
         await callCapability("createAgent", {
           organizationId: organization.id,
           agentId,
           kind: "runner",
-          name: offered.name.slice(0, 60),
-          handle: `${handle.slice(0, 24)}_${agentId.slice(0, 4)}`,
-          harness: offered.harness,
-          model: offered.model,
+          name: called.slice(0, 60),
+          handle: `${handle.slice(0, 24) || "agent"}_${agentId.slice(0, 4)}`,
+          fleetAgentId: offered.id,
           access: "write",
-          shared: true,
+          shared,
         });
       }
       const { session } = await callCapability<{ session: SessionEntity }>(
@@ -228,7 +271,6 @@ export function FleetTest({ runner }: { runner: Fleet }) {
         {
           organizationId: organization.id,
           agentId,
-          runnerId: runner.id,
           title: "Test the connection",
           prompt: TEST_PROMPT,
         },
@@ -240,27 +282,78 @@ export function FleetTest({ runner }: { runner: Fleet }) {
     }
   };
   return (
-    <div className="space-y-2">
+    <form
+      className="space-y-3"
+      onSubmit={(event) => {
+        event.preventDefault();
+        void test();
+      }}
+    >
+      {ready.length > 1 && (
+        <div className="space-y-1.5">
+          <label htmlFor={ids.agent} className="text-[13px] font-medium">
+            Runs
+          </label>
+          <DropdownSelect
+            id={ids.agent}
+            value={offered.id}
+            onValueChange={(id) => {
+              setChosen(id);
+              setName(null);
+            }}
+            className="w-full"
+          >
+            {ready.map((a) => (
+              <DropdownSelectOption key={a.id} value={a.id}>
+                {a.name}
+              </DropdownSelectOption>
+            ))}
+          </DropdownSelect>
+        </div>
+      )}
+      {!existing && (
+        <>
+          <div className="space-y-1.5">
+            <label htmlFor={ids.name} className="text-[13px] font-medium">
+              New agent’s name
+            </label>
+            <Input
+              id={ids.name}
+              value={name ?? offered.name}
+              maxLength={60}
+              onChange={(event) => setName(event.target.value)}
+            />
+          </div>
+          <label
+            htmlFor={ids.shared}
+            className="flex items-center gap-3 text-[13px]"
+          >
+            <Switch
+              id={ids.shared}
+              checked={shared}
+              onCheckedChange={setShared}
+            />
+            Others may start sessions with it
+          </label>
+        </>
+      )}
       <Button
+        type="submit"
         variant="secondary"
         size="sm"
-        disabled={pending || !runnerOnline(runner)}
-        onClick={() => void test()}
+        disabled={pending || !called || !runnerOnline(runner)}
       >
         {pending
           ? "Starting…"
           : existing
             ? `Test with ${existing.name}`
-            : `Create ${offered.name} and test`}
+            : "Create agent and test"}
       </Button>
       {error && (
         <p role="alert" className="text-[13px] text-destructive">
           {error}
         </p>
       )}
-    </div>
+    </form>
   );
 }
-
-export const fleetOf = (runner: RunnerEntity) =>
-  isFleet(runner) ? runner : null;

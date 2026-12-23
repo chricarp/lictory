@@ -242,11 +242,13 @@ function RunnerRow({
   const started = runner.lastSeenAt !== runner.registeredAt;
   const behind =
     !fleet && runnerVersionSkew(runner.version, APP_VERSION) === "behind";
-  const harnesses = runner.harnesses.length
-    ? runner.harnesses
-        .map((h) => harnessLabels[h.id as HarnessId] ?? h.id)
-        .join(", ")
-    : "No harness found";
+  const harnesses = fleet
+    ? fleet.fleet.agents.map((a) => a.name).join(", ") || "No agent"
+    : runner.harnesses.length
+      ? runner.harnesses
+          .map((h) => harnessLabels[h.id as HarnessId] ?? h.id)
+          .join(", ")
+      : "No harness found";
   return (
     <>
       <ListRow
@@ -418,16 +420,18 @@ function RunnerRow({
                 ? `: older than this server (v${APP_VERSION}). Rerun the installer, then restart the service.`
                 : ""}
             </Fact>
-            <Fact label="Harnesses">
-              {runner.harnesses.length
-                ? runner.harnesses
-                    .map(
-                      (h) =>
-                        `${harnessLabels[h.id as HarnessId] ?? h.id}${h.version ? ` ${h.version}` : ""}`,
-                    )
-                    .join(", ")
-                : "None found. Install Claude Code, Codex, OpenCode or Gemini CLI, then restart the runner."}
-            </Fact>
+            {!fleet && (
+              <Fact label="Harnesses">
+                {runner.harnesses.length
+                  ? runner.harnesses
+                      .map(
+                        (h) =>
+                          `${harnessLabels[h.id as HarnessId] ?? h.id}${h.version ? ` ${h.version}` : ""}`,
+                      )
+                      .join(", ")
+                  : "None found. Install Claude Code, Codex, OpenCode or Gemini CLI, then restart the runner."}
+              </Fact>
+            )}
             <Fact label="Isolation">
               {runner.isolation === "container"
                 ? "Container; each session in its own git worktree"

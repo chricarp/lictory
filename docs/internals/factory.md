@@ -333,7 +333,8 @@ A runner agent's sessions have two limits, on the agent
 (`max_work_minutes`, default 120, and `max_concurrent_sessions`, default
 3); its owner changes them in the agent's Edit dialog (audited with the
 agent's other changes). Hosted sessions keep their own budgets
-([hosted sessions](#hosted-sessions)).
+([hosted sessions](#hosted-sessions)), and an agent of a [fleet](#fleets) has
+the fleet's limits instead of these two.
 
 - **Work limit.** A session works while it is assigned or running; time
   waiting on a person and time in the queue do not count. `updateSession`
@@ -457,7 +458,9 @@ behind NAT and proxies. Bodies are JSON (schemas in
 
 | Endpoint                 | Purpose                                                   |
 | ------------------------ | --------------------------------------------------------- |
+| `registration`           | Whose token it is and what is linked there; not spent     |
 | `register`               | Exchange a registration token for a credential            |
+| `revoke`                 | The runner leaves for good: its credential ends           |
 | `heartbeat`              | Report the machine; renew the leases it lists, learn lost |
 | `claim`                  | Long-poll (≤ 25 s) for an assignment                      |
 | `sessions/:id/workspace` | Repository, branch and brokered credentials               |
@@ -482,21 +485,42 @@ limited per client address.
 ### Fleets
 
 A **fleet** (Lictory Shift) is many machines behind one organization runner.
-Its heartbeat carries `fleet`: where it is managed, the agents it runs (name,
-harness, model), the repositories it works in (an address, or
-`host/owner/*`), whether it also takes any other repository, and for each one
-that cannot start now why and until when (`workWait`). `registerResponse`
-says `fleets: true`, so a fleet refuses an older server instead of failing
-its work.
+Its heartbeat carries `fleet` (`FleetReport`): where it is managed, the agents
+it runs (a stable id, and name, harness, model and minutes for people to
+read), the repositories it works in (an address, `host/owner/*`, or null for
+work without one) with the agents that wait there and why (`workWait`), and
+the merge rules of its organization. `isFleet` alone decides whether a runner
+is one: rows projected before fleets existed lack the key.
 
+- **Enrolling.** `registration` tells a fleet whose token it was given and
+  which repositories are linked to projects there, without spending the token,
+  so a person sees both before anything is registered. `revoke` ends the
+  fleet's own runner when it disconnects.
+- **One agent.** An agent runs on a harness or points at one agent of a fleet
+  (`fleet_agent_id`), never both. No other agent stands in for it: when no
+  fleet offers it any more, its sessions wait and say so, and its owner
+  chooses another. Harness, model, work limit and sessions at once are the
+  fleet's ([limits](#limits)).
 - **Offers.** `runnerWait` (`factory/entities.ts`) decides whether a fleet can
-  start a session. The claim asks it for the oldest queued sessions and takes
-  the first that can start; for the others it stores the answer as the
-  session's `waiting_for`, which every surface shows. The Runners page offers
-  the harnesses and models fleets report.
+  start a session of an agent in a repository. The claim asks it for every
+  queued session, oldest first, and takes the first that can start; for the
+  others it stores the answer as the session's `waiting_for`, which every
+  surface and the monitor show. The dispatcher asks it for each project's
+  repository before it claims an item (`waits` on the claims port), so work
+  that cannot start stays claimable; `getDispatchState` says why.
+- **Repositories.** A session is refused when it starts if it names, by id or
+  by address, a repository Code mirrors that its project does not have. If the
+  link goes while it waits, no fleet is sent it.
+- **The stricter rules apply.** Lictory merges what a fleet's sessions make.
+  `fleetBlocker` (`code/merge-rules.ts`) holds the merge, a person's or
+  Autopilot's, to the approval and the four eyes the fleet reports: approvals
+  are people's, and with four eyes not by anyone who asked for the work. The
+  fleet's required checks and protected paths do not apply here; the runner's
+  page says so.
 - **Not now is not failed.** `release` with a `reason` puts a claimed session
-  back in the queue with that reason and its attempt; the same runner is not
-  offered it again for a minute. A `held` status keeps the claim while the
+  back in the queue with that reason and its attempt. The same runner is
+  offered it again after a minute, twice as long each time in a row (`returns`,
+  at most an hour), until a run of ten minutes or a retry starts over. A `held` status keeps the claim while the
   fleet waits for something that passes (a provider, a budget): the session
   reads "On hold" with the reason and its work clock stands still until
   `working`.

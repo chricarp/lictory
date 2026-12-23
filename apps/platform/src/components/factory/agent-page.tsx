@@ -68,7 +68,7 @@ import { agentUsesConnectors } from "@lictory/core/connectors/rules";
 export function AgentPage() {
   const { agent: agentId = "" } = useParams<{ agent: string }>();
   const { organization, userId, isAdmin } = useWorkspace();
-  const { agentById, sessions, complete } = useFactory();
+  const { agentById, sessions, runners, complete } = useFactory();
   const [editing, setEditing] = useState(false);
   const [starting, setStarting] = useState(false);
   const agent = agentById.get(agentId);
@@ -142,7 +142,7 @@ export function AgentPage() {
               </>
             )}
             <span aria-hidden>·</span>
-            <span className="truncate">{agentKindLabel(agent)}</span>
+            <span className="truncate">{agentKindLabel(agent, runners)}</span>
           </span>
         }
         actions={
@@ -316,6 +316,7 @@ function About({
   usageVersion: string;
 }) {
   const { directory } = useWorkspace();
+  const { runners } = useFactory();
   const works = agent.kind === "runner" || agent.kind === "hosted";
   const week = useAgentUsage(works ? agent : null, usageVersion);
   const owner = directory.members.find((m) => m.id === agent.ownerId);
@@ -334,7 +335,7 @@ function About({
     ],
     ...(agent.role ? ([["Role", agent.role]] as [string, ReactNode][]) : []),
     ["Home", homeLabel(agent, directory)],
-    ["Kind", agentKindLabel(agent)],
+    ["Kind", agentKindLabel(agent, runners)],
     ...(agent.model
       ? ([
           [
@@ -531,6 +532,8 @@ const targetNouns: Record<string, string> = {
 // Approval requests only reach people for what the harness asks.
 function WithoutAsking({ agent }: { agent: AgentEntity }) {
   const { runners } = useFactory();
+  if (agent.fleetAgentId)
+    return <span>Decided by the runner that offers it</span>;
   const id = agent.harness;
   if (!id) return <span className="text-muted-foreground">Unknown</span>;
   const harness = harnessLabels[id];

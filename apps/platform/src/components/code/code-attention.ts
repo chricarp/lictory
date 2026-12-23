@@ -15,6 +15,7 @@ import {
   useCodeList,
 } from "@lictory/platform/components/code/store";
 import { useFactory } from "@lictory/platform/components/factory/store";
+import { useFleetApproval } from "@lictory/platform/components/code/fleet-approval";
 import { codePullRequestAttention } from "@lictory/platform/components/code/attention";
 
 // Each project's autonomy level, read once per change for every surface
@@ -44,6 +45,7 @@ export function useCodeAttention() {
   const { repositories, identities, myLogins } = useCodeHosts();
   const { rows: pullRequests } = useCodeList("codePullRequest", "open");
   const { agentById } = useFactory();
+  const fleetApproval = useFleetApproval();
 
   const autonomy = autonomyByProject(view.entities);
   return useMemo(() => {
@@ -61,6 +63,7 @@ export function useCodeAttention() {
       autonomyLevel: (id) => autonomy.get(id) ?? defaultAutonomyPolicy.level,
       canMergeProject: (id) =>
         activeProjects.has(id) && capabilitiesIn(id).changeProperties,
+      fleetApproval,
     }).map((entry) => {
       const pr = entry.pullRequest;
       const agentName =
@@ -85,5 +88,6 @@ export function useCodeAttention() {
     capabilitiesIn,
     memberName,
     agentById,
+    fleetApproval,
   ]);
 }

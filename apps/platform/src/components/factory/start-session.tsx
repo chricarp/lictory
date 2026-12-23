@@ -26,7 +26,7 @@ import { Input, inputClass } from "@lictory/ui/input";
 import { popupContainer } from "@lictory/ui/popup";
 import { Link, useRouter } from "@lictory/platform/lib/navigation";
 import { useWorkspace } from "@lictory/platform/components/workspace/provider";
-import { harnessLabel } from "@lictory/platform/components/factory/labels";
+import { engineLabel } from "@lictory/platform/components/factory/labels";
 import { WORKS_IN_LICTORY } from "@lictory/platform/components/factory/agent-workplace";
 import { factoryPaths } from "@lictory/platform/components/factory/paths";
 import { useFactory } from "@lictory/platform/components/factory/store";
@@ -61,7 +61,7 @@ export function StartSessionDialog({
   prompt?: string;
 }) {
   const { organization, userId, items, projects, directory } = useWorkspace();
-  const { agents } = useFactory();
+  const { agents, runners } = useFactory();
   const router = useRouter();
   const startable = startableAgents(agents, userId);
   const [agentId, setAgentId] = useState<string | null>(initialAgent ?? null);
@@ -189,7 +189,7 @@ export function StartSessionDialog({
                   <span className="ml-auto pl-3 text-xs text-muted-foreground">
                     {agent.kind === "hosted"
                       ? WORKS_IN_LICTORY
-                      : harnessLabel(agent.harness)}
+                      : engineLabel(agent, runners)}
                   </span>
                 </DropdownSelectOption>
               ))}

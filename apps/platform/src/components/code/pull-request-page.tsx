@@ -27,6 +27,7 @@ import {
 import { Tabs, TabsPanel } from "@ui-sdk/react/tabs";
 import { callCapability } from "@lictory/core/capabilities/client";
 import type { CodePullRequestEntity } from "@lictory/core/code/entities";
+import { useFleetApproval } from "@lictory/platform/components/code/fleet-approval";
 import { mergeBlockers, reviewState } from "@lictory/core/code/merge-rules";
 import { effectiveDoneChecks } from "@lictory/core/claims/contracts";
 import type { CodePullRequestFile } from "@lictory/core/code/provider";
@@ -608,8 +609,11 @@ function Merge({ pr }: { pr: CodePullRequestEntity }) {
   const noteId = useId();
   const { call, error } = useCall(pr);
   const ciRequired = useCiRequired(pr);
-  const blockers = mergeBlockers({ ...pr, ciRequired });
+  const { blocker: fleetBlocker } = useFleetApproval()(pr);
+  const blockers = mergeBlockers({ ...pr, ciRequired, fleetBlocker });
   const rows = requirements(pr, memberName, ciRequired, loginName);
+  if (fleetBlocker)
+    rows.push({ key: "fleet", state: "pending", text: fleetBlocker });
   const agentApprovals = pr.reviews.filter(
     (r) => r.current && r.decision === "approve",
   );

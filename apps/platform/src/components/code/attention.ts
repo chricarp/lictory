@@ -51,6 +51,7 @@ export function codePullRequestAttention<PR extends CodePullRequestCandidate>({
   repositoryProjectIds,
   autonomyLevel,
   canMergeProject,
+  fleetApproval,
 }: {
   pullRequests: readonly PR[];
   userId: string;
@@ -59,6 +60,9 @@ export function codePullRequestAttention<PR extends CodePullRequestCandidate>({
   repositoryProjectIds: (repositoryId: string) => readonly string[];
   autonomyLevel: (projectId: string) => AutonomyLevel;
   canMergeProject: (projectId: string) => boolean;
+  // What the fleet that made it requires of a person, and whether my
+  // approval would do.
+  fleetApproval?: (pr: PR) => { blocker: string | null; mine: boolean };
 }): CodePullRequestAttention<PR>[] {
   const logins = new Set([...myLogins].map((login) => login.toLowerCase()));
   const out: CodePullRequestAttention<PR>[] = [];
@@ -84,6 +88,22 @@ export function codePullRequestAttention<PR extends CodePullRequestCandidate>({
     if (!isAgentPr) continue;
 
     const linkedProjects = [...new Set(pr.links.map((l) => l.projectId))];
+    const repoProjects = repositoryProjectIds(pr.repositoryId);
+    const governingProjects =
+      linkedProjects.length > 0 ? linkedProjects : repoProjects;
+    // Its fleet waits for a person's approval, on Autopilot too: it waits on
+    // everyone who may give it.
+    const { blocker: fleetBlocker = null, mine = false } =
+      fleetApproval?.(pr) ?? {};
+    if (fleetBlocker) {
+      if (
+        mine &&
+        pr.checks.state === "success" &&
+        governingProjects.some(canMergeProject)
+      )
+        out.push({ pullRequest: pr, reason: "review_requested" });
+      continue;
+    }
     // Autopilot merges linked agent pull requests itself once required checks
     // pass, matching `useAutopilotGoverns`.
     if (
@@ -96,12 +116,9 @@ export function codePullRequestAttention<PR extends CodePullRequestCandidate>({
       (pr.agentId ? agentOwner(pr.agentId) : undefined) ?? pr.openedById;
     const ownsAgent = ownerId === userId;
 
-    const repoProjects = repositoryProjectIds(pr.repositoryId);
     const canMergeRepo = repoProjects.some((id) => canMergeProject(id));
     if (!canMergeRepo) continue;
 
-    const governingProjects =
-      linkedProjects.length > 0 ? linkedProjects : repoProjects;
     const inBuildWhereCanMerge = governingProjects.some(
       (id) => autonomyLevel(id) === "build" && canMergeProject(id),
     );

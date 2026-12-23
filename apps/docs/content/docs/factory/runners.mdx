@@ -129,14 +129,26 @@ connections in Shift.
 1. Open **Factory → Runners**, choose **Add runner** and **A Shift fleet**,
    and enter your Shift's address.
 2. **Open Shift** opens its settings with this server and a one-time token
-   filled in. Choose there which repositories Lictory may send work for, and
-   connect.
-3. Back in Lictory, start the test session. It works without a repository and
-   changes nothing.
+   filled in. It lists the repositories linked to your projects: remove those
+   Lictory may not send work for, and connect.
+3. Back in Lictory, name your first agent and test it. The test calls one of
+   Lictory's tools and changes nothing.
+
+Each agent that works there runs one of the fleet's agents, which you choose
+under **Runs** in its form. Shift decides that agent's harness, model, time
+limit and how many sessions work at once. If Shift stops offering it, its
+sessions wait until you choose another.
 
 The runner's entry lists the fleet's agents and repositories, and what keeps
 each from starting now. A fleet takes only sessions it can start. The others
 stay queued and show why: a budget, a pause, a repository it does not take.
+Ready work stays claimable in the Factory queue, with the same reason.
+
+If Shift requires a person's approval, or approval by someone who did not ask
+for the work, Lictory requires it too before it merges what the fleet made,
+also on Autopilot. Shift's required checks and protected paths do not apply to
+these merges.
+
 When a running session loses its machine or its model, it shows **On hold**
 with the reason, and its time limit stands still until it goes on.
 

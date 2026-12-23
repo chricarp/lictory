@@ -592,6 +592,29 @@ void test("codePullRequestAttention surfaces review requests until the person re
   );
 });
 
+void test("a green pull request its fleet holds for approval waits on whoever may approve it, on Autopilot too", () => {
+  const held = pullRequest({
+    agentId: "agent-1",
+    agentSessionId: "session-1",
+    checks: { state: "success", runs: [] },
+  });
+  const waiting = (mine: boolean, canMerge: boolean) =>
+    codePullRequestAttention({
+      pullRequests: [held],
+      userId: me,
+      myLogins: new Set<string>(),
+      agentOwner: () => me,
+      repositoryProjectIds: () => ["native"],
+      autonomyLevel: () => "autopilot",
+      canMergeProject: () => canMerge,
+      fleetApproval: () => ({ blocker: "Shift requires approval.", mine }),
+    }).map((e) => e.reason);
+  assert.deepEqual(waiting(true, true), ["review_requested"]);
+  // The person who asked for the work may not approve it themselves.
+  assert.deepEqual(waiting(false, true), []);
+  assert.deepEqual(waiting(true, false), []);
+});
+
 void test("codePullRequestAttention surfaces green unblocked agent PRs for owners and Build mergers", () => {
   const myAgentPr = pullRequest({
     agentId: "forge",

@@ -54,6 +54,7 @@ import { useFactory } from "@lictory/platform/components/factory/store";
 import { startableAgents } from "@lictory/platform/components/factory/start-session-defaults";
 import { waitsForRunner } from "@lictory/core/factory/entities";
 
+type Waiting = { agentId: string; agentName: string; reason: string };
 type Dispatch = {
   workItemId: string;
   failures: number;
@@ -94,6 +95,8 @@ function Queue({ project }: { project: Project }) {
   const label = useAgentLabel();
   const { policy, stored } = useAutonomy(project.id);
   const [dispatch, setDispatch] = useState<Map<string, Dispatch>>(new Map());
+  // Agents of the policy that could not start anything here now.
+  const [waitingAgents, setWaitingAgents] = useState<Waiting[]>([]);
   const [releasing, setReleasing] = useState<ClaimEntity>();
   const canAct =
     capabilitiesIn(project.id).changeProperties || canManage(project.id);
@@ -103,19 +106,24 @@ function Queue({ project }: { project: Project }) {
   const claimProgress = [...claims.values()]
     .map((c) => `${c.id}:${c.lastProgressAt ?? ""}`)
     .join(",");
+  // What a fleet offers decides who waits here, and changes by itself.
+  const fleetOffers = JSON.stringify(runners.map((r) => r.fleet));
   // Backoff is the dispatcher's state, not synchronized: read it again when
   // claims change or after a retry.
   useEffect(() => {
     let current = true;
-    callCapability<{ items: Dispatch[] }>("getDispatchState", {
-      organizationId: organization.id,
-      projectId: project.id,
-    })
-      .then(
-        (result) =>
-          current &&
-          setDispatch(new Map(result.items.map((d) => [d.workItemId, d]))),
-      )
+    callCapability<{ items: Dispatch[]; waiting: Waiting[] }>(
+      "getDispatchState",
+      {
+        organizationId: organization.id,
+        projectId: project.id,
+      },
+    )
+      .then((result) => {
+        if (!current) return;
+        setDispatch(new Map(result.items.map((d) => [d.workItemId, d])));
+        setWaitingAgents(result.waiting);
+      })
       .catch(() => current && setDispatch(new Map()));
     return () => {
       current = false;
@@ -126,6 +134,7 @@ function Queue({ project }: { project: Project }) {
     claims.size,
     claimProgress,
     dispatchVersion,
+    fleetOffers,
   ]);
   const groups = useMemo(() => {
     const claimed: { item: WorkItem; claim: ClaimEntity }[] = [];
@@ -505,6 +514,11 @@ function Queue({ project }: { project: Project }) {
             title="Claimable now"
             icon={<CircleCheck />}
             count={claimableNow.length}
+            note={
+              waitingAgents
+                .map((w) => `${w.agentName} waits: ${w.reason}`)
+                .join(" ") || undefined
+            }
           >
             {claimableNow.map((item) => {
               const held = dispatch.get(item.id);
