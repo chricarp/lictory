@@ -252,11 +252,11 @@ export function sessionOutcome(
 }
 
 // Why a session does not start or go on now, on its row.
-function Wait({ session }: { session: SessionEntity }) {
-  return session.waitingFor ? (
+// A function and not a component: the row gives every part a dot, also an empty one.
+const waitPart = (session: SessionEntity) =>
+  session.waitingFor && (
     <span className="min-w-0 truncate">{session.waitingFor.text}</span>
-  ) : null;
-}
+  );
 
 // One session in a list: the agent, the item key and title, who started it
 // (or what it changed, once finished), its state and when it last moved.
@@ -311,7 +311,7 @@ export function SessionRow({
                 {formatDuration(ran)}
               </span>
             )}
-            <Wait session={session} />
+            {waitPart(session)}
             {finished && (
               <span className="min-w-0 truncate">
                 {sessionOutcome(session)}
@@ -362,7 +362,7 @@ export function SessionRow({
             <span className="flex shrink-0 items-center gap-1">
               started by <SessionStarter session={session} />
             </span>
-            <Wait session={session} />
+            {waitPart(session)}
           </>
         )
       }

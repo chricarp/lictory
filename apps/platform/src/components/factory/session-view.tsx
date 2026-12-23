@@ -583,7 +583,7 @@ export function SessionView() {
           {session.waitingFor.text}
           {session.waitingFor.until && (
             <>
-              {" Until "}
+              {" Tries again "}
               <time dateTime={session.waitingFor.until}>
                 {absoluteTime(session.waitingFor.until)}
               </time>

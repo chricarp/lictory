@@ -579,7 +579,7 @@ function AddRunnerDialog({ onClose }: { onClose: () => void }) {
       width="max-w-2xl"
       footer={
         <Button variant={token ? "primary" : "ghost"} onClick={onClose}>
-          {token ? "Done" : "Cancel"}
+          {token ? "Done" : kind === "fleet" ? "Close" : "Cancel"}
         </Button>
       }
     >

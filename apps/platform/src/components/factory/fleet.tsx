@@ -164,7 +164,8 @@ export function FleetOffer({ fleet }: { fleet: FleetReport }) {
           {row.wait && (
             <span className="block text-[color-mix(in_oklab,var(--warning)_70%,var(--foreground))]">
               {row.wait.text}
-              {row.wait.until && ` Until ${absoluteTime(row.wait.until)}.`}
+              {row.wait.until &&
+                ` Tries again ${absoluteTime(row.wait.until)}.`}
             </span>
           )}
         </li>

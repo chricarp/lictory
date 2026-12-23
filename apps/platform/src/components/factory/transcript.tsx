@@ -76,7 +76,8 @@ export function transcriptItems(events: readonly SessionEventRow[]) {
   for (const event of events) {
     const message = str((event.data as Data).message).trim();
     if (event.type === "error" && message) errors.add(message);
-    if (event.type === "status" && message && errors.has(message)) continue;
+    // A status without words shows nothing, so it takes no row.
+    if (event.type === "status" && (!message || errors.has(message))) continue;
     if (event.type === "tool_call") {
       const id = str((event.data as Data).callId);
       const result = results.get(id) ?? null;
