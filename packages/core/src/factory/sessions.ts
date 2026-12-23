@@ -77,7 +77,11 @@ import {
 import { sessionInstructions } from "@lictory/core/factory/instructions";
 import { steeringText } from "@lictory/core/factory/agents";
 import { composeBriefing } from "@lictory/core/factory/briefing";
-import { runs, type RunnerRow } from "@lictory/core/factory/runners";
+import {
+  requireMachine,
+  runs,
+  type RunnerRow,
+} from "@lictory/core/factory/runners";
 import { signalFactory } from "@lictory/core/factory/signals";
 import {
   appendEvents,
@@ -680,6 +684,7 @@ export async function startSessionIn(
         );
       if (!runner)
         throw new DomainError("validation", "That runner is unavailable.");
+      requireMachine(runner);
       if (runner.ownerId && runner.ownerId !== agent.ownerId)
         throw new DomainError(
           "forbidden",
@@ -1882,25 +1887,46 @@ async function fleetCandidate(
 // Claims the oldest queued session this runner may run, or null.
 export async function claimSession(
   db: Database,
-  runner: RunnerRow,
+  authenticated: RunnerRow,
   now = new Date(),
 ): Promise<Assignment | null> {
   await recoverExpiredSessions(db, {
     now,
-    organizationId: runner.organizationId,
+    organizationId: authenticated.organizationId,
   });
   // Lictory's hosted runner takes hosted agents' sessions and nothing
   // else; a machine takes only runner agents it runs (`runs`).
   for (let attempt = 0; attempt < 5; attempt++) {
     const outcome = await writeAndPublish(
       db,
-      runner.organizationId,
+      authenticated.organizationId,
       async (tx, publish) => {
+        // A poll can outlive a heartbeat or revocation. Serialize claims of
+        // this runner before counting its slots and using its current offer.
+        const [runner] = await tx
+          .select()
+          .from(s.runner)
+          .where(
+            and(
+              eq(s.runner.organizationId, authenticated.organizationId),
+              eq(s.runner.id, authenticated.id),
+              isNull(s.runner.revokedAt),
+            ),
+          )
+          .for("no key update");
+        if (!runner)
+          throw new DomainError(
+            "forbidden",
+            "This runner was revoked. Register the runner again.",
+            undefined,
+            "revoked",
+          );
         const [busy] = await tx
           .select({ count: sql<number>`count(*)::int` })
           .from(s.agentSession)
           .where(
             and(
+              eq(s.agentSession.organizationId, runner.organizationId),
               eq(s.agentSession.runnerId, runner.id),
               inArray(s.agentSession.status, [...SLOT_STATUSES]),
             ),
@@ -1954,6 +1980,7 @@ export async function claimSession(
           .for("update", { of: s.agentSession, skipLocked: true });
         if (!candidate) return { done: true as const };
         const { session, agent } = candidate;
+        requireStep(agentSession, session.status, "assign");
         if (!runner.hosted && !isFleet(runner)) {
           // Claims of one agent's sessions take turns here, so runners
           // claiming at once never exceed its limit together.

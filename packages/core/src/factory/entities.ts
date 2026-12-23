@@ -254,7 +254,8 @@ export function runnerCanRun(
     runnerOnline(runner, now) &&
     (agent.fleetAgentId
       ? !!fleetAgentOf(runner, agent)
-      : runner.harnesses.some((h) => h.id === agent.harness)) &&
+      : !isFleet(runner) &&
+        runner.harnesses.some((h) => h.id === agent.harness)) &&
     (!session.requestedRunnerId || session.requestedRunnerId === runner.id) &&
     (!runner.ownerId || runner.ownerId === agent.ownerId)
   );

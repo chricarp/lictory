@@ -55,6 +55,18 @@ void test("a runner projected before fleets existed is an ordinary runner", () =
   assert.equal(fleetAgentOf(old, agent), undefined);
   assert.equal(runnerWait(old, agent, "https://git.example.test/a/b"), null);
   const session = { requestedRunnerId: null };
+  const fleet = {
+    url: "https://shift.example.test",
+    rules: {
+      approval: false,
+      fourEyes: false,
+      checks: false,
+      protectedPaths: false,
+    },
+    agents: [],
+    repositories: [],
+  };
+  assert.equal(runnerCanRun({ ...old, fleet }, agent, session), false);
   assert.equal(runnerCanRun(old, agent, session), true);
   assert.equal(
     runnerCanRun(old, { ...agent, harness: null, fleetAgentId: "x" }, session),

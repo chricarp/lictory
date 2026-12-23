@@ -10,6 +10,7 @@ import {
   sql,
 } from "drizzle-orm";
 import * as s from "@lictory/core/db/schema";
+import { requireMachine } from "@lictory/core/factory/runners";
 import { recordAuditEvent } from "@lictory/core/domain/audit";
 import { DomainError } from "@lictory/core/domain/errors";
 import {
@@ -210,7 +211,7 @@ async function validate(
     throw new DomainError("validation", "Keep the role under 60 characters.");
   if (input.defaultRunnerId) {
     const [found] = await tx
-      .select({ id: s.runner.id })
+      .select({ fleet: s.runner.fleet })
       .from(s.runner)
       .where(
         and(
@@ -221,6 +222,7 @@ async function validate(
       );
     if (!found)
       throw new DomainError("validation", "That runner is unavailable.");
+    requireMachine(found);
   }
   return resolveHome(tx, organizationId, input, current);
 }
@@ -452,6 +454,7 @@ export async function updateAgent(
         .from(s.agentSession)
         .where(
           and(
+            eq(s.agentSession.organizationId, organizationId),
             eq(s.agentSession.agentId, current.id),
             inArray(s.agentSession.status, [
               "queued",

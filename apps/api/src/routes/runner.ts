@@ -23,7 +23,6 @@ import {
 import {
   authenticateRunner,
   claimProbe,
-  currentRunner,
   describeRegistration,
   heartbeat,
   registerRunner,
@@ -248,12 +247,7 @@ export function runnerRoutes() {
           const probe = await claimProbe(db, runner);
           const due = probe.dueMs !== null && probe.dueMs <= 0;
           if (!probe.queued && !due) return { found: null, dueMs: probe.dueMs };
-          // The offer of a fleet changes while it waits here.
-          const current = runner.fleet
-            ? await currentRunner(db, runner)
-            : runner;
-          if (!current) throw unauthorized();
-          const found = await claimSession(db, current);
+          const found = await claimSession(db, runner);
           return found
             ? { found }
             : { found: null, dueMs: probe.dueMs, ready: true };

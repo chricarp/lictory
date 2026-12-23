@@ -30,6 +30,7 @@ import {
   authenticateRunner,
   heartbeat,
   registerRunner,
+  revokeSelf,
   type RunnerRow,
 } from "@lictory/core/factory/runners";
 import {
@@ -2893,6 +2894,51 @@ void test("a fleet runs the one agent each session names, where that agent may w
     fleetAgentId: "builder-2",
   });
   assert.equal((await claimSession(db, r))!.agent.fleetAgentId, "builder-2");
+});
+
+void test("a claim uses the latest offer and cannot outlive revocation", async () => {
+  const owner = await user("Lea");
+  const org = await organization(owner);
+  const open = {
+    url: "https://shift.example.test",
+    rules: noRules,
+    agents: [offered("builder")],
+    repositories: [{ url: null, waits: {} }],
+  };
+  const fleet = await fleetRunner(owner, org, open);
+  const agent = await createAgent(owner, org, { fleetAgentId: "builder" });
+  const session = await start(owner, org, agent.id);
+  // A heartbeat or a disconnect committed while the claim was polling.
+  await fleet.beat({
+    ...open,
+    agents: [{ ...offered("builder"), wait: wait("Paused.") }],
+  });
+  assert.equal((await claimSession(db, fleet.row))?.sessionId, undefined);
+  assert.equal(await waits(session.id), "Paused.");
+  await fleet.beat(open);
+  await revokeSelf(db, fleet.row);
+  await assert.rejects(claimSession(db, fleet.row), /revoked/);
+  assert.equal((await sessionRow(session.id)).attempts, 0);
+});
+
+void test("a harness agent cannot be pinned to a fleet", async () => {
+  const owner = await user("Lea");
+  const org = await organization(owner);
+  const { row } = await fleetRunner(owner, org, {
+    url: "https://shift.example.test",
+    rules: noRules,
+    agents: [offered("builder")],
+    repositories: [{ url: null, waits: {} }],
+  });
+  const agent = await createAgent(owner, org);
+  await refused(
+    start(owner, org, agent.id, { runnerId: row.id }),
+    "validation",
+  );
+  await refused(
+    createAgent(owner, org, { defaultRunnerId: row.id }),
+    "validation",
+  );
 });
 
 void test("sixty sessions that cannot start keep none behind them waiting", async () => {

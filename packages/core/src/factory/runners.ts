@@ -612,20 +612,13 @@ export function runs(runner: RunnerRow, as: "a" | "agent") {
          and other.fleet->'agents' @> jsonb_build_array(jsonb_build_object('id', ${id})))))`;
 }
 
-// The runner as its last heartbeat left it, for a claim that polls for a
-// while: a fleet's offer changes meanwhile. Null once it is revoked.
-export async function currentRunner(db: Database, runner: RunnerRow) {
-  const [row] = await db
-    .select()
-    .from(s.runner)
-    .where(
-      and(
-        eq(s.runner.organizationId, runner.organizationId),
-        eq(s.runner.id, runner.id),
-        isNull(s.runner.revokedAt),
-      ),
+// A harness agent cannot run on a fleet, even when it reports harnesses.
+export function requireMachine(runner: Pick<RunnerRow, "fleet">) {
+  if (isFleet(runner))
+    throw new DomainError(
+      "validation",
+      "Choose a single machine for this harness or choose a fleet agent instead.",
     );
-  return row ?? null;
 }
 
 // What an idle claim long-poll asks between claims, in one statement:
