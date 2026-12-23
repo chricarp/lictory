@@ -19,6 +19,11 @@ sudo sh setup.sh https://shift.example.com --proxy`,
   },
 } as const;
 
+/** Shown with every command above. With the first release, remove both lines and their readers. */
+export const shiftNoRelease = "No release yet";
+export const shiftNoReleaseNote =
+  "This page is about a running hub. There is no release to install one from.";
+
 export type ShiftCommandName = keyof typeof shiftCommands;
 
 /** Pages of the repository the documentation links to. */

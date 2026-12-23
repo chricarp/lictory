@@ -23,7 +23,7 @@ const softwareNode = {
   "@id": absoluteUrl(`${shift.path}#software`),
   name: shift.name,
   url: absoluteUrl(shift.path),
-  description: shiftHero.lead,
+  description: `${shiftHero.title} ${shiftHero.promise}`,
   applicationCategory: "DeveloperApplication",
   operatingSystem: "Linux (server, Docker); used in a web browser",
   license: "https://opensource.org/license/mit",

@@ -12,29 +12,41 @@ import {
   installUrl,
   repositoryLabel,
   repositoryUrl,
+  shiftDocsUrl,
   tryUrl,
 } from "@lictory/marketing/lib/get-started";
+import { shift } from "@lictory/ui/shift";
 
 // The website's calls to action: try Lictory on your computer (primary),
 // install it on a server (second) or read its code.
 
 export function HeaderGetStartedLinks({ page }: { page: CtaPageType }) {
+  // Shift is another product: its page must not lead to Lictory's trial.
+  const own = page === "shift";
   return (
     <>
       <CtaLink
-        href={repositoryUrl}
-        tracking={{ cta: "github", placement: "header", page }}
+        href={own ? shift.repositoryUrl : repositoryUrl}
+        tracking={{
+          cta: own ? "shift_github" : "github",
+          placement: "header",
+          page,
+        }}
         variant="ghost"
         className="h-9 px-3.5"
       >
         {repositoryLabel}
       </CtaLink>
       <CtaLink
-        href={tryUrl}
-        tracking={{ cta: "get_started", placement: "header", page }}
+        href={own ? shiftDocsUrl : tryUrl}
+        tracking={{
+          cta: own ? "shift_docs" : "get_started",
+          placement: "header",
+          page,
+        }}
         className="h-9 px-4 shadow-none"
       >
-        {getStartedLabel}
+        {own ? "Shift docs" : getStartedLabel}
       </CtaLink>
     </>
   );

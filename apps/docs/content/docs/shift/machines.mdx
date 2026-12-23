@@ -3,10 +3,12 @@ title: Machines
 description: Add Linux machines to Shift, see how many jobs each runs, set what jobs can reach and connect through a company network.
 ---
 
+<ShiftNoRelease />
+
 A **machine** takes jobs from the hub and runs each in a container of its own. It
 only calls out. Nothing connects to it.
 
-![Machines: three builders in the default pool with their last 24 hours and free slots, and a pool for one project only](/screenshots/shift-machines.webp)
+![Machines: four builders in the default pool, one of them offline, with their last 24 hours and free slots, and a pool for one project only](/screenshots/shift-machines.webp)
 
 ## Add a machine
 
@@ -40,6 +42,7 @@ A machine keeps 1 GB for itself. Each job wants 4 GB of memory and two cores.
 
 | Memory | Cores | Jobs at once |
 | ------ | ----- | ------------ |
+| 4 GB   | 2     | 1            |
 | 8 GB   | 4     | 1            |
 | 16 GB  | 8     | 3            |
 | 32 GB  | 16    | 7            |

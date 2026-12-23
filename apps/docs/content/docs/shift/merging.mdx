@@ -29,17 +29,19 @@ on the code host.
 
 ## Rules of a project
 
-A maintainer sets them in the project's **Rules**.
+A maintainer sets them in the project's **Rules**. No check is required until you
+name one: until then, one approval is enough to merge, also from the person who
+started the job. The change then lists "No check on this commit" as open.
 
 ![The rules of the Payments project: the agent for jobs here, instructions, required checks, who merges, the reviewing agent and protected paths](/screenshots/shift-rules.webp)
 
 **Who merges?**
 
-| Choice                               | Merges                                                                                |
-| ------------------------------------ | ------------------------------------------------------------------------------------- |
-| **A person** (default)               | A person, once somebody approved                                                      |
-| **A second person**                  | The same, but the approval must come from somebody who did not start or steer the job |
-| **Shift when all requirements pass** | Shift itself. It needs at least one required check.                                   |
+| Choice                               | Merges                                                                                  |
+| ------------------------------------ | --------------------------------------------------------------------------------------- |
+| **A person** (default)               | A person, once somebody approved                                                        |
+| **A second person**                  | Somebody who did not start or steer the job. That holds for the approval and the merge. |
+| **Shift when all requirements pass** | Shift itself, without an approval. It needs at least one required check.                |
 
 - **Required checks**: their exact names on the code host.
 - **Reviewing agent**: another agent reads each commit and approves or objects.

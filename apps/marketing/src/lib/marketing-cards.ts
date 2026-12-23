@@ -46,7 +46,7 @@ export function roundupCard(path: string) {
 export function shiftCard() {
   return ogCard({
     eyebrow: shift.name,
-    title: shiftHero.cardTitle,
+    title: shiftHero.title,
     subtitle: shiftHero.card,
     footer: [siteCardTagline, `${host}${shift.path}`],
   });

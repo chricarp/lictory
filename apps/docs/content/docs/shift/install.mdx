@@ -3,7 +3,7 @@ title: Install Shift
 description: Try Shift on your own computer with one command, or install the hub on a server and take the four steps to the first job.
 ---
 
-<Callout type="warn" title="From the first release">
+<Callout type="warn" title="No release yet">
   The commands on this page download a release. There is none yet, so they do
   not work today.
 </Callout>
@@ -75,7 +75,8 @@ answers without buffering, allow WebSocket upgrades and set `X-Forwarded-For`.
 ### A private network without HTTPS
 
 `sudo sh setup.sh http://192.168.1.20:4800`. Anyone on that network can read
-passwords, and code hosts cannot call back, so Shift asks them instead.
+passwords, and code hosts cannot call back, so Shift asks them instead. The
+[command line](/shift/cli#get-it) then works with a token only.
 
 ## The first job
 
@@ -88,4 +89,7 @@ answered.
    repository by its address.
 3. **Add a machine.** The console shows the command to run on it.
 4. **Start the first job.** Take something small that
-   [a test can prove](/shift/jobs#start-one).
+   [a test can check](/shift/jobs#start-one).
+
+Next: [your first merged change](/shift/first-change). The sample repository of
+the trial has no code host, so its job ends with "Nobody checked this".

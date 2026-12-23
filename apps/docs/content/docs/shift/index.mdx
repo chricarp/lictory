@@ -1,9 +1,7 @@
 ---
 title: What Shift is
-description: Lictory Shift runs Claude Code, Codex and other coding agents on machines you own and shows what is proven about each change before you merge.
+description: Lictory Shift runs Claude Code, Codex and other coding agents on machines you own and shows the checks and reviews of each change before you merge.
 ---
-
-Agents write it. You merge what's proven.
 
 You say what should change. An agent works on it in a container on a machine you
 own. You get a change with its checks, its reviews and what is still open.
@@ -11,6 +9,8 @@ own. You get a change with its checks, its reviews and what is still open.
 <ShiftStatus />
 
 ![The job Allow partial refunds, ready to merge: 3 checks passed, the agent ran pnpm test and two people approved; nothing is open; below, the commit with Approve and Merge](/screenshots/shift-review.webp)
+
+The pictures in these pages show sample data.
 
 ## How it works
 
@@ -30,8 +30,17 @@ person, issue, schedule, webhook, CLI
 - An **agent** is a coding tool, such as Claude Code, with a model.
 - A **job** is one piece of work on one branch.
 
-Unfinished work is saved to your repository. When a machine dies, another
-continues from the last save.
+Unfinished work is saved to your repository, or on the hub if Shift may not push.
+When a machine dies, another continues from the last save.
+
+## Where things are
+
+| What                                  | Where                                                   |
+| ------------------------------------- | ------------------------------------------------------- |
+| The agent and its tools               | Your machine                                            |
+| Transcripts, diffs, keys, git access  | Your hub. During a job the machine uses the git access. |
+| Code                                  | Your code host, and a copy on the machine               |
+| Prompts, with the code an agent reads | The model provider you choose, or your own model server |
 
 ## With Lictory or without
 
@@ -50,6 +59,9 @@ when you want a fleet with containers, budgets and environments. See
 <Cards>
   <Card title="Install" href="/shift/install">
     Try it on your computer, or set up a server.
+  </Card>
+  <Card title="Your first merged change" href="/shift/first-change">
+    Connect GitHub or GitLab, and go step by step.
   </Card>
   <Card title="Jobs" href="/shift/jobs">
     From a sentence to a change.

@@ -19,12 +19,12 @@ Nobody outside the project has reviewed its security yet.
 | An agent attacks your network      | Its only way out is a proxy that refuses private, loopback and metadata addresses.   |
 | Text talks an agent into something | Text permits nothing. Merges and settings need a person, or a rule a person set.     |
 | A lost machine comes back          | Its lease is over. The hub refuses what it sends.                                    |
-| Something unproven is merged       | Evidence counts only for the exact commit, which the merge names.                    |
+| An unchecked commit is merged      | Evidence counts only for the exact commit, which the merge names.                    |
 | Somebody steals the database       | Credentials are encrypted with a key that is not in it. Tokens are stored as hashes. |
 
 ### See for yourself
 
-In any job, ask the agent to run these:
+In any job on a connection with an API key, ask the agent to run these:
 
 ```sh title="In a job"
 git push origin HEAD:main                    # no such remote

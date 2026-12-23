@@ -111,18 +111,12 @@ function Hero() {
       <div className="hero-copy">
         <div>
           <p className="marker">{shift.name}</p>
-          <h1 id="hero-title">
-            {/* One line per sentence, never a break inside the first. */}
-            {shiftHero.title.split(/(?<=\.) /).map((sentence, index) => (
-              <span key={sentence} className="block">
-                {index ? " " : null}
-                {sentence}
-              </span>
-            ))}
-          </h1>
+          <h1 id="hero-title">{shiftHero.title}</h1>
+          <p className="shift-promise">{shiftHero.promise}</p>
         </div>
         <div className="hero-side">
           <p className="hero-lead">{shiftHero.lead}</p>
+          <p className="shift-why">{shiftHero.whyNow}</p>
           <div className="hero-actions">
             <Actions placement="hero" />
           </div>
@@ -134,7 +128,7 @@ function Hero() {
           </p>
         </div>
       </div>
-      <Tray caption="A finished job: what speaks for its change, what is open, and the exact commit.">
+      <Tray caption="Sample data. A finished job: what speaks for its change, what is open, and the exact commit.">
         <Shot
           name="review"
           size={[2320, 1468]}
@@ -155,12 +149,10 @@ function Hero() {
 }
 
 function Proof({
-  of: { title, body },
-  note,
+  of: { title, body, note },
   children,
 }: {
-  of: { title: string; body: string };
-  note?: string;
+  of: { title: string; body: string; note: string };
   children: ReactNode;
 }) {
   return (
@@ -168,7 +160,7 @@ function Proof({
       <div>
         <h3>{title}</h3>
         <p>{body}</p>
-        {note ? <p className="shift-proof-note">{note}</p> : null}
+        <p className="shift-proof-note">{note}</p>
       </div>
       <div className="shift-panel">{children}</div>
     </li>
@@ -184,15 +176,15 @@ function Proofs() {
     >
       <div className="site-width">
         <div className="section-heading">
-          <p className="marker">Proof</p>
+          <p className="marker">Tests</p>
           <h2 id="proof-title">Try to break it</h2>
-          <p className="section-intro">Three tests you can run yourself.</p>
+          <p className="section-intro">
+            Three tests, and what they look like. They need an installation, and
+            there is no release yet.
+          </p>
         </div>
         <ol>
-          <Proof
-            of={shiftProofs.machine}
-            note="From a test run with a scripted model."
-          >
+          <Proof of={shiftProofs.machine}>
             <Shot
               name="recovered"
               size={[1525, 820]}
@@ -208,10 +200,7 @@ function Proofs() {
               alt="The same change after another push. For it: 3 checks passed. Open: needs a person’s approval, no recorded test after the last edit. The only button is Approve."
             />
           </Proof>
-          <Proof
-            of={shiftProofs.keys}
-            note="With API keys. A subscription differs, see below."
-          >
+          <Proof of={shiftProofs.keys}>
             <pre className="shift-session">
               <code>{shiftKeysSession}</code>
             </pre>
@@ -241,7 +230,7 @@ function Work() {
           Answer a question, review a change. The rest goes on without you.
         </p>
       </div>
-      <Tray caption="Work, the first page: a day on three machines, and what waits for a person.">
+      <Tray caption="Sample data. Work, the first page: a day on three machines, and what waits for a person.">
         <Shot
           name="work"
           size={[2320, 1468]}
@@ -275,9 +264,9 @@ function Status() {
           <p>{shiftStatus.tested}</p>
         </div>
         <div>
-          <h3>Not yet proven</h3>
+          <h3>Still missing</h3>
           <ul>
-            {shiftStatus.unproven.map((item) => (
+            {shiftStatus.untried.map((item) => (
               <li key={item}>{item}</li>
             ))}
           </ul>
@@ -316,8 +305,10 @@ function FinalCta() {
   return (
     <section aria-labelledby="start-title" className="final-cta site-width">
       <div>
-        <h2 id="start-title">Give it one small job</h2>
-        <p>Something a test can prove.</p>
+        <h2 id="start-title">Read it before you run it</h2>
+        <p>
+          There is no release yet. The docs say what holds and what does not.
+        </p>
         <p className="shift-notice">{shiftForkNotice}</p>
       </div>
       <div>

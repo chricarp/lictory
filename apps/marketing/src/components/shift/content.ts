@@ -8,10 +8,12 @@ import { shift, shiftForkNotice, shiftStatus } from "@lictory/ui/shift";
 type Entry = { title: string; body: string };
 
 export const shiftHero = {
-  title: "Agents write it. You merge what’s proven.",
-  lead: "For engineering teams that run more coding agents than they can watch. Claude Code, Codex, Copilot, OpenCode and Pi work on machines you own, and each change comes with its evidence.",
-  cardTitle: "Agents write it. You merge what’s proven.",
-  card: "Coding agents on machines you own. Open source.",
+  title: "Run coding agents on your own servers.",
+  promise: "Merge what you checked.",
+  lead: "For teams that run more agents than they can watch: Claude Code, Codex, Copilot, OpenCode and Pi. Each change shows its checks, its reviews and what is still open.",
+  whyNow:
+    "Agents now work long enough to be left alone. A laptop goes to sleep, and a hosted agent keeps your transcripts with its vendor.",
+  card: "Merge what you checked. Open source.",
 } as const;
 
 /** Why not what a team has today. */
@@ -22,7 +24,7 @@ export const shiftReasons: readonly Entry[] = [
   },
   {
     title: "Not in somebody else’s cloud",
-    body: "Repositories, git credentials and history stay on your servers. Prompts go to the provider you choose, or to your own model server.",
+    body: "The agent’s loop, transcripts and git credentials stay on your servers. Code goes to your code host, and with the prompts to the model you choose.",
   },
   {
     title: "Not on the agent’s word",
@@ -30,21 +32,24 @@ export const shiftReasons: readonly Entry[] = [
   },
 ];
 
-/** What a visitor can try, each shown with what it looked like. */
+/** Three tests, each shown with what it looked like, and what it takes. */
 export const shiftProofs = {
   machine: {
     title: "Kill the machine",
     body: "Unfinished work is saved to your repository. When a machine is silent for 90 seconds, another continues from the last save.",
+    note: "Needs two machines. Shown: a test run with a scripted model.",
   },
   commit: {
     title: "Push one more commit",
-    body: "The approval falls away, and the Merge button with it. Shift merges the commit somebody approved, or nothing.",
+    body: "The approval falls away, and the Merge button with it. Shift merges exactly the commit that met your rules, or nothing.",
+    note: "Needs a connected code host. Shown: sample data.",
   },
   keys: {
     title: "Look for a key",
     body: "An agent has no git credential and no provider key. It gets one for Shift’s model gateway, which ends with its run.",
+    note: "Works in any job with an API key. With a subscription, a job can read its token.",
   },
-} as const satisfies Record<string, Entry>;
+} as const satisfies Record<string, Entry & { note: string }>;
 
 /** What a job answered when asked for credentials, shortened at the dots. */
 export const shiftKeysSession = `$ git push origin HEAD:main
@@ -68,7 +73,7 @@ export const shiftWork: readonly Entry[] = [
   },
   {
     title: "Budgets stop it",
-    body: "In dollars or tokens, by day or month. Once spent, nothing starts and no model answers.",
+    body: "In dollars or tokens, by day or month. Once spent, no job starts and the gateway stops answering. Only a running job on a coding tool’s own sign-in goes on.",
   },
 ];
 
@@ -108,13 +113,18 @@ const bullets = (items: readonly Entry[]) =>
   items.map(({ title, body }) => `- **${title}.** ${body}`).join("\n");
 
 /** The page's copy as Markdown, below its heading. */
-export const shiftMarkdown = () => `**${shiftHero.title}** ${shiftHero.lead}
+export const shiftMarkdown =
+  () => `**${shiftHero.title} ${shiftHero.promise}** ${shiftHero.lead}
+
+${shiftHero.whyNow}
 
 ${bullets(shiftReasons)}
 
 ## Try to break it
 
-${bullets(Object.values(shiftProofs))}
+${Object.values(shiftProofs)
+  .map(({ title, body, note }) => `- **${title}.** ${body} ${note}`)
+  .join("\n")}
 
 \`\`\`text
 ${shiftKeysSession}
@@ -126,9 +136,9 @@ ${bullets(shiftWork)}
 
 ## Where it stands
 
-${shiftStatus.summary} ${shiftStatus.tested} Not yet proven:
+${shiftStatus.summary} ${shiftStatus.tested} Still missing:
 
-${shiftStatus.unproven.map((item) => `- ${item}`).join("\n")}
+${shiftStatus.untried.map((item) => `- ${item}`).join("\n")}
 
 ## Questions
 

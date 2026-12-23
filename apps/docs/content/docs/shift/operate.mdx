@@ -3,6 +3,8 @@ title: Update, back up and troubleshoot
 description: Update Shift, back up and restore it, watch it, open live workspaces and fix common problems.
 ---
 
+<ShiftNoRelease />
+
 Run these on the hub's server, in `/opt/lictory-shift`.
 
 ## Update
@@ -31,7 +33,7 @@ The file leaves out [the two keys](/shift/install#on-a-server) you saved.
 Machines need no backup.
 
 ```sh title="Restore, here or on a new server"
-sudo sh restore.sh lictory-shift-2027-01-31-030000.tar
+sudo sh restore.sh backups/lictory-shift-2027-01-31-030000.tar
 ```
 
 On a new server, unpack the release and write the two keys into `.env` first.

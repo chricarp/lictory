@@ -6,6 +6,8 @@ import { bootstrap, commands, type CliCommand } from "@lictory/docs/lib/cli";
 import {
   shiftCommands,
   shiftLinks,
+  shiftNoRelease,
+  shiftNoReleaseNote,
   type ShiftCommandName,
   type ShiftLinkName,
 } from "@lictory/docs/lib/shift";
@@ -84,17 +86,18 @@ const renderers = {
   SpaceAccess: () => "",
   ShiftCommand: ({ attributes }: Placeholder) => {
     const { code, lang } = shiftCommands[attributes.name as ShiftCommandName];
-    return block(`\`\`\`${lang}\n${code}\n\`\`\``);
+    return block(`${shiftNoRelease}:\n\n\`\`\`${lang}\n${code}\n\`\`\``);
   },
   ShiftForkNotice: () => block(shiftForkNotice),
+  ShiftNoRelease: () => block(`> **${shiftNoRelease}.** ${shiftNoReleaseNote}`),
   ShiftLink: ({ attributes, children }: Placeholder) =>
     `[${children.trim()}](${shiftLinks[attributes.to as ShiftLinkName]})`,
   ShiftStatus: () =>
     block(
       [
-        `> **${shiftStatus.summary}** ${shiftStatus.tested} Not yet proven:`,
+        `> **${shiftStatus.summary}** ${shiftStatus.tested} Still missing:`,
         ">",
-        ...shiftStatus.unproven.map((item) => `> - ${item}`),
+        ...shiftStatus.untried.map((item) => `> - ${item}`),
       ].join("\n"),
     ),
 };
