@@ -68,6 +68,7 @@ import {
 } from "@lictory/core/code/fake-provider";
 import { createCodeIngest, receiveWebhook } from "@lictory/core/code/ingest";
 import { createCodeOutbox } from "@lictory/core/code/outbox";
+import { approvalRefusal } from "@lictory/core/code/fleet-rules";
 import { setCodeSessionHooks } from "@lictory/core/code/hooks";
 import { installCodeLoop } from "@lictory/core/code/loop";
 import { createCodeEvidence } from "@lictory/core/code/ports";
@@ -431,8 +432,13 @@ async function fixture() {
     number: number,
     sha: string,
     state: "success" | "failure" | "pending",
+    ...more: string[]
   ) => {
-    host.setChecks(repo.externalId, sha, [{ name: "ci", state, url: null }]);
+    host.setChecks(
+      repo.externalId,
+      sha,
+      ["ci", ...more].map((name) => ({ name, state, url: null })),
+    );
     await deliver("check_suite", {
       repository: host.repositoryPayload(repo.externalId),
       check_suite: { head_sha: sha, pull_requests: [{ number }] },
@@ -1848,7 +1854,7 @@ void test("the fleet's four eyes hold Lictory's merges, Autopilot's too, until s
   assert.equal(await merges(), 1);
 });
 
-for (const { name, rules, merges } of [
+for (const { name, rules, merges, then } of [
   {
     name: "merges once the fleet's required check passed",
     rules: { checks: true, requiredChecks: ["ci"] },
@@ -1858,6 +1864,8 @@ for (const { name, rules, merges } of [
     name: "waits for a person when a required check never reported",
     rules: { checks: true, requiredChecks: ["ci", "audit"] },
     merges: false,
+    // Their approval says nothing about a check.
+    then: "audit",
   },
   {
     name: "waits for a person when an older fleet does not name its checks",
@@ -1901,6 +1909,9 @@ for (const { name, rules, merges } of [
     })) as { mergeBlockers: string[] };
     assert.deepEqual(mergeBlockers, []);
     await review(web(f.bo));
+    assert.equal(await merged(), !then);
+    if (!then) return;
+    await f.ci(f.repos.pay, pr!.number, pr!.headSha, "success", then);
     assert.equal(await merged(), true);
   });
 
@@ -2021,6 +2032,47 @@ void test("four eyes also counts steering by the previous API", async () => {
     }),
     /started or steered/,
   );
+});
+
+void test("four eyes: whoever opened the pull request a fleet worked on cannot approve it", async () => {
+  const f = await fixture();
+  const { runner } = await fleetFor(f, { fourEyes: true });
+  await invoke(web(f.ada), "updateAgent", {
+    organizationId: f.organizationId,
+    agentId: f.forge.id,
+    shared: true,
+  });
+  await startSession(
+    db,
+    { userId: f.bo },
+    {
+      organizationId: f.organizationId,
+      agentId: f.forge.id,
+      repositoryId: f.repositoryIds.pay,
+      prompt: "Implement the refund endpoint.",
+    },
+  );
+  await implement({ ...f, runner }, f.repos.pay);
+  const [pr] = await f.pullRequests();
+  const refused = async (as: Partial<typeof s.codePullRequest.$inferInsert>) =>
+    (await approvalRefusal(db, f.organizationId, { ...pr!, ...as }, f.ada)) ??
+    null;
+  const byPerson = { agentId: null, agentSessionId: null };
+  // The agent acts for its owner, who did not write this.
+  assert.equal(await refused({ openedById: f.ada }), null);
+  assert.match(
+    (await refused({ ...byPerson, openedById: f.ada }))!,
+    /^You opened/,
+  );
+  const elsewhere = { ...byPerson, openedById: null, authorLogin: "Ada-Dev" };
+  assert.equal(await refused(elsewhere), null);
+  await invoke(web(f.ada), "setCodeHostLogin", {
+    organizationId: f.organizationId,
+    connectionId: f.connectionId,
+    login: "ada-dev",
+  });
+  assert.match((await refused(elsewhere))!, /^You opened/);
+  assert.equal(await refused({ ...elsewhere, authorIsBot: true }), null);
 });
 
 void test("nothing crosses organizations: evidence, workspaces and reviews stay in their tenant", async () => {

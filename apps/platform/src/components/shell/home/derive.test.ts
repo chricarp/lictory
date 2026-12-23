@@ -627,6 +627,9 @@ void test("a green pull request its fleet holds for approval waits on whoever ma
     links: [{ workItemId: "w", projectId: "native", source: "agent_session" }],
   });
   assert.deepEqual(waiting(true, true, linked, null), ["review_requested"]);
+  // A missing check, which an approval does not replace.
+  assert.deepEqual(waiting(false, true, linked, null), ["ready_to_merge"]);
+  assert.deepEqual(waiting(false, false, linked, null), []);
 });
 
 void test("codePullRequestAttention surfaces green unblocked agent PRs for owners and Build mergers", () => {

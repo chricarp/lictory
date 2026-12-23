@@ -1,4 +1,4 @@
-import { and, eq, inArray, isNotNull, isNull, or } from "drizzle-orm";
+import { and, eq, inArray, isNotNull, isNull, or, sql } from "drizzle-orm";
 import { recoverSteering } from "@lictory/core/factory/store";
 import * as s from "@lictory/core/db/schema";
 import {
@@ -77,7 +77,47 @@ async function fleetFacts(
     return null;
   for (const row of sessions)
     row.steeredBy ??= await recoverSteering(db, organizationId, row);
-  return { fleets, sessions };
+  const logins = prs.flatMap((p) =>
+    p.authorIsBot ? [] : (p.authorLogin?.toLowerCase() ?? []),
+  );
+  const identities = logins.length
+    ? await db
+        .select({
+          repositoryId: s.codeRepository.id,
+          userId: s.codeHostIdentity.userId,
+          login: sql<string>`lower(${s.codeHostIdentity.login})`,
+        })
+        .from(s.codeHostIdentity)
+        .innerJoin(
+          s.codeRepository,
+          and(
+            eq(s.codeRepository.organizationId, organizationId),
+            eq(s.codeRepository.connectionId, s.codeHostIdentity.connectionId),
+          ),
+        )
+        .where(
+          and(
+            eq(s.codeHostIdentity.organizationId, organizationId),
+            inArray(sql`lower(${s.codeHostIdentity.login})`, logins),
+            inArray(
+              s.codeRepository.id,
+              prs.map((p) => p.repositoryId),
+            ),
+          ),
+        )
+    : [];
+  // A login is only what a member says it is. It can keep them out, never in.
+  const authored = <P extends PullRequest>(pr: P) => ({
+    ...pr,
+    authorIds: identities
+      .filter(
+        (i) =>
+          i.repositoryId === pr.repositoryId &&
+          i.login === pr.authorLogin?.toLowerCase(),
+      )
+      .map((i) => i.userId),
+  });
+  return { fleets, sessions, authored };
 }
 
 // What the fleets that worked on these pull requests still require before a
@@ -142,7 +182,7 @@ export async function fleetRequirements(
     required.set(
       pr.id,
       fleetRequires(
-        pr,
+        facts.authored(pr),
         facts.sessions,
         facts.fleets,
         personApprovals({
@@ -167,6 +207,12 @@ export async function approvalRefusal(
 ) {
   const facts = await fleetFacts(db, organizationId, [pr]);
   return (
-    facts && fleetApprovalRefusal(pr, facts.sessions, facts.fleets, userId)
+    facts &&
+    fleetApprovalRefusal(
+      facts.authored(pr),
+      facts.sessions,
+      facts.fleets,
+      userId,
+    )
   );
 }

@@ -116,6 +116,11 @@ type FleetPullRequest = {
   agentSessionId: string | null;
   headBranch: string;
   repositoryId: string;
+  // Who opened it, and the agent that did it for them.
+  openedById?: string | null;
+  agentId?: string | null;
+  // Members whose host account opened it.
+  authorIds?: readonly string[];
 };
 type FleetSession = {
   id: string;
@@ -165,10 +170,16 @@ function fleetWork(
           (x.revokedAt && x.fleet && x.fleet.url === r.fleet?.url),
       ),
   );
+  const opened = (userId: string) =>
+    !pr.agentId &&
+    !pr.agentSessionId &&
+    (pr.openedById === userId || !!pr.authorIds?.includes(userId));
   return {
     fleets,
     fourEyes: fleets.find((r) => r.fleet?.rules.fourEyes),
+    opened,
     directed: (userId: string) =>
+      opened(userId) ||
       work.some(
         (x) => x.requestedById === userId || x.steeredBy?.includes(userId),
       ),
@@ -176,25 +187,26 @@ function fleetWork(
 }
 
 // Why this person may not approve what a fleet made: with four eyes, nobody
-// who directed the agent does. Null: they may.
+// who opened the pull request or directed the agent does. Null: they may.
 export function fleetApprovalRefusal(
   pr: FleetPullRequest,
   sessions: readonly FleetSession[],
   runners: readonly Fleet[],
   userId: string,
 ) {
-  const { fourEyes, directed } = fleetWork(pr, sessions, runners);
+  const { fourEyes, directed, opened } = fleetWork(pr, sessions, runners);
   return fourEyes && directed(userId)
-    ? `You started or steered the agent, so ${fourEyes.name} needs someone else's approval.`
+    ? `You ${opened(userId) ? "opened this pull request" : "started or steered the agent"}, so ${fourEyes.name} needs someone else's approval.`
     : null;
 }
 
 // Lictory merges what a fleet made, so it holds the merge to what the
 // fleet's organization requires, however lenient the project here is.
-// `merge`: the approval any merge still needs. `autopilot`: that, or what a
-// person must decide because nothing here proves the fleet's checks passed
-// (`checks`, of the head) and its protected paths were left alone. Null:
-// nothing is missing.
+// `merge`: the approval any merge still needs. `autopilot`: that, a check the
+// fleet names that has not passed (`checks`, of the head), or what a person must
+// decide because Lictory cannot judge it: protected paths, and checks without a
+// name. An approval settles those, never a check that has a name. Null: nothing
+// is missing.
 export function fleetRequires(
   pr: FleetPullRequest,
   sessions: readonly FleetSession[],
@@ -204,29 +216,31 @@ export function fleetRequires(
 ): { merge: string | null; autopilot: string | null } {
   const { fleets, fourEyes, directed } = fleetWork(pr, sessions, runners);
   const approved = approvedBy.some((id) => !fourEyes || !directed(id));
-  if (approved) return { merge: null, autopilot: null };
   const both = (text: string) => ({ merge: text, autopilot: text });
-  if (fourEyes)
+  if (!approved && fourEyes)
     return both(
-      `${fourEyes.name} requires approval by someone who did not start or steer the agent. Review this commit in Lictory.`,
+      `${fourEyes.name} requires approval by someone who did not open this or start or steer the agent. Review this commit in Lictory.`,
     );
   const reviewed = fleets.find((r) => r.fleet?.rules.approval);
-  if (reviewed)
+  if (!approved && reviewed)
     return both(`${reviewed.name} requires a person's approval in Lictory.`);
   for (const { name, fleet } of fleets) {
-    if (!fleet) continue;
-    const { rules } = fleet;
-    const unproven = rules.requiredChecks?.filter((required) => {
+    const unproven = fleet?.rules.requiredChecks?.filter((required) => {
       const runs = checks.filter((c) => c.name === required);
       return !runs.length || runs.some((c) => c.state !== "success");
     });
-    const reason = rules.protectedPaths
+    if (unproven?.length)
+      return {
+        merge: null,
+        autopilot: `${name} requires these checks to pass: ${unproven.join(", ")}. Otherwise a person merges it.`,
+      };
+  }
+  for (const { name, fleet } of approved ? [] : fleets) {
+    const reason = fleet?.rules.protectedPaths
       ? `${name} protects paths, and Lictory cannot tell whether this changes one.`
-      : rules.checks && !unproven
+      : fleet?.rules.checks && !fleet.rules.requiredChecks
         ? `${name} requires checks, and does not say which.`
-        : unproven?.length
-          ? `${name} requires these checks to pass: ${unproven.join(", ")}.`
-          : null;
+        : null;
     if (reason)
       return {
         merge: null,

@@ -103,11 +103,15 @@ export function codePullRequestAttention<PR extends CodePullRequestCandidate>({
     const fleet = fleetApproval?.(pr);
     if (fleet?.merge || (onAutopilot && fleet?.autopilot)) {
       if (
-        fleet.mine &&
         pr.checks.state === "success" &&
         governingProjects.some(canMergeProject)
-      )
-        out.push({ pullRequest: pr, reason: "review_requested" });
+      ) {
+        if (fleet.mine)
+          out.push({ pullRequest: pr, reason: "review_requested" });
+        // A check it names never passed, and no approval changes that.
+        else if (!fleet.merge && !mergeBlockers(pr).length)
+          out.push({ pullRequest: pr, reason: "ready_to_merge" });
+      }
       continue;
     }
     if (!isAgentPr || onAutopilot) continue;
