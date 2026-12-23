@@ -1,7 +1,6 @@
 import { useCallback } from "react";
 import { fleetBlocker, personApprovals } from "@lictory/core/code/merge-rules";
 import type { CodePullRequestEntity } from "@lictory/core/code/entities";
-import { useLoginMember } from "@lictory/platform/components/code/host-login";
 import { useFactory } from "@lictory/platform/components/factory/store";
 import { useWorkspace } from "@lictory/platform/components/workspace/provider";
 
@@ -11,10 +10,9 @@ import { useWorkspace } from "@lictory/platform/components/workspace/provider";
 export function useFleetApproval() {
   const { userId } = useWorkspace();
   const { sessions, runners } = useFactory();
-  const memberOf = useLoginMember();
   return useCallback(
     (pr: CodePullRequestEntity) => {
-      const approvals = personApprovals(pr, memberOf);
+      const approvals = personApprovals(pr);
       const blocker = fleetBlocker(pr, sessions, runners, approvals);
       return {
         blocker,
@@ -23,6 +21,6 @@ export function useFleetApproval() {
           fleetBlocker(pr, sessions, runners, [...approvals, userId]) === null,
       };
     },
-    [sessions, runners, memberOf, userId],
+    [sessions, runners, userId],
   );
 }

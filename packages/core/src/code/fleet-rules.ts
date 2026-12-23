@@ -25,7 +25,7 @@ export async function fleetBlockers(
     );
   if (!fleets.length) return blockers;
   const ids = prs.map((p) => p.id);
-  const [sessions, reviews, identities] = await Promise.all([
+  const [sessions, reviews] = await Promise.all([
     db
       .select({
         id: s.agentSession.id,
@@ -61,50 +61,16 @@ export async function fleetBlockers(
           isNull(s.codeReview.supersededAt),
         ),
       ),
-    db
-      .select({
-        repositoryId: s.codeRepository.id,
-        login: s.codeHostIdentity.login,
-        userId: s.codeHostIdentity.userId,
-      })
-      .from(s.codeHostIdentity)
-      .innerJoin(
-        s.codeRepository,
-        and(
-          eq(
-            s.codeRepository.organizationId,
-            s.codeHostIdentity.organizationId,
-          ),
-          eq(s.codeRepository.connectionId, s.codeHostIdentity.connectionId),
-        ),
-      )
-      .where(
-        and(
-          eq(s.codeHostIdentity.organizationId, organizationId),
-          inArray(
-            s.codeRepository.id,
-            prs.map((p) => p.repositoryId),
-          ),
-        ),
-      ),
   ]);
   for (const pr of prs) {
     const blocker = fleetBlocker(
       pr,
       sessions,
       fleets,
-      personApprovals(
-        {
-          ...pr,
-          reviews: reviews.filter((r) => r.pullRequestId === pr.id),
-        },
-        (login) =>
-          identities.find(
-            (i) =>
-              i.repositoryId === pr.repositoryId &&
-              i.login.toLowerCase() === login.toLowerCase(),
-          )?.userId ?? null,
-      ),
+      personApprovals({
+        headSha: pr.headSha,
+        reviews: reviews.filter((r) => r.pullRequestId === pr.id),
+      }),
     );
     if (blocker) blockers.set(pr.id, blocker);
   }

@@ -444,6 +444,7 @@ async function fixture() {
     run,
     repos,
     repositoryIds,
+    connectionId: connected.connectionId,
     service,
     outbox,
     deliver,
@@ -1627,6 +1628,20 @@ void test("the fleet's four eyes hold Lictory's merges, Autopilot's too, until s
     }),
     /Shift requires approval/,
   );
+  // The host login is a preference, editable by agents. It cannot turn
+  // a host verdict into Bo's decision on this head.
+  await invoke(context(hawk.principal), "setCodeHostLogin", {
+    organizationId: f.organizationId,
+    connectionId: f.connectionId,
+    login: "review-bot",
+  });
+  host.approve(f.repos.pay.externalId, pr!.number, "review-bot");
+  await f.deliver("pull_request", {
+    repository: host.repositoryPayload(f.repos.pay.externalId),
+    pull_request: { number: pr!.number },
+  });
+  assert.match((await blockers())[0]!, /^Shift requires approval by someone/);
+  assert.equal(await merges(), 0);
   // Autopilot was not refused, which it would never retry: it waits.
   assert.equal(
     (

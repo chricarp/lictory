@@ -74,31 +74,23 @@ export function mergeBlockers(pr: MergeCandidate): string[] {
   return blockers;
 }
 
-// The people who approve the head: in Lictory without an agent, or on the
-// code host with a login a member linked. An unknown login is nobody a rule
-// about people can rest on.
-export const personApprovals = (
-  pr: {
+// Host logins are preferences a member or their agent can edit. Only
+// a review here identifies both the person and the commit they approved.
+export const personApprovals = (pr: {
+  headSha: string;
+  reviews: readonly {
+    decision: "approve" | "request_changes";
     headSha: string;
-    approvedBy: readonly string[];
-    reviews: readonly {
-      decision: "approve" | "request_changes";
-      headSha: string;
-      agentId: string | null;
-      reviewerId: string | null;
-    }[];
-  },
-  memberOf: (login: string) => string | null,
-) =>
-  [
-    ...pr.reviews
-      .filter(
-        (r) =>
-          r.decision === "approve" && r.headSha === pr.headSha && !r.agentId,
-      )
-      .map((r) => r.reviewerId),
-    ...pr.approvedBy.map(memberOf),
-  ].filter((id): id is string => id !== null);
+    agentId: string | null;
+    reviewerId: string | null;
+  }[];
+}) =>
+  pr.reviews
+    .filter(
+      (r) => r.decision === "approve" && r.headSha === pr.headSha && !r.agentId,
+    )
+    .map((r) => r.reviewerId)
+    .filter((id): id is string => id !== null);
 
 // Lictory merges what a fleet made, so it holds the merge to the approval
 // the fleet's organization requires, however lenient the project here is.
@@ -135,9 +127,9 @@ export function fleetBlocker(
   if (strict)
     return approvedBy.some((id) => work.every((x) => x.requestedById !== id))
       ? null
-      : `${strict.name} requires approval by someone who did not ask for the work.`;
+      : `${strict.name} requires approval by someone who did not ask for the work. Review this commit in Lictory.`;
   const reviewed = fleets.find((r) => r.fleet?.rules.approval);
   return reviewed && !approvedBy.length
-    ? `${reviewed.name} requires a person's approval.`
+    ? `${reviewed.name} requires a person's approval in Lictory.`
     : null;
 }
