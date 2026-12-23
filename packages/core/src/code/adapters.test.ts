@@ -7,6 +7,7 @@ import {
   createGitHubProvider,
 } from "@lictory/core/code/github/provider";
 import { createGitLabProvider } from "@lictory/core/code/gitlab/provider";
+import { summarize } from "@lictory/core/code/checks";
 import { CodeHostError } from "@lictory/core/code/provider";
 
 // A scripted host: answers by method and path, records every request.
@@ -394,4 +395,65 @@ void test("Bitbucket: a refused OAuth consumer says what to fix", async () => {
       e.kind === "validation" &&
       e.message.includes("private consumer"),
   );
+});
+
+void test("checks sharing a name cannot hide a skipped or pending run", async () => {
+  const host = scripted({
+    "GET /repos/acme/pay/commits/head/check-runs": () =>
+      Response.json({
+        check_runs: [
+          {
+            name: "ci",
+            status: "completed",
+            conclusion: "skipped",
+            check_suite: { id: 1 },
+          },
+          {
+            name: "ci",
+            status: "completed",
+            conclusion: "success",
+            check_suite: { id: 2 },
+          },
+        ],
+      }),
+    "GET /repos/acme/pay/commits/head/status": () =>
+      Response.json({ statuses: [] }),
+    "GET /api/v4/projects/1/repository/commits/head/statuses": () =>
+      Response.json([
+        { id: 1, name: "ci", status: "pending", pipeline_id: 1 },
+        { id: 2, name: "ci", status: "success", pipeline_id: 2 },
+      ]),
+  });
+  const repository = { externalId: "1", fullName: "acme/pay" };
+  const options = { fetch: host.fetch, ...noSleep };
+  const states = async (
+    provider: ReturnType<typeof createGitHubProvider>,
+    baseUrl: string,
+  ) =>
+    (
+      await provider.getChecks(
+        { baseUrl, authKind: "token", credential: { token: "example" } },
+        repository,
+        "head",
+      )
+    ).runs.map((r) => r.state);
+  assert.deepEqual(
+    [
+      await states(createGitHubProvider(options), "https://github.com"),
+      await states(createGitLabProvider(options), "https://gitlab.com"),
+    ],
+    [
+      ["neutral", "success"],
+      ["pending", "success"],
+    ],
+  );
+});
+
+void test("a truncated list cannot turn a required check with a neutral run green", () => {
+  const good = { name: "ci", state: "success" as const, url: null };
+  const { runs } = summarize([
+    ...Array.from({ length: 100 }, () => good),
+    { ...good, state: "neutral" },
+  ]);
+  assert.ok(runs.some((r) => r.state === "neutral"));
 });
