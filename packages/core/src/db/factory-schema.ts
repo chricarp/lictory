@@ -354,7 +354,8 @@ export const agentSession = pgTable(
     // Everyone else whose words directed the agent: messages, answers,
     // interruptions and retries. A fleet's four eyes discount their
     // approval (`fleetRequires`).
-    steeredBy: text("steered_by").array().notNull().default([]),
+    // Null until a previous API's session has been backfilled.
+    steeredBy: text("steered_by").array(),
     // Set when an autonomy policy started the session (the dispatcher, or
     // Code's reviewer dispatch): the policy level and the administrator who
     // set it, to whom the start is attributed. `claimId`: the dispatcher's

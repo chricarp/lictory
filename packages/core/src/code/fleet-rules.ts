@@ -1,4 +1,5 @@
 import { and, eq, inArray, isNotNull, isNull, or } from "drizzle-orm";
+import { recoverSteering } from "@lictory/core/factory/store";
 import * as s from "@lictory/core/db/schema";
 import type { Database, Tx } from "@lictory/core/domain/service";
 import {
@@ -65,6 +66,10 @@ async function fleetFacts(
         ),
       ),
     );
+  if (!sessions.some((row) => fleets.some((f) => f.id === row.runnerId)))
+    return null;
+  for (const row of sessions)
+    row.steeredBy ??= await recoverSteering(db, organizationId, row);
   return { fleets, sessions };
 }
 

@@ -15518,8 +15518,7 @@
           "name": "steered_by",
           "type": "text[]",
           "primaryKey": false,
-          "notNull": true,
-          "default": "'{}'"
+          "notNull": false
         },
         "started_by_policy": {
           "name": "started_by_policy",

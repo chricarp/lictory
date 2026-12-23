@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { execFileSync } from "node:child_process";
 import { after, before, test } from "node:test";
 import { and, asc, desc, eq } from "drizzle-orm";
 import { drizzle } from "drizzle-orm/postgres-js";
@@ -27,6 +28,7 @@ import { claimPorts, resetClaimPorts } from "@lictory/core/claims/ports";
 import { runDispatcher } from "@lictory/core/claims/dispatcher";
 import { defaultAutonomyPolicy } from "@lictory/core/claims/contracts";
 import {
+  retryDispatch,
   followDefinitionOfDone,
   setAutonomyPolicy,
   setDefinitionOfDone,
@@ -1065,6 +1067,24 @@ void test("Build: the reviewer agent reviews each head, the Definition of Done f
 void test("Build: failing checks and the reviewer's requested changes send the implementer back to its own pull request, once per head", async () => {
   const f = await fixture();
   const story = await f.agreedStory("Refund retries");
+  const retry = async () => {
+    await db.insert(s.dispatchBackoff).values({
+      organizationId: f.organizationId,
+      workItemId: story.workItemId,
+      failures: 1,
+      lastError: "No slot.",
+      nextAttemptAt: new Date(Date.now() + 60_000),
+    });
+    await retryDispatch(
+      db,
+      { userId: f.ada },
+      {
+        organizationId: f.organizationId,
+        workItemId: story.workItemId,
+      },
+    );
+  };
+  await retry();
   await f.policy("build");
   await runDispatcher(db);
   const implemented = await implement(f, f.repos.pay);
@@ -1082,6 +1102,14 @@ void test("Build: failing checks and the reviewer's requested changes send the i
     body,
     expectedHeadSha: pr.headSha,
   });
+  await invoke(web(f.bo), "reviewCodePullRequest", {
+    organizationId: f.organizationId,
+    pullRequestId: pr.id,
+    decision: "request_changes",
+    body: "Include the transaction date.",
+    expectedHeadSha: pr.headSha,
+  });
+  await retry();
   await f.ci(f.repos.pay, pr.number, pr.headSha, "failure");
   assert.equal((await runDispatcher(db)).followUps, 1);
   assert.equal((await runDispatcher(db)).followUps, 0, "once per head");
@@ -1093,6 +1121,36 @@ void test("Build: failing checks and the reviewer's requested changes send the i
   const followUp = followUps[0]!;
   // Forge for Ada, on the pull request's branch, started by Ada's policy.
   assert.equal(followUp.requestedById, f.ada);
+  assert.deepEqual(new Set(followUp.steeredBy), new Set([f.bo, f.ada]));
+  // Before activation the API wrote neither the column nor the synced field.
+  await client`update agent_session set steered_by = default where organization_id = ${f.organizationId} and id = ${followUp.id}`;
+  const key = `session:${followUp.id}`;
+  await client`update factory_entity set data = data - 'steeredBy', updated_at = '2020-01-01T00:00:00Z' where organization_id = ${f.organizationId} and key = ${key}`;
+  for (let i = 0; i < 2; i++) {
+    execFileSync("bun", ["scripts/backfills/session-steering.ts"], {
+      env: {
+        ...process.env,
+        DATABASE_MIGRATION_TARGET: "test",
+        DATABASE_MIGRATION_URL: url.toString(),
+      },
+    });
+    const [row] = await client<
+      { data: { steeredBy: string[] }; unchanged: boolean }[]
+    >`select data, updated_at = '2020-01-01T00:00:00Z' as unchanged from factory_entity where organization_id = ${f.organizationId} and key = ${key}`;
+    assert.deepEqual(
+      {
+        initial: (await f.session(implemented.sessionId)).steeredBy,
+        recovered: new Set(row!.data.steeredBy),
+      },
+      { initial: [f.ada], recovered: new Set([f.bo, f.ada]) },
+    );
+    assert.deepEqual(
+      new Set((await f.session(followUp.id)).steeredBy),
+      new Set([f.bo, f.ada]),
+    );
+    // The recent sessions list sorts by this timestamp.
+    assert.equal(row!.unchanged, true);
+  }
   assert.equal(followUp.workItemId, story.workItemId);
   assert.equal(followUp.repositoryId, pr.repositoryId);
   assert.equal(followUp.branch, pr.headBranch);
@@ -1874,6 +1932,44 @@ void test("four eyes: whoever steered the agent cannot approve, though another p
   });
   await approve(f.cy);
   await merge();
+});
+
+void test("four eyes also counts steering by the previous API", async () => {
+  const f = await fixture();
+  const { runner } = await fleetFor(f, { fourEyes: true });
+  await invoke(web(f.ada), "updateAgent", {
+    organizationId: f.organizationId,
+    agentId: f.forge.id,
+    shared: true,
+  });
+  const session = await startSession(
+    db,
+    { userId: f.bo },
+    {
+      organizationId: f.organizationId,
+      agentId: f.forge.id,
+      repositoryId: f.repositoryIds.pay,
+      prompt: "Fix it.",
+    },
+  );
+  await invoke(web(f.ada), "sendAgentSessionMessage", {
+    organizationId: f.organizationId,
+    sessionId: session.id,
+    text: "Use cents.",
+  });
+  await implement({ ...f, runner }, f.repos.pay);
+  const [pr] = await f.pullRequests();
+  // A session written by the previous API between migration and activation.
+  await client`update agent_session set steered_by = default where organization_id = ${f.organizationId} and id = ${session.id}`;
+  await assert.rejects(
+    invoke(web(f.ada), "reviewCodePullRequest", {
+      organizationId: f.organizationId,
+      pullRequestId: pr!.id,
+      decision: "approve",
+      expectedHeadSha: pr!.headSha,
+    }),
+    /started or steered/,
+  );
 });
 
 void test("nothing crosses organizations: evidence, workspaces and reviews stay in their tenant", async () => {

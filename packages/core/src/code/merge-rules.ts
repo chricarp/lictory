@@ -104,7 +104,7 @@ type FleetSession = {
   branch: string | null;
   repositoryId: string | null;
   requestedById: string;
-  steeredBy?: readonly string[];
+  steeredBy?: readonly string[] | null;
   runnerId: string | null;
   readOnly?: boolean;
 };

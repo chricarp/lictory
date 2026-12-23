@@ -95,6 +95,7 @@ import {
   present,
   projectSession,
   revokeSessionTokens,
+  dispatchRetries,
   steeredBy,
   updateSession,
   type SessionRow,
@@ -713,6 +714,16 @@ export async function startSessionIn(
       item: item ? { projectId: item.projectId, teamId: item.teamId } : null,
       context,
     });
+    const retries =
+      item && input.startedByPolicy?.claimId
+        ? await tx.execute<{ person: string }>(
+            dispatchRetries(
+              organizationId,
+              item.id,
+              input.startedByPolicy.claimId,
+            ),
+          )
+        : [];
     const [row] = await tx
       .insert(s.agentSession)
       .values({
@@ -720,7 +731,12 @@ export async function startSessionIn(
         organizationId,
         agentId: agent.id,
         requestedById: actor.userId,
-        steeredBy: options.steeredBy ?? [],
+        steeredBy: [
+          ...new Set([
+            ...(options.steeredBy ?? []),
+            ...retries.map((r) => r.person),
+          ]),
+        ],
         requestedRunnerId,
         status: "queued",
         title,

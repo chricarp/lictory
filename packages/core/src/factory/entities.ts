@@ -393,7 +393,7 @@ export function sessionEntity(
     requestedRunnerId: row.requestedRunnerId,
     requestedById: row.requestedById,
     // Everyone else who directed the agent.
-    steeredBy: row.steeredBy,
+    steeredBy: row.steeredBy ?? [],
     // An autonomy policy started it: shown as "Build policy (set by Ada)".
     startedByPolicy: row.startedByPolicy ?? null,
     // A responsibility started it: "Triage new issues · set by Ada".
