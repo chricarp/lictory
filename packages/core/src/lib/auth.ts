@@ -2,7 +2,6 @@ import {
   applyInvitationPlacement,
   storeInvitationPlacement,
 } from "@lictory/core/domain/invitation-placement";
-import { drizzleAdapter } from "@better-auth/drizzle-adapter";
 import { betterAuth } from "better-auth/minimal";
 import { organization, twoFactor } from "better-auth/plugins";
 import { passkey } from "@better-auth/passkey";
@@ -19,6 +18,7 @@ import {
   getSessionFromCtx,
 } from "better-auth/api";
 
+import { authDatabase } from "@lictory/core/lib/auth-adapter";
 import { authSchemaOptions } from "@lictory/core/lib/auth-schema-options";
 import { platformUrl } from "@lictory/core/lib/auth-base-url";
 import { sessionCookie } from "@lictory/core/lib/session-cookie";
@@ -147,10 +147,7 @@ export const auth = betterAuth({
   // Given, so that Better Auth never falls back to a variable Lictory does
   // not declare and the collaboration service verifies with the same value.
   secret: sessionCookie().secret,
-  database: drizzleAdapter(db, {
-    provider: "pg",
-    schema,
-  }),
+  database: authDatabase,
   emailAndPassword: {
     enabled: passwordLogin,
     requireEmailVerification: true,
@@ -184,7 +181,8 @@ export const auth = betterAuth({
     changeEmail: { enabled: true },
     // "Delete account" anonymizes: `beforeDelete` does the whole change in
     // one transaction (or refuses it with a reason), and the user row is
-    // then kept as a tombstone (see the user delete hook below).
+    // then kept as a tombstone (see the user delete hook below), which
+    // Better Auth no longer finds (`authDatabase`).
     deleteUser: {
       enabled: true,
       beforeDelete: async (user) => {
