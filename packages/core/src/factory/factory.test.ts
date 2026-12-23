@@ -2948,7 +2948,7 @@ void test("a session a fleet gives back keeps its attempt and waits twice as lon
     assert.equal(row.status, "queued");
     assert.equal(row.attempts, 0);
     assert.equal(row.waitingFor?.text, "No machine has room.");
-    const next = Date.parse(row.waitingFor!.notBefore!);
+    const next = Date.parse(row.waitingFor.notBefore!);
     const before = new Date(next - 1_000);
     assert.equal(await claimSession(db, fleet.row, before), null);
     const waited = (next - now.getTime()) / 60_000;
