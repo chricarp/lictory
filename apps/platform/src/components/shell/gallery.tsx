@@ -88,6 +88,7 @@ function fakeSession(
     runnerId: "r-1",
     requestedRunnerId: null,
     requestedById: "p-ada",
+    steeredBy: [],
     startedByPolicy: null,
     startedByResponsibility: null,
     steeringVersion: null,

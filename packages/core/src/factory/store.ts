@@ -289,6 +289,14 @@ export async function updateSession(
   return row;
 }
 
+// Who directed the agent so far, with these people added.
+export const steeredBy = (
+  session: Pick<SessionRow, "steeredBy">,
+  ...people: (string | null)[]
+) => [
+  ...new Set([...session.steeredBy, ...people.filter((id) => id !== null)]),
+];
+
 // Expires every pending approval of a session that stopped.
 export async function expireApprovals(tx: Tx, sessionId: string) {
   await tx

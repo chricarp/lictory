@@ -514,7 +514,10 @@ is one: rows projected before fleets existed lack the key.
 - **The stricter rules apply.** Lictory merges what a fleet's sessions make.
   `fleetBlocker` (`code/merge-rules.ts`) holds the merge, a person's or
   Autopilot's, to the approval and the four eyes the fleet reports. A person approves the current
-  commit in Lictory. With four eyes, anyone who asked for the work is excluded.
+  commit in Lictory. With four eyes, `fleetApprovalRefusal`
+  keeps out everyone who directed the agent: who asked for the work, and who sent
+  it a message, answered it (in Lictory, in a discussion it asked in, or on the
+  fleet, by name), interrupted or retried it (`agent_session.steered_by`).
   Host login preferences establish no identity. The
   fleet's required checks and protected paths do not apply here; the runner's
   page says so.

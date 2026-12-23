@@ -1,18 +1,23 @@
 import { and, eq, inArray, isNotNull, isNull, or } from "drizzle-orm";
 import * as s from "@lictory/core/db/schema";
 import type { Database, Tx } from "@lictory/core/domain/service";
-import { fleetBlocker, personApprovals } from "@lictory/core/code/merge-rules";
+import {
+  fleetApprovalRefusal,
+  fleetBlocker,
+  personApprovals,
+} from "@lictory/core/code/merge-rules";
 
-// What the fleets that worked on these pull requests still require of a
-// person before a merge (`fleetBlocker`), by pull request.
-export async function fleetBlockers(
+type PullRequest = typeof s.codePullRequest.$inferSelect;
+
+// The organization's fleets and the sessions behind these pull requests.
+// Null without a fleet. A person may have opened a pull request before a
+// fleet worked on it.
+async function fleetFacts(
   db: Database | Tx,
   organizationId: string,
-  prs: (typeof s.codePullRequest.$inferSelect)[],
+  prs: PullRequest[],
 ) {
-  const blockers = new Map<string, string>();
-  // A person may have opened a pull request before a fleet worked on it.
-  if (!prs.length) return blockers;
+  if (!prs.length) return null;
   // Revoked ones too: their rules hold for what they made.
   const fleets = await db
     .select({ id: s.runner.id, name: s.runner.name, fleet: s.runner.fleet })
@@ -23,52 +28,69 @@ export async function fleetBlockers(
         isNotNull(s.runner.fleet),
       ),
     );
-  if (!fleets.length) return blockers;
-  const ids = prs.map((p) => p.id);
-  const [sessions, reviews] = await Promise.all([
-    db
-      .select({
-        id: s.agentSession.id,
-        branch: s.agentSession.branch,
-        pullRequestId: s.agentSession.pullRequestId,
-        repositoryId: s.agentSession.repositoryId,
-        requestedById: s.agentSession.requestedById,
-        runnerId: s.agentSession.runnerId,
-        readOnly: s.agentSession.readOnly,
-      })
-      .from(s.agentSession)
-      .where(
-        and(
-          eq(s.agentSession.organizationId, organizationId),
-          or(
-            inArray(s.agentSession.pullRequestId, ids),
-            inArray(
-              s.agentSession.id,
-              prs.flatMap((p) => p.agentSessionId ?? []),
-            ),
-            inArray(
-              s.agentSession.branch,
-              prs.map((p) => p.headBranch),
-            ),
+  if (!fleets.length) return null;
+  const sessions = await db
+    .select({
+      id: s.agentSession.id,
+      branch: s.agentSession.branch,
+      pullRequestId: s.agentSession.pullRequestId,
+      repositoryId: s.agentSession.repositoryId,
+      requestedById: s.agentSession.requestedById,
+      steeredBy: s.agentSession.steeredBy,
+      runnerId: s.agentSession.runnerId,
+      readOnly: s.agentSession.readOnly,
+    })
+    .from(s.agentSession)
+    .where(
+      and(
+        eq(s.agentSession.organizationId, organizationId),
+        or(
+          inArray(
+            s.agentSession.pullRequestId,
+            prs.map((p) => p.id),
+          ),
+          inArray(
+            s.agentSession.id,
+            prs.flatMap((p) => p.agentSessionId ?? []),
+          ),
+          inArray(
+            s.agentSession.branch,
+            prs.map((p) => p.headBranch),
           ),
         ),
       ),
-    db
-      .select()
-      .from(s.codeReview)
-      .where(
-        and(
-          eq(s.codeReview.organizationId, organizationId),
-          inArray(s.codeReview.pullRequestId, ids),
-          isNull(s.codeReview.supersededAt),
+    );
+  return { fleets, sessions };
+}
+
+// What the fleets that worked on these pull requests still require of a
+// person before a merge (`fleetBlocker`), by pull request.
+export async function fleetBlockers(
+  db: Database | Tx,
+  organizationId: string,
+  prs: PullRequest[],
+) {
+  const blockers = new Map<string, string>();
+  const facts = await fleetFacts(db, organizationId, prs);
+  if (!facts) return blockers;
+  const reviews = await db
+    .select()
+    .from(s.codeReview)
+    .where(
+      and(
+        eq(s.codeReview.organizationId, organizationId),
+        inArray(
+          s.codeReview.pullRequestId,
+          prs.map((p) => p.id),
         ),
+        isNull(s.codeReview.supersededAt),
       ),
-  ]);
+    );
   for (const pr of prs) {
     const blocker = fleetBlocker(
       pr,
-      sessions,
-      fleets,
+      facts.sessions,
+      facts.fleets,
       personApprovals({
         headSha: pr.headSha,
         reviews: reviews.filter((r) => r.pullRequestId === pr.id),
@@ -77,4 +99,17 @@ export async function fleetBlockers(
     if (blocker) blockers.set(pr.id, blocker);
   }
   return blockers;
+}
+
+// Why this person may not approve this pull request (`fleetApprovalRefusal`).
+export async function approvalRefusal(
+  db: Database | Tx,
+  organizationId: string,
+  pr: PullRequest,
+  userId: string,
+) {
+  const facts = await fleetFacts(db, organizationId, [pr]);
+  return (
+    facts && fleetApprovalRefusal(pr, facts.sessions, facts.fleets, userId)
+  );
 }

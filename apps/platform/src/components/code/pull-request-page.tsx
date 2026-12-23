@@ -851,6 +851,7 @@ function Discussion({ pr }: { pr: CodePullRequestEntity }) {
   )?.accountLabel;
   const [comment, setComment] = useState("");
   const { call, error } = useCall(pr);
+  const { refusal } = useFleetApproval()(pr);
   const editor = useRef<MarkdownEditorHandle>(null);
   if (!canWork) return null;
   const noun = changeNoun(pr.provider);
@@ -906,7 +907,7 @@ function Discussion({ pr }: { pr: CodePullRequestEntity }) {
       <p id="code-comment-hint" className="px-1 text-xs text-muted-foreground">
         {`Posted on ${host}${account ? ` as ${account}` : ""}, signed with your name.`}
         {canReview &&
-          ` Reviews apply to ${shortSha(pr.headSha)}. Request changes needs a comment.`}
+          ` Reviews apply to ${shortSha(pr.headSha)}. Request changes needs a comment.${refusal ? ` ${refusal}` : ""}`}
       </p>
       <div className="flex flex-wrap items-center justify-end gap-1.5">
         {codePullRequest.allows(pr.state, "close") && (
@@ -948,6 +949,9 @@ function Discussion({ pr }: { pr: CodePullRequestEntity }) {
             <Button
               variant="secondary"
               type="button"
+              disabled={!!refusal}
+              focusableWhenDisabled
+              aria-describedby={refusal ? "code-comment-hint" : undefined}
               onClick={() => void review("approve")}
             >
               <CircleCheck aria-hidden className="size-3.5" />

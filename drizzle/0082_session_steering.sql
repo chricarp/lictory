@@ -1,0 +1,2 @@
+ALTER TABLE "agent_session" ADD COLUMN "steered_by" text[] DEFAULT '{}' NOT NULL;--> statement-breakpoint
+UPDATE "agent_session" SET "steered_by" = steering.people FROM (SELECT "session_id", array_agg(DISTINCT "created_by_id") AS people FROM "agent_session_input" WHERE "created_by_id" IS NOT NULL AND "kind" <> 'cancel' GROUP BY "session_id") steering WHERE steering."session_id" = "agent_session"."id";

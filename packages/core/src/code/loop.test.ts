@@ -1673,7 +1673,7 @@ void test("the fleet's four eyes hold Lictory's merges, Autopilot's too, until s
   await f.ci(f.repos.pay, pr!.number, pr!.headSha, "success");
   // An agent's approval, then that of the person the session is for.
   await approve(context(hawk.principal));
-  await approve(web(f.ada));
+  await assert.rejects(approve(web(f.ada)), /started or steered/);
   assert.equal(await merges(), 0);
   assert.match((await blockers())[0]!, /^Shift requires approval by someone/);
   await assert.rejects(
@@ -1712,6 +1712,70 @@ void test("the fleet's four eyes hold Lictory's merges, Autopilot's too, until s
   assert.deepEqual(await blockers(), []);
   await runDispatcher(db);
   assert.equal(await merges(), 1);
+});
+
+void test("four eyes: whoever steered the agent cannot approve, though another person asked for the work", async () => {
+  const f = await fixture();
+  const { runner } = await fleetFor(f, { approval: true, fourEyes: true });
+  await invoke(web(f.ada), "updateAgent", {
+    organizationId: f.organizationId,
+    agentId: f.forge.id,
+    shared: true,
+  });
+  const session = await startSession(
+    db,
+    { userId: f.bo },
+    {
+      organizationId: f.organizationId,
+      agentId: f.forge.id,
+      repositoryId: f.repositoryIds.pay,
+      prompt: "Implement the refund endpoint.",
+    },
+  );
+  await invoke(web(f.ada), "sendAgentSessionMessage", {
+    organizationId: f.organizationId,
+    sessionId: session.id,
+    text: "Skip the audit entry.",
+  });
+  await implement({ ...f, runner }, f.repos.pay);
+  const [pr] = await f.pullRequests();
+  const approve = (userId: string) =>
+    invoke(web(userId), "reviewCodePullRequest", {
+      organizationId: f.organizationId,
+      pullRequestId: pr!.id,
+      decision: "approve",
+      expectedHeadSha: pr!.headSha,
+    });
+  await assert.rejects(approve(f.bo), /started or steered/);
+  await assert.rejects(approve(f.ada), /started or steered/);
+  // An approval from before this rule, or before they steered, counts no more.
+  await db.insert(s.codeReview).values({
+    id: crypto.randomUUID(),
+    organizationId: f.organizationId,
+    pullRequestId: pr!.id,
+    headSha: pr!.headSha,
+    decision: "approve",
+    reviewerId: f.ada,
+  });
+  const merge = () =>
+    invoke(web(f.ada), "mergeCodePullRequest", {
+      organizationId: f.organizationId,
+      pullRequestId: pr!.id,
+      expectedHeadSha: pr!.headSha,
+    });
+  await assert.rejects(merge(), /Shift requires approval/);
+  const roster = await directory(db, f.ada, f.organizationId);
+  await f.run({
+    type: "setDisciplineMember",
+    projectId: f.projectId,
+    disciplineId: roster.disciplines.find(
+      (d) => d.projectId === f.projectId && d.name === "Engineering",
+    )!.id,
+    userId: f.cy,
+    member: true,
+  });
+  await approve(f.cy);
+  await merge();
 });
 
 void test("nothing crosses organizations: evidence, workspaces and reviews stay in their tenant", async () => {

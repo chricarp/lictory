@@ -35,7 +35,9 @@ import {
 } from "@lictory/core/factory/runners";
 import {
   SequenceGap,
+  answerApproval,
   appendRunnerEvents,
+  cancelSession,
   claimSession,
   completeRun,
   modelAccess,
@@ -43,6 +45,8 @@ import {
   recoverExpiredSessions,
   publishPendingBranches,
   releaseRun,
+  retrySession,
+  sendSessionMessage,
   startRun,
 } from "@lictory/core/factory/sessions";
 import {
@@ -2896,6 +2900,83 @@ void test("a fleet runs the one agent each session names, where that agent may w
     fleetAgentId: "builder-2",
   });
   assert.equal((await claimSession(db, r))!.agent.fleetAgentId, "builder-2");
+});
+
+void test("a session keeps who directed its agent, a stop aside, with those a fleet names", async () => {
+  const owner = await user("Nora");
+  const asker = await user("Abel");
+  const cy = await user("Cy Member");
+  const org = await organization(owner, [asker, cy]);
+  const agent = await createAgent(owner, org, { shared: true });
+  const r = await runner(owner, org, false);
+  const steered = async (id: string) => (await sessionRow(id)).steeredBy;
+  const target = (id: string) => ({ organizationId: org, sessionId: id });
+
+  const told = await start(asker, org, agent.id);
+  assert.deepEqual(await steered(told.id), []);
+  await sendSessionMessage(
+    db,
+    { userId: owner },
+    { ...target(told.id), text: "Use cents." },
+  );
+  assert.deepEqual(await steered(told.id), [owner]);
+  const { leaseToken } = (await claimSession(db, r))!;
+  await startRun(db, r, told.id, leaseToken);
+  await appendRunnerEvents(db, r, told.id, leaseToken, [
+    {
+      seq: 1,
+      type: "approval_request",
+      data: { requestId: "a", title: "Which currency?" },
+    },
+    {
+      seq: 2,
+      type: "status",
+      data: {
+        phase: "request_closed",
+        requestId: "a",
+        outcome: "answered",
+        by: "cy member",
+      },
+    },
+  ]);
+  assert.deepEqual(new Set(await steered(told.id)), new Set([owner, cy]));
+
+  const stopped = await start(asker, org, agent.id);
+  await cancelSession(db, { userId: owner }, target(stopped.id));
+  assert.deepEqual(await steered(stopped.id), []);
+  await retrySession(db, { userId: owner }, target(stopped.id));
+  assert.deepEqual(await steered(stopped.id), [owner]);
+
+  const asked = await start(asker, org, agent.id);
+  const lease = (await claimSession(db, r))!;
+  const other = lease.sessionId === asked.id ? asked : stopped;
+  await startRun(db, r, other.id, lease.leaseToken);
+  await db
+    .update(s.agentSession)
+    .set({ steeredBy: [] })
+    .where(eq(s.agentSession.id, other.id));
+  await appendRunnerEvents(db, r, other.id, lease.leaseToken, [
+    {
+      seq: 1,
+      type: "approval_request",
+      data: { requestId: "b", title: "Round up?" },
+    },
+  ]);
+  const [question] = await db
+    .select()
+    .from(s.agentApproval)
+    .where(eq(s.agentApproval.sessionId, other.id));
+  await answerApproval(
+    db,
+    { userId: owner },
+    {
+      ...target(other.id),
+      approvalId: question!.id,
+      decision: "answer",
+      note: "Down.",
+    },
+  );
+  assert.deepEqual(await steered(other.id), [owner]);
 });
 
 void test("a session address must not put a query or fragment into its projection", async () => {

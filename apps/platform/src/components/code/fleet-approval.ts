@@ -1,5 +1,9 @@
 import { useCallback } from "react";
-import { fleetBlocker, personApprovals } from "@lictory/core/code/merge-rules";
+import {
+  fleetApprovalRefusal,
+  fleetBlocker,
+  personApprovals,
+} from "@lictory/core/code/merge-rules";
 import { isFleet } from "@lictory/core/factory/entities";
 import type { CodePullRequestEntity } from "@lictory/core/code/entities";
 import { useFactory } from "@lictory/platform/components/factory/store";
@@ -13,7 +17,8 @@ export function useFleetApproval() {
   const { sessions, runners } = useFactory();
   return useCallback(
     (pr: CodePullRequestEntity) => {
-      if (!runners.some(isFleet)) return { blocker: null, mine: false };
+      if (!runners.some(isFleet))
+        return { blocker: null, mine: false, refusal: null };
       const approvals = personApprovals(pr);
       const blocker = fleetBlocker(pr, sessions, runners, approvals);
       return {
@@ -21,6 +26,7 @@ export function useFleetApproval() {
         mine:
           blocker !== null &&
           fleetBlocker(pr, sessions, runners, [...approvals, userId]) === null,
+        refusal: fleetApprovalRefusal(pr, sessions, runners, userId),
       };
     },
     [sessions, runners, userId],

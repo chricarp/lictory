@@ -92,31 +92,29 @@ export const personApprovals = (pr: {
     .map((r) => r.reviewerId)
     .filter((id): id is string => id !== null);
 
-// Lictory merges what a fleet made, so it holds the merge to the approval
-// the fleet's organization requires, however lenient the project here is.
-// Null when nothing is missing.
-export function fleetBlocker(
-  pr: {
-    id: string;
-    agentSessionId: string | null;
-    headBranch: string;
-    repositoryId: string;
-  },
-  sessions: readonly {
-    id: string;
-    pullRequestId: string | null;
-    branch: string | null;
-    repositoryId: string | null;
-    requestedById: string;
-    runnerId: string | null;
-    readOnly?: boolean;
-  }[],
-  runners: readonly {
-    id: string;
-    name: string;
-    fleet?: FleetReport | null;
-  }[],
-  approvedBy: readonly string[],
+type FleetPullRequest = {
+  id: string;
+  agentSessionId: string | null;
+  headBranch: string;
+  repositoryId: string;
+};
+type FleetSession = {
+  id: string;
+  pullRequestId: string | null;
+  branch: string | null;
+  repositoryId: string | null;
+  requestedById: string;
+  steeredBy?: readonly string[];
+  runnerId: string | null;
+  readOnly?: boolean;
+};
+type Fleet = { id: string; name: string; fleet?: FleetReport | null };
+
+// The sessions that made a pull request, and the fleets that ran them.
+function fleetWork(
+  pr: FleetPullRequest,
+  sessions: readonly FleetSession[],
+  runners: readonly Fleet[],
 ) {
   const work = sessions.filter(
     (x) =>
@@ -128,11 +126,44 @@ export function fleetBlocker(
           x.repositoryId === pr.repositoryId)),
   );
   const fleets = runners.filter((r) => work.some((x) => x.runnerId === r.id));
-  const strict = fleets.find((r) => r.fleet?.rules.fourEyes);
-  if (strict)
-    return approvedBy.some((id) => work.every((x) => x.requestedById !== id))
+  return {
+    fleets,
+    fourEyes: fleets.find((r) => r.fleet?.rules.fourEyes),
+    directed: (userId: string) =>
+      work.some(
+        (x) => x.requestedById === userId || x.steeredBy?.includes(userId),
+      ),
+  };
+}
+
+// Why this person may not approve what a fleet made: with four eyes, nobody
+// who directed the agent does. Null: they may.
+export function fleetApprovalRefusal(
+  pr: FleetPullRequest,
+  sessions: readonly FleetSession[],
+  runners: readonly Fleet[],
+  userId: string,
+) {
+  const { fourEyes, directed } = fleetWork(pr, sessions, runners);
+  return fourEyes && directed(userId)
+    ? `You started or steered the agent, so ${fourEyes.name} needs someone else's approval.`
+    : null;
+}
+
+// Lictory merges what a fleet made, so it holds the merge to the approval
+// the fleet's organization requires, however lenient the project here is.
+// Null when nothing is missing.
+export function fleetBlocker(
+  pr: FleetPullRequest,
+  sessions: readonly FleetSession[],
+  runners: readonly Fleet[],
+  approvedBy: readonly string[],
+) {
+  const { fleets, fourEyes, directed } = fleetWork(pr, sessions, runners);
+  if (fourEyes)
+    return approvedBy.some((id) => !directed(id))
       ? null
-      : `${strict.name} requires approval by someone who did not ask for the work. Review this commit in Lictory.`;
+      : `${fourEyes.name} requires approval by someone who did not start or steer the agent. Review this commit in Lictory.`;
   const reviewed = fleets.find((r) => r.fleet?.rules.approval);
   return reviewed && !approvedBy.length
     ? `${reviewed.name} requires a person's approval in Lictory.`

@@ -50,7 +50,7 @@ import {
   type CodeWriteEntity,
 } from "@lictory/core/code/entities";
 import { suggestBranchName } from "@lictory/core/code/keys";
-import { fleetBlockers } from "@lictory/core/code/fleet-rules";
+import { approvalRefusal, fleetBlockers } from "@lictory/core/code/fleet-rules";
 import { mergeBlockers } from "@lictory/core/code/merge-rules";
 import { definitionRequiresCi } from "@lictory/core/claims/service";
 import {
@@ -1722,6 +1722,16 @@ export function createCodeService(
             decision: existing.decision,
             replayed: true,
           };
+        // An agent's approval never stands for a person's (`personApprovals`).
+        if (input.decision === "approve" && !agentId) {
+          const refusal = await approvalRefusal(
+            tx,
+            organizationId,
+            pullRequest,
+            actor.userId,
+          );
+          if (refusal) throw new DomainError("forbidden", refusal);
+        }
         // The reviewer's earlier reviews of this pull request give way.
         await tx
           .update(s.codeReview)

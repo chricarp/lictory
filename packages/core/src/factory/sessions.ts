@@ -95,6 +95,7 @@ import {
   present,
   projectSession,
   revokeSessionTokens,
+  steeredBy,
   updateSession,
   type SessionRow,
 } from "@lictory/core/factory/store";
@@ -157,6 +158,22 @@ async function memberName(tx: Tx | Database, userId: string) {
     .from(s.user)
     .where(eq(s.user.id, userId));
   return row?.name ?? "Someone";
+}
+
+// Everyone of that name: a name proves nobody's identity, so it can only
+// take an approval's weight away, never give one.
+async function membersNamed(tx: Tx, organizationId: string, names: string[]) {
+  const rows = await tx
+    .select({ id: s.user.id })
+    .from(s.member)
+    .innerJoin(s.user, eq(s.user.id, s.member.userId))
+    .where(
+      and(
+        eq(s.member.organizationId, organizationId),
+        inArray(sql`lower(${s.user.name})`, names),
+      ),
+    );
+  return rows.map((r) => r.id);
 }
 
 async function agentOf(tx: Tx | Database, session: SessionRow) {
@@ -869,6 +886,7 @@ export async function sendSessionMessageIn(
     ]);
     const row = await updateSession(tx, session, {
       inputSequence,
+      steeredBy: steeredBy(session, actor.userId),
       eventSequence,
     });
     await projectSession(tx, row);
@@ -911,6 +929,7 @@ export async function interruptSession(
     const row = await updateSession(tx, session, {
       inputSequence,
       eventSequence,
+      steeredBy: steeredBy(session, actor.userId),
     });
     await projectSession(tx, row);
     return sessionEntity(row, []);
@@ -1091,6 +1110,7 @@ export async function retrySession(
       status: "queued",
       inputSequence,
       eventSequence,
+      steeredBy: steeredBy(session, actor.userId),
       attempts: 0,
       returns: 0,
       jobUrl: null,
@@ -1462,6 +1482,7 @@ export async function answerApproval(
     const row = await updateSession(tx, session, {
       inputSequence,
       eventSequence,
+      steeredBy: steeredBy(session, actor.userId),
       ...(resume ? { status: "running" as const } : {}),
     });
     await projectSession(tx, row);
@@ -2247,6 +2268,8 @@ export async function appendRunnerEvents(
     let summary = session.resultSummary;
     const approvals: string[] = [];
     let withdrawn: string | undefined;
+    // Who answered on the runner, by name: all a runner knows of them.
+    const answeredBy = new Set<string>();
     // Each request's place in the log, so the thread hears it in order.
     const asks: { id: string; index: number }[] = [];
     const stored: { type: RunnerEvent["type"]; data: unknown; at?: Date }[] =
@@ -2319,6 +2342,7 @@ export async function appendRunnerEvents(
           };
         else if (phase === runnerPhases.working) waitingFor = null;
         if (phase === runnerPhases.requestClosed && requestId) {
+          if (outcome === "answered" && by) answeredBy.add(by.toLowerCase());
           const id = await withdrawRequest(
             tx,
             session,
@@ -2416,6 +2440,14 @@ export async function appendRunnerEvents(
         status,
         waitingFor: takesSlot(status) ? waitingFor : null,
         resultSummary: summary,
+        ...(answeredBy.size && {
+          steeredBy: steeredBy(
+            session,
+            ...(await membersNamed(tx, session.organizationId, [
+              ...answeredBy,
+            ])),
+          ),
+        }),
         ...(status !== session.status && session.status === "assigned"
           ? { startedAt: now }
           : {}),
