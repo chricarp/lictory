@@ -960,7 +960,7 @@ void test("Build: the reviewer agent reviews each head, the Definition of Done f
     refusal("forbidden", /its own pull request/),
   );
   // Hawk reviews from its session, for the head it read.
-  const { principal } = await claimAndStart(f.runner, f.hawk.id);
+  const { principal, assignment } = await claimAndStart(f.runner, f.hawk.id);
   assert.equal(principal.agent?.id, f.hawk.id);
   await assert.rejects(
     invoke(context(principal), "reviewCodePullRequest", {
@@ -979,6 +979,17 @@ void test("Build: the reviewer agent reviews each head, the Definition of Done f
     expectedHeadSha: pr.headSha,
   });
   assert.equal(await f.passing(story.workItemId, "code_review_approved"), true);
+  // Even if an older runner reports a push, a review stays on the
+  // branch it reviewed and never records a pushed commit.
+  const finishedReview = await completeRun(db, f.runner, assignment.sessionId, {
+    leaseToken: assignment.leaseToken,
+    outcome: "completed",
+    branch: "unrelated",
+    headSha: "a".repeat(40),
+    lastSeq: 0,
+  });
+  assert.equal(finishedReview.branch, pr.headBranch);
+  assert.equal(finishedReview.headSha, undefined);
   // The verdict is on the host, signed.
   await f.outbox.processDue();
   assert.ok(

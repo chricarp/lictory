@@ -2642,9 +2642,13 @@ export async function completeRun(
       );
       if (session.completionReceipt === receipt)
         return sessionEntity(session, []);
+      // Older runners may report a push even for a review. Its branch
+      // remains the one it reviewed, including for any continuation.
+      const branch = session.readOnly ? undefined : body.branch;
+      const headSha = session.readOnly ? undefined : body.headSha;
       if (
-        body.headSha !== undefined &&
-        (!body.branch || !pushedSha.safeParse(body.headSha).success)
+        headSha !== undefined &&
+        (!branch || !pushedSha.safeParse(headSha).success)
       )
         throw new DomainError(
           "validation",
@@ -2653,7 +2657,7 @@ export async function completeRun(
       if (body.lastSeq !== session.runnerSequence)
         throw new SequenceGap(session.runnerSequence);
       requireStep(agentSession, session.status, "finish");
-      if (body.branch && !branchShape.test(body.branch))
+      if (branch && !branchShape.test(branch))
         throw new DomainError("validation", "That branch name is not valid.");
       const summary =
         body.summary?.slice(0, limits.text) ?? session.resultSummary;
@@ -2679,11 +2683,11 @@ export async function completeRun(
       // runner discards now: what it changed was not kept, and every
       // surface says so instead of reading the outcome as success.
       const discardedFiles =
-        session.repositoryId || session.repositoryUrl || body.branch
+        session.repositoryId || session.repositoryUrl || branch
           ? null
           : await changedFileCount(tx, session.id);
       let pendingPublication: SessionCompletion | null = null;
-      if (body.outcome === "completed" && body.branch && !session.readOnly) {
+      if (body.outcome === "completed" && branch) {
         const agent = await agentOf(tx, session);
         pendingPublication = {
           organizationId: session.organizationId,
@@ -2698,7 +2702,7 @@ export async function completeRun(
           repositoryId: session.repositoryId,
           repositoryUrl: session.repositoryUrl,
           baseBranch: session.baseBranch,
-          branch: body.branch,
+          branch,
           title: session.title,
           summary,
           attempt: session.attempts,
@@ -2713,8 +2717,8 @@ export async function completeRun(
           resultSummary: summary,
           discardedFiles,
           error,
-          branch: body.branch ?? session.branch,
-          headSha: body.headSha ?? null,
+          branch: branch ?? session.branch,
+          headSha: headSha ?? null,
           completionReceipt: receipt,
           pendingPublication,
           publicationDueAt: pendingPublication ? now : null,
