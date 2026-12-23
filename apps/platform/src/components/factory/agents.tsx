@@ -412,12 +412,21 @@ export function AgentDialog({
     projectId: agent?.homeProjectId ?? null,
     teamId: agent?.homeTeamId ?? null,
   });
-  // A harness, or the one agent of a fleet, as `fleet:<id>`.
-  const [engine, setEngine] = useState<string>(
-    agent?.fleetAgentId
-      ? `fleet:${agent.fleetAgentId}`
-      : (agent?.harness ?? "claude-code"),
+  const own = machines.filter(
+    (m) => !m.ownerId || m.ownerId === (agent?.ownerId ?? userId),
   );
+  // The agents fleets offer this agent's owner.
+  const offered = own.flatMap((m) =>
+    (m.fleet?.agents ?? []).map((a) => ({ ...a, runner: m.name })),
+  );
+  // A harness, or the one agent of a fleet, as `fleet:<id>`. Where only a
+  // fleet runs sessions, no harness would ever start.
+  const [engine, setEngine] = useState<string>(() => {
+    if (agent?.fleetAgentId) return `fleet:${agent.fleetAgentId}`;
+    if (agent) return agent.harness ?? "claude-code";
+    const first = own.every((m) => m.fleet) ? offered[0] : undefined;
+    return first ? `fleet:${first.id}` : "claude-code";
+  });
   const fleetAgentId = engine.startsWith("fleet:") ? engine.slice(6) : null;
   const [model, setModel] = useState(agent?.model ?? "");
   const [instructions, setInstructions] = useState(
@@ -482,12 +491,6 @@ export function AgentDialog({
     concurrent: useId(),
     shared: useId(),
   };
-  // The agents fleets offer this agent's owner.
-  const offered = machines
-    .filter((m) => !m.ownerId || m.ownerId === (agent?.ownerId ?? userId))
-    .flatMap((m) =>
-      (m.fleet?.agents ?? []).map((a) => ({ ...a, runner: m.name })),
-    );
   const fleetAgent = offered.find((a) => a.id === fleetAgentId);
   const projects = directory.projects.filter((p) => !p.archivedAt);
   const fields = {
