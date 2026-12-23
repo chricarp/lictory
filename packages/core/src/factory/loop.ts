@@ -206,13 +206,16 @@ const claimAgents: ClaimAgentDirectory = {
       const able = runners.filter((runner) =>
         runnerCanRun(runner, agent, { requestedRunnerId: null }, now.getTime()),
       );
-      const spare = able.map(
-        (runner) =>
-          runner.maxSessions -
-          rows
-            .filter((other) => fleetAgentOf(runner, other))
-            .reduce((sum, other) => sum + openOf(other.id), 0),
-      );
+      const [roomiest] = able
+        .map((runner) => ({
+          id: runner.id,
+          spare:
+            runner.maxSessions -
+            rows
+              .filter((other) => fleetAgentOf(runner, other))
+              .reduce((sum, other) => sum + openOf(other.id), 0),
+        }))
+        .sort((x, y) => y.spare - x.spare);
       const waits: Record<string, string> = {};
       for (const [projectId, { url }] of places) {
         const reasons = able.map((runner) => runnerWait(runner, agent, url));
@@ -220,7 +223,11 @@ const claimAgents: ClaimAgentDirectory = {
           waits[projectId] =
             reasons[0]?.text ?? `No online runner offers what runs ${a.name}.`;
       }
-      return { spareSessions: Math.max(0, ...spare), waits };
+      return {
+        spareSessions: Math.max(0, roomiest?.spare ?? 0),
+        sharedBy: roomiest?.id,
+        waits,
+      };
     };
     return rows.map((a) => ({
       id: a.id,

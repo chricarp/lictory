@@ -171,7 +171,7 @@ async function reserve(
         item.assigneeId
           ? implementers.filter((a) => a.ownerId === item.assigneeId)
           : implementers
-      ).filter((a) => (spare.get(a.id) ?? 0) > 0);
+      ).filter((a) => (spare.get(a.id)?.left ?? 0) > 0);
       if (!eligible.length) continue;
       // The least busy implementer; ties go to the policy's order.
       const agent = [...eligible].sort(
@@ -194,7 +194,7 @@ async function reserve(
         })
         .returning();
       load.set(agent.id, (load.get(agent.id) ?? 0) + 1);
-      spare.set(agent.id, (spare.get(agent.id) ?? 0) - 1);
+      spare.get(agent.id)!.left--;
       capacity--;
       reservations.push({
         claimId: claim!.id,

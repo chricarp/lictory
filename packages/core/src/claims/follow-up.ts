@@ -98,10 +98,11 @@ export function dispatchPolicy(
 // The agents a dispatcher run may start sessions for, and how many more
 // each can take before its limit of sessions at once (its queued and
 // working sessions count; docs/internals/factory.md#limits). A run's
-// follow-ups and new reservations draw on the same count.
+// follow-ups and new reservations draw on the same count, and so do agents
+// of one fleet.
 export type DispatchAgents = {
   agents: FactoryAgent[];
-  spare: Map<string, number>;
+  spare: Map<string, { left: number }>;
 };
 
 export async function dispatchAgents(
@@ -124,9 +125,12 @@ export async function dispatchAgents(
     now,
     automated.map((p) => p.projectId),
   );
+  const counts = new Map(
+    agents.map((a) => [a.sharedBy ?? a.id, { left: a.spareSessions }]),
+  );
   return {
     agents,
-    spare: new Map(agents.map((a) => [a.id, a.spareSessions])),
+    spare: new Map(agents.map((a) => [a.id, counts.get(a.sharedBy ?? a.id)!])),
   };
 }
 
@@ -379,8 +383,9 @@ export async function planFollowUps(
     }
     // An agent working its limit of sessions at once is sent back on a
     // later run, once a session ends: the round is not used meanwhile.
-    if ((spare.get(claim.agentId) ?? 0) <= 0) continue;
-    spare.set(claim.agentId, (spare.get(claim.agentId) ?? 0) - 1);
+    const free = spare.get(claim.agentId);
+    if (!free || free.left <= 0) continue;
+    free.left--;
     plans.push({
       claimId: claim.id,
       organizationId,

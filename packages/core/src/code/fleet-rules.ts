@@ -18,9 +18,14 @@ async function fleetFacts(
   prs: PullRequest[],
 ) {
   if (!prs.length) return null;
-  // Revoked ones too: their rules hold for what they made.
+  // Revoked ones too: one that was connected again answers for their work.
   const fleets = await db
-    .select({ id: s.runner.id, name: s.runner.name, fleet: s.runner.fleet })
+    .select({
+      id: s.runner.id,
+      name: s.runner.name,
+      fleet: s.runner.fleet,
+      revokedAt: s.runner.revokedAt,
+    })
     .from(s.runner)
     .where(
       and(

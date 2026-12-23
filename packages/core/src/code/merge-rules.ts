@@ -108,9 +108,16 @@ type FleetSession = {
   runnerId: string | null;
   readOnly?: boolean;
 };
-type Fleet = { id: string; name: string; fleet?: FleetReport | null };
+type Fleet = {
+  id: string;
+  name: string;
+  fleet?: FleetReport | null;
+  revokedAt?: string | Date | null;
+};
 
-// The sessions that made a pull request, and the fleets that ran them.
+// The sessions that made a pull request, and the fleets that ran them. A
+// fleet's rules end when it is disconnected. One that was connected again is
+// another runner at the same address, and still answers for its earlier work.
 function fleetWork(
   pr: FleetPullRequest,
   sessions: readonly FleetSession[],
@@ -125,7 +132,16 @@ function fleetWork(
           x.branch === pr.headBranch &&
           x.repositoryId === pr.repositoryId)),
   );
-  const fleets = runners.filter((r) => work.some((x) => x.runnerId === r.id));
+  const ran = runners.filter((r) => work.some((x) => x.runnerId === r.id));
+  const fleets = runners.filter(
+    (r) =>
+      !r.revokedAt &&
+      ran.some(
+        (x) =>
+          x.id === r.id ||
+          (x.revokedAt && x.fleet && x.fleet.url === r.fleet?.url),
+      ),
+  );
   return {
     fleets,
     fourEyes: fleets.find((r) => r.fleet?.rules.fourEyes),

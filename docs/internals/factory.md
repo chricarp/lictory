@@ -508,7 +508,8 @@ is one: rows projected before fleets existed lack the key.
   others it stores the answer as the session's `waiting_for`, which every
   surface and the monitor show. The dispatcher asks it for each project's
   repository before it claims an item (`waits` on the claims port), so work
-  that cannot start stays claimable; `getDispatchState` says why.
+  that cannot start stays claimable; `getDispatchState` says why. Agents of one
+  fleet draw on one count of spare sessions (`sharedBy`).
 - **Repositories.** A session is refused when it starts if it names, by id or
   by address, a repository Code mirrors that its project does not have. If the
   link goes while it waits, no fleet is sent it.
@@ -522,7 +523,8 @@ is one: rows projected before fleets existed lack the key.
   (`agent_session.steered_by`). Required checks and protected paths hold
   Autopilot alone: it merges by itself only if each check the fleet names passed
   on the head commit and the fleet protects no path. Otherwise a person approves
-  or merges.
+  or merges. A disconnected fleet's rules end with it; connected again, from the
+  same address, it answers for its earlier work.
 - **Not now is not failed.** `release` with a `reason` puts a claimed session
   back in the queue with that reason and its attempt. The same runner is
   offered it again after a minute, twice as long each time in a row (`returns`,

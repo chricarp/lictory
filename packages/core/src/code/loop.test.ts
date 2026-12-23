@@ -35,6 +35,7 @@ import {
   authenticateRunner,
   heartbeat,
   registerRunner,
+  revokeSelf,
   type RunnerRow,
 } from "@lictory/core/factory/runners";
 import {
@@ -1573,6 +1574,37 @@ void test("the dispatcher leaves an item claimable while its agent cannot start 
   assert.equal((await runDispatcher(db)).started, 1);
 });
 
+void test("agents of one fleet share its machines, so a run starts no more than they hold", async () => {
+  const f = await fixture();
+  for (const title of ["One", "Two", "Three", "Four", "Five", "Six"])
+    await f.agreedStory(title);
+  await fleetFor(f);
+  const { agent: twin } = (await invoke(web(f.ada), "createAgent", {
+    organizationId: f.organizationId,
+    kind: "runner",
+    name: "Twin",
+    handle: `twin_${crypto.randomUUID().slice(0, 6)}`,
+    fleetAgentId: "builder",
+    access: "write",
+  })) as { agent: AgentEntity };
+  await setAutonomyPolicy(
+    db,
+    { userId: f.ada },
+    {
+      organizationId: f.organizationId,
+      projectId: f.projectId,
+      policy: {
+        ...defaultAutonomyPolicy,
+        level: "build",
+        implementerAgentIds: [f.forge.id, twin.id],
+        maxConcurrentSessions: 6,
+      },
+    },
+  );
+  assert.equal((await runDispatcher(db)).started, 4);
+  assert.equal((await runDispatcher(db)).started, 0);
+});
+
 void test("a link removed while a session waits keeps it from the fleet, with the reason", async () => {
   const f = await fixture();
   const { runner } = await fleetFor(f);
@@ -1643,6 +1675,29 @@ void test("a fleet's approval rule follows its push to a pull request a person o
   assert.ok(
     updated.mergeBlockers.some((reason) => reason.includes("Shift requires")),
   );
+});
+
+void test("a fleet's rules end when it is disconnected, and return with it", async () => {
+  const f = await fixture();
+  await f.agreedStory("Refund retries");
+  await f.policy("build");
+  const { runner } = await fleetFor(f, { approval: true });
+  assert.equal((await runDispatcher(db)).started, 1);
+  await implement({ ...f, runner }, f.repos.pay);
+  const [pr] = await f.pullRequests();
+  const held = async () =>
+    (
+      await f.service.getPullRequest(
+        { userId: f.ada },
+        f.organizationId,
+        pr!.id,
+      )
+    ).mergeBlockers.some((reason) => reason.includes("Shift requires"));
+  assert.equal(await held(), true);
+  await revokeSelf(db, runner);
+  assert.equal(await held(), false);
+  await fleetFor(f, { approval: true });
+  assert.equal(await held(), true);
 });
 
 void test("the fleet's four eyes hold Lictory's merges, Autopilot's too, until someone else approves", async () => {

@@ -25,6 +25,9 @@ export type FactoryAgent = {
   // More sessions it can take before its limit of sessions at once (its
   // queued and working ones count); a dispatcher starts no more than this.
   spareSessions: number;
+  // What it shares them with, when that is not its own limit: agents of one
+  // fleet take their sessions from the same machines.
+  sharedBy?: string;
   // Why none of its sessions could start in a project now although it is
   // runnable, by project (of those asked for): what its fleet says of the
   // project's repository. Its items stay claimable.
