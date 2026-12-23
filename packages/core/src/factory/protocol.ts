@@ -463,6 +463,7 @@ export const heartbeatRequest = machineReport.extend({
 });
 export const heartbeatResponse = z.object({
   serverTime: z.string(),
+  requestsPerSecond: z.number().int().positive().optional(),
   leases: z.array(
     z.object({
       sessionId: z.string(),

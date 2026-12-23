@@ -376,6 +376,10 @@ void test("each runner is rate limited", async () => {
     shift,
   );
   assert.equal(beat.status, 200);
+  assert.equal(
+    ((await beat.json()) as { requestsPerSecond: number }).requestsPerSecond,
+    80,
+  );
   for (let i = 0; i < 50; i++) {
     const asked = await Promise.all(
       Array.from({ length: 10 }, () =>

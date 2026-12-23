@@ -55,7 +55,8 @@ import { tokenBuckets } from "@lictory/api/token-bucket";
 // loop is not. In-process: each API replica limits independently.
 const BUCKET = tokenBuckets({ capacity: 300, refillPerSecond: 20 });
 // A fleet asks for all its machines and for the sessions that wait there.
-const FLEET = tokenBuckets({ capacity: 1200, refillPerSecond: 80 });
+const fleetRate = 80;
+const FLEET = tokenBuckets({ capacity: 1200, refillPerSecond: fleetRate });
 const REGISTER = tokenBuckets({ capacity: 10, refillPerSecond: 10 / 60 });
 
 const rateLimited = () =>
@@ -231,9 +232,13 @@ export function runnerRoutes() {
   app.post(
     "/api/runner/v1/heartbeat",
     limit(256 * 1024),
-    handle(async (runner, c) =>
-      heartbeat(db, runner, await body(c, heartbeatRequest)),
-    ),
+    handle(async (runner, c) => {
+      const report = await body(c, heartbeatRequest);
+      const result = await heartbeat(db, runner, report);
+      return report.fleet
+        ? { ...result, requestsPerSecond: fleetRate }
+        : result;
+    }),
   );
 
   // Long-polls for an assignment; 204 when nothing was claimable in time.
