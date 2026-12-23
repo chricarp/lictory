@@ -3,6 +3,7 @@ import { Hono, type Context } from "hono";
 import { z } from "zod";
 import { CapabilityError, httpStatus } from "@lictory/core/capabilities/core";
 import { toCapabilityError } from "@lictory/core/capabilities/errors";
+import { linkedRepositories } from "@lictory/core/code/ports";
 import { db } from "@lictory/core/db";
 import { DomainError } from "@lictory/core/domain/errors";
 import { proxyModelStream } from "@lictory/core/factory/model-proxy";
@@ -15,14 +16,18 @@ import {
   limits,
   modelRequest,
   registerRequest,
+  registrationRequest,
   releaseRequest,
   startRequest,
 } from "@lictory/core/factory/protocol";
 import {
   authenticateRunner,
   claimProbe,
+  currentRunner,
+  describeRegistration,
   heartbeat,
   registerRunner,
+  revokeSelf,
   type RunnerRow,
 } from "@lictory/core/factory/runners";
 import {
@@ -176,20 +181,49 @@ async function poll<T>(
 export function runnerRoutes() {
   const app = new Hono();
 
+  // Answers a request that carries a registration token.
+  const enrolling =
+    (run: (c: Context) => Promise<unknown>) => async (c: Context) => {
+      try {
+        const address =
+          c.req.header("x-forwarded-for")?.split(",")[0]?.trim() ?? "direct";
+        if (!REGISTER.take(address).ok) throw rateLimited();
+        return Response.json(await run(c), { headers: noStore });
+      } catch (error) {
+        return failure(error);
+      }
+    };
+
+  // Whose registration token this is and what waits there, without spending
+  // it: a fleet asks before it connects.
+  app.post(
+    "/api/runner/v1/registration",
+    limit(8 * 1024),
+    enrolling(async (c) => {
+      const { token } = await body(c, registrationRequest);
+      const registration = await describeRegistration(db, token);
+      return {
+        ...registration,
+        repositories: registration.personal
+          ? []
+          : await linkedRepositories(db, registration.organizationId),
+      };
+    }),
+  );
+
   // Exchanges a one-time registration token for a runner credential.
-  app.post("/api/runner/v1/register", limit(64 * 1024), async (c) => {
-    try {
-      const address =
-        c.req.header("x-forwarded-for")?.split(",")[0]?.trim() ?? "direct";
-      if (!REGISTER.take(address).ok) throw rateLimited();
-      const request = await body(c, registerRequest);
-      return Response.json(await registerRunner(db, request), {
-        headers: noStore,
-      });
-    } catch (error) {
-      return failure(error);
-    }
-  });
+  app.post(
+    "/api/runner/v1/register",
+    limit(64 * 1024),
+    enrolling(async (c) => registerRunner(db, await body(c, registerRequest))),
+  );
+
+  // A runner that leaves for good ends its own credential.
+  app.post(
+    "/api/runner/v1/revoke",
+    limit(8 * 1024),
+    handle((runner) => revokeSelf(db, runner)),
+  );
 
   app.post(
     "/api/runner/v1/heartbeat",
@@ -214,7 +248,12 @@ export function runnerRoutes() {
           const probe = await claimProbe(db, runner);
           const due = probe.dueMs !== null && probe.dueMs <= 0;
           if (!probe.queued && !due) return { found: null, dueMs: probe.dueMs };
-          const found = await claimSession(db, runner);
+          // The offer of a fleet changes while it waits here.
+          const current = runner.fleet
+            ? await currentRunner(db, runner)
+            : runner;
+          if (!current) throw unauthorized();
+          const found = await claimSession(db, current);
           return found
             ? { found }
             : { found: null, dueMs: probe.dueMs, ready: true };

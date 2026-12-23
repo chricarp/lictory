@@ -1,7 +1,7 @@
 import { mkdir, readFile, writeFile } from "node:fs/promises";
 import { dirname, join } from "node:path";
 import { z } from "zod";
-import { cliHarnessIds, sessionUsage } from "@lictory/core/factory/protocol";
+import { harnessIds, sessionUsage } from "@lictory/core/factory/protocol";
 import { callLictoryTool } from "@lictory/runner/harness/shared";
 import {
   IDLE_GRACE_MS,
@@ -150,7 +150,7 @@ const stepText = (text: string | null) =>
   text ? `Got it: ${text}` : "No message arrived.";
 
 export function fakeHarnesses(script: FakeScript): AgentHarness[] {
-  return cliHarnessIds.map((id) => ({
+  return harnessIds.map((id) => ({
     id,
     detect: () => Promise.resolve("test"),
     start: (ctx) => startFake(ctx, script),

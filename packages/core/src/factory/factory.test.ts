@@ -2730,150 +2730,264 @@ void test("only the original completion can replay and the worker recovers a mis
   }
 });
 
-void test("a fleet claims only what it can start, and a queued session says why it waits", async () => {
-  const owner = await user("Nora");
-  const org = await organization(owner);
-  const opus = await createAgent(owner, org, { model: "opus" });
-  const other = await createAgent(owner, org, { model: "tiny" });
-  const registered = await runner(owner, org, false);
-  const open: FleetReport = {
-    url: "https://shift.example.test",
-    agents: [
-      { name: "Builder", harness: "claude-code", model: "opus", wait: null },
-    ],
-    repositories: [
-      { url: "https://git.example.test/acme/web", wait: null },
-      {
-        url: "git@git.example.test:acme/api.git",
-        wait: { text: "The project is paused.", until: null },
-      },
-    ],
-    anyRepository: false,
-  };
-  const beat = async (fleet: FleetReport, maxSessions = 8) => {
-    const [row] = await db
-      .select()
-      .from(s.runner)
-      .where(eq(s.runner.id, registered.id));
-    await heartbeat(db, row!, {
+// A runner with a fleet behind it, and how to change what it offers.
+async function fleetRunner(owner: string, org: string, offer: FleetReport) {
+  const registered = await runner(owner, org, false, { harnesses: [] });
+  const beat = async (fleet: FleetReport, maxSessions = 64) => {
+    await heartbeat(db, registered, {
       ...machine,
+      harnesses: [],
       maxSessions,
       sessions: [],
       fleet,
     });
-    const [saved] = await db
+    const [row] = await db
       .select()
       .from(s.runner)
       .where(eq(s.runner.id, registered.id));
-    return saved!;
+    return row!;
   };
-  const waits = async (id: string) =>
-    (await sessionRow(id)).waitingFor?.text ?? null;
+  return { beat, row: await beat(offer) };
+}
+const offered = (id: string, name = id): FleetReport["agents"][number] => ({
+  id,
+  name,
+  harness: "Claude Code",
+  model: null,
+  minutes: 60,
+  wait: null,
+});
+const noRules = {
+  approval: false,
+  fourEyes: false,
+  checks: false,
+  protectedPaths: false,
+};
+const webRepository = "https://git.example.test/acme/web";
+const apiRepository = "https://git.example.test/acme/api";
+const wait = (text: string, until: string | null = null) => ({ text, until });
+const waits = async (id: string) =>
+  (await sessionRow(id)).waitingFor?.text ?? null;
 
-  const noModel = await start(owner, org, other.id);
-  const paused = await start(owner, org, opus.id, {
-    repositoryUrl: "https://git.example.test/acme/api",
+void test("a fleet runs the one agent each session names, where that agent may work, and says why the others wait", async () => {
+  const owner = await user("Nora");
+  const org = await organization(owner);
+  const open: FleetReport = {
+    url: "https://shift.example.test",
+    rules: noRules,
+    agents: [offered("builder"), offered("reader")],
+    repositories: [
+      { url: null, waits: { reader: wait("Reader needs a repository.") } },
+      {
+        url: webRepository,
+        waits: { reader: wait("Reader may not work here.") },
+      },
+      {
+        url: "git@git.example.test:acme/api.git",
+        waits: {
+          builder: wait("Api is paused."),
+          reader: wait("Api is paused."),
+        },
+      },
+    ],
+  };
+  const fleet = await fleetRunner(owner, org, open);
+  const builder = await createAgent(owner, org, { fleetAgentId: "builder" });
+  const reader = await createAgent(owner, org, { fleetAgentId: "reader" });
+  assert.equal(builder.harness, null);
+  // An agent of a harness is not the fleet's to run, whatever it reports.
+  const plain = await createAgent(owner, org);
+  await refused(
+    createAgent(owner, org, { fleetAgentId: "nobody" }),
+    "validation",
+  );
+  await refused(
+    start(owner, org, builder.id, { runnerId: fleet.row.id }),
+    "validation",
+  );
+
+  const harness = await start(owner, org, plain.id);
+  const forbidden = await start(owner, org, reader.id, {
+    repositoryUrl: webRepository,
   });
-  const unknown = await start(owner, org, opus.id, {
+  const paused = await start(owner, org, builder.id, {
+    repositoryUrl: apiRepository,
+  });
+  const unlisted = await start(owner, org, builder.id, {
     repositoryUrl: "https://git.example.test/acme/secret",
   });
-  const ready = await start(owner, org, opus.id, {
-    repositoryUrl: "https://git.example.test/acme/web.git",
+  const ready = await start(owner, org, builder.id, {
+    repositoryUrl: `${webRepository}.git`,
   });
 
   // Out of budget: nothing starts, and the reason is the fleet's.
   const until = new Date(Date.now() + 3_600_000).toISOString();
-  let r = await beat({
+  let r = await fleet.beat({
     ...open,
-    agents: [
-      { ...open.agents[0]!, wait: { text: "Out of budget today.", until } },
-    ],
+    agents: open.agents.map((a) => ({
+      ...a,
+      wait: wait("Out of budget today.", until),
+    })),
   });
   assert.equal(await claimSession(db, r), null);
   assert.equal(await waits(ready.id), "Out of budget today.");
   assert.equal((await sessionRow(ready.id)).waitingFor?.until, until);
 
-  r = await beat(open);
+  r = await fleet.beat(open);
   const lease = (await claimSession(db, r))!;
   assert.equal(lease.sessionId, ready.id);
-  assert.equal(lease.repository?.url, "https://git.example.test/acme/web.git");
+  assert.equal(lease.repository?.url, `${webRepository}.git`);
+  assert.equal(lease.agent.fleetAgentId, "builder");
+  assert.equal(lease.agent.harness, null);
+  assert.equal(lease.requestedBy.name, "Nora");
   assert.match(lease.guidance!, /askPerson/);
   assert.equal(await waits(ready.id), null);
   assert.equal(await claimSession(db, r), null);
-  assert.match((await waits(noModel.id))!, /tiny/);
-  assert.equal(await waits(paused.id), "The project is paused.");
-  assert.match((await waits(unknown.id))!, /acme\/secret/);
-  assert.equal((await sessionRow(unknown.id)).attempts, 0);
-
-  // Any repository: the one it does not list too.
-  r = await beat({ ...open, anyRepository: true });
-  assert.equal((await claimSession(db, r))!.sessionId, unknown.id);
+  assert.equal(await waits(forbidden.id), "Reader may not work here.");
+  assert.equal(await waits(paused.id), "Api is paused.");
+  assert.match((await waits(unlisted.id))!, /acme\/secret/);
+  assert.equal((await sessionRow(unlisted.id)).attempts, 0);
+  assert.equal(await waits(harness.id), null);
 
   // Every repository of one owner, with an exact address deciding first.
-  await start(owner, org, opus.id, {
-    repositoryUrl: "https://git.example.test/other/web",
-  });
-  const below = await start(owner, org, opus.id, {
+  const below = await start(owner, org, reader.id, {
     repositoryUrl: "https://git.example.test/acme/docs",
   });
-  r = await beat({
+  await start(owner, org, reader.id, {
+    repositoryUrl: "https://git.example.test/other/web",
+  });
+  const wider = {
     ...open,
     repositories: [
-      { url: "git.example.test/acme/*", wait: null },
+      {
+        url: "git.example.test/acme/*",
+        waits: { builder: wait("Builder may not work here.") },
+      },
       ...open.repositories,
     ],
-  });
+  };
+  r = await fleet.beat(wider);
   assert.equal((await claimSession(db, r))!.sessionId, below.id);
   assert.equal(await claimSession(db, r), null);
-  assert.equal(await waits(paused.id), "The project is paused.");
+  assert.equal(await waits(paused.id), "Api is paused.");
 
   // With every machine busy it claims nothing, and says so.
-  const second = await createAgent(owner, org, { model: "opus" });
-  const next = await start(owner, org, second.id, {
-    repositoryUrl: "https://git.example.test/acme/web",
-  });
-  r = await beat(open, 1);
+  const next = await start(owner, org, builder.id);
+  r = await fleet.beat(open, 1);
   assert.equal(await claimSession(db, r), null);
   assert.ok(await waits(next.id));
-  r = await beat(open);
-  assert.equal((await claimSession(db, r))!.sessionId, next.id);
+  assert.equal(
+    (await claimSession(db, await fleet.beat(open)))!.sessionId,
+    next.id,
+  );
+
+  // The agent it points at is gone: it waits and says so. Never another one,
+  // though one of the same harness is there.
+  const orphan = await start(owner, org, builder.id);
+  r = await fleet.beat({ ...open, agents: [offered("builder-2", "builder")] });
+  assert.equal(await claimSession(db, r), null);
+  assert.match((await waits(orphan.id))!, /Choose another/);
+  await invoke(web(owner), "updateAgent", {
+    organizationId: org,
+    agentId: builder.id,
+    fleetAgentId: "builder-2",
+  });
+  assert.equal((await claimSession(db, r))!.agent.fleetAgentId, "builder-2");
 });
 
-void test("a session given back with a reason stays queued with it, keeps its attempt, and is not claimed again at once", async () => {
+void test("sixty sessions that cannot start keep none behind them waiting", async () => {
+  const owner = await user("Olga");
+  const org = await organization(owner);
+  const fleet = await fleetRunner(owner, org, {
+    url: "https://shift.example.test",
+    rules: noRules,
+    agents: [offered("builder")],
+    repositories: [
+      { url: webRepository, waits: {} },
+      { url: apiRepository, waits: { builder: wait("Api is paused.") } },
+    ],
+  });
+  const builder = await createAgent(owner, org, { fleetAgentId: "builder" });
+  const stuck: SessionEntity[] = [];
+  for (let i = 0; i < 60; i++)
+    stuck.push(
+      await start(owner, org, builder.id, { repositoryUrl: apiRepository }),
+    );
+  const last = await start(owner, org, builder.id, {
+    repositoryUrl: webRepository,
+  });
+  assert.equal((await claimSession(db, fleet.row))?.sessionId, last.id);
+  // Each of them says why, if not after the first look then after the next.
+  await claimSession(db, fleet.row);
+  for (const { id } of stuck) assert.equal(await waits(id), "Api is paused.");
+});
+
+void test("a session a fleet gives back keeps its attempt and waits twice as long each time, until one run worked", async () => {
   const owner = await user("Omar");
   const org = await organization(owner);
-  const agent = await createAgent(owner, org);
-  const registered = await runner(owner, org, false);
-  await heartbeat(db, registered, {
-    ...machine,
-    sessions: [],
-    fleet: {
-      url: "https://shift.example.test",
-      agents: [
-        { name: "B", harness: "claude-code", model: "opus", wait: null },
-      ],
-      repositories: [],
-      anyRepository: true,
-    },
+  const fleet = await fleetRunner(owner, org, {
+    url: "https://shift.example.test",
+    rules: noRules,
+    agents: [offered("builder")],
+    repositories: [{ url: null, waits: {} }],
   });
-  const [r] = await db
-    .select()
-    .from(s.runner)
-    .where(eq(s.runner.id, registered.id));
+  const agent = await createAgent(owner, org, { fleetAgentId: "builder" });
   const session = await start(owner, org, agent.id);
-  const { leaseToken } = (await claimSession(db, r!))!;
-  await releaseRun(db, r!, session.id, leaseToken, undefined, undefined, {
-    text: "No machine has room.",
-    until: null,
+  let now = new Date();
+  // Claimed at `now`, given back after `minutes`; answers the wait until it
+  // is offered again, in minutes.
+  const round = async (minutes: number) => {
+    const { leaseToken } = (await claimSession(db, fleet.row, now))!;
+    if (minutes) await startRun(db, fleet.row, session.id, leaseToken, now);
+    now = new Date(now.getTime() + minutes * 60_000);
+    await releaseRun(db, fleet.row, session.id, leaseToken, now, undefined, {
+      text: "No machine has room.",
+      until: null,
+    });
+    const row = await sessionRow(session.id);
+    assert.equal(row.status, "queued");
+    assert.equal(row.attempts, 0);
+    assert.equal(row.waitingFor?.text, "No machine has room.");
+    const next = Date.parse(row.waitingFor!.notBefore!);
+    const before = new Date(next - 1_000);
+    assert.equal(await claimSession(db, fleet.row, before), null);
+    const waited = (next - now.getTime()) / 60_000;
+    now = new Date(next + 1);
+    return waited;
+  };
+  const waited: number[] = [];
+  for (let i = 0; i < 8; i++) waited.push(await round(0));
+  assert.deepEqual(waited, [1, 2, 4, 8, 16, 32, 60, 60]);
+  assert.equal(await round(11), 1);
+  assert.equal(await round(0), 2);
+});
+
+void test("a fleet's agents keep the fleet's limits, not Lictory's", async () => {
+  const owner = await user("Petra");
+  const org = await organization(owner);
+  const fleet = await fleetRunner(owner, org, {
+    url: "https://shift.example.test",
+    rules: noRules,
+    agents: [offered("builder")],
+    repositories: [{ url: null, waits: {} }],
   });
-  const row = await sessionRow(session.id);
-  assert.equal(row.status, "queued");
-  assert.equal(row.attempts, 0);
-  assert.equal(row.waitingFor?.text, "No machine has room.");
-  assert.equal(await claimSession(db, r!), null);
-  const later = new Date(Date.now() + 61_000);
-  assert.equal((await claimSession(db, r!, later))?.sessionId, session.id);
-  assert.equal((await sessionRow(session.id)).waitingFor, null);
+  const agent = await createAgent(owner, org, { fleetAgentId: "builder" });
+  const now = new Date();
+  let first = "";
+  for (let i = 0; i < 5; i++) {
+    await start(owner, org, agent.id);
+    const lease = (await claimSession(db, fleet.row, now))!;
+    await startRun(db, fleet.row, lease.sessionId, lease.leaseToken, now);
+    first ||= lease.sessionId;
+  }
+  // Four hours in, its lease renewed: only Lictory's own limit would stop it.
+  const later = new Date(now.getTime() + 4 * 3_600_000);
+  await db
+    .update(s.agentSession)
+    .set({ leaseExpiresAt: new Date(later.getTime() + 60_000) })
+    .where(eq(s.agentSession.organizationId, org));
+  await recoverExpiredSessions(db, { now: later, organizationId: org });
+  assert.equal((await sessionRow(first)).status, "running");
 });
 
 void test("a session its runner holds says why and does not spend its work limit", async () => {

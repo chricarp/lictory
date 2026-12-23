@@ -1,4 +1,5 @@
 import { codePullRequest } from "@lictory/core/contracts/state-machines";
+import type { FleetReport } from "@lictory/core/factory/protocol";
 
 // Why Lictory would not merge a pull request now, in the words the person
 // reads. Shared by the merge command (which refuses with the first reason),
@@ -26,6 +27,8 @@ export type MergeCandidate = {
   // its Definition of Done: no reported check is then no evidence, and the
   // merge waits for CI as Autopilot does.
   ciRequired?: boolean;
+  // What the fleet that made it still requires of a person (`fleetBlocker`).
+  fleetBlocker?: string | null;
 };
 
 // One answer to "is it reviewed?": the host's decision and the reviews
@@ -65,7 +68,76 @@ export function mergeBlockers(pr: MergeCandidate): string[] {
     );
   if (reviewState(pr) === "changes_requested")
     blockers.push("A reviewer requested changes.");
+  if (pr.fleetBlocker) blockers.push(pr.fleetBlocker);
   if (pr.mergeable === false)
     blockers.push("It conflicts with its base branch.");
   return blockers;
+}
+
+// The people who approve the head: in Lictory without an agent, or on the
+// code host with a login a member linked. An unknown login is nobody a rule
+// about people can rest on.
+export const personApprovals = (
+  pr: {
+    headSha: string;
+    approvedBy: readonly string[];
+    reviews: readonly {
+      decision: "approve" | "request_changes";
+      headSha: string;
+      agentId: string | null;
+      reviewerId: string | null;
+    }[];
+  },
+  memberOf: (login: string) => string | null,
+) =>
+  [
+    ...pr.reviews
+      .filter(
+        (r) =>
+          r.decision === "approve" && r.headSha === pr.headSha && !r.agentId,
+      )
+      .map((r) => r.reviewerId),
+    ...pr.approvedBy.map(memberOf),
+  ].filter((id): id is string => id !== null);
+
+// Lictory merges what a fleet made, so it holds the merge to the approval
+// the fleet's organization requires, however lenient the project here is.
+// Null when nothing is missing.
+export function fleetBlocker(
+  pr: {
+    agentSessionId: string | null;
+    headBranch: string;
+    repositoryId: string;
+  },
+  sessions: readonly {
+    id: string;
+    branch: string | null;
+    repositoryId: string | null;
+    requestedById: string;
+    runnerId: string | null;
+    readOnly?: boolean;
+  }[],
+  runners: readonly {
+    id: string;
+    name: string;
+    fleet?: FleetReport | null;
+  }[],
+  approvedBy: readonly string[],
+) {
+  const work = sessions.filter(
+    (x) =>
+      !x.readOnly &&
+      (x.id === pr.agentSessionId ||
+        (x.branch === pr.headBranch && x.repositoryId === pr.repositoryId)),
+  );
+  const fleets = runners.filter((r) => work.some((x) => x.runnerId === r.id));
+  const strict = fleets.find((r) => r.fleet?.rules.fourEyes);
+  if (strict)
+    return approvedBy.some((id) => work.every((x) => x.requestedById !== id))
+      ? null
+      : `${strict.name} requires approval by someone who did not ask for the work.`;
+  const reviewed = fleets.find((r) => r.fleet?.rules.approval);
+  return reviewed && !approvedBy.length
+    ? `${reviewed.name} requires a person's approval.`
+    : null;
 }

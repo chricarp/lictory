@@ -222,6 +222,7 @@ export function autopilotMergeCandidate(
       ready: false,
       reason: `${named(pr)} cannot be merged on the code host (conflicts or branch protection).`,
     };
+  if (pr.fleetBlocker) return { ready: false, reason: pr.fleetBlocker };
   for (const requirement of policy.autopilotRequires) {
     if (requirement === "checks_passed") {
       if (pr.checks.failing.length || pr.checks.pending.length)

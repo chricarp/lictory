@@ -282,6 +282,44 @@ void test("a runner registers, claims a session on a lease, streams fenced event
   assert.equal((await post(path("events"), batch(2), credential)).status, 409);
 });
 
+void test("a fleet reads whose token it has without spending it, and ends its own runner", async () => {
+  const { userId, organizationId } = await workspace();
+  const { token } = await m.createRunnerRegistration(
+    m.appDb,
+    userId,
+    organizationId,
+    { personal: false },
+  );
+  for (let i = 0; i < 2; i++) {
+    const look = await post("/registration", { token });
+    assert.equal(look.status, 200);
+    assert.deepEqual(await look.json(), {
+      organizationId,
+      organizationName: "Northwind",
+      personal: false,
+      repositories: [],
+    });
+  }
+  assert.equal(
+    (await db.select().from(s.runner)).filter(
+      (r) => r.organizationId === organizationId,
+    ).length,
+    0,
+  );
+  const registered = await post("/register", {
+    ...machine,
+    token,
+    name: "Shift",
+  });
+  const { credential } = (await registered.json()) as { credential: string };
+  // Spent, it says nothing more; an unknown one never did.
+  assert.equal((await post("/registration", { token })).status, 403);
+  assert.equal((await post("/registration", { token: "lrt_no" })).status, 403);
+
+  assert.equal((await post("/revoke", {}, credential)).status, 200);
+  assert.equal((await post("/claim", { wait: 0 }, credential)).status, 401);
+});
+
 void test("each runner is rate limited", async () => {
   const { userId, organizationId } = await workspace();
   const { token } = await m.createRunnerRegistration(

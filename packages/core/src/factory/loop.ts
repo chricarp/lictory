@@ -30,6 +30,7 @@ import { DomainError, requireStep } from "@lictory/core/domain/errors";
 import type { Actor, Database, Tx } from "@lictory/core/domain/service";
 import { SLOT_STATUSES } from "@lictory/core/factory/entities";
 import {
+  sessionRepositoryAddress,
   sessionRepositoryNamed,
   setSessionLeaseListener,
   setSessionThreadPublisher,
@@ -52,9 +53,12 @@ import {
 } from "@lictory/core/factory/sessions";
 import {
   agentEntity,
+  fleetAgentOf,
+  isFleet,
   RUNNER_ONLINE_MS,
   runnerCanRun,
   runnerEntity,
+  runnerWait,
 } from "@lictory/core/factory/entities";
 import { signalFactory } from "@lictory/core/factory/signals";
 import {
@@ -144,7 +148,7 @@ const claimAgents: ClaimAgentDirectory = {
       );
     return new Set(rows.map((r) => r.organizationId));
   },
-  agents: async (tx, organizationId, now = new Date()) => {
+  agents: async (tx, organizationId, now = new Date(), projectIds = []) => {
     const rows = await tx
       .select()
       .from(s.agent)
@@ -180,6 +184,43 @@ const claimAgents: ClaimAgentDirectory = {
           ),
         )
     ).map(runnerEntity);
+    // Where a dispatched session of each project would work.
+    const places = new Map<string, { url: string | null }>();
+    if (runners.some(isFleet))
+      for (const projectId of projectIds)
+        places.set(projectId, {
+          url: await sessionRepositoryAddress(tx, {
+            organizationId,
+            projectId,
+            repositoryId: null,
+            repositoryUrl: null,
+          }),
+        });
+    const openOf = (agentId: string) =>
+      open.find((o) => o.agentId === agentId)?.count ?? 0;
+    // What a fleet's agent finds there: the machines its agents share, and
+    // why nothing starts in a project, as the claim would answer.
+    const onFleet = (a: (typeof rows)[number]) => {
+      const agent = agentEntity(a);
+      const able = runners.filter((runner) =>
+        runnerCanRun(runner, agent, { requestedRunnerId: null }, now.getTime()),
+      );
+      const spare = able.map(
+        (runner) =>
+          runner.maxSessions -
+          rows
+            .filter((other) => fleetAgentOf(runner, other))
+            .reduce((sum, other) => sum + openOf(other.id), 0),
+      );
+      const waits: Record<string, string> = {};
+      for (const [projectId, { url }] of places) {
+        const reasons = able.map((runner) => runnerWait(runner, agent, url));
+        if (reasons.every(Boolean))
+          waits[projectId] =
+            reasons[0]?.text ?? `No online runner offers what runs ${a.name}.`;
+      }
+      return { spareSessions: Math.max(0, ...spare), waits };
+    };
     return rows.map((a) => ({
       id: a.id,
       name: a.name,
@@ -187,11 +228,7 @@ const claimAgents: ClaimAgentDirectory = {
       projectIds: a.projectIds ?? null,
       // Dispatched work is code work: a hosted agent has no repository.
       dispatchable: a.kind === "runner",
-      spareSessions: Math.max(
-        0,
-        a.maxConcurrentSessions -
-          (open.find((o) => o.agentId === a.id)?.count ?? 0),
-      ),
+      spareSessions: Math.max(0, a.maxConcurrentSessions - openOf(a.id)),
       // The runner side's own rule (`runnerCanRun`) for the session a
       // dispatch starts, which asks for the agent's default runner if any.
       runnable: runners.some((runner) =>
@@ -202,6 +239,7 @@ const claimAgents: ClaimAgentDirectory = {
           now.getTime(),
         ),
       ),
+      ...(a.fleetAgentId ? onFleet(a) : {}),
     }));
   },
 };

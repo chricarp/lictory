@@ -39,8 +39,8 @@ import {
   type StartedByResponsibility,
 } from "@lictory/core/contracts/responsibilities";
 import {
-  agentEntity,
   asksPermission,
+  isFleet,
   runnerEntity,
   runnerWait,
   sessionEntity,
@@ -60,7 +60,6 @@ import { suggestBranchName } from "@lictory/core/code/keys";
 import {
   LEASE_SECONDS,
   boundEvent,
-  harnessIds,
   limits,
   runnerEventSchema,
   pushedSha,
@@ -78,7 +77,7 @@ import {
 import { sessionInstructions } from "@lictory/core/factory/instructions";
 import { steeringText } from "@lictory/core/factory/agents";
 import { composeBriefing } from "@lictory/core/factory/briefing";
-import type { RunnerRow } from "@lictory/core/factory/runners";
+import { runs, type RunnerRow } from "@lictory/core/factory/runners";
 import { signalFactory } from "@lictory/core/factory/signals";
 import {
   appendEvents,
@@ -608,6 +607,11 @@ export async function startSessionIn(
         "validation",
         `${agent.name} works in Lictory, not on a runner.`,
       );
+    if (agent.fleetAgentId && input.runnerId)
+      throw new DomainError(
+        "validation",
+        `${agent.name} works where its fleet puts it. Start it without choosing a runner.`,
+      );
     if (repositoryUrl) {
       const problem = repositoryProblem(repositoryUrl);
       if (problem) throw new DomainError("validation", problem);
@@ -682,6 +686,14 @@ export async function startSessionIn(
           `${runner.name} is a personal runner; it only runs its owner's agents.`,
         );
     }
+    // Refuses a repository its project may not use before anything is queued.
+    if (!hosted)
+      await sessionRepositoryAddress(tx, {
+        organizationId,
+        projectId: item?.projectId ?? null,
+        repositoryId: present(input.repositoryId),
+        repositoryUrl,
+      });
     const title = (
       present(input.title) ??
       item?.title ??
@@ -746,6 +758,7 @@ export async function startSessionIn(
     // (docs/internals/factory.md#limits): it says why it waits.
     const atLimit =
       agent.kind === "runner" &&
+      !agent.fleetAgentId &&
       (await workingSessions(tx, organizationId, agent.id)) >=
         agent.maxConcurrentSessions;
     const sequence = await appendEvents(tx, row!, [
@@ -1091,6 +1104,7 @@ export async function retrySession(
       inputSequence,
       eventSequence,
       attempts: 0,
+      returns: 0,
       jobUrl: null,
       headSha: null,
       completionReceipt: null,
@@ -1759,23 +1773,34 @@ async function leased(
   return { ...session, leaseExpiresAt };
 }
 
-function runnerHarnesses(runner: RunnerRow): HarnessId[] {
-  return runner.harnesses
-    .map((h) => h.id)
-    .filter((id): id is HarnessId =>
-      (harnessIds as readonly string[]).includes(id),
-    );
+// The repository a queued session goes to, or why its project may not use it
+// (its link was removed since).
+async function assignedRepository(
+  tx: Tx,
+  session: Parameters<typeof sessionRepositoryAddress>[1],
+) {
+  try {
+    return { url: await sessionRepositoryAddress(tx, session), refused: null };
+  } catch (error) {
+    if (!(error instanceof DomainError)) throw error;
+    return { url: null, refused: error.message };
+  }
 }
 
-// A session a runner gave back is not offered to it again before this.
+// A session a fleet gave back waits this long, twice as long each time in a
+// row, before it is offered there again: starting it costs a machine.
 const RETURNED_MS = 60_000;
+const RETURNED_MAX_MS = 60 * 60_000;
+// A run this long did its work: what comes back later counts from one.
+const WORKED_MS = 10 * 60_000;
 // Another runner's reason stands this long before a fleet replaces it.
-const REASON_MS = 5 * 60_000;
-// How far down the queue a fleet looks for work it can start.
-const FLEET_SCAN = 50;
+const REASON_MS = 60_000;
+// Reasons one claim writes at most; the next claims write the others.
+const REASONS = 50;
 
-// The oldest session a fleet can start now, or null. Every older one it
-// cannot start says why, so a queued session never waits silently.
+// The oldest session a fleet can start now, or null. Older ones it cannot
+// start say why, so a queued session never waits silently, and none of them
+// keeps a later one from starting.
 async function fleetCandidate(
   tx: Tx,
   runner: RunnerRow,
@@ -1784,37 +1809,55 @@ async function fleetCandidate(
   now: Date,
 ) {
   const queue = await tx
-    .select({ session: s.agentSession, agent: s.agent })
+    .select({
+      id: s.agentSession.id,
+      organizationId: s.agentSession.organizationId,
+      projectId: s.agentSession.projectId,
+      repositoryId: s.agentSession.repositoryId,
+      repositoryUrl: s.agentSession.repositoryUrl,
+      waitingFor: s.agentSession.waitingFor,
+      fleetAgentId: s.agent.fleetAgentId,
+    })
     .from(s.agentSession)
     .innerJoin(s.agent, eq(s.agent.id, s.agentSession.agentId))
     .where(claimable)
-    .orderBy(asc(s.agentSession.createdAt))
-    .limit(FLEET_SCAN);
+    .orderBy(asc(s.agentSession.createdAt));
   const fleet = runnerEntity(runner);
-  for (const { session, agent } of queue) {
+  const repositories = new Map<
+    string,
+    Awaited<ReturnType<typeof assignedRepository>>
+  >();
+  let written = 0;
+  for (const session of queue) {
     const stored = session.waitingFor;
-    const age = stored ? now.getTime() - Date.parse(stored.at) : 0;
     const own = stored?.runnerId === runner.id;
-    if (own && stored.returned && age < RETURNED_MS) continue;
+    if (own && stored.notBefore && Date.parse(stored.notBefore) > now.getTime())
+      continue;
+    const place = JSON.stringify([
+      session.projectId,
+      session.repositoryId,
+      session.repositoryUrl,
+    ]);
+    const repository =
+      repositories.get(place) ?? (await assignedRepository(tx, session));
+    repositories.set(place, repository);
     const wait =
-      runnerWait(
-        fleet,
-        agentEntity(agent),
-        await sessionRepositoryAddress(tx, session),
-      ) ??
+      (repository.refused
+        ? { text: repository.refused, until: null }
+        : runnerWait(fleet, session, repository.url)) ??
       (full
         ? { text: `${fleet.name} has no machine free.`, until: null }
         : null);
     if (!wait) return session.id;
     if (
-      stored &&
-      (own
-        ? stored.text === wait.text && stored.until === wait.until
-        : age < REASON_MS)
+      written >= REASONS ||
+      (stored &&
+        ((stored.text === wait.text && stored.until === wait.until) ||
+          (!own && now.getTime() - Date.parse(stored.at) < REASON_MS)))
     )
       continue;
     const [locked] = await tx
-      .select({ id: s.agentSession.id })
+      .select()
       .from(s.agentSession)
       .where(
         and(
@@ -1824,13 +1867,14 @@ async function fleetCandidate(
         ),
       )
       .for("update", { skipLocked: true });
-    if (locked)
-      await projectSession(
-        tx,
-        await updateSession(tx, session, {
-          waitingFor: { ...wait, runnerId: runner.id, at: now.toISOString() },
-        }),
-      );
+    if (!locked) continue;
+    written++;
+    await projectSession(
+      tx,
+      await updateSession(tx, locked, {
+        waitingFor: { ...wait, runnerId: runner.id, at: now.toISOString() },
+      }),
+    );
   }
   return null;
 }
@@ -1846,9 +1890,7 @@ export async function claimSession(
     organizationId: runner.organizationId,
   });
   // Lictory's hosted runner takes hosted agents' sessions and nothing
-  // else; a machine takes only runner agents whose harness it reports.
-  const harnesses = runnerHarnesses(runner);
-  if (!runner.hosted && !harnesses.length) return null;
+  // else; a machine takes only runner agents it runs (`runs`).
   for (let attempt = 0; attempt < 5; attempt++) {
     const outcome = await writeAndPublish(
       db,
@@ -1866,16 +1908,13 @@ export async function claimSession(
         // Waiting sessions keep their lease without taking a slot.
         const full = (busy?.count ?? 0) >= runner.maxSessions;
         // A full fleet still says why the queue waits.
-        if (full && !runner.fleet) return { done: true as const };
+        if (full && !isFleet(runner)) return { done: true as const };
         const claimable = and(
           eq(s.agentSession.organizationId, runner.organizationId),
           eq(s.agentSession.status, "queued"),
           runner.hosted
             ? eq(s.agent.kind, "hosted")
-            : and(
-                eq(s.agent.kind, "runner"),
-                inArray(s.agent.harness, harnesses),
-              ),
+            : and(eq(s.agent.kind, "runner"), runs(runner, "agent")),
           isNull(s.agent.archivedAt),
           or(
             isNull(s.agentSession.requestedRunnerId),
@@ -1884,8 +1923,9 @@ export async function claimSession(
           // A personal runner only runs its owner's agents.
           runner.ownerId ? eq(s.agent.ownerId, runner.ownerId) : undefined,
           // A runner agent works at most its limit of sessions at once,
-          // on every runner together; the others wait in the queue.
-          runner.hosted
+          // on every runner together; the others wait in the queue. A
+          // fleet's agents have the fleet's limit.
+          runner.hosted || isFleet(runner)
             ? undefined
             : sql`(${tx
                 .select({ count: sql`count(*)` })
@@ -1898,7 +1938,7 @@ export async function claimSession(
                   ),
                 )}) < ${s.agent.maxConcurrentSessions}`,
         );
-        const chosen = runner.fleet
+        const chosen = isFleet(runner)
           ? await fleetCandidate(tx, runner, claimable, full, now)
           : undefined;
         if (chosen === null) return { done: true as const };
@@ -1914,7 +1954,7 @@ export async function claimSession(
           .for("update", { of: s.agentSession, skipLocked: true });
         if (!candidate) return { done: true as const };
         const { session, agent } = candidate;
-        if (!runner.hosted) {
+        if (!runner.hosted && !isFleet(runner)) {
           // Claims of one agent's sessions take turns here, so runners
           // claiming at once never exceed its limit together.
           // Its limit as it is now: an edit may have committed meanwhile.
@@ -2079,8 +2119,9 @@ export async function claimSession(
             id: agent.id,
             name: agent.name,
             handle: agent.handle,
-            harness: agent.harness as HarnessId,
+            harness: agent.harness as HarnessId | null,
             model: agent.model,
+            fleetAgentId: agent.fleetAgentId,
             instructions,
             access: agent.access === "read" ? "read" : "write",
           },
@@ -2094,7 +2135,7 @@ export async function claimSession(
             : null,
           repository: row.branch
             ? {
-                url: await sessionRepositoryAddress(tx, row),
+                url: (await assignedRepository(tx, row)).url,
                 baseBranch: row.baseBranch,
                 branch: row.branch,
               }
@@ -2793,18 +2834,24 @@ export async function releaseRun(
       },
     ]);
     await endRun(tx, session);
+    const worked =
+      session.startedAt &&
+      now.getTime() - session.startedAt.getTime() > WORKED_MS;
+    const returns = reason ? (worked ? 1 : session.returns + 1) : 0;
+    const delay = Math.min(RETURNED_MS * 2 ** (returns - 1), RETURNED_MAX_MS);
     const row = await updateSession(
       tx,
       session,
       {
         status: "queued",
         runnerId: null,
+        returns,
         waitingFor: reason
           ? {
               ...reason,
               runnerId: runner.id,
               at: now.toISOString(),
-              returned: true,
+              notBefore: new Date(now.getTime() + delay).toISOString(),
             }
           : null,
         attempts: Math.max(0, session.attempts - 1),
@@ -3173,6 +3220,8 @@ async function stopOvertimeSessions(
       inArray(s.agentSession.status, [...SLOT_STATUSES]),
       isNull(s.agentSession.waitingFor),
       eq(s.agent.kind, "runner"),
+      // A fleet stops its own.
+      isNull(s.agent.fleetAgentId),
       // A session an older release started has no clock: its last write
       // stands in for the start of its stretch.
       sql`coalesce(${s.agentSession.workingSince}, ${s.agentSession.updatedAt}) + make_interval(secs => ${s.agent.maxWorkMinutes} * 60 - ${s.agentSession.workedSeconds}) <= ${at}`,

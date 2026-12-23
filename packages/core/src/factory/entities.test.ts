@@ -1,6 +1,14 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { takesSlot, withoutAsking } from "@lictory/core/factory/entities";
+import {
+  fleetAgentOf,
+  isFleet,
+  runnerCanRun,
+  runnerWait,
+  takesSlot,
+  withoutAsking,
+  type RunnerEntity,
+} from "@lictory/core/factory/entities";
 import {
   completeRequest,
   eventsRequest,
@@ -23,6 +31,35 @@ void test("a harness's permission mode is said plainly, and unknown when the run
   assert.equal(withoutAsking("claude-code", undefined), null);
   assert.equal(withoutAsking("codex", "something-new"), null);
   assert.equal(withoutAsking("gemini", undefined), null);
+});
+
+void test("a runner projected before fleets existed is an ordinary runner", () => {
+  // Its row has no `fleet` key at all.
+  const old = {
+    id: "r1",
+    name: "build-1",
+    harnesses: [{ id: "claude-code", version: null }],
+    ownerId: null,
+    revokedAt: null,
+    lastSeenAt: new Date().toISOString(),
+  } as unknown as RunnerEntity;
+  assert.equal(isFleet(old), false);
+  assert.equal(isFleet({ fleet: null }), false);
+  const agent = {
+    kind: "runner",
+    harness: "claude-code",
+    fleetAgentId: null,
+    ownerId: "ada",
+    archivedAt: null,
+  } as const;
+  assert.equal(fleetAgentOf(old, agent), undefined);
+  assert.equal(runnerWait(old, agent, "https://git.example.test/a/b"), null);
+  const session = { requestedRunnerId: null };
+  assert.equal(runnerCanRun(old, agent, session), true);
+  assert.equal(
+    runnerCanRun(old, { ...agent, harness: null, fleetAgentId: "x" }, session),
+    false,
+  );
 });
 
 void test("a session waiting on a person takes no runner slot", () => {

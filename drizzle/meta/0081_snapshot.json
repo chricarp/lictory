@@ -1,5 +1,5 @@
 {
-  "id": "7bca60fb-8bbf-4637-80e2-1c8f37d25a93",
+  "id": "f68e5358-2019-401e-bfdd-0b1a3be7bc38",
   "prevId": "e89cac13-202e-41fc-a032-64ec55f79dd2",
   "version": "7",
   "dialect": "postgresql",
@@ -14502,6 +14502,12 @@
           "primaryKey": false,
           "notNull": false
         },
+        "fleet_agent_id": {
+          "name": "fleet_agent_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
         "instructions": {
           "name": "instructions",
           "type": "text",
@@ -15533,6 +15539,13 @@
           "type": "jsonb",
           "primaryKey": false,
           "notNull": false
+        },
+        "returns": {
+          "name": "returns",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "default": 0
         },
         "read_only": {
           "name": "read_only",

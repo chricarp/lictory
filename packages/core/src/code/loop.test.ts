@@ -33,6 +33,7 @@ import {
 } from "@lictory/core/claims/service";
 import {
   authenticateRunner,
+  heartbeat,
   registerRunner,
   type RunnerRow,
 } from "@lictory/core/factory/runners";
@@ -56,6 +57,7 @@ import {
 import { installFactoryLoop } from "@lictory/core/factory/loop";
 import { sessionCardId } from "@lictory/core/factory/thread-ids";
 import type { AgentEntity } from "@lictory/core/factory/entities";
+import type { FleetReport } from "@lictory/core/factory/protocol";
 import {
   createFakeCodeHost,
   fakeCodeHosts,
@@ -521,7 +523,13 @@ void test("the workspace is the session's repository, else the project's default
     .set({ maxConcurrentSessions: 10 })
     .where(eq(s.agent.id, f.forge.id));
   const item = await f.task("Refunds over the API");
-  const start = (input: { repositoryId?: string; agentId?: string } = {}) =>
+  const start = (
+    input: {
+      repositoryId?: string;
+      repositoryUrl?: string;
+      agentId?: string;
+    } = {},
+  ) =>
     startSession(
       db,
       { userId: input.agentId === f.hawk.id ? f.bo : f.ada },
@@ -531,6 +539,7 @@ void test("the workspace is the session's repository, else the project's default
         prompt: "Implement the refund endpoint.",
         workItemId: item,
         repositoryId: input.repositoryId,
+        repositoryUrl: input.repositoryUrl,
       },
     );
   const workspace = async () => {
@@ -596,8 +605,15 @@ void test("the workspace is the session's repository, else the project's default
     `https://github.example/${f.repos.pay.fullName}.git`,
   );
   // A repository that does not serve the item's project is refused.
-  await start({ repositoryId: f.repositoryIds.ops });
-  await assert.rejects(workspace(), refusal("validation", /does not serve/));
+  await assert.rejects(
+    start({ repositoryId: f.repositoryIds.ops }),
+    refusal("validation", /does not serve/),
+  );
+  // So is its address, which a runner might open with access of its own.
+  await assert.rejects(
+    start({ repositoryUrl: `https://github.example/${f.repos.ops.fullName}` }),
+    refusal("validation", /does not serve/),
+  );
   // The agent's owner must be able to work with the code: Cy's agent
   // (no "Change properties" in Payments) gets no credential.
   const scout = await f.agent(f.cy, "Scout", "scout");
@@ -1450,6 +1466,183 @@ void test("Autopilot merges once per head, attributed to the policy, and refuses
   assert.deepEqual(await codeProjectionDrift(db, f.organizationId), []);
 });
 
+// A fleet behind the fixture's organization that offers one agent, which
+// Forge points at.
+async function fleetFor(
+  f: Fixture,
+  rules: Partial<FleetReport["rules"]> = {},
+  waits: FleetReport["repositories"][number]["waits"] = {},
+) {
+  const { token } = (await invoke(web(f.ada), "createRunnerRegistration", {
+    organizationId: f.organizationId,
+    personal: false,
+  })) as { token: string };
+  const registered = await registerRunner(db, {
+    os: "linux",
+    arch: "x64",
+    version: "1",
+    harnesses: [],
+    maxSessions: 4,
+    isolation: "container",
+    token,
+    name: "Shift",
+  });
+  const credential = (await authenticateRunner(db, registered.credential))!;
+  const beat = async (now: typeof waits) => {
+    await heartbeat(db, credential, {
+      version: "1",
+      harnesses: [],
+      maxSessions: 4,
+      isolation: "container",
+      sessions: [],
+      fleet: {
+        url: "https://shift.example.test",
+        rules: {
+          approval: false,
+          fourEyes: false,
+          checks: false,
+          protectedPaths: false,
+          ...rules,
+        },
+        agents: [
+          {
+            id: "builder",
+            name: "Builder",
+            harness: "Claude Code",
+            model: null,
+            minutes: 60,
+            wait: null,
+          },
+        ],
+        repositories: [
+          {
+            url: `https://github.example/${f.repos.pay.fullName}.git`,
+            waits: now,
+          },
+        ],
+      },
+    });
+    return (await authenticateRunner(db, registered.credential))!;
+  };
+  const runner = await beat(waits);
+  await invoke(web(f.ada), "updateAgent", {
+    organizationId: f.organizationId,
+    agentId: f.forge.id,
+    fleetAgentId: "builder",
+  });
+  return { runner, beat };
+}
+
+void test("the dispatcher leaves an item claimable while its agent cannot start there, and says why", async () => {
+  const f = await fixture();
+  const story = await f.agreedStory("Refund retries");
+  await f.policy("build");
+  const fleet = await fleetFor(
+    f,
+    {},
+    { builder: { text: "Payments is paused.", until: null } },
+  );
+  const dispatch = async () =>
+    (await invoke(web(f.ada), "getDispatchState", {
+      organizationId: f.organizationId,
+      projectId: f.projectId,
+    })) as { waiting: { agentId: string; reason: string }[] };
+  assert.equal((await runDispatcher(db)).started, 0);
+  assert.equal((await f.sessions()).length, 0);
+  assert.notEqual((await f.item(story.workItemId)).category, "started");
+  assert.deepEqual(
+    (await dispatch()).waiting.map((w) => [w.agentId, w.reason]),
+    [[f.forge.id, "Payments is paused."]],
+  );
+  await fleet.beat({});
+  assert.deepEqual((await dispatch()).waiting, []);
+  assert.equal((await runDispatcher(db)).started, 1);
+});
+
+void test("a link removed while a session waits keeps it from the fleet, with the reason", async () => {
+  const f = await fixture();
+  const { runner } = await fleetFor(f);
+  const session = await startSession(
+    db,
+    { userId: f.ada },
+    {
+      organizationId: f.organizationId,
+      agentId: f.forge.id,
+      prompt: "Implement the refund endpoint.",
+      workItemId: await f.task("Refunds"),
+      repositoryUrl: `https://github.example/${f.repos.pay.fullName}`,
+    },
+  );
+  await db
+    .delete(s.codeRepositoryProject)
+    .where(
+      and(
+        eq(s.codeRepositoryProject.organizationId, f.organizationId),
+        eq(s.codeRepositoryProject.repositoryId, f.repositoryIds.pay),
+      ),
+    );
+  assert.equal(await claimSession(db, runner), null);
+  assert.match(
+    (await f.session(session.id)).waitingFor!.text,
+    /does not serve its project/,
+  );
+});
+
+void test("the fleet's four eyes hold Lictory's merges, Autopilot's too, until someone else approves", async () => {
+  const f = await fixture();
+  const story = await f.agreedStory("Refund retries");
+  await f.policy("autopilot");
+  const { runner } = await fleetFor(f, { approval: true, fourEyes: true });
+  assert.equal((await runDispatcher(db)).started, 1);
+  await implement({ ...f, runner }, f.repos.pay);
+  const [pr] = await f.pullRequests();
+  const hawk = await claimAndStart(f.runner, f.hawk.id);
+  const approve = (ctx: CapabilityContext) =>
+    invoke(ctx, "reviewCodePullRequest", {
+      organizationId: f.organizationId,
+      pullRequestId: pr!.id,
+      decision: "approve",
+      expectedHeadSha: pr!.headSha,
+    });
+  const merges = async () =>
+    (await f.writes()).filter((w) => w.kind === "merge").length;
+  const blockers = async () =>
+    (
+      (await invoke(web(f.ada), "getCodePullRequest", {
+        organizationId: f.organizationId,
+        pullRequestId: pr!.id,
+      })) as { mergeBlockers: string[] }
+    ).mergeBlockers;
+  await f.ci(f.repos.pay, pr!.number, pr!.headSha, "success");
+  // An agent's approval, then that of the person the session is for.
+  await approve(context(hawk.principal));
+  await approve(web(f.ada));
+  assert.equal(await merges(), 0);
+  assert.match((await blockers())[0]!, /^Shift requires approval by someone/);
+  await assert.rejects(
+    invoke(web(f.ada), "mergeCodePullRequest", {
+      organizationId: f.organizationId,
+      pullRequestId: pr!.id,
+      expectedHeadSha: pr!.headSha,
+    }),
+    /Shift requires approval/,
+  );
+  // Autopilot was not refused, which it would never retry: it waits.
+  assert.equal(
+    (
+      await db
+        .select()
+        .from(s.autopilotMerge)
+        .where(eq(s.autopilotMerge.workItemId, story.workItemId))
+    ).length,
+    0,
+  );
+  await approve(web(f.bo));
+  assert.deepEqual(await blockers(), []);
+  await runDispatcher(db);
+  assert.equal(await merges(), 1);
+});
+
 void test("nothing crosses organizations: evidence, workspaces and reviews stay in their tenant", async () => {
   const f = await fixture();
   const g = await fixture();
@@ -1478,17 +1671,28 @@ void test("nothing crosses organizations: evidence, workspaces and reviews stay 
   assert.ok(found?.connected && found.pullRequests[0]?.id === pr.id);
   // A session in the other organization cannot name this one's repository.
   const theirItem = await g.task("Rotate keys");
-  await startSession(
-    db,
-    { userId: g.ada },
-    {
-      organizationId: g.organizationId,
-      agentId: g.forge.id,
-      prompt: "Rotate keys.",
-      workItemId: theirItem,
-      repositoryId: f.repositoryIds.pay,
-    },
+  const ask = (repositoryId?: string) =>
+    startSession(
+      db,
+      { userId: g.ada },
+      {
+        organizationId: g.organizationId,
+        agentId: g.forge.id,
+        prompt: "Rotate keys.",
+        workItemId: theirItem,
+        repositoryId,
+      },
+    );
+  await assert.rejects(
+    ask(f.repositoryIds.pay),
+    refusal("validation", /does not serve/),
   );
+  // Nor does its workspace open one that got there anyway.
+  const stray = await ask();
+  await db
+    .update(s.agentSession)
+    .set({ repositoryId: f.repositoryIds.pay })
+    .where(eq(s.agentSession.id, stray.id));
   const { assignment } = await claimAndStart(g.runner);
   await assert.rejects(
     sessionWorkspace(db, g.runner, assignment.sessionId, assignment.leaseToken),

@@ -63,8 +63,8 @@ export type SessionBriefingRecord = {
 export type SessionWait = WorkWait & {
   runnerId: string;
   at: string;
-  // The runner had it and gave it back.
-  returned?: boolean;
+  // The runner gave it back: it is not offered there again before this.
+  notBefore?: string;
 };
 
 // One version of an agent's steering (listAgentSteering).
@@ -115,6 +115,9 @@ export function agentEntity(row: AgentRow) {
     kind: row.kind,
     harness: row.harness as HarnessId | null,
     model: row.model,
+    // The one agent of a fleet it points at (`FleetReport`): the fleet
+    // decides harness, model and limits, and runs this one or none.
+    fleetAgentId: row.fleetAgentId,
     // The current steering and its version (0: never steered). Earlier
     // versions: listAgentSteering. Memory is never projected (private to
     // the owner and administrators).
@@ -178,63 +181,61 @@ export function runnerOnline(
   return now - Date.parse(runner.lastSeenAt) < RUNNER_ONLINE_MS;
 }
 
-// Whether a fleet offers an agent of this harness and model (any model when
-// the agent names none), and why not now. Undefined when it does not.
-function fleetAgent(
-  fleet: FleetReport,
-  agent: Pick<AgentEntity, "harness" | "model">,
-) {
-  const offered = fleet.agents.filter(
-    (a) =>
-      a.harness === agent.harness && (!agent.model || a.model === agent.model),
-  );
-  return offered.find((a) => !a.wait) ?? offered[0];
-}
+// A runner with a fleet of machines behind it. Rows projected before fleets
+// existed lack the key.
+export const isFleet = <R extends { fleet?: FleetReport | null }>(
+  runner: R,
+): runner is R & { fleet: FleetReport } => runner.fleet != null;
+
+// What a fleet says of the agent this one points at.
+export const fleetAgentOf = (
+  runner: { fleet?: FleetReport | null },
+  agent: Pick<AgentEntity, "fleetAgentId">,
+) =>
+  isFleet(runner)
+    ? runner.fleet.agents.find((a) => a.id === agent.fleetAgentId)
+    : undefined;
 
 // What keeps a runner from starting a session of `agent` in `repository`
-// (its address; null for none) now: null when nothing does. The claim asks
-// this and stores the answer on the session, so what people read is what
-// was decided.
+// (its address; null for none) now: null when nothing does. The claim and
+// the dispatcher ask this, and the claim stores the answer on the session,
+// so what people read is what was decided.
 export function runnerWait(
   runner: Pick<RunnerEntity, "name" | "fleet">,
-  agent: Pick<AgentEntity, "harness" | "model">,
+  agent: Pick<AgentEntity, "fleetAgentId">,
   repository: string | null,
 ): WorkWait | null {
-  const { fleet, name } = runner;
-  if (!fleet) return null;
-  const offered = fleetAgent(fleet, agent);
+  if (!isFleet(runner)) return null;
+  const offered = fleetAgentOf(runner, agent);
   if (!offered)
     return {
-      text: `${name} offers no agent for the model ${agent.model}.`,
+      text: "No fleet offers this session's agent any more. Choose another on the agent's page.",
       until: null,
     };
   if (offered.wait) return offered.wait;
-  if (repository === null) return null;
-  const wanted = repositoryName(repository);
-  const names = fleet.repositories.map((r) => repositoryName(r.url));
-  const exact = names.indexOf(wanted);
-  const listed =
-    fleet.repositories[
-      exact >= 0
-        ? exact
-        : names.findIndex(
-            (name) =>
-              name.endsWith("/*") && wanted.startsWith(name.slice(0, -1)),
-          )
-    ];
-  if (listed) return listed.wait;
-  return fleet.anyRepository
-    ? null
-    : {
-        text: `${name} does not take work in ${wanted}. Allow it there.`,
-        until: null,
-      };
+  const wanted = repository === null ? null : repositoryName(repository);
+  const listed = runner.fleet.repositories.map((r) => ({
+    name: r.url === null ? null : repositoryName(r.url),
+    waits: r.waits,
+  }));
+  const place =
+    listed.find((r) => r.name === wanted) ??
+    listed.find(
+      (r) => r.name?.endsWith("/*") && wanted?.startsWith(r.name.slice(0, -1)),
+    );
+  if (place) return place.waits[offered.id] ?? null;
+  return {
+    text: wanted
+      ? `${runner.name} takes no work in ${wanted}. Add it there.`
+      : `${runner.name} takes no work without a repository.`,
+    until: null,
+  };
 }
 
 // Whether a runner may take a session of this agent now, by the claim's own
-// rule (`claimSession`): online, reporting the agent's harness, the runner
-// the session asked for if any, and only its owner's agents on a personal
-// runner. Capacity is left out: a full runner takes it when a slot frees.
+// rule (`claimSession`): online, reporting the agent's harness (a fleet:
+// the agent itself), the runner the session asked for if any, and only its
+// owner's agents on a personal runner. Capacity is left out: a full runner takes it when a slot frees.
 export function runnerCanRun(
   runner: Pick<
     RunnerEntity,
@@ -242,7 +243,7 @@ export function runnerCanRun(
   >,
   agent: Pick<
     AgentEntity,
-    "kind" | "harness" | "model" | "ownerId" | "archivedAt"
+    "kind" | "harness" | "fleetAgentId" | "ownerId" | "archivedAt"
   >,
   session: Pick<SessionEntity, "requestedRunnerId">,
   now = Date.now(),
@@ -250,10 +251,10 @@ export function runnerCanRun(
   return (
     agent.kind === "runner" &&
     !agent.archivedAt &&
-    agent.harness !== null &&
     runnerOnline(runner, now) &&
-    runner.harnesses.some((h) => h.id === agent.harness) &&
-    (!runner.fleet || !!fleetAgent(runner.fleet, agent)) &&
+    (agent.fleetAgentId
+      ? !!fleetAgentOf(runner, agent)
+      : runner.harnesses.some((h) => h.id === agent.harness)) &&
     (!session.requestedRunnerId || session.requestedRunnerId === runner.id) &&
     (!runner.ownerId || runner.ownerId === agent.ownerId)
   );
@@ -266,7 +267,10 @@ export function waitsForRunner(
   session: Pick<SessionEntity, "status" | "requestedRunnerId"> &
     Partial<Pick<SessionEntity, "waitingFor">>,
   agent:
-    | Pick<AgentEntity, "kind" | "harness" | "model" | "ownerId" | "archivedAt">
+    | Pick<
+        AgentEntity,
+        "kind" | "harness" | "fleetAgentId" | "ownerId" | "archivedAt"
+      >
     | undefined,
   runners: readonly Pick<
     RunnerEntity,
@@ -399,7 +403,7 @@ export function sessionEntity(
       ? {
           runnerId: row.waitingFor.runnerId,
           text: row.waitingFor.text,
-          until: row.waitingFor.until,
+          until: row.waitingFor.until ?? row.waitingFor.notBefore ?? null,
         }
       : null,
     readOnly: row.readOnly,

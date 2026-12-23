@@ -50,6 +50,7 @@ import {
   type CodeWriteEntity,
 } from "@lictory/core/code/entities";
 import { suggestBranchName } from "@lictory/core/code/keys";
+import { fleetBlockers } from "@lictory/core/code/fleet-rules";
 import { mergeBlockers } from "@lictory/core/code/merge-rules";
 import { definitionRequiresCi } from "@lictory/core/claims/service";
 import {
@@ -2284,13 +2285,14 @@ export function createCodeService(
 }
 
 // What the merge rule reads beside the mirror: the reviews recorded in
-// Lictory and whether the work it delivers needs CI to pass.
+// Lictory, whether the work it delivers needs CI to pass, and what the
+// fleet that made it requires.
 async function mergeContext(
   tx: Tx | Database,
   organizationId: string,
   pullRequestId: string,
 ) {
-  const [reviews, links] = await Promise.all([
+  const [reviews, links, prs] = await Promise.all([
     tx
       .select({
         decision: s.codeReview.decision,
@@ -2315,9 +2317,20 @@ async function mergeContext(
           isNull(s.codeWorkLink.unlinkedAt),
         ),
       ),
+    tx
+      .select()
+      .from(s.codePullRequest)
+      .where(
+        and(
+          eq(s.codePullRequest.organizationId, organizationId),
+          eq(s.codePullRequest.id, pullRequestId),
+        ),
+      ),
   ]);
   return {
     reviews,
+    fleetBlocker:
+      (await fleetBlockers(tx, organizationId, prs)).get(pullRequestId) ?? null,
     ciRequired: await definitionRequiresCi(
       tx,
       organizationId,

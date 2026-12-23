@@ -37,22 +37,12 @@ export const limits = {
 
 // ------------------------------------------------------------- harnesses
 
-export const cliHarnessIds = [
+export const harnessIds = [
   "claude-code",
   "codex",
   "opencode",
   "gemini",
   "lictory",
-] as const;
-// What a fleet runs besides.
-export const harnessIds = [
-  ...cliHarnessIds,
-  "copilot",
-  "antigravity",
-  "grok",
-  "kiro",
-  "pi",
-  "acp",
 ] as const;
 export type HarnessId = (typeof harnessIds)[number];
 export const harnessLabels: Record<HarnessId, string> = {
@@ -61,12 +51,6 @@ export const harnessLabels: Record<HarnessId, string> = {
   opencode: "OpenCode",
   gemini: "Gemini CLI",
   lictory: "Lictory (built in)",
-  copilot: "GitHub Copilot",
-  antigravity: "Antigravity",
-  grok: "Grok Build",
-  kiro: "Kiro",
-  pi: "Pi",
-  acp: "ACP agent",
 };
 
 export const isolationModes = ["host", "container"] as const;
@@ -336,28 +320,47 @@ export const workWait = z.object({
 export type WorkWait = z.infer<typeof workWait>;
 
 // What a fleet of machines behind one runner takes: the agents it runs and
-// the repositories it works in, each with why it cannot start now. Work it
-// does not offer stays queued instead of failing there. An ordinary runner
-// reports none and takes everything its harnesses run.
+// the repositories it works in, with why an agent cannot start there now.
+// Work it does not offer stays queued instead of failing there. An ordinary
+// runner reports none and takes everything its harnesses run.
 export const fleetReport = z.object({
   // Where the fleet is managed.
   url: z.url({ protocol: /^https?$/ }).max(500),
+  // What its organization requires before a merge. Lictory merges what the
+  // fleet's sessions make, so it applies the first two itself
+  // (`fleetBlocker`); the others it can only name.
+  rules: z.object({
+    approval: z.boolean(),
+    fourEyes: z.boolean(),
+    checks: z.boolean(),
+    protectedPaths: z.boolean(),
+  }),
   agents: z
     .array(
       z.object({
+        // Stable: an agent here points at exactly one (`fleetAgentId`).
+        id: z.string().min(1).max(160),
         name: z.string().min(1).max(80),
-        harness: z.enum(harnessIds),
-        model: z.string().min(1).max(200),
+        // For people to read. Which harness and model run is the fleet's.
+        harness: z.string().min(1).max(80),
+        model: z.string().min(1).max(200).nullable(),
+        // How long one session may work.
+        minutes: z.number().int().positive(),
+        // Why it can start nowhere now.
         wait: workWait.nullable(),
       }),
     )
     .max(100),
-  // Addresses, or `host/owner/*` for every repository below it.
+  // Addresses, `host/owner/*` for every repository below it, and null for
+  // sessions without one, with the agents (by id) that wait there.
   repositories: z
-    .array(z.object({ url: z.string().max(500), wait: workWait.nullable() }))
+    .array(
+      z.object({
+        url: z.string().max(500).nullable(),
+        waits: z.record(z.string().max(160), workWait),
+      }),
+    )
     .max(500),
-  // It also takes work in repositories it does not list.
-  anyRepository: z.boolean(),
 });
 export type FleetReport = z.infer<typeof fleetReport>;
 
@@ -385,8 +388,18 @@ export const registerResponse = z.object({
   name: z.string(),
   personal: z.boolean(),
   credential: z.string(),
-  // This server reads what a fleet offers (absent from older servers).
-  fleets: z.boolean().optional(),
+});
+// Whose token it is, before it is spent: a fleet shows it to the person who
+// connects, and a refusal leaves no runner behind.
+export const registrationRequest = registerRequest.pick({ token: true });
+export const registrationResponse = z.object({
+  organizationId: z.string(),
+  organizationName: z.string(),
+  personal: z.boolean(),
+  // Those linked to a project. Empty for a personal runner's token.
+  repositories: z.array(
+    z.object({ url: z.string(), baseBranch: z.string().nullable() }),
+  ),
 });
 
 export const heartbeatRequest = machineReport.extend({
@@ -440,8 +453,10 @@ export const assignment = z.object({
     id: z.string(),
     name: z.string(),
     handle: z.string(),
-    harness: z.enum(harnessIds),
+    // Null for a fleet's agent, which `fleetAgentId` names.
+    harness: z.enum(harnessIds).nullable(),
     model: z.string().nullable(),
+    fleetAgentId: z.string().nullable().optional(),
     instructions: z.string(),
     access: z.enum(["read", "write"]),
   }),

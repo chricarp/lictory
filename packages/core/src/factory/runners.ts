@@ -12,7 +12,7 @@ import {
   type Database,
   type Tx,
 } from "@lictory/core/domain/service";
-import { runnerEntity } from "@lictory/core/factory/entities";
+import { isFleet, runnerEntity } from "@lictory/core/factory/entities";
 import {
   LEASE_SECONDS,
   REGISTRATION_TOKEN_PREFIX,
@@ -111,13 +111,7 @@ const refusals = {
 const refused = (why: keyof typeof refusals) =>
   new DomainError("forbidden", refusals[why], undefined, "revoked");
 
-// Exchanges a registration token for a runner credential, once.
-export async function registerRunner(
-  db: Database,
-  request: z.infer<typeof registerRequest>,
-  now = new Date(),
-) {
-  const { token } = request;
+async function registrationOf(db: Database, token: string) {
   if (!token.startsWith(REGISTRATION_TOKEN_PREFIX) || token.length > 200)
     throw refused("unknown");
   const digest = hash(token);
@@ -130,6 +124,64 @@ export async function registerRunner(
     !timingSafeEqual(Buffer.from(registration.tokenHash), Buffer.from(digest))
   )
     throw refused("unknown");
+  return registration;
+}
+
+const refusal = (
+  registration: typeof s.runnerRegistration.$inferSelect,
+  now: Date,
+) =>
+  refused(
+    !registration.usedAt && registration.expiresAt <= now ? "expired" : "used",
+  );
+
+// The person who created the token must still be a member (and an
+// administrator, for an organization runner).
+async function requireCreator(
+  tx: Database | Tx,
+  registration: typeof s.runnerRegistration.$inferSelect,
+) {
+  const { createdById, organizationId, ownerId } = registration;
+  const membership = await authorize(tx, createdById, organizationId).catch(
+    () => null,
+  );
+  if (!membership || (!ownerId && !isAdmin(membership)))
+    throw refused("creator");
+}
+
+const organizationName = async (tx: Database | Tx, organizationId: string) =>
+  (
+    await tx
+      .select({ name: organization.name })
+      .from(organization)
+      .where(eq(organization.id, organizationId))
+  )[0]!.name;
+
+// Whose token it is. It stays good for one registration.
+export async function describeRegistration(
+  db: Database,
+  token: string,
+  now = new Date(),
+) {
+  const registration = await registrationOf(db, token);
+  if (registration.usedAt || registration.expiresAt <= now)
+    throw refusal(registration, now);
+  await requireCreator(db, registration);
+  const { organizationId } = registration;
+  return {
+    organizationId,
+    organizationName: await organizationName(db, organizationId),
+    personal: registration.ownerId !== null,
+  };
+}
+
+// Exchanges a registration token for a runner credential, once.
+export async function registerRunner(
+  db: Database,
+  request: z.infer<typeof registerRequest>,
+  now = new Date(),
+) {
+  const registration = await registrationOf(db, request.token);
   return factoryWrite(db, registration.organizationId, async (tx) => {
     // Single use under concurrency: only one exchange claims the token.
     const [claimed] = await tx
@@ -143,23 +195,8 @@ export async function registerRunner(
         ),
       )
       .returning();
-    if (!claimed)
-      throw refused(
-        registration.usedAt
-          ? "used"
-          : registration.expiresAt <= now
-            ? "expired"
-            : "used",
-      );
-    // The person who created the token must still be a member (and an
-    // administrator, for an organization runner).
-    const membership = await authorize(
-      tx,
-      claimed.createdById,
-      claimed.organizationId,
-    ).catch(() => null);
-    if (!membership || (!claimed.ownerId && !isAdmin(membership)))
-      throw refused("creator");
+    if (!claimed) throw refusal(registration, now);
+    await requireCreator(tx, claimed);
     const credential = secretFor(RUNNER_CREDENTIAL_PREFIX);
     const [row] = await tx
       .insert(s.runner)
@@ -204,18 +241,13 @@ export async function registerRunner(
         prefix: row!.credentialPrefix,
       },
     });
-    const [org] = await tx
-      .select({ name: organization.name })
-      .from(organization)
-      .where(eq(organization.id, claimed.organizationId));
     return {
       runnerId: row!.id,
       organizationId: row!.organizationId,
-      organizationName: org!.name,
+      organizationName: await organizationName(tx, row!.organizationId),
       name: row!.name,
       personal: Boolean(row!.ownerId),
       credential,
-      fleets: true,
     };
   });
 }
@@ -418,35 +450,67 @@ export async function revokeRunner(
           ? "Only the runner's owner or an organization administrator can revoke it."
           : "Only an organization administrator can revoke an organization runner.",
       );
-    if (current.revokedAt) return runnerEntity(current);
-    const [row] = await tx
-      .update(s.runner)
-      .set({ revokedAt: now, revokedById: userId })
-      .where(eq(s.runner.id, runnerId))
-      .returning();
-    // Leases end now; recovery requeues the sessions.
-    await tx
-      .update(s.agentSession)
-      .set({ leaseExpiresAt: now })
+    return runnerEntity(await endRunner(tx, current, userId, now));
+  });
+}
+
+// A fleet that disconnects ends its own runner: it says so with the
+// credential that dies with it.
+export const revokeSelf = (db: Database, runner: RunnerRow, now = new Date()) =>
+  factoryWrite(db, runner.organizationId, async (tx) => {
+    const [current] = await tx
+      .select()
+      .from(s.runner)
       .where(
         and(
-          eq(s.agentSession.runnerId, runnerId),
-          inArray(s.agentSession.status, [...activeStatuses]),
+          eq(s.runner.organizationId, runner.organizationId),
+          eq(s.runner.id, runner.id),
         ),
-      );
-    await projectRunner(tx, row!);
-    await recordAuditEvent(tx, {
-      organizationId,
-      actor: { id: userId },
-      action: "runner.revoked",
-      target: runnerTarget(row!),
-      detail: {
-        personal: Boolean(row!.ownerId),
-        prefix: row!.credentialPrefix,
-      },
-    });
-    return runnerEntity(row!);
+      )
+      .for("update");
+    if (current) await endRunner(tx, current, null, now);
   });
+
+async function endRunner(
+  tx: Tx,
+  current: RunnerRow,
+  // Null: the runner itself.
+  byId: string | null,
+  now: Date,
+) {
+  if (current.revokedAt) return current;
+  const { organizationId, id } = current;
+  const [row] = await tx
+    .update(s.runner)
+    .set({ revokedAt: now, revokedById: byId })
+    .where(
+      and(eq(s.runner.organizationId, organizationId), eq(s.runner.id, id)),
+    )
+    .returning();
+  // Leases end now; recovery requeues the sessions.
+  await tx
+    .update(s.agentSession)
+    .set({ leaseExpiresAt: now })
+    .where(
+      and(
+        eq(s.agentSession.organizationId, organizationId),
+        eq(s.agentSession.runnerId, id),
+        inArray(s.agentSession.status, [...activeStatuses]),
+      ),
+    );
+  await projectRunner(tx, row!);
+  await recordAuditEvent(tx, {
+    organizationId,
+    actor: byId ? { id: byId } : null,
+    action: "runner.revoked",
+    target: runnerTarget(row!),
+    detail: {
+      personal: Boolean(row!.ownerId),
+      prefix: row!.credentialPrefix,
+      ...(!byId && { disconnected: true }),
+    },
+  });
+  return row!;
 }
 
 export async function listRunners(
@@ -529,6 +593,41 @@ export async function ensureHostedRunner(db: Database, organizationId: string) {
   );
 }
 
+// Which agents (the query's `agent` table, as `as`) a machine runs: those of a harness it
+// reports, or, for a fleet, those that point at one of its own. A fleet also
+// answers for an agent no fleet offers any more, so its sessions say so.
+export function runs(runner: RunnerRow, as: "a" | "agent") {
+  const id = sql.raw(`"${as}"."fleet_agent_id"`);
+  if (!isFleet(runner)) {
+    const known = harnessIds.filter((id) =>
+      runner.harnesses.some((h) => h.id === id),
+    );
+    return sql`(${id} is null and ${sql.raw(`"${as}"."harness"`)} = any(${sql.param(known)}::text[]))`;
+  }
+  const offered = runner.fleet.agents.map((x) => x.id);
+  return sql`(${id} = any(${sql.param(offered)}::text[]) or (
+    ${id} is not null and not exists (
+      select 1 from runner other
+       where other.organization_id = ${runner.organizationId} and other.revoked_at is null
+         and other.fleet->'agents' @> jsonb_build_array(jsonb_build_object('id', ${id})))))`;
+}
+
+// The runner as its last heartbeat left it, for a claim that polls for a
+// while: a fleet's offer changes meanwhile. Null once it is revoked.
+export async function currentRunner(db: Database, runner: RunnerRow) {
+  const [row] = await db
+    .select()
+    .from(s.runner)
+    .where(
+      and(
+        eq(s.runner.organizationId, runner.organizationId),
+        eq(s.runner.id, runner.id),
+        isNull(s.runner.revokedAt),
+      ),
+    );
+  return row ?? null;
+}
+
 // What an idle claim long-poll asks between claims, in one statement:
 // whether `claimSession` could do anything for this runner now, and if not,
 // in how many milliseconds something becomes due by the clock alone (a
@@ -538,9 +637,6 @@ export async function ensureHostedRunner(db: Database, organizationId: string) {
 // `claimSession` might claim, recover or stop something (a full runner or
 // an agent at its limit still answers yes; the claim then finds nothing).
 export async function claimProbe(db: Database, runner: RunnerRow) {
-  const harnesses = runner.harnesses
-    .map((h) => h.id)
-    .filter((id) => (harnessIds as readonly string[]).includes(id));
   const [row] = await db.execute<{ queued: boolean; due: number | null }>(
     sql`select
       exists (
@@ -552,7 +648,7 @@ export async function claimProbe(db: Database, runner: RunnerRow) {
            and (q.requested_runner_id is null or q.requested_runner_id = ${runner.id})
            and (${runner.ownerId}::text is null or a.owner_id = ${runner.ownerId})
            and (case when ${runner.hosted} then a.kind = 'hosted'
-                     else a.kind = 'runner' and a.harness = any(${sql.param(harnesses)}::text[]) end)
+                     else a.kind = 'runner' and ${runs(runner, "a")} end)
       ) as queued,
       extract(epoch from least(
         (select min(l.lease_expires_at) from ${s.agentSession} l
@@ -563,7 +659,7 @@ export async function claimProbe(db: Database, runner: RunnerRow) {
            from ${s.agentSession} w join ${s.agent} a on a.id = w.agent_id
           where w.organization_id = ${runner.organizationId}
             and w.status in ('assigned', 'running') and w.waiting_for is null
-            and a.kind = 'runner')
+            and a.kind = 'runner' and a.fleet_agent_id is null)
       ) - now()) * 1000 as due`,
   );
   return {

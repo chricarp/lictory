@@ -53,8 +53,8 @@ export type DispatchPolicy = {
 
 // What an autonomy policy may start in one project: the agents it names
 // that can still work there (dispatchable, an online runner may take their
-// sessions, in scope, their owner changes properties), and how starts are
-// attributed. Null for Assist, an
+// sessions and start them in the project's repository, in scope, their owner
+// changes properties), and how starts are attributed. Null for Assist, an
 // archived project or a policy with no such agent.
 export function dispatchPolicy(
   row: PolicyRow,
@@ -75,6 +75,7 @@ export function dispatchPolicy(
         // move the item to started (or spend a follow-up round) while
         // nothing works on it.
         a!.runnable &&
+        !a!.waits?.[project.id] &&
         (!a!.projectIds || a!.projectIds.includes(project.id)) &&
         capabilitiesOf(roster.disciplines, a!.ownerId, project.id)
           .changeProperties,
@@ -108,7 +109,21 @@ export async function dispatchAgents(
   organizationId: string,
   now: Date,
 ): Promise<DispatchAgents> {
-  const agents = await claimPorts().agents.agents(tx, organizationId, now);
+  const automated = await tx
+    .select({ projectId: s.autonomyPolicy.projectId })
+    .from(s.autonomyPolicy)
+    .where(
+      and(
+        eq(s.autonomyPolicy.organizationId, organizationId),
+        ne(s.autonomyPolicy.level, "assist"),
+      ),
+    );
+  const agents = await claimPorts().agents.agents(
+    tx,
+    organizationId,
+    now,
+    automated.map((p) => p.projectId),
+  );
   return {
     agents,
     spare: new Map(agents.map((a) => [a.id, a.spareSessions])),

@@ -98,6 +98,8 @@ export const agent = pgTable(
     // Runner agents: which harness runs them and with which model.
     harness: text("harness"),
     model: text("model"),
+    // Or the one agent of a fleet that runs it; harness and model are null.
+    fleetAgentId: text("fleet_agent_id"),
     // The current steering: what its owner tells it with every session
     // (the harness's instructions). Every change adds an immutable
     // `agent_steering_version`; `steering_version` is the current one's
@@ -369,6 +371,8 @@ export const agentSession = pgTable(
     // Why a queued session does not start on a runner that could run it, or
     // why a running one is held there. Ends with the next status.
     waitingFor: jsonb("waiting_for").$type<SessionWait>(),
+    // How often in a row a fleet gave it back: it waits longer each time.
+    returns: integer("returns").notNull().default(0),
     // It only reads (a review): nothing it changes is published.
     readOnly: boolean("read_only").notNull().default(false),
     title: text("title").notNull(),
