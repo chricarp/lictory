@@ -2750,14 +2750,14 @@ void test("a fleet claims only what it can start, and a queued session says why 
     ],
     anyRepository: false,
   };
-  const beat = async (fleet: FleetReport) => {
+  const beat = async (fleet: FleetReport, maxSessions = 8) => {
     const [row] = await db
       .select()
       .from(s.runner)
       .where(eq(s.runner.id, registered.id));
     await heartbeat(db, row!, {
       ...machine,
-      maxSessions: 8,
+      maxSessions,
       sessions: [],
       fleet,
     });
@@ -2826,6 +2826,17 @@ void test("a fleet claims only what it can start, and a queued session says why 
   assert.equal((await claimSession(db, r))!.sessionId, below.id);
   assert.equal(await claimSession(db, r), null);
   assert.equal(await waits(paused.id), "The project is paused.");
+
+  // With every machine busy it claims nothing, and says so.
+  const second = await createAgent(owner, org, { model: "opus" });
+  const next = await start(owner, org, second.id, {
+    repositoryUrl: "https://git.example.test/acme/web",
+  });
+  r = await beat(open, 1);
+  assert.equal(await claimSession(db, r), null);
+  assert.ok(await waits(next.id));
+  r = await beat(open);
+  assert.equal((await claimSession(db, r))!.sessionId, next.id);
 });
 
 void test("a session given back with a reason stays queued with it, keeps its attempt, and is not claimed again at once", async () => {

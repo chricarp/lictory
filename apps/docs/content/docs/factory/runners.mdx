@@ -120,6 +120,29 @@ runner adds Lictory's MCP server to the worktree's `.gemini/settings.json`
 restores the file when the session ends; a change the agent made to the file
 stays.
 
+## Connect a Shift fleet
+
+Lictory Shift runs agents on many machines behind one organization runner.
+Connecting it needs an organization administrator, who may also manage
+connections in Shift.
+
+1. Open **Factory → Runners**, choose **Add runner** and **A Shift fleet**,
+   and enter your Shift's address.
+2. **Open Shift** opens its settings with this server and a one-time token
+   filled in. Choose there which repositories Lictory may send work for, and
+   connect.
+3. Back in Lictory, start the test session. It works without a repository and
+   changes nothing.
+
+The runner's entry lists the fleet's agents and repositories, and what keeps
+each from starting now. A fleet takes only sessions it can start. The others
+stay queued and show why: a budget, a pause, a repository it does not take.
+When a running session loses its machine or its model, it shows **On hold**
+with the reason, and its time limit stands still until it goes on.
+
+Questions, approvals and answers stay in Lictory, whichever machine runs the
+session.
+
 ## Commands
 
 | Command                          | What it does                                                                                                         |

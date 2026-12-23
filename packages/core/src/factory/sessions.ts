@@ -1780,6 +1780,7 @@ async function fleetCandidate(
   tx: Tx,
   runner: RunnerRow,
   claimable: SQL | undefined,
+  full: boolean,
   now: Date,
 ) {
   const queue = await tx
@@ -1795,11 +1796,15 @@ async function fleetCandidate(
     const age = stored ? now.getTime() - Date.parse(stored.at) : 0;
     const own = stored?.runnerId === runner.id;
     if (own && stored.returned && age < RETURNED_MS) continue;
-    const wait = runnerWait(
-      fleet,
-      agentEntity(agent),
-      await sessionRepositoryAddress(tx, session),
-    );
+    const wait =
+      runnerWait(
+        fleet,
+        agentEntity(agent),
+        await sessionRepositoryAddress(tx, session),
+      ) ??
+      (full
+        ? { text: `${fleet.name} has no machine free.`, until: null }
+        : null);
     if (!wait) return session.id;
     if (
       stored &&
@@ -1859,8 +1864,9 @@ export async function claimSession(
             ),
           );
         // Waiting sessions keep their lease without taking a slot.
-        if ((busy?.count ?? 0) >= runner.maxSessions)
-          return { done: true as const };
+        const full = (busy?.count ?? 0) >= runner.maxSessions;
+        // A full fleet still says why the queue waits.
+        if (full && !runner.fleet) return { done: true as const };
         const claimable = and(
           eq(s.agentSession.organizationId, runner.organizationId),
           eq(s.agentSession.status, "queued"),
@@ -1893,7 +1899,7 @@ export async function claimSession(
                 )}) < ${s.agent.maxConcurrentSessions}`,
         );
         const chosen = runner.fleet
-          ? await fleetCandidate(tx, runner, claimable, now)
+          ? await fleetCandidate(tx, runner, claimable, full, now)
           : undefined;
         if (chosen === null) return { done: true as const };
         const [candidate] = await tx
