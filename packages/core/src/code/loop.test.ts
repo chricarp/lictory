@@ -1848,15 +1848,29 @@ void test("the fleet's four eyes hold Lictory's merges, Autopilot's too, until s
   assert.equal(await merges(), 1);
 });
 
-void test("Autopilot leaves a merge to a person until the fleet's required checks are proven, and always with protected paths", async () => {
-  const cases = [
-    { rules: { checks: true, requiredChecks: ["ci"] }, merges: true },
-    { rules: { checks: true, requiredChecks: ["ci", "audit"] }, merges: false },
-    // An older fleet does not say which checks it requires.
-    { rules: { checks: true }, merges: false },
-    { rules: { protectedPaths: true }, merges: false },
-  ];
-  for (const { rules, merges } of cases) {
+for (const { name, rules, merges } of [
+  {
+    name: "merges once the fleet's required check passed",
+    rules: { checks: true, requiredChecks: ["ci"] },
+    merges: true,
+  },
+  {
+    name: "waits for a person when a required check never reported",
+    rules: { checks: true, requiredChecks: ["ci", "audit"] },
+    merges: false,
+  },
+  {
+    name: "waits for a person when an older fleet does not name its checks",
+    rules: { checks: true },
+    merges: false,
+  },
+  {
+    name: "waits for a person when the fleet protects paths",
+    rules: { protectedPaths: true },
+    merges: false,
+  },
+])
+  void test(`Autopilot ${name}`, async () => {
     const f = await fixture();
     await f.agreedStory("Refund retries");
     await f.policy("autopilot");
@@ -1879,7 +1893,7 @@ void test("Autopilot leaves a merge to a person until the fleet's required check
     const hawk = await claimAndStart(f.runner, f.hawk.id);
     await review(context(hawk.principal));
     assert.equal(await merged(), merges);
-    if (merges) continue;
+    if (merges) return;
     // Nothing keeps a person from merging, and their approval is their word.
     const { mergeBlockers } = (await invoke(web(f.ada), "getCodePullRequest", {
       organizationId: f.organizationId,
@@ -1888,8 +1902,7 @@ void test("Autopilot leaves a merge to a person until the fleet's required check
     assert.deepEqual(mergeBlockers, []);
     await review(web(f.bo));
     assert.equal(await merged(), true);
-  }
-});
+  });
 
 void test("four eyes: whoever steered the agent cannot approve, though another person asked for the work", async () => {
   const f = await fixture();
