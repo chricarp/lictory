@@ -460,6 +460,7 @@ export class SessionRun {
           ? `${assignment.prompt}\n\nWork item: ${assignment.workItem.key} ${assignment.workItem.title}`
           : assignment.prompt,
         instructions: assignment.agent.instructions,
+        readOnly: assignment.readOnly,
         model: assignment.agent.model,
         worktree: workspace.path,
         exec: prepared.exec,
@@ -523,7 +524,7 @@ export class SessionRun {
           error: `${held}, so nothing was pushed and no pull request was opened. Retry to run the task again; the messages sent so far are carried over.${keep && workspace ? ` The worktree is kept on the runner at ${workspace.path}.` : ""}`,
         };
       }
-      if (workspace && result.outcome === "completed") {
+      if (workspace && result.outcome === "completed" && !assignment.readOnly) {
         try {
           if (workspace.repository)
             this.events.push("status", {

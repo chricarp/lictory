@@ -86,8 +86,9 @@ WHERE r.owner_id IS NULL AND r.revoked_at IS NULL
 HAVING count(*) > 0
 UNION ALL
 -- Agent sessions waiting for a runner that no online runner can take (no
--- runner with the agent's harness, the requested runner, or the owner's
--- personal runner is online), and sessions assigned but never started.
+-- runner with the agent's harness or a fleet that offers its agent, the
+-- requested runner, or the owner's personal runner is online), those that
+-- wait although one is, with the reason most of them carry, and sessions assigned but never started.
 -- Online matches the Factory page: seen in the last 135 s.
 SELECT 'agent_session', format('%s queued for more than 15 min with no online runner that can run them (oldest %s)', count(*), min(q.created_at))
 FROM agent_session q
@@ -98,19 +99,24 @@ WHERE q.status = 'queued' AND q.created_at < now() - interval '15 minutes'
     SELECT 1 FROM runner r
     WHERE r.organization_id = q.organization_id AND r.revoked_at IS NULL
       AND r.last_seen_at > now() - interval '135 seconds'
-      AND r.harnesses @> jsonb_build_array(jsonb_build_object('id', a.harness))
+      AND CASE WHEN a.fleet_agent_id IS NULL
+        THEN r.harnesses @> jsonb_build_array(jsonb_build_object('id', a.harness))
+        ELSE r.fleet->'agents' @> jsonb_build_array(jsonb_build_object('id', a.fleet_agent_id)) END
       AND (q.requested_runner_id IS NULL OR q.requested_runner_id = r.id)
       AND (r.owner_id IS NULL OR r.owner_id = a.owner_id))
 HAVING count(*) > 0
 UNION ALL
-SELECT 'agent_session', format('%s queued for more than 1 h although a capable runner is online: runners are at capacity (oldest %s)', count(*), min(q.created_at))
+SELECT 'agent_session', format('%s queued for more than 1 h although a capable runner is online: %s (oldest %s)', count(*),
+  coalesce(mode() WITHIN GROUP (ORDER BY q.waiting_for->>'text'), 'runners are at capacity'), min(q.created_at))
 FROM agent_session q
 WHERE q.status = 'queued' AND q.created_at < now() - interval '1 hour'
   AND EXISTS (
     SELECT 1 FROM agent a JOIN runner r ON r.organization_id = q.organization_id
     WHERE a.id = q.agent_id AND a.kind = 'runner' AND a.archived_at IS NULL
       AND r.revoked_at IS NULL AND r.last_seen_at > now() - interval '135 seconds'
-      AND r.harnesses @> jsonb_build_array(jsonb_build_object('id', a.harness))
+      AND CASE WHEN a.fleet_agent_id IS NULL
+        THEN r.harnesses @> jsonb_build_array(jsonb_build_object('id', a.harness))
+        ELSE r.fleet->'agents' @> jsonb_build_array(jsonb_build_object('id', a.fleet_agent_id)) END
       AND (q.requested_runner_id IS NULL OR q.requested_runner_id = r.id)
       AND (r.owner_id IS NULL OR r.owner_id = a.owner_id))
 HAVING count(*) > 0

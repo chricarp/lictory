@@ -68,6 +68,7 @@ export function transcriptItems(events: readonly SessionEventRow[]) {
       if (id) results.set(id, event);
     }
   const paired = new Set<string>();
+  const calls = new Map<string, Extract<TranscriptItem, { kind: "tool" }>>();
   const items: TranscriptItem[] = [];
   // A failed run reports its error, then the status that ends it with the
   // same words: the error is shown once.
@@ -75,12 +76,21 @@ export function transcriptItems(events: readonly SessionEventRow[]) {
   for (const event of events) {
     const message = str((event.data as Data).message).trim();
     if (event.type === "error" && message) errors.add(message);
-    if (event.type === "status" && message && errors.has(message)) continue;
+    // A status without words shows nothing, so it takes no row.
+    if (event.type === "status" && (!message || errors.has(message))) continue;
     if (event.type === "tool_call") {
       const id = str((event.data as Data).callId);
       const result = results.get(id) ?? null;
       if (result) paired.add(id);
-      items.push({ kind: "tool", call: event, result });
+      // A call reported again, with more of its input, is the same call.
+      const known = id ? calls.get(id) : undefined;
+      if (known) {
+        known.call = event;
+        continue;
+      }
+      const item = { kind: "tool" as const, call: event, result };
+      if (id) calls.set(id, item);
+      items.push(item);
     } else if (event.type === "tool_result") {
       if (!paired.has(str((event.data as Data).callId)))
         items.push({ kind: "event", event });

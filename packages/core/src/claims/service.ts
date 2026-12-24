@@ -2606,6 +2606,27 @@ export async function dispatchState(
   return db.transaction(
     async (tx) => {
       await authorize(tx, userId, input.organizationId);
+      const [stored] = await tx
+        .select()
+        .from(s.autonomyPolicy)
+        .where(
+          and(
+            eq(s.autonomyPolicy.organizationId, input.organizationId),
+            eq(s.autonomyPolicy.projectId, input.projectId),
+          ),
+        );
+      const policy = effectiveAutonomy(stored);
+      const implementers =
+        policy.level === "assist"
+          ? []
+          : (
+              await claimPorts().agents.agents(
+                tx,
+                input.organizationId,
+                undefined,
+                [input.projectId],
+              )
+            ).filter((a) => policy.implementerAgentIds.includes(a.id));
       const rows = await tx
         .select({
           workItemId: s.dispatchBackoff.workItemId,
@@ -2637,6 +2658,10 @@ export async function dispatchState(
           lastError: r.lastError,
           updatedAt: r.updatedAt.toISOString(),
         })),
+        waiting: implementers.flatMap((a) => {
+          const reason = a.waits?.[input.projectId];
+          return reason ? [{ agentId: a.id, agentName: a.name, reason }] : [];
+        }),
       };
     },
     { isolationLevel: "repeatable read", accessMode: "read only" },

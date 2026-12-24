@@ -292,6 +292,10 @@ void test("usage reads as tokens, turns and the harness's own cost", () => {
     "1.3M tokens · 1 turn",
   );
   assert.equal(
+    formatUsage({ inputTokens: 1_250_000, outputTokens: 0, turns: 0 }),
+    "1.3M tokens",
+  );
+  assert.equal(
     formatUsage({
       inputTokens: 900,
       outputTokens: 20,

@@ -53,8 +53,8 @@ export type DispatchPolicy = {
 
 // What an autonomy policy may start in one project: the agents it names
 // that can still work there (dispatchable, an online runner may take their
-// sessions, in scope, their owner changes properties), and how starts are
-// attributed. Null for Assist, an
+// sessions and start them in the project's repository, in scope, their owner
+// changes properties), and how starts are attributed. Null for Assist, an
 // archived project or a policy with no such agent.
 export function dispatchPolicy(
   row: PolicyRow,
@@ -75,6 +75,7 @@ export function dispatchPolicy(
         // move the item to started (or spend a follow-up round) while
         // nothing works on it.
         a!.runnable &&
+        !a!.waits?.[project.id] &&
         (!a!.projectIds || a!.projectIds.includes(project.id)) &&
         capabilitiesOf(roster.disciplines, a!.ownerId, project.id)
           .changeProperties,
@@ -97,10 +98,11 @@ export function dispatchPolicy(
 // The agents a dispatcher run may start sessions for, and how many more
 // each can take before its limit of sessions at once (its queued and
 // working sessions count; docs/internals/factory.md#limits). A run's
-// follow-ups and new reservations draw on the same count.
+// follow-ups and new reservations draw on the same count, and so do agents
+// of one fleet.
 export type DispatchAgents = {
   agents: FactoryAgent[];
-  spare: Map<string, number>;
+  spare: Map<string, { left: number }>;
 };
 
 export async function dispatchAgents(
@@ -108,10 +110,27 @@ export async function dispatchAgents(
   organizationId: string,
   now: Date,
 ): Promise<DispatchAgents> {
-  const agents = await claimPorts().agents.agents(tx, organizationId, now);
+  const automated = await tx
+    .select({ projectId: s.autonomyPolicy.projectId })
+    .from(s.autonomyPolicy)
+    .where(
+      and(
+        eq(s.autonomyPolicy.organizationId, organizationId),
+        ne(s.autonomyPolicy.level, "assist"),
+      ),
+    );
+  const agents = await claimPorts().agents.agents(
+    tx,
+    organizationId,
+    now,
+    automated.map((p) => p.projectId),
+  );
+  const counts = new Map(
+    agents.map((a) => [a.sharedBy ?? a.id, { left: a.spareSessions }]),
+  );
   return {
     agents,
-    spare: new Map(agents.map((a) => [a.id, a.spareSessions])),
+    spare: new Map(agents.map((a) => [a.id, counts.get(a.sharedBy ?? a.id)!])),
   };
 }
 
@@ -364,8 +383,9 @@ export async function planFollowUps(
     }
     // An agent working its limit of sessions at once is sent back on a
     // later run, once a session ends: the round is not used meanwhile.
-    if ((spare.get(claim.agentId) ?? 0) <= 0) continue;
-    spare.set(claim.agentId, (spare.get(claim.agentId) ?? 0) - 1);
+    const free = spare.get(claim.agentId);
+    if (!free || free.left <= 0) continue;
+    free.left--;
     plans.push({
       claimId: claim.id,
       organizationId,

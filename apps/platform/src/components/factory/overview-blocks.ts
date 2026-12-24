@@ -178,7 +178,10 @@ export function formatUsage(usage: SessionUsage) {
   const cost = usage.costUsd;
   return [
     `${compact.format(tokens)} ${tokens === 1 ? "token" : "tokens"}`,
-    `${usage.turns} ${usage.turns === 1 ? "turn" : "turns"}`,
+    // Zero: the harness counts none.
+    ...(usage.turns
+      ? [`${usage.turns} ${usage.turns === 1 ? "turn" : "turns"}`]
+      : []),
     ...(cost === undefined
       ? []
       : [cost > 0 && cost < 0.01 ? "under $0.01" : `$${cost.toFixed(2)}`]),

@@ -1,3 +1,4 @@
+import { sessionInstructions } from "@lictory/core/factory/instructions";
 import { constants } from "node:fs";
 import { mkdir, open, readdir, realpath } from "node:fs/promises";
 import { dirname, join, relative, resolve, sep } from "node:path";
@@ -20,10 +21,7 @@ import {
   type HarnessRun,
 } from "@lictory/runner/harness/types";
 import { askPersonInput } from "@lictory/core/factory/hosted/conversation";
-import {
-  callLictoryTool,
-  sessionInstructions,
-} from "@lictory/runner/harness/shared";
+import { callLictoryTool } from "@lictory/runner/harness/shared";
 import { tokenCount, type SessionUsage } from "@lictory/core/factory/protocol";
 
 // Lictory's built-in harness: the AI SDK's tool loop on the runner, against

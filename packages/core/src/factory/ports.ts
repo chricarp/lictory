@@ -89,6 +89,18 @@ export type SessionWorkspaceResolver = {
     baseBranch: string | null;
     branch: string | null;
   }): Promise<SessionWorkspace | null>;
+  // The address of the repository the session will work in, read when it
+  // starts and before a runner claims it; null when it has none. Throws,
+  // naming the way out, when its project may not use the one it names.
+  address(
+    tx: Tx,
+    session: {
+      organizationId: string;
+      projectId: string | null;
+      repositoryId: string | null;
+      repositoryUrl: string | null;
+    },
+  ): Promise<string | null>;
 };
 
 const explicitRepository: SessionWorkspaceResolver = {
@@ -101,6 +113,7 @@ const explicitRepository: SessionWorkspaceResolver = {
           auth: null,
         }
       : null,
+  address: async (_tx, session) => session.repositoryUrl,
 };
 let workspaceResolver: SessionWorkspaceResolver = explicitRepository;
 
@@ -114,6 +127,12 @@ export function resolveSessionWorkspace(
   session: Parameters<SessionWorkspaceResolver["resolve"]>[0],
 ) {
   return workspaceResolver.resolve(session);
+}
+
+export function sessionRepositoryAddress(
+  ...input: Parameters<SessionWorkspaceResolver["address"]>
+) {
+  return workspaceResolver.address(...input);
 }
 
 // A repository a person names in their own words when they ask an agent
@@ -223,6 +242,7 @@ export function setSessionCompletionListener(
 export async function sessionPushed(completion: SessionCompletion) {
   try {
     await completionListener.pushed(completion);
+    return true;
   } catch (error) {
     console.error(
       JSON.stringify({
@@ -231,5 +251,6 @@ export async function sessionPushed(completion: SessionCompletion) {
         error: error instanceof Error ? error.message : String(error),
       }),
     );
+    return false;
   }
 }

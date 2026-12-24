@@ -36,6 +36,7 @@ import {
 } from "@lictory/core/domain/service";
 import { assertPerson } from "@lictory/core/factory/authority";
 import {
+  fleetAgentOf,
   firingEntity,
   responsibilityEntity,
   type ResponsibilityEntity,
@@ -757,7 +758,7 @@ async function refusalReason(
     return `${agent.name}'s owner is no longer a member of this organization.`;
   if (agent.kind === "runner") {
     const runners = await db
-      .select({ harnesses: s.runner.harnesses })
+      .select({ harnesses: s.runner.harnesses, fleet: s.runner.fleet })
       .from(s.runner)
       .where(
         and(
@@ -766,6 +767,10 @@ async function refusalReason(
           or(isNull(s.runner.ownerId), eq(s.runner.ownerId, agent.ownerId)),
         ),
       );
+    if (agent.fleetAgentId)
+      return runners.some((r) => fleetAgentOf(r, agent))
+        ? null
+        : `No runner offers what runs ${agent.name} any more. Choose another on its page.`;
     if (!runners.some((r) => r.harnesses.some((h) => h.id === agent.harness)))
       return `No runner can run ${harnessLabels[agent.harness as HarnessId] ?? agent.harness ?? "its harness"} for ${agent.name}. Register a runner that has it.`;
     return null;

@@ -1,6 +1,15 @@
 import type * as s from "@lictory/core/db/schema";
-import type { HarnessId, Isolation } from "@lictory/core/factory/protocol";
-import { ONLINE_SECONDS, sumUsage } from "@lictory/core/factory/protocol";
+import type {
+  FleetReport,
+  HarnessId,
+  Isolation,
+  WorkWait,
+} from "@lictory/core/factory/protocol";
+import {
+  ONLINE_SECONDS,
+  repositoryName,
+  sumUsage,
+} from "@lictory/core/factory/protocol";
 
 // The Factory's synchronized projections (`factory_entity.data`), as the
 // browser reads them. Built only from these functions, so credentials and
@@ -48,6 +57,14 @@ export type SessionBriefingRecord = {
   contextOmitted: number;
   noteIds: string[];
   notesOmitted: number;
+};
+
+// Why a session waits on a runner, as Lictory stores it.
+export type SessionWait = WorkWait & {
+  runnerId: string;
+  at: string;
+  // The runner gave it back: it is not offered there again before this.
+  notBefore?: string;
 };
 
 // One version of an agent's steering (listAgentSteering).
@@ -98,6 +115,9 @@ export function agentEntity(row: AgentRow) {
     kind: row.kind,
     harness: row.harness as HarnessId | null,
     model: row.model,
+    // The one agent of a fleet it points at (`FleetReport`): the fleet
+    // decides harness, model and limits, and runs this one or none.
+    fleetAgentId: row.fleetAgentId,
     // The current steering and its version (0: never steered). Earlier
     // versions: listAgentSteering. Memory is never projected (private to
     // the owner and administrators).
@@ -142,6 +162,8 @@ export function runnerEntity(row: RunnerRow) {
       row.lastError && row.lastErrorAt
         ? { message: row.lastError, at: row.lastErrorAt.toISOString() }
         : null,
+    // What a fleet takes; null for a single machine.
+    fleet: row.fleet ?? null,
     registeredAt: row.registeredAt.toISOString(),
     revokedAt: iso(row.revokedAt),
   };
@@ -159,40 +181,101 @@ export function runnerOnline(
   return now - Date.parse(runner.lastSeenAt) < RUNNER_ONLINE_MS;
 }
 
+// A runner with a fleet of machines behind it. Rows projected before fleets
+// existed lack the key.
+export const isFleet = <R extends { fleet?: FleetReport | null }>(
+  runner: R,
+): runner is R & { fleet: FleetReport } => runner.fleet != null;
+
+// What a fleet says of the agent this one points at.
+export const fleetAgentOf = (
+  runner: { fleet?: FleetReport | null },
+  agent: Pick<AgentEntity, "fleetAgentId">,
+) =>
+  isFleet(runner)
+    ? runner.fleet.agents.find((a) => a.id === agent.fleetAgentId)
+    : undefined;
+
+// What keeps a runner from starting a session of `agent` in `repository`
+// (its address; null for none) now: null when nothing does. The claim and
+// the dispatcher ask this, and the claim stores the answer on the session,
+// so what people read is what was decided.
+export function runnerWait(
+  runner: Pick<RunnerEntity, "name" | "fleet">,
+  agent: Pick<AgentEntity, "fleetAgentId">,
+  repository: string | null,
+): WorkWait | null {
+  if (!isFleet(runner)) return null;
+  const offered = fleetAgentOf(runner, agent);
+  if (!offered)
+    return {
+      text: "No fleet offers this session's agent any more. Choose another on the agent's page.",
+      until: null,
+    };
+  if (offered.wait) return offered.wait;
+  const wanted = repository === null ? null : repositoryName(repository);
+  const listed = runner.fleet.repositories.map((r) => ({
+    name: r.url === null ? null : repositoryName(r.url),
+    waits: r.waits,
+  }));
+  const place =
+    listed.find((r) => r.name === wanted) ??
+    listed.find(
+      (r) => r.name?.endsWith("/*") && wanted?.startsWith(r.name.slice(0, -1)),
+    );
+  if (place) return place.waits[offered.id] ?? null;
+  return {
+    text: wanted
+      ? `${runner.name} takes no work in ${wanted}. Add it there.`
+      : `${runner.name} takes no work without a repository.`,
+    until: null,
+  };
+}
+
 // Whether a runner may take a session of this agent now, by the claim's own
-// rule (`claimSession`): online, reporting the agent's harness, the runner
-// the session asked for if any, and only its owner's agents on a personal
-// runner. Capacity is left out: a full runner takes it when a slot frees.
+// rule (`claimSession`): online, reporting the agent's harness (a fleet:
+// the agent itself), the runner the session asked for if any, and only its
+// owner's agents on a personal runner. Capacity is left out: a full runner takes it when a slot frees.
 export function runnerCanRun(
   runner: Pick<
     RunnerEntity,
-    "id" | "lastSeenAt" | "revokedAt" | "harnesses" | "ownerId"
+    "id" | "lastSeenAt" | "revokedAt" | "harnesses" | "ownerId" | "fleet"
   >,
-  agent: Pick<AgentEntity, "kind" | "harness" | "ownerId" | "archivedAt">,
+  agent: Pick<
+    AgentEntity,
+    "kind" | "harness" | "fleetAgentId" | "ownerId" | "archivedAt"
+  >,
   session: Pick<SessionEntity, "requestedRunnerId">,
   now = Date.now(),
 ) {
   return (
     agent.kind === "runner" &&
     !agent.archivedAt &&
-    agent.harness !== null &&
     runnerOnline(runner, now) &&
-    runner.harnesses.some((h) => h.id === agent.harness) &&
+    (agent.fleetAgentId
+      ? !!fleetAgentOf(runner, agent)
+      : !isFleet(runner) &&
+        runner.harnesses.some((h) => h.id === agent.harness)) &&
     (!session.requestedRunnerId || session.requestedRunnerId === runner.id) &&
     (!runner.ownerId || runner.ownerId === agent.ownerId)
   );
 }
 
 // A queued session no online runner can take: it waits silently unless
-// someone starts or adds a runner, so every surface says so.
+// someone starts or adds a runner, so every surface says so. A fleet that
+// said why it does not start the session answers better (`waitingFor`).
 export function waitsForRunner(
-  session: Pick<SessionEntity, "status" | "requestedRunnerId">,
+  session: Pick<SessionEntity, "status" | "requestedRunnerId"> &
+    Partial<Pick<SessionEntity, "waitingFor">>,
   agent:
-    | Pick<AgentEntity, "kind" | "harness" | "ownerId" | "archivedAt">
+    | Pick<
+        AgentEntity,
+        "kind" | "harness" | "fleetAgentId" | "ownerId" | "archivedAt"
+      >
     | undefined,
   runners: readonly Pick<
     RunnerEntity,
-    "id" | "lastSeenAt" | "revokedAt" | "harnesses" | "ownerId"
+    "id" | "lastSeenAt" | "revokedAt" | "harnesses" | "ownerId" | "fleet"
   >[],
   now = Date.now(),
 ) {
@@ -201,6 +284,10 @@ export function waitsForRunner(
     !!agent &&
     // Lictory runs hosted agents itself: they never wait for a machine.
     agent.kind !== "hosted" &&
+    !runners.some(
+      (runner) =>
+        runner.id === session.waitingFor?.runnerId && runnerOnline(runner, now),
+    ) &&
     !runners.some((runner) => runnerCanRun(runner, agent, session, now))
   );
 }
@@ -305,6 +392,8 @@ export function sessionEntity(
     runnerId: row.runnerId,
     requestedRunnerId: row.requestedRunnerId,
     requestedById: row.requestedById,
+    // Everyone else who directed the agent.
+    steeredBy: row.steeredBy ?? [],
     // An autonomy policy started it: shown as "Build policy (set by Ada)".
     startedByPolicy: row.startedByPolicy ?? null,
     // A responsibility started it: "Triage new issues · set by Ada".
@@ -312,6 +401,15 @@ export function sessionEntity(
     // The steering version it received (null before briefings existed).
     steeringVersion: row.steeringVersion ?? null,
     status: row.status,
+    // Why it is queued although a runner could run it, or held there.
+    waitingFor: row.waitingFor
+      ? {
+          runnerId: row.waitingFor.runnerId,
+          text: row.waitingFor.text,
+          until: row.waitingFor.until ?? row.waitingFor.notBefore ?? null,
+        }
+      : null,
+    readOnly: row.readOnly,
     title: row.title,
     prompt:
       row.prompt.length > PROMPT_PREVIEW
@@ -323,6 +421,8 @@ export function sessionEntity(
     repositoryId: row.repositoryId,
     baseBranch: row.baseBranch,
     branch: row.branch,
+    ...(row.jobUrl && { jobUrl: row.jobUrl }),
+    ...(row.headSha && { headSha: row.headSha }),
     channelId: row.channelId,
     threadRootMessageId: row.threadRootMessageId,
     // Continues → this session ← continued by: both ways on its page.

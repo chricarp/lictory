@@ -279,6 +279,10 @@ export const transportRoutes: Readonly<Record<string, string>> = {
   // authenticated with a runner credential, not people or agents.
   "POST /api/runner/v1/register":
     "Runner protocol: exchanges a one-time registration token for a runner credential.",
+  "POST /api/runner/v1/registration":
+    "Runner protocol: whose registration token this is, without spending it.",
+  "POST /api/runner/v1/revoke":
+    "Runner protocol: a runner that leaves ends its own credential.",
   "POST /api/runner/v1/heartbeat":
     "Runner protocol: heartbeat and lease renewal.",
   "POST /api/runner/v1/claim":

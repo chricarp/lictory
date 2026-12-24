@@ -27,6 +27,7 @@ import {
 import { Tabs, TabsPanel } from "@ui-sdk/react/tabs";
 import { callCapability } from "@lictory/core/capabilities/client";
 import type { CodePullRequestEntity } from "@lictory/core/code/entities";
+import { useFleetApproval } from "@lictory/platform/components/code/fleet-approval";
 import { mergeBlockers, reviewState } from "@lictory/core/code/merge-rules";
 import { effectiveDoneChecks } from "@lictory/core/claims/contracts";
 import type { CodePullRequestFile } from "@lictory/core/code/provider";
@@ -608,8 +609,11 @@ function Merge({ pr }: { pr: CodePullRequestEntity }) {
   const noteId = useId();
   const { call, error } = useCall(pr);
   const ciRequired = useCiRequired(pr);
-  const blockers = mergeBlockers({ ...pr, ciRequired });
+  const { merge: fleetBlocker } = useFleetApproval()(pr);
+  const blockers = mergeBlockers({ ...pr, ciRequired, fleetBlocker });
   const rows = requirements(pr, memberName, ciRequired, loginName);
+  if (fleetBlocker)
+    rows.push({ key: "fleet", state: "pending", text: fleetBlocker });
   const agentApprovals = pr.reviews.filter(
     (r) => r.current && r.decision === "approve",
   );
@@ -797,6 +801,7 @@ function useAutopilotGoverns(pr: CodePullRequestEntity) {
 function AutopilotWaits({ pr }: { pr: CodePullRequestEntity }) {
   const policy = useAutopilotGoverns(pr);
   const { agentById } = useFactory();
+  const { merge, autopilot } = useFleetApproval()(pr);
   if (!policy) return null;
   const reviewer = policy.reviewerAgentId
     ? (agentById.get(policy.reviewerAgentId)?.name ?? "the reviewer agent")
@@ -817,7 +822,10 @@ function AutopilotWaits({ pr }: { pr: CodePullRequestEntity }) {
         ? "Waiting: checks are still running."
         : pr.checks.state === "failure"
           ? "Checks are failing."
-          : null;
+          : // The box lists what holds every merge; this holds only Autopilot's.
+            !merge && autopilot
+            ? autopilot
+            : null;
   return (
     <div className="flex items-start gap-2 text-xs" data-autopilot-waits>
       <Bot aria-hidden className="mt-px size-3.5 shrink-0" />
@@ -847,6 +855,7 @@ function Discussion({ pr }: { pr: CodePullRequestEntity }) {
   )?.accountLabel;
   const [comment, setComment] = useState("");
   const { call, error } = useCall(pr);
+  const { refusal } = useFleetApproval()(pr);
   const editor = useRef<MarkdownEditorHandle>(null);
   if (!canWork) return null;
   const noun = changeNoun(pr.provider);
@@ -902,7 +911,7 @@ function Discussion({ pr }: { pr: CodePullRequestEntity }) {
       <p id="code-comment-hint" className="px-1 text-xs text-muted-foreground">
         {`Posted on ${host}${account ? ` as ${account}` : ""}, signed with your name.`}
         {canReview &&
-          ` Reviews apply to ${shortSha(pr.headSha)}. Request changes needs a comment.`}
+          ` Reviews apply to ${shortSha(pr.headSha)}. Request changes needs a comment.${refusal ? ` ${refusal}` : ""}`}
       </p>
       <div className="flex flex-wrap items-center justify-end gap-1.5">
         {codePullRequest.allows(pr.state, "close") && (
@@ -944,6 +953,9 @@ function Discussion({ pr }: { pr: CodePullRequestEntity }) {
             <Button
               variant="secondary"
               type="button"
+              disabled={!!refusal}
+              focusableWhenDisabled
+              aria-describedby={refusal ? "code-comment-hint" : undefined}
               onClick={() => void review("approve")}
             >
               <CircleCheck aria-hidden className="size-3.5" />

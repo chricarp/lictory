@@ -50,6 +50,10 @@ import {
   type CodeWriteEntity,
 } from "@lictory/core/code/entities";
 import { suggestBranchName } from "@lictory/core/code/keys";
+import {
+  approvalRefusal,
+  fleetRequirements,
+} from "@lictory/core/code/fleet-rules";
 import { mergeBlockers } from "@lictory/core/code/merge-rules";
 import { definitionRequiresCi } from "@lictory/core/claims/service";
 import {
@@ -1721,6 +1725,16 @@ export function createCodeService(
             decision: existing.decision,
             replayed: true,
           };
+        // An agent's approval never stands for a person's (`personApprovals`).
+        if (input.decision === "approve" && !agentId) {
+          const refusal = await approvalRefusal(
+            tx,
+            organizationId,
+            pullRequest,
+            actor.userId,
+          );
+          if (refusal) throw new DomainError("forbidden", refusal);
+        }
         // The reviewer's earlier reviews of this pull request give way.
         await tx
           .update(s.codeReview)
@@ -2284,13 +2298,15 @@ export function createCodeService(
 }
 
 // What the merge rule reads beside the mirror: the reviews recorded in
-// Lictory and whether the work it delivers needs CI to pass.
+// Lictory, whether the work it delivers needs CI to pass, and what the
+// fleet that made it requires.
 async function mergeContext(
   tx: Tx | Database,
   organizationId: string,
   pullRequestId: string,
+  by: "merge" | "autopilot" = "merge",
 ) {
-  const [reviews, links] = await Promise.all([
+  const [reviews, links, prs] = await Promise.all([
     tx
       .select({
         decision: s.codeReview.decision,
@@ -2315,9 +2331,22 @@ async function mergeContext(
           isNull(s.codeWorkLink.unlinkedAt),
         ),
       ),
+    tx
+      .select()
+      .from(s.codePullRequest)
+      .where(
+        and(
+          eq(s.codePullRequest.organizationId, organizationId),
+          eq(s.codePullRequest.id, pullRequestId),
+        ),
+      ),
   ]);
   return {
     reviews,
+    fleetBlocker:
+      (await fleetRequirements(tx, organizationId, prs)).get(pullRequestId)?.[
+        by
+      ] ?? null,
     ciRequired: await definitionRequiresCi(
       tx,
       organizationId,
@@ -2331,6 +2360,8 @@ function mergeBuild(input: {
   organizationId: string;
   expectedHeadSha: string;
   method?: CodeMergeMethod;
+  // Set for a merge nobody decided on: a policy's.
+  policy?: unknown;
 }): PullRequestWriteBuild {
   return async (tx, pr) => {
     const [checks] = await tx
@@ -2346,7 +2377,12 @@ function mergeBuild(input: {
     const blockers = mergeBlockers({
       ...pr,
       checks: checks ?? { state: "none" },
-      ...(await mergeContext(tx, input.organizationId, pr.id)),
+      ...(await mergeContext(
+        tx,
+        input.organizationId,
+        pr.id,
+        input.policy ? "autopilot" : "merge",
+      )),
     });
     if (blockers.length)
       throw new DomainError(

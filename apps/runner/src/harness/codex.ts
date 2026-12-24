@@ -8,7 +8,7 @@ import {
   type HarnessResult,
   type HarnessRun,
 } from "@lictory/runner/harness/types";
-import { sessionInstructions } from "@lictory/runner/harness/shared";
+import { sessionInstructions } from "@lictory/core/factory/instructions";
 import { tokenCount } from "@lictory/core/factory/protocol";
 
 // Codex through `codex exec --json` (verified against codex-cli 0.171.0):

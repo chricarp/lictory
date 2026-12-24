@@ -40,6 +40,32 @@ export function repositoryChoices(
   return { repositories: serving, fallback, only };
 }
 
+// The menu's entries that are not a linked repository.
+export const DEFAULT = "default";
+export const OTHER = "other";
+
+// Where the session will work, from what the person picked and typed: the
+// menu entry in effect, the address to send (empty: the server's own
+// choice) and whether nothing will be cloned. With no linked repository at
+// all there is no menu, only the address field.
+export function chosenRepository(
+  choices: ReturnType<typeof repositoryChoices>,
+  linked: boolean,
+  picked: string | null,
+  address: string,
+) {
+  const wanted = linked ? (picked ?? choices.only?.id ?? DEFAULT) : OTHER;
+  const repository = choices.repositories.find((r) => r.id === wanted);
+  // A repository that does not serve the item's project falls back.
+  const choice = wanted === OTHER || repository ? wanted : DEFAULT;
+  const url = choice === OTHER ? address.trim() : (repository?.webUrl ?? "");
+  return {
+    choice,
+    url,
+    none: !url && (choice === OTHER || !choices.fallback),
+  };
+}
+
 // Default task when starting a session for a work item, matching the
 // dispatcher's phrasing (packages/core/src/factory/loop.ts).
 export function defaultWorkItemPrompt(

@@ -93,10 +93,16 @@ export const runnerEventTypes = [
 
 // Status phases a runner reports that move the session: the harness waits
 // on a person's next message (running → waiting), and works again
-// (waiting → running, once no approval request is pending).
+// (waiting → running, once no approval request is pending). `held`: the
+// runner cannot go on now (a budget, a provider that is down) and says why
+// in `message`; the work clock stops until it works again. `request_closed`:
+// a request the runner raised needs no answer any more, with `outcome` and,
+// when a person answered it, their name in `by`.
 export const runnerPhases = {
   awaitingMessage: "awaiting_message",
   working: "working",
+  held: "held",
+  requestClosed: "request_closed",
 } as const;
 
 const text = (max: number) => z.string().max(max * 2);
@@ -155,7 +161,11 @@ export const runnerEventData = {
   summary: z.object({ text: text(limits.text) }),
   status: z.object({
     phase: z.string().max(80),
+    requestId: z.string().min(1).max(200).optional(),
     message: z.string().max(1000).optional(),
+    until: z.iso.datetime().optional(),
+    outcome: z.enum(["answered", "withdrawn"]).optional(),
+    by: z.string().max(200).optional(),
   }),
 } satisfies Record<(typeof runnerEventTypes)[number], z.ZodType>;
 
@@ -253,16 +263,20 @@ export const tokenCount = (n: unknown) =>
 export const USAGE_DAYS = 7;
 
 // Several runs' usage together: the model when they all name the same one,
-// the cost only when every run reported one. Null for none.
+// the cost only when every run reported one, the turns only when every run
+// that used tokens did (a harness that counts none reports 0). Null for none.
 export function sumUsage(runs: readonly SessionUsage[]): SessionUsage | null {
   if (!runs.length) return null;
   const models = new Set(runs.map((r) => r.model));
   const model = models.size === 1 ? runs[0]!.model : undefined;
   const priced = runs.every((r) => r.costUsd !== undefined);
+  const counted = runs.every(
+    (r) => r.turns > 0 || r.inputTokens + r.outputTokens === 0,
+  );
   return {
     inputTokens: runs.reduce((n, r) => n + r.inputTokens, 0),
     outputTokens: runs.reduce((n, r) => n + r.outputTokens, 0),
-    turns: runs.reduce((n, r) => n + r.turns, 0),
+    turns: counted ? runs.reduce((n, r) => n + r.turns, 0) : 0,
     ...(model ? { model } : {}),
     ...(priced
       ? { costUsd: runs.reduce((n, r) => n + (r.costUsd ?? 0), 0) }
@@ -297,6 +311,112 @@ export const machineReport = z.object({
 });
 export type MachineReport = z.infer<typeof machineReport>;
 
+// Why something cannot start now, in words a person can act on, and when
+// that ends if it ends by itself.
+export const workWait = z.object({
+  text: z.string().trim().min(1).max(400),
+  until: z.iso.datetime().nullable(),
+});
+export type WorkWait = z.infer<typeof workWait>;
+
+// Repository addresses a runner may clone: https or ssh, never with
+// credentials embedded (they would be stored and shown to everyone).
+export function repositoryProblem(url: string) {
+  const scp = /^[\w.-]+@[\w.-]+:[\w./~-]+$/;
+  if (scp.test(url)) return null;
+  let parsed: URL;
+  try {
+    parsed = new URL(url);
+  } catch {
+    return "Enter the repository's https or ssh clone address.";
+  }
+  if (!["https:", "ssh:", "http:"].includes(parsed.protocol))
+    return "Enter the repository's https or ssh clone address.";
+  if (parsed.search || parsed.hash)
+    return "Remove the query or fragment from the repository address before sharing it.";
+  if (parsed.password || (parsed.protocol !== "ssh:" && parsed.username))
+    return "Remove the credentials from the address. Runners get repository access from the code host integration or their own git credentials.";
+  return null;
+}
+
+// A fleet can also name a repository as host/owner/repo or host/owner/*.
+const fleetRepository = z
+  .string()
+  .trim()
+  .min(1)
+  .max(500)
+  .refine(
+    (value) =>
+      /^[\w.-]+(?::\d+)?\/[\w./~*-]+$/.test(value) || !repositoryProblem(value),
+    "Use a repository address without credentials, query or fragment.",
+  );
+
+// What a fleet of machines behind one runner takes: the agents it runs and
+// the repositories it works in, with why an agent cannot start there now.
+// Work it does not offer stays queued instead of failing there. An ordinary
+// runner reports none and takes everything its harnesses run.
+export const fleetReport = z.object({
+  // Where the fleet is managed.
+  url: z
+    .url({ protocol: /^https?$/ })
+    .max(500)
+    .refine(
+      (url) => !repositoryProblem(url),
+      "Use a fleet address without credentials, query or fragment.",
+    ),
+  // What its organization requires before a merge. Lictory merges what the
+  // fleet's sessions make, so it applies the first two to every merge and
+  // the others to Autopilot's (`fleetRequires`).
+  rules: z.object({
+    approval: z.boolean(),
+    fourEyes: z.boolean(),
+    checks: z.boolean(),
+    protectedPaths: z.boolean(),
+    // Which checks: without their names nothing here can prove them.
+    requiredChecks: z.array(z.string().min(1).max(200)).max(50).optional(),
+  }),
+  agents: z
+    .array(
+      z.object({
+        // Stable: an agent here points at exactly one (`fleetAgentId`).
+        id: z.string().min(1).max(160),
+        name: z.string().min(1).max(80),
+        // For people to read. Which harness and model run is the fleet's.
+        harness: z.string().min(1).max(80),
+        model: z.string().min(1).max(200).nullable(),
+        // How long one session may work.
+        minutes: z.number().int().positive(),
+        // Why it can start nowhere now.
+        wait: workWait.nullable(),
+      }),
+    )
+    .max(100),
+  // Addresses, `host/owner/*` for every repository below it, and null for
+  // sessions without one, with the agents (by id) that wait there.
+  repositories: z
+    .array(
+      z.object({
+        url: fleetRepository.nullable(),
+        waits: z.record(z.string().max(160), workWait),
+      }),
+    )
+    .max(500),
+});
+export type FleetReport = z.infer<typeof fleetReport>;
+
+// One name for a repository however its address is written: host and path,
+// without scheme, user, `.git` or a trailing slash.
+export function repositoryName(address: string) {
+  return address
+    .trim()
+    .toLowerCase()
+    .replace(/^[a-z+]+:\/\//, "")
+    .replace(/^[^@/]*@/, "")
+    .replace(/^([^/:]+):(?!\d+\/)/, "$1/")
+    .replace(/\/+$/, "")
+    .replace(/\.git$/, "");
+}
+
 export const registerRequest = machineReport.extend({
   token: z.string().min(1).max(200),
   name: z.string().trim().min(1).max(80),
@@ -304,16 +424,30 @@ export const registerRequest = machineReport.extend({
 export const registerResponse = z.object({
   runnerId: z.string(),
   organizationId: z.string(),
+  organizationName: z.string().optional(),
   name: z.string(),
   personal: z.boolean(),
   credential: z.string(),
 });
+// Whose token it is, before it is spent: a fleet shows it to the person who
+// connects, and a refusal leaves no runner behind.
+export const registrationRequest = registerRequest.pick({ token: true });
+export const registrationResponse = z.object({
+  organizationId: z.string(),
+  organizationName: z.string(),
+  personal: z.boolean(),
+  // Those linked to a project. Empty for a personal runner's token.
+  repositories: z.array(
+    z.object({ url: z.string(), baseBranch: z.string().nullable() }),
+  ),
+});
 
 export const heartbeatRequest = machineReport.extend({
-  // Sessions the runner is executing; their leases are renewed.
+  // Sessions the runner holds; their leases are renewed. More than its slots:
+  // those that wait for a person take none.
   sessions: z
     .array(z.object({ sessionId: z.string(), leaseToken: z.string() }))
-    .max(64),
+    .max(256),
   // The last problem the runner met while it runs (the server unreachable,
   // asking for work refused), with when, so the runner's page can say why
   // it went offline or what failed, not only that it did. Optional: older
@@ -325,9 +459,11 @@ export const heartbeatRequest = machineReport.extend({
     })
     .nullable()
     .optional(),
+  fleet: fleetReport.optional(),
 });
 export const heartbeatResponse = z.object({
   serverTime: z.string(),
+  requestsPerSecond: z.number().int().positive().optional(),
   leases: z.array(
     z.object({
       sessionId: z.string(),
@@ -350,12 +486,19 @@ export const assignment = z.object({
   organizationId: z.string(),
   title: z.string(),
   prompt: z.string(),
+  // How an agent works in a session (factory/instructions.ts), for runners
+  // that do not bundle it. `agent.instructions` is part of it.
+  guidance: z.string().optional(),
+  // The session only reads: what it changes is never pushed. A review.
+  readOnly: z.boolean().optional(),
   agent: z.object({
     id: z.string(),
     name: z.string(),
     handle: z.string(),
-    harness: z.enum(harnessIds),
+    // Null for a fleet's agent, which `fleetAgentId` names.
+    harness: z.enum(harnessIds).nullable(),
     model: z.string().nullable(),
+    fleetAgentId: z.string().nullable().optional(),
     instructions: z.string(),
     access: z.enum(["read", "write"]),
   }),
@@ -386,12 +529,31 @@ export type Assignment = z.infer<typeof assignment>;
 const leased = z.object({ leaseToken: z.string().min(1).max(200) });
 
 export const startRequest = leased;
-// A runner shutting down hands the session back with its run's usage.
+// A runner that cannot run the session now, or is shutting down, hands it
+// back with its run's usage. The reason is shown on the queued session.
 export const releaseRequest = leased.extend({
+  reason: workWait.optional(),
   usage: sessionUsage.optional(),
 });
 
+// This becomes a public link in the session. Never carry credentials,
+// query parameters or fragments into a projection.
+export const runnerJobUrl = z
+  .url()
+  .max(2048)
+  .refine((value) => {
+    if (!URL.canParse(value)) return false;
+    const url = new URL(value);
+    return (
+      value === url.origin + url.pathname &&
+      (url.protocol === "https:" ||
+        (url.protocol === "http:" &&
+          ["localhost", "127.0.0.1", "[::1]"].includes(url.hostname))) &&
+      /^\/jobs\/[a-zA-Z0-9_-]+$/.test(url.pathname)
+    );
+  });
 export const eventsRequest = leased.extend({
+  jobUrl: runnerJobUrl.optional(),
   events: z.array(z.unknown()).min(1).max(limits.batchEvents),
   // The run's usage so far, when its harness reports it (optional: older
   // runners do not send it).
@@ -426,11 +588,13 @@ export const inputsResponse = z.object({
   inputs: z.array(sessionInput),
 });
 
+export const pushedSha = z.string().regex(/^[0-9a-f]{40}(?:[0-9a-f]{24})?$/i);
 export const completeRequest = leased.extend({
   outcome: z.enum(["completed", "failed"]),
   summary: z.string().max(limits.text).optional(),
   error: z.string().max(4000).optional(),
   branch: z.string().max(250).optional(),
+  headSha: pushedSha.optional(),
   // Events the runner wrote, so the server knows none are missing.
   lastSeq: z.number().int().nonnegative(),
   // What the run consumed, when its harness reports it.

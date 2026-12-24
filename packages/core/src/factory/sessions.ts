@@ -9,8 +9,10 @@ import {
   inArray,
   isNull,
   lt,
+  lte,
   or,
   sql,
+  type SQL,
 } from "drizzle-orm";
 import { alias } from "drizzle-orm/pg-core";
 import * as s from "@lictory/core/db/schema";
@@ -38,14 +40,19 @@ import {
 } from "@lictory/core/contracts/responsibilities";
 import {
   asksPermission,
+  isFleet,
+  runnerEntity,
+  runnerWait,
   sessionEntity,
   SLOT_STATUSES,
+  takesSlot,
   type SessionStatus,
 } from "@lictory/core/factory/entities";
 import {
   publishSessionEvent,
   resolveSessionWorkspace,
   sessionPushed,
+  sessionRepositoryAddress,
   type SessionCompletion,
   type SessionThreadEvent,
 } from "@lictory/core/factory/ports";
@@ -53,10 +60,12 @@ import { suggestBranchName } from "@lictory/core/code/keys";
 import {
   LEASE_SECONDS,
   boundEvent,
-  harnessIds,
   limits,
   runnerEventSchema,
+  repositoryProblem,
+  pushedSha,
   runnerPhases,
+  runnerJobUrl,
   sumUsage,
   USAGE_DAYS,
   type Assignment,
@@ -64,10 +73,16 @@ import {
   type RunnerEvent,
   type SessionInput,
   type SessionUsage,
+  type WorkWait,
 } from "@lictory/core/factory/protocol";
+import { sessionInstructions } from "@lictory/core/factory/instructions";
 import { steeringText } from "@lictory/core/factory/agents";
 import { composeBriefing } from "@lictory/core/factory/briefing";
-import type { RunnerRow } from "@lictory/core/factory/runners";
+import {
+  requireMachine,
+  runs,
+  type RunnerRow,
+} from "@lictory/core/factory/runners";
 import { signalFactory } from "@lictory/core/factory/signals";
 import {
   appendEvents,
@@ -80,6 +95,8 @@ import {
   present,
   projectSession,
   revokeSessionTokens,
+  dispatchRetries,
+  steeredBy,
   updateSession,
   type SessionRow,
 } from "@lictory/core/factory/store";
@@ -120,24 +137,6 @@ function derivedId(mutationId: string) {
   return `${h.slice(0, 8)}-${h.slice(8, 12)}-4${h.slice(13, 16)}-${variant}${h.slice(17, 20)}-${h.slice(20, 32)}`;
 }
 
-// Repository addresses a runner may clone: https or ssh, never with
-// credentials embedded (they would be stored and shown to everyone).
-export function repositoryProblem(url: string) {
-  const scp = /^[\w.-]+@[\w.-]+:[\w./~-]+$/;
-  if (scp.test(url)) return null;
-  let parsed: URL;
-  try {
-    parsed = new URL(url);
-  } catch {
-    return "Enter the repository's https or ssh clone address.";
-  }
-  if (!["https:", "ssh:", "http:"].includes(parsed.protocol))
-    return "Enter the repository's https or ssh clone address.";
-  if (parsed.password || (parsed.protocol !== "ssh:" && parsed.username))
-    return "Remove the credentials from the address. Runners get repository access from the code host integration or their own git credentials.";
-  return null;
-}
-
 const branchShape =
   /^(?!\/)(?!.*\/\/)(?!.*\.\.)(?!.*@\{)[\w./-]{1,200}(?<![./])$/;
 
@@ -160,6 +159,22 @@ async function memberName(tx: Tx | Database, userId: string) {
     .from(s.user)
     .where(eq(s.user.id, userId));
   return row?.name ?? "Someone";
+}
+
+// Everyone of that name: a name proves nobody's identity, so it can only
+// take an approval's weight away, never give one.
+async function membersNamed(tx: Tx, organizationId: string, names: string[]) {
+  const rows = await tx
+    .select({ id: s.user.id })
+    .from(s.member)
+    .innerJoin(s.user, eq(s.user.id, s.member.userId))
+    .where(
+      and(
+        eq(s.member.organizationId, organizationId),
+        inArray(sql`lower(${s.user.name})`, names),
+      ),
+    );
+  return rows.map((r) => r.id);
 }
 
 async function agentOf(tx: Tx | Database, session: SessionRow) {
@@ -226,17 +241,48 @@ async function addInput(
 }
 
 // Whether the agent still waits on a person's decision.
-async function pendingApprovals(tx: Tx, sessionId: string) {
+async function pendingApprovals(tx: Tx, session: SessionRow) {
   const [pending] = await tx
     .select({ count: sql<number>`count(*)::int` })
     .from(s.agentApproval)
     .where(
       and(
-        eq(s.agentApproval.sessionId, sessionId),
+        eq(s.agentApproval.organizationId, session.organizationId),
+        eq(s.agentApproval.sessionId, session.id),
         eq(s.agentApproval.status, "pending"),
       ),
     );
   return (pending?.count ?? 0) > 0;
+}
+
+// A runner can withdraw its own outstanding prompt. It cannot decide
+// for a person or close a question raised through askPerson. As with a
+// person's answer, the caller holds the lock on the owning session.
+async function withdrawRequest(
+  tx: Tx,
+  session: SessionRow,
+  requestId: string,
+  note: string,
+  now: Date,
+) {
+  const a = s.agentApproval;
+  const scope = and(
+    eq(a.organizationId, session.organizationId),
+    eq(a.sessionId, session.id),
+    eq(a.requestKey, requestId),
+    sql`${a.detail}->>'runnerAttempt' = ${String(session.attempts)}`,
+  );
+  const [request] = await tx
+    .select({ id: a.id, status: a.status })
+    .from(a)
+    .where(scope);
+  if (!request || !agentApproval.allows(request.status, "expire")) return;
+  requireStep(agentApproval, request.status, "expire");
+  await tx
+    .update(a)
+    .set({ status: "expired", decidedAt: now, note })
+    .where(scope);
+  return request.id;
 }
 
 // Ends the current run's credentials and questions; used whenever a
@@ -363,6 +409,8 @@ export type StartSessionInput = {
   // Server callers only: the completed session this one continues
   // (`continueSession`).
   parentSessionId?: string | null;
+  // Server callers only: nothing the session changes is published.
+  readOnly?: boolean;
 };
 
 // How many sessions of an agent take a runner slot now, on every runner
@@ -450,6 +498,7 @@ export async function startSessionIn(
     // The caller chose the channel (the dispatcher's reporting channel, set
     // by a project administrator): the requester need not be a member.
     trustedChannel?: boolean;
+    steeredBy?: string[];
   } = {},
 ) {
   const { organizationId } = input;
@@ -564,6 +613,11 @@ export async function startSessionIn(
         "validation",
         `${agent.name} works in Lictory, not on a runner.`,
       );
+    if (agent.fleetAgentId && input.runnerId)
+      throw new DomainError(
+        "validation",
+        `${agent.name} works where its fleet puts it. Start it without choosing a runner.`,
+      );
     if (repositoryUrl) {
       const problem = repositoryProblem(repositoryUrl);
       if (problem) throw new DomainError("validation", problem);
@@ -632,12 +686,21 @@ export async function startSessionIn(
         );
       if (!runner)
         throw new DomainError("validation", "That runner is unavailable.");
+      requireMachine(runner);
       if (runner.ownerId && runner.ownerId !== agent.ownerId)
         throw new DomainError(
           "forbidden",
           `${runner.name} is a personal runner; it only runs its owner's agents.`,
         );
     }
+    // Refuses a repository its project may not use before anything is queued.
+    if (!hosted)
+      await sessionRepositoryAddress(tx, {
+        organizationId,
+        projectId: item?.projectId ?? null,
+        repositoryId: present(input.repositoryId),
+        repositoryUrl,
+      });
     const title = (
       present(input.title) ??
       item?.title ??
@@ -651,6 +714,16 @@ export async function startSessionIn(
       item: item ? { projectId: item.projectId, teamId: item.teamId } : null,
       context,
     });
+    const retries =
+      item && input.startedByPolicy?.claimId
+        ? await tx.execute<{ person: string }>(
+            dispatchRetries(
+              organizationId,
+              item.id,
+              input.startedByPolicy.claimId,
+            ),
+          )
+        : [];
     const [row] = await tx
       .insert(s.agentSession)
       .values({
@@ -658,6 +731,12 @@ export async function startSessionIn(
         organizationId,
         agentId: agent.id,
         requestedById: actor.userId,
+        steeredBy: [
+          ...new Set([
+            ...(options.steeredBy ?? []),
+            ...retries.map((r) => r.person),
+          ]),
+        ],
         requestedRunnerId,
         status: "queued",
         title,
@@ -676,6 +755,7 @@ export async function startSessionIn(
         channelId,
         threadRootMessageId,
         parentSessionId: input.parentSessionId ?? null,
+        readOnly: input.readOnly ?? false,
         maxAttempts: input.maxAttempts ?? 3,
       })
       .returning();
@@ -701,6 +781,7 @@ export async function startSessionIn(
     // (docs/internals/factory.md#limits): it says why it waits.
     const atLimit =
       agent.kind === "runner" &&
+      !agent.fleetAgentId &&
       (await workingSessions(tx, organizationId, agent.id)) >=
         agent.maxConcurrentSessions;
     const sequence = await appendEvents(tx, row!, [
@@ -823,6 +904,7 @@ export async function sendSessionMessageIn(
     ]);
     const row = await updateSession(tx, session, {
       inputSequence,
+      steeredBy: steeredBy(session, actor.userId),
       eventSequence,
     });
     await projectSession(tx, row);
@@ -865,6 +947,7 @@ export async function interruptSession(
     const row = await updateSession(tx, session, {
       inputSequence,
       eventSequence,
+      steeredBy: steeredBy(session, actor.userId),
     });
     await projectSession(tx, row);
     return sessionEntity(row, []);
@@ -1045,7 +1128,12 @@ export async function retrySession(
       status: "queued",
       inputSequence,
       eventSequence,
+      steeredBy: steeredBy(session, actor.userId),
       attempts: 0,
+      returns: 0,
+      jobUrl: null,
+      headSha: null,
+      completionReceipt: null,
       runnerId: null,
       leaseToken: null,
       leaseExpiresAt: null,
@@ -1097,6 +1185,7 @@ async function continuedContext(
       .from(s.agentSessionEvent)
       .where(
         and(
+          eq(s.agentSessionEvent.organizationId, parent.organizationId),
           eq(s.agentSessionEvent.sessionId, parent.id),
           inArray(s.agentSessionEvent.type, ["user_message", "message"]),
         ),
@@ -1123,7 +1212,12 @@ async function continuedContext(
   const [asked] = await tx
     .select({ title: s.agentApproval.title, status: s.agentApproval.status })
     .from(s.agentApproval)
-    .where(eq(s.agentApproval.sessionId, parent.id))
+    .where(
+      and(
+        eq(s.agentApproval.organizationId, parent.organizationId),
+        eq(s.agentApproval.sessionId, parent.id),
+      ),
+    )
     .orderBy(desc(s.agentApproval.createdAt))
     .limit(1);
   const unanswered = asked?.status === "expired" ? asked.title.trim() : null;
@@ -1292,6 +1386,7 @@ export async function continueSession(
           : (thread?.channelId ?? null),
         threadRootMessageId: thread?.threadRootMessageId ?? null,
         maxAttempts: parent.maxAttempts,
+        readOnly: parent.readOnly,
         context: [
           await continuedContext(tx, parent, agent),
           ...(server.context ? [server.context] : []),
@@ -1301,7 +1396,12 @@ export async function continueSession(
         sessionId,
       },
       publish,
-      { trustedChannel: Boolean(server.channel) },
+      {
+        trustedChannel: Boolean(server.channel),
+        // The continuation quotes the earlier task and conversation, even
+        // when that session never pushed or ran on a different machine.
+        steeredBy: steeredBy(parent, parent.requestedById),
+      },
     );
     // The earlier session's page links to it ("Continued by").
     await projectSession(tx, parent);
@@ -1395,7 +1495,7 @@ export async function answerApproval(
       data,
       actor.userId,
     );
-    const resume = !(await pendingApprovals(tx, session.id));
+    const resume = !(await pendingApprovals(tx, session));
     if (resume) requireStep(agentSession, session.status, "resume");
     const eventSequence = await appendEvents(tx, session, [
       { type: "approval_answer", data },
@@ -1411,6 +1511,7 @@ export async function answerApproval(
     const row = await updateSession(tx, session, {
       inputSequence,
       eventSequence,
+      steeredBy: steeredBy(session, actor.userId),
       ...(resume ? { status: "running" as const } : {}),
     });
     await projectSession(tx, row);
@@ -1687,8 +1788,15 @@ async function leased(
   sessionId: string,
   leaseToken: string,
   now: Date,
+  receipt?: string,
 ) {
   const session = await lockSession(tx, runner.organizationId, sessionId);
+  if (
+    receipt &&
+    session?.runnerId === runner.id &&
+    session.completionReceipt === receipt
+  )
+    return session;
   if (
     session?.runnerId !== runner.id ||
     session.leaseToken !== leaseToken ||
@@ -1703,88 +1811,210 @@ async function leased(
   return { ...session, leaseExpiresAt };
 }
 
-function runnerHarnesses(runner: RunnerRow): HarnessId[] {
-  return runner.harnesses
-    .map((h) => h.id)
-    .filter((id): id is HarnessId =>
-      (harnessIds as readonly string[]).includes(id),
+// The repository a queued session goes to, or why its project may not use it
+// (its link was removed since).
+async function assignedRepository(
+  tx: Tx,
+  session: Parameters<typeof sessionRepositoryAddress>[1],
+) {
+  try {
+    return { url: await sessionRepositoryAddress(tx, session), refused: null };
+  } catch (error) {
+    if (!(error instanceof DomainError)) throw error;
+    return { url: null, refused: error.message };
+  }
+}
+
+// A session a fleet gave back waits this long, twice as long each time in a
+// row, before it is offered there again: starting it costs a machine.
+const RETURNED_MS = 60_000;
+const RETURNED_MAX_MS = 60 * 60_000;
+// A run this long did its work: what comes back later counts from one.
+const WORKED_MS = 10 * 60_000;
+// Another runner's reason stands this long before a fleet replaces it.
+const REASON_MS = 60_000;
+// Reasons one claim writes at most; the next claims write the others.
+const REASONS = 50;
+
+// The oldest session a fleet can start now, or null. Older ones it cannot
+// start say why, so a queued session never waits silently, and none of them
+// keeps a later one from starting.
+async function fleetCandidate(
+  tx: Tx,
+  runner: RunnerRow,
+  claimable: SQL | undefined,
+  full: boolean,
+  now: Date,
+) {
+  const queue = await tx
+    .select({
+      id: s.agentSession.id,
+      organizationId: s.agentSession.organizationId,
+      projectId: s.agentSession.projectId,
+      repositoryId: s.agentSession.repositoryId,
+      repositoryUrl: s.agentSession.repositoryUrl,
+      waitingFor: s.agentSession.waitingFor,
+      fleetAgentId: s.agent.fleetAgentId,
+    })
+    .from(s.agentSession)
+    .innerJoin(s.agent, eq(s.agent.id, s.agentSession.agentId))
+    .where(claimable)
+    .orderBy(asc(s.agentSession.createdAt));
+  const fleet = runnerEntity(runner);
+  const repositories = new Map<
+    string,
+    Awaited<ReturnType<typeof assignedRepository>>
+  >();
+  let written = 0;
+  for (const session of queue) {
+    const stored = session.waitingFor;
+    const own = stored?.runnerId === runner.id;
+    if (own && stored.notBefore && Date.parse(stored.notBefore) > now.getTime())
+      continue;
+    const place = JSON.stringify([
+      session.projectId,
+      session.repositoryId,
+      session.repositoryUrl,
+    ]);
+    const repository =
+      repositories.get(place) ?? (await assignedRepository(tx, session));
+    repositories.set(place, repository);
+    const wait =
+      (repository.refused
+        ? { text: repository.refused, until: null }
+        : runnerWait(fleet, session, repository.url)) ??
+      (full
+        ? { text: `${fleet.name} has no machine free.`, until: null }
+        : null);
+    if (!wait) return session.id;
+    if (
+      written >= REASONS ||
+      (stored &&
+        ((stored.text === wait.text && stored.until === wait.until) ||
+          (!own && now.getTime() - Date.parse(stored.at) < REASON_MS)))
+    )
+      continue;
+    const [locked] = await tx
+      .select()
+      .from(s.agentSession)
+      .where(
+        and(
+          eq(s.agentSession.organizationId, runner.organizationId),
+          eq(s.agentSession.id, session.id),
+          eq(s.agentSession.status, "queued"),
+        ),
+      )
+      .for("update", { skipLocked: true });
+    if (!locked) continue;
+    written++;
+    await projectSession(
+      tx,
+      await updateSession(tx, locked, {
+        waitingFor: { ...wait, runnerId: runner.id, at: now.toISOString() },
+      }),
     );
+  }
+  return null;
 }
 
 // Claims the oldest queued session this runner may run, or null.
 export async function claimSession(
   db: Database,
-  runner: RunnerRow,
+  authenticated: RunnerRow,
   now = new Date(),
 ): Promise<Assignment | null> {
   await recoverExpiredSessions(db, {
     now,
-    organizationId: runner.organizationId,
+    organizationId: authenticated.organizationId,
   });
   // Lictory's hosted runner takes hosted agents' sessions and nothing
-  // else; a machine takes only runner agents whose harness it reports.
-  const harnesses = runnerHarnesses(runner);
-  if (!runner.hosted && !harnesses.length) return null;
+  // else; a machine takes only runner agents it runs (`runs`).
   for (let attempt = 0; attempt < 5; attempt++) {
     const outcome = await writeAndPublish(
       db,
-      runner.organizationId,
+      authenticated.organizationId,
       async (tx, publish) => {
+        // A poll can outlive a heartbeat or revocation. Serialize claims of
+        // this runner before counting its slots and using its current offer.
+        const [runner] = await tx
+          .select()
+          .from(s.runner)
+          .where(
+            and(
+              eq(s.runner.organizationId, authenticated.organizationId),
+              eq(s.runner.id, authenticated.id),
+              isNull(s.runner.revokedAt),
+            ),
+          )
+          .for("no key update");
+        if (!runner)
+          throw new DomainError(
+            "forbidden",
+            "This runner was revoked. Register the runner again.",
+            undefined,
+            "revoked",
+          );
         const [busy] = await tx
           .select({ count: sql<number>`count(*)::int` })
           .from(s.agentSession)
           .where(
             and(
+              eq(s.agentSession.organizationId, runner.organizationId),
               eq(s.agentSession.runnerId, runner.id),
               inArray(s.agentSession.status, [...SLOT_STATUSES]),
             ),
           );
         // Waiting sessions keep their lease without taking a slot.
-        if ((busy?.count ?? 0) >= runner.maxSessions)
-          return { done: true as const };
+        const full = (busy?.count ?? 0) >= runner.maxSessions;
+        // A full fleet still says why the queue waits.
+        if (full && !isFleet(runner)) return { done: true as const };
+        const claimable = and(
+          eq(s.agentSession.organizationId, runner.organizationId),
+          eq(s.agentSession.status, "queued"),
+          runner.hosted
+            ? eq(s.agent.kind, "hosted")
+            : and(eq(s.agent.kind, "runner"), runs(runner, "agent")),
+          isNull(s.agent.archivedAt),
+          or(
+            isNull(s.agentSession.requestedRunnerId),
+            eq(s.agentSession.requestedRunnerId, runner.id),
+          ),
+          // A personal runner only runs its owner's agents.
+          runner.ownerId ? eq(s.agent.ownerId, runner.ownerId) : undefined,
+          // A runner agent works at most its limit of sessions at once,
+          // on every runner together; the others wait in the queue. A
+          // fleet's agents have the fleet's limit.
+          runner.hosted || isFleet(runner)
+            ? undefined
+            : sql`(${tx
+                .select({ count: sql`count(*)` })
+                .from(busySession)
+                .where(
+                  and(
+                    eq(busySession.organizationId, runner.organizationId),
+                    eq(busySession.agentId, s.agent.id),
+                    inArray(busySession.status, [...SLOT_STATUSES]),
+                  ),
+                )}) < ${s.agent.maxConcurrentSessions}`,
+        );
+        const chosen = isFleet(runner)
+          ? await fleetCandidate(tx, runner, claimable, full, now)
+          : undefined;
+        if (chosen === null) return { done: true as const };
         const [candidate] = await tx
           .select({ session: s.agentSession, agent: s.agent })
           .from(s.agentSession)
           .innerJoin(s.agent, eq(s.agent.id, s.agentSession.agentId))
           .where(
-            and(
-              eq(s.agentSession.organizationId, runner.organizationId),
-              eq(s.agentSession.status, "queued"),
-              runner.hosted
-                ? eq(s.agent.kind, "hosted")
-                : and(
-                    eq(s.agent.kind, "runner"),
-                    inArray(s.agent.harness, harnesses),
-                  ),
-              isNull(s.agent.archivedAt),
-              or(
-                isNull(s.agentSession.requestedRunnerId),
-                eq(s.agentSession.requestedRunnerId, runner.id),
-              ),
-              // A personal runner only runs its owner's agents.
-              runner.ownerId ? eq(s.agent.ownerId, runner.ownerId) : undefined,
-              // A runner agent works at most its limit of sessions at once,
-              // on every runner together; the others wait in the queue.
-              runner.hosted
-                ? undefined
-                : sql`(${tx
-                    .select({ count: sql`count(*)` })
-                    .from(busySession)
-                    .where(
-                      and(
-                        eq(busySession.organizationId, runner.organizationId),
-                        eq(busySession.agentId, s.agent.id),
-                        inArray(busySession.status, [...SLOT_STATUSES]),
-                      ),
-                    )}) < ${s.agent.maxConcurrentSessions}`,
-            ),
+            and(claimable, chosen ? eq(s.agentSession.id, chosen) : undefined),
           )
           .orderBy(asc(s.agentSession.createdAt))
           .limit(1)
           .for("update", { of: s.agentSession, skipLocked: true });
         if (!candidate) return { done: true as const };
         const { session, agent } = candidate;
-        if (!runner.hosted) {
+        requireStep(agentSession, session.status, "assign");
+        if (!runner.hosted && !isFleet(runner)) {
           // Claims of one agent's sessions take turns here, so runners
           // claiming at once never exceed its limit together.
           // Its limit as it is now: an edit may have committed meanwhile.
@@ -1886,6 +2116,9 @@ export async function claimSession(
             status: "assigned",
             runnerId: runner.id,
             attempts: attemptNumber,
+            jobUrl: null,
+            headSha: null,
+            completionReceipt: null,
             leaseToken,
             leaseExpiresAt,
             runnerSequence: 0,
@@ -1920,6 +2153,12 @@ export async function claimSession(
             .then((r) => r[0]),
         ]);
         const base = platformUrl().replace(/\/$/, "");
+        // The steering version the session received when it started.
+        const instructions = await steeringText(
+          tx,
+          agent,
+          session.steeringVersion,
+        );
         const assignment: Assignment = {
           sessionId: row.id,
           leaseToken,
@@ -1931,18 +2170,19 @@ export async function claimSession(
           prompt: row.context
             ? `${row.prompt}\n\n---\n${row.context}`
             : row.prompt,
+          guidance: sessionInstructions({
+            instructions,
+            readOnly: row.readOnly,
+          }),
+          ...(row.readOnly ? { readOnly: true } : {}),
           agent: {
             id: agent.id,
             name: agent.name,
             handle: agent.handle,
-            harness: agent.harness as HarnessId,
+            harness: agent.harness as HarnessId | null,
             model: agent.model,
-            // The steering version the session received when it started.
-            instructions: await steeringText(
-              tx,
-              agent,
-              session.steeringVersion,
-            ),
+            fleetAgentId: agent.fleetAgentId,
+            instructions,
             access: agent.access === "read" ? "read" : "write",
           },
           requestedBy: { id: session.requestedById, name: requester },
@@ -1955,7 +2195,7 @@ export async function claimSession(
             : null,
           repository: row.branch
             ? {
-                url: row.repositoryUrl,
+                url: (await assignedRepository(tx, row)).url,
                 baseBranch: row.baseBranch,
                 branch: row.branch,
               }
@@ -2029,7 +2269,9 @@ export async function appendRunnerEvents(
   rawEvents: unknown[],
   now = new Date(),
   usage?: SessionUsage,
+  jobUrl?: string,
 ) {
+  if (jobUrl) runnerJobUrl.parse(jobUrl);
   if (rawEvents.length > limits.batchEvents)
     throw new DomainError(
       "validation",
@@ -2049,10 +2291,14 @@ export async function appendRunnerEvents(
       expected++;
     }
     let status = session.status;
+    let waitingFor = session.waitingFor;
     // A wait for the next message began in this batch (and is still on).
     let startedWait = false;
     let summary = session.resultSummary;
     const approvals: string[] = [];
+    let withdrawn: string | undefined;
+    // Who answered on the runner, by name: all a runner knows of them.
+    const answeredBy = new Set<string>();
     // Each request's place in the log, so the thread hears it in order.
     const asks: { id: string; index: number }[] = [];
     const stored: { type: RunnerEvent["type"]; data: unknown; at?: Date }[] =
@@ -2080,6 +2326,7 @@ export async function appendRunnerEvents(
             requestKey: data.requestId,
             title: data.title,
             detail: boundEvent({
+              runnerAttempt: session.attempts,
               tool: data.tool ?? null,
               input: data.input ?? null,
               reason: data.reason ?? null,
@@ -2106,7 +2353,51 @@ export async function appendRunnerEvents(
         );
       // The harness waits on a person's next message, or works again.
       if (event.type === "status") {
-        const phase = (event.data as { phase: string }).phase;
+        const { phase, requestId, message, until, outcome, by } =
+          event.data as {
+            phase: string;
+            requestId?: string;
+            message?: string;
+            until?: string;
+            outcome?: "answered" | "withdrawn";
+            by?: string;
+          };
+        if (phase === runnerPhases.held && message)
+          waitingFor = {
+            text: message.slice(0, 400),
+            until: until ?? null,
+            runnerId: runner.id,
+            at: now.toISOString(),
+          };
+        else if (phase === runnerPhases.working) waitingFor = null;
+        if (phase === runnerPhases.requestClosed && requestId) {
+          if (outcome === "answered" && by) answeredBy.add(by.toLowerCase());
+          const id = await withdrawRequest(
+            tx,
+            session,
+            requestId,
+            outcome === "answered"
+              ? `Answered${by ? ` by ${by}` : ""} on ${runner.name}.`
+              : "The agent withdrew it.",
+            now,
+          );
+          if (id) {
+            withdrawn = id;
+            const index = approvals.indexOf(id);
+            if (index >= 0) {
+              approvals.splice(index, 1);
+              asks.splice(index, 1);
+            }
+            if (
+              agentSession.allows(status, "resume") &&
+              !startedWait &&
+              !(await pendingApprovals(tx, session))
+            ) {
+              requireStep(agentSession, status, "resume");
+              status = "running";
+            }
+          }
+        }
         if (
           phase === runnerPhases.awaitingMessage &&
           (status === "assigned" || status === "running")
@@ -2116,7 +2407,7 @@ export async function appendRunnerEvents(
         } else if (
           phase === runnerPhases.working &&
           status === "waiting" &&
-          !(await pendingApprovals(tx, session.id))
+          !(await pendingApprovals(tx, session))
         ) {
           status = "running";
           startedWait = false;
@@ -2173,9 +2464,19 @@ export async function appendRunnerEvents(
       session,
       {
         runnerSequence: fresh.at(-1)!.seq,
+        ...(!session.jobUrl && jobUrl && { jobUrl }),
         eventSequence,
         status,
+        waitingFor: takesSlot(status) ? waitingFor : null,
         resultSummary: summary,
+        ...(answeredBy.size && {
+          steeredBy: steeredBy(
+            session,
+            ...(await membersNamed(tx, session.organizationId, [
+              ...answeredBy,
+            ])),
+          ),
+        }),
         ...(status !== session.status && session.status === "assigned"
           ? { startedAt: now }
           : {}),
@@ -2186,7 +2487,10 @@ export async function appendRunnerEvents(
     await projectSession(tx, row);
     if (approvals.length) await notifyAsked(tx, row, approvals);
     // Waiting on a message (or working again) changes the card and the claim.
-    if (!approvals.length && row.status !== session.status)
+    // Refresh all the thread's approval cards even when another prompt
+    // still keeps the session waiting.
+    if (withdrawn) publish(threadEvent(row, "approval_answered", withdrawn));
+    else if (!approvals.length && row.status !== session.status)
       publish(threadEvent(row, "status"));
     // Waiting for its requester's next message asks them once per wait (an
     // approval request asks for itself, above). A batch can answer one wait
@@ -2257,8 +2561,7 @@ export async function readInputs(
     return {
       status: session.status,
       waitingOnAnswer:
-        session.status === "waiting" &&
-        (await pendingApprovals(tx, session.id)),
+        session.status === "waiting" && (await pendingApprovals(tx, session)),
       inputs: rows.map((r): SessionInput => ({
         seq: r.sequence,
         kind: r.kind as SessionInput["kind"],
@@ -2337,21 +2640,68 @@ export async function completeRun(
     summary?: string;
     error?: string;
     branch?: string;
+    headSha?: string;
     lastSeq: number;
     usage?: SessionUsage;
   },
   now = new Date(),
 ) {
-  let pushed: SessionCompletion | undefined;
+  // Bind a replay to the exact attempt and payload. Never keep a live
+  // lease or expose the receipt in the synchronized session.
+  const usage = body.usage;
+  const receipt = createHash("sha256")
+    .update(
+      JSON.stringify([
+        runner.id,
+        sessionId,
+        body.leaseToken,
+        body.outcome,
+        body.lastSeq,
+        body.summary,
+        body.error,
+        body.branch,
+        body.headSha,
+        usage && [
+          usage.inputTokens,
+          usage.outputTokens,
+          usage.turns,
+          usage.model,
+          usage.costUsd,
+        ],
+      ]),
+    )
+    .digest("hex");
+  let queued = false;
   const result = await writeAndPublish(
     db,
     runner.organizationId,
     async (tx, publish) => {
-      const session = await leased(tx, runner, sessionId, body.leaseToken, now);
+      const session = await leased(
+        tx,
+        runner,
+        sessionId,
+        body.leaseToken,
+        now,
+        receipt,
+      );
+      if (session.completionReceipt === receipt)
+        return sessionEntity(session, []);
+      // Older runners may report a push even for a review. Its branch
+      // remains the one it reviewed, including for any continuation.
+      const branch = session.readOnly ? undefined : body.branch;
+      const headSha = session.readOnly ? undefined : body.headSha;
+      if (
+        headSha !== undefined &&
+        (!branch || !pushedSha.safeParse(headSha).success)
+      )
+        throw new DomainError(
+          "validation",
+          "Report the full commit SHA with its pushed branch.",
+        );
       if (body.lastSeq !== session.runnerSequence)
         throw new SequenceGap(session.runnerSequence);
       requireStep(agentSession, session.status, "finish");
-      if (body.branch && !branchShape.test(body.branch))
+      if (branch && !branchShape.test(branch))
         throw new DomainError("validation", "That branch name is not valid.");
       const summary =
         body.summary?.slice(0, limits.text) ?? session.resultSummary;
@@ -2377,9 +2727,32 @@ export async function completeRun(
       // runner discards now: what it changed was not kept, and every
       // surface says so instead of reading the outcome as success.
       const discardedFiles =
-        session.repositoryId || session.repositoryUrl || body.branch
+        session.repositoryId || session.repositoryUrl || branch
           ? null
           : await changedFileCount(tx, session.id);
+      let pendingPublication: SessionCompletion | null = null;
+      if (body.outcome === "completed" && branch) {
+        const agent = await agentOf(tx, session);
+        pendingPublication = {
+          organizationId: session.organizationId,
+          sessionId: session.id,
+          agentId: session.agentId,
+          ownerId: agent?.ownerId ?? session.requestedById,
+          agentName: agent?.name ?? "An agent",
+          agentHandle: agent?.handle ?? "agent",
+          requestedById: session.requestedById,
+          projectId: session.projectId,
+          workItemId: session.workItemId,
+          repositoryId: session.repositoryId,
+          repositoryUrl: session.repositoryUrl,
+          baseBranch: session.baseBranch,
+          branch,
+          title: session.title,
+          summary,
+          attempt: session.attempts,
+        };
+      }
+      queued = !!pendingPublication;
       const row = await updateSession(
         tx,
         session,
@@ -2388,7 +2761,11 @@ export async function completeRun(
           resultSummary: summary,
           discardedFiles,
           error,
-          branch: body.branch ?? session.branch,
+          branch: branch ?? session.branch,
+          headSha: headSha ?? null,
+          completionReceipt: receipt,
+          pendingPublication,
+          publicationDueAt: pendingPublication ? now : null,
           eventSequence,
           leaseToken: null,
           leaseExpiresAt: null,
@@ -2400,37 +2777,113 @@ export async function completeRun(
       await projectSession(tx, row);
       await notifyFinished(tx, row);
       publish(threadEvent(row, "status"));
-      if (row.status === "completed" && body.branch) {
-        const agent = await agentOf(tx, row);
-        pushed = {
-          organizationId: row.organizationId,
-          sessionId: row.id,
-          agentId: row.agentId,
-          ownerId: agent?.ownerId ?? row.requestedById,
-          agentName: agent?.name ?? "An agent",
-          agentHandle: agent?.handle ?? "agent",
-          requestedById: row.requestedById,
-          projectId: row.projectId,
-          workItemId: row.workItemId,
-          repositoryId: row.repositoryId,
-          repositoryUrl: row.repositoryUrl,
-          baseBranch: row.baseBranch,
-          branch: body.branch,
-          title: row.title,
-          summary: row.resultSummary,
-          attempt: row.attempts,
-        };
-      }
       return sessionEntity(row, []);
     },
   );
-  // After commit: the branch becomes a code pull request (Code module).
-  if (pushed) await sessionPushed(pushed);
+  // Fast path after commit. A crash here leaves the same work for the
+  // worker. Code deduplicates by session and attempt.
+  if (queued) await publishBranch(db, runner.organizationId, sessionId, now);
   return result;
 }
 
-// A runner shutting down hands a session back at once instead of letting
-// its lease expire. The attempt is given back: nothing failed.
+async function publishBranch(
+  db: Database,
+  organizationId: string,
+  sessionId: string,
+  now: Date,
+) {
+  const t = s.agentSession;
+  const scope = and(eq(t.organizationId, organizationId), eq(t.id, sessionId));
+  const until = new Date(now.getTime() + 60_000);
+  const [claim] = await factoryWrite(db, organizationId, (tx) =>
+    tx
+      .update(t)
+      .set({ publicationDueAt: until })
+      .where(and(scope, lte(t.publicationDueAt, now)))
+      .returning({ completion: t.pendingPublication }),
+  );
+  if (!claim?.completion) return;
+  const completion = claim.completion;
+  if (!(await sessionPushed(completion))) {
+    await publicationFailed(db, completion, until, now);
+    return;
+  }
+  await factoryWrite(db, organizationId, (tx) =>
+    tx
+      .update(t)
+      .set({ publicationDueAt: null, pendingPublication: null })
+      .where(and(scope, eq(t.publicationDueAt, until))),
+  );
+}
+
+// The pull request could not be opened: tried again after 1, 2, 4… minutes,
+// at most every hour. The session says so once it has failed a few times.
+const PUBLICATION_FAILURES_SAID = 4;
+async function publicationFailed(
+  db: Database,
+  completion: SessionCompletion & { failures?: number },
+  lease: Date,
+  now: Date,
+) {
+  const failures = (completion.failures ?? 0) + 1;
+  await factoryWrite(db, completion.organizationId, async (tx) => {
+    const session = await lockSession(
+      tx,
+      completion.organizationId,
+      completion.sessionId,
+    );
+    if (session?.publicationDueAt?.getTime() !== lease.getTime()) return;
+    await tx
+      .update(s.agentSession)
+      .set({
+        pendingPublication: { ...completion, failures },
+        publicationDueAt: new Date(
+          now.getTime() + Math.min(2 ** (failures - 1), 60) * 60_000,
+        ),
+      })
+      .where(eq(s.agentSession.id, session.id));
+    if (failures !== PUBLICATION_FAILURES_SAID) return;
+    const eventSequence = await appendEvents(tx, session, [
+      {
+        type: "error",
+        data: {
+          message: `The branch ${completion.branch} is pushed, but Lictory could not open its pull request ${failures} times. It keeps trying; check the code connection in the organization's settings.`,
+          retryable: true,
+        },
+      },
+    ]);
+    await projectSession(
+      tx,
+      await updateSession(tx, session, { eventSequence }),
+    );
+  });
+}
+
+// Only routing keys cross the worker's global due scan. Payloads are
+// claimed and cleared under the organization's lock, outside Code's work.
+export async function publishPendingBranches(
+  db: Database,
+  limit: number,
+  signal?: AbortSignal,
+  now = new Date(),
+) {
+  const t = s.agentSession;
+  const due = await db
+    .select({ id: t.id, organizationId: t.organizationId })
+    .from(t)
+    .where(lte(t.publicationDueAt, now))
+    .orderBy(asc(t.publicationDueAt))
+    .limit(limit);
+  for (const row of due) {
+    if (signal?.aborted) break;
+    await publishBranch(db, row.organizationId, row.id, now);
+  }
+  return due.length;
+}
+
+// A runner hands a session back at once instead of letting its lease expire:
+// it is shutting down, or cannot run it now and says why. The attempt is
+// given back: nothing failed.
 export async function releaseRun(
   db: Database,
   runner: RunnerRow,
@@ -2438,6 +2891,7 @@ export async function releaseRun(
   leaseToken: string,
   now = new Date(),
   usage?: SessionUsage,
+  reason?: WorkWait,
 ) {
   return writeAndPublish(db, runner.organizationId, async (tx, publish) => {
     const session = await leased(tx, runner, sessionId, leaseToken, now);
@@ -2448,17 +2902,33 @@ export async function releaseRun(
         data: {
           phase: "requeued",
           status: "queued",
-          message: `${runner.name} shut down; the session is queued again.`,
+          message: reason
+            ? `${runner.name} gave the session back: ${reason.text}`
+            : `${runner.name} shut down; the session is queued again.`,
         },
       },
     ]);
     await endRun(tx, session);
+    const worked =
+      session.startedAt &&
+      now.getTime() - session.startedAt.getTime() > WORKED_MS;
+    const returns = reason ? (worked ? 1 : session.returns + 1) : 0;
+    const delay = Math.min(RETURNED_MS * 2 ** (returns - 1), RETURNED_MAX_MS);
     const row = await updateSession(
       tx,
       session,
       {
         status: "queued",
         runnerId: null,
+        returns,
+        waitingFor: reason
+          ? {
+              ...reason,
+              runnerId: runner.id,
+              at: now.toISOString(),
+              notBefore: new Date(now.getTime() + delay).toISOString(),
+            }
+          : null,
         attempts: Math.max(0, session.attempts - 1),
         leaseToken: null,
         leaseExpiresAt: null,
@@ -2823,7 +3293,10 @@ async function stopOvertimeSessions(
   const overtime = () =>
     and(
       inArray(s.agentSession.status, [...SLOT_STATUSES]),
+      isNull(s.agentSession.waitingFor),
       eq(s.agent.kind, "runner"),
+      // A fleet stops its own.
+      isNull(s.agent.fleetAgentId),
       // A session an older release started has no clock: its last write
       // stands in for the start of its stretch.
       sql`coalesce(${s.agentSession.workingSince}, ${s.agentSession.updatedAt}) + make_interval(secs => ${s.agent.maxWorkMinutes} * 60 - ${s.agentSession.workedSeconds}) <= ${at}`,

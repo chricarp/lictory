@@ -3,6 +3,8 @@ import { test } from "node:test";
 import {
   expiresIn,
   runnerInstallCommand,
+  shiftAddress,
+  shiftConnectLink,
 } from "@lictory/platform/components/factory/runner-install";
 
 // The dialog installs the runner of the server's own release through the
@@ -69,4 +71,25 @@ void test("a fresh registration token says it is valid for an hour, not that it 
     expiresIn(new Date(now - 5_000).toISOString(), now),
     /^in less than a minute /,
   );
+});
+
+void test("a fleet's link opens Shift's own address and keeps the token out of the request", () => {
+  assert.equal(shiftAddress("shift.example.com"), "https://shift.example.com");
+  assert.equal(
+    shiftAddress(" https://shift.example.com/settings "),
+    "https://shift.example.com",
+  );
+  for (const wrong of ["", "shift", "javascript:alert(1)"])
+    assert.equal(shiftAddress(wrong), null, wrong);
+  const link = new URL(
+    shiftConnectLink(
+      "https://shift.example.com",
+      "https://lictory.example.com",
+      "lrt_a&b",
+    ),
+  );
+  assert.equal(link.pathname + link.search, "/settings/lictory");
+  const given = new URLSearchParams(link.hash.slice(1));
+  assert.equal(given.get("token"), "lrt_a&b");
+  assert.equal(given.get("url"), "https://lictory.example.com");
 });
