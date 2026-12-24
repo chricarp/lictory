@@ -8,7 +8,7 @@ description: Add Linux machines to Shift, see how many jobs each runs, set what 
 A **machine** takes jobs from the hub and runs each in a container of its own. It
 only calls out. Nothing connects to it.
 
-![Machines: four builders in the default pool, one of them offline, with their last 24 hours and free slots, and a pool for one project only](/screenshots/shift-machines.webp)
+![Machines: four builders in the default pool, one of them offline and one where a new Codex failed and the old one goes on, with their last 24 hours and free slots; below, a pool for one project only](/screenshots/shift-machines.webp)
 
 ## Add a machine
 
@@ -20,8 +20,13 @@ curl -fsSL https://shift.example.com/install.sh | sudo sh
 ```
 
 It installs the service `lictory-shift-node` and says whether the machine
-joined. The agents' image takes 4 GB of disk. Run the command again to repair
-it. Pass options after `sudo sh -s --`:
+joined. Run the command again to repair it.
+
+The image jobs run in is 400 MB to download and 1.5 GB on disk. The five
+[coding agents](/shift/coding-agents#versions) take 1.7 GB more, and up to twice that
+while the version before is kept. A machine with less than 5 GB free starts no job.
+
+Pass options after `sudo sh -s --`:
 
 | Option                   | What it does                             |
 | ------------------------ | ---------------------------------------- |
@@ -68,7 +73,8 @@ SHIFT_NODE_EGRESS=allowlist
 SHIFT_NODE_EGRESS_ALLOW=registries,git.example.com
 ```
 
-`registries` stands for the common package registries. Name a private host in
+`registries` stands for the common package registries. Jobs on a plan need
+[its vendor's hosts](/shift/coding-agents#who-may-use-it) too. Name a private host in
 full. A project can narrow this, never widen it. The job's log names each host
 that was refused.
 
@@ -79,8 +85,11 @@ that was refused.
   store and restart the service. Jobs take it from there.
 - **A proxy.** Set `HTTPS_PROXY` and `NO_PROXY` in the hub's `.env` and in each
   machine's `node.env`.
+- **npm.** The hub and the machines need its registry for the coding agents, or
+  [one of yours](/shift/coding-agents#from-your-own-registry).
 - **No internet.** Copy both images to a registry of yours. Set `SHIFT_IMAGE` in
-  `.env` and add machines with `--image`.
+  `.env` and add machines with `--image`. Without an npm registry of your own, build
+  an image that has the coding agents.
 
 ## Pools
 

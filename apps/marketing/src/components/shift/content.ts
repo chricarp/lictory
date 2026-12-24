@@ -52,6 +52,26 @@ export const shiftNight = {
   ] as readonly Entry[],
 } as const;
 
+/** Several providers at once, on every machine. */
+export const shiftFleet = {
+  title: "All your providers, on all your machines",
+  lead: "API keys, plans and your own model servers, side by side. One page shows what is out of date or signed out.",
+  facts: [
+    {
+      title: "Sign in from one page",
+      body: "Connect a Claude, ChatGPT or Copilot plan and sign in on each machine, in the vendor’s own program. No real plan has been tried yet.",
+    },
+    {
+      title: "Kept up to date",
+      body: "A new version of a coding agent goes to one machine of a pool first. The others follow after a good job there, or an hour. You can go back at once.",
+    },
+    {
+      title: "Your plan stays yours",
+      body: "Its login stays on the machine and serves only jobs you start. Vendors limit what a plan may be used for, so check your terms.",
+    },
+  ] as readonly Entry[],
+} as const;
+
 /** Three tests, each shown with what it looked like, and what it takes. */
 export const shiftProofs = {
   machine: {
@@ -67,7 +87,7 @@ export const shiftProofs = {
   keys: {
     title: "Look for a key",
     body: "An agent has no git credential and no provider key. It gets one for Shift’s model gateway, which ends with its run.",
-    note: "Works in any job with an API key. With a subscription, a job can read its token.",
+    note: "Works in any job with an API key. With a subscription, a job can read its login.",
   },
 } as const satisfies Record<string, Entry & { note: string }>;
 
@@ -106,7 +126,7 @@ export const shiftFaqs: ReadonlyArray<{ question: string; answer: string }> = [
   {
     question: "Which models can it use?",
     answer:
-      "Anthropic, OpenAI, Google Gemini, Azure, Amazon Bedrock, Google Vertex AI and OpenRouter, or a server of yours that speaks the OpenAI or Anthropic protocol. A subscription works too, but its jobs can read its token.",
+      "Anthropic, OpenAI, Google Gemini, Azure, Amazon Bedrock, Google Vertex AI and OpenRouter, or a server of yours that speaks the OpenAI or Anthropic protocol. You can connect several at once. Claude, ChatGPT and Copilot plans are built in too, but not tried with a real account yet, and their jobs can read the login.",
   },
   {
     question: "Can it merge by itself?",
@@ -150,6 +170,12 @@ ${bullets(shiftReasons)}
 ${shiftNight.lead}
 
 ${bullets(shiftNight.steps)}
+
+## ${shiftFleet.title}
+
+${shiftFleet.lead}
+
+${bullets(shiftFleet.facts)}
 
 ## Try to break it
 

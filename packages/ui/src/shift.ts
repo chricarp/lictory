@@ -25,6 +25,7 @@ export const shiftStatus = {
     "Tried so far, with agents that follow a script: jobs whose machine was killed, and on a real GitLab server (Community Edition 19.7) the whole way from a job to its merge, also for people's merge requests and a broken main branch.",
   untried: [
     "Jobs with real model providers",
+    "A Claude, ChatGPT or Copilot plan: finishing a sign-in, a job on it, its login renewing itself, signing out at the vendor",
     "GitHub, gitlab.com and GitLab's paid features",
     "Entra ID, Okta, Slack and Teams",
     "A managed PostgreSQL",

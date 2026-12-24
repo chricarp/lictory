@@ -31,23 +31,24 @@ Inside a clone, the project is found by its `origin`. Elsewhere name it with
 lictory-shift start "Allow partial refunds" "Let the refund API take an amount." -p PAY --watch
 ```
 
-| Command                             | What it does                                                  |
-| ----------------------------------- | ------------------------------------------------------------- |
-| `start [title] <task\|->`           | Starts a job. `-` reads the task from standard input.         |
-| `start --pull <number>`             | Repairs that pull request on its own branch                   |
-| `jobs`, `attention`                 | Lists jobs, or what needs a person                            |
-| `show <job>`, `diff <job>`          | One job, or its change                                        |
-| `watch <job>`                       | Follows it. `--until ready` waits for checks and repairs.     |
-| `report --since <date>`             | Lists what changed state or merged since then                 |
-| `say <job> <message>`               | Steers a running job, or sends a finished one back            |
-| `answer <job>`                      | Prints what it asks                                           |
-| `answer <job> <request> <answer>`   | Answers `yes`, `no` or a text                                 |
-| `checkout <job>`                    | Continues its change in your clone                            |
-| `handoff <job> [message]`           | Pushes your commits and lets the agent go on                  |
-| `cancel`, `hold`, `resume`, `retry` | The same steps as in the console                              |
-| `usage --since <date>`              | What was spent, `--by` project, agent, person or model        |
-| `projects`, `agents`, `machines`    | Lists them                                                    |
-| `machines drain <id>`               | Lets it finish what it runs; `machines resume <id>` ends that |
+| Command                             | What it does                                                                                                                         |
+| ----------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------ |
+| `start [title] <task\|->`           | Starts a job. `-` reads the task from standard input.                                                                                |
+| `start --pull <number>`             | Repairs that pull request on its own branch                                                                                          |
+| `jobs`, `attention`                 | Lists jobs, or what needs a person                                                                                                   |
+| `show <job>`, `diff <job>`          | One job, or its change                                                                                                               |
+| `watch <job>`                       | Follows it. `--until ready` waits for checks and repairs.                                                                            |
+| `report --since <date>`             | Lists what changed state or merged since then                                                                                        |
+| `say <job> <message>`               | Steers a running job, or sends a finished one back                                                                                   |
+| `answer <job>`                      | Prints what it asks                                                                                                                  |
+| `answer <job> <request> <answer>`   | Answers `yes`, `no` or a text                                                                                                        |
+| `checkout <job>`                    | Continues its change in your clone                                                                                                   |
+| `handoff <job> [message]`           | Pushes your commits and lets the agent go on                                                                                         |
+| `cancel`, `hold`, `resume`, `retry` | The same steps as in the console                                                                                                     |
+| `usage --since <date>`              | What was spent, `--by` project, agent, person or model                                                                               |
+| `projects`, `agents`, `machines`    | Lists them                                                                                                                           |
+| `machines drain <id>`               | Lets it finish what it runs; `machines resume <id>` ends that                                                                        |
+| `machines agents`                   | Lists the versions of the [coding agents](/shift/coding-agents#versions). `update`, `back`, `fix`, `automatic` and `off` change one. |
 
 `--json` prints JSON.
 
@@ -94,14 +95,14 @@ tail -c 40000 build.log | lictory-shift start "Fix the failing build" - \
 
 A token may do only what it was given:
 
-| Scope            | Allows                                                   |
-| ---------------- | -------------------------------------------------------- |
-| `jobs:read`      | Read jobs and projects                                   |
-| `jobs:write`     | Start and steer jobs                                     |
-| `machines:read`  | List machines                                            |
-| `machines:write` | Add, drain and resume machines of the whole organization |
-| `usage:read`     | Read what everybody spent                                |
-| `audit:read`     | Read the audit log                                       |
+| Scope            | Allows                                                                                                                     |
+| ---------------- | -------------------------------------------------------------------------------------------------------------------------- |
+| `jobs:read`      | Read jobs and projects                                                                                                     |
+| `jobs:write`     | Start and steer jobs                                                                                                       |
+| `machines:read`  | List machines                                                                                                              |
+| `machines:write` | Add, drain and resume machines of the whole organization, and change the versions of coding agents. Service accounts only. |
+| `usage:read`     | Read what everybody spent                                                                                                  |
+| `audit:read`     | Read the audit log                                                                                                         |
 
 No token can approve or merge, or lift a quarantine. A service account cannot
 answer an agent either.

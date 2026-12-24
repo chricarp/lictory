@@ -29,6 +29,7 @@ failed. A failed backup, or two days without one, is on **Work** and in the
 
 - With one backup a night, up to a day of jobs and settings is lost with the
   database. Code that was pushed is in your repositories.
+- It has no login of a plan: those are on the machines.
 - The file leaves out [the two keys](/shift/install#on-a-server) you saved. Without
   them it does not restore. It does hold other passwords, so keep it private.
 - Machines need no backup.
@@ -57,6 +58,9 @@ with its data. After a power cut run it again: it finishes what it began.
 
 Running jobs go on. Machines follow by themselves: in each pool one idle machine
 first, then the other idle ones, then busy ones one at a time.
+
+Claude Code, Codex and the other coding agents
+[update apart from Shift](/shift/coding-agents#versions).
 
 An older version does not start on a newer one's database. To go back later,
 restore the backup the update made.
@@ -169,7 +173,12 @@ SHIFT_WORKSPACE_TLS=/etc/lictory-shift/tls   # holds fullchain.pem and privkey.p
 
 ### A job stays queued
 
-It says what it waits for: a machine, a budget, a model or a pause.
+It says what it waits for: a machine, a budget, a model, a sign-in or a pause.
+
+### A coding agent does not update
+
+**Machines → Agents** names the machine and the reason. A machine that cannot reach
+the npm registry says so there.
 
 ### The machine does not join
 

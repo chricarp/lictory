@@ -50,7 +50,8 @@ sudo docker compose exec hub node hub/src/admin.ts recover owner@example.com
 ## When somebody leaves
 
 Remove them under **Settings → People**, or let the directory do it. Their access,
-tokens, model credentials and schedules end at once.
+tokens, model credentials and schedules end at once. Machines sign out of their
+[plans](/shift/coding-agents#sign-out), an offline one when it is back.
 
 - **Their open jobs stop**, with the work saved. Whoever retries one takes it over.
 - **Service tokens and triggers** they made work for others. The dialog lists them:
@@ -71,7 +72,8 @@ Administrators send updates to Slack, Teams or a signed webhook under
 **Settings → Channels**. Until there is one, or somebody has push or email,
 **Work** says that nobody gets alerts.
 
-A lost machine, a connection that fails or a missed backup is reported once, and
+A lost machine, a connection that fails, a login that ends or a missed backup is
+reported once, and
 once more as **Resolved**. In the signed webhook both carry the same `incident.key`,
 with the `state` `resolved` at the end, so that an on-call tool can close what it
 opened.

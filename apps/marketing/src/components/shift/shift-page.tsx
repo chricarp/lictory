@@ -3,6 +3,7 @@ import { ArrowRight } from "lucide-react";
 
 import {
   shiftFaqs,
+  shiftFleet,
   shiftHero,
   shiftKeysSession,
   shiftNight,
@@ -28,6 +29,7 @@ export function ShiftPage() {
       <main id="main-content">
         <Hero />
         <Night />
+        <Fleet />
         <Proofs />
         <Work />
         <Status />
@@ -191,6 +193,46 @@ function Night() {
           </figcaption>
         </figure>
       </div>
+    </section>
+  );
+}
+
+function Fleet() {
+  return (
+    <section
+      id="agents"
+      aria-labelledby="agents-title"
+      className="section site-width"
+    >
+      <div className="section-heading">
+        <p className="marker">Coding agents</p>
+        <h2 id="agents-title">{shiftFleet.title}</h2>
+        <p className="section-intro">
+          {shiftFleet.lead}{" "}
+          <a
+            href={`${shiftDocsUrl}/coding-agents`}
+            className="section-intro-link"
+          >
+            How it works
+          </a>
+        </p>
+      </div>
+      <Tray caption="Sample data. Six machines: a new Claude Code tried on one, a Codex update that failed on another, and two plans that need a sign-in.">
+        <Shot
+          name="fleet"
+          size={[2560, 1620]}
+          phone={[780, 1520]}
+          alt="Machines, Agents. At the top: Codex 0.181.0 failed on builder-3, with Try again, and on builder-2 the ChatGPT plan is signed out and the Claude plan ends in 3 days, each with Sign in. Below, the versions of Claude Code, Codex, GitHub Copilot, OpenCode and Pi on six machines."
+        />
+      </Tray>
+      <dl className="shift-facts">
+        {shiftFleet.facts.map(({ title, body }) => (
+          <div key={title}>
+            <dt>{title}</dt>
+            <dd>{body}</dd>
+          </div>
+        ))}
+      </dl>
     </section>
   );
 }

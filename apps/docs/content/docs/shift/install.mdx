@@ -36,7 +36,8 @@ To remove it:
 | Machine | Linux with systemd, Docker, git and curl                                              | 4 GB   | 20 GB     |
 
 One server can be both to begin with. Keep them apart in production: a machine
-runs code nobody has read yet.
+runs code nobody has read yet. Both need npm's registry, where the
+[coding agents](/shift/coding-agents#versions) come from.
 
 <Steps>
 <Step>
@@ -92,7 +93,8 @@ passwords, and code hosts cannot call back, so Shift asks them instead. The
 answered.
 
 1. **Connect a model.** An API key, a model server of yours or
-   [a subscription](/shift/agents#subscriptions). This makes an agent too.
+   a plan, [signed in on each machine](/shift/coding-agents#sign-in-to-a-plan). This
+   makes an agent too.
 2. **Choose a repository.** Connect GitHub or GitLab, name a public repository by
    its address, or connect [Lictory](/shift/lictory), which brings its own.
 3. **Add a machine.** The console shows the command to run on it.
