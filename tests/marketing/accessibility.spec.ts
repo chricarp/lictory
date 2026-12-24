@@ -2,10 +2,11 @@ import { test } from "@playwright/test";
 import { expectNoAccessibilityViolations } from "../helpers/accessibility";
 
 // The website in both schemes it follows from the system: the landing page
-// (product mockups included), downloads and a guide.
+// (product mockups included), downloads, Shift and a guide.
 const pages = [
   "/",
   "/download",
+  "/shift",
   "/guides/requirements-review",
   "/compare/jira",
 ];

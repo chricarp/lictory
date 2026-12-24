@@ -1,0 +1,177 @@
+---
+title: Coding agents and plans
+description: See which version of each coding agent your machines run, update it, hold it or go back, and sign in to a Claude, ChatGPT or Copilot plan on each machine.
+---
+
+<ShiftNoRelease />
+
+Connect as many providers as you like: every machine can work with all of them.
+**Machines → Agents** shows, for each machine, the version of every coding agent and
+the plans it is signed in to. What needs you is at the top.
+
+![Machines, Agents: six machines with their versions of Claude Code, Codex, GitHub Copilot, OpenCode and Pi; one Codex update failed, builder-1 tries a new Claude Code first, and on builder-2 the ChatGPT plan is signed out and the Claude plan ends in 3 days, each with Sign in](/screenshots/shift-coding-agents.webp)
+
+## Sign in to a plan
+
+You connect a Claude, ChatGPT or Copilot plan without a secret. Each machine then
+signs in to it with the vendor's own program.
+
+<Callout type="warn" title="Not tried with a real account">
+  The programs were started up to their sign-in link. Nobody has finished a
+  sign-in with a real plan, run a job on one, seen a login renew itself or
+  signed out at the vendor. No vendor has approved this. Read [your plan's
+  terms](#what-the-vendors-say) first.
+</Callout>
+
+<Steps>
+<Step>
+
+### Connect the plan
+
+Under **Settings → Agents and models** choose **Connect**, then the plan. Its name is
+what you see everywhere else.
+
+</Step>
+<Step>
+
+### Sign in on a machine
+
+Choose the machine and **Sign in**. The dialog is a terminal to the program there.
+Its button opens the vendor's page. Bring back the code if the program asks for
+one: **Paste the code**. After 15 minutes the dialog ends.
+
+</Step>
+<Step>
+
+### Go on with the next machine
+
+The dialog says as whom you are signed in and offers the next machine. Later, choose
+**Sign in on another** under **Machines → Agents**.
+
+</Step>
+</Steps>
+
+The login stays in a file on that machine. The hub knows whether it works, as whom
+and until when.
+
+### On the machine itself
+
+In the console, what the program prints and what you type, the code included, passes
+through the hub. The hub does not store, log or read it. To keep it off the hub,
+connect the plan in the console, then sign in on the machine:
+
+```sh title="On the machine"
+sudo lictory-shift-node sign-in                 # lists the plans
+sudo lictory-shift-node sign-in "Claude plan"
+```
+
+### Who may use it
+
+- A Claude or Copilot plan is always one person's. Only they can sign in, and it
+  serves only jobs they start: no schedules, no issues, no colleagues.
+- For a personal plan, the project must allow it: **Rules → People may use their own
+  subscriptions and keys**. That is off at first.
+- A ChatGPT plan can be the company's. An administrator signs in, and shared jobs
+  may use it.
+- One job at a time uses a plan on a machine. The next one waits, or runs where
+  another machine is signed in.
+- A job can read the login while it runs. [What that means](/shift/security#what-does-not).
+
+If your machines [name the hosts jobs may reach](/shift/machines#what-jobs-can-reach),
+add the vendor's. Jobs on a plan call it themselves:
+
+| Plan    | Hosts                                                                 |
+| ------- | --------------------------------------------------------------------- |
+| Claude  | `claude.ai`, `claude.com`, `platform.claude.com`, `api.anthropic.com` |
+| ChatGPT | `auth.openai.com`, `chatgpt.com`, `api.openai.com`                    |
+| Copilot | `github.com`, `api.github.com`, `*.githubcopilot.com`                 |
+
+### When a login ends
+
+Each machine asks the program after every sign-in, after a job and every six hours.
+That uses no model. When a login has ended, or will within a week if the program
+gives a date, **Work** and [notifications](/shift/people#notifications) tell whoever
+can renew it.
+
+Jobs that need it wait and say so. Choose **Sign in** there or beside the machine
+under **Machines → Agents**, and they go on.
+
+If a machine dies during a job, the login may be lost with it. Sign in again.
+
+### Sign out
+
+Choose the plan beside a machine, then **Sign out here** or **Sign out everywhere**.
+Removing the connection or the machine signs out too, and so does its owner
+leaving.
+
+- A running job keeps its copy until it ends.
+- A machine that is offline signs out when it is back.
+- **Copilot:** Shift deletes the login but cannot end it at GitHub. Revoke it there
+  too, in your account under **Settings → Applications**.
+
+### What the vendors say
+
+Read on 2026-12-24. This is not legal advice, and terms change. When in doubt, ask
+the vendor, or use an API key.
+
+- **Claude.** [Anthropic](https://code.claude.com/docs/en/legal-and-compliance) does
+  not prevent a person "from signing in to the unmodified Claude Code binary with
+  their own Claude subscription", also where a platform hosts it. It does not let
+  other developers "offer Claude.ai login into their own applications", and they may
+  not "collect, store, or intermediate" credentials. Whether the console's terminal
+  is within that is open: we have not asked. Plan limits assume "ordinary,
+  individual usage".
+- **ChatGPT.** [OpenAI](https://learn.chatgpt.com/docs/auth/ci-cd-auth) describes a
+  kept login for trusted private machines: one per machine, never for jobs at the
+  same time, and not for public or open-source repositories. It recommends API keys
+  for automation.
+- **Copilot.** Which
+  [GitHub terms](https://docs.github.com/en/site-policy/github-terms/github-terms-for-additional-products-and-features)
+  apply depends on your license.
+
+## Versions
+
+Shift brings no coding agent. Each machine installs them from the vendor's npm
+package, in the version the hub names, and checks the checksum.
+
+| Choose            | What happens                                                                                                       |
+| ----------------- | ------------------------------------------------------------------------------------------------------------------ |
+| Nothing           | Automatic: the vendor's stable version, or else the newest once it is two days old. The hub looks every six hours. |
+| **Update to**     | Takes the newest now                                                                                               |
+| **Fix a version** | Keeps one until you change it                                                                                      |
+| **Go back to**    | The version before, on all machines at once. It stays **Held** until you update.                                   |
+| **Turn off**      | No machine has it. Its jobs wait.                                                                                  |
+
+**A new version goes to one machine of each pool first.** The others follow after a
+job there ended well, or after an hour without one that failed because of it.
+
+If it does not install or start, or cannot begin its first job, it stops there. That
+machine goes on with the version before, no other gets the new one, and **Work**
+says so. **Try again** repeats it.
+
+A running job keeps the version it began with. Its **Activity** names it.
+
+From a terminal, with a service account that has
+[`machines:write`](/shift/cli#tokens):
+
+```sh title="Versions from the command line"
+lictory-shift machines agents              # what there is, and where
+lictory-shift machines fix codex 0.180.0
+lictory-shift machines back claude
+```
+
+### From your own registry
+
+The hub and every machine need `https://registry.npmjs.org`. For a mirror, enter its
+address under **Machines → Agents → More actions → npm registry**. It must carry the
+packages unchanged.
+
+If the registry needs a sign-in, give each machine a file with npm's settings. It
+wins over the address in the console, and jobs do not see it. The hub itself cannot
+sign in to a registry.
+
+```sh title="/etc/lictory-shift-node/node.env"
+SHIFT_NODE_NPMRC=/etc/lictory-shift-node/npmrc
+```
+
+A machine that cannot reach its registry says so and tries again by itself.

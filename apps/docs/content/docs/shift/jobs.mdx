@@ -1,0 +1,99 @@
+---
+title: Jobs
+description: Start a job in Shift, answer what the agent asks, look at the change, send it back or take it.
+---
+
+A **job** is one piece of work on one branch. It ends with a change, or with an
+answer if nothing had to change.
+
+## Start one
+
+Choose **New job**, or press <kbd>N</kbd>. Write it as you would for a
+colleague: what should be different, and how one can tell.
+
+```text title="A task"
+A refund gives back the whole payment today. Let the API take an amount.
+Two refunds at the same time must never give back more than was paid.
+```
+
+Pick the project. Its agent is chosen already. You can attach files, such as a
+screenshot of what is wrong. Under **Options**:
+
+- **Base branch**: another one than the project's default branch.
+- **Pull request**: the number of an open one. The agent
+  [repairs it](/shift/automation#pull-requests-people-made) on its own branch.
+- **Keep open**: the job waits for your messages until you finish it.
+
+"Improve the code" gives an agent nothing to be right about.
+
+Then leave. The job goes on when you close the browser. Jobs also start
+[by themselves](/shift/automation) and from the [command line](/shift/cli).
+
+## Answer it
+
+What needs a person is first on **Work**, under **Needs you**.
+
+![The Work page: 19 merged, 33 finished and 3 failed since yesterday, a timeline of three machines, then under Needs you a question about log retention, a command that waits for Allow once or Deny, changes to review and one with a failed check](/screenshots/shift-work.webp)
+
+- **A command**, if the agent [asks before commands](/shift/agents#agents):
+  **Allow once** or **Deny**.
+- **A question**: choose an answer or write one.
+
+After five minutes without an answer the job is saved and frees its machine. It
+goes on when you answer. [Notifications](/shift/people#notifications) reach your
+phone.
+
+## Look at the change
+
+The job's page opens on **Review**: what speaks **For** the change, what is
+**Open**, what the agent ran and says, and the diff file by file. A test the agent
+ran before its last edit is marked, because it says nothing about the commit. **Activity** has every
+message, command and edit.
+
+- **Send it back.** Write what should change and choose **Send back**. The agent
+  goes on in the same conversation, on the same branch.
+- **Take it.** [Approve and merge](/shift/merging). Without a code host you get a
+  branch, or a patch if Shift may not push.
+- **Take it along.** `lictory-shift checkout PAY-1` continues in your clone.
+
+## States
+
+| State        | Meaning                                   |
+| ------------ | ----------------------------------------- |
+| **Queued**   | Waits, and says for what                  |
+| **On hold**  | Waits until somebody resumes it           |
+| **Starting** | A machine prepares the container          |
+| **Running**  | The agent works; you can message it       |
+| **Waiting**  | It asked something, or is kept open       |
+| **Finished** | Its change can be reviewed                |
+| **Failed**   | It says why; **Change and retry** goes on |
+| **Canceled** | Somebody stopped it                       |
+
+**Run next** in a queued job's menu moves it ahead.
+
+## When something is down
+
+A lost machine, a model provider that is down, a rate limit, a login that ended or
+a spent budget is not a failure. The job waits, says why and goes on.
+
+| What happens                             | What the job does                                                                        |
+| ---------------------------------------- | ---------------------------------------------------------------------------------------- |
+| The machine is killed and starts again   | It first saves what was there. In our trial the agent repeated one step.                 |
+| The machine stays away                   | After 90 seconds of silence another one goes on from the last save.                      |
+| The code host does not answer            | The agent works on. After five minutes its work is saved on the hub instead.             |
+| The code host is away when the job ends  | The finished work waits and is published by itself when the host is back.                |
+| It fails for a reason nobody can explain | Shift tries again. The fourth time in a row fails the job; retry it when that is solved. |
+
+The first save comes about 15 seconds after the first edit, then one every three
+minutes. A job also fails when four machines were lost under it within an hour.
+
+## Shortcuts
+
+| Key                                            | Does                          |
+| ---------------------------------------------- | ----------------------------- |
+| <kbd>Ctrl</kbd> or <kbd>⌘</kbd> + <kbd>K</kbd> | Search and commands           |
+| <kbd>N</kbd>                                   | New job                       |
+| <kbd>M</kbd>                                   | Message the agent             |
+| <kbd>J</kbd> <kbd>K</kbd>                      | Next and previous job or file |
+| <kbd>V</kbd>                                   | Mark a file as viewed         |
+| <kbd>?</kbd>                                   | All of them                   |

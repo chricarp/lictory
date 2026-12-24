@@ -14,10 +14,18 @@ export type CtaPageType =
   | "alternatives"
   | "roundup"
   | "legal"
-  | "download";
+  | "download"
+  | "shift";
 
 export type CtaTracking = {
-  cta: "get_started" | "install_server" | "github" | "download";
+  cta:
+    | "get_started"
+    | "install_server"
+    | "github"
+    | "download"
+    /** Lictory Shift's documentation and its repository. */
+    | "shift_docs"
+    | "shift_github";
   /** `list`: the list of every download on /download. */
   placement: "header" | "hero" | "final" | "open_source" | "list";
   page: CtaPageType;

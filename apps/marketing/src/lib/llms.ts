@@ -1,3 +1,5 @@
+import { shift } from "@lictory/ui/shift";
+import { shiftMarkdown } from "@lictory/marketing/components/shift/content";
 import { comparisons } from "@lictory/marketing/content/comparisons";
 import { guides } from "@lictory/marketing/content/guides";
 import { roundups } from "@lictory/marketing/content/roundups";
@@ -28,6 +30,7 @@ import {
   downloadPath,
   installUrl,
   repositoryUrl,
+  shiftDocsUrl,
   tryUrl,
 } from "@lictory/marketing/lib/get-started";
 import {
@@ -205,6 +208,7 @@ const projectLinks = `## Project
 - [Documentation](https://docs.lictory.com): using, self-hosting and connecting agents.
 - [Try Lictory in 5 minutes](${tryUrl}): one command and Docker on your own computer, then connect a model (an API key, or Ollama).
 - [Installation guide](${installUrl}): install Lictory on a Linux server.
+- [${shift.name}](${absoluteUrl(markdownPath(shift.path))}): a separate product that runs coding agents on machines you own; it works alone or as one of Lictory's runners. [Its documentation](${shiftDocsUrl}).
 - [Download](${absoluteUrl(downloadPath)}): the desktop app and lictory-runner, newest stable release.`;
 
 function faq() {
@@ -241,6 +245,10 @@ ${stackComparison()}
 ${comparison()}
 
 ${faq()}
+
+## ${shift.name}
+
+${demoteHeadings(shiftMarkdown(), 1)}
 
 ${comparisonArticles()}
 

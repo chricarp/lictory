@@ -1,6 +1,16 @@
 import { renderPlaceholder } from "fumadocs-core/mdx-plugins/remark-llms.runtime";
 
+import { shiftForkNotice, shiftStatus } from "@lictory/ui/shift";
+
 import { bootstrap, commands, type CliCommand } from "@lictory/docs/lib/cli";
+import {
+  shiftCommands,
+  shiftLinks,
+  shiftNoRelease,
+  shiftNoReleaseNote,
+  type ShiftCommandName,
+  type ShiftLinkName,
+} from "@lictory/docs/lib/shift";
 import { absoluteUrl, site } from "@lictory/docs/lib/site";
 import type { source } from "@lictory/docs/lib/source";
 
@@ -74,6 +84,22 @@ const renderers = {
   DirectPublishing: () => "",
   ReviewedChange: () => "",
   SpaceAccess: () => "",
+  ShiftCommand: ({ attributes }: Placeholder) => {
+    const { code, lang } = shiftCommands[attributes.name as ShiftCommandName];
+    return block(`${shiftNoRelease}:\n\n\`\`\`${lang}\n${code}\n\`\`\``);
+  },
+  ShiftForkNotice: () => block(shiftForkNotice),
+  ShiftNoRelease: () => block(`> **${shiftNoRelease}.** ${shiftNoReleaseNote}`),
+  ShiftLink: ({ attributes, children }: Placeholder) =>
+    `[${children.trim()}](${shiftLinks[attributes.to as ShiftLinkName]})`,
+  ShiftStatus: () =>
+    block(
+      [
+        `> **${shiftStatus.summary}** ${shiftStatus.tested} Not tried yet:`,
+        ">",
+        ...shiftStatus.untried.map((item) => `> - ${item}`),
+      ].join("\n"),
+    ),
 };
 
 /** Root-relative links and images become absolute, so the text stands alone. */

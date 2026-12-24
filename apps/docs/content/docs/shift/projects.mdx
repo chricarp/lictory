@@ -1,0 +1,98 @@
+---
+title: Projects and environments
+description: Connect GitHub or GitLab to Shift, create a project for a repository and give its jobs an image, services, secrets and tools.
+---
+
+A **project** is one repository with its rules, its environment and its people.
+
+## Connect a code host
+
+Open **Settings → Code hosts** and choose **Connect**. The first time, go
+[step by step](/shift/first-change).
+
+| Option                           | Use it when                                                 |
+| -------------------------------- | ----------------------------------------------------------- |
+| **GitHub, with a new app**       | You use GitHub. GitHub creates the app for you.             |
+| **GitHub, with an existing app** | You registered one: app ID, installation ID and private key |
+| **GitHub, with a token**         | You may not install apps                                    |
+| **GitLab, with a token**         | You use GitLab. The token needs the scope `api`, no other.  |
+
+For a server of your own, enter its address. If it cannot call the hub, Shift
+asks it for news every two minutes.
+
+## Create a project
+
+Choose **Projects → New project**, then the code host and the repository. The
+default branch is filled in. The key, such as `PAY`, starts every job's number.
+**When main breaks, have a fix ready** is on;
+[what it does](/shift/automation#when-the-default-branch-breaks).
+
+Without a code host, a public repository works too: name its address. You then
+get branches or patches, no pull requests.
+
+Under **Rules**, set the **Agent for jobs here** and **Instructions** every job
+starts with: how to test, what to leave alone.
+
+## Environment
+
+What a job finds around the repository, in the project's **Environment**.
+
+![The environment of the Payments project: a setup command, PostgreSQL and Redis, two secrets, one for setup only, an MCP server and a skill](/screenshots/shift-environment.webp)
+
+### Setup command and image
+
+The **Setup command** runs in the container before the agent, such as
+`pnpm install`. The container uses the first of these:
+
+1. the **Image** named here
+2. the `image` in `.devcontainer/devcontainer.json` on the base branch
+3. Shift's own: Debian with Git, Node, pnpm, Yarn, Python, uv and a C compiler
+
+An image of yours needs `git`, `tar`, `gzip`, `timeout` and glibc 2.35 or newer.
+Alpine does not work.
+
+### Services
+
+PostgreSQL, MySQL, Redis or any image with a port. A service starts with the job
+and answers on `127.0.0.1`. The job finds its address in variables such as
+`DATABASE_URL`, `MYSQL_URL` and `REDIS_URL`.
+
+### Secrets
+
+| Who can read it          | Use it for                                                                          |
+| ------------------------ | ----------------------------------------------------------------------------------- |
+| **Setup only** (default) | A registry token. The agent does not get it.                                        |
+| **Setup and agent**      | A key the tests need. The agent can read it, and send it where the job may connect. |
+
+**After setup** Shift looks through every file the job can reach. If a setup-only
+secret is in one, the agent does not start, and the job names the file. So let
+tools read the variable:
+
+```ini title=".npmrc"
+//registry.example.com/:_authToken=${NPM_TOKEN}
+```
+
+Where a tool insists on a file, end the setup command with `rm`.
+
+**Before a push** Shift looks for the job's secrets in every new commit and pushes
+none that has one. The agent is told once. If it does not correct that, the job
+fails and names the file and the secret.
+
+Shift finds a secret by its value. It does not see one in an archive or encrypted,
+and it does not look for values that are everywhere, such as `production`, a
+region or a path.
+
+With a setup-only secret, setup runs on the base branch only. Dependencies that
+the change itself adds are then missing on a retry or a review: merge the
+dependency first.
+
+### Tools and skills
+
+Add MCP servers under **Tools**; write `${NAME}` where a secret belongs. A
+**skill** is an instruction the agent loads when a task calls for it.
+
+## Who sees it
+
+In **Access**: everyone in the organization, or only its members and the
+organization's owners. **Pause** starts nothing new and lets running jobs
+finish. An archived project can be restored.

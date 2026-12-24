@@ -1,0 +1,105 @@
+---
+title: Start jobs automatically
+description: Have a fix ready when the default branch breaks, let agents repair pull requests, and start Shift jobs from issues, schedules and webhooks.
+---
+
+<ShiftNoRelease />
+
+Open the project's **Automation**. Choose an **Agent for jobs here** under
+**Rules** first. What comes from the code host needs a
+[connected one](/shift/first-change).
+
+![Automation of the Payments project: when main breaks, have a fix ready, with three workflows, one failed and repaired by the job PAY-22 and one flaky; below, repairs, labeled issues and pull requests, and three schedules](/screenshots/shift-automation.webp)
+
+## When the default branch breaks
+
+**When main breaks, have a fix ready** is on in new projects.
+
+1. **It runs again.** Shift runs what failed once more, once per commit.
+2. **It passes: flaky.** No agent starts. **Automation** and the audit log name the
+   jobs and tests.
+3. **It fails again: one job starts**, with both results. Later failures join it
+   until a run passes, which stops the job.
+4. **The agent ends with a verdict**: fixed, with the check that passes now,
+   **Flaky** or **Not ours**.
+
+A fix waits for review like any change. Nothing is merged by itself unless the
+project [allows that](/shift/merging#rules-of-a-project). While the branch still
+fails after a verdict, **Work** and the [alerts](/shift/people#notifications) say so.
+
+**Try it on the last red run** starts a repair at once, also when the branch has
+passed since.
+
+### What is not run again
+
+- a workflow with an `environment`, or one that speaks of deploying, publishing or
+  releasing, or that Shift cannot read
+- a run that a person started
+- a commit that a newer one has replaced
+
+The repair then starts at once. Shift cannot see what a script or another workflow
+deploys. Turn off **First run what failed once more** there.
+
+A rerun needs **Actions: write** on GitHub. On GitLab the token's owner must be
+allowed to merge into the default branch.
+
+### What starts no job
+
+- A failure of the code host itself, such as a runner that broke. Shift shows it,
+  and alerts if it stays.
+- A canceled run.
+- The same failure while its fix is still open.
+- More than five of these jobs a day in a project. Then Shift alerts.
+
+Each job uses your model budget. [Set one](/shift/agents#budgets) for the project.
+
+## Pull requests people made
+
+An agent can work on an open pull or merge request, on its own branch, until the
+checks pass. Give it one in **New job → Options**, or from a terminal:
+
+```sh title="Repair a pull request"
+lictory-shift start --pull 123 -p PAY
+```
+
+Without a task it repairs failing checks, conflicts and requested changes. After
+that these bring it back to the same job:
+
+- a check that fails anew
+- a reviewer who requests changes
+- a comment that mentions `@shift`
+
+What else people discuss stays theirs. If somebody pushes meanwhile, the agent
+starts again from the new commit. It goes back three times by itself, counted anew
+once the checks pass or people push, and at most ten times a day.
+
+**With a label.** Turn on **Repair labeled pull requests** and name the label. It is
+off by default. The label must come from a person with write access.
+
+Shift only adds commits. It never force-pushes, closes or renames the request, and
+never merges it by itself. It refuses requests from forks.
+
+## Labeled issues
+
+**Start jobs from labeled issues** takes issues with a label you choose. The label
+must come from somebody with write access. Each label can have its own agent. Off
+by default.
+
+## Schedules
+
+**New schedule**: a task, a time and a time zone. "Update dependencies", Mondays
+at 6:00. A run is skipped while the last one has not finished. **Run now**
+starts it once.
+
+## Triggers
+
+A trigger starts a job when something calls its address, such as CI or an alert.
+**New trigger** shows the finished command with its secret, once.
+
+```sh title="Call a trigger"
+curl -fsS "$target" -H "Authorization: Bearer $SHIFT_TRIGGER_CI" \
+  --json '{"build":"1482","failed":"test"}'
+```
+
+The agent gets the trigger's task with what was sent below it, as data. The same
+body twice starts one job. Never send credentials.

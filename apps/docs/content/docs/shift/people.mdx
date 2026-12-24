@@ -1,0 +1,88 @@
+---
+title: People, sign-in and notifications
+description: Invite people to Shift, give them roles, connect your identity provider, get notified and read the audit log.
+---
+
+<ShiftNoRelease />
+
+## Roles
+
+| Role       | May                                           |
+| ---------- | --------------------------------------------- |
+| **Owner**  | Everything                                    |
+| **Admin**  | Everything except managing owners and sign-in |
+| **Member** | Create projects, start and steer jobs         |
+| **Viewer** | Read                                          |
+
+In a project, a **maintainer** sets the rules, approves and merges, a
+**developer** starts and answers jobs, a **viewer** reads. Where everyone sees a
+project, admins count as maintainers and members as developers. A private project
+is for its members and the organization's owners.
+
+Invite somebody under **Settings → People**. Copy the link and send it yourself.
+
+## Single sign-on
+
+An owner connects an OpenID Connect provider under **Settings → Sign-in**:
+
+1. Register Shift with your provider, using the **Redirect address** shown.
+2. Enter the issuer, client ID, client secret and your email domains.
+3. Choose **Test sign-in**. It shows who you are and which role you would get.
+4. Turn on **Require single sign-on**. Passwords then work for owners only.
+
+**Roles from claims** gives a group a role, in the organization or in one
+project. A sign-in lasts 12 hours at most.
+
+**Accounts from the directory** gives your provider a SCIM address, so that
+somebody who leaves [loses access at once](#when-somebody-leaves).
+
+Without a provider, require a **Second factor for owners and admins** on the
+same page.
+
+### Locked out
+
+On the hub's server. It prints a link that works once:
+
+```sh title="Recover an owner, in /opt/lictory-shift"
+sudo docker compose exec hub node hub/src/admin.ts recover owner@example.com
+```
+
+## When somebody leaves
+
+Remove them under **Settings → People**, or let the directory do it. Their access,
+tokens, model credentials and schedules end at once. Machines sign out of their
+[plans](/shift/coding-agents#sign-out), an offline one when it is back.
+
+- **Their open jobs stop**, with the work saved. Whoever retries one takes it over.
+- **Service tokens and triggers** they made work for others. The dialog lists them:
+  end them, or keep them in your name. After the directory removed somebody, they
+  go on until you decide under **Former members**.
+
+Without a directory, but with single sign-on required, a person's session ends
+within 12 hours, and their tokens and schedules pause after 14 days without a
+sign-in.
+
+## Notifications
+
+Under **Settings → Notifications**, choose **Enable push** on each device. Push
+needs HTTPS. On an iPhone, first **Add to Home Screen** in Safari. Email needs
+`SHIFT_SMTP_URL` and `SHIFT_SMTP_FROM` in the hub's `.env`.
+
+Administrators send updates to Slack, Teams or a signed webhook under
+**Settings → Channels**. Until there is one, or somebody has push or email,
+**Work** says that nobody gets alerts.
+
+A lost machine, a connection that fails, a login that ends or a missed backup is
+reported once, and
+once more as **Resolved**. In the signed webhook both carry the same `incident.key`,
+with the `state` `resolved` at the end, so that an on-call tool can close what it
+opened.
+
+## Audit log
+
+**Settings → Audit log** lists who started, answered, approved, merged and
+changed what. Merges made on the code host itself are recorded without a person.
+**Export** it, or send it to your log system with **Webhook**.
+
+Transcripts and diffs are deleted 180 days after a job ends. Change that under
+**Settings → Rules**. The audit log stays.

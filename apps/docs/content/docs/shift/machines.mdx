@@ -1,0 +1,117 @@
+---
+title: Machines
+description: Add Linux machines to Shift, see how many jobs each runs, set what jobs can reach and connect through a company network.
+---
+
+<ShiftNoRelease />
+
+A **machine** takes jobs from the hub and runs each in a container of its own. It
+only calls out. Nothing connects to it.
+
+![Machines: four builders in the default pool, one of them offline and one where a new Codex failed and the old one goes on, with their last 24 hours and free slots; below, a pool for one project only](/screenshots/shift-machines.webp)
+
+## Add a machine
+
+1. Open **Machines**, choose **Add machine** and copy the token. It works once.
+2. Run the command on the machine. It asks for the token:
+
+```sh title="On the machine"
+curl -fsSL https://shift.example.com/install.sh | sudo sh
+```
+
+It installs the service `lictory-shift-node` and says whether the machine
+joined. Run the command again to repair it.
+
+The image jobs run in is 400 MB to download and 1.5 GB on disk. The five
+[coding agents](/shift/coding-agents#versions) take 1.7 GB more, and up to twice that
+while the version before is kept. A machine with less than 5 GB free starts no job.
+
+Pass options after `sudo sh -s --`:
+
+| Option                   | What it does                             |
+| ------------------------ | ---------------------------------------- |
+| `--token-file <file>`    | Reads the token from a file, for scripts |
+| `--image <image>`        | Uses an image of your own                |
+| `--rootless-user <user>` | Uses that user's rootless Docker         |
+| `--no-updates`           | Leaves updates to you                    |
+| `--uninstall`            | Gives running jobs back and removes it   |
+
+<Callout type="warn" title="Access to Docker is root on that machine">
+  Keep nothing else on it, or use rootless Docker. Do not clone a machine that
+  has joined: to the hub both copies are the same one.
+</Callout>
+
+## Jobs at once
+
+A machine keeps 1 GB for itself. Each job wants 4 GB of memory and two cores.
+
+| Memory | Cores | Jobs at once |
+| ------ | ----- | ------------ |
+| 4 GB   | 2     | 1            |
+| 8 GB   | 4     | 1            |
+| 16 GB  | 8     | 3            |
+| 32 GB  | 16    | 7            |
+| 64 GB  | 32    | 15           |
+
+Set another number with `SHIFT_NODE_SLOTS` in
+`/etc/lictory-shift-node/node.env`, then restart the service:
+`sudo systemctl restart lictory-shift-node`.
+
+## What jobs can reach
+
+A container has no network. Its only way out is a proxy on the machine. Set
+`SHIFT_NODE_EGRESS` in `node.env`:
+
+| Value              | Jobs reach                                                |
+| ------------------ | --------------------------------------------------------- |
+| `public` (default) | The internet, not your private networks or cloud metadata |
+| `allowlist`        | Only the hosts in `SHIFT_NODE_EGRESS_ALLOW`               |
+| `open`             | Everything the machine reaches                            |
+
+```sh title="/etc/lictory-shift-node/node.env"
+SHIFT_NODE_EGRESS=allowlist
+SHIFT_NODE_EGRESS_ALLOW=registries,git.example.com
+```
+
+`registries` stands for the common package registries. Jobs on a plan need
+[its vendor's hosts](/shift/coding-agents#who-may-use-it) too. Name a private host in
+full. A project can narrow this, never widen it. The job's log names each host
+that was refused.
+
+## Company networks
+
+- **Your own certificate authority.** On the hub, put it into `ca.pem` next to
+  `setup.sh` and run `sudo sh setup.sh`. On a machine, add it to the system's
+  store and restart the service. Jobs take it from there.
+- **A proxy.** Set `HTTPS_PROXY` and `NO_PROXY` in the hub's `.env` and in each
+  machine's `node.env`.
+- **npm.** The hub and the machines need its registry for the coding agents, or
+  [one of yours](/shift/coding-agents#from-your-own-registry).
+- **No internet.** Copy both images to a registry of yours. Set `SHIFT_IMAGE` in
+  `.env` and add machines with `--image`. Without an npm registry of your own, build
+  an image that has the coding agents.
+
+## Pools
+
+A **pool** groups machines. Turn on **Only for chosen projects** to keep machines
+with special access to the projects that need it.
+
+## Take a machine out
+
+| Action         | What happens                                               |
+| -------------- | ---------------------------------------------------------- |
+| **Drain**      | Takes no new job and finishes what it runs                 |
+| **Quarantine** | Its jobs stop now and go on elsewhere, until you resume it |
+| **Remove**     | The same, and it loses its access                          |
+
+**Stop everything**, in the menu of **Machines**, stops all work at once.
+
+## When a machine takes no work
+
+**Machines** says why: it is offline, its disk is nearly full, or Docker does not
+answer. Shift looks for Docker again every 15 seconds. The machine's own log has
+the same:
+
+```sh title="On the machine"
+journalctl -u lictory-shift-node -f
+```
