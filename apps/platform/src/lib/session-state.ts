@@ -116,7 +116,7 @@ export const firstName = (name: string) => {
 };
 
 type SessionLike = Pick<SessionEntity, "status"> &
-  Partial<Pick<SessionEntity, "discardedFiles">>;
+  Partial<Pick<SessionEntity, "discardedFiles" | "waitingFor">>;
 
 // A completed session with no repository whose changes were discarded as
 // it ended: the outcome is that its work was not kept, never success.
@@ -148,6 +148,16 @@ export function sessionState(
       tone: "attention",
       glyph: "queued",
       meaning: noRunnerMeaning,
+      active: true,
+      needsPerson: false,
+    };
+  // Its runner cannot start it, or go on with it, now.
+  if (session?.waitingFor)
+    return {
+      label: session.status === "queued" ? "Queued" : "On hold",
+      tone: "attention",
+      glyph: "queued",
+      meaning: session.waitingFor.text,
       active: true,
       needsPerson: false,
     };

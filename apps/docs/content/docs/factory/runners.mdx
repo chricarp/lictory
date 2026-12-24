@@ -124,6 +124,57 @@ runner adds Lictory's MCP server to the worktree's `.gemini/settings.json`
 restores the file when the session ends; a change the agent made to the file
 stays.
 
+## Connect a Shift fleet
+
+Lictory Shift runs agents on many machines behind one organization runner.
+Connecting it needs an organization administrator, who may also manage
+connections in Shift. After updating Lictory to the first version with fleets,
+wait until every API and worker runs it before you connect one.
+
+1. Open **Factory → Runners**, choose **Add runner** and **A Shift fleet**,
+   and enter your Shift's address.
+2. **Open Shift** opens its settings with this server and a one-time token
+   filled in. It lists the repositories linked to your projects: remove those
+   Lictory may not send work for, and connect.
+3. Back in Lictory, name your first agent and test it. The test calls one of
+   Lictory's tools and changes nothing.
+
+Each agent that works there runs one of the fleet's agents, which you choose
+under **Runs** in its form. Shift decides that agent's harness, model, time
+limit and how many sessions work at once. If Shift stops offering it, its
+sessions wait until you choose another.
+
+The runner's entry lists the fleet's agents and repositories, and what keeps
+each from starting now. A fleet takes only sessions it can start. The others
+stay queued and show why: a budget, a pause, a repository it does not take.
+Ready work stays claimable in the Factory queue, with the same reason.
+
+If Shift requires a person's approval, or approval by someone who did not open
+the pull request or start, message, answer or retry the agent, Lictory requires
+it too before it merges what the fleet made, also on Autopilot. Approve the
+current commit in Lictory. Autopilot merges only when each check Shift requires
+passed on that commit, and waits for a person's approval when Shift protects any
+path. Shift's checks and paths do not stop a person who merges.
+
+When a running session loses its machine or its model, it shows **On hold**
+with the reason, and its time limit stands still until it goes on.
+
+Questions, approvals and answers stay in Lictory, whichever machine runs the
+session. A session links to its job in Shift, which opens for people with
+access to the project there; Shift's owners and maintainers give it.
+
+### When a fleet is worth it
+
+A fleet and ordinary runners work side by side: each agent runs either a
+harness on a runner or one of the fleet's agents. A fleet adds machines that
+all its agents share, an isolated environment for each session, budgets, and
+one place for model access, and it continues a session on another machine when
+one is lost. It takes choices away: Shift decides an agent's harness, model,
+permissions and machine, nobody's own subscription works there, and it does not
+run Gemini CLI or Lictory's built-in agent. It is also a second application to
+run and update. For one or two machines, or agents that use personal
+subscriptions, runners are enough.
+
 ## Commands
 
 | Command                          | What it does                                                                                                         |

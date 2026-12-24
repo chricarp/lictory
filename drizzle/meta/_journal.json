@@ -561,6 +561,27 @@
       "when": 1797443739930,
       "tag": "0079_draft_snapshots_out_of_line",
       "breakpoints": true
+    },
+    {
+      "idx": 80,
+      "version": "7",
+      "when": 1797903253349,
+      "tag": "0080_runner_session_receipts",
+      "breakpoints": true
+    },
+    {
+      "idx": 81,
+      "version": "7",
+      "when": 1797990710410,
+      "tag": "0081_runner_fleets",
+      "breakpoints": true
+    },
+    {
+      "idx": 82,
+      "version": "7",
+      "when": 1798008900193,
+      "tag": "0082_session_steering",
+      "breakpoints": true
     }
   ]
 }

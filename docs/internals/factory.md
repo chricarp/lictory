@@ -298,7 +298,8 @@ A queued session that no online runner may take (none reports its agent's
 harness, none is online, or the only ones are other people's personal
 runners) would wait silently; the Factory, the session card, the item's
 claim and the project's queue say "No runner" instead, by the claim's own
-rule (`waitsForRunner` in `factory/entities.ts`). A dispatched session
+rule (`waitsForRunner` in `factory/entities.ts`). When a [fleet](#fleets)
+could run it but not now, its reason shows instead. A dispatched session
 queued behind busy runners reads "Queued", and its claim waits with it.
 
 A failed session waits on the person who started it (a policy's session is
@@ -332,7 +333,8 @@ A runner agent's sessions have two limits, on the agent
 (`max_work_minutes`, default 120, and `max_concurrent_sessions`, default
 3); its owner changes them in the agent's Edit dialog (audited with the
 agent's other changes). Hosted sessions keep their own budgets
-([hosted sessions](#hosted-sessions)).
+([hosted sessions](#hosted-sessions)), and an agent of a [fleet](#fleets) has
+the fleet's limits instead of these two.
 
 - **Work limit.** A session works while it is assigned or running; time
   waiting on a person and time in the queue do not count. `updateSession`
@@ -456,7 +458,9 @@ behind NAT and proxies. Bodies are JSON (schemas in
 
 | Endpoint                 | Purpose                                                   |
 | ------------------------ | --------------------------------------------------------- |
+| `registration`           | Whose token it is and what is linked there; not spent     |
 | `register`               | Exchange a registration token for a credential            |
+| `revoke`                 | The runner leaves for good: its credential ends           |
 | `heartbeat`              | Report the machine; renew the leases it lists, learn lost |
 | `claim`                  | Long-poll (≤ 25 s) for an assignment                      |
 | `sessions/:id/workspace` | Repository, branch and brokered credentials               |
@@ -475,8 +479,79 @@ due) and sleeps until a signal, that due time or the end of the poll; it runs
 the claim's transaction only when the probe finds something. While the
 listener is down, and for input polls (a stop or a revocation sends no
 signal), polls re-check every 3 seconds, so a lost signal only delays. Each runner has a token bucket (300
-requests, refilled at 20 per second) in each API process; registration is
-limited per client address.
+requests, refilled at 20 per second; a fleet 1,200 and 80) in each API
+process; registration is limited per client address. A heartbeat renews at
+most 256 leases: sessions that wait for a person keep theirs and take no slot.
+
+### Fleets
+
+A **fleet** (Lictory Shift) is many machines behind one organization runner.
+Its heartbeat carries `fleet` (`FleetReport`): where it is managed, the agents
+it runs (a stable id, and name, harness, model and minutes for people to
+read), the repositories it works in (an address, `host/owner/*`, or null for
+work without one) with the agents that wait there and why (`workWait`), and
+the merge rules of its organization. `isFleet` alone decides whether a runner
+is one: rows projected before fleets existed lack the key.
+
+- **Enrolling.** `registration` tells a fleet whose token it was given and
+  which repositories are linked to projects there, without spending the token,
+  so a person sees both before anything is registered. `revoke` ends the
+  fleet's own runner when it disconnects.
+- **One agent.** An agent runs on a harness or points at one agent of a fleet
+  (`fleet_agent_id`), never both. No other agent stands in for it: when no
+  fleet offers it any more, its sessions wait and say so, and its owner
+  chooses another. Harness, model, work limit and sessions at once are the
+  fleet's ([limits](#limits)).
+- **Offers.** `runnerWait` (`factory/entities.ts`) decides whether a fleet can
+  start a session of an agent in a repository. The claim asks it for every
+  queued session, oldest first, and takes the first that can start; for the
+  others it stores the answer as the session's `waiting_for`, which every
+  surface and the monitor show. The dispatcher asks it for each project's
+  repository before it claims an item (`waits` on the claims port), so work
+  that cannot start stays claimable; `getDispatchState` says why. Agents of one
+  fleet draw on one count of spare sessions (`sharedBy`).
+- **Repositories.** A session is refused when it starts if it names, by id or
+  by address, a repository Code mirrors that its project does not have. If the
+  link goes while it waits, no fleet is sent it.
+- **The stricter rules apply.** Lictory merges what a fleet's sessions make.
+  `fleetRequires` (`code/merge-rules.ts`) holds every merge to the approval and
+  the four eyes the fleet reports. A person approves the current commit in
+  Lictory; host login preferences establish no identity. With four eyes,
+  `fleetApprovalRefusal` keeps out whoever opened the pull request (in Lictory,
+  or with the host login they gave; an agent's own does not count) and everyone
+  who directed the agent: who asked for the work, and who sent it a message, answered it (in Lictory, in a discussion it
+  asked in, or on the fleet, by name), interrupted or retried it
+  (`agent_session.steered_by`). Required checks and protected paths hold
+  Autopilot alone: it merges by itself only if each check the fleet names passed
+  on the head commit and the fleet protects no path. A person's approval settles
+  protected paths, never a named check: then a person merges. A disconnected fleet's rules end with it; connected again, from the
+  same address, it answers for its earlier work.
+- **Not now is not failed.** `release` with a `reason` puts a claimed session
+  back in the queue with that reason and its attempt. The same runner is
+  offered it again after a minute, twice as long each time in a row (`returns`,
+  at most an hour), until a run of ten minutes or a retry starts over. A `held` status keeps the claim while the
+  fleet waits for something that passes (a provider, a budget): the session
+  reads "On hold" with the reason and its work clock stands still until
+  `working`.
+- **Requests.** `request_closed` with the original `requestId` expires a
+  runner's request that needs no answer any more: `outcome` says `withdrawn`
+  or `answered`, with the person's name in `by`. It never grants permission,
+  overrides a person's answer or withdraws an `askPerson` question.
+- **Links and results.** `jobUrl` links the session to the runner's own page
+  for it (HTTPS, or HTTP on loopback; path `/jobs/<id>`, no credentials, query
+  or fragment); the first link of an attempt sticks. `headSha` records the
+  pushed commit the runner reports; delivery still trusts only the code host.
+  An identical completion sent again after a lost response is acknowledged
+  without a write (a private digest binds it to the lease and payload).
+- **Instructions.** An assignment carries `guidance`
+  (`factory/instructions.ts`), the instructions `lictory-runner` gives its
+  harnesses, so an agent works alike wherever it runs.
+
+### Read-only sessions
+
+A reviewer's session is `read_only`: its assignment says `readOnly`, the
+agent is told not to commit, runners push nothing and the server ignores a
+branch in the completion.
 
 ### Leases and fencing
 
@@ -892,8 +967,10 @@ they change in place without a revision.
 - `SessionWorkspaceResolver` (`setSessionWorkspaceResolver`): repositories
   and credentials, from Code.
 - `SessionCompletionListener` (`setSessionCompletionListener`): called after
-  a completion that reported a pushed branch committed; Code opens its pull
-  request. `recordSessionPullRequest(tx, …)` runs in Code's outbox
+  a completion that reported a pushed branch commits. The same transaction
+  saves the publication request. The worker retries undelivered requests
+  with a one-minute lease. Code opens the pull request through its outbox,
+  keyed by session and attempt. `recordSessionPullRequest(tx, …)` runs in Code's outbox
   transaction (exclusive organization lock) and `publishSessionPullRequest`
   after it: the card's payload gains the pull request and the agent posts
   "Opened pull request …" once. "Completed" still moves nothing in delivery.

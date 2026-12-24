@@ -13,12 +13,14 @@ import {
   linkedProjectIds,
 } from "@lictory/core/code/access";
 import { createConnections } from "@lictory/core/code/connections";
+import { fleetRequirements } from "@lictory/core/code/fleet-rules";
 import { mergeBlockers } from "@lictory/core/code/merge-rules";
 import type {
   CodeMergeMethod,
   SessionCredential,
 } from "@lictory/core/code/provider";
 import type { CodeHostProviders } from "@lictory/core/code/registry";
+import { repositoryName } from "@lictory/core/factory/protocol";
 import {
   createCodeService,
   type CodeServiceOptions,
@@ -79,6 +81,8 @@ export type PullRequestEvidence = {
   agentId: string | null;
   agentSessionId: string | null;
   mergeable: boolean | null;
+  // What the fleet that made it still requires before Autopilot merges.
+  fleetBlocker: string | null;
   connectionId: string;
   checks: CheckEvidence;
 };
@@ -162,6 +166,7 @@ function claimsEvidence(
         : pr.draft || pr.reviewDecision === "changes_requested"
           ? false
           : pr.mergeable,
+    fleetBlocker: pr.fleetBlocker,
     number: pr.number,
     openedByAgent: Boolean(pr.agentSessionId ?? pr.agentId),
     authorId:
@@ -224,10 +229,13 @@ export function createCodeEvidence(db: Database | Tx) {
       connectionId: string;
     })[],
   ): Promise<PullRequestEvidence[]> => {
-    const checks = await checksFor(
-      organizationId,
-      prs.map((p) => ({ repositoryId: p.repositoryId, sha: p.headSha })),
-    );
+    const [checks, fleet] = await Promise.all([
+      checksFor(
+        organizationId,
+        prs.map((p) => ({ repositoryId: p.repositoryId, sha: p.headSha })),
+      ),
+      fleetRequirements(db, organizationId, prs),
+    ]);
     return prs.map((p) => ({
       pullRequestId: p.id,
       repositoryId: p.repositoryId,
@@ -250,6 +258,7 @@ export function createCodeEvidence(db: Database | Tx) {
       agentId: p.agentId,
       agentSessionId: p.agentSessionId,
       mergeable: p.mergeable,
+      fleetBlocker: fleet.get(p.id)?.autopilot ?? null,
       connectionId: p.connectionId,
       checks: checkEvidence(
         p.headSha,
@@ -701,21 +710,70 @@ export async function chooseSessionRepository(
   return rows[0]?.id ?? null;
 }
 
-const normalized = (url: string) =>
-  url
-    .trim()
-    .toLowerCase()
-    .replace(/\.git$/, "")
-    .replace(/\/+$/, "");
 function sameRepository(
   row: { cloneUrl: string; webUrl: string },
   url: string,
 ) {
-  const stated = normalized(url);
+  const stated = repositoryName(url);
   return (
-    normalized(row.cloneUrl) === stated || normalized(row.webUrl) === stated
+    repositoryName(row.cloneUrl) === stated ||
+    repositoryName(row.webUrl) === stated
   );
 }
+
+// The mirrored repository a session will work in, if any.
+export async function sessionRepository(
+  db: Database | Tx,
+  session: Parameters<typeof chooseSessionRepository>[1],
+) {
+  const id = await chooseSessionRepository(db, session);
+  if (!id) return null;
+  const [row] = await db
+    .select({ id: s.codeRepository.id, cloneUrl: s.codeRepository.cloneUrl })
+    .from(s.codeRepository)
+    .where(
+      and(
+        eq(s.codeRepository.organizationId, session.organizationId),
+        eq(s.codeRepository.id, id),
+      ),
+    );
+  return row ?? null;
+}
+
+// Every repository linked to a project of the organization: what a fleet may
+// be sent to work in.
+export const linkedRepositories = (db: Database | Tx, organizationId: string) =>
+  db
+    .selectDistinct({
+      url: s.codeRepository.cloneUrl,
+      baseBranch: s.codeRepository.defaultBranch,
+    })
+    .from(s.codeRepositoryProject)
+    .innerJoin(
+      s.codeRepository,
+      and(
+        eq(
+          s.codeRepository.organizationId,
+          s.codeRepositoryProject.organizationId,
+        ),
+        eq(s.codeRepository.id, s.codeRepositoryProject.repositoryId),
+      ),
+    )
+    .innerJoin(
+      s.codeConnection,
+      and(
+        eq(s.codeConnection.organizationId, s.codeRepository.organizationId),
+        eq(s.codeConnection.id, s.codeRepository.connectionId),
+      ),
+    )
+    .where(
+      and(
+        eq(s.codeRepositoryProject.organizationId, organizationId),
+        isNull(s.codeConnection.archivedAt),
+      ),
+    )
+    .orderBy(asc(s.codeRepository.cloneUrl))
+    .limit(500);
 
 // The repository a project works in when it has exactly one linked (on a
 // connection that is not archived); null for none or several.

@@ -14,7 +14,7 @@
     "@lictory/core": "workspace:*",
     "@lictory/zero": "workspace:*",
     "@rocicorp/zero": "1.13.0",
-    "better-auth": "^1.7.7",
+    "better-auth": "^1.7.31",
     "drizzle-orm": "^0.45.4",
     "hono": "4.13.16",
     "zod": "^4.6.7"

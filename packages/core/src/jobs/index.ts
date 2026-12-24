@@ -5,7 +5,10 @@ import { processNotificationEvents } from "@lictory/core/notifications/events";
 import { processOrganizationExports } from "@lictory/core/export/service";
 import { processOrganizationDeletions } from "@lictory/core/domain/organization-deletion";
 import { storage } from "@lictory/core/storage";
-import { recoverExpiredSessions } from "@lictory/core/factory/sessions";
+import {
+  publishPendingBranches,
+  recoverExpiredSessions,
+} from "@lictory/core/factory/sessions";
 import { createCodeIngest } from "@lictory/core/code/ingest";
 import { createCodeOutbox } from "@lictory/core/code/outbox";
 import { createCodeReconciler } from "@lictory/core/code/reconcile";
@@ -63,9 +66,11 @@ export async function processCodeWork(
     limit,
     options.signal,
   );
+  const branches = await publishPendingBranches(db, limit, options.signal);
   const writes = await createCodeOutbox(db).processDue(limit, options.signal);
   return {
-    more: webhooks.claimed === limit || writes.due === limit,
+    more:
+      branches === limit || webhooks.claimed === limit || writes.due === limit,
     webhooks,
     writes,
   };

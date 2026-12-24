@@ -7,7 +7,8 @@ import type {
   HarnessRun,
   Readiness,
 } from "@lictory/runner/harness/types";
-import { sessionInstructions, summarize } from "@lictory/runner/harness/shared";
+import { sessionInstructions } from "@lictory/core/factory/instructions";
+import { summarize } from "@lictory/runner/harness/shared";
 import { runTurns, workspacePath } from "@lictory/runner/harness/turns";
 import { tokenCount, type SessionUsage } from "@lictory/core/factory/protocol";
 

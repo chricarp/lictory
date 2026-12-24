@@ -166,7 +166,16 @@ const entities: { table: PgTable; omit?: string[] }[] = [
   { table: s.agentSteeringVersion },
   { table: s.agentMemoryNote },
   { table: s.runner, omit: ["credentialHash", "credentialPrefix"] },
-  { table: s.agentSession, omit: ["leaseToken", "accessTokenId"] },
+  {
+    table: s.agentSession,
+    omit: [
+      "leaseToken",
+      "accessTokenId",
+      "completionReceipt",
+      "pendingPublication",
+      "publicationDueAt",
+    ],
+  },
   { table: s.agentSessionEvent },
   { table: s.agentSessionInput },
   { table: s.agentApproval },

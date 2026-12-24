@@ -4,10 +4,16 @@ import { Archive, Check, Pencil, Play, Plus, RotateCcw } from "lucide-react";
 import { Textarea } from "@ui-sdk/react/textarea";
 import { callCapability } from "@lictory/core/capabilities/client";
 import {
+  isFleet,
   SESSION_LIMITS,
   type AgentEntity,
+  type RunnerEntity,
 } from "@lictory/core/factory/entities";
-import { harnessIds, harnessLabels } from "@lictory/core/factory/protocol";
+import {
+  harnessIds,
+  harnessLabels,
+  type HarnessId,
+} from "@lictory/core/factory/protocol";
 import { cn } from "@lictory/core/lib/utils";
 import { Button } from "@lictory/ui/button";
 import { Dialog } from "@lictory/ui/dialog";
@@ -20,7 +26,8 @@ import { Segmented, SegmentedItem } from "@lictory/ui/segmented";
 import { Switch } from "@lictory/ui/switch";
 import { toast } from "@lictory/ui/toast";
 import { useWorkspace } from "@lictory/platform/components/workspace/provider";
-import { harnessLabel } from "@lictory/platform/components/factory/labels";
+import { fleetAgentDetail } from "@lictory/platform/components/factory/fleet";
+import { engineLabel } from "@lictory/platform/components/factory/labels";
 import {
   WORKS_IN_LICTORY,
   WorkplaceChoice,
@@ -216,9 +223,12 @@ export async function toggleArchived(
 }
 
 // What kind of agent, in a word or two.
-export function agentKindLabel(agent: AgentEntity) {
+export function agentKindLabel(
+  agent: AgentEntity,
+  runners: readonly RunnerEntity[],
+) {
   return agent.kind === "runner"
-    ? `On a runner · ${harnessLabel(agent.harness)}`
+    ? `On a runner · ${engineLabel(agent, runners)}`
     : agent.kind === "hosted"
       ? WORKS_IN_LICTORY
       : agent.kind === "intelligence"
@@ -242,7 +252,7 @@ function AgentRow({
   onStart: () => void;
 }) {
   const { organization, directory } = useWorkspace();
-  const { sessions } = useFactory();
+  const { sessions, runners } = useFactory();
   const activity = useMemo(
     () => agentActivity(agent.id, sessions),
     [agent.id, sessions],
@@ -305,7 +315,7 @@ function AgentRow({
           />
           {agent.role && <span className="shrink-0">{agent.role}</span>}
           <span className="flex min-w-0 items-center gap-1">
-            <span className="shrink-0">{agentKindLabel(agent)}</span>
+            <span className="shrink-0">{agentKindLabel(agent, runners)}</span>
             {agent.model && (
               <span className="truncate font-mono">{agent.model}</span>
             )}
@@ -369,7 +379,7 @@ export function AgentDialog({
   role?: string | null;
   onClose: (submitted?: boolean) => void;
 }) {
-  const { organization, directory } = useWorkspace();
+  const { organization, directory, userId } = useWorkspace();
   const { runners } = useFactory();
   const router = useRouter();
   const machines = runners.filter((r) => !r.hosted && !r.revokedAt);
@@ -403,9 +413,24 @@ export function AgentDialog({
     projectId: agent?.homeProjectId ?? null,
     teamId: agent?.homeTeamId ?? null,
   });
-  const [harness, setHarness] = useState<string>(
-    agent?.harness ?? "claude-code",
+  const own = machines.filter(
+    (m) => !m.ownerId || m.ownerId === (agent?.ownerId ?? userId),
   );
+  // The agents fleets offer this agent's owner.
+  const offered = own.flatMap((m) =>
+    (m.fleet?.agents ?? []).map((a) => ({ ...a, runner: m.name })),
+  );
+  // A harness, or the one agent of a fleet, as `fleet:<id>`. Where only a
+  // fleet runs sessions, no harness would ever start.
+  // Until the person picks, a fleet that arrives after the dialog opened counts.
+  const only = own.every((m) => m.fleet) ? offered[0] : undefined;
+  const [picked, setEngine] = useState<string | null>(
+    agent?.fleetAgentId
+      ? `fleet:${agent.fleetAgentId}`
+      : agent && (agent.harness ?? "claude-code"),
+  );
+  const engine = picked ?? (only ? `fleet:${only.id}` : "claude-code");
+  const fleetAgentId = engine.startsWith("fleet:") ? engine.slice(6) : null;
   const [model, setModel] = useState(agent?.model ?? "");
   const [instructions, setInstructions] = useState(
     agent?.instructions ?? seed?.steering ?? "",
@@ -469,6 +494,7 @@ export function AgentDialog({
     concurrent: useId(),
     shared: useId(),
   };
+  const fleetAgent = offered.find((a) => a.id === fleetAgentId);
   const projects = directory.projects.filter((p) => !p.archivedAt);
   const fields = {
     name,
@@ -482,11 +508,14 @@ export function AgentDialog({
     projectIds: projectIds.length ? projectIds : null,
     shared,
     ...(kind === "runner"
-      ? {
-          harness,
-          model: model.trim() || null,
-          defaultRunnerId: defaultRunnerId || null,
-        }
+      ? fleetAgentId
+        ? { fleetAgentId }
+        : {
+            harness: engine as HarnessId,
+            fleetAgentId: null,
+            model: model.trim() || null,
+            defaultRunnerId: defaultRunnerId || null,
+          }
       : kind === "hosted"
         ? { model: model.trim() || null }
         : {}),
@@ -501,7 +530,7 @@ export function AgentDialog({
           agentId: agent.id,
           ...(kind !== agent.kind && kind !== "external" ? { kind } : {}),
           ...fields,
-          ...(kind === "runner"
+          ...(kind === "runner" && !fleetAgentId
             ? {
                 maxWorkMinutes: Number(maxWorkMinutes),
                 maxConcurrentSessions: Number(maxConcurrentSessions),
@@ -719,47 +748,74 @@ export function AgentDialog({
           <>
             <div className="grid gap-3 sm:grid-cols-2">
               {kind === "runner" && (
-                <div className="space-y-1.5">
+                <div
+                  className={cn("space-y-1.5", fleetAgentId && "sm:col-span-2")}
+                >
                   <label htmlFor={ids.harness} className={label}>
-                    Harness
+                    {offered.length || fleetAgentId ? "Runs" : "Harness"}
                   </label>
                   <DropdownSelect
                     id={ids.harness}
-                    value={harness}
-                    onValueChange={setHarness}
+                    value={engine}
+                    onValueChange={setEngine}
                     size="lg"
                     className="w-full"
                   >
+                    {offered.map((a) => (
+                      <DropdownSelectOption
+                        key={a.id}
+                        value={`fleet:${a.id}`}
+                        label={`${a.name} on ${a.runner}`}
+                      >
+                        <span className="truncate">{a.name}</span>
+                        <span className="ml-auto pl-3 text-xs text-muted-foreground">
+                          {a.runner}
+                        </span>
+                      </DropdownSelectOption>
+                    ))}
+                    {fleetAgentId && !fleetAgent && (
+                      <DropdownSelectOption value={engine} disabled>
+                        Offered by no runner
+                      </DropdownSelectOption>
+                    )}
                     {harnessIds.map((id) => (
                       <DropdownSelectOption key={id} value={id}>
                         {harnessLabels[id]}
                       </DropdownSelectOption>
                     ))}
                   </DropdownSelect>
+                  {fleetAgent && (
+                    <p className="text-xs text-muted-foreground">
+                      {fleetAgentDetail(fleetAgent)}. Set in {fleetAgent.runner}
+                      .
+                    </p>
+                  )}
                 </div>
               )}
-              <div className="space-y-1.5">
-                <label htmlFor={ids.model} className={label}>
-                  Model{" "}
-                  <span className="font-normal text-muted-foreground">
-                    (optional)
-                  </span>
-                </label>
-                <Input
-                  id={ids.model}
-                  value={model}
-                  maxLength={120}
-                  disabled={kind === "runner" && harness === "lictory"}
-                  placeholder={
-                    kind === "hosted" || harness === "lictory"
-                      ? "Organization default"
-                      : "Harness default"
-                  }
-                  onChange={(e) => setModel(e.target.value)}
-                />
-              </div>
+              {!(kind === "runner" && fleetAgentId) && (
+                <div className="space-y-1.5">
+                  <label htmlFor={ids.model} className={label}>
+                    Model{" "}
+                    <span className="font-normal text-muted-foreground">
+                      (optional)
+                    </span>
+                  </label>
+                  <Input
+                    id={ids.model}
+                    value={model}
+                    maxLength={120}
+                    disabled={kind === "runner" && engine === "lictory"}
+                    placeholder={
+                      kind === "hosted" || engine === "lictory"
+                        ? "Organization default"
+                        : "Harness default"
+                    }
+                    onChange={(e) => setModel(e.target.value)}
+                  />
+                </div>
+              )}
             </div>
-            {kind === "runner" && (
+            {kind === "runner" && !fleetAgentId && (
               <div className="space-y-1.5">
                 <label htmlFor={ids.runner} className={label}>
                   Runner
@@ -775,16 +831,18 @@ export function AgentDialog({
                   <DropdownSelectOption value="">
                     Any runner that can run it
                   </DropdownSelectOption>
-                  {machines.map((runner) => (
-                    <DropdownSelectOption key={runner.id} value={runner.id}>
-                      {runner.name}
-                      {runner.personal ? " (personal)" : ""}
-                    </DropdownSelectOption>
-                  ))}
+                  {own
+                    .filter((runner) => !isFleet(runner))
+                    .map((runner) => (
+                      <DropdownSelectOption key={runner.id} value={runner.id}>
+                        {runner.name}
+                        {runner.personal ? " (personal)" : ""}
+                      </DropdownSelectOption>
+                    ))}
                 </DropdownSelect>
               </div>
             )}
-            {agent && kind === "runner" && (
+            {agent && kind === "runner" && !fleetAgentId && (
               <div className="grid gap-3 sm:grid-cols-2">
                 <div className="space-y-1.5">
                   <label htmlFor={ids.workLimit} className={label}>

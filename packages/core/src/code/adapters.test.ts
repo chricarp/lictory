@@ -395,3 +395,37 @@ void test("Bitbucket: a refused OAuth consumer says what to fix", async () => {
       e.message.includes("private consumer"),
   );
 });
+
+void test("GitHub: a check that passed on a later run of the same commit counts as passed", async () => {
+  const run = (id: number, at: string, conclusion: string) => ({
+    name: "Conventional PR title",
+    status: "completed",
+    conclusion,
+    started_at: at,
+    check_suite: { id },
+  });
+  const host = scripted({
+    "GET /repos/acme/pay/commits/head/check-runs": () =>
+      Response.json({
+        check_runs: [
+          run(2, "2026-12-23T06:44:06Z", "success"),
+          run(1, "2026-12-23T05:23:42Z", "failure"),
+        ],
+      }),
+    "GET /repos/acme/pay/commits/head/status": () =>
+      Response.json({ statuses: [] }),
+  });
+  const { state } = await createGitHubProvider({
+    fetch: host.fetch,
+    ...noSleep,
+  }).getChecks(
+    {
+      baseUrl: "https://github.com",
+      authKind: "token",
+      credential: { token: "example" },
+    },
+    { externalId: "1", fullName: "acme/pay" },
+    "head",
+  );
+  assert.equal(state, "success");
+});

@@ -10,6 +10,7 @@ import { Textarea } from "@ui-sdk/react/textarea";
 import { MissingState } from "@lictory/ui/status-page";
 import {
   CircleStop,
+  ExternalLink,
   GitBranch,
   GitPullRequest,
   Hand,
@@ -44,6 +45,7 @@ import { inputClass } from "@lictory/ui/input";
 import { Menu, MenuContent, MenuItem, MenuTrigger } from "@lictory/ui/menu";
 import { LoadingState } from "@lictory/ui/spinner";
 import { toast } from "@lictory/ui/toast";
+import { Tooltip } from "@lictory/ui/tooltip";
 import { Link, useParams, useRouter } from "@lictory/platform/lib/navigation";
 import { useWorkspace } from "@lictory/platform/components/workspace/provider";
 import { PageHeader } from "@lictory/platform/components/shell/page-header";
@@ -54,7 +56,7 @@ import {
 } from "@lictory/platform/components/shell/approval-request";
 import { AgentActor } from "@lictory/platform/components/identity/actor";
 import { Composer } from "@lictory/platform/components/channels/composer";
-import { harnessLabel } from "@lictory/platform/components/factory/labels";
+import { engineLabel } from "@lictory/platform/components/factory/labels";
 import { WORKS_IN_LICTORY } from "@lictory/platform/components/factory/agent-workplace";
 import { factoryPaths } from "@lictory/platform/components/factory/paths";
 import {
@@ -444,7 +446,23 @@ export function SessionView() {
                 {runner.name}
               </Meta>
             )}
-            {agent && <Meta>{harnessLabel(agent.harness)}</Meta>}
+            {/* Who may see the job is decided there, and not known here. */}
+            {session.jobUrl && (
+              <Tooltip
+                label={`For people with access to its project in ${runner?.name ?? "Shift"}`}
+              >
+                <a
+                  href={session.jobUrl}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="inline-flex items-center gap-1 rounded-sm text-foreground focus-ring outline-none hover:underline"
+                >
+                  Open in {runner?.name ?? "Shift"}{" "}
+                  <ExternalLink aria-hidden size={12} />
+                </a>
+              </Tooltip>
+            )}
+            {agent && <Meta>{engineLabel(agent, runner ? [runner] : [])}</Meta>}
           </>
         )}
         {/* A branch exists only in a repository: a session that started
@@ -563,6 +581,22 @@ export function SessionView() {
           )}
         </div>
       </div>
+      {session.waitingFor && (
+        <p
+          role="status"
+          className="shrink-0 border-t bg-warning/5 px-4 py-2 text-center text-xs font-medium text-[color-mix(in_oklab,var(--warning)_70%,var(--foreground))] sm:px-6 dark:bg-transparent"
+        >
+          {session.waitingFor.text}
+          {session.waitingFor.until && (
+            <>
+              {" Tries again "}
+              <time dateTime={session.waitingFor.until}>
+                {absoluteTime(session.waitingFor.until)}
+              </time>
+            </>
+          )}
+        </p>
+      )}
       {/* Waiting for a message: the composer says so to the person who
           can answer (one call to action, not a banner repeating it); the
           others, who have no composer, get the line instead. */}

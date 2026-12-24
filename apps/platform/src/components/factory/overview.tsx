@@ -24,7 +24,7 @@ import {
   SessionRow,
 } from "@lictory/platform/components/factory/parts";
 import { StartSessionDialog } from "@lictory/platform/components/factory/start-session";
-import { harnessLabel } from "@lictory/platform/components/factory/labels";
+import { engineLabel } from "@lictory/platform/components/factory/labels";
 import { useFactory } from "@lictory/platform/components/factory/store";
 import { ComingUp } from "@lictory/platform/components/factory/agent-responsibilities";
 import { AgentStateChip } from "@lictory/platform/components/factory/agent-directory";
@@ -118,7 +118,7 @@ export function FactoryOverview() {
       stranded.map((s) => {
         const agent = agentById.get(s.agentId);
         return agent
-          ? `${agent.name} (${harnessLabel(agent.harness)})`
+          ? `${agent.name} (${engineLabel(agent, runners)})`
           : "its agent";
       }),
     ),

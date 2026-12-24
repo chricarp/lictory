@@ -166,7 +166,7 @@ export async function startDaemon(
         sessions: [...sessions.values()].map((s) => ({
           id: s.id,
           title: s.assignment.title,
-          harness: s.assignment.agent.harness,
+          harness: s.assignment.agent.harness ?? "unknown",
           state: s.state,
         })),
       },
@@ -258,10 +258,12 @@ export async function startDaemon(
       failures = 0;
       claimFailures.ok();
       if (!assignment) continue;
-      const harness = harnessFor(detected, assignment.agent.harness);
+      // Null names a fleet's agent, which this runner never offers.
+      const wanted = assignment.agent.harness;
+      const harness = wanted && harnessFor(detected, wanted);
       if (!harness) {
         log(
-          `Claimed ${assignment.sessionId} but ${assignment.agent.harness} is not installed; handing it back.`,
+          `Claimed ${assignment.sessionId} but ${wanted ?? "a fleet's agent"} is not installed; handing it back.`,
         );
         await client
           .session(assignment.sessionId)

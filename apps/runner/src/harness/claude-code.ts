@@ -10,7 +10,8 @@ import {
   type HarnessResult,
   type HarnessRun,
 } from "@lictory/runner/harness/types";
-import { sessionInstructions, summarize } from "@lictory/runner/harness/shared";
+import { sessionInstructions } from "@lictory/core/factory/instructions";
+import { summarize } from "@lictory/runner/harness/shared";
 import { tokenCount, type SessionUsage } from "@lictory/core/factory/protocol";
 
 // Claude Code through its streaming JSON mode (verified against

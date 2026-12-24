@@ -125,8 +125,9 @@ const branches: Record<DueKey, ReturnType<typeof sql>> = {
     select min(case when status = 'scheduled' or lease_until is null
       then delete_after else greatest(delete_after, lease_until) end)
     from organization_deletion)`),
-  // code/ingest.ts processPending and code/outbox.ts processDue (now()).
+  // Code webhooks, completed sessions awaiting publication and outbox writes.
   code: sql`least(
+    ${until(sql`(select min(publication_due_at) from agent_session)`)},
     ${untilLocal(sql`(
       select min(coalesce(lease_until, ${local}))
       from code_webhook_delivery where status = 'pending')`)},
@@ -202,7 +203,8 @@ const branches: Record<DueKey, ReturnType<typeof sql>> = {
       select min(coalesce(s.working_since, s.updated_at)
         + make_interval(secs => a.max_work_minutes * 60 - s.worked_seconds))
       from agent_session s join agent a on a.id = s.agent_id
-      where s.status in ('assigned', 'running') and a.kind = 'runner')`)})`,
+      where s.status in ('assigned', 'running') and s.waiting_for is null
+        and a.kind = 'runner' and a.fleet_agent_id is null)`)})`,
   // channels/slack: inbound claimEvents and processSlackBackfills,
   // outbound claim (now()).
   slack: sql`least(

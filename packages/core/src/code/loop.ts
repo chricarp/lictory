@@ -3,7 +3,12 @@ import * as s from "@lictory/core/db/schema";
 import { configureClaimPorts } from "@lictory/core/claims/ports";
 import { codeReviewPolicy } from "@lictory/core/claims/service";
 import { DomainError } from "@lictory/core/domain/errors";
-import { lock, type Actor, type Database } from "@lictory/core/domain/service";
+import {
+  lock,
+  type Actor,
+  type Database,
+  type Tx,
+} from "@lictory/core/domain/service";
 import { SYSTEM_ACTOR } from "@lictory/core/domain/delivery";
 import {
   setSessionCompletionListener,
@@ -32,6 +37,7 @@ import {
   onlyProjectRepository,
   repositoryNamedIn,
   resolveSessionWorkspace,
+  sessionRepository,
 } from "@lictory/core/code/ports";
 import {
   createCodeService,
@@ -55,6 +61,25 @@ const log = (event: string, detail: Record<string, unknown>) =>
 
 // ------------------------------------------------------- the workspace
 
+// A session names a repository its project does not have: by id, or by the
+// address of one the organization mirrors. A runner with git credentials of
+// its own would open it all the same, so it is refused here.
+async function refuseForeignRepository(
+  db: Database | Tx,
+  session: Parameters<typeof chooseSessionRepository>[1],
+) {
+  if (
+    session.repositoryId ??
+    (session.projectId &&
+      session.repositoryUrl &&
+      (await chooseSessionRepository(db, { ...session, projectId: null })))
+  )
+    throw new DomainError(
+      "validation",
+      "The repository this session names does not serve its project. A project administrator links it in the project's settings.",
+    );
+}
+
 function workspaceResolver(
   db: Database,
   options: CodeServiceOptions,
@@ -68,11 +93,7 @@ function workspaceResolver(
         repositoryUrl: session.repositoryUrl,
       });
       if (!repositoryId) {
-        if (session.repositoryId)
-          throw new DomainError(
-            "validation",
-            "The repository this session names does not serve its project. A project administrator links it in the project's settings.",
-          );
+        await refuseForeignRepository(db, session);
         // An address the session states itself, cloned with the runner's
         // own git credentials (or none, for a public repository).
         return session.repositoryUrl && session.branch
@@ -113,6 +134,12 @@ function workspaceResolver(
           expiresAt: workspace.credential.expiresAt?.toISOString() ?? null,
         },
       };
+    },
+    async address(tx, session) {
+      const chosen = await sessionRepository(tx, session);
+      if (chosen) return chosen.cloneUrl;
+      await refuseForeignRepository(tx, session);
+      return session.repositoryUrl;
     },
   };
 }
@@ -387,6 +414,7 @@ async function dispatchReviews(
           branch: pr.headBranch,
           baseBranch: pr.baseBranch,
           channelId: policy.reportingChannelId,
+          readOnly: true,
           startedByPolicy: { level: policy.level, setById: policy.setById },
         },
         { trustedChannel: true },

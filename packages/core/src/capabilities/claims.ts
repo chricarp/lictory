@@ -232,7 +232,7 @@ const getDispatchState = defineCapability({
   name: "getDispatchState",
   title: "Get dispatch state",
   description:
-    "Items of a project the dispatcher is backing off or holding, with the last failure.",
+    "Items of a project the dispatcher is backing off or holding, with the last failure, and the policy's agents no session of which could start there now, with why (`waiting`).",
   kind: "query",
   surfaces: everywhere,
   input: z.object({ organizationId, projectId: id }),

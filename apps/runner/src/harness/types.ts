@@ -31,6 +31,7 @@ export type HarnessContext = {
   sessionId: string;
   prompt: string;
   instructions: string;
+  readOnly?: boolean;
   model: string | null;
   // The worktree on this machine (file tools of the built-in harness).
   worktree: string;

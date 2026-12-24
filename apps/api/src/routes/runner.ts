@@ -3,7 +3,9 @@ import { Hono, type Context } from "hono";
 import { z } from "zod";
 import { CapabilityError, httpStatus } from "@lictory/core/capabilities/core";
 import { toCapabilityError } from "@lictory/core/capabilities/errors";
+import { linkedRepositories } from "@lictory/core/code/ports";
 import { db } from "@lictory/core/db";
+import { isFleet } from "@lictory/core/factory/entities";
 import { DomainError } from "@lictory/core/domain/errors";
 import { proxyModelStream } from "@lictory/core/factory/model-proxy";
 import {
@@ -15,14 +17,17 @@ import {
   limits,
   modelRequest,
   registerRequest,
+  registrationRequest,
   releaseRequest,
   startRequest,
 } from "@lictory/core/factory/protocol";
 import {
   authenticateRunner,
   claimProbe,
+  describeRegistration,
   heartbeat,
   registerRunner,
+  revokeSelf,
   type RunnerRow,
 } from "@lictory/core/factory/runners";
 import {
@@ -49,6 +54,9 @@ import { tokenBuckets } from "@lictory/api/token-bucket";
 // Per-runner token buckets: bursts of event batches are fine, a runaway
 // loop is not. In-process: each API replica limits independently.
 const BUCKET = tokenBuckets({ capacity: 300, refillPerSecond: 20 });
+// A fleet asks for all its machines and for the sessions that wait there.
+const fleetRate = 80;
+const FLEET = tokenBuckets({ capacity: 1200, refillPerSecond: fleetRate });
 const REGISTER = tokenBuckets({ capacity: 10, refillPerSecond: 10 / 60 });
 
 const rateLimited = () =>
@@ -101,7 +109,8 @@ async function runnerOf(c: Context) {
     ?.trim();
   const runner = secret ? await authenticateRunner(db, secret) : null;
   if (!runner) throw unauthorized();
-  if (!BUCKET.take(runner.id).ok) throw rateLimited();
+  if (!(isFleet(runner) ? FLEET : BUCKET).take(runner.id).ok)
+    throw rateLimited();
   return runner;
 }
 
@@ -176,27 +185,60 @@ async function poll<T>(
 export function runnerRoutes() {
   const app = new Hono();
 
+  // Answers a request that carries a registration token.
+  const enrolling =
+    (run: (c: Context) => Promise<unknown>) => async (c: Context) => {
+      try {
+        const address =
+          c.req.header("x-forwarded-for")?.split(",")[0]?.trim() ?? "direct";
+        if (!REGISTER.take(address).ok) throw rateLimited();
+        return Response.json(await run(c), { headers: noStore });
+      } catch (error) {
+        return failure(error);
+      }
+    };
+
+  // Whose registration token this is and what waits there, without spending
+  // it: a fleet asks before it connects.
+  app.post(
+    "/api/runner/v1/registration",
+    limit(8 * 1024),
+    enrolling(async (c) => {
+      const { token } = await body(c, registrationRequest);
+      const registration = await describeRegistration(db, token);
+      return {
+        ...registration,
+        repositories: registration.personal
+          ? []
+          : await linkedRepositories(db, registration.organizationId),
+      };
+    }),
+  );
+
   // Exchanges a one-time registration token for a runner credential.
-  app.post("/api/runner/v1/register", limit(64 * 1024), async (c) => {
-    try {
-      const address =
-        c.req.header("x-forwarded-for")?.split(",")[0]?.trim() ?? "direct";
-      if (!REGISTER.take(address).ok) throw rateLimited();
-      const request = await body(c, registerRequest);
-      return Response.json(await registerRunner(db, request), {
-        headers: noStore,
-      });
-    } catch (error) {
-      return failure(error);
-    }
-  });
+  app.post(
+    "/api/runner/v1/register",
+    limit(64 * 1024),
+    enrolling(async (c) => registerRunner(db, await body(c, registerRequest))),
+  );
+
+  // A runner that leaves for good ends its own credential.
+  app.post(
+    "/api/runner/v1/revoke",
+    limit(8 * 1024),
+    handle((runner) => revokeSelf(db, runner)),
+  );
 
   app.post(
     "/api/runner/v1/heartbeat",
-    limit(64 * 1024),
-    handle(async (runner, c) =>
-      heartbeat(db, runner, await body(c, heartbeatRequest)),
-    ),
+    limit(256 * 1024),
+    handle(async (runner, c) => {
+      const report = await body(c, heartbeatRequest);
+      const result = await heartbeat(db, runner, report);
+      return report.fleet
+        ? { ...result, requestsPerSecond: fleetRate }
+        : result;
+    }),
   );
 
   // Long-polls for an assignment; 204 when nothing was claimable in time.
@@ -240,7 +282,10 @@ export function runnerRoutes() {
     "/api/runner/v1/sessions/:id/events",
     limit(limits.batchBytes + 64 * 1024),
     handle(async (runner, c) => {
-      const { leaseToken, events, usage } = await body(c, eventsRequest);
+      const { leaseToken, events, usage, jobUrl } = await body(
+        c,
+        eventsRequest,
+      );
       return appendRunnerEvents(
         db,
         runner,
@@ -249,6 +294,7 @@ export function runnerRoutes() {
         events,
         undefined,
         usage,
+        jobUrl,
       );
     }),
   );
@@ -302,12 +348,13 @@ export function runnerRoutes() {
     }),
   );
 
-  // A runner shutting down hands the session back to the queue.
+  // A runner that cannot run it now, or is shutting down, hands the session
+  // back to the queue.
   app.post(
     "/api/runner/v1/sessions/:id/release",
     limit(8 * 1024),
     handle(async (runner, c) => {
-      const { leaseToken, usage } = await body(c, releaseRequest);
+      const { leaseToken, usage, reason } = await body(c, releaseRequest);
       return releaseRun(
         db,
         runner,
@@ -315,6 +362,7 @@ export function runnerRoutes() {
         leaseToken,
         undefined,
         usage,
+        reason,
       );
     }),
   );

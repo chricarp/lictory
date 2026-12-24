@@ -51,6 +51,7 @@ export function codePullRequestAttention<PR extends CodePullRequestCandidate>({
   repositoryProjectIds,
   autonomyLevel,
   canMergeProject,
+  fleetApproval,
 }: {
   pullRequests: readonly PR[];
   userId: string;
@@ -59,6 +60,13 @@ export function codePullRequestAttention<PR extends CodePullRequestCandidate>({
   repositoryProjectIds: (repositoryId: string) => readonly string[];
   autonomyLevel: (projectId: string) => AutonomyLevel;
   canMergeProject: (projectId: string) => boolean;
+  // What the fleet that made it requires of a person before a merge and
+  // before Autopilot's, and whether my approval would do.
+  fleetApproval?: (pr: PR) => {
+    merge: string | null;
+    autopilot: string | null;
+    mine: boolean;
+  };
 }): CodePullRequestAttention<PR>[] {
   const logins = new Set([...myLogins].map((login) => login.toLowerCase()));
   const out: CodePullRequestAttention<PR>[] = [];
@@ -79,29 +87,42 @@ export function codePullRequestAttention<PR extends CodePullRequestCandidate>({
       continue;
     }
 
+    const linkedProjects = [...new Set(pr.links.map((l) => l.projectId))];
+    const repoProjects = repositoryProjectIds(pr.repositoryId);
+    const governingProjects =
+      linkedProjects.length > 0 ? linkedProjects : repoProjects;
     const isAgentPr =
       pr.agentAuthored || Boolean(pr.agentId ?? pr.agentSessionId);
-    if (!isAgentPr) continue;
-
-    const linkedProjects = [...new Set(pr.links.map((l) => l.projectId))];
     // Autopilot merges linked agent pull requests itself once required checks
     // pass, matching `useAutopilotGoverns`.
-    if (
+    const onAutopilot =
       Boolean(pr.agentSessionId ?? pr.agentId) &&
-      linkedProjects.some((id) => autonomyLevel(id) === "autopilot")
-    )
+      linkedProjects.some((id) => autonomyLevel(id) === "autopilot");
+    // Its fleet waits for a person's approval, on Autopilot too: it waits on
+    // everyone who may give it.
+    const fleet = fleetApproval?.(pr);
+    if (fleet?.merge || (onAutopilot && fleet?.autopilot)) {
+      if (
+        pr.checks.state === "success" &&
+        governingProjects.some(canMergeProject)
+      ) {
+        if (fleet.mine)
+          out.push({ pullRequest: pr, reason: "review_requested" });
+        // A check it names never passed, and no approval changes that.
+        else if (!fleet.merge && !mergeBlockers(pr).length)
+          out.push({ pullRequest: pr, reason: "ready_to_merge" });
+      }
       continue;
+    }
+    if (!isAgentPr || onAutopilot) continue;
 
     const ownerId =
       (pr.agentId ? agentOwner(pr.agentId) : undefined) ?? pr.openedById;
     const ownsAgent = ownerId === userId;
 
-    const repoProjects = repositoryProjectIds(pr.repositoryId);
     const canMergeRepo = repoProjects.some((id) => canMergeProject(id));
     if (!canMergeRepo) continue;
 
-    const governingProjects =
-      linkedProjects.length > 0 ? linkedProjects : repoProjects;
     const inBuildWhereCanMerge = governingProjects.some(
       (id) => autonomyLevel(id) === "build" && canMergeProject(id),
     );

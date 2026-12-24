@@ -26,15 +26,18 @@ import { Input, inputClass } from "@lictory/ui/input";
 import { popupContainer } from "@lictory/ui/popup";
 import { Link, useRouter } from "@lictory/platform/lib/navigation";
 import { useWorkspace } from "@lictory/platform/components/workspace/provider";
-import { harnessLabel } from "@lictory/platform/components/factory/labels";
+import { engineLabel } from "@lictory/platform/components/factory/labels";
 import { WORKS_IN_LICTORY } from "@lictory/platform/components/factory/agent-workplace";
 import { factoryPaths } from "@lictory/platform/components/factory/paths";
 import { useFactory } from "@lictory/platform/components/factory/store";
 import { useCodeHosts } from "@lictory/platform/components/code/store";
 import { useClaimability } from "@lictory/platform/components/claims/claims";
 import {
+  chosenRepository,
   claimabilityNotice,
+  DEFAULT,
   defaultWorkItemPrompt,
+  OTHER,
   repositoryChoices,
   startableAgents,
 } from "@lictory/platform/components/factory/start-session-defaults";
@@ -44,9 +47,6 @@ export { startableAgents };
 // Start an agent session: which agent, what to do, and optionally the work
 // item and the repository (one linked to the item's project, picked by
 // name, or any address). The server checks who may start it.
-
-const DEFAULT = "default";
-const OTHER = "other";
 
 export function StartSessionDialog({
   onClose,
@@ -61,7 +61,7 @@ export function StartSessionDialog({
   prompt?: string;
 }) {
   const { organization, userId, items, projects, directory } = useWorkspace();
-  const { agents } = useFactory();
+  const { agents, runners } = useFactory();
   const router = useRouter();
   const startable = startableAgents(agents, userId);
   const [agentId, setAgentId] = useState<string | null>(initialAgent ?? null);
@@ -106,25 +106,19 @@ export function StartSessionDialog({
     () => repositoryChoices(repositories, item?.projectId ?? null),
     [repositories, item?.projectId],
   );
-  // A repository that does not serve the item's project falls back.
-  const picked = repository ?? choices.only?.id ?? DEFAULT;
-  const choice =
-    picked === OTHER || choices.repositories.some((r) => r.id === picked)
-      ? picked
-      : DEFAULT;
-  const chosenUrl =
-    choice === OTHER
-      ? repositoryUrl.trim()
-      : (choices.repositories.find((r) => r.id === choice)?.webUrl ?? "");
-
-  // Nothing to clone: no linked repository chosen, no project default
-  // and no address.
+  const {
+    choice,
+    url: chosenUrl,
+    none: noRepository,
+  } = chosenRepository(
+    choices,
+    repositories.length > 0,
+    repository,
+    repositoryUrl,
+  );
   const chosen = startable.find((a) => a.id === effectiveAgentId);
   // A hosted agent works in Lictory itself: it has no repository.
   const hosted = chosen?.kind === "hosted";
-  const noRepository =
-    !chosenUrl &&
-    (choice === OTHER || !repositories.length || !choices.fallback);
   const submit = async () => {
     if (pending || !effectiveAgentId || !prompt.trim()) return;
     setPending(true);
@@ -195,7 +189,7 @@ export function StartSessionDialog({
                   <span className="ml-auto pl-3 text-xs text-muted-foreground">
                     {agent.kind === "hosted"
                       ? WORKS_IN_LICTORY
-                      : harnessLabel(agent.harness)}
+                      : engineLabel(agent, runners)}
                   </span>
                 </DropdownSelectOption>
               ))}
@@ -303,7 +297,7 @@ export function StartSessionDialog({
                   </DropdownSelectOption>
                 </DropdownSelect>
               ) : null}
-              {(!repositories.length || choice === OTHER) && (
+              {choice === OTHER && (
                 <Input
                   id={
                     repositories.length

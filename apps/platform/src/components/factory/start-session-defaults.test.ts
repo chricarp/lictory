@@ -4,8 +4,11 @@ import type { Claimability } from "@lictory/core/claims/claimability";
 import type { CodeRepositoryEntity } from "@lictory/core/code/entities";
 import type { AgentEntity } from "@lictory/core/factory/entities";
 import {
+  chosenRepository,
   claimabilityNotice,
+  DEFAULT,
   defaultWorkItemPrompt,
+  OTHER,
   repositoryChoices,
   startableAgents,
 } from "@lictory/platform/components/factory/start-session-defaults";
@@ -97,21 +100,21 @@ void test("startableAgents keeps owned or shared runner and hosted agents that a
   );
 });
 
-void test("repositoryChoices scopes to a project and selects its default or the sole repository", () => {
-  const repo = (
-    id: string,
-    overrides: Partial<CodeRepositoryEntity> = {},
-  ): CodeRepositoryEntity =>
-    ({
-      id,
-      fullName: `acme/${id}`,
-      webUrl: `https://github.com/acme/${id}`,
-      hostArchived: false,
-      projectIds: [],
-      defaultForProjectIds: [],
-      ...overrides,
-    }) as CodeRepositoryEntity;
+const repo = (
+  id: string,
+  overrides: Partial<CodeRepositoryEntity> = {},
+): CodeRepositoryEntity =>
+  ({
+    id,
+    fullName: `acme/${id}`,
+    webUrl: `https://github.com/acme/${id}`,
+    hostArchived: false,
+    projectIds: [],
+    defaultForProjectIds: [],
+    ...overrides,
+  }) as CodeRepositoryEntity;
 
+void test("repositoryChoices scopes to a project and selects its default or the sole repository", () => {
   const r1 = repo("api", { projectIds: ["p1"] });
   const r2 = repo("web", {
     projectIds: ["p1"],
@@ -130,4 +133,39 @@ void test("repositoryChoices scopes to a project and selects its default or the 
   const sole = repositoryChoices([r1, archived], null);
   assert.equal(sole.only?.id, "api");
   assert.equal(sole.fallback, null);
+});
+
+void test("a typed address is used whether or not a repository is linked", () => {
+  const address = " https://git.example.test/acme/api.git ";
+  const nothing = repositoryChoices([], "p1");
+  assert.deepEqual(chosenRepository(nothing, false, null, address), {
+    choice: OTHER,
+    url: address.trim(),
+    none: false,
+  });
+  assert.equal(chosenRepository(nothing, false, null, " ").none, true);
+
+  const choices = repositoryChoices(
+    [repo("api", { projectIds: ["p1"] }), repo("web", { projectIds: ["p1"] })],
+    "p1",
+  );
+  assert.equal(
+    chosenRepository(choices, true, OTHER, address).url,
+    address.trim(),
+  );
+  // An address typed before another entry was picked is not sent.
+  assert.deepEqual(chosenRepository(choices, true, null, address), {
+    choice: DEFAULT,
+    url: "",
+    none: false,
+  });
+  assert.equal(
+    chosenRepository(choices, true, "web", address).url,
+    "https://github.com/acme/web",
+  );
+  // Picked for another project: this one's default.
+  assert.equal(chosenRepository(choices, true, "gone", "").choice, DEFAULT);
+  // Linked, but none serves this project.
+  const unserved = repositoryChoices([repo("api")], "p1");
+  assert.equal(chosenRepository(unserved, true, null, "").none, true);
 });

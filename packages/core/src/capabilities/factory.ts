@@ -116,6 +116,14 @@ const agentFields = {
     .describe("Its home team; the team's project comes with it."),
   avatar: z.string().max(40).nullable().optional(),
   harness: z.enum(harnessIds).nullable().optional(),
+  fleetAgentId: z
+    .string()
+    .max(160)
+    .nullable()
+    .optional()
+    .describe(
+      "Instead of a harness and model: the id of an agent a runner with a fleet offers (see listRunners). Only that agent runs its sessions.",
+    ),
   model: z.string().trim().max(120).nullable().optional(),
   access: z.enum(["read", "write"]),
   projectIds: z.array(id).max(50).nullable().optional(),
@@ -225,7 +233,7 @@ const createAgentCapability = defineCapability({
     );
     ctx.effects.track("agent_created", {
       kind: hired.agent.kind,
-      harness: hired.agent.harness,
+      harness: hired.agent.fleetAgentId ? "fleet" : hired.agent.harness,
       ...(input.roleTemplate ? { role: input.roleTemplate } : {}),
       responsibilities: hired.responsibilities.length,
     });

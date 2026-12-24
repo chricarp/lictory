@@ -1,4 +1,4 @@
-import { and, desc, eq, inArray, sql } from "drizzle-orm";
+import { and, desc, eq, inArray, isNull, sql, type SQL } from "drizzle-orm";
 import * as s from "@lictory/core/db/schema";
 import type { Database, Tx } from "@lictory/core/domain/service";
 import {
@@ -93,6 +93,7 @@ export async function projectSession(tx: Tx, row: SessionRow) {
     .from(s.agentApproval)
     .where(
       and(
+        eq(s.agentApproval.organizationId, row.organizationId),
         eq(s.agentApproval.sessionId, row.id),
         eq(s.agentApproval.status, "pending"),
       ),
@@ -102,7 +103,11 @@ export async function projectSession(tx: Tx, row: SessionRow) {
     row.organizationId,
     "session",
     row.id,
-    sessionEntity(row, approvals, await continuationOf(tx, row)),
+    sessionEntity(
+      { ...row, steeredBy: await recoverSteering(tx, row.organizationId, row) },
+      approvals,
+      await continuationOf(tx, row),
+    ),
   );
   // A continuation that starts, fails, is canceled or is retried changes
   // whether the session it continues can be continued again.
@@ -236,12 +241,16 @@ export async function lockSession(
       ),
     )
     .for("update");
+  if (row?.steeredBy === null)
+    row.steeredBy = await recoverSteering(tx, organizationId, row);
   return row;
 }
 
 // A status change also keeps the session's working time: a stretch begins
 // when it starts taking a slot (assigned, running) and is added to
-// `worked_seconds` when it stops (waiting, queued again, or ended). `now` is
+// `worked_seconds` when it stops (waiting, held by its runner, queued again,
+// or ended). A status ends what the session waited for on its runner unless
+// the same write says what it waits for (`waitingFor`). `now` is
 // when the change happened. A write that sets the working time itself (a
 // retry starts over) is taken as given.
 export async function updateSession(
@@ -250,14 +259,19 @@ export async function updateSession(
   values: Partial<typeof s.agentSession.$inferInsert>,
   now = new Date(),
 ) {
-  const working = inArray(s.agentSession.status, [...SLOT_STATUSES]);
+  if (values.status !== undefined && values.waitingFor === undefined)
+    values = { ...values, waitingFor: null };
+  const working = and(
+    inArray(s.agentSession.status, [...SLOT_STATUSES]),
+    isNull(s.agentSession.waitingFor),
+  );
   const at = sql`${now.toISOString()}::timestamptz`;
   const clock =
     values.status === undefined ||
     values.workedSeconds !== undefined ||
     values.workingSince !== undefined
       ? {}
-      : takesSlot(values.status)
+      : takesSlot(values.status) && !values.waitingFor
         ? {
             workingSince: sql`case when ${working} then coalesce(${s.agentSession.workingSince}, ${at}) else ${at} end`,
           }
@@ -281,6 +295,96 @@ export async function updateSession(
     );
   return row;
 }
+
+// A retry can clear a hold before the claim starts, or send an active
+// claim back to its branch. Exclude retries spent on an earlier claim.
+export function dispatchRetries(
+  organizationId: string,
+  itemId: SQL | string,
+  claimId: SQL | string,
+  at = sql`now()`,
+) {
+  return sql`
+    select distinct h.actor_id as person from activity h
+    where h.organization_id = ${organizationId} and h.work_item_id = ${itemId}
+      and h.action = 'dispatch_retried' and h.created_at <= ${at}
+      and not exists (
+        select 1 from activity prev
+        where prev.organization_id = h.organization_id and prev.work_item_id = h.work_item_id
+          and prev.action = 'claimed' and prev.detail->>'claimId' is distinct from ${claimId}
+          and prev.created_at between h.created_at and ${at}
+      )`;
+}
+
+// Until the optional backfill reaches a session written by an older API,
+// recover the same evidence for decisions and for the first new input.
+// Never infer an identity from the text of a message.
+export async function recoverSteering(
+  db: Database | Tx,
+  organizationId: string,
+  session: { id: string; steeredBy: string[] | null },
+) {
+  if (session.steeredBy !== null) return session.steeredBy;
+  const rows = await db.execute<{ person: string }>(sql`
+    with recursive lineage as (
+      select id, parent_session_id, requested_by_id, steered_by from agent_session
+      where organization_id = ${organizationId} and id = ${session.id}
+      union
+      select a.id, a.parent_session_id, a.requested_by_id, a.steered_by
+      from agent_session a join lineage l on l.parent_session_id = a.id
+      where a.organization_id = ${organizationId} and l.steered_by is null
+    ), inputs as (
+      select created_by_id, data, created_at from agent_session_input
+      where organization_id = ${organizationId} and session_id in (select id from lineage)
+        and kind <> 'cancel'
+    ), statuses as (
+      select data, sequence from agent_session_event
+      where organization_id = ${organizationId} and session_id in (select id from lineage) and type = 'status'
+    )
+    select requested_by_id as person from lineage where id <> ${session.id}
+    union
+    select unnest(steered_by) from lineage
+    union
+    select created_by_id from inputs where created_by_id is not null
+    union
+    select decided_by_id from agent_approval
+      where organization_id = ${organizationId} and session_id in (select id from lineage) and decided_by_id is not null
+    union
+    select data->>'byId' from statuses
+      where data->>'phase' = 'queued' and sequence > 2 and data->>'byId' is not null
+        and not (data ? 'policy' or data ? 'responsibility' or data ? 'continues')
+    union
+    select m.user_id from statuses e
+      join "user" u on lower(u.name) = lower(e.data->>'by')
+      join member m on m.user_id = u.id and m.organization_id = ${organizationId}
+      where e.data->>'phase' = 'request_closed' and e.data->>'outcome' = 'answered'
+    union
+    select reply.author_id from inputs i cross join lateral (
+      select author_id from thread_message
+      where organization_id = ${organizationId} and i.data->>'key' like 'question:%' and thread_id = substr(i.data->>'key', 10)
+        and created_at <= i.created_at
+      order by created_at, id limit 29 offset 1
+    ) reply where reply.author_id is not null
+    union
+    select retry.person from agent_session a
+      cross join lateral (${dispatchRetries(organizationId, sql`a.work_item_id`, sql`a.started_by_policy->>'claimId'`, sql`a.created_at`)}) retry
+      where a.organization_id = ${organizationId} and a.id in (select id from lineage)
+        and a.started_by_policy is not null
+  `);
+  return rows.map((r) => r.person);
+}
+
+// Who directed the agent so far, with these people added. Asking for changes
+// in a review is reviewing, not directing: that reviewer may approve the result.
+export const steeredBy = (
+  session: Pick<SessionRow, "steeredBy">,
+  ...people: (string | null)[]
+) => [
+  ...new Set([
+    ...(session.steeredBy ?? []),
+    ...people.filter((id) => id !== null),
+  ]),
+];
 
 // Expires every pending approval of a session that stopped.
 export async function expireApprovals(tx: Tx, sessionId: string) {

@@ -7,9 +7,11 @@ import { createAgent } from "@lictory/core/factory/agents";
 import {
   authenticateRunner,
   createRunnerRegistration,
+  heartbeat,
   registerRunner,
 } from "@lictory/core/factory/runners";
 import {
+  appendRunnerEvents,
   claimSession,
   completeRun,
   startRun,
@@ -337,6 +339,7 @@ test("a person continues a completed session in a new one on its branch, linked 
   const ownerId = seeded.owner.id;
   const organizationId = seeded.organizationId;
   // A session that completed on a runner, recorded as the runner would.
+  const jobUrl = "https://shift.example.test/jobs/job_123";
   const parent = await withDb(async (db) => {
     const agent = await createAgent(db, ownerId, organizationId, {
       name: "Forge",
@@ -375,18 +378,40 @@ test("a person continues a completed session in a new one on its branch, linked 
     );
     const lease = (await claimSession(db, machine))!;
     await startRun(db, machine, session.id, lease.leaseToken);
+    await appendRunnerEvents(
+      db,
+      machine,
+      session.id,
+      lease.leaseToken,
+      [{ seq: 1, type: "message", data: { text: "Preparing the changelog." } }],
+      undefined,
+      undefined,
+      jobUrl,
+    );
     await completeRun(db, machine, session.id, {
       leaseToken: lease.leaseToken,
       outcome: "completed",
       summary: "Added CHANGES.md.",
       branch: session.branch!,
-      lastSeq: 0,
+      lastSeq: 1,
     });
     return session;
   });
   await signIn(page, seeded.owner.email);
   await page.goto(`/${seeded.slug}/factory/sessions/${parent.id}`);
   const header = page.locator("[data-page-header]");
+  const job = page.getByRole("link", { name: "Open in build-1" });
+  await expect(job).toHaveAttribute("href", jobUrl);
+  await job.focus();
+  await expect(job).toHaveAccessibleDescription(/build-1/);
+  await page
+    .context()
+    .route(jobUrl, (route) => route.fulfill({ body: "Shift job" }));
+  const opened = page.waitForEvent("popup");
+  await job.press("Enter");
+  const shift = await opened;
+  await expect(shift).toHaveURL(jobUrl);
+  await shift.close();
   // A completed session is not messaged; it is continued.
   await expect(page.getByLabel("Message the agent")).toBeHidden();
   await header.getByRole("button", { name: "Continue…" }).click();
@@ -405,6 +430,7 @@ test("a person continues a completed session in a new one on its branch, linked 
   ).toBeVisible();
   const meta = page.locator("[data-session-meta]");
   await expect(meta).toContainText(parent.branch!);
+  await expect(job).toHaveCount(0);
 
   // Both pages link to each other; the earlier one is continued once.
   await meta.getByRole("link", { name: "Continues earlier session" }).click();
@@ -420,4 +446,84 @@ test("a person continues a completed session in a new one on its branch, linked 
     .getByRole("button", { name: "Cancel session" })
     .click();
   await expect(header.getByText("Canceled", { exact: true })).toBeVisible();
+});
+
+test("a fleet offers its agents but cannot be chosen as a harness machine", async ({
+  page,
+}) => {
+  const seeded = await seedWorkspace({
+    name: "Factory",
+    key: "FAC",
+    users: ["Ada"],
+  });
+  await signIn(page, seeded.owner.email);
+  await page.goto(`/${seeded.slug}/factory/agents`);
+  await page.getByRole("button", { name: "New agent" }).first().click();
+  const dialog = page.getByRole("dialog", { name: "New agent" });
+  await dialog.getByRole("button", { name: "Start from scratch" }).click();
+  await dialog.getByText("On a runner", { exact: true }).click();
+  await expect(dialog.getByLabel("Harness", { exact: true })).toContainText(
+    "Claude Code",
+  );
+  // The fleet may arrive after the dialog opened.
+  await withDb(async (db) => {
+    const { token } = await createRunnerRegistration(
+      db,
+      seeded.owner.id,
+      seeded.organizationId,
+      { personal: false },
+    );
+    const machine = {
+      os: "linux",
+      arch: "x64",
+      version: "1",
+      harnesses: [],
+      maxSessions: 2,
+      isolation: "container" as const,
+    };
+    const { credential } = await registerRunner(db, {
+      ...machine,
+      token,
+      name: "Shift",
+    });
+    await heartbeat(db, (await authenticateRunner(db, credential))!, {
+      ...machine,
+      sessions: [],
+      fleet: {
+        url: "https://shift.example.test",
+        rules: {
+          approval: false,
+          fourEyes: false,
+          checks: false,
+          protectedPaths: false,
+        },
+        agents: [
+          {
+            id: "build",
+            name: "Builder",
+            harness: "Claude Code",
+            model: null,
+            minutes: 60,
+            wait: null,
+          },
+        ],
+        repositories: [{ url: null, waits: {} }],
+      },
+    });
+  });
+  const runs = dialog.getByLabel("Runs", { exact: true });
+  await expect(runs).toContainText("Builder");
+  await runs.click();
+  await page.getByRole("option", { name: "Claude Code", exact: true }).click();
+  await dialog.getByLabel("Runner", { exact: true }).click();
+  await expect(
+    page.getByRole("option", { name: "Any runner that can run it" }),
+  ).toBeVisible();
+  await expect(page.getByRole("option", { name: "Shift" })).toHaveCount(0);
+  await page.keyboard.press("Escape");
+  await runs.click();
+  await page.getByRole("option", { name: /Builder/ }).click();
+  await dialog.getByLabel("Name", { exact: true }).fill("Forge");
+  await dialog.getByRole("button", { name: "Create agent" }).click();
+  await expect(page.getByRole("heading", { name: "Forge" })).toBeVisible();
 });
