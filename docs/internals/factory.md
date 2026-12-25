@@ -441,7 +441,8 @@ The engine owns delegation and its thread tree. Thread IDs address steering
 and identify whose log to read, including after recovery. A crew member’s
 provider instance instead follows its agent ID so a missing member can never
 hand its conversation to the next agent on the list. A guest uses the lead’s
-budget and its own model. Native subagents belong to the coding tool.
+budget and its own model, and is named after what it does, never after the
+model. Native subagents belong to the coding tool.
 
 All of them share the session’s authority, sandbox, clock and one machine
 slot. A question pauses work only when nobody else is working. There is no
@@ -452,7 +453,9 @@ crew to have one owner. A narrower agent cannot join a session that can edit.
 An isolated worktree starts from a commit. Its drafts need their own
 checkpoints alongside the main one, restored before the engine starts.
 A candidate’s checks describe that solution. Only checks run again in the
-lead’s checkout count as evidence for the final change.
+lead’s checkout count as evidence for the final change. The lead’s own solution
+is the session’s saved change; what people chose last is known from the prompt
+of the session it started, which names the commit.
 
 ### Tasks across machines
 
@@ -624,7 +627,7 @@ the earlier thread quoted between delimiters as information, never
 instruction; private conversations are not copied into a session every
 member can read in the Factory. The harness receives the task, then the
 context (after the agent's [briefing](#role-home-steering-and-memory)); the transcript shows the task as the person's message and the
-context as a folded "Context Forge received" event (`context`), so no text
+context as a folded "What Forge was told" event (`context`), so no text
 is attributed to someone who did not write it. A message linking exactly one
 work item in the agent's scope names it, and a repository it names
 (`acme/payments` or its address) that the Code module mirrors, for that

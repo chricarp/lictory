@@ -210,7 +210,7 @@ void test("a key goes in and never comes out", async () => {
 
 void test("what the provider refuses is not stored, and its reason is plain and without the key", async () => {
   await assert.rejects(connect({ key: "sk-wrong-key" }), (error: Error) => {
-    assert.match(error.message, /Anthropic did not accept this/);
+    assert.match(error.message, /Anthropic cannot be used.*key was refused/);
     assert.ok(!error.message.includes("sk-wrong-key"));
     return true;
   });
@@ -226,6 +226,53 @@ void test("what the provider refuses is not stored, and its reason is plain and 
     connectionId: id,
   });
   assert.match(connection.problem!, /refused/);
+});
+
+void test("a model server's refusal says what is wrong and never repeats its words", async () => {
+  const quoted = { error: { message: `${SECRET} at 10.0.0.7` } };
+  const lists = { data: [{ id: "tiny" }] };
+  const server =
+    (get: Answer, post: Answer): Answer =>
+    (seen, response) =>
+      (seen.method === "GET" ? get : post)(seen, response);
+  const input = {
+    provider: "self-hosted",
+    baseUrl: `${provider.url}/v1`,
+    wires: ["openai-chat"],
+  };
+  for (const [answer, reason] of [
+    [json(403, quoted), /key was refused/],
+    [
+      server(json(200, lists), json(400, quoted)),
+      /refused a test request to big/,
+    ],
+    [
+      server(
+        json(200, lists),
+        json(404, { error: { message: `model big not found ${SECRET}` } }),
+      ),
+      /no model named big/,
+    ],
+    [json(200, "<html>welcome</html>"), /not as an OpenAI or Anthropic API/],
+    [json(500, quoted), /error of its own/],
+  ] as const) {
+    provider.answer = answer;
+    await assert.rejects(connect(input), (error: Error) => {
+      assert.match(error.message, reason);
+      assert.doesNotMatch(
+        error.message,
+        new RegExp(`${SECRET}|10\\.0\\.0\\.7`),
+      );
+      return true;
+    });
+  }
+  const gone = await openProvider(json(200, lists));
+  await gone.close();
+  await rejects(
+    connect({ ...input, baseUrl: `${gone.url}/v1` }),
+    "validation",
+    /could not reach it. Nothing listens.*Here localhost/,
+  );
 });
 
 void test("connections that stopped working are found without anybody asking", async () => {

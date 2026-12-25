@@ -28,6 +28,13 @@ test("spend separates unpriced work and only administrators change budgets", asy
     await expect(
       page.getByRole("row", { name: new RegExp(name) }),
     ).toBeVisible();
+  await page.getByText("Task", { exact: true }).first().click();
+  await expect(
+    page.getByRole("row", { name: /Not part of a task/ }),
+  ).toBeVisible();
+  await expect(
+    page.getByRole("row", { name: /Removed task/ }).first(),
+  ).toBeVisible();
   await page.getByText("Person", { exact: true }).first().click();
   await expect(
     page.getByRole("row", { name: /No person recorded/ }),

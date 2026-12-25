@@ -200,7 +200,7 @@ function requirements(
               // Informative: nothing makes the merge wait for a review.
               key: "reviews",
               state: "neutral",
-              text: "Nobody has reviewed this commit.",
+              text: `Nobody has reviewed this ${pr.provider === "lictory" ? "change" : "commit"}.`,
               detail: asked || undefined,
               action: approve,
             },

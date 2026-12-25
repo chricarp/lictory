@@ -212,7 +212,14 @@ const readable = (error: NodeJS.ErrnoException) =>
     SELF_SIGNED_CERT_IN_CHAIN:
       "Its certificate comes from an authority this server does not know.",
     UNABLE_TO_VERIFY_LEAF_SIGNATURE: "Its certificate cannot be verified.",
-  })[error.code ?? ""] ?? error.message;
+    CERT_HAS_EXPIRED: "Its certificate has expired.",
+    ERR_TLS_CERT_ALTNAME_INVALID: "Its certificate is for another name.",
+    EPROTO: "It does not speak https there.",
+    ERR_SSL_WRONG_VERSION_NUMBER: "It does not speak https there.",
+    ABORT_ERR: "It did not answer in time.",
+  })[error.code ?? ""] ??
+  // Only our own errors have no code. The others can name what lies there.
+  (error.code ? "The connection failed." : error.message);
 
 /** Some providers gzip even with Accept-Encoding: identity. Decode before inspecting or forwarding. */
 export function decoded(response: IncomingMessage) {

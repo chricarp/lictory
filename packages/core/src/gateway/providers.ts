@@ -1,3 +1,4 @@
+import { emptyAccount } from "@lictory/core/gateway/failures";
 import { isInstallation } from "@lictory/core/gateway/models";
 import { requireModel } from "@lictory/core/ai/provider-settings";
 import { createSign } from "node:crypto";
@@ -266,23 +267,44 @@ export function redactStream(
   };
 }
 
-/** A provider's answer in a sentence for an administrator. */
+/** What a server that answers, but not as a model server, needs. */
+export const NOT_COMPATIBLE =
+  "It answered, but not as an OpenAI or Anthropic API. Check the address. It often ends in /v1.";
+
+/**
+ * A provider's answer in a sentence for an administrator. Its own words are read, never shown: they can
+ * quote the request, the key and what lies behind the address.
+ */
 export function refusal(
   status: number,
   body: Buffer,
-  secret: string | null,
+  { secret, provider }: Pick<Endpoint, "secret" | "provider">,
+  model?: string,
 ): string {
-  if (status === 401) return "The key was refused. Enter another one.";
-  const parsed = z
-    .object({ error: z.union([z.string(), z.object({ message: z.string() })]) })
-    .safeParse(parse(body));
-  const said = !parsed.success
-    ? ""
-    : typeof parsed.data.error === "string"
-      ? parsed.data.error
-      : parsed.data.error.message;
-  return `It answered ${status}${said ? `: ${withoutSecret(said, secret).slice(0, 300)}` : "."}`;
+  const text = body.toString("utf8");
+  if (status === 401)
+    return secret
+      ? "The key was refused. Enter another one."
+      : "It asks for a key. Enter one.";
+  if (emptyAccount({ status, body: text }, provider))
+    return "Its account has no credit left. Add credit there and try again.";
+  if (status === 403)
+    return "The key was refused for this. Check what it may use, or enter another one.";
+  if (status === 429)
+    return "It limits how much it is used. Try again in a few minutes.";
+  if (status >= 500)
+    return `It failed with an error of its own (${status}). Try again later, or check the server's log.`;
+  if (status >= 300 && status < 400)
+    return `It points to another address (${status}). Enter the final address.`;
+  if (model && /model/i.test(text) && (status === 404 || lacksModel.test(text)))
+    return `It has no model named ${model}. Check the model's name.`;
+  if (status === 404 || status === 405) return NOT_COMPATIBLE;
+  return model
+    ? `It refused a test request to ${model} (${status}). Check that this is a chat model.`
+    : `It refused the request (${status}). Check the address.`;
 }
+const lacksModel =
+  /model_not_found|model\b[^{}]{0,200}\b(?:not found|not exist|no such|unknown|invalid)|(?:unknown|invalid|no such) model/i;
 
 const dollarsPerToken = (value: string | undefined) => {
   const price = Math.round(Number(value) * 1e12);
@@ -325,13 +347,9 @@ export async function listModels(
   const status = response.statusCode!;
   if (status === 404 || status === 405) return null;
   if (status !== 200)
-    throw new UpstreamError(refusal(status, body, endpoint.secret), true);
+    throw new UpstreamError(refusal(status, body, endpoint), true);
   const parsed = listed.safeParse(parse(body));
-  if (!parsed.success)
-    throw new UpstreamError(
-      "It answered something other than a list of models. Check the address.",
-      true,
-    );
+  if (!parsed.success) throw new UpstreamError(NOT_COMPATIBLE, true);
   return parsed.data.data.map((m) => {
     const [input, output] = [
       dollarsPerToken(m.pricing?.prompt),
@@ -390,12 +408,7 @@ export async function askOnce(
   const answer = await readSmall(response, 1_000_000);
   if (response.statusCode !== 200)
     throw new UpstreamError(
-      refusal(
-        response.statusCode!,
-        answer,
-        target.headers.authorization?.slice("Bearer ".length) ??
-          endpoint.secret,
-      ),
+      refusal(response.statusCode!, answer, endpoint, model),
       true,
     );
 }
@@ -425,7 +438,7 @@ export async function spokenWires(
       const status = response.statusCode!;
       const body = await readSmall(response, 20_000);
       if (status === 401 || status === 403)
-        throw new UpstreamError(refusal(status, body, endpoint.secret), true);
+        throw new UpstreamError(refusal(status, body, endpoint), true);
       // Some say 404 for a model they lack.
       const unknown =
         [404, 405, 501].includes(status) &&
@@ -447,7 +460,7 @@ export async function checkOpenRouterKey(
   const body = await readSmall(response, 100_000);
   if (response.statusCode !== 200)
     throw new UpstreamError(
-      refusal(response.statusCode!, body, endpoint.secret),
+      refusal(response.statusCode!, body, endpoint),
       true,
     );
 }

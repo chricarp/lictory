@@ -2,6 +2,7 @@ import { OrganizationTaskLimits } from "./task-limits";
 import { useState } from "react";
 import { ChartColumn, Gauge, Plus, RefreshCw } from "lucide-react";
 import { callCapability } from "@lictory/core/capabilities/client";
+import { sessionTitle } from "@lictory/core/factory/entities";
 import type { BudgetView } from "@lictory/core/gateway/budgets";
 import type { Spend, SpendSums } from "@lictory/core/gateway/usage";
 import { absoluteTime } from "@lictory/core/lib/work-items";
@@ -52,7 +53,7 @@ const unpriced = (n: number) =>
 export function OrganizationSpend() {
   const { isAdmin } = useWorkspace();
   const [group, setGroup] = useState<
-    "purpose" | "person" | "agent" | "model" | "project" | "day"
+    "purpose" | "task" | "person" | "agent" | "model" | "project" | "day"
   >("purpose");
   const to = new Date().toISOString().slice(0, 10);
   const range = { from: to.slice(0, 8) + "01", to };
@@ -130,6 +131,7 @@ export function OrganizationSpend() {
                 onValueChange={setGroup}
               >
                 <SegmentedItem value="purpose">Purpose</SegmentedItem>
+                <SegmentedItem value="task">Task</SegmentedItem>
                 <SegmentedItem value="person">Person</SegmentedItem>
                 <SegmentedItem value="agent">Agent</SegmentedItem>
                 <SegmentedItem value="model">Model</SegmentedItem>
@@ -160,18 +162,22 @@ export function OrganizationSpend() {
                             ? (purposes[r.key ?? ""] ?? "Purpose unknown")
                             : group === "day" && r.key
                               ? dayName(r.key)
-                              : (r.label ??
-                                (group === "project"
-                                  ? "No project"
-                                  : group === "model"
-                                    ? "Model not reported"
-                                    : group === "person"
-                                      ? r.key
-                                        ? "Former member"
-                                        : "No person recorded"
-                                      : r.key
-                                        ? "Former agent"
-                                        : "No agent recorded"))}
+                              : group === "task"
+                                ? r.key
+                                  ? sessionTitle(r.label ?? "Removed task")
+                                  : "Not part of a task"
+                                : (r.label ??
+                                  (group === "project"
+                                    ? "No project"
+                                    : group === "model"
+                                      ? "Model not reported"
+                                      : group === "person"
+                                        ? r.key
+                                          ? "Former member"
+                                          : "No person recorded"
+                                        : r.key
+                                          ? "Former agent"
+                                          : "No agent recorded"))}
                         </td>
                         <td className="text-right">{tokens(r)}</td>
                         <td className="py-2 pl-2 text-right">
@@ -188,6 +194,11 @@ export function OrganizationSpend() {
                 </table>
               ) : (
                 <QueryState query={table} />
+              )}
+              {group === "task" && (table.data?.rows.length ?? 0) >= 200 && (
+                <p className="mt-2 text-xs text-muted-foreground">
+                  The 200 tasks that cost most.
+                </p>
               )}
             </SettingsBody>
           </>

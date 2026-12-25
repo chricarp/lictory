@@ -253,6 +253,7 @@ export const spendGroups = [
   "person",
   "model",
   "session",
+  "task",
 ] as const;
 export type SpendGroup = (typeof spendGroups)[number];
 export type SpendSums = {
@@ -280,7 +281,7 @@ export type Spend = {
 
 const DAY = 86_400_000;
 const day = (at: number) => new Date(at).toISOString().slice(0, 10);
-const MAX_SESSIONS = 200;
+const MAX_ROWS = 200;
 
 // Administrators read everyone's; others what they asked for themselves and
 // what the agents they own used.
@@ -295,6 +296,8 @@ export async function getSpend(
     projectId?: string;
     agentId?: string;
     sessionId?: string;
+    // With what continues that session and every task they started.
+    tasks?: boolean;
   },
 ): Promise<Spend> {
   const { organizationId, group } = query;
@@ -307,7 +310,8 @@ export async function getSpend(
       "Choose a range of at most a year that ends after it starts.",
     );
   // Only the records know the session; the sums are enough for the rest.
-  const bySession = group === "session" || query.sessionId !== undefined;
+  const bySession =
+    group === "session" || group === "task" || query.sessionId !== undefined;
   const t = bySession ? s.usageRecord : s.usageTotal;
   const keys: Record<SpendGroup, SQL<string | null>> = {
     purpose: sql`${t.purpose}`,
@@ -319,6 +323,8 @@ export async function getSpend(
     person: sql`${t.requestedById}`,
     model: sql`${t.model}`,
     session: sql`${s.usageRecord.sessionId}`,
+    // Every session of a work item is one task.
+    task: sql`coalesce(${s.agentSession.workItemId}, ${s.usageRecord.sessionId})`,
   };
   // Usage outlives its project. Keep the sample identifiable without
   // keeping its sessions, private agents or code.
@@ -334,6 +340,7 @@ export async function getSpend(
     person: sql`max(${s.user.name})`,
     model: sql`max(${t.model})`,
     session: sql`coalesce(max(${s.agentSession.title}), ${removedSample})`,
+    task: sql`coalesce(max(${s.workItem.title}), max(${s.agentSession.title}), ${removedSample})`,
   };
   const sum = (column: AnyPgColumn) =>
     sql`coalesce(sum(${column}), 0)`.mapWith(Number);
@@ -395,6 +402,13 @@ export async function getSpend(
           )
         : sql`false`,
     )
+    .leftJoin(
+      s.workItem,
+      and(
+        eq(s.workItem.id, s.agentSession.workItemId),
+        eq(s.workItem.organizationId, organizationId),
+      ),
+    )
     .where(
       and(
         eq(t.organizationId, organizationId),
@@ -407,14 +421,25 @@ export async function getSpend(
           : or(eq(t.requestedById, userId), inArray(t.agentId, mine)),
         query.projectId ? eq(t.projectId, query.projectId) : undefined,
         query.agentId ? eq(t.agentId, query.agentId) : undefined,
-        query.sessionId
-          ? eq(s.usageRecord.sessionId, query.sessionId)
-          : undefined,
+        query.sessionId && query.tasks
+          ? sql`${s.usageRecord.sessionId} in (with recursive part as (
+              select ${query.sessionId}::text as id
+              union select q.id from agent_session q join part
+                on q.parent_session_id = part.id or q.started_by_session_id = part.id
+                where q.organization_id = ${organizationId}
+            ) select id from part)`
+          : query.sessionId
+            ? eq(s.usageRecord.sessionId, query.sessionId)
+            : undefined,
       ),
     )
     .groupBy(sql`1`)
     .orderBy(group === "day" ? sql`1` : sql`7 desc, 6 desc`)
-    .limit(group === "session" ? MAX_SESSIONS : 5000);
+    .limit(
+      (group === "session" || group === "task") && !query.sessionId
+        ? MAX_ROWS
+        : 5000,
+    );
   const shaped = rows.map(({ cost, ...row }): SpendRow => ({
     ...row,
     costUsd: row.calls > row.unpriced ? cost / 1e6 : null,

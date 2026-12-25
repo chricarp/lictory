@@ -268,7 +268,7 @@ export const TranscriptRow = memo(function TranscriptRow({
     }
     case "context": {
       // What Lictory told the agent besides a person's words: its briefing
-      // (role, steering version, Context, memory), where it was asked and
+      // (role, Context, memory), where it was asked and
       // the quoted conversation, or a policy's task. Lictory's text, never
       // shown as anyone's message.
       const summary =
@@ -277,7 +277,7 @@ export const TranscriptRow = memo(function TranscriptRow({
       return (
         <Fold
           icon={<Info />}
-          title={`Context ${agent?.name ?? "the agent"} received`}
+          title={`What ${agent?.name ?? "the agent"} was told`}
           sans
           detail={
             summary ? (

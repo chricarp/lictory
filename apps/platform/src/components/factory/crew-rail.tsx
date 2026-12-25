@@ -14,6 +14,7 @@ import { StatusChip, StatusDot } from "@lictory/ui/status-chip";
 import { toast } from "@lictory/ui/toast";
 import { AgentAvatar } from "@lictory/platform/components/identity/actor";
 import { useWorkspace } from "@lictory/platform/components/workspace/provider";
+import { useModelLabel } from "./agent-model";
 import { useFactoryDirectory, useMembers } from "./store";
 import { formatDuration } from "./overview-blocks";
 import {
@@ -146,6 +147,7 @@ export function CrewRail({
 }) {
   const { organization } = useWorkspace();
   const { agentById } = useFactoryDirectory();
+  const modelLabel = useModelLabel(members.length > 0);
   const [open, setOpen] = useState(false);
   const [pending, setPending] = useState<string>();
   const generation = session.generation ?? 0;
@@ -257,8 +259,7 @@ export function CrewRail({
                   title={m.model ?? m.codingTool}
                 >
                   {[
-                    // A guest is named after its model.
-                    m.model !== m.name && (m.model ?? m.codingTool),
+                    m.model ? modelLabel(m.model) : m.codingTool,
                     m.tokens !== null && `${m.tokens.toLocaleString()} tokens`,
                   ]
                     .filter(Boolean)

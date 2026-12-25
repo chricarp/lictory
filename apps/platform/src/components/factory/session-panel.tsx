@@ -41,6 +41,7 @@ import { Button } from "@lictory/ui/button";
 import { toast } from "@lictory/ui/toast";
 import { Link } from "@lictory/platform/lib/navigation";
 import { sessionWait } from "@lictory/platform/lib/session-state";
+import { useSettingsQuery } from "@lictory/platform/components/settings/factory-fields";
 import { useWorkspace } from "@lictory/platform/components/workspace/provider";
 import {
   ApprovalRequest,
@@ -848,7 +849,10 @@ function SessionMeta({
           </span>
         )}
         {!state.active && (
-          <SessionSpend key={session.id + session.status} sessions={sessions} />
+          <SessionSpend
+            key={[session.id, session.status, session.openTaskCount].join()}
+            sessions={sessions}
+          />
         )}
         {itemKey && (
           <Link
@@ -1031,55 +1035,50 @@ const textsOf = (
     }),
   );
 
-// What an ended conversation used in all its sessions, for those who may read
-// it: administrators, who asked for it and the agent's owner. Nothing until
-// read or when unknown.
+// What an ended conversation and the tasks it started used, for those who may
+// read it: administrators, who asked for it and the agent's owner. An owner
+// may not read what other people's agents used on the tasks, so to them only
+// the conversation counts. Nothing until read or when unknown.
 function SessionSpend({ sessions }: { sessions: SessionEntity[] }) {
-  const { organization } = useWorkspace();
-  const [used, setUsed] = useState<string>();
-  const ids = sessions.map((s) => s.id).join();
-  const { createdAt } = sessions[0]!;
-  useEffect(() => {
-    let live = true;
-    Promise.all(
-      ids.split(",").map((sessionId) =>
-        callCapability<Spend>("getSpend", {
-          organizationId: organization.id,
-          sessionId,
-          group: "session",
-          from: new Date(
-            Math.max(Date.parse(createdAt), Date.now() - 365 * 86_400_000),
-          )
-            .toISOString()
-            .slice(0, 10),
-        }),
-      ),
-    ).then(
-      (spends) => {
-        const totals = spends.flatMap(({ total }) =>
-          total.calls ? [total] : [],
-        );
-        if (!live || !totals.length) return;
-        const sum = (of: (total: Spend["total"]) => number) =>
-          totals.reduce((n, total) => n + of(total), 0);
-        setUsed(
-          formatUsage({
-            inputTokens: sum((t) => t.inputTokens),
-            outputTokens: sum((t) => t.outputTokens),
-            turns: 0,
-            costUsd: totals.some((t) => t.unpriced || t.costUsd === null)
-              ? undefined
-              : sum((t) => t.costUsd ?? 0),
-          }),
-        );
-      },
-      () => undefined,
-    );
-    return () => {
-      live = false;
-    };
-  }, [organization.id, ids, createdAt]);
-  return used ? <span className="tabular-nums">{used}</span> : null;
+  const { userId, isAdmin } = useWorkspace();
+  const first = sessions[0]!;
+  // Spend is read for a year at most.
+  const [from] = useState(() =>
+    new Date(
+      Math.max(Date.parse(first.createdAt), Date.now() - 365 * 86_400_000),
+    )
+      .toISOString()
+      .slice(0, 10),
+  );
+  const { data } = useSettingsQuery<Spend>("getSpend", {
+    sessionId: first.id,
+    tasks: true,
+    group: "session",
+    from,
+  });
+  const whole = isAdmin || sessions.every((s) => s.requestedById === userId);
+  const rows = data?.rows.filter(
+    (row) => whole || sessions.some((s) => s.id === row.key),
+  );
+  if (!rows?.length) return null;
+  const sum = (of: (row: Spend["rows"][number]) => number) =>
+    rows.reduce((n, row) => n + of(row), 0);
+  const tasks = whole
+    ? sessions.reduce((n, s) => n + (s.taskCount ?? 0), 0)
+    : 0;
+  return (
+    <span className="tabular-nums">
+      {formatUsage({
+        inputTokens: sum((r) => r.inputTokens),
+        outputTokens: sum((r) => r.outputTokens),
+        turns: 0,
+        costUsd: rows.some((r) => r.unpriced || r.costUsd === null)
+          ? undefined
+          : sum((r) => r.costUsd ?? 0),
+      })}
+      {tasks > 0 && ` with ${tasks} ${tasks === 1 ? "task" : "tasks"}`}
+    </span>
+  );
 }
 
 function SessionTranscript({

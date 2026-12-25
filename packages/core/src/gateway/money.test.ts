@@ -416,6 +416,32 @@ void test("spend is grouped for administrators, and is one's own for everyone el
     (await read("day", shop.owner, { sessionId: at.sessionId })).total.calls,
     1,
   );
+  // A task a session started, and what continues that task, are its cost too.
+  const [adasSession] = sessions.rows
+    .map((r) => r.key!)
+    .filter((id) => ![at.sessionId, small.sessionId].includes(id));
+  await db
+    .update(s.agentSession)
+    .set({ startedBySessionId: at.sessionId })
+    .where(eq(s.agentSession.id, small.sessionId));
+  await db
+    .update(s.agentSession)
+    .set({ parentSessionId: small.sessionId })
+    .where(eq(s.agentSession.id, adasSession!));
+  const whole = { sessionId: at.sessionId, tasks: true };
+  assert.equal((await read("task", shop.owner, whole)).total.calls, 3);
+  assert.equal((await read("task", shop.ada, whole)).total.calls, 1);
+  const elsewhere = await addShop(db);
+  assert.equal(
+    (
+      await getSpend(db, elsewhere.owner, {
+        organizationId: elsewhere.organizationId,
+        group: "task",
+        ...whole,
+      })
+    ).total.calls,
+    0,
+  );
   // Ada started one, and owns no agent. Bo did neither.
   assert.deepEqual(await labels("person", shop.ada), [["Ada", 1]]);
   assert.equal((await read("day", shop.ada)).everyone, false);

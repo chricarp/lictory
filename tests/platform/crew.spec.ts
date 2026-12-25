@@ -74,8 +74,13 @@ test("the crew shares one task, with separate conversations, controls and saved 
   await expect(page.getByText(/The lead chose/)).toContainText(
     "first searches faster",
   );
+  // The lead took Builder's: that one is the task's change.
+  await expect(
+    page.getByRole("button", { name: /Builder.*In this task/ }),
+  ).toHaveAttribute("aria-pressed", "true");
   await page.getByRole("button", { name: /Reviewer.*passed/ }).click();
   await expect(page.getByText(/rank\(matches/)).toBeVisible();
+  await expect(page.getByText(/It is not in this task’s change/)).toBeVisible();
   await expect(page.getByText("Price unknown").first()).toBeVisible();
   await page.getByRole("button", { name: "Use this one" }).click();
   await page.getByRole("button", { name: "Ask the lead" }).click();
@@ -83,9 +88,7 @@ test("the crew shares one task, with separate conversations, controls and saved 
     "aria-selected",
     "true",
   );
-  await expect(
-    page.getByText(/Use the solution saved at/).first(),
-  ).toBeVisible();
+  await expect(page.getByText(/Use Reviewer, saved at/).first()).toBeVisible();
   await page.getByRole("button", { name: /View earlier crew/ }).click();
   await page.getByRole("button", { name: /Handed to Builder/ }).click();
   await expect(page.getByText(/index keeps/)).toBeVisible();
@@ -93,8 +96,15 @@ test("the crew shares one task, with separate conversations, controls and saved 
     0,
   );
   await page.getByRole("button", { name: "Back to current session" }).click();
+  await expect(page.getByText(/Use Reviewer, saved at/).first()).toBeVisible();
+  // A choice is not final.
+  await page.getByRole("tab", { name: "Changes" }).click();
   await expect(
-    page.getByText(/Use the solution saved at/).first(),
+    page.getByRole("button", { name: /Reviewer.*In this task/ }),
+  ).toBeVisible();
+  await page.getByRole("button", { name: /Builder.*passed/ }).click();
+  await expect(
+    page.getByRole("button", { name: "Use this one" }),
   ).toBeVisible();
 });
 

@@ -16,8 +16,8 @@ export type Refused = {
 };
 
 // A provider may quote the request, down to a tool name, in its message.
-function emptyAccount(
-  { status, body }: Refused,
+export function emptyAccount(
+  { status, body }: Pick<Refused, "status" | "body">,
   provider: Connection["provider"],
 ) {
   if (status === 402) return true;
