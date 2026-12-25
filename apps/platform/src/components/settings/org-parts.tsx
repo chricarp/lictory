@@ -6,10 +6,11 @@ import {
   type OrganizationParts,
   type Part,
 } from "@lictory/core/contracts/parts";
+import { paths } from "@lictory/core/lib/paths";
 import { Button } from "@lictory/ui/button";
 import { Dialog } from "@lictory/ui/dialog";
 import { Switch } from "@lictory/ui/switch";
-import { Link } from "@lictory/platform/lib/navigation";
+import { Link, useRouter } from "@lictory/platform/lib/navigation";
 import { factoryPaths } from "@lictory/platform/components/factory/paths";
 import { partDetails } from "@lictory/platform/components/workspace/part-choice";
 import { useWorkspace } from "@lictory/platform/components/workspace/provider";
@@ -24,6 +25,7 @@ const message = (error: unknown) =>
 export function OrganizationPartsSettings() {
   const { organization, isAdmin } = useWorkspace();
   const { parts } = organization;
+  const router = useRouter();
   const [turningOff, setTurningOff] = useState<Part>();
   const [error, setError] = useState<string>();
   // The switch follows my click before the change is synchronized here.
@@ -35,10 +37,15 @@ export function OrganizationPartsSettings() {
     setError(undefined);
     setChosen(next);
     try {
-      await callCapability("setOrganizationParts", {
-        organizationId: organization.id,
-        ...next,
-      });
+      const { needsModel } = await callCapability<{ needsModel: boolean }>(
+        "setOrganizationParts",
+        {
+          organizationId: organization.id,
+          ...next,
+        },
+      );
+      if (needsModel && next.work && !parts.work)
+        router.push(paths.settings(organization.slug, "models"));
     } catch (e) {
       setChosen(undefined);
       throw e;

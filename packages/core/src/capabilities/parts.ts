@@ -1,3 +1,4 @@
+import { modelForWork } from "@lictory/core/gateway/models";
 import { z } from "zod";
 import {
   defineCapability,
@@ -37,7 +38,12 @@ const setOrganizationParts = defineCapability({
         organization_id: input.organizationId,
         ...result.parts,
       });
-    return result;
+    return {
+      ...result,
+      needsModel:
+        result.parts.work &&
+        !(await modelForWork(ctx.db, input.organizationId)),
+    };
   },
 });
 

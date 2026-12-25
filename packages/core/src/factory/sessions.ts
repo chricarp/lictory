@@ -4,7 +4,6 @@ import {
   asc,
   desc,
   eq,
-  gte,
   inArray,
   isNull,
   lt,
@@ -17,7 +16,7 @@ import {
   agentApproval,
   agentSession,
 } from "@lictory/core/contracts/state-machines";
-import { requireModel } from "@lictory/core/domain/ai";
+import { requireWorkModel } from "@lictory/core/gateway/models";
 import {
   DomainError,
   partOffError,
@@ -66,11 +65,8 @@ import {
   hostedEventSchema,
   repositoryProblem,
   hostedPhases,
-  sumUsage,
-  USAGE_DAYS,
   type HostedEvent,
   type InputKind,
-  type SessionUsage,
 } from "@lictory/core/factory/protocol";
 import { EARLIER_BEGINS, EARLIER_ENDS } from "@lictory/core/factory/quotes";
 import { composeBriefing } from "@lictory/core/factory/briefing";
@@ -108,8 +104,6 @@ import {
 } from "@lictory/core/factory/store";
 import { sessionCardId, stableId } from "@lictory/core/factory/thread-ids";
 import { readChannelAccess } from "@lictory/core/channels/access";
-import { platformUrl } from "@lictory/core/lib/auth-base-url";
-import { paths as appPaths } from "@lictory/core/lib/paths";
 import { limitsOf } from "@lictory/core/factory/task-limits";
 import {
   checkReopen,
@@ -426,7 +420,7 @@ async function assertCanStart(
   await requireAgentsMayWork(tx, agent.organizationId);
   // A hosted agent's model is Lictory Intelligence's: without it the
   // session could only fail, so it does not start.
-  if (agent.kind === "hosted") requireModel();
+  if (agent.kind === "hosted") await requireWorkModel(tx, agent.organizationId);
   await requireOwnCredential(
     tx,
     { organizationId: agent.organizationId, agentId: agent.id },
@@ -1891,39 +1885,6 @@ export async function listSessions(
   );
 }
 
-// What an agent's sessions of the last `USAGE_DAYS` days (by when they
-// were started) consumed, as their harnesses reported it. Sessions whose
-// harness reports nothing count only in `sessions`.
-export async function agentUsage(
-  db: Database,
-  actor: SessionActor,
-  input: { organizationId: string; agentId: string },
-  now = new Date(),
-) {
-  await authorize(db, actor.userId, input.organizationId);
-  const since = new Date(now.getTime() - USAGE_DAYS * 24 * 60 * 60_000);
-  const rows = await db
-    .select({ usage: s.agentSession.usage })
-    .from(s.agentSession)
-    .where(
-      and(
-        eq(s.agentSession.organizationId, input.organizationId),
-        eq(s.agentSession.agentId, input.agentId),
-        gte(s.agentSession.createdAt, since),
-        // A project-limited agent sees sessions of its projects only.
-        actor.agent?.projectIds
-          ? inArray(s.agentSession.projectId, [...actor.agent.projectIds])
-          : undefined,
-      ),
-    );
-  return {
-    since: since.toISOString(),
-    sessions: rows.length,
-    reported: rows.filter((r) => r.usage && Object.keys(r.usage).length).length,
-    usage: sumUsage(rows.flatMap((r) => Object.values(r.usage ?? {}))),
-  };
-}
-
 // ----------------------------------------------------------- runner side
 
 const leaseLost = () =>
@@ -2240,7 +2201,6 @@ export async function appendHostedEvents(
   leaseToken: string,
   rawEvents: unknown[],
   now = new Date(),
-  usage?: SessionUsage,
 ) {
   if (rawEvents.length > limits.batchEvents)
     throw new DomainError(
@@ -2357,7 +2317,6 @@ export async function appendHostedEvents(
         ...(status !== session.status && session.status === "assigned"
           ? { startedAt: now }
           : {}),
-        ...withRunUsage(session, usage),
       },
       now,
     );
@@ -2407,20 +2366,6 @@ export async function appendHostedEvents(
   });
 }
 
-// The session's usage with the current run's report in place of the one
-// before it: a run reports its totals so far, so a report resent or
-// repeated by a later batch replaces, never adds. A run is one claim,
-// named by the session token it was issued.
-export function runUsage(session: SessionRow) {
-  return session.usage?.[runKey(session)];
-}
-const runKey = (session: SessionRow) =>
-  session.accessTokenId ?? `attempt-${session.attempts}`;
-function withRunUsage(session: SessionRow, usage: SessionUsage | undefined) {
-  if (!usage) return {};
-  return { usage: { ...session.usage, [runKey(session)]: usage } };
-}
-
 // The distinct files a session's log says it changed; null for none.
 export async function changedFileCount(tx: Tx, sessionId: string) {
   const rows = await tx
@@ -2452,13 +2397,11 @@ export async function completeHostedRun(
     summary?: string;
     error?: string;
     lastSeq: number;
-    usage?: SessionUsage;
   },
   now = new Date(),
 ) {
   // Bind a replay to the exact attempt and payload. Never keep a live
   // lease or expose the receipt in the synchronized session.
-  const usage = body.usage;
   const receipt = createHash("sha256")
     .update(
       JSON.stringify([
@@ -2470,13 +2413,7 @@ export async function completeHostedRun(
         body.summary,
         body.error,
 
-        usage && [
-          usage.inputTokens,
-          usage.outputTokens,
-          usage.turns,
-          usage.model,
-          usage.costUsd,
-        ],
+        null,
       ]),
     )
     .digest("hex");
@@ -2527,7 +2464,6 @@ export async function completeHostedRun(
         leaseToken: null,
         leaseExpiresAt: null,
         completedAt: now,
-        ...withRunUsage(session, body.usage),
       },
       now,
     );
@@ -2908,7 +2844,6 @@ export async function parkHostedSession(
   sessionId: string,
   leaseToken: string,
   now = new Date(),
-  usage?: SessionUsage,
 ) {
   if (!runner.hosted)
     throw new DomainError("validation", "Only Lictory parks its sessions.");
@@ -2921,12 +2856,6 @@ export async function parkHostedSession(
         leaseExpiresAt: null,
       })
       .where(eq(s.agentSession.id, session.id));
-    // A step's usage not yet written with an event is kept with it.
-    if (usage)
-      await projectSession(
-        tx,
-        await updateSession(tx, session, withRunUsage(session, usage)),
-      );
     return { status: session.status };
   });
 }

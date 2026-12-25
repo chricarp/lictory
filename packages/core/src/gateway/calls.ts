@@ -11,6 +11,7 @@ import {
 } from "@lictory/core/factory/store";
 import { releaseHold, renewHolds } from "@lictory/core/gateway/budgets";
 import type { ConnectionRow } from "@lictory/core/gateway/choice";
+import { installation, installationId } from "@lictory/core/gateway/models";
 import { hashKey } from "@lictory/core/gateway/grant";
 import { costOf, type Metered } from "@lictory/core/gateway/meter";
 import { recordUsage } from "@lictory/core/gateway/usage";
@@ -85,7 +86,7 @@ async function working(db: Database, hashes: string[]): Promise<Grant[]> {
         eq(s.runner.organizationId, s.gatewayKey.organizationId),
       ),
     )
-    .innerJoin(
+    .leftJoin(
       s.modelConnection,
       and(
         eq(s.modelConnection.id, s.gatewayKey.connectionId),
@@ -103,7 +104,10 @@ async function working(db: Database, hashes: string[]): Promise<Grant[]> {
           isNotNull(s.sessionAttempt.clockStoppedAt),
         ),
         isNull(s.runner.revokedAt),
-        eq(s.modelConnection.enabled, true),
+        or(
+          eq(s.modelConnection.enabled, true),
+          sql`${s.gatewayKey.connectionId} = 'installation:' || ${s.gatewayKey.organizationId} and exists (select 1 from ${s.instanceAiSetting} where ${s.instanceAiSetting.machines})`,
+        ),
         isNull(s.modelConnection.removedAt),
         or(
           isNull(s.modelConnection.ownerId),
@@ -111,15 +115,27 @@ async function working(db: Database, hashes: string[]): Promise<Grant[]> {
         ),
       ),
     );
-  return rows.map(({ key, ...row }) => ({
-    ...row,
-    hash: key.hash,
-    organizationId: key.organizationId,
-    sessionId: key.sessionId,
-    attemptId: key.attemptId,
-    models: key.models,
-    hostsLimited: key.hostsLimited,
-  }));
+  return rows.flatMap(({ key, connection: stored, ...row }): Grant[] => {
+    const shared = key.connectionId === installationId(key.organizationId);
+    const connection = shared ? installation(key.organizationId, true) : stored;
+    if (
+      !connection?.enabled ||
+      (shared && !key.models.every((id) => id === connection.models[0]?.id))
+    )
+      return [];
+    return [
+      {
+        connection,
+        ...row,
+        hash: key.hash,
+        organizationId: key.organizationId,
+        sessionId: key.sessionId,
+        attemptId: key.attemptId,
+        models: key.models,
+        hostsLimited: key.hostsLimited,
+      },
+    ];
+  });
 }
 export const grantOf = async (
   db: Database,

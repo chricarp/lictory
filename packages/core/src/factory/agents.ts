@@ -83,7 +83,7 @@ function engineOf(
   const model = input.model === undefined ? current?.model : input.model;
   const none = {
     harness: null,
-    model: kind === "external" ? null : present(model),
+    model: kind === "runner" ? present(model) : null,
     defaultRunnerId: null,
     modelConnectionId: null,
     toolOptions: {},

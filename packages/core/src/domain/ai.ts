@@ -1,4 +1,5 @@
 import { and, desc, eq, inArray, isNull, sql } from "drizzle-orm";
+import { requireWorkModel } from "@lictory/core/gateway/models";
 import { signalWork } from "@lictory/core/jobs/signal";
 import * as s from "@lictory/core/db/schema";
 import {
@@ -22,11 +23,8 @@ import { refreshDirectories } from "@lictory/core/domain/projections";
 import type { Database, Tx } from "@lictory/core/domain/service";
 import type { ScopeReads } from "@lictory/core/domain/scope-reads";
 import {
-  aiConfigured,
   aiProvider,
   dictationConfig,
-  requireModel,
-  resolveAiProvider,
 } from "@lictory/core/ai/provider-settings";
 
 // Commands that ask Lictory Intelligence for something. They only record
@@ -41,26 +39,27 @@ export const aiCommands = new Set([
 const activeStatuses = ["queued", "running"] as const;
 type RunRow = typeof s.aiRun.$inferSelect;
 
-export { aiConfigured, requireModel };
-
-// What this server's configuration says about Lictory Intelligence, as every
-// organization's directory records it: whether an instance administrator
-// connected a model (the instance-setup gate waits for it), which provider and
-// model (never its endpoint or key), and dictation.
-export function aiServerState() {
-  const resolution = resolveAiProvider();
+// The directory names the selected model, never its credentials or address.
+export function aiServerState(chosen?: {
+  provider: typeof s.modelConnection.$inferSelect.provider;
+  model: string | null;
+  custom: boolean;
+}) {
   const config = aiProvider();
   const dictation = config ? dictationConfig() : undefined;
   return {
-    // A chosen provider whose stored keys no longer decrypt is still
-    // connected: model requests fail with an ordinary error, the workspace
-    // stays open.
-    connected: resolution.state !== "disabled",
-    provider: config?.provider ?? null,
-    model: config?.model ?? null,
+    connected: !!chosen || !!config,
+    provider: chosen
+      ? chosen.provider === "self-hosted" ||
+        chosen.provider === "plan" ||
+        chosen.provider === "tool-token"
+        ? ("openai-compatible" as const)
+        : chosen.provider
+      : (config?.provider ?? null),
+    model: chosen ? chosen.model : (config?.model ?? null),
     // A gateway or proxy in front of the provider: members are not told the
     // vendor's name as if requests went to it directly.
-    customEndpoint: Boolean(config?.customBaseUrl),
+    customEndpoint: chosen?.custom ?? Boolean(config?.customBaseUrl),
     dictation: Boolean(dictation),
     dictationMode: dictation?.mode ?? null,
     dictationProvider: dictation?.provider ?? null,
@@ -81,11 +80,11 @@ export async function refreshAiAvailability(db: Database) {
     .where(
       and(
         eq(s.syncEntity.type, "directory"),
-        sql`(coalesce((${ai}->>'connected')::boolean, false) <> ${state.connected}
+        sql`((not exists(select 1 from ${s.modelConnection} where ${s.modelConnection.organizationId}=${s.syncEntity.organizationId} and ${s.modelConnection.workModel} is not null) and (coalesce((${ai}->>'connected')::boolean, false) <> ${state.connected}
           or coalesce(${ai}->>'provider', '') <> ${state.provider ?? ""}
           or coalesce(${ai}->>'model', '') <> ${state.model ?? ""}
+          or coalesce((${ai}->>'customEndpoint')::boolean, false) <> ${state.customEndpoint}))
           or coalesce((${ai}->>'dictation')::boolean, false) <> ${state.dictation}
-          or coalesce((${ai}->>'customEndpoint')::boolean, false) <> ${state.customEndpoint}
           or coalesce(${ai}->>'dictationMode', '') <> ${state.dictationMode ?? ""}
           or coalesce(${ai}->>'dictationProvider', '') <> ${state.dictationProvider ?? ""}
           or coalesce((${ai}->>'dictationCustomEndpoint')::boolean, false) <> ${state.dictationCustomEndpoint})`,
@@ -264,7 +263,7 @@ export async function applyAiCommand(tx: Tx, c: Command, ctx: Context) {
     });
   switch (c.type) {
     case "requestAiReview": {
-      requireModel();
+      await requireWorkModel(tx, organizationId);
       if (
         !ctx.capabilities.requestReviews &&
         !ctx.capabilities.editSpecifications
@@ -301,7 +300,7 @@ export async function applyAiCommand(tx: Tx, c: Command, ctx: Context) {
       return;
     }
     case "rerunAiAction": {
-      requireModel();
+      await requireWorkModel(tx, organizationId);
       const [pr] = await tx
         .select()
         .from(s.specificationPullRequest)

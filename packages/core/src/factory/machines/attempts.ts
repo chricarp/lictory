@@ -10,7 +10,7 @@ import {
   type Attempt,
 } from "@lictory/core/factory/machines/base";
 import { stopMembers, membersOf } from "@lictory/core/factory/machines/members";
-import { sumUsage } from "@lictory/core/factory/protocol";
+
 import { signalFactory } from "@lictory/core/factory/signals";
 import {
   expireApprovals,
@@ -20,9 +20,8 @@ import {
 } from "@lictory/core/factory/store";
 import { endProbe } from "@lictory/core/gateway/breaker";
 import { revokeModelAccess } from "@lictory/core/gateway/grant";
-import { attemptUsage, recordReportedUsage } from "@lictory/core/gateway/usage";
+import { recordReportedUsage } from "@lictory/core/gateway/usage";
 import type { Cause } from "@lictory/machine-protocol/causes";
-import type { Usage } from "@lictory/machine-protocol/events";
 
 // What a session on a machine shares with every other session: its attempt
 // ends, and people's words wait for their turn. Only the parts that
@@ -257,11 +256,11 @@ export async function endAttempt(
     cause = null,
     keepRequests = false,
   }: { cause?: Cause | null; keepRequests?: boolean } = {},
-): Promise<Pick<Partial<SessionRow>, "usage" | "workingCount">> {
+): Promise<Pick<Partial<SessionRow>, "workingCount">> {
   await stopMembers(tx, session, held.id);
   await tx
     .update(s.sessionAttempt)
-    .set({ state, error, cause, endedAt: sql`now()` })
+    .set({ state, error, cause, reportedUsage: null, endedAt: sql`now()` })
     .where(and(liveOf(session), eq(s.sessionAttempt.id, held.id)));
   // The gateway serves live attempts only. The keys of a lost one stay for a
   // machine that comes back with it.
@@ -278,9 +277,9 @@ export async function endAttempt(
     organizationId: session.organizationId,
     sessionId: session.id,
   });
-  const used = await attemptUsage(tx, session.organizationId, held.id);
+
   if (held.plans.length && session.agentCount) {
-    const reports = [];
+    let reported = false;
     for (const { data } of await membersOf(tx, session)) {
       const { usage, participantId } = data;
       const connectionId = participantId
@@ -308,17 +307,11 @@ export async function endAttempt(
         ...(data.model && { model: data.model }),
       };
       await recordReportedUsage(tx, by, measured, data.id);
-      reports.push(measured);
+      reported = true;
     }
-    const total =
-      reports.length && sumUsage(used ? [used, ...reports] : reports);
-    if (total)
-      return { workingCount: 0, usage: { ...session.usage, [held.id]: total } };
+    if (reported) return { workingCount: 0 };
   }
-  if (used)
-    return { workingCount: 0, usage: { ...session.usage, [held.id]: used } };
-  // No call passed the gateway: what its coding tool said counts, once.
-  const said = session.usage?.[held.id];
+  const said = held.reportedUsage;
   if (said)
     await recordReportedUsage(
       tx,
@@ -331,26 +324,14 @@ export async function endAttempt(
         connectionId: held.plans[0] ?? null,
         requestedById: session.requestedById,
       },
-      said,
+      {
+        inputTokens: said.inputTokens + said.cachedInputTokens,
+        outputTokens: said.outputTokens,
+        turns: 0,
+      },
     );
   return { workingCount: 0 };
 }
-
-// What a coding tool says it used so far, for this attempt.
-export const reportedUsage = (
-  session: SessionRow,
-  held: Pick<Attempt, "id">,
-  usage: Usage,
-) => ({
-  usage: {
-    ...session.usage,
-    [held.id]: {
-      inputTokens: usage.inputTokens + usage.cachedInputTokens,
-      outputTokens: usage.outputTokens,
-      turns: 0,
-    },
-  },
-});
 
 // Takes a session away from its agent. The agent stops at once and has no
 // model any more; its machine has two minutes to save the work, so nothing a

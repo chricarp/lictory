@@ -24,12 +24,8 @@ assistant name does not change stored identifiers, routes or authorization.
 - Lictory Intelligence is a non-human actor (`lictory-ai`) with no credentials
   and no organization membership. It authors the commits, pull requests and
   discussions it creates. Every run records who requested it.
-- Every organization that uses Work & Spaces uses the instance's model;
-  nothing turns Lictory Intelligence off for it. Before an instance
-  administrator connects a model it sees the setup screen instead of its
-  workspace (see [the instance-setup gate](#the-instance-setup-gate)). An
-  organization that uses only the Factory needs no model: its agents bring
-  their own.
+- An organization chooses its model in **Organization settings → Models**.
+  The installation supplies the default. See [model selection](#model-selection).
 
 ## What an AI approval means
 
@@ -388,45 +384,26 @@ Requests to OpenAI and Azure OpenAI use `store: false`. Other providers have
 no such request parameter; their retention is the operator's agreement with
 that provider (or their own policy, for a self-hosted endpoint).
 
-## The instance-setup gate
+## Model selection
 
-Work & Spaces needs a language model. A fresh installation has none until an
-instance administrator connects one (admin console at `/admin/ai`,
-`lictory ai setup`, or the environment). That is a setup step, not a mode
-Work & Spaces handles:
+An organization can select a shared API key for Litto, reviews, intake,
+summaries and agents in Lictory. Otherwise these use the installation's
+model. Personal connections and coding plans are ineligible. A failed
+provider never causes a switch to another provider.
 
-- **One screen.** Each organization's directory records whether a model is
-  connected (`ai.connected`: the text provider resolves to anything but
-  _disabled_). Until it is, an organization that uses Work & Spaces sees one
-  screen instead of the workspace: "Connect an AI model" with a link to the
-  console for instance administrators, "Lictory is being set up" for everyone
-  else. During setup it comes right after the question what to use Lictory for,
-  and leads back to it.
-- **The Factory alone opens without one.** What needs the model there is left
-  out where it is offered: agents that work in Lictory and the roles that do.
-  Everything else under the gate may assume a model.
-- **It lifts live.** Saving settings refreshes every directory
-  (`refreshAiAvailability`), and synchronization opens every waiting page
-  without a reload.
-- **One refusal.** Server work that needs the model calls `requireModel()`,
-  which refuses with kind `ai_unavailable` and says what an instance
-  administrator does. It fires only before setup, or when the connected
-  settings cannot be used (stored keys that no longer decrypt after the
-  credentials key changed): then the workspace stays open and AI requests
-  fail with that ordinary, retryable error; the console says how to fix it.
-- **No way back to "off".** The language model can be changed, never
-  cleared (no "None" in the console, no `lictory ai off`); `lictory ai check`
-  and `lictory doctor` fail without one.
-- **Failures are failures.** A provider that is down, rate limited, slow or
-  returns invalid output fails that request with an actionable message and a
-  retry. People's work is kept, nothing passes a check because the model
-  failed, and human decisions (approvals, merges, resolutions, overrides)
-  never wait on a model.
+The directory publishes the selected model and provider, without the
+address or credentials. The server checks availability again before
+dispatch. Turning on Work & Spaces without a model takes the administrator
+to Models. Only screens that need a model, such as Litto, ask for setup.
+Organization settings, Factory and people's edits stay available.
+
+Model calls run outside database transactions. See [models and money](models-and-money.md)
+for budget admission, provider outages and usage.
 
 ## Providers
 
-An installation uses one **language model** provider (reviews, proposal
-intake, Litto, titles) and optionally one **speech-to-text** provider
+An installation can supply a default **language model** provider
+and one **speech-to-text** provider
 (dictation). Both come from one catalog (`contracts/ai-provider.ts`): cloud
 providers (OpenAI, Anthropic, Google Gemini and Vertex AI, Azure OpenAI,
 Amazon Bedrock, Mistral, xAI, Groq, DeepSeek, OpenRouter; for speech also
@@ -434,8 +411,7 @@ Deepgram, ElevenLabs, AssemblyAI) and self-hosted servers (Ollama, vLLM,
 LM Studio, llama.cpp, Whisper servers, any OpenAI-compatible endpoint). The
 catalog states each provider's fields, defaults and protocol; the server, the
 admin console and `lictory ai` all read it. Setup is in
-[AI providers](../operations/ai-providers.md). Every organization of the
-instance uses them.
+[AI providers](../operations/ai-providers.md). Dictation remains installation-wide.
 
 Invariants:
 
@@ -444,14 +420,14 @@ Invariants:
   or, when the environment sets none, from instance administrators (admin
   console, `lictory ai setup`), stored in `instance_ai_setting` with keys
   encrypted like delivery credentials. The environment wins and makes the
-  console read-only; `LICTORY_AI_CONSOLE=false` turns console configuration
+  provider fields read-only; `LICTORY_AI_CONSOLE=false` turns console configuration
   off, and then the API and worker refuse to start until the environment
   connects a model. Without `LICTORY_AI_PROVIDER`, `OPENAI_API_KEY` selects OpenAI as
   before, and setting a new variable without a provider is an error rather
   than a guess.
-- **Who chooses endpoints.** Only the operator (environment) and instance
-  administrators (console, CLI) set endpoints; organization members and
-  administrators never do, and no request carries one. Endpoints typed in the
+- **Who chooses endpoints.** The operator and instance administrators set
+  installation endpoints. Organization connections use the gateway’s address
+  checks, including when Lictory calls them directly. Endpoints typed in the
   console go through a fetch that resolves the host and refuses link-local
   and cloud metadata addresses (where the machine's own credentials live) and
   follows no redirect. Environment endpoints are the operator's own and are

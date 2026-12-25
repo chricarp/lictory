@@ -270,7 +270,7 @@ An agent runs in one of two workplaces:
 
 Hosted sessions are agent sessions: the same statuses, leases, event log,
 thread, approval requests, retry and cancel, shown in the same Factory. They
-run on the instance's model, within a step and time budget per session and a
+run on the organization's selected model, within a step and time budget per session and a
 concurrency limit per organization. A session whose model cannot be used
 fails before any content is sent.
 

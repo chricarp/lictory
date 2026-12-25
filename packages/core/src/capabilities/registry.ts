@@ -94,7 +94,7 @@ export const capabilities: readonly AnyCapability[] = [
   ...inPart("factory", connectorCapabilities),
   ...inPart("factory", machineCapabilities),
   ...inPart("factory", environmentCapabilities),
-  ...inPart("factory", modelCapabilities),
+  ...modelCapabilities,
   ...inPart("factory", liveWorkspaceCapabilities),
   ...inPart("work", channelCapabilities),
   ...inPart("factory", codeCapabilities),

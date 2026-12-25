@@ -20,7 +20,7 @@ bun scripts/drive.ts spaces --out <dir>
 - ID: `home`
 - Route: `/$org`
 - Addresses: `/$org`
-- Browser specs: [accessibility.spec.ts](../../tests/platform/accessibility.spec.ts), [channels.spec.ts](../../tests/platform/channels.spec.ts), [factory.spec.ts](../../tests/platform/factory.spec.ts), [instance-setup.setup.spec.ts](../../tests/platform/instance-setup.setup.spec.ts), [organization-deletion.spec.ts](../../tests/platform/organization-deletion.spec.ts), [parts.spec.ts](../../tests/platform/parts.spec.ts), [two-factor.spec.ts](../../tests/platform/two-factor.spec.ts)
+- Browser specs: [accessibility.spec.ts](../../tests/platform/accessibility.spec.ts), [channels.spec.ts](../../tests/platform/channels.spec.ts), [factory.spec.ts](../../tests/platform/factory.spec.ts), [organization-deletion.spec.ts](../../tests/platform/organization-deletion.spec.ts), [parts.spec.ts](../../tests/platform/parts.spec.ts), [two-factor.spec.ts](../../tests/platform/two-factor.spec.ts)
 - Seed helpers: `seedItem`, `seedWorkspace` ([seed.ts](../../tests/helpers/seed.ts)); `createPage`, `createSpace` ([knowledge.ts](../../tests/helpers/knowledge.ts)); `seedAgent`, `seedMachine`, `seedRepository` ([factory.ts](../../tests/helpers/factory.ts))
 
 ## Inbox
@@ -37,7 +37,7 @@ bun scripts/drive.ts spaces --out <dir>
 - Route: `/$org/intelligence`
 - Addresses: `/$org/intelligence`, `/$org/intelligence/$chat`
 - Browser specs: [ai-provider.spec.ts](../../tests/platform/ai-provider.spec.ts), [instance-setup.setup.spec.ts](../../tests/platform/instance-setup.setup.spec.ts), [intelligence-background.spec.ts](../../tests/platform/intelligence-background.spec.ts), [intelligence-status.spec.ts](../../tests/platform/intelligence-status.spec.ts), [litto-pages.spec.ts](../../tests/platform/litto-pages.spec.ts)
-- Seed helpers: `seedItem`, `seedWorkspace` ([seed.ts](../../tests/helpers/seed.ts)); `createPage`, `createSpace` ([knowledge.ts](../../tests/helpers/knowledge.ts))
+- Seed helpers: `seedItem`, `seedWorkspace` ([seed.ts](../../tests/helpers/seed.ts)); `seedModels` ([model-settings.ts](../../tests/helpers/model-settings.ts)); `createPage`, `createSpace` ([knowledge.ts](../../tests/helpers/knowledge.ts))
 
 ## Projects
 

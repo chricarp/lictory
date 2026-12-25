@@ -32,6 +32,7 @@ const providerInput = z.object({
   clientSecret: field,
 });
 export const aiSettingsInput = z.object({
+  machines: z.boolean().optional(),
   // Lictory needs a language model: the text provider is never cleared.
   text: providerInput,
   // "default": live OpenAI dictation when text goes to OpenAI, otherwise off.

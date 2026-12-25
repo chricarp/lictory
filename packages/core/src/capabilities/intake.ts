@@ -9,7 +9,7 @@ import {
   type IntakeKnowledge,
 } from "@lictory/core/ai/intake";
 import { capabilitiesOf } from "@lictory/core/contracts/protocol";
-import { requireModel } from "@lictory/core/domain/ai";
+import { requireWorkModel } from "@lictory/core/gateway/models";
 import { directory } from "@lictory/core/domain/service";
 import {
   composeIntelligenceContext,
@@ -104,8 +104,8 @@ const draftProposals = defineCapability({
         "forbidden",
         `Your disciplines in ${project.key} cannot create proposals. Ask a project administrator for a discipline that edits specifications.`,
       );
-    // Nothing is converted or read while the instance has no usable model.
-    requireModel();
+    // Nothing is converted or read while the organization has no usable model.
+    await requireWorkModel(ctx.db, input.organizationId);
 
     const material: { label: string; text: string }[] = [];
     for (const item of input.sources)
@@ -163,7 +163,17 @@ const draftProposals = defineCapability({
 
     // The provider call runs outside any transaction; the organization's
     // policy was checked just above, with the person's current access.
-    const drafter = ctx.proposalDrafter ?? (await createProposalDrafter());
+    const drafter =
+      ctx.proposalDrafter ??
+      (await createProposalDrafter({
+        call: {
+          db: ctx.db,
+          organizationId: input.organizationId,
+          projectId: project.id,
+          requestedById: userId,
+          purpose: "analysis",
+        },
+      }));
     let output;
     try {
       output = await drafter.draft({

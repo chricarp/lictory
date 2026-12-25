@@ -14,13 +14,9 @@ import type {
   CapabilityContext,
   Principal,
 } from "@lictory/core/capabilities/core";
+import { workModel } from "@lictory/core/ai/work-model";
 import { noEffects } from "@lictory/core/capabilities/core";
-import {
-  aiConfigured,
-  languageModel,
-  providerOptions,
-  requireModel,
-} from "@lictory/core/ai/provider";
+import { providerOptions } from "@lictory/core/ai/provider";
 import {
   describeProviderError,
   isProviderError,
@@ -54,12 +50,7 @@ import {
   replayable,
   runCapability,
 } from "@lictory/core/factory/hosted/tools";
-import {
-  limits,
-  hostedPhases,
-  tokenCount,
-  type SessionUsage,
-} from "@lictory/core/factory/protocol";
+import { limits, hostedPhases } from "@lictory/core/factory/protocol";
 import {
   renewHostedLease,
   type RunnerRow,
@@ -68,7 +59,6 @@ import {
   appendHostedEvents,
   completeHostedRun,
   parkHostedSession,
-  runUsage,
   startHostedRun,
 } from "@lictory/core/factory/sessions";
 import type { SessionRow } from "@lictory/core/factory/store";
@@ -137,10 +127,6 @@ export async function runHostedSession(
   const config = options.config ?? hostedConfig();
   const started = Date.now();
   let sequence = work.session.runnerSequence;
-  // The run's usage after this execution's latest model step; every write
-  // after it carries it (the stored total survives parking).
-  let usage: SessionUsage | undefined;
-
   // The lease: renewed while the session runs; a cancel (or a lost lease)
   // aborts the step in flight. Writes are fenced by the lease anyway.
   const lost = new AbortController();
@@ -213,15 +199,7 @@ export async function runHostedSession(
       data: event.data,
     }));
     try {
-      return await appendHostedEvents(
-        db,
-        runner,
-        sessionId,
-        leaseToken,
-        batch,
-        undefined,
-        usage,
-      );
+      return await appendHostedEvents(db, runner, sessionId, leaseToken, batch);
     } catch (error) {
       sequence -= batch.length;
       if (isLeaseLost(error)) throw new Lost();
@@ -239,7 +217,6 @@ export async function runHostedSession(
         summary: text.summary?.slice(0, limits.text),
         error: text.error?.slice(0, 4000),
         lastSeq: sequence,
-        usage,
       });
     } catch (error) {
       if (isLeaseLost(error)) throw new Lost();
@@ -253,14 +230,7 @@ export async function runHostedSession(
   };
   const park = async () => {
     try {
-      await parkHostedSession(
-        db,
-        runner,
-        sessionId,
-        leaseToken,
-        undefined,
-        usage,
-      );
+      await parkHostedSession(db, runner, sessionId, leaseToken);
     } catch (error) {
       if (isLeaseLost(error)) throw new Lost();
       throw error;
@@ -305,11 +275,6 @@ export async function runHostedSession(
       if (session.leaseToken !== leaseToken) throw new Lost();
       if (session.status === "waiting") return await park();
       if (session.status !== "running") throw new Lost();
-      // Before any content is sent.
-      if (!aiConfigured())
-        return await fail(
-          `${agent.name} works with Lictory Intelligence, which has no usable AI model. An instance administrator fixes it at /admin/ai.`,
-        );
       if (agent.archivedAt)
         return await fail(`${agent.name} was archived, so it stopped.`);
       const capabilities = hostedCapabilities(principalFor(state));
@@ -361,7 +326,20 @@ export async function runHostedSession(
       let step: Awaited<ReturnType<typeof modelStep>>;
       try {
         step = await modelStep({
-          model: options.model ?? (await modelFor(agent.model)),
+          model: (
+            await workModel(
+              {
+                db,
+                organizationId,
+                projectId: session.projectId,
+                requestedById: session.requestedById,
+                sessionId,
+                agentId: agent.id,
+                purpose: "hosted",
+              },
+              options.model,
+            )
+          ).model,
           system: hostedSystemPrompt({
             agent: {
               name: agent.name,
@@ -397,17 +375,6 @@ export async function runHostedSession(
             : `The model call failed: ${error instanceof Error ? error.message : String(error)}`,
         );
       }
-      // This execution's latest total, or the stored one when it has
-      // none yet (a step's usage may still wait for its first write).
-      const before = usage ?? runUsage(session);
-      usage = {
-        inputTokens: (before?.inputTokens ?? 0) + step.usage.inputTokens,
-        outputTokens: (before?.outputTokens ?? 0) + step.usage.outputTokens,
-        turns: (before?.turns ?? 0) + 1,
-        ...((step.usage.model ?? before?.model)
-          ? { model: step.usage.model ?? before?.model }
-          : {}),
-      };
       const calls: ToolCall[] = [];
       const events: { type: string; data: Record<string, unknown> }[] = [];
       if (step.reasoning.trim())
@@ -811,12 +778,6 @@ function principalFor(state: State): Principal {
 
 // --------------------------------------------------------------- the model
 
-// The instance's provider, with the agent's model when it names one.
-async function modelFor(model: string | null) {
-  const config = requireModel();
-  return languageModel(model ? { ...config, model } : config);
-}
-
 type StepCall = {
   callId: string;
   name: string;
@@ -909,17 +870,7 @@ async function modelStep(input: {
       "unavailable",
       "The AI provider cut the agent's answer short. Retry the session.",
     );
-  // Lictory prices nothing: tokens and the model only.
-  const [total, response] = await Promise.all([
-    result.totalUsage,
-    result.response,
-  ]);
-  const usage = {
-    inputTokens: tokenCount(total.inputTokens),
-    outputTokens: tokenCount(total.outputTokens),
-    model: response.modelId ? response.modelId.slice(0, 200) : undefined,
-  };
-  return { text, reasoning, calls, usage };
+  return { text, reasoning, calls };
 }
 
 // The model sees a connector tool's description and input, never its

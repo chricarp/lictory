@@ -241,9 +241,9 @@ Node access in pages; everything else opens in the browser.
 
 ## Failure without agents or code hosts
 
-Channels, Work and Spaces work with no agent, machine or code host configured
-(they need a model: see [the instance-setup
-gate](ai.md#the-instance-setup-gate)). Agents and code work without Channels,
+Channels, Work and Spaces work with no agent, machine or code host configured.
+Litto and reviews need a [model](ai.md#model-selection).
+Agents and code work without Channels,
 Work and Spaces, and without a model of the instance. An organization uses
 either [part](parts.md) or both. Where agents or code changes are offered and
 something is missing, the page says what to connect instead of failing. Turning

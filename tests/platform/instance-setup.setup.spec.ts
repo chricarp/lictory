@@ -5,13 +5,12 @@ import postgres from "postgres";
 import * as s from "@lictory/core/db/schema";
 import { consentStatePath } from "../consent-setup";
 import { clientAddress } from "../helpers/client-address";
-import { seedWorkspace, signIn } from "../helpers/seed";
+import { encryptSecret } from "@lictory/core/gateway/providers";
+import { seedModels } from "../helpers/model-settings";
+import { seedWorkspace, signIn, withDb } from "../helpers/seed";
 
-// Instance setup: a server whose environment configures no AI model
-// (scripts/test-e2e.ts runs *.setup.spec.ts that way) shows every
-// organization its setup screen until an instance administrator connects one
-// in the admin console; then the workspace opens by itself. The provider is
-// the browser suite's scripted one (scripts/e2e-fakes/openai.ts) behind a
+// Only Litto asks for a model until an administrator selects one.
+// The installation provider is the browser suite's scripted one (scripts/e2e-fakes/openai.ts) behind a
 // custom base URL, for text and for dictation by recorded clips; Chromium's
 // fake microphone speaks into the composer. See
 // docs/operations/ai-providers.md.
@@ -44,7 +43,7 @@ async function sentToProvider() {
   return (await response.json()) as { at: string; body: string }[];
 }
 
-test("before a model is connected members wait on the setup screen; an instance administrator connects one, and Lictory opens for everyone", async ({
+test("Work setup leaves settings and Factory open, and the installation administrator can share a model with machines", async ({
   page,
   browser,
 }) => {
@@ -66,26 +65,77 @@ test("before a model is connected members wait on the setup screen; an instance 
   } finally {
     await client.end();
   }
-  // A member sees one screen, not a workspace of disabled controls.
+  // Only Litto needs a model to open.
   const memberContext = await browser.newContext({
     storageState: consentStatePath,
     extraHTTPHeaders: { "x-forwarded-for": clientAddress() },
   });
   const memberPage = await memberContext.newPage();
   await signIn(memberPage, member.email);
-  await memberPage.goto(`/${seeded.slug}`);
+  await memberPage.goto(`/${seeded.slug}/intelligence`);
   await expect(
-    memberPage.getByRole("heading", { name: "Lictory is being set up" }),
+    memberPage.getByRole("heading", { name: "Litto needs a model" }),
   ).toBeVisible();
-  await expect(memberPage.getByRole("navigation")).toHaveCount(0);
+  await expect(memberPage.getByRole("navigation").first()).toBeVisible();
 
-  // The instance administrator is sent to the console.
+  await seeded.setParts({ factory: true, work: false });
   await signIn(page, owner.email);
-  await page.goto(`/${seeded.slug}`);
+  const root = "/" + seeded.slug;
+  await page.goto(root + "/settings/general");
+  await page.getByRole("switch", { name: "Work & Spaces" }).click();
+  await expect(page).toHaveURL(/settings\/models$/);
   await expect(
-    page.getByRole("heading", { name: "Connect an AI model" }),
+    page.getByText("Choose a model for Work & Spaces"),
   ).toBeVisible();
-  await page.getByRole("link", { name: "Connect a model" }).click();
+  await page.goto(root + "/factory/agents");
+  await expect(
+    page.getByRole("heading", { name: "Agents", exact: true }).first(),
+  ).toBeVisible();
+  await page.goto(root + "/settings/general");
+  await page.getByRole("switch", { name: "Work & Spaces" }).click();
+  await page
+    .getByRole("dialog")
+    .getByRole("button", { name: "Turn off" })
+    .click();
+  const id = await seedModels(seeded);
+  const row = { id, organizationId: seeded.organizationId };
+  await withDb(async (db) => {
+    await db
+      .update(s.modelConnection)
+      .set({ secret: encryptSecret(row, "test-shared-key") })
+      .where(eq(s.modelConnection.id, id));
+  });
+  await page.getByRole("switch", { name: "Work & Spaces" }).click();
+  await expect(
+    page.getByRole("button", { name: "Use for Litto and Work & Spaces" }),
+  ).toBeVisible();
+  await expect(page.getByText(/You can use Studio for Litto/)).toBeVisible();
+  await page
+    .getByRole("button", { name: "Use for Litto and Work & Spaces" })
+    .click();
+  await page.getByRole("button", { name: "Use model" }).click();
+  await expect(page.getByText("Used by Litto and Work & Spaces")).toBeVisible();
+  await memberPage.goto(root + "/intelligence");
+  await expect(
+    memberPage.getByRole("textbox", { name: "Message Litto" }),
+  ).toBeVisible();
+  const second = await seedWorkspace({
+    name: "Builders",
+    key: "BLD",
+    users: ["Bo"],
+    parts: { work: false, factory: true },
+  });
+  const builders = await browser.newPage({
+    storageState: consentStatePath,
+    extraHTTPHeaders: { "x-forwarded-for": clientAddress() },
+  });
+  await signIn(builders, second.owner.email);
+  const home = "/" + second.slug;
+  await builders.goto(home);
+  await expect(builders.locator("[data-setup-step=model]")).toContainText(
+    "To do",
+  );
+  await page.goto("/admin/ai");
   await expect(page).toHaveURL(/\/admin\/ai$/);
   await expect(
     page.getByRole("heading", { name: "Language model" }),
@@ -136,9 +186,48 @@ test("before a model is connected members wait on the setup screen; an instance 
   await expect(text.getByLabel("API key", { exact: true })).toHaveValue("");
   await expect(page.getByText("e2e-console-key")).toHaveCount(0);
 
-  // The member's open page lifts by itself.
+  await builders.goto(home + "/settings/models");
   await expect(
-    memberPage.getByRole("heading", { name: "Lictory is being set up" }),
+    builders.getByText(/Provided by this installation/),
+  ).toBeVisible();
+  await expect(builders.getByText("In Lictory only")).toBeVisible();
+  await expect(
+    builders.getByRole("button", { name: "Edit", exact: true }),
+  ).toHaveCount(0);
+  await expect(builders.locator("#model-connections")).not.toContainText(
+    provider(),
+  );
+  await expect(builders.locator("#model-connections")).not.toContainText(
+    "e2e-console-key",
+  );
+  await page
+    .getByRole("checkbox", { name: /Allow agents on machines/ })
+    .check();
+  await page.getByRole("button", { name: "Save", exact: true }).click();
+  await expect(
+    page.getByRole("button", { name: "Save", exact: true }),
+  ).toBeEnabled();
+  await builders.goto(home);
+  await expect(builders.locator("[data-setup-step=model]")).toHaveAttribute(
+    "data-done",
+    "true",
+  );
+  await builders.close();
+  await page.goto(root + "/settings/models");
+  await expect(page.getByText("Available on machines")).toBeVisible();
+  await page
+    .getByRole("button", { name: "Use for Litto and Work & Spaces" })
+    .click();
+  await page.getByRole("button", { name: "Use model" }).click();
+  await expect(page.locator("#model-connections")).toContainText(
+    "e2e-scripted",
+  );
+  await expect(
+    page.getByRole("button", { name: "Change model for Work & Spaces" }),
+  ).toHaveCount(0);
+  // Changing the installation never overwrites an organization's explicit choice.
+  await expect(
+    memberPage.getByRole("heading", { name: "Litto needs a model" }),
   ).toBeHidden({ timeout: 30_000 });
   await expect(memberPage.getByRole("navigation").first()).toBeVisible();
   await memberContext.close();
@@ -148,7 +237,7 @@ test("before a model is connected members wait on the setup screen; an instance 
   const settings = page.locator("#ai");
   await expect(settings.getByRole("switch")).toHaveCount(0);
   await expect(
-    settings.getByText(/OpenAI models through the operator's gateway/),
+    settings.getByText(/OpenAI models through a gateway/),
   ).toBeVisible();
   await expect(
     settings.getByText(/Short clips via this server to OpenAI/),

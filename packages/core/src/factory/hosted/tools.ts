@@ -150,7 +150,6 @@ export const toolFamilies = {
     tools: [
       "listAgentSessions",
       "getAgentSession",
-      "getAgentUsage",
       "listAgentSessionEvents",
       "listAgentApprovalsWaiting",
       "startAgentSession",

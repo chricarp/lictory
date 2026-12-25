@@ -28,6 +28,8 @@ import {
   type TextProvider,
   type TranscriptionProvider,
 } from "@lictory/core/contracts/ai-provider";
+import { Checkbox } from "@lictory/ui/checkbox";
+import { Switch } from "@lictory/ui/switch";
 import { Button } from "@lictory/ui/button";
 import {
   DropdownSelect,
@@ -160,10 +162,60 @@ export function AiSettings() {
       />
     </HostModelServer.Provider>
   ) : (
-    <AiSettingsReadOnly view={data} />
+    <>
+      <AiSettingsReadOnly view={data} />
+      {data.text.state === "configured" && (
+        <MachineAccess view={data} reload={reload} />
+      )}
+    </>
   );
 }
 
+const machineLabel =
+  "Allow agents on machines to use this model at the installation’s expense.";
+function MachineAccess({
+  view,
+  reload,
+}: {
+  view: AiSettingsView;
+  reload: () => void;
+}) {
+  const [error, setError] = useState<string>();
+  const [saving, setSaving] = useState(false);
+  return (
+    <SettingsSection
+      title="Agents on machines"
+      icon={<Sparkles />}
+      id="ai-machines"
+    >
+      <SettingsBody>
+        <label className="flex items-center justify-between gap-3 text-[13px]">
+          {machineLabel}
+          <Switch
+            checked={view.machines}
+            disabled={saving}
+            onCheckedChange={async (machines) => {
+              setSaving(true);
+              setError(undefined);
+              try {
+                await adminRequest("/ai/machines", {
+                  method: "PUT",
+                  body: { machines },
+                });
+                reload();
+              } catch (e) {
+                setError(message(e));
+              } finally {
+                setSaving(false);
+              }
+            }}
+          />
+        </label>
+        <InlineError>{error}</InlineError>
+      </SettingsBody>
+    </SettingsSection>
+  );
+}
 function Current({
   text,
   dictation,
@@ -385,7 +437,7 @@ function Report({ report }: { report: AiCheckReport }) {
         {report.ok
           ? "These providers work with Lictory Intelligence."
           : report.text.state === "disabled"
-            ? "No language model is connected: Lictory stays on its setup screen."
+            ? "No installation model is connected. Organizations can choose a shared key in Models."
             : report.text.state === "invalid"
               ? "Fix the problems above before Lictory Intelligence can use this model."
               : "Some Lictory Intelligence features will fail with these settings."}
@@ -416,6 +468,7 @@ function AiSettingsForm({
     }),
     [view],
   );
+  const [machines, setMachines] = useState(view.machines);
   const [form, setForm] = useState<Form>(initial);
   const [removed, setRemoved] = useState<Set<string>>(new Set());
   const [busy, setBusy] = useState<"test" | "save" | null>(null);
@@ -462,7 +515,10 @@ function AiSettingsForm({
           }),
         );
       else {
-        await adminRequest("/ai", { method: "PUT", body });
+        await adminRequest("/ai", {
+          method: "PUT",
+          body: { ...body, machines },
+        });
         onSaved("Saved. Takes effect within seconds.");
       }
     } catch (e) {
@@ -478,7 +534,7 @@ function AiSettingsForm({
         id="ai-provider"
         icon={<Sparkles />}
         title="Language model"
-        description="Litto, hosted agents, reviews and proposal intake use it. No fallback provider."
+        description="The default for Litto, reviews and agents in Lictory. Organizations can choose a shared key instead."
       >
         <ProviderEditor
           values={form.text}
@@ -486,6 +542,15 @@ function AiSettingsForm({
           storedSet={(f) => storedSet("text", f)}
           onRemove={(f) => setRemoved((r) => new Set(r).add(`text.${f}`))}
         />
+        <SettingsBody className="border-t">
+          <label className="flex items-center gap-2.5 text-[13px]">
+            <Checkbox
+              checked={machines}
+              onCheckedChange={(checked) => setMachines(checked === true)}
+            />
+            {machineLabel}
+          </label>
+        </SettingsBody>
       </SettingsSection>
       <SettingsSection
         id="ai-dictation"

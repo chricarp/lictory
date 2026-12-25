@@ -202,31 +202,8 @@ export type SessionUsage = z.infer<typeof sessionUsage>;
 export const tokenCount = (n: unknown) =>
   typeof n === "number" && Number.isFinite(n) && n > 0 ? Math.round(n) : 0;
 
-// An agent's usage is summed over this many days (its sessions started
-// since then).
+// The agent page shows the current UTC day and the preceding six.
 export const USAGE_DAYS = 7;
-
-// Several runs' usage together: the model when they all name the same one,
-// the cost only when every run reported one, the turns only when every run
-// that used tokens did (a harness that counts none reports 0). Null for none.
-export function sumUsage(runs: readonly SessionUsage[]): SessionUsage | null {
-  if (!runs.length) return null;
-  const models = new Set(runs.map((r) => r.model));
-  const model = models.size === 1 ? runs[0]!.model : undefined;
-  const priced = runs.every((r) => r.costUsd !== undefined);
-  const counted = runs.every(
-    (r) => r.turns > 0 || r.inputTokens + r.outputTokens === 0,
-  );
-  return {
-    inputTokens: runs.reduce((n, r) => n + r.inputTokens, 0),
-    outputTokens: runs.reduce((n, r) => n + r.outputTokens, 0),
-    turns: counted ? runs.reduce((n, r) => n + r.turns, 0) : 0,
-    ...(model ? { model } : {}),
-    ...(priced
-      ? { costUsd: runs.reduce((n, r) => n + (r.costUsd ?? 0), 0) }
-      : {}),
-  };
-}
 
 // Repository addresses a machine may clone: https or ssh, never with
 // credentials embedded (they would be stored and shown to everyone).

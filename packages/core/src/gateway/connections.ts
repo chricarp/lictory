@@ -1,9 +1,12 @@
 import { and, asc, eq, isNotNull, isNull, ne, sql } from "drizzle-orm";
+import { textProviders } from "@lictory/core/contracts/ai-provider";
+import { aiProvider } from "@lictory/core/ai/provider-settings";
 import * as s from "@lictory/core/db/schema";
 import { recordAuditEvent, type AuditRecord } from "@lictory/core/domain/audit";
 import { DomainError } from "@lictory/core/domain/errors";
 import {
   authorize,
+  lock,
   isAdmin,
   type Database,
   type Tx,
@@ -13,6 +16,14 @@ import {
   present,
   projectAgent,
 } from "@lictory/core/factory/store";
+import { writeDirectoryProjection } from "@lictory/core/domain/projections";
+import {
+  canServeWork,
+  installation,
+  installationId,
+  isInstallation,
+  machineAccess,
+} from "@lictory/core/gateway/models";
 import { closeBreaker } from "@lictory/core/gateway/breaker";
 import { wakeWaiting } from "@lictory/core/gateway/budgets";
 import {
@@ -98,6 +109,9 @@ export type ModelConnectionView = {
   name: string;
   // Null: the organization's.
   owner: { id: string; name: string } | null;
+  installation: boolean;
+  workModel: string | null;
+  canServeWork: boolean;
   enabled: boolean;
   // Why it does not work, in plain words, or null.
   problem: string | null;
@@ -185,6 +199,24 @@ async function viewsOf(
       ),
     )
     .orderBy(asc(sql`lower(${s.modelConnection.name})`));
+  const config = aiProvider();
+  const shared =
+    config && installation(organizationId, await machineAccess(db), config);
+  if (shared && (!connectionId || connectionId === shared.id)) {
+    const [breaker] = await db
+      .select()
+      .from(s.breaker)
+      .where(
+        and(
+          eq(s.breaker.organizationId, organizationId),
+          eq(s.breaker.kind, "model"),
+          eq(s.breaker.key, shared.id),
+        ),
+      );
+    if (!rows.some(({ row }) => row.workModel))
+      shared.workModel = shared.models[0]!.id;
+    rows.unshift({ row: shared, owner: null, breaker: breaker ?? null });
+  }
   const visible = rows.filter(
     ({ row }) => row.ownerId === null || stepsOf(viewer, row).length > 0,
   );
@@ -226,29 +258,36 @@ async function viewsOf(
       agents: agents
         .filter((a) => a.connectionId === row.id)
         .map(({ id, name }) => ({ id, name })),
-      steps: stepsOf(viewer, row),
+      installation: isInstallation(row),
+      workModel: row.workModel,
+      canServeWork: isInstallation(row) || canServeWork(row),
+      steps: isInstallation(row) ? [] : stepsOf(viewer, row),
       provider: theirs ? null : row.provider,
       providerLabel: theirs
         ? null
-        : row.provider === "plan" && row.codingTool
-          ? (codingTools[row.codingTool].plan?.label ?? facts.label)
-          : facts.label,
+        : isInstallation(row) && config
+          ? textProviders[config.provider].label
+          : row.provider === "plan" && row.codingTool
+            ? (codingTools[row.codingTool].plan?.label ?? facts.label)
+            : facts.label,
       codingTool: theirs ? null : row.codingTool,
-      compatibleTools: theirs
-        ? []
-        : codingToolIds.filter((tool) =>
-            pastGateway(row.provider)
-              ? row.codingTool === tool
-              : codingTools[tool].wires.some((w) => row.wires.includes(w)),
-          ),
+      compatibleTools:
+        theirs || !row.enabled
+          ? []
+          : codingToolIds.filter((tool) =>
+              pastGateway(row.provider)
+                ? row.codingTool === tool
+                : codingTools[tool].wires.some((w) => row.wires.includes(w)),
+            ),
       models: theirs ? [] : row.models.map((m) => modelView(row, m)),
-      settings: mayChange(viewer, row)
-        ? {
-            baseUrl: row.baseUrl,
-            wires: row.wires,
-            hasKey: row.secret !== null,
-          }
-        : null,
+      settings:
+        !isInstallation(row) && mayChange(viewer, row)
+          ? {
+              baseUrl: row.baseUrl,
+              wires: row.wires,
+              hasKey: row.secret !== null,
+            }
+          : null,
       signIns:
         row.provider === "plan" && stepsOf(viewer, row).length
           ? machines.flatMap((machine): PlanSignInView[] => {
@@ -497,6 +536,7 @@ export async function connectModel(
     id,
     organizationId,
     secret: key ? encryptSecret({ id, organizationId }, key) : null,
+    workModel: null,
     enabled: true,
     problem: null,
     checkedAt: null,
@@ -567,6 +607,11 @@ export async function lockAgentConnection(
   connectionId: string | null | undefined,
 ) {
   if (!connectionId) return null;
+  if (connectionId === installationId(organizationId)) {
+    const shared = installation(organizationId, await machineAccess(tx));
+    if (!shared?.enabled) throw notFound();
+    return shared;
+  }
   const row = await readRow(tx, organizationId, connectionId, true);
   if (row.ownerId !== null && row.ownerId !== userId) throw notFound();
   return row;
@@ -680,6 +725,14 @@ export async function updateModelConnection(
         "conflict",
         "Somebody else changed this connection just now. Look at it again first.",
       );
+    if (
+      row.workModel &&
+      (!canServeWork(next) ||
+        !next.models.some((m) => m.id === row.workModel) ||
+        moved ||
+        !next.wires.includes(row.wires[0]!))
+    )
+      invalid("Choose another model for Litto and Work & Spaces first.");
     if (next.enabled)
       for (const agent of await agentsNaming(tx, row)) {
         const broken = fitProblem(agent, next);
@@ -776,6 +829,8 @@ export function removeModelConnection(
     const who = await viewer(tx, userId, organizationId);
     const row = await readRow(tx, organizationId, connectionId, true);
     requireStep(who, row, "remove");
+    if (row.workModel)
+      invalid("Choose another model for Litto and Work & Spaces first.");
     // An administrator who ends a colleague's own one cannot change that
     // person's agents first.
     const theirs = row.ownerId !== null && row.ownerId !== userId;
@@ -851,6 +906,59 @@ export function signOutModelConnection(
     if (machines)
       await audit(tx, userId, "model_connection.signed_out", row, { machines });
     return oneView(tx, who, row);
+  });
+}
+
+export async function chooseWorkModel(
+  db: Database,
+  userId: string,
+  input: { organizationId: string; connectionId: string; model: string },
+) {
+  const { organizationId, connectionId, model } = input;
+  return db.transaction(async (tx) => {
+    await lock(tx, organizationId);
+    requireKind(await viewer(tx, userId, organizationId), null);
+    const shared = connectionId === installationId(organizationId);
+    const row = shared
+      ? installation(organizationId, false)
+      : await readRow(tx, organizationId, connectionId, true);
+    if (
+      !row ||
+      (!shared && !canServeWork(row)) ||
+      !row.models.some((m) => m.id === model)
+    )
+      throw new DomainError(
+        "validation",
+        "Choose the installation model or a shared connection with an API key.",
+      );
+    await tx
+      .update(s.modelConnection)
+      .set({ workModel: null })
+      .where(
+        and(
+          eq(s.modelConnection.organizationId, organizationId),
+          isNotNull(s.modelConnection.workModel),
+        ),
+      );
+    if (!shared)
+      await tx
+        .update(s.modelConnection)
+        .set({ workModel: model })
+        .where(
+          and(
+            eq(s.modelConnection.organizationId, organizationId),
+            eq(s.modelConnection.id, connectionId),
+          ),
+        );
+    await recordAuditEvent(tx, {
+      organizationId,
+      actor: { id: userId },
+      action: "model_connection.work",
+      target: target(row),
+      detail: { model },
+    });
+    await writeDirectoryProjection(tx, organizationId);
+    return { connectionId, model };
   });
 }
 

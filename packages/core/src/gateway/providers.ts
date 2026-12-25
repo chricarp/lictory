@@ -1,3 +1,5 @@
+import { isInstallation } from "@lictory/core/gateway/models";
+import { requireModel } from "@lictory/core/ai/provider-settings";
 import { createSign } from "node:crypto";
 import { z } from "zod";
 import {
@@ -44,12 +46,31 @@ export const encryptSecret = (
   row: Pick<ConnectionRow, "id" | "organizationId">,
   secret: string,
 ) => encryptCredential(aad(row), secret);
-export const endpointOf = (row: ConnectionRow): Endpoint => ({
-  provider: row.provider,
-  baseUrl: row.baseUrl,
-  network: networkOf(row.ownerId !== null),
-  secret: row.secret ? decryptCredential<string>(aad(row), row.secret) : null,
-});
+export function endpointOf(row: ConnectionRow): Endpoint {
+  if (isInstallation(row)) {
+    const config = requireModel();
+    const baseUrl =
+      config.provider === "google"
+        ? config.baseURL.replace(/\/$/, "") + "/openai"
+        : config.provider === "vertex"
+          ? `${config.baseURL}/v1/projects/${config.project}/locations/${config.location}/endpoints/openapi`
+          : config.baseURL;
+    return {
+      provider: row.provider,
+      baseUrl,
+      network: "private",
+      secret: config.googleCredentials
+        ? JSON.stringify(config.googleCredentials)
+        : (config.apiKey ?? null),
+    };
+  }
+  return {
+    provider: row.provider,
+    baseUrl: row.baseUrl,
+    network: networkOf(row.ownerId !== null),
+    secret: row.secret ? decryptCredential<string>(aad(row), row.secret) : null,
+  };
+}
 export type Path =
   "messages" | "count_tokens" | "responses" | "chat" | "models";
 export const wirePaths = {
@@ -209,7 +230,16 @@ export const withoutSecret = (text: string, secret: string | null) =>
   secret ? text.replaceAll(secret, "***") : text;
 
 /** Hold only a possible prefix at a chunk boundary. Match bytes without decoding partial UTF-8. */
-export function redactStream(secret: string | null) {
+export function redactStream(
+  secret: string | null,
+  privateHost?: string,
+): (chunk?: Buffer) => Buffer {
+  if (privateHost) {
+    const key = redactStream(secret);
+    const host = redactStream(privateHost);
+    return (chunk) =>
+      chunk ? host(key(chunk)) : Buffer.concat([host(key()), host()]);
+  }
   const key = Buffer.from(secret ?? "");
   let pending = Buffer.alloc(0);
   return (chunk?: Buffer): Buffer => {

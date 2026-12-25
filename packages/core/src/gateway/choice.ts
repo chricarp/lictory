@@ -1,6 +1,11 @@
 import { and, eq, isNull } from "drizzle-orm";
 import * as s from "@lictory/core/db/schema";
 import type { Database, Tx } from "@lictory/core/domain/service";
+import {
+  installation,
+  isInstallation,
+  machineAccess,
+} from "@lictory/core/gateway/models";
 import { toolOf } from "@lictory/core/factory/machines/base";
 import { harnessLabels, type HarnessId } from "@lictory/core/factory/protocol";
 import {
@@ -59,6 +64,7 @@ export function fitProblem(
     return `The model connection ${connection.name} is turned off.`;
   if (
     providerFacts[connection.provider].secret === "required" &&
+    !isInstallation(connection) &&
     !connection.secret
   )
     return `The model connection ${connection.name} has no key. Enter it again.`;
@@ -128,8 +134,8 @@ export function chooseConnection(
   };
 }
 
-export const connectionsOf = (tx: Database | Tx, organizationId: string) =>
-  tx
+export async function connectionsOf(tx: Database | Tx, organizationId: string) {
+  const rows = await tx
     .select()
     .from(s.modelConnection)
     .where(
@@ -139,6 +145,9 @@ export const connectionsOf = (tx: Database | Tx, organizationId: string) =>
       ),
     )
     .orderBy(s.modelConnection.createdAt, s.modelConnection.id);
+  const shared = installation(organizationId, await machineAccess(tx));
+  return shared?.enabled ? [...rows, shared] : rows;
+}
 
 // What each agent that can run on a machine gets for its owner's work.
 export async function agentChoices(

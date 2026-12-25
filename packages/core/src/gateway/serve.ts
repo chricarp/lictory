@@ -21,6 +21,7 @@ import {
 } from "@lictory/core/gateway/calls";
 import { credentialRefused } from "@lictory/core/gateway/checks";
 import { GATEWAY_KEY } from "@lictory/core/gateway/grant";
+import { isInstallation } from "@lictory/core/gateway/models";
 import { costOf, Meter, mostOf } from "@lictory/core/gateway/meter";
 import {
   endpointOf,
@@ -371,6 +372,7 @@ async function forward(
           ));
   let response: IncomingMessage;
   let secret: string | null;
+  let privateHost: string | undefined;
   try {
     const sentBody = await readBody(incoming);
     request = readRequest(
@@ -406,6 +408,7 @@ async function forward(
       endpoint,
       counting ? "count_tokens" : wirePaths[wire],
     );
+    if (isInstallation(connection)) privateHost = new URL(target.url).host;
     // Vertex gets a short-lived access token, not the stored key file.
     secret =
       target.headers.authorization?.slice("Bearer ".length) ?? endpoint.secret;
@@ -413,7 +416,14 @@ async function forward(
       // The upload, a budget wait, a token exchange or an earlier answer can
       // outlive a lease or a key.
       const latest = await authenticate(db, incoming);
-      if (latest.connection.secret !== connection.secret) throw ended();
+      if (
+        latest.connection.secret !== connection.secret ||
+        (isInstallation(connection) &&
+          (connection.provider !== latest.connection.provider ||
+            endpointOf(latest.connection).secret !== endpoint.secret ||
+            endpointOf(latest.connection).baseUrl !== endpoint.baseUrl))
+      )
+        throw ended();
       waiting = performance.now();
       return send(
         target,
@@ -452,10 +462,21 @@ async function forward(
         if (failure) await noteFailure(db, grant, failure);
         if (response.statusCode === 401)
           await credentialRefused(db, connection);
-        return new Response(refused.body, {
-          status: refused.status,
-          headers: refused.headers,
-        });
+        return new Response(
+          isInstallation(connection)
+            ? JSON.stringify({
+                error: {
+                  message: "The installation model refused the request.",
+                },
+              })
+            : refused.body,
+          {
+            status: refused.status,
+            headers: isInstallation(connection)
+              ? { "content-type": "application/json" }
+              : refused.headers,
+          },
+        );
       }
     }
   } catch (error) {
@@ -475,8 +496,11 @@ async function forward(
   }
 
   const source = decoded(response);
-  const redact = redactStream(secret);
+  const redact = redactStream(secret, privateHost);
   const headers = responseHeaders(response, secret);
+  if (isInstallation(connection))
+    for (const key of Object.keys(headers))
+      if (!key.startsWith("content-")) delete headers[key];
   const stream = (headers["content-type"] ?? "").startsWith(
     "text/event-stream",
   );

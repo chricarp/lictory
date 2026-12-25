@@ -231,6 +231,10 @@ export const auditActions = {
     category: "access",
     label: "Added a model connection",
   },
+  "model_connection.work": {
+    category: "access",
+    label: "Chose the model for Litto and Work & Spaces",
+  },
   "model_connection.updated": {
     category: "access",
     label: "Changed a model connection",
