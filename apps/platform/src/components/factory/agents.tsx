@@ -4,7 +4,6 @@ import { Archive, Check, Pencil, Play, Plus, RotateCcw } from "lucide-react";
 import { Textarea } from "@ui-sdk/react/textarea";
 import { callCapability } from "@lictory/core/capabilities/client";
 import {
-  isFleet,
   SESSION_LIMITS,
   type AgentEntity,
   type RunnerEntity,
@@ -31,7 +30,6 @@ import {
   useParts,
   useWorkspace,
 } from "@lictory/platform/components/workspace/provider";
-import { fleetAgentDetail } from "@lictory/platform/components/factory/fleet";
 import { engineLabel } from "@lictory/platform/components/factory/labels";
 import {
   WORKS_IN_LICTORY,
@@ -427,17 +425,7 @@ export function AgentDialog({
   const own = machines.filter(
     (m) => !m.ownerId || m.ownerId === (agent?.ownerId ?? userId),
   );
-  // The agents fleets offer this agent's owner.
-  const offered = own.flatMap((m) =>
-    (m.fleet?.agents ?? []).map((a) => ({ ...a, runner: m.name })),
-  );
   const profile = useAgentModel(agent, kind === "runner" && parts.factory, own);
-  const only = own.every((m) => m.fleet) ? offered[0] : undefined;
-  const [picked, setEngine] = useState<string | null>(
-    agent?.fleetAgentId ? "fleet:" + agent.fleetAgentId : agent ? "" : null,
-  );
-  const engine = (picked ?? (only ? "fleet:" + only.id : "")) || profile.engine;
-  const fleetAgentId = engine.startsWith("fleet:") ? engine.slice(6) : null;
   const [model, setModel] = useState(
     agent?.kind === "hosted" ? (agent.model ?? "") : "",
   );
@@ -503,7 +491,6 @@ export function AgentDialog({
     concurrent: useId(),
     shared: useId(),
   };
-  const fleetAgent = offered.find((a) => a.id === fleetAgentId);
   const projects = directory.projects.filter((p) => !p.archivedAt);
   const fields = {
     name,
@@ -515,25 +502,19 @@ export function AgentDialog({
     homeTeamId: home.teamId,
     access,
     projectIds: projectIds.length ? projectIds : null,
-    shared:
-      kind === "runner" && !fleetAgentId && profile.connection?.owner
-        ? false
-        : shared,
+    shared: kind === "runner" && profile.connection?.owner ? false : shared,
     ...(kind === "runner"
-      ? fleetAgentId
-        ? { fleetAgentId }
-        : {
-            harness: profile.engine,
-            fleetAgentId: null,
-            ...profile.fields,
-            maxWorkMinutes: Number(maxWorkMinutes),
-            defaultRunnerId: defaultRunnerId || null,
-          }
+      ? {
+          harness: profile.engine,
+          ...profile.fields,
+          maxWorkMinutes: Number(maxWorkMinutes),
+          defaultRunnerId: defaultRunnerId || null,
+        }
       : kind === "hosted"
         ? { model: model.trim() || null }
         : {}),
   };
-  const missingModel = kind === "runner" && !fleetAgentId && !profile.valid;
+  const missingModel = kind === "runner" && !profile.valid;
   const submit = async () => {
     if (pending || missingModel) return;
     setPending(true);
@@ -545,7 +526,7 @@ export function AgentDialog({
           agentId: agent.id,
           ...(kind !== agent.kind && kind !== "external" ? { kind } : {}),
           ...fields,
-          ...(kind === "runner" && !fleetAgentId
+          ...(kind === "runner"
             ? {
                 maxConcurrentSessions: Number(maxConcurrentSessions),
               }
@@ -709,59 +690,26 @@ export function AgentDialog({
             <>
               <div className="grid gap-3 sm:grid-cols-2">
                 {kind === "runner" && (
-                  <div
-                    className={cn(
-                      "space-y-1.5",
-                      fleetAgentId && "sm:col-span-2",
-                    )}
-                  >
+                  <div className="space-y-1.5">
                     <label htmlFor={ids.harness} className={label}>
-                      {offered.length || fleetAgentId ? "Runs" : "Coding tool"}
+                      Coding tool
                     </label>
                     <DropdownSelect
                       id={ids.harness}
-                      value={engine}
-                      onValueChange={(v) => {
-                        setEngine(v.startsWith("fleet:") ? v : "");
-                        profile.pickTool(v);
-                      }}
+                      value={profile.engine}
+                      onValueChange={profile.pickTool}
                       size="lg"
                       className="w-full"
                     >
-                      {offered.map((a) => (
-                        <DropdownSelectOption
-                          key={a.id}
-                          value={`fleet:${a.id}`}
-                          label={`${a.name} on ${a.runner}`}
-                        >
-                          <span className="truncate">{a.name}</span>
-                          <span className="ml-auto pl-3 text-xs text-muted-foreground">
-                            {a.runner}
-                          </span>
-                        </DropdownSelectOption>
-                      ))}
-                      {fleetAgentId && !fleetAgent && (
-                        <DropdownSelectOption value={engine} disabled>
-                          On no connected machine
-                        </DropdownSelectOption>
-                      )}
                       {machineTools.map(({ value, label }) => (
                         <DropdownSelectOption key={value} value={value}>
                           {label}
                         </DropdownSelectOption>
                       ))}
                     </DropdownSelect>
-                    {fleetAgent && (
-                      <p className="text-xs text-muted-foreground">
-                        {fleetAgentDetail(fleetAgent)}. Set in{" "}
-                        {fleetAgent.runner}.
-                      </p>
-                    )}
                   </div>
                 )}
-                {kind === "runner" && !fleetAgentId && (
-                  <AgentModel profile={profile} />
-                )}
+                {kind === "runner" && <AgentModel profile={profile} />}
                 {kind === "hosted" && (
                   <div className="space-y-1.5">
                     <label htmlFor={ids.model} className={label}>
@@ -780,11 +728,8 @@ export function AgentDialog({
                   </div>
                 )}
               </div>
-              {kind === "runner" && !fleetAgentId && (
-                <details
-                  open={!!agent || !!offered.length}
-                  className="space-y-3"
-                >
+              {kind === "runner" && (
+                <details open={!!agent} className="space-y-3">
                   <summary className="cursor-pointer rounded-sm text-[13px] font-medium focus-ring outline-none">
                     Tool options and limits
                   </summary>
@@ -804,17 +749,12 @@ export function AgentDialog({
                       <DropdownSelectOption value="">
                         Any that can run it
                       </DropdownSelectOption>
-                      {own
-                        .filter((runner) => !isFleet(runner))
-                        .map((runner) => (
-                          <DropdownSelectOption
-                            key={runner.id}
-                            value={runner.id}
-                          >
-                            {runner.name}
-                            {runner.personal ? " (personal)" : ""}
-                          </DropdownSelectOption>
-                        ))}
+                      {own.map((runner) => (
+                        <DropdownSelectOption key={runner.id} value={runner.id}>
+                          {runner.name}
+                          {runner.personal ? " (personal)" : ""}
+                        </DropdownSelectOption>
+                      ))}
                     </DropdownSelect>
                   </div>
                   <div className="grid gap-3 sm:grid-cols-2">
@@ -1014,7 +954,7 @@ export function AgentDialog({
               ))}
             </div>
           </fieldset>
-          {kind === "runner" && !fleetAgentId && profile.connection?.owner ? (
+          {kind === "runner" && profile.connection?.owner ? (
             <p className="text-xs text-muted-foreground">
               Only you can start tasks with your personal connection.
             </p>

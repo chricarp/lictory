@@ -96,9 +96,14 @@ const server = workspaceServer(
     }
   }),
 );
-server.listen(port, hostname, () =>
-  jsonLog("info", "api.listening", { port, hostname, mail }),
-);
+server.listen(port, hostname, () => {
+  const address = server.address();
+  jsonLog("info", "api.listening", {
+    port: address && typeof address !== "string" ? address.port : port,
+    hostname,
+    mail,
+  });
+});
 
 // Organizations still showing the AI provider state from before this start.
 void refreshAiAvailability(db).then(

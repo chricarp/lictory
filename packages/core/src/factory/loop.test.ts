@@ -1,3 +1,11 @@
+import { connectMachine } from "@lictory/core/factory/machine.test-helper";
+import {
+  addMachine,
+  beat,
+  run as runMachine,
+} from "@lictory/core/factory/machines/machines.test-helper";
+import { claim as machineClaim } from "@lictory/core/factory/machines/claim";
+import type { Machine } from "@lictory/core/factory/machines/base";
 import assert from "node:assert/strict";
 import { after, before, test } from "node:test";
 import { and, asc, desc, eq } from "drizzle-orm";
@@ -38,20 +46,8 @@ import {
   setAutonomyPolicy,
 } from "@lictory/core/claims/service";
 import {
-  authenticateRunner,
-  heartbeat,
-  registerRunner,
-  type RunnerRow,
-} from "@lictory/core/factory/runners";
-import {
-  appendRunnerEvents,
   cancelSession,
-  claimSession,
-  completeRun,
   continueSession,
-  readInputs,
-  recoverExpiredSessions,
-  startRun,
   startSession,
 } from "@lictory/core/factory/sessions";
 import {
@@ -169,22 +165,7 @@ async function fixture() {
     harness: "claude-code",
     access: "write",
   })) as { agent: AgentEntity };
-  const { token } = (await invoke(web(ada), "createRunnerRegistration", {
-    organizationId,
-    personal: false,
-  })) as { token: string };
-  const registered = await registerRunner(db, {
-    os: "linux",
-    arch: "x64",
-    version: "0.1.0",
-    hostname: "build-1",
-    harnesses: [{ id: "claude-code", version: "2.1.0" }],
-    maxSessions: 4,
-    isolation: "host",
-    token,
-    name: "build-1",
-  });
-  const runner = (await authenticateRunner(db, registered.credential))!;
+  const runner = await connectMachine(db, organizationId, ada);
   const post = (
     userId: string,
     body: string,
@@ -242,11 +223,10 @@ async function fixture() {
 
 // The runner claims the next session and starts it; returns its lease and
 // the session's own token as an MCP principal.
-async function claimAndStart(runner: RunnerRow) {
-  const assignment = (await claimSession(db, runner))!;
-  assert.ok(assignment, "the runner claims a session");
-  await startRun(db, runner, assignment.sessionId, assignment.leaseToken);
-  const token = (await authenticateAccessToken(db, assignment.lictory.token))!;
+async function claimAndStart(runner: Machine) {
+  const attempt = await runMachine(db, runner);
+  const assignment = { ...attempt.given, ...attempt };
+  const token = (await authenticateAccessToken(db, assignment.lictory!.token))!;
   const principal: Principal = {
     userId: token.userId,
     surface: "mcp",
@@ -317,10 +297,8 @@ void test("a mention by the owner starts one session in the thread, with a live 
   // The card follows the session: claimed, then canceled. The harness
   // receives the task, then the context.
   const { assignment } = await claimAndStart(f.runner);
-  assert.equal(
-    assignment.prompt,
-    `${session!.prompt}\n\n---\n${session!.context}`,
-  );
+  assert.ok(assignment.job.prompt.includes(session!.prompt));
+  assert.ok(assignment.job.prompt.includes(session!.context));
   const [running] = await f.thread(messageId);
   assert.equal((running!.payload as { status: string }).status, "running");
   await cancelSession(
@@ -475,31 +453,21 @@ void test("replies steer only for the requester and the owner; approvals only th
     steered.map((i) => (i.data as { text: string }).text),
     ["Keep the old column for a release.", "And add an index."],
   );
-  const delivered = await readInputs(
-    db,
-    f.runner,
-    session!.id,
-    assignment.leaseToken,
-    assignment.inputCursor,
-  );
-  assert.equal(delivered.inputs.length, 2);
-
+  assert.equal((await assignment.inputs()).length, 2);
   // The agent answers the steering: its reply reaches the thread as the
   // agent via Ada; its progress chatter does not.
-  await appendRunnerEvents(db, f.runner, session!.id, assignment.leaseToken, [
-    { seq: 1, type: "message", data: { text: "Keeping the column." } },
-    { seq: 2, type: "message", data: { text: "Running the tests now." } },
-    {
-      seq: 3,
-      type: "approval_request",
-      data: {
-        requestId: "r1",
-        title: "Run the migration",
-        tool: "Bash",
-        input: { command: "bun run db:migrate" },
-      },
-    },
-  ]);
+  await assignment.say("message", { itemId: "1", text: "Keeping the column." });
+  await assignment.say("message", {
+    itemId: "2",
+    text: "Running the tests now.",
+  });
+  await assignment.say("request", {
+    requestId: "r1",
+    title: "Run the migration",
+    kind: "permission",
+    action: { command: "bun run db:migrate" },
+    options: [],
+  });
   const messages = await f.thread(root);
   const agentPosts = messages.filter((m) => m.authorKind === "agent");
   assert.deepEqual(
@@ -515,7 +483,9 @@ void test("replies steer only for the requester and the owner; approvals only th
   // the steer, then the request that followed.
   assert.ok(
     messages.indexOf(agentPosts[0]!) < messages.indexOf(approvalCard),
-    messages.map((m) => m.body || (m.payload as { type?: string })?.type),
+    messages
+      .map((m) => m.body || (m.payload as { type?: string })?.type)
+      .join(", "),
   );
   const payload = approvalCard.payload as {
     approvalId: string;
@@ -546,25 +516,14 @@ void test("replies steer only for the requester and the owner; approvals only th
 
   // A local answer withdraws only the still-open card. A late withdrawal
   // cannot replace a person's earlier decision on another request.
-  await appendRunnerEvents(db, f.runner, session!.id, assignment.leaseToken, [
-    {
-      seq: 4,
-      type: "approval_request",
-      data: { requestId: "r2", title: "Which test suite?" },
-    },
-  ]);
-  await appendRunnerEvents(db, f.runner, session!.id, assignment.leaseToken, [
-    {
-      seq: 5,
-      type: "status",
-      data: { phase: "request_closed", requestId: "r1" },
-    },
-    {
-      seq: 6,
-      type: "status",
-      data: { phase: "request_closed", requestId: "r2" },
-    },
-  ]);
+  await assignment.say("request", {
+    requestId: "r2",
+    title: "Which test suite?",
+    kind: "question",
+    options: [],
+  });
+  for (const requestId of ["r1", "r2"])
+    await assignment.say("request_withdrawn", { requestId });
   const cards = (await f.thread(root))
     .map((m) => m.payload as { type?: string; status?: string } | null)
     .filter((card) => card?.type === "agentApproval");
@@ -574,11 +533,9 @@ void test("replies steer only for the requester and the owner; approvals only th
   );
 
   // The summary arrives in the thread when the session completes.
-  await completeRun(db, f.runner, session!.id, {
-    leaseToken: assignment.leaseToken,
-    outcome: "completed",
+  await assignment.inputs((await assignment.inputs()).at(-1)?.seq);
+  await assignment.end("completed", {
     summary: "Migrated refunds, kept the old column.",
-    lastSeq: 6,
   });
   const final = await f.thread(root);
   assert.equal(
@@ -743,16 +700,7 @@ void test("dispatched work: one session per claim, reported, asks, resumes and h
     .update(s.workItemClaim)
     .set({ leaseExpiresAt: new Date(Date.now() + 60_000) })
     .where(eq(s.workItemClaim.id, claim.id));
-  await heartbeat(db, f.runner, {
-    os: "linux",
-    arch: "x64",
-    version: "0.1.0",
-    hostname: "build-1",
-    harnesses: [{ id: "claude-code", version: "2.1.0" }],
-    maxSessions: 4,
-    isolation: "host",
-    sessions: [{ sessionId: session!.id, leaseToken: assignment.leaseToken }],
-  });
+  await beat(db, f.runner, [assignment.lease]);
   assert.ok(
     (await claimOf(story)).leaseExpiresAt.getTime() > Date.now() + 10 * 60_000,
   );
@@ -838,11 +786,9 @@ void test("dispatched work: one session per claim, reported, asks, resumes and h
   );
 
   // Completing keeps the claim for the Definition of Done.
-  await completeRun(db, f.runner, session!.id, {
-    leaseToken: assignment.leaseToken,
-    outcome: "completed",
+  await assignment.inputs((await assignment.inputs()).at(-1)?.seq);
+  await assignment.end("completed", {
     summary: "Opened the pull request.",
-    lastSeq: 0,
   });
   const held = await claimOf(story);
   assert.equal(held.state, "active");
@@ -1019,11 +965,8 @@ void test("a continuation works within the claim of the session it continues: it
   const claim = await claimOf(story);
   const [parent] = await f.sessions();
   const first = await claimAndStart(f.runner);
-  await completeRun(db, f.runner, parent!.id, {
-    leaseToken: first.assignment.leaseToken,
-    outcome: "completed",
+  await first.assignment.end("completed", {
     summary: "Opened the pull request.",
-    lastSeq: 0,
   });
   const holding = (c: { leaseExpiresAt: Date }) =>
     c.leaseExpiresAt.getTime() > Date.now() + DELIVERY_HOLD_MS - 60 * 60_000;
@@ -1040,7 +983,7 @@ void test("a continuation works within the claim of the session it continues: it
     },
   );
   const { assignment, principal } = await claimAndStart(f.runner);
-  assert.equal(assignment.sessionId, child.id);
+  assert.equal(assignment.job.id, child.id);
   assert.equal(principal.agent?.sessionId, child.id);
   // Its earlier task names the claim; reporting progress on it shortens
   // the hold to a lease, which the continuation's heartbeats renew.
@@ -1054,16 +997,7 @@ void test("a continuation works within the claim of the session it continues: it
     .update(s.workItemClaim)
     .set({ leaseExpiresAt: new Date(Date.now() + 60_000) })
     .where(eq(s.workItemClaim.id, claim.id));
-  await heartbeat(db, f.runner, {
-    os: "linux",
-    arch: "x64",
-    version: "0.1.0",
-    hostname: "build-1",
-    harnesses: [{ id: "claude-code", version: "2.1.0" }],
-    maxSessions: 4,
-    isolation: "host",
-    sessions: [{ sessionId: child.id, leaseToken: assignment.leaseToken }],
-  });
+  await beat(db, f.runner, [assignment.lease]);
   assert.ok(
     (await claimOf(story)).leaseExpiresAt.getTime() > Date.now() + 10 * 60_000,
   );
@@ -1150,18 +1084,7 @@ void test("a claim waits on people while its session waits on a person's approva
   assert.equal((await claimOf(story)).sessionWaitingSince, null);
   assert.equal((await projected()).sessionWaitingSince, null);
 
-  await appendRunnerEvents(db, f.runner, session!.id, assignment.leaseToken, [
-    {
-      seq: 1,
-      type: "approval_request",
-      data: {
-        requestId: "r1",
-        title: "Run the migration on staging",
-        tool: "Bash",
-        input: { command: "bun run db:migrate --env staging" },
-      },
-    },
-  ]);
+  await assignment.ask("permission", "Run the migration on staging");
   const [waiting] = await f.sessions();
   assert.equal(waiting!.status, "waiting");
   // The claim says the agent is blocked on a person, in the row and in
@@ -1203,11 +1126,8 @@ void test("a failed or canceled session releases its claim and returns the item"
   await runDispatcher(db);
   const claim = await claimOf(story);
   const { assignment } = await claimAndStart(f.runner);
-  await completeRun(db, f.runner, claim.agentSessionId!, {
-    leaseToken: assignment.leaseToken,
-    outcome: "failed",
+  await assignment.end("failed", {
     error: "Tests failed.",
-    lastSeq: 0,
   });
   const released = await claimOf(story);
   assert.equal(released.state, "released");
@@ -1310,7 +1230,7 @@ void test("a dispatched session waiting for a runner keeps its claim, which stil
 
   // A runner frees up and takes it under the same claim.
   const { assignment } = await claimAndStart(f.runner);
-  assert.equal(assignment.sessionId, session!.id);
+  assert.equal(assignment.job.id, session!.id);
   assert.equal((await claimOf(story)).state, "active");
 
   // A session that ended without its claim hearing of it no longer keeps
@@ -1360,21 +1280,12 @@ void test("the dispatcher reserves nothing for an implementer no online runner c
   assert.equal(await backoffOf(f.organizationId, story), undefined);
 
   // A runner without the agent's harness cannot run it either.
-  const heartbeatWith = (harness: string) =>
-    heartbeat(db, f.runner, {
-      os: "linux",
-      arch: "x64",
-      version: "0.1.0",
-      hostname: "build-1",
-      harnesses: [{ id: harness, version: "1.0.0" }],
-      maxSessions: 4,
-      isolation: "host",
-      sessions: [],
-    });
+  const heartbeatWith = (id: "claude" | "codex") =>
+    beat(db, f.runner, [], { harnesses: [{ id, version: "1.0.0" }] });
   await heartbeatWith("codex");
   assert.equal((await runDispatcher(db)).reserved, 0);
 
-  await heartbeatWith("claude-code");
+  await heartbeatWith("claude");
   assert.equal((await runDispatcher(db)).started, 1);
   assert.equal((await claimOf(story)).state, "active");
 });
@@ -1386,11 +1297,8 @@ void test("retrying a dispatched session whose claim ended is refused and points
   await runDispatcher(db);
   const claim = await claimOf(story);
   const { assignment } = await claimAndStart(f.runner);
-  await completeRun(db, f.runner, claim.agentSessionId!, {
-    leaseToken: assignment.leaseToken,
-    outcome: "failed",
+  await assignment.end("failed", {
     error: "Tests failed.",
-    lastSeq: 0,
   });
   assert.equal((await claimOf(story)).state, "released");
   await assert.rejects(
@@ -1434,21 +1342,7 @@ void test("a person releasing a claim whose session waits for a runner ends both
 void test("an agent whose default runner is offline is not dispatched, even with another runner online", async () => {
   const f = await fixture();
   const story = await agreedStory(f);
-  const { token } = (await invoke(web(f.ada), "createRunnerRegistration", {
-    organizationId: f.organizationId,
-    personal: false,
-  })) as { token: string };
-  await registerRunner(db, {
-    os: "linux",
-    arch: "x64",
-    version: "0.1.0",
-    hostname: "build-2",
-    harnesses: [{ id: "claude-code", version: "2.1.0" }],
-    maxSessions: 4,
-    isolation: "host",
-    token,
-    name: "build-2",
-  });
+  await addMachine(db, f.organizationId, f.ada, { name: "build-2" });
   await db
     .update(s.runner)
     .set({ lastSeenAt: new Date(Date.now() - 60 * 60_000) })
@@ -1484,12 +1378,9 @@ void test("a session a policy started without a claim (a code review) still retr
     },
   );
   const { assignment } = await claimAndStart(f.runner);
-  assert.equal(assignment.sessionId, review.id);
-  await completeRun(db, f.runner, review.id, {
-    leaseToken: assignment.leaseToken,
-    outcome: "failed",
+  assert.equal(assignment.job.id, review.id);
+  await assignment.end("failed", {
     error: "The runner restarted.",
-    lastSeq: 0,
   });
   await invoke(web(f.ada), "retryAgentSession", {
     organizationId: f.organizationId,
@@ -1546,101 +1437,6 @@ const liveClaims = async (organizationId: string) =>
       .where(eq(s.workItemClaim.organizationId, organizationId))
   ).filter((c) => c.state === "starting" || c.state === "active");
 
-void test("the dispatcher starts no more than an agent's limit; a session past its work limit keeps its usage, releases its claim and holds the item once", async () => {
-  const f = await fixture();
-  await setLimit(f, 1);
-  const first = await agreedStory(f);
-  const second = await agreedStory(f);
-  await workPolicy(f, 2);
-  await runDispatcher(db);
-  // Forge takes one item; the other waits unclaimed, not queued behind it.
-  assert.equal((await liveClaims(f.organizationId)).length, 1);
-  const [claim] = await liveClaims(f.organizationId);
-  const { assignment } = await claimAndStart(f.runner);
-  assert.equal(assignment.sessionId, claim!.agentSessionId);
-  // The runner reports what the run used so far with its events.
-  const used = { inputTokens: 9_000, outputTokens: 700, turns: 5 };
-  await appendRunnerEvents(
-    db,
-    f.runner,
-    assignment.sessionId,
-    assignment.leaseToken,
-    [{ seq: 1, type: "message", data: { text: "Still working." } }],
-    undefined,
-    used,
-  );
-
-  // It works past its limit (120 minutes) while its runner keeps the lease.
-  const late = new Date(Date.now() + 3 * 60 * 60_000);
-  await db
-    .update(s.agentSession)
-    .set({ leaseExpiresAt: new Date(late.getTime() + 60 * 60_000) })
-    .where(eq(s.agentSession.id, assignment.sessionId));
-  assert.deepEqual(
-    await recoverExpiredSessions(db, {
-      now: late,
-      organizationId: f.organizationId,
-    }),
-    { requeued: 0, failed: 1 },
-  );
-  const stopped = (await f.sessions()).find(
-    (row) => row.id === assignment.sessionId,
-  )!;
-  assert.equal(stopped.status, "failed");
-  assert.match(String(stopped.error), /^Stopped after 2 h of work\./);
-  // What it used before the stop stays with it.
-  assert.deepEqual(Object.values(stopped.usage ?? {}), [used]);
-  // The runner's next write is refused, so it stops the harness.
-  await assert.rejects(
-    appendRunnerEvents(
-      db,
-      f.runner,
-      assignment.sessionId,
-      assignment.leaseToken,
-      [{ seq: 2, type: "message", data: { text: "More." } }],
-      late,
-    ),
-    (error: Error & { kind?: string }) => error.kind === "lease_lost",
-  );
-
-  // The claim ends with the session. Another attempt would run into the
-  // same limit, so the item is held rather than dispatched again, and the
-  // policy's administrator is told once (the starter hears the session
-  // failed, as for any failure).
-  const released = await claimOf(claim!.workItemId);
-  assert.equal(released.state, "released");
-  assert.equal(released.endReason, "session_failed");
-  const backoff = await backoffOf(f.organizationId, claim!.workItemId);
-  assert.ok(backoff && isHeld(backoff));
-  assert.match(String(backoff.lastError), /Stopped after 2 h of work/);
-  const held = await noticesOf(f.organizationId, "dispatch_held");
-  assert.equal(held.length, 1);
-  assert.deepEqual(held[0]!.userIds, [f.ada]);
-  assert.equal(
-    (await noticesOf(f.organizationId, "agent_session_finished")).length,
-    1,
-  );
-  // A later sweep fails nothing more and tells nobody again.
-  assert.deepEqual(
-    await recoverExpiredSessions(db, {
-      now: new Date(late.getTime() + 60_000),
-      organizationId: f.organizationId,
-    }),
-    { requeued: 0, failed: 0 },
-  );
-
-  // Its place is free again: the dispatcher starts the other item, and
-  // never the held one on its own.
-  await runDispatcher(db);
-  await runDispatcher(db);
-  const next = await liveClaims(f.organizationId);
-  assert.deepEqual(
-    next.map((c) => c.workItemId),
-    [claim!.workItemId === first ? second : first],
-  );
-  assert.equal((await noticesOf(f.organizationId, "dispatch_held")).length, 1);
-});
-
 void test("a dispatched session held back by its agent's limit keeps its claim, counts once and starts when a slot frees", async () => {
   const f = await fixture();
   const [one, two, three] = [
@@ -1665,13 +1461,13 @@ void test("a dispatched session held back by its agent's limit keeps its claim, 
   );
   const { assignment } = await claimAndStart(f.runner);
   const working = await claimOf(one);
-  assert.equal(assignment.sessionId, working.agentSessionId);
+  assert.equal(assignment.job.id, working.agentSessionId);
   // One working and one queued: each counted once.
   assert.equal(await spare(), 0);
 
   // The owner lowers the limit: the queued session waits for a slot.
   await setLimit(f, 1);
-  assert.equal(await claimSession(db, f.runner), null);
+  assert.equal(await machineClaim(db, f.runner), null);
   const waiting = await claimOf(two);
   const [queued] = (await f.sessions()).filter(
     (row) => row.id === waiting.agentSessionId,
@@ -1694,14 +1490,12 @@ void test("a dispatched session held back by its agent's limit keeps its claim, 
   assert.equal((await noticesOf(f.organizationId, "dispatch_held")).length, 0);
 
   // The working session ends: the waiting one starts under its claim.
-  await completeRun(db, f.runner, assignment.sessionId, {
-    leaseToken: assignment.leaseToken,
-    outcome: "completed",
+  await assignment.inputs((await assignment.inputs()).at(-1)?.seq);
+  await assignment.end("completed", {
     summary: "Opened the pull request.",
-    lastSeq: 0,
   });
-  const next = (await claimSession(db, f.runner))!;
-  assert.equal(next.sessionId, waiting.agentSessionId);
+  const next = (await machineClaim(db, f.runner))!;
+  assert.equal(next.job.id, waiting.agentSessionId);
   assert.equal((await claimOf(two)).id, waiting.id);
   assert.equal((await claimOf(two)).state, "active");
 });

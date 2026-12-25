@@ -21,8 +21,7 @@ export type StateGlyph =
   | "running"
   | "waiting"
   | "completed"
-  // Completed, but what it changed was discarded (no repository).
-  | "unkept"
+  | "unpublished"
   | "failed"
   | "canceled";
 
@@ -117,20 +116,9 @@ export const firstName = (name: string) => {
 
 type SessionLike = Pick<SessionEntity, "status"> &
   Partial<
-    Pick<
-      SessionEntity,
-      "discardedFiles" | "waitingFor" | "mayPublish" | "reason" | "saved"
-    >
+    Pick<SessionEntity, "waitingFor" | "mayPublish" | "reason" | "saved">
   >;
 
-// A completed session with no repository whose changes were discarded as
-// it ended: the outcome is that its work was not kept, never success.
-export function workNotKept(session: SessionLike | null | undefined) {
-  return session?.status === "completed" && (session.discardedFiles ?? 0) > 0;
-}
-
-export const notKeptMeaning = (files: number) =>
-  `No repository was linked, so the ${files === 1 ? "file" : `${files} files`} it changed ${files === 1 ? "was" : "were"} discarded. Link one and start again to keep the work.`;
 type ClaimLike = Pick<ClaimEntity, "state" | "waitingThreadIds">;
 
 export function sessionWait(session: SessionLike, noMachine = false) {
@@ -211,7 +199,7 @@ export function sessionState(
     return {
       label: "Not published",
       tone: "attention",
-      glyph: "unkept",
+      glyph: "unpublished",
       meaning: "Lictory saved the work because the code host did not take it.",
       active: false,
       needsPerson: true,
@@ -248,15 +236,6 @@ export function sessionState(
       glyph: "queued",
       meaning: session.waitingFor.text,
       active: true,
-      needsPerson: false,
-    };
-  if (session && workNotKept(session))
-    return {
-      label: "Work not kept",
-      tone: "attention",
-      glyph: "unkept",
-      meaning: notKeptMeaning(session.discardedFiles!),
-      active: false,
       needsPerson: false,
     };
   if (session) {

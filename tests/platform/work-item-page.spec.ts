@@ -1,14 +1,9 @@
+import { machineFor } from "../helpers/machine";
 import { eq } from "drizzle-orm";
 import { expect, test, type Page } from "@playwright/test";
 import * as s from "@lictory/core/db/schema";
 import { paths } from "@lictory/core/lib/paths";
 import { startTask } from "@lictory/core/factory/tasks";
-import {
-  appendRunnerEvents,
-  claimSession,
-  completeRun,
-  startRun,
-} from "@lictory/core/factory/sessions";
 import { clientAddress } from "../helpers/client-address";
 import {
   seedAgent,
@@ -38,7 +33,7 @@ const patch = `@@ -1,3 +1,4 @@
 async function seedFactory(seeded: Seeded) {
   const repository = await seedRepository(seeded, "northwind/storefront");
   const forge = await seedAgent(seeded, "Forge");
-  const machine = await seedMachine(seeded, "build-1");
+  const take = await machineFor(seeded);
   const started = await withDb((db) =>
     startTask(
       db,
@@ -54,45 +49,19 @@ async function seedFactory(seeded: Seeded) {
     ),
   );
   // The agent works, as its machine reports it, until `end` is called.
-  const run = () =>
-    withDb(async (db) => {
-      const { sessionId, leaseToken } = (await claimSession(db, machine))!;
-      await startRun(db, machine, sessionId, leaseToken);
-      await appendRunnerEvents(db, machine, sessionId, leaseToken, [
-        {
-          seq: 1,
-          type: "message",
-          data: { text: "Reading the page first." },
-        },
-      ]);
-      return {
-        sessionId,
-        ask: () =>
-          withDb((again) =>
-            appendRunnerEvents(again, machine, sessionId, leaseToken, [
-              {
-                seq: 2,
-                type: "approval_request",
-                data: {
-                  requestId: "tool-1",
-                  title: "Run the database migration",
-                  tool: "Bash",
-                  input: { command: "bun run db:migrate" },
-                },
-              },
-            ]),
-          ),
-        end: () =>
-          withDb((again) =>
-            completeRun(again, machine, sessionId, {
-              leaseToken,
-              outcome: "completed",
-              summary: "The page shows the date.",
-              lastSeq: 2,
-            }),
-          ),
-      };
-    });
+  const run = async () => {
+    const attempt = await take();
+    await attempt.message("Reading the page first.");
+    return {
+      sessionId: attempt.sessionId,
+      ask: () =>
+        attempt.ask("Run the database migration", {
+          kind: "Bash",
+          command: "bun run db:migrate",
+        }),
+      end: () => attempt.end("The page shows the date."),
+    };
+  };
   return { repository, forge, workItemId: started.workItemId, run };
 }
 

@@ -25,13 +25,6 @@ export type FactoryAgent = {
   // More sessions it can take before its limit of sessions at once (its
   // queued and working ones count); a dispatcher starts no more than this.
   spareSessions: number;
-  // What it shares them with, when that is not its own limit: agents of one
-  // fleet take their sessions from the same machines.
-  sharedBy?: string;
-  // Why none of its sessions could start in a project now although it is
-  // runnable, by project (of those asked for): what its fleet says of the
-  // project's repository. Its items stay claimable.
-  waits?: Record<string, string>;
   // An online runner may take its sessions now (its harness, its owner's
   // runner if personal). Capacity is left out: a full runner takes the
   // session when a slot frees. The dispatcher reserves work only for these.
@@ -40,13 +33,7 @@ export type FactoryAgent = {
 
 export type AgentDirectory = {
   // `now`: the caller's clock, for whether a runner is online (`runnable`).
-  // `projectIds`: those to answer `waits` for.
-  agents(
-    tx: Tx,
-    organizationId: string,
-    now?: Date,
-    projectIds?: string[],
-  ): Promise<FactoryAgent[]>;
+  agents(tx: Tx, organizationId: string, now?: Date): Promise<FactoryAgent[]>;
   // The organizations where `agents` may answer a runnable agent at `now`
   // (a runner is online), read outside any transaction, so the dispatcher
   // skips the others. Absent: every organization may.
@@ -216,9 +203,6 @@ export type CodePullRequestEvidence = {
   // The host's review decision is "changes requested". Hosts do not say
   // for which commit, and Lictory does not mirror the review's text.
   hostChangesRequested?: boolean;
-  // What the fleet whose session made it still requires before Autopilot
-  // merges.
-  fleetBlocker?: string | null;
 };
 export type CodeEvidence =
   | { connected: false; explanation: string }
@@ -270,7 +254,7 @@ export const defaultClaimPorts: ClaimPorts = {
       Promise.resolve({
         started: false,
         reason:
-          "No agents that work on machines are configured. Connect a machine and add an agent under Factory before choosing Build or Autopilot.",
+          "No agents that work on machines are configured. Connect a machine in Machines and add an agent in Agents before choosing Build or Autopilot.",
         retryable: true,
       }),
   },

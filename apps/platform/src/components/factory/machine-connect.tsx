@@ -34,7 +34,6 @@ export function ConnectMachine({
         await callCapability<Registration>("createRunnerRegistration", {
           organizationId: organization.id,
           personal: scope === "personal",
-          machine: true,
         }),
       );
     } catch (e) {

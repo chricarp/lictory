@@ -135,13 +135,7 @@ export function useAgentModel(
     dialog: adding && (
       <ModelForm tool={tool} onClose={() => setAdding(false)} onSaved={save} />
     ),
-    valid:
-      !!query.data &&
-      !missingModel &&
-      (!!connection ||
-        (!id &&
-          !candidates.length &&
-          machines.some((m) => !m.machine && !m.fleet))),
+    valid: !!query.data && !missingModel && !!connection,
     fields: {
       modelConnectionId: connection?.id ?? null,
       model: selected.trim() || null,

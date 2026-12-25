@@ -18,7 +18,7 @@ import {
 } from "@lictory/core/factory/hosted/executor";
 import { ensureHostedRunner } from "@lictory/core/factory/runners";
 import {
-  claimSession,
+  claimHostedSession,
   takeHostedSession,
 } from "@lictory/core/factory/sessions";
 
@@ -113,19 +113,8 @@ export async function nextHostedWork(
   }
   for (const { organizationId } of await queuedOrganizations(db)) {
     const runner = await ensureHostedRunner(db, organizationId);
-    const assignment = await claimSession(db, runner, now);
-    if (!assignment) continue;
-    const [session] = await db
-      .select()
-      .from(s.agentSession)
-      .where(
-        and(
-          eq(s.agentSession.organizationId, organizationId),
-          eq(s.agentSession.id, assignment.sessionId),
-        ),
-      );
-    if (session?.leaseToken === assignment.leaseToken)
-      return { runner, session, leaseToken: assignment.leaseToken };
+    const work = await claimHostedSession(db, runner, now);
+    if (work) return work;
   }
   return null;
 }

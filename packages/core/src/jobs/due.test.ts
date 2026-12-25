@@ -1,3 +1,4 @@
+import { report } from "@lictory/core/factory/machines/machines.test-helper";
 import assert from "node:assert/strict";
 import { after, before, test } from "node:test";
 import { eq, sql } from "drizzle-orm";
@@ -160,7 +161,7 @@ void test("automatic cycles are due when a project lacks them, then when the act
   assert.equal((await dueWork(db)).schedules, null);
 });
 
-void test("a fleet session is due at lease expiry, then its branch at publication time", async () => {
+void test("a hosted session is due at lease expiry, then its branch at publication time", async () => {
   const { organizationId, userId } = await organization();
   const agentId = crypto.randomUUID();
   await db.insert(s.agent).values({
@@ -170,8 +171,7 @@ void test("a fleet session is due at lease expiry, then its branch at publicatio
     handle: "forge",
     ownerId: userId,
     createdById: userId,
-    kind: "runner",
-    fleetAgentId: "builder",
+    kind: "hosted",
   });
   const sessionId = crypto.randomUUID();
   await db.insert(s.agentSession).values({
@@ -218,6 +218,7 @@ void test("the dispatcher is due only with live claims or a runner online for a 
     organizationId,
     name: "Laptop",
     credentialPrefix: "lr_test",
+    report: report(),
     credentialHash: `test-${runnerId}`,
     createdById: userId,
     lastSeenAt: new Date(Date.now() - 10 * 60_000),

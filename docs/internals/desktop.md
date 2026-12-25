@@ -6,7 +6,7 @@ with no server: the person adds the servers their teams use, like Slack
 workspaces, and switches between them on the left. It adds what a browser
 tab cannot do well: native notifications, a dock or taskbar badge,
 `lictory://` links, a tray icon, launch at login, keyboard shortcuts,
-updates, and (in preparation) a personal runner for the person's agents.
+and updates.
 
 The app adds no server behavior. It loads the web app from each server and
 talks to it through a small bridge; everything the web app shows comes from
@@ -296,7 +296,7 @@ from the release's source with its version (`scripts/inject-release-version.ts`;
 the app takes the repository's version) and checked before publication:
 each `latest*.yml` must be for that version and describe its installer by
 SHA-512 and size, since an installed app finds no update without it. See
-[releases](../operations/releases.md#runner-and-desktop-app). The asset names
+[releases](../operations/releases.md#machine-and-desktop-app). The asset names
 come from `package.mjs` (`Lictory-<version>-mac-universal.zip`,
 `-windows-setup.exe`, `-linux-<arch>.AppImage`, `lictory_<version>_<arch>.deb`)
 and contain no spaces, which GitHub would rename, breaking `latest*.yml`.
@@ -357,61 +357,11 @@ changes the app, with the same workflow releases use:
 - The package holds only `dist/` and `package.json` (no `node_modules`);
   icons are rendered from the Lictory mark by `icons.mjs` into `static/`.
 
-## Personal runner (prepared)
-
-The desktop app can run `lictory-runner` (`apps/runner`, the Factory
-stream) as a child process, so the person's agents can work on this
-computer. It is behind `LICTORY_DESKTOP_RUNNER=1` until the runner ships
-inside the package; with the flag, **Settings › Personal runner (preview)**
-shows it. No package includes the binary yet, and the section says so: to
-run agents on the computer today, the person installs the runner from
-**Machines › Connect a machine**, which runs on its own; to drive that
-binary from the app, they start it with `LICTORY_RUNNER_PATH`.
-
-Implemented here, without depending on the runner:
-
-- `src/shared/runner.ts` supervises the process: start, stop (SIGTERM, then
-  SIGKILL after 10 seconds), restart after an unexpected exit with an
-  exponential backoff from 1 second to 1 minute (reset after a minute of
-  running), no restart after a clean exit or a configuration error, and a
-  log of the last thousand lines without terminal colours.
-- `src/main/runner.ts` finds the binary (`LICTORY_RUNNER_PATH`, or
-  `resources/runner/lictory-runner[.exe]` in the package), gives it the
-  person's login-shell `PATH` (apps started from the Dock or a launcher do
-  not get it, and harnesses and git live there) without Electron's own
-  variables, stops it before the app quits, and stops it when its server is
-  removed.
-- The settings screen: status, start and stop, start with the app,
-  registering this computer with a server, and the live log.
-
-**Contract with `lictory-runner`** (to confirm when apps/runner lands):
-
-- `lictory-runner register --server <origin> --config-dir <dir> --name
-<hostname> --token-stdin` reads the one-time registration token from
-  standard input, exchanges it and stores the runner credential in
-  `<dir>`. The app passes the token once and never stores it, and stores no
-  runner credential: only which server the runner works for.
-- `lictory-runner start --server <origin> --config-dir <dir>` runs until
-  SIGTERM, then finishes or hands back its sessions and exits 0.
-- Exit codes: 0 for a clean stop; 64 to 78 (sysexits: usage, configuration,
-  not registered) for problems the person must fix, which the app does not
-  retry; anything else is retried.
-- Logs go to standard output and error, one line per event, and never
-  contain tokens or credentials.
-- `LICTORY_RUNNER_MANAGED_BY=lictory-desktop` is set in its environment.
-
-To ship it: add the release's `lictory-runner` binary for each platform and
-architecture (built by the same release workflow, see
-[factory](factory.md#distribution)) with electron-builder `extraResources` to
-`resources/runner/`, sign it with the app on macOS and Windows, and turn the
-flag into a setting.
-
 ## Tests
 
 - Unit tests next to the pure modules (`src/shared/*.test.ts`): addresses
   and the server check, deep links, the navigation allowlist and
-  permissions, notifications, badge drawing, settings, window placement and
-  runner supervision. `apps/platform/src/lib/desktop-bridge.test.ts` covers
+  permissions, notifications, badge drawing, settings and window placement. `apps/platform/src/lib/desktop-bridge.test.ts` covers
   the web app's side (attention kinds, badge sources, what counts as new,
   refresh coalescing). Both run in `bun run test:domain`.
 - `tests/platform/desktop-bridge.spec.ts` runs the real web app with a

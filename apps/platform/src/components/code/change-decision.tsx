@@ -37,7 +37,6 @@ import {
 import { CheckIcon } from "@lictory/platform/components/review/flow-ui";
 import { Actor, AgentActor } from "@lictory/platform/components/identity/actor";
 import { useFactory } from "@lictory/platform/components/factory/store";
-import { useFleetApproval } from "@lictory/platform/components/code/fleet-approval";
 import {
   useCodeHosts,
   useCodeWrites,
@@ -388,20 +387,18 @@ export function Merge({
   const [confirming, setConfirming] = useState(false);
   const noteId = useId();
   const { call, error } = useCall(pr);
-  const { merge: fleetBlocker, refusal } = useFleetApproval()(pr);
   // A missing check is no evidence. A person may merge all the same, in
   // words that say so.
   const withoutChecks = pr.checks.state === "none";
-  const blockers = mergeBlockers({ ...pr, fleetBlocker, withoutChecks });
+  const blockers = mergeBlockers({ ...pr, withoutChecks });
   const reportsChecks =
     repositories.find((r) => r.id === pr.repositoryId)?.reportsChecks ?? false;
   const approve = canWork && codePullRequest.allows(pr.state, "review") && (
     <Button
       size="sm"
       variant="secondary"
-      disabled={!seen || !!refusal}
+      disabled={!seen}
       focusableWhenDisabled
-      title={refusal ?? undefined}
       onClick={() =>
         call("reviewCodePullRequest", {
           decision: "approve",
@@ -420,8 +417,6 @@ export function Merge({
     loginName,
     approve || undefined,
   );
-  if (fleetBlocker)
-    rows.push({ key: "fleet", state: "pending", text: fleetBlocker });
   const agentApprovals = pr.reviews.filter(
     (r) => r.current && r.decision === "approve",
   );
@@ -621,7 +616,6 @@ function useAutopilotGoverns(pr: CodePullRequestEntity) {
 function AutopilotWaits({ pr }: { pr: CodePullRequestEntity }) {
   const policy = useAutopilotGoverns(pr);
   const { agentById } = useFactory();
-  const { merge, autopilot } = useFleetApproval()(pr);
   if (!policy) return null;
   const reviewer = policy.reviewerAgentId
     ? (agentById.get(policy.reviewerAgentId)?.name ?? "the reviewer agent")
@@ -642,10 +636,7 @@ function AutopilotWaits({ pr }: { pr: CodePullRequestEntity }) {
         ? "Waiting: checks are still running."
         : pr.checks.state === "failure"
           ? "Checks are failing."
-          : // The box lists what holds every merge; this holds only Autopilot's.
-            !merge && autopilot
-            ? autopilot
-            : null;
+          : null;
   return (
     <div className="flex items-start gap-2 text-xs" data-autopilot-waits>
       <Bot aria-hidden className="mt-px size-3.5 shrink-0" />

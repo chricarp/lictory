@@ -119,8 +119,7 @@ async function stop(tx: Tx, session: SessionRow, text: string, byId: string) {
           }),
     });
   }
-  // A runner of the first protocol, or Lictory itself, learns from its lost
-  // lease.
+  // A hosted worker stops when it loses its session lease.
   await expireApprovals(tx, session.id);
   return updateSession(tx, session, {
     ...back,

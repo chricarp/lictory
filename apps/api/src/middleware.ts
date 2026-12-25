@@ -24,7 +24,7 @@ export function limit(
 }
 
 const safeMethods = new Set(["GET", "HEAD", "OPTIONS"]);
-// Better Auth checks its own origins, MCP, runners and machines authenticate
+// Better Auth checks its own origins, MCP and machines authenticate
 // with bearer tokens, the Zero endpoints are internal (API key, cookies forwarded by
 // zero-cache) and code host webhooks carry the host's signature, never
 // cookies.
@@ -32,7 +32,6 @@ const ownOriginPolicy = [
   /^\/api\/auth\//,
   /^\/api\/mcp$/,
   /^\/api\/zero\//,
-  /^\/api\/runner\//,
   /^\/api\/machine\//,
   /^\/api\/code\/webhooks\//,
   // Slack signs its requests (channels/slack/signature.ts).

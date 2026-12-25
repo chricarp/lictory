@@ -18,25 +18,6 @@ export const latestReleaseUrl = `${repositoryReleasesUrl}/latest`;
 export const latestDownloadUrl = (name: string) =>
   `${repositoryReleasesUrl}/latest/download/${name}`;
 
-export const runnerTargets = [
-  "linux-x64",
-  "linux-arm64",
-  "darwin-x64",
-  "darwin-arm64",
-  "windows-x64",
-  "windows-arm64",
-] as const;
-export type RunnerTarget = (typeof runnerTargets)[number];
-
-export const runnerAsset = (target: RunnerTarget) =>
-  `lictory-runner-${target}${target.startsWith("windows") ? ".exe" : ""}`;
-
-/** apps/runner/install.sh and install.ps1 as release assets. */
-export const runnerInstallers = {
-  "lictory-runner-install.sh": "apps/runner/install.sh",
-  "lictory-runner-install.ps1": "apps/runner/install.ps1",
-} as const;
-
 export const checksumsName = "SHA256SUMS";
 /** The keyless cosign signature of SHA256SUMS (a Sigstore bundle). */
 export const checksumsSignatureName = "SHA256SUMS.sigstore.json";

@@ -11,8 +11,6 @@ const pages = [
   "/basics/account",
   "/basics/accessibility",
   "/reference/mcp",
-  "/shift",
-  "/shift/install",
 ];
 
 for (const colorScheme of ["light", "dark"] as const)

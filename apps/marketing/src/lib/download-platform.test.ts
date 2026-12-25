@@ -208,6 +208,6 @@ void test("a file the release does not carry is offered as missing, never as a l
   assert.ok(isPublished("Lictory-mac-universal.dmg", null));
   const v026 = releaseFiles("release.env,manifest.json,LICENSE");
   assert.ok(!isPublished("Lictory-mac-universal.dmg", v026));
-  assert.ok(!isPublished("lictory-runner-install.sh", v026));
+  assert.ok(!isPublished("missing-file", v026));
   assert.ok(isPublished("release.env", v026));
 });

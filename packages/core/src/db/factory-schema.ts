@@ -30,7 +30,7 @@ import type {
   SessionWait,
 } from "@lictory/core/factory/entities";
 import type { SessionCompletion } from "@lictory/core/factory/ports";
-import type { FleetReport, SessionUsage } from "@lictory/core/factory/protocol";
+import type { SessionUsage } from "@lictory/core/factory/protocol";
 import type { Cause } from "@lictory/machine-protocol/causes";
 import type {
   CodingTool,
@@ -45,7 +45,7 @@ import type { MachineReport } from "@lictory/machine-protocol/protocol";
 // synchronization whose payloads are bounded and carry no credentials.
 
 export const agentKind = pgEnum("agent_kind", [
-  // A coding harness executed on a runner.
+  // A coding harness executed on a machine.
   "runner",
   // An MCP client using an access token bound to the agent.
   "external",
@@ -128,8 +128,6 @@ export const agent = pgTable(
       .$type<RuntimeMode>()
       .notNull()
       .default("full-access"),
-    // Or the one agent of a fleet that runs it; harness and model are null.
-    fleetAgentId: text("fleet_agent_id"),
     // The current steering: what its owner tells it with every session
     // (the harness's instructions). Every change adds an immutable
     // `agent_steering_version`; `steering_version` is the current one's
@@ -298,7 +296,6 @@ export const runner = pgTable(
       .$type<{ id: string; version: string | null; permissions?: string }[]>()
       .notNull()
       .default([]),
-    labels: text("labels").array().notNull().default([]),
     maxSessions: integer("max_sessions").notNull().default(2),
     // `host` or `container`.
     isolation: text("isolation").notNull().default("host"),
@@ -307,12 +304,7 @@ export const runner = pgTable(
     // it (the runner's clock).
     lastError: text("last_error"),
     lastErrorAt: timestamp("last_error_at", { withTimezone: true }),
-    // What a fleet behind this runner takes, as its last heartbeat said.
-    // Null for a single machine.
-    fleet: jsonb("fleet").$type<FleetReport>(),
-    // 1: `lictory-runner`. 2: `lictory-machine`, which runs each attempt of a
-    // session in a container of its own (docs/internals/factory.md#machines).
-    protocol: integer("protocol").notNull().default(1),
+    protocol: integer("protocol").default(2),
     // A machine's own report, whole, and the versions of the coding agents
     // its sessions get. Those its image brings are not among `agents`.
     report: jsonb("report").$type<MachineReport>(),
@@ -356,13 +348,13 @@ export const runner = pgTable(
     ),
     check(
       "runner_protocol",
-      sql`${t.protocol} in (1, 2) and (${t.protocol} = 1 or ${t.report} is not null)`,
+      sql`case when ${t.hosted} then ${t.protocol} is null else ${t.protocol} is not distinct from 2 and ${t.report} is not null end`,
     ),
   ],
 );
 
 // A one-time registration token, valid for an hour. Exchanged once for a
-// runner credential by `lictory-runner register`.
+// machine credential by `lictory-machine connect`.
 export const runnerRegistration = pgTable(
   "runner_registration",
   {
@@ -372,8 +364,6 @@ export const runnerRegistration = pgTable(
       .references(() => organization.id, { onDelete: "cascade" }),
     // Set for a personal runner.
     ownerId: text("owner_id").references(() => user.id),
-    // Which program may use it (`runner.protocol`).
-    protocol: integer("protocol").notNull().default(1),
     tokenHash: text("token_hash").notNull(),
     prefix: text("prefix").notNull(),
     createdById: text("created_by_id")
@@ -391,7 +381,6 @@ export const runnerRegistration = pgTable(
   (t) => [
     uniqueIndex("runner_registration_token_idx").on(t.tokenHash),
     index("runner_registration_organization_idx").on(t.organizationId),
-    check("runner_registration_protocol", sql`${t.protocol} in (1, 2)`),
   ],
 );
 
@@ -431,8 +420,7 @@ export const agentSession = pgTable(
       .notNull()
       .references(() => user.id),
     // Everyone else whose words directed the agent: messages, answers,
-    // interruptions and retries. A fleet's four eyes discount their
-    // approval (`fleetRequires`).
+    // interruptions and retries. Personal model connections check this.
     // Null until a previous API's session has been backfilled.
     steeredBy: text("steered_by").array(),
     // Set when an autonomy policy started the session (the dispatcher, or
@@ -452,11 +440,9 @@ export const agentSession = pgTable(
       "started_by_responsibility",
     ).$type<StartedByResponsibility>(),
     status: agentSessionStatus("status").notNull().default("queued"),
-    // Why a queued session does not start on a runner that could run it, or
+    // Why a queued session does not start on a machine that could run it, or
     // why a running one is held there. Ends with the next status.
     waitingFor: jsonb("waiting_for").$type<SessionWait>(),
-    // How often in a row a fleet gave it back: it waits longer each time.
-    returns: integer("returns").notNull().default(0),
     // It only reads (a review): nothing it changes is published.
     readOnly: boolean("read_only").notNull().default(false),
     title: text("title").notNull(),
@@ -483,9 +469,8 @@ export const agentSession = pgTable(
     repositoryId: text("repository_id"),
     baseBranch: text("base_branch"),
     branch: text("branch"),
-    jobUrl: text("job_url"),
     headSha: text("head_sha"),
-    // Private to the runner protocol. Only a digest of the final request.
+    // Digest of a hosted worker’s final request for idempotent completion.
     completionReceipt: text("completion_receipt"),
     // One publication per completed session. A future due time leases it.
     pendingPublication: jsonb("pending_publication").$type<
@@ -504,10 +489,6 @@ export const agentSession = pgTable(
       { onDelete: "set null" },
     ),
     resultSummary: text("result_summary"),
-    // How many files a session with no repository changed: its scratch
-    // workspace was discarded as it ended, so that work was not kept.
-    // Null when it had a repository or changed nothing.
-    discardedFiles: integer("discarded_files"),
     // What each run consumed, as its harness reported it, keyed by the
     // run's session token id (a run is one claim; a hosted session keeps
     // its run across parking). Replaced, never added to, so a resent report
@@ -700,7 +681,7 @@ export const agentApproval = pgTable(
     title: text("title").notNull(),
     detail: jsonb("detail").$type<Record<string, unknown>>().notNull(),
     status: agentApprovalStatus("status").notNull().default("pending"),
-    // The attempt on a machine that asked. Null: a runner, or `askPerson`.
+    // The attempt on a machine that asked. Null for hosted sessions and `askPerson`.
     generation: integer("generation"),
     // A person decided while no agent was there. The next attempt asks the
     // same again and gets this answer, once.

@@ -5,7 +5,7 @@ import { test, expect } from "@playwright/test";
 const tryUrl = "https://docs.lictory.com/self-hosting/try";
 const installUrl = "https://docs.lictory.com/self-hosting/install";
 const repositoryUrl = "https://github.com/chricarp/lictory";
-const heroTitle = "Agents do the work. People decide.";
+const heroTitle = "From idea to merged code.";
 
 for (const width of [320, 390]) {
   test(`mobile landing makes getting started visible and tells the factory story at ${width}px`, async ({
@@ -44,17 +44,23 @@ for (const width of [320, 390]) {
     await expect(loop.getByText("Decided by a person:")).toHaveCount(4);
     await expect(loop.getByText("Evidence:")).toHaveCount(1);
 
-    // The product is four parts, and what connects them.
-    const parts = page.getByRole("list", { name: "The four parts" });
+    await expect(
+      heroRegion.getByText(
+        /Work & Spaces.*crew of coding agents.*Factory.*one work item/,
+      ),
+    ).toBeInViewport();
+    const parts = page.getByRole("list", {
+      name: "Work & Spaces and the Factory",
+    });
     await expect(parts.getByRole("heading", { level: 3 })).toHaveText([
-      "Lictory Work",
-      "Lictory Spaces",
+      "Work",
+      "Spaces",
       "Lictory Intelligence",
-      "Lictory Factory",
+      "Factory",
     ]);
     await expect(
       page
-        .getByRole("list", { name: "Connected by" })
+        .getByRole("list", { name: "On the same work item" })
         .getByRole("heading", { level: 3 }),
     ).toHaveText(["Channels", "Code"]);
 

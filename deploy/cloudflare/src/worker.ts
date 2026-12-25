@@ -49,14 +49,42 @@ function canonicalPath(path: string, kind: Environment["SITE_KIND"]) {
       .replace(/\.html$/, "")
       .replace(/(^|\/)index$/, "$1"),
   );
-  // The landing page used to be reachable at /home as well.
-  if (kind === "marketing") return canonical === "/home" ? "/" : canonical;
-  return movedDocsPages[canonical] ?? canonical;
+  if (kind === "marketing") return movedMarketingPages[canonical] ?? canonical;
+  const markdown = canonical.endsWith(".md");
+  const target = movedDocsPages[markdown ? canonical.slice(0, -3) : canonical];
+  return target ? target + (markdown ? ".md" : "") : canonical;
 }
+
+const movedMarketingPages: Record<string, string> = {
+  "/home": "/",
+  "/shift": "/",
+  "/shift.md": "/llms.txt",
+  "/shift/download": "/download",
+  "/shift/download.md": "/download",
+  "/guides/coding-agents-on-your-own-runners":
+    "/guides/coding-agents-on-your-own-machines",
+  "/guides/coding-agents-on-your-own-runners.md":
+    "/guides/coding-agents-on-your-own-machines.md",
+};
 
 // Documentation pages that moved, so links people kept still land.
 const movedDocsPages: Record<string, string> = {
   "/factory/runners": "/factory/machines",
+  "/shift": "/getting-started/factory",
+  "/shift/agents": "/factory/agents",
+  "/shift/automation": "/factory/responsibilities",
+  "/shift/cli": "/factory/machines",
+  "/shift/coding-agents": "/factory/agents",
+  "/shift/first-change": "/getting-started/factory",
+  "/shift/install": "/self-hosting/install",
+  "/shift/jobs": "/factory",
+  "/shift/lictory": "/getting-started/both",
+  "/shift/machines": "/factory/machines",
+  "/shift/merging": "/factory/autonomy",
+  "/shift/operate": "/factory/machines",
+  "/shift/people": "/organization",
+  "/shift/projects": "/integrations/code-hosts",
+  "/shift/security": "/factory/machines",
   "/delivery/factory": "/factory/autonomy",
   // Lictory no longer connects to Jira; every project delivers in Lictory.
   "/integrations/jira": "/delivery",

@@ -27,7 +27,6 @@
       "@lictory/api/*": ["./apps/api/src/*"],
       "@lictory/worker/*": ["./apps/worker/src/*"],
       "@lictory/collaboration/*": ["./apps/collaboration/src/*"],
-      "@lictory/runner/*": ["./apps/runner/src/*"],
       "@lictory/machine/*": ["./apps/machine/src/*"]
     }
   }

@@ -1,11 +1,5 @@
 import { h } from "./dom";
-import type { LogLine } from "../shared/runner";
-import type {
-  RunnerState,
-  ShellApi,
-  ShellState,
-  UpdateState,
-} from "../shared/ipc";
+import type { ShellApi, ShellState, UpdateState } from "../shared/ipc";
 
 // Every installer of the newest stable release, and which ones it lacks.
 const DOWNLOAD_URL = "https://lictory.com/download";
@@ -73,15 +67,6 @@ function updateText(update: UpdateState) {
   }
 }
 
-const runnerStatusText: Record<RunnerState["snapshot"]["status"], string> = {
-  stopped: "Stopped",
-  starting: "Starting…",
-  running: "Running",
-  backoff: "Restarting soon",
-  stopping: "Stopping…",
-  failed: "Failed",
-};
-
 export function renderSettings(initial: ShellState, api: ShellApi) {
   const set = (patch: unknown) => void api.updateSettings(patch);
 
@@ -145,103 +130,6 @@ export function renderSettings(initial: ShellState, api: ShellApi) {
 
   const serverList = h("ul", { class: "server-list" });
 
-  // Personal runner (behind LICTORY_DESKTOP_RUNNER=1).
-  const runnerStatus = h("p", { class: "setting-status", role: "status" });
-  const runnerServer = h("select", { id: "runner-server", class: "input" });
-  const runnerToken = h("input", {
-    id: "runner-token",
-    class: "input",
-    type: "password",
-    autocomplete: "off",
-    spellcheck: false,
-    placeholder: "Registration token",
-    "aria-describedby": "runner-token-hint",
-  });
-  const runnerError = h("p", { class: "form-error", role: "alert" });
-  const runnerStart = h(
-    "button",
-    { type: "button", class: "button primary" },
-    "Start",
-  );
-  const runnerStop = h("button", { type: "button", class: "button" }, "Stop");
-  const runnerWithApp = toggle(
-    "setting-runner-start",
-    "Start with Lictory",
-    null,
-    (checked) => set({ runner: { startWithApp: checked } }),
-  );
-  const runnerLog = h("pre", {
-    class: "log",
-    tabIndex: 0,
-    "aria-label": "Runner log",
-  });
-  const command = async (input: Parameters<ShellApi["runner"]>[0]) => {
-    runnerError.textContent = "";
-    const result = await api.runner(input);
-    if (!result.ok) runnerError.textContent = result.error;
-    return result.ok;
-  };
-  runnerStart.addEventListener(
-    "click",
-    () => void command({ action: "start" }),
-  );
-  runnerStop.addEventListener("click", () => void command({ action: "stop" }));
-  const registerForm = h(
-    "form",
-    {
-      class: "runner-register",
-      on: {
-        submit: (event) => {
-          event.preventDefault();
-          void command({
-            action: "register",
-            serverId: runnerServer.value,
-            token: runnerToken.value,
-          }).then((ok) => {
-            if (ok) runnerToken.value = "";
-          });
-        },
-      },
-    },
-    h("label", { htmlFor: "runner-server", class: "label" }, "Server"),
-    runnerServer,
-    h(
-      "label",
-      { htmlFor: "runner-token", class: "label" },
-      "Registration token",
-    ),
-    runnerToken,
-    h(
-      "p",
-      { class: "hint", id: "runner-token-hint" },
-      "From Machines. Not stored by the app.",
-    ),
-    h(
-      "div",
-      { class: "form-actions" },
-      h(
-        "button",
-        { type: "submit", class: "button" },
-        "Register this computer",
-      ),
-    ),
-  );
-  const runnerSection = section(
-    "Personal runner (preview)",
-    h(
-      "p",
-      { class: "hint" },
-      "Runs your agents on this computer. No open port needed.",
-    ),
-    runnerStatus,
-    h("div", { class: "form-actions start" }, runnerStart, runnerStop),
-    runnerWithApp.row,
-    registerForm,
-    runnerError,
-    h("h3", {}, "Log"),
-    runnerLog,
-  );
-
   const version = h("p", { class: "hint" });
 
   const element = h(
@@ -268,35 +156,8 @@ export function renderSettings(initial: ShellState, api: ShellApi) {
         releases,
       ),
     ),
-    runnerSection,
     section("About", version),
   );
-
-  let logTimer: number | null = null;
-  function showLogs(lines: readonly LogLine[]) {
-    const atBottom =
-      runnerLog.scrollTop + runnerLog.clientHeight >=
-      runnerLog.scrollHeight - 8;
-    runnerLog.textContent = lines
-      .slice(-300)
-      .map((l) => `${new Date(l.at).toLocaleTimeString()}  ${l.text}`)
-      .join("\n");
-    if (atBottom) runnerLog.scrollTop = runnerLog.scrollHeight;
-  }
-
-  // While the screen is open, the log is read every second.
-  function watchLogs() {
-    if (logTimer !== null || !element.isConnected) return;
-    void api.runnerLogs().then(showLogs);
-    logTimer = window.setInterval(() => {
-      if (!element.isConnected) {
-        if (logTimer !== null) window.clearInterval(logTimer);
-        logTimer = null;
-        return;
-      }
-      void api.runnerLogs().then(showLogs);
-    }, 1000);
-  }
 
   function update(state: ShellState) {
     const s = state.settings;
@@ -365,37 +226,12 @@ export function renderSettings(initial: ShellState, api: ShellApi) {
       ),
     );
 
-    const runner = state.runner;
-    runnerSection.hidden = !runner.enabled;
-    if (runner.enabled) {
-      const snap = runner.snapshot;
-      runnerStatus.textContent = runner.available
-        ? `${runnerStatusText[snap.status]}${snap.pid ? ` · pid ${snap.pid}` : ""}${snap.message ? ` · ${snap.message}` : ""}`
-        : `lictory-runner is not bundled. Install it from Machines › Connect a machine, or start Lictory with LICTORY_RUNNER_PATH set to its location.${runner.binary ? ` Nothing found at ${runner.binary}.` : ""}`;
-      const running = ["starting", "running", "backoff"].includes(snap.status);
-      runnerStart.disabled = !runner.available || running || !s.runner.serverId;
-      runnerStop.disabled = !running;
-      runnerWithApp.input.checked = s.runner.startWithApp;
-      const chosen = runnerServer.value || (s.runner.serverId ?? "");
-      runnerServer.replaceChildren(
-        ...state.servers.map((server) =>
-          h(
-            "option",
-            { value: server.id, selected: server.id === chosen },
-            server.name,
-          ),
-        ),
-      );
-      watchLogs();
-    }
-
     version.textContent = `Lictory ${state.version} · ${state.platform === "darwin" ? "macOS" : state.platform === "win32" ? "Windows" : "Linux"}`;
   }
 
   update(initial);
   queueMicrotask(() => {
     element.focus();
-    if (initial.runner.enabled) watchLogs();
   });
   return { element, update };
 }

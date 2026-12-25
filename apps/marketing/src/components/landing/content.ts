@@ -2,9 +2,9 @@
 // visible page, search-result rich snippets and AI assistants never disagree.
 
 /** The hero: what Lictory is, in the words the README and docs home reuse. */
-export const heroTitle = "Agents do the work. People decide.";
+export const heroTitle = "From idea to merged code.";
 export const heroLead =
-  "Talk, agree on what to build, plan it, write and review the code, and ship it: your team and its agents, in one product on your own server.";
+  "Use Work & Spaces to plan software, or run a crew of coding agents on your own machines with the Factory. Use both to take one work item from the first idea to a merged change.";
 
 /** The roles a new agent starts from (packages/core/src/factory/roles.ts). */
 export const roleTemplates = [
@@ -46,7 +46,7 @@ export const loopStages: ReadonlyArray<{
   {
     name: "Agents",
     title: "Hand ready work to agents",
-    body: "Agents claim ready items and work on runners your team controls.",
+    body: "Agents claim ready items and work on machines your team controls.",
     gate: {
       by: "person",
       text: "An agent that needs an answer or a permission asks a person and waits.",
@@ -76,20 +76,20 @@ export type ModuleId =
   "work" | "spaces" | "intelligence" | "factory" | "channels" | "code";
 
 /**
- * The product: four parts people and agents work in, and what connects them.
+ * The product: features people and agents work with, and what connects them.
  * All of them are surfaces over one data model and one permission check.
  */
 export const modules: ReadonlyArray<{
   id: ModuleId;
   name: string;
-  /** One of the four parts, or what connects them. */
+  /** A feature, or what connects them. */
   group: "part" | "connects";
   summary: string;
   features: readonly string[];
 }> = [
   {
     id: "work",
-    name: "Lictory Work",
+    name: "Work",
     group: "part",
     summary:
       "Specifications reviewed like code, then delivery on boards, backlogs and iterations.",
@@ -101,7 +101,7 @@ export const modules: ReadonlyArray<{
   },
   {
     id: "spaces",
-    name: "Lictory Spaces",
+    name: "Spaces",
     group: "part",
     summary:
       "What your organization, projects and teams know, written together.",
@@ -124,12 +124,12 @@ export const modules: ReadonlyArray<{
   },
   {
     id: "factory",
-    name: "Lictory Factory",
+    name: "Factory",
     group: "part",
     summary:
       "Agents at work, each with a role, steering, responsibilities and an owner.",
     features: [
-      "Work in Lictory, or on runners you control",
+      "Work in Lictory, or on machines you control",
       "Run on a schedule or when something happens",
       "A thread to steer each session, and its event log",
     ],
@@ -167,13 +167,13 @@ export const agentJobs: ReadonlyArray<{
   role: string;
   agent: string;
   owner: string;
-  /** Where it works: in Lictory (hosted) or on a runner. */
+  /** Where it works: in Lictory (hosted) or on a machine. */
   workplace: string;
   trigger: { kind: "schedule" | "event" | "ready"; text: string };
   task: string;
   /** What it reads beyond Lictory, if anything. */
   reads?: string;
-  /** For an agent on a runner: its harness and machine. */
+  /** For an agent on a machine: its harness and machine. */
   runsOn?: string;
   last: { tone: "ok" | "wait" | "run"; text: string };
 }> = [
@@ -210,7 +210,7 @@ export const agentJobs: ReadonlyArray<{
     role: "Developer",
     agent: "Forge",
     owner: "Priya Shah",
-    workplace: "On a runner",
+    workplace: "On a machine",
     trigger: { kind: "ready", text: "When work is ready, under Build" },
     task: "Claim the item, write the code, open the pull request, answer review.",
     runsOn: "Claude Code on build-01",
@@ -234,12 +234,8 @@ export const agentFacts: ReadonlyArray<{ title: string; body: string }> = [
   },
 ];
 
-/** Coding harnesses a runner can execute (apps/runner/src/harness). */
-export const harnesses = [
-  "Claude Code",
-  "Codex",
-  "Lictory’s built-in agent",
-] as const;
+/** Coding harnesses a machine can execute. */
+export const harnesses = ["Claude Code", "Codex"] as const;
 
 /** A project's autonomy policy: how much the factory does by itself. */
 export const autonomyLevels: ReadonlyArray<{
@@ -319,7 +315,7 @@ export const stackRows: ReadonlyArray<{
     stack:
       "Agent tools per developer and scheduled scripts, with personal or shared keys and no record.",
     lictory:
-      "Agents with an owner, a scope and standing responsibilities, in Lictory or on your runners, with per-session credentials.",
+      "Agents with an owner, a scope and standing responsibilities, in Lictory or on your machines, with per-session credentials.",
   },
   {
     need: "Keep what the team knows",
@@ -343,12 +339,12 @@ export const faqs: ReadonlyArray<{ question: string; answer: string }> = [
   {
     question: "What is Lictory?",
     answer:
-      "The open-source, self-hosted system where a company’s people and AI agents do all the work: talk, specify, plan, build, review and ship. It has four parts: Lictory Work (specifications reviewed like code, and their delivery), Lictory Spaces (what the team knows), Lictory Intelligence (models, context and memory) and Lictory Factory (agents with roles and responsibilities). Use the Factory alone, Work & Spaces without it, or both. Agents do the work between decisions. People make the decisions.",
+      "Lictory is a self-hosted workspace for software teams. Use Work & Spaces for planning and documentation, the Factory for coding agents, or both. You can change that choice without moving your work.",
   },
   {
     question: "Do we need an AI provider?",
     answer:
-      "For Work & Spaces, yes. Litto and the agents that work in Lictory run on the model an instance administrator connects: a cloud provider, or a model server you run. Their requests go only there. The Factory alone needs none: coding agents use the subscription or key on your machine.",
+      "For Work & Spaces, yes. Litto and the agents that work in Lictory run on the model an instance administrator connects: a cloud provider, or a model server you run. Their requests go only there. For coding agents, connect a provider API key in Lictory or sign in to a coding plan on your machine.",
   },
   {
     question: "Which AI models can we use? Can they run on our own servers?",
@@ -356,9 +352,9 @@ export const faqs: ReadonlyArray<{ question: string; answer: string }> = [
       "Cloud: OpenAI, Anthropic, Google Gemini and Vertex AI, Azure OpenAI, Amazon Bedrock, Mistral, xAI, Groq, DeepSeek or OpenRouter. Self-hosted: Ollama, vLLM, LM Studio, llama.cpp or any OpenAI-compatible server, plus Whisper servers such as Speaches or whisper.cpp for dictation.",
   },
   {
-    question: "Do agents need a runner?",
+    question: "Do agents need a machine?",
     answer:
-      "Only to write code. Agents that work in Lictory need nothing installed: they use the model your administrator connected and work with items, pages, channels and the connectors an admin gives them. Coding agents (Claude Code, Codex, OpenCode, Gemini CLI or Lictory’s built-in agent) run on Linux, macOS or Windows machines you control; other agents connect over MCP with their own agent token.",
+      "Only to write code. Agents that work in Lictory need nothing installed: they use the model your administrator connected and work with items, pages, channels and the connectors an admin gives them. Coding agents run in containers on machines you control. Other agents connect over MCP with their own agent token.",
   },
   {
     question: "Can an agent approve a specification or merge code?",
@@ -378,7 +374,7 @@ export const faqs: ReadonlyArray<{ question: string; answer: string }> = [
   {
     question: "How long does setup take?",
     answer:
-      "Install on your server with the lictory command. Then create an organization and a project, and choose what to use it for: Work & Spaces, the Factory or both. Work & Spaces needs a language model. The Factory needs a machine and a code host.",
+      "Install on your server with the lictory command. Then create an organization and a project, and choose what to use it for: Work & Spaces, the Factory or both. Work & Spaces needs a language model. To write code, connect a machine, a repository and a model.",
   },
 ];
 
@@ -413,7 +409,7 @@ export const comparisonCellText: Record<ComparisonCell, string> = {
 
 export const comparisonRows: ComparisonRow[] = [
   {
-    feature: "Coding agents on runners you register, each with an owner",
+    feature: "Coding agents on machines you register, each with an owner",
     lictory: "yes",
     jira: "undocumented",
     linear: "undocumented",

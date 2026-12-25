@@ -27,6 +27,8 @@ const app = fileURLToPath(new URL("..", import.meta.url));
 const [folder = join(app, "dist"), image = ENGINE_IMAGE] =
   process.argv.slice(2);
 const out = resolve(folder);
+if (image === ENGINE_IMAGE && !/@sha256:[a-f0-9]{64}$/.test(image))
+  throw new Error("Pin the engine image by digest before building a release.");
 
 const bundle = async (entry: string, define: Record<string, string> = {}) =>
   (

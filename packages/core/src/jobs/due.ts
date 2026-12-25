@@ -201,17 +201,10 @@ const branches: Record<DueKey, ReturnType<typeof sql>> = {
       select min(lease_until) from agent_responsibility_firing
       where status = 'pending'
         and ${partOn(sql`agent_responsibility_firing.organization_id`, "factory")})`)})`,
-  // factory/sessions.ts recoverExpiredSessions and stopOvertimeSessions.
-  "factory-leases": sql`least(
-    ${until(sql`(
-      select min(lease_expires_at) from agent_session
-      where status in ('assigned', 'running', 'waiting'))`)},
-    ${until(sql`(
-      select min(coalesce(s.working_since, s.updated_at)
-        + make_interval(secs => a.max_work_minutes * 60 - s.worked_seconds))
-      from agent_session s join agent a on a.id = s.agent_id
-      where s.status in ('assigned', 'running') and s.waiting_for is null
-        and s.generation = 0 and a.kind = 'runner' and a.fleet_agent_id is null)`)})`,
+  // Only hosted sessions carry leases on the session itself.
+  "factory-leases": until(sql`(
+    select min(lease_expires_at) from agent_session
+    where generation = 0 and status in ('assigned', 'running', 'waiting'))`),
   // factory/machines/recovery.ts recoverLostAttempts and keepParkedClaims:
   // while a session waits without a machine, its claim is renewed every
   // interval.

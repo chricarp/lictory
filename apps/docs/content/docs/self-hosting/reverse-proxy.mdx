@@ -179,7 +179,7 @@ Choose a separate site. For example, if Lictory runs on
 3. Save this site as `workspace.caddy` in that directory. The bundled
    gateway mounts the directory read-only.
 
-   ```caddyfile
+   ```text title="Caddyfile"
    {$PROXY_SCHEME}://*.{$WORKSPACE_DOMAIN} {
        tls /etc/caddy/workspaces/fullchain.pem /etc/caddy/workspaces/privkey.pem
        import api_upstream

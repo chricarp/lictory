@@ -7,11 +7,7 @@ import type { CodePullRequestEntity } from "@lictory/core/code/entities";
 import { reviewState } from "@lictory/core/code/merge-rules";
 import type { StatusTone } from "@lictory/ui/status-chip";
 import type { Conversation } from "@lictory/platform/components/factory/conversation";
-import {
-  firstName,
-  sessionWait,
-  workNotKept,
-} from "@lictory/platform/lib/session-state";
+import { firstName, sessionWait } from "@lictory/platform/lib/session-state";
 
 // Where a piece of work stands, in one sentence, and the one thing to do
 // next. The page's header says it, whatever tab is open.
@@ -23,7 +19,7 @@ export type WorkAction =
   | { kind: "answer" | "publish" | "review" | "merge"; label: string }
   | { kind: "wait"; label: string; settings?: string; canStop: boolean }
   // Done from the header itself.
-  | { kind: "stop" | "retry" | "startAgain" | "start"; label: string }
+  | { kind: "stop" | "retry" | "start"; label: string }
   // The agent's question about the specification, in its discussion.
   | { kind: "discuss"; label: string }
   // Dispatched work is retried from the project's queue.
@@ -64,7 +60,6 @@ export type WorkSession = Pick<
   | "parked"
   | "waitingFor"
   | "error"
-  | "discardedFiles"
   | "startedByPolicy"
 >;
 
@@ -113,8 +108,6 @@ export type WorkFacts<
   opening: boolean;
   // Autopilot merges it by itself.
   autopilot: boolean;
-  // What else holds the merge (a machine's rules).
-  hold: string | null;
   canReview: boolean;
   canSendBack: boolean;
   canStart: boolean;
@@ -400,17 +393,6 @@ function finishedState<S extends WorkSession>(
   const name = facts.agentName(session);
   const turn = facts.mine(session) ? "you" : "others";
   const place = { tab: "activity" as const, sessionId: session.id };
-  if (workNotKept(session))
-    return {
-      label: `${name} finished, but its work was not kept`,
-      turn,
-      detail: "No repository was linked",
-      tone: "attention",
-      action: facts.canStart
-        ? { kind: "startAgain", label: "Start again" }
-        : null,
-      ...place,
-    };
   if (facts.opening)
     return {
       label: `${name} finished`,
@@ -523,12 +505,12 @@ function openState(change: WorkChange, facts: WorkFacts): WorkState {
     return {
       label: "Waiting for Autopilot",
       turn: "agent",
-      detail: facts.hold ?? noChecks ?? "It merges once its rules are met",
+      detail: noChecks ?? "It merges once its rules are met",
       tone: "info",
       action: look,
       ...place,
     };
-  if (decision === "approved" && !facts.hold)
+  if (decision === "approved")
     return {
       label: "Approved, ready to merge",
       turn,

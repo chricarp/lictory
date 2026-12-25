@@ -176,9 +176,10 @@ unattended installs, `--json`, backups, rollbacks and recovery drills.
 
 ## Run agents on your own machines
 
-Choose **Machines → Connect a machine** to install `lictory-machine`
-on a computer you control. The program connects out to Lictory and runs
-each attempt in its own container. See [machines](https://docs.lictory.com/factory/machines).
+Coding agents such as Claude Code and Codex work on Linux machines you
+control. `lictory-machine` connects out to Lictory and runs each attempt
+in a container. **Machines → Connect a machine** shows the command and a
+one-time token. See [machines](https://docs.lictory.com/factory/machines).
 
 ## Work with your coding agent
 
@@ -244,7 +245,7 @@ and the complete required verification sequence.
 | `apps/api`           | Hono on Node.js: authentication, capabilities, MCP, files and delivery  |
 | `apps/worker`        | Background email, AI, code host and Slack sync, agent events, cycles    |
 | `apps/collaboration` | Hocuspocus server for realtime live drafts in Spaces and specifications |
-| `apps/runner`        | `lictory-runner` CLI executing coding-agent sessions in worktrees       |
+| `apps/machine`       | `lictory-machine` runs coding agents in isolated containers             |
 | `apps/desktop`       | Electron desktop app for macOS, Windows and Linux (any Lictory server)  |
 | `apps/marketing`     | Static Next.js website at lictory.com                                   |
 | `apps/docs`          | Static Fumadocs site at docs.lictory.com                                |

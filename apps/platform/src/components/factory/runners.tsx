@@ -29,7 +29,6 @@ import {
   SessionRow,
 } from "@lictory/platform/components/factory/parts";
 import { factoryPaths } from "@lictory/platform/components/factory/paths";
-import { runnerVersionLabel } from "@lictory/platform/components/factory/runner-version";
 import { HostedRunnerPanel } from "@lictory/platform/components/factory/agent-workplace";
 import { Panel } from "@lictory/platform/components/shell/panel";
 import { ListRow } from "@lictory/platform/components/shell/list-row";
@@ -148,9 +147,7 @@ export function FactoryMachines() {
               {runner.harnesses.map((h) => toolName(h.id)).join(", ") ||
                 "No tools reported"}
             </span>
-            <span className="font-mono">
-              {runnerVersionLabel(runner.version)}
-            </span>
+            <span className="font-mono">{runner.version}</span>
             {runner.ownerId && <span>{memberName(runner.ownerId)}</span>}
             <span className="tabular-nums">
               {room(used, runner.maxSessions)}
@@ -312,7 +309,7 @@ function MachinePage({
                 .filter(Boolean)
                 .join(" · "),
             ],
-            ["Version", runnerVersionLabel(runner.version)],
+            ["Version", runner.version],
             ["Engine", report.engineVersion || "Unknown"],
             [
               "Updates",

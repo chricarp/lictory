@@ -539,7 +539,6 @@ function NextAction({
         </Button>
       );
     case "start":
-    case "startAgain":
       return (
         <>
           <Button onClick={() => setStarting(true)}>{action.label}</Button>

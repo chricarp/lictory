@@ -1,15 +1,6 @@
 import type * as s from "@lictory/core/db/schema";
-import type {
-  FleetReport,
-  HarnessId,
-  Isolation,
-  WorkWait,
-} from "@lictory/core/factory/protocol";
-import {
-  ONLINE_SECONDS,
-  repositoryName,
-  sumUsage,
-} from "@lictory/core/factory/protocol";
+import type { HarnessId, Isolation } from "@lictory/core/factory/protocol";
+import { ONLINE_SECONDS, sumUsage } from "@lictory/core/factory/protocol";
 import type { Wait } from "@lictory/machine-protocol/causes";
 
 // The Factory's synchronized projections (`factory_entity.data`), as the
@@ -60,12 +51,12 @@ export type SessionBriefingRecord = {
   notesOmitted: number;
 };
 
-// Why a session waits on a runner, as Lictory stores it.
-export type SessionWait = WorkWait & {
+// Why a session waits on a machine, as Lictory stores it.
+export type SessionWait = {
+  text: string;
+  until: string | null;
   runnerId: string;
   at: string;
-  // The runner gave it back: it is not offered there again before this.
-  notBefore?: string;
   // On a machine: what kind of thing it waits for, since when, and whose.
   on?: Wait["on"];
   since?: string;
@@ -99,7 +90,7 @@ export type MemoryNote = {
 
 export type AgentKind = "runner" | "external" | "intelligence" | "hosted";
 
-// Agents that run sessions: on a runner, or in Lictory itself.
+// Agents that run sessions: on a machine, or in Lictory itself.
 export const runsSessions = (kind: AgentKind) =>
   kind === "runner" || kind === "hosted";
 export type AgentAccess = "read" | "write";
@@ -122,14 +113,10 @@ export function agentEntity(row: AgentRow) {
     model: row.model,
     way: row.way,
     crew: row.crew,
-    // The model connection its owner chose; null: any that fits. Absent on
-    // projections written before connections existed.
+    // A null model connection allows any that fits.
     modelConnectionId: row.modelConnectionId,
     toolOptions: row.toolOptions,
     runtimeMode: row.runtimeMode,
-    // The one agent of a fleet it points at (`FleetReport`): the fleet
-    // decides harness, model and limits, and runs this one or none.
-    fleetAgentId: row.fleetAgentId,
     // The current steering and its version (0: never steered). Earlier
     // versions: listAgentSteering. Memory is never projected (private to
     // the owner and administrators).
@@ -165,7 +152,6 @@ export function runnerEntity(row: RunnerRow) {
     version: row.version,
     hostname: row.hostname,
     harnesses: row.harnesses,
-    labels: row.labels,
     maxSessions: row.maxSessions,
     isolation: row.isolation as Isolation,
     lastSeenAt: iso(row.lastSeenAt),
@@ -174,8 +160,6 @@ export function runnerEntity(row: RunnerRow) {
       row.lastError && row.lastErrorAt
         ? { message: row.lastError, at: row.lastErrorAt.toISOString() }
         : null,
-    // What a fleet takes; null for a single machine.
-    fleet: row.fleet ?? null,
     // Set for `lictory-machine`: what an administrator had it do, whether it
     // takes work, and the versions of its coding agents.
     machine: row.report
@@ -210,71 +194,17 @@ export function runnerOnline(
   return now - Date.parse(runner.lastSeenAt) < RUNNER_ONLINE_MS;
 }
 
-// A runner with a fleet of machines behind it. Rows projected before fleets
-// existed lack the key.
-export const isFleet = <R extends { fleet?: FleetReport | null }>(
-  runner: R,
-): runner is R & { fleet: FleetReport } => runner.fleet != null;
-
-// What a fleet says of the agent this one points at.
-export const fleetAgentOf = (
-  runner: { fleet?: FleetReport | null },
-  agent: Pick<AgentEntity, "fleetAgentId">,
-) =>
-  isFleet(runner)
-    ? runner.fleet.agents.find((a) => a.id === agent.fleetAgentId)
-    : undefined;
-
-// What keeps a runner from starting a session of `agent` in `repository`
-// (its address; null for none) now: null when nothing does. The claim and
-// the dispatcher ask this, and the claim stores the answer on the session,
-// so what people read is what was decided.
-export function runnerWait(
-  runner: Pick<RunnerEntity, "name" | "fleet">,
-  agent: Pick<AgentEntity, "fleetAgentId">,
-  repository: string | null,
-): WorkWait | null {
-  if (!isFleet(runner)) return null;
-  const offered = fleetAgentOf(runner, agent);
-  if (!offered)
-    return {
-      text: "No machine offers this session's agent any more. Choose another on the agent's page.",
-      until: null,
-    };
-  if (offered.wait) return offered.wait;
-  const wanted = repository === null ? null : repositoryName(repository);
-  const listed = runner.fleet.repositories.map((r) => ({
-    name: r.url === null ? null : repositoryName(r.url),
-    waits: r.waits,
-  }));
-  const place =
-    listed.find((r) => r.name === wanted) ??
-    listed.find(
-      (r) => r.name?.endsWith("/*") && wanted?.startsWith(r.name.slice(0, -1)),
-    );
-  if (place) return place.waits[offered.id] ?? null;
-  return {
-    text: wanted
-      ? `${runner.name} takes no work in ${wanted}. Add it there.`
-      : `${runner.name} takes no work without a repository.`,
-    until: null,
-  };
-}
-
-// Whether a runner may take a session of this agent now, by the claim's own
-// rule (`claimSession`): online, reporting the agent's harness (a fleet:
-// the agent itself), the runner the session asked for if any, and only its
-// owner's agents on a personal runner. Capacity is left out: a full runner takes it when a slot frees.
 export function runnerCanRun(
   runner: Pick<
     RunnerEntity,
-    "id" | "lastSeenAt" | "revokedAt" | "harnesses" | "ownerId" | "fleet"
-  > &
-    Partial<Pick<RunnerEntity, "machine">>,
-  agent: Pick<
-    AgentEntity,
-    "kind" | "harness" | "fleetAgentId" | "ownerId" | "archivedAt"
-  >,
+    "id" | "lastSeenAt" | "revokedAt" | "harnesses" | "ownerId"
+  > & {
+    machine: Pick<
+      NonNullable<RunnerEntity["machine"]>,
+      "state" | "refusing"
+    > | null;
+  },
+  agent: Pick<AgentEntity, "kind" | "harness" | "ownerId" | "archivedAt">,
   session: Pick<SessionEntity, "requestedRunnerId">,
   now = Date.now(),
 ) {
@@ -282,33 +212,21 @@ export function runnerCanRun(
     agent.kind === "runner" &&
     !agent.archivedAt &&
     runnerOnline(runner, now) &&
-    (!runner.machine ||
-      (runner.machine.state === "active" && !runner.machine.refusing)) &&
-    (agent.fleetAgentId
-      ? !!fleetAgentOf(runner, agent)
-      : !isFleet(runner) &&
-        runner.harnesses.some((h) => h.id === agent.harness)) &&
+    runner.machine?.state === "active" &&
+    !runner.machine.refusing &&
+    runner.harnesses.some((h) => h.id === agent.harness) &&
     (!session.requestedRunnerId || session.requestedRunnerId === runner.id) &&
     (!runner.ownerId || runner.ownerId === agent.ownerId)
   );
 }
 
-// A queued session no online runner can take: it waits silently unless
-// someone starts or adds a runner, so every surface says so. A fleet that
-// said why it does not start the session answers better (`waitingFor`).
 export function waitsForRunner(
   session: Pick<SessionEntity, "status" | "requestedRunnerId"> &
     Partial<Pick<SessionEntity, "waitingFor">>,
   agent:
-    | Pick<
-        AgentEntity,
-        "kind" | "harness" | "fleetAgentId" | "ownerId" | "archivedAt"
-      >
+    | Pick<AgentEntity, "kind" | "harness" | "ownerId" | "archivedAt">
     | undefined,
-  runners: readonly Pick<
-    RunnerEntity,
-    "id" | "lastSeenAt" | "revokedAt" | "harnesses" | "ownerId" | "fleet"
-  >[],
+  runners: readonly Parameters<typeof runnerCanRun>[0][],
   now = Date.now(),
 ) {
   return (
@@ -322,47 +240,6 @@ export function waitsForRunner(
     ) &&
     !runners.some((runner) => runnerCanRun(runner, agent, session, now))
   );
-}
-
-// What a harness does without asking a person, in plain words, from the
-// permission mode its runner reports (docs/internals/factory.md#harnesses).
-// Null when the runner did not say (an older runner) or the mode is not
-// one Lictory knows: surfaces then say it is unknown rather than guess.
-export function withoutAsking(
-  harness: string,
-  permissions: string | undefined,
-): string | null {
-  if (harness === "claude-code")
-    switch (permissions) {
-      case "default":
-        return "Asks before editing files and before running commands, unless the machine's or repository's Claude Code settings allow them.";
-      case "acceptEdits":
-        return "Edits files in its worktree without asking. Asks before running commands, unless the machine's or repository's Claude Code settings allow them.";
-      case "plan":
-        return "Changes nothing: it reads and proposes a plan.";
-      case "bypassPermissions":
-        return "Never asks: it edits files and runs any command without a person's approval.";
-      default:
-        return null;
-    }
-  if (harness === "codex")
-    switch (permissions) {
-      case "read-only":
-        return "Never asks; its commands run in a read-only sandbox.";
-      case "workspace-write":
-        return "Never asks; its commands run in a sandbox that can write only to its worktree.";
-      case "danger-full-access":
-        return "Never asks; its commands run with no sandbox.";
-      default:
-        return null;
-    }
-  if (harness === "opencode" && permissions === "rules")
-    return "Never asks: it edits files in its worktree and runs any command, unless the machine's or repository's OpenCode permission rules deny it. A rule that would ask a person refuses instead.";
-  if (harness === "gemini" && permissions === "yolo")
-    return "Never asks: it edits files in its worktree and runs any command without a person's approval.";
-  if (harness === "lictory")
-    return "Never asks: it edits files in its worktree and runs commands there without a person's approval.";
-  return null;
 }
 
 export type SessionStatus = SessionRow["status"];
@@ -445,7 +322,7 @@ export function sessionEntity(
           ...(row.waitingFor.on && { on: row.waitingFor.on }),
           runnerId: row.waitingFor.runnerId,
           text: row.waitingFor.text,
-          until: row.waitingFor.until ?? row.waitingFor.notBefore ?? null,
+          until: row.waitingFor.until,
         }
       : null,
     readOnly: row.readOnly,
@@ -460,7 +337,6 @@ export function sessionEntity(
     repositoryId: row.repositoryId,
     baseBranch: row.baseBranch,
     branch: row.branch,
-    ...(row.jobUrl && { jobUrl: row.jobUrl }),
     ...(row.headSha && { headSha: row.headSha }),
     channelId: row.channelId,
     threadRootMessageId: row.threadRootMessageId,
@@ -468,8 +344,6 @@ export function sessionEntity(
     parentSessionId: row.parentSessionId ?? null,
     continuedById,
     resultSummary: row.resultSummary,
-    // Ended with no repository after changing files: none of it was kept.
-    discardedFiles: row.discardedFiles ?? null,
     pullRequestId: row.pullRequestId,
     pullRequestUrl: row.pullRequestUrl,
     error: row.error,

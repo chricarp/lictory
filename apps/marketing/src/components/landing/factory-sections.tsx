@@ -209,13 +209,13 @@ export function ModuleGrid() {
     <>
       <ModuleList
         group="part"
-        label="The four parts"
+        label="Work & Spaces and the Factory"
         className="module-grid module-parts"
       />
-      <p className="module-subhead">Connected by</p>
+      <p className="module-subhead">On the same work item</p>
       <ModuleList
         group="connects"
-        label="Connected by"
+        label="On the same work item"
         className="module-grid"
       />
     </>

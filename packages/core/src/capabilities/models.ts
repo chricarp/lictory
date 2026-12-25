@@ -310,8 +310,8 @@ const getSpendCapability = defineCapability({
     from: day.optional(),
     to: day.optional(),
     projectId: id.optional(),
-    agentId: id.optional(),
-    sessionId: id.optional(),
+    agentId: id.optional().describe("Limit spend to this agent."),
+    sessionId: id.optional().describe("Limit spend to this session."),
   }),
   run: (ctx, input) => getSpend(ctx.db, ctx.principal.userId, input),
 });

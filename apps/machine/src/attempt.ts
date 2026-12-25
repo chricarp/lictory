@@ -305,7 +305,7 @@ export class Attempt {
   get engine(): Engine | null {
     return this.#in.left ? null : this.#engine;
   }
-  /** What went wrong on this machine, for the fleet page. */
+  /** What went wrong on this machine, for Machines. */
   get problem(): string | null {
     return this.#problem;
   }

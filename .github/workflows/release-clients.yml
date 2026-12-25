@@ -1,17 +1,16 @@
 name: Release clients
 
 # The client downloads of a release, built from its exact source with its
-# version: lictory-runner for Linux, macOS and Windows on x64 and arm64 with
-# its installers, and the desktop app for each operating system with the
+# version: the machine bundle for Linux, and the desktop app for each operating system with the
 # latest*.yml files installed apps update from. Nightly and Release call this
 # for every candidate; their publishing job checks the files, signs and
 # attests their SHA256SUMS and attaches them to the draft before publishing
-# (docs/operations/releases.md#runner-and-desktop-app). Nothing here can
+# (docs/operations/releases.md#machine-and-desktop-app). Nothing here can
 # publish or sign keylessly: the jobs read the repository and keep artifacts.
 #
 # Run workflow builds every download of a branch for testing: unsigned, with
 # the version given, kept as workflow artifacts for a week. CI calls it the
-# same way for pull requests that change the runner or the desktop app, so
+# same way for pull requests that change the machine or the desktop app, so
 # every package is built on its own operating system before it merges.
 on:
   workflow_call:
@@ -45,10 +44,8 @@ on:
 permissions: {}
 
 jobs:
-  # Bun cross-compiles every target from one machine; its darwin binaries are
-  # signed ad hoc, which is all macOS asks of a binary downloaded with curl.
-  runner:
-    name: lictory-runner for every system
+  machine:
+    name: Machine bundle and engine reference
     runs-on: ubuntu-24.04
     timeout-minutes: 20
     permissions:
@@ -62,30 +59,17 @@ jobs:
         with:
           release-version: ${{ inputs.version }}
           bun-cache: "false" # Release builds never restore a cached Bun binary.
-      - name: Compile the six targets
-        run: bun apps/runner/scripts/build.ts
-      - name: The binary runs and carries the release version
-        env:
-          VERSION: ${{ inputs.version }}
+      - name: Build the same machine program the API serves
         run: |
-          built=$(apps/runner/dist/lictory-runner-linux-x64 --version)
-          [ "$built" = "$VERSION" ] || { echo "::error::lictory-runner reports $built, not $VERSION."; exit 1; }
-      - name: Collect the downloads
-        run: |
+          bun run --cwd apps/machine build
           out="$RUNNER_TEMP/clients"
           mkdir -p "$out"
-          for target in linux-x64 linux-arm64 darwin-x64 darwin-arm64; do
-            cp "apps/runner/dist/lictory-runner-$target" "$out/"
-          done
-          for target in windows-x64 windows-arm64; do
-            cp "apps/runner/dist/lictory-runner-$target.exe" "$out/"
-          done
-          cp apps/runner/install.sh "$out/lictory-runner-install.sh"
-          cp apps/runner/install.ps1 "$out/lictory-runner-install.ps1"
-          ls -l "$out"
+          cp apps/machine/dist/machine.tar.gz "$out/"
+          cp apps/machine/dist/release.json "$out/machine-release.json"
+          cp apps/machine/dist/install.sh "$out/machine-install.sh.in"
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: ${{ inputs.artifacts || 'clients' }}-runner
+          name: ${{ inputs.artifacts || 'clients' }}-machine
           path: ${{ runner.temp }}/clients
           if-no-files-found: error
           retention-days: 7
@@ -197,12 +181,12 @@ jobs:
           overwrite: true
 
   # The whole set, checked as the publishing job checks it before signing
-  # (every runner binary and installer, every desktop installer and its
+  # (the machine bundle, installer template and manifest, every desktop installer and its
   # version-free copy, latest*.yml describing their installers), so a pull
   # request proves what a release would publish. Nothing is signed here.
   check:
     name: Every download, checked
-    needs: [runner, desktop]
+    needs: [machine, desktop]
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     permissions:

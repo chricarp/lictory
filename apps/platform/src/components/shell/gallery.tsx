@@ -108,7 +108,6 @@ function fakeSession(
     parentSessionId: null,
     continuedById: null,
     resultSummary: null,
-    discardedFiles: null,
     pullRequestId: null,
     pullRequestUrl: null,
     error: null,

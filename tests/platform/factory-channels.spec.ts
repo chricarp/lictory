@@ -1,14 +1,9 @@
-import { spawn, spawnSync, type ChildProcess } from "node:child_process";
-import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { machineFor } from "../helpers/machine";
 import { test, expect, type Page } from "@playwright/test";
 import { createAgent } from "@lictory/core/factory/agents";
-import { createRunnerRegistration } from "@lictory/core/factory/runners";
 import { setAutonomyPolicy } from "@lictory/core/claims/service";
 import { defaultAutonomyPolicy } from "@lictory/core/claims/contracts";
 import { installFactoryLoop } from "@lictory/core/factory/loop";
-import type { FakeScript } from "@lictory/runner/harness/fake";
 import { fillMarkdown, richEditor } from "../helpers/editor";
 import {
   currentRevision,
@@ -19,56 +14,6 @@ import {
   withDb,
   type Seeded,
 } from "../helpers/seed";
-
-// The factory loop as one experience (docs/internals/factory.md#the-factory-loop):
-// a person mentions an agent in a channel, a real `lictory-runner` (with the
-// scripted harness) works on it, the live session card and the agent's
-// answers arrive in the thread, the person steers by replying and approves
-// in the thread. Dispatched work reports to the project's channel and asks
-// its question there; resolving the discussion resumes the session.
-
-const cli = join(process.cwd(), "apps", "runner", "src", "cli.ts");
-let runner: ChildProcess | undefined;
-let home: string | undefined;
-let output = "";
-
-test.afterEach(async () => {
-  const child = runner;
-  if (child?.exitCode === null) {
-    child.kill("SIGTERM");
-    await new Promise((resolve) => child.once("exit", resolve));
-  }
-  runner = undefined;
-  if (home) rmSync(home, { recursive: true, force: true });
-  home = undefined;
-  output = "";
-});
-
-// Registers and starts a runner for the organization with a script.
-async function startRunner(
-  seeded: Seeded,
-  baseURL: string,
-  script: FakeScript,
-) {
-  const { token } = await withDb((db) =>
-    createRunnerRegistration(db, seeded.owner.id, seeded.organizationId, {
-      personal: false,
-    }),
-  );
-  home = mkdtempSync(join(tmpdir(), "lictory-runner-e2e-"));
-  const scriptPath = join(home, "script.json");
-  writeFileSync(scriptPath, JSON.stringify(script));
-  const env = { ...process.env, LICTORY_RUNNER_HOME: home };
-  const registered = spawnSync(
-    "bun",
-    [cli, "register", "--url", baseURL, "--token", token, "--name", "loop"],
-    { env, encoding: "utf8" },
-  );
-  expect(registered.status, registered.stderr + registered.stdout).toBe(0);
-  runner = spawn("bun", [cli, "start", "--test-harness", scriptPath], { env });
-  runner.stdout?.on("data", (chunk: Buffer) => (output += chunk.toString()));
-  runner.stderr?.on("data", (chunk: Buffer) => (output += chunk.toString()));
-}
 
 async function seedAgent(seeded: Seeded) {
   const handle = `forge${crypto.randomUUID().slice(0, 6)}`;
@@ -101,7 +46,6 @@ const thread = (page: Page) =>
 test("a person asks an agent in a channel, steers it and approves in the thread @smoke", async ({
   page,
   browser,
-  baseURL,
 }) => {
   test.slow();
   const seeded = await seedWorkspace({
@@ -111,35 +55,7 @@ test("a person asks an agent in a channel, steers it and approves in the thread 
   });
   const agent = await seedAgent(seeded);
   const channelId = await seedChannel(seeded, "builds");
-  await startRunner(seeded, baseURL!, [
-    { say: "Reading the task." },
-    { waitForMessage: true },
-    {
-      ask: "Write CHANGES.md",
-      action: { tool: "Write", input: { file_path: "CHANGES.md" } },
-    },
-    // A request naming no action is a question: answered in words.
-    { ask: "Which release should the entry name?" },
-    // The agent asks through Lictory (askPerson) and ends its turn: the
-    // session waits for the answer, which is its next message.
-    {
-      lictory: {
-        tool: "askPerson",
-        arguments: {
-          organizationId: "{{organizationId}}",
-          question: "Should the entry link the pull request?",
-        },
-      },
-    },
-    { endTurn: true },
-    {
-      writeFile: {
-        path: "CHANGES.md",
-        content: "# Changes\n\n- Refunds over the API.\n",
-      },
-    },
-    { summary: "Added CHANGES.md describing refunds over the API." },
-  ]);
+  const take = await machineFor(seeded);
   await signIn(page, seeded.owner.email);
   await page.goto(`/${seeded.slug}/channels/${channelId}`);
 
@@ -162,6 +78,9 @@ test("a person asks an agent in a channel, steers it and approves in the thread 
   const card = panel.getByRole("article", { name: /^Forge session/ });
   await expect(card).toBeVisible();
   await expect(card.getByRole("link", { name: /Open session/ })).toBeVisible();
+  const attempt = await take();
+  await attempt.message("Reading the task.");
+  await attempt.idle();
   // It reads the task and waits for Ada's answer: the card says it waits on
   // her, not that it is running, and the sidebar counts it as hers.
   await expect(card.getByText("Waiting on you")).toBeVisible();
@@ -179,6 +98,15 @@ test("a person asks an agent in a channel, steers it and approves in the thread 
     "Mention the v2 API.",
   );
   await reply.press("Enter");
+  await expect(panel.getByText("Mention the v2 API.").first()).toBeVisible();
+  await expect
+    .poll(() => attempt.hear())
+    .toContainEqual(expect.objectContaining({ text: "Mention the v2 API." }));
+  await attempt.message("Got it: Mention the v2 API.");
+  await attempt.ask("Write CHANGES.md", {
+    kind: "Write",
+    file_path: "CHANGES.md",
+  });
   await expect(panel.getByText("Got it: Mention the v2 API.")).toBeVisible();
 
   // It asks for approval. The session's card holds the request, with its
@@ -259,6 +187,7 @@ test("a person asks an agent in a channel, steers it and approves in the thread 
   // A request that names no command or file is a question: nothing to
   // approve, so Ada answers it in words on the card and the agent hears
   // her words.
+  await attempt.ask("Which release should the entry name?");
   const question = panel.getByRole("article", {
     name: "Forge asks: Which release should the entry name?",
   });
@@ -273,6 +202,9 @@ test("a person asks an agent in a channel, steers it and approves in the thread 
 
   // A question the agent asks with askPerson arrives the same way, and
   // Ada's answer is the agent's next message: information, not permission.
+  await attempt.call(page.request, "askPerson", {
+    question: "Should the entry link the pull request?",
+  });
   const linked = panel.getByRole("article", {
     name: "Forge asks: Should the entry link the pull request?",
   });
@@ -284,27 +216,20 @@ test("a person asks an agent in a channel, steers it and approves in the thread 
     linked.getByText(/Answered by Ada: “Yes, link it.”/),
   ).toBeVisible();
 
-  // The summary arrives as Forge's message and the card completes. The
-  // scripted agent goes on to its summary only once its turn end hands it
-  // the answer (runner.test.ts checks the words it hears).
+  await attempt.hear();
+  await attempt.end("Added CHANGES.md describing refunds over the API.");
   await expect(
     panel
       .locator("[data-message-id]")
       .filter({ hasText: "Added CHANGES.md describing refunds over the API." })
       .first(),
   ).toBeVisible();
-  // No repository is linked: the file it wrote was discarded, and the card
-  // says the work was not kept instead of reading as a success.
-  await expect(card.getByText("Work not kept")).toBeVisible();
-  await expect(card.getByText(/Not kept: 1 file/)).toBeVisible();
-  await expect(card.getByText("Completed")).toHaveCount(0);
-  expect(output).toContain("Session ");
+  await expect(card.getByText("Completed")).toBeVisible();
 });
 
 test("dispatched work reports to the project's channel, asks there and resumes when answered", async ({
   page,
   browser,
-  baseURL,
 }) => {
   test.slow();
   const seeded = await seedWorkspace({
@@ -353,24 +278,7 @@ test("dispatched work reports to the project's channel, asks there and resumes w
     workItemId: storyId,
     baseRevisionId: revision.id,
   });
-  await startRunner(seeded, baseURL!, [
-    // The dispatcher activates the claim as the session starts.
-    { sleep: 2_000 },
-    {
-      lictory: {
-        tool: "askQuestion",
-        arguments: {
-          organizationId: "{{organizationId}}",
-          claimId: "{{claimId}}",
-          question: "Does a partial refund reuse the original ID too?",
-          section: "Behavior",
-          quote: "reuse the original transaction ID",
-        },
-      },
-    },
-    { waitForMessage: true },
-    { summary: "Partial refunds reuse the ID; opened the pull request." },
-  ]);
+  const take = await machineFor(seeded);
   // Build: the dispatcher starts Forge on the ready story.
   // Saving the policy checks its agents through the Factory's directory,
   // which the API installs at start; this process installs it the same way.
@@ -397,6 +305,12 @@ test("dispatched work reports to the project's channel, asks there and resumes w
   // The session's card and Forge's question arrive in the channel.
   const card = page.getByRole("article", { name: /^Forge session/ }).first();
   await expect(card).toBeVisible({ timeout: 90_000 });
+  const attempt = await take();
+  await attempt.call(page.request, "askQuestion", {
+    question: "Does a partial refund reuse the original ID too?",
+    section: "Behavior",
+    quote: "reuse the original transaction ID",
+  });
   await expect(card.getByText("DSP-1").first()).toBeVisible();
   const question = page
     .getByRole("article", { name: "Forge asks a question" })
@@ -431,6 +345,8 @@ test("dispatched work reports to the project's channel, asks there and resumes w
   // Ada watches the channel: the question resolves, the session resumes and
   // completes, live.
   await expect(question).toContainText("Question resolved");
+  await attempt.hear();
+  await attempt.end("Partial refunds reuse the ID; opened the pull request.");
   await expect(card.getByText("Completed")).toBeVisible({ timeout: 60_000 });
   await expect(card.getByText(/Partial refunds reuse the ID/)).toBeVisible();
 });

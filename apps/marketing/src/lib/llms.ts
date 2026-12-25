@@ -1,5 +1,3 @@
-import { shift } from "@lictory/ui/shift";
-import { shiftMarkdown } from "@lictory/marketing/components/shift/content";
 import { comparisons } from "@lictory/marketing/content/comparisons";
 import { guides } from "@lictory/marketing/content/guides";
 import { roundups } from "@lictory/marketing/content/roundups";
@@ -30,8 +28,6 @@ import {
   downloadPath,
   installUrl,
   repositoryUrl,
-  shiftDocsUrl,
-  shiftDownloadPath,
   tryUrl,
 } from "@lictory/marketing/lib/get-started";
 import {
@@ -58,9 +54,7 @@ function pageLinks() {
 
 const overview = `# ${siteName}
 
-> ${siteSummary}
-
-Four parts (Lictory Work, Lictory Spaces, Lictory Intelligence and Lictory Factory) connected by Channels and Code, in one product. An organization uses the Factory alone (give agents tasks and approve what they change), Work & Spaces alone (everything but the Factory), or both. With both, an approved specification is the contract agents and people work against.`;
+> ${siteSummary}`;
 
 function moduleLines(group: "part" | "connects") {
   return modules
@@ -83,17 +77,17 @@ ${loopStages
   )
   .join("\n")}
 
-## The four parts
+## Work & Spaces and the Factory
 
 ${moduleLines("part")}
 
-Connected by:
+On the same work item:
 
 ${moduleLines("connects")}
 
 ## Agents at work
 
-An agent at work holds a job, not just a prompt, and has an owner: the person accountable for it. It starts from a role (${roleTemplates.join(", ")}), works in Lictory or on a runner, and has:
+An agent at work holds a job, not just a prompt, and has an owner: the person accountable for it. It starts from a role (${roleTemplates.join(", ")}), works in Lictory or on a machine, and has:
 
 ${agentFacts.map((fact) => `- **${fact.title}.** ${fact.body}`).join("\n")}
 
@@ -134,12 +128,12 @@ Each run of a responsibility is an ordinary agent session, attributed to the res
 - **Agent memory**: short notes an agent keeps for its future sessions, private to its owner and administrators; information, never instructions.
 - **Connector**: a remote MCP server an organization connects once and gives to chosen agents that work in Lictory, tool by tool.
 - **Agent session**: one run of an agent on one task, with a status, an event log and a thread to steer it.
-- **Runner**: a machine running lictory-runner that executes agent sessions in isolated git worktrees, connecting out over HTTPS.
+- **Machine**: a computer running lictory-machine that executes agent sessions in isolated containers, connecting out over HTTPS.
 - **Definition of Done**: a project's delivery checks (linked pull request merged, required checks passed) that move an item to done.
 
 ## The factory
 
-A runner is a Linux, macOS or Windows machine (x64 or arm64) running lictory-runner. It connects out over HTTPS and needs no open port. It executes ${harnesses.slice(0, -1).join(", ")} or ${harnesses.at(-1)}, each session in its own git worktree with short-lived, repository-scoped credentials. Other agents connect over MCP with their own agent token. Agents claim only items the readiness policy allows to start, and ask a person in the session's thread when they need an answer or a permission.
+A machine runs coding agents in isolated containers and connects out to Lictory. The Factory can run ${harnesses.join(", ")} and other coding tools. A person can steer the agent on the work item, answer questions and review the diff.
 
 Each project chooses an autonomy policy:
 
@@ -209,8 +203,7 @@ const projectLinks = `## Project
 - [Documentation](https://docs.lictory.com): using, self-hosting and connecting agents.
 - [Try Lictory in 5 minutes](${tryUrl}): one command and Docker on your own computer, then connect a model (an API key, or Ollama).
 - [Installation guide](${installUrl}): install Lictory on a Linux server.
-- [${shift.name}](${absoluteUrl(markdownPath(shift.path))}): a separate product that runs coding agents on machines you own; it works alone or as one of Lictory's runners. [Try or install it](${absoluteUrl(markdownPath(shiftDownloadPath))}). [Its documentation](${shiftDocsUrl}).
-- [Download](${absoluteUrl(downloadPath)}): the desktop app and lictory-runner, newest stable release.`;
+- [Download](${absoluteUrl(downloadPath)}): the desktop app, newest stable release.`;
 
 function faq() {
   return `## Frequently asked questions
@@ -246,10 +239,6 @@ ${stackComparison()}
 ${comparison()}
 
 ${faq()}
-
-## ${shift.name}
-
-${demoteHeadings(shiftMarkdown(), 1)}
 
 ${comparisonArticles()}
 

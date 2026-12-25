@@ -117,13 +117,13 @@ passed the complete suite.
    runners, join them into multi-platform images in the registry
    (`IMAGE_REGISTRY`), tagged with the version; the deployment journal records
    their digests. No release job holds a deployment credential. In parallel,
-   build the [runner and desktop downloads](#runner-and-desktop-app) of the
+   build the [machine and desktop downloads](#machine-and-desktop-app) of the
    same source and version.
 4. Reserve the immutable tag/manifest and attach `release.env` (the exact
    image digests self-hosted installations pull; its `MARKETING_IMAGE` equals
    `API_IMAGE` on purpose: no marketing image is built since the website moved
    to Cloudflare, and installed `deploy.sh` versions still require the key, see
-   [deployment](deployment.md)) and the runner and desktop downloads, publish a GitHub prerelease
+   [deployment](deployment.md)) and the machine and desktop downloads, publish a GitHub prerelease
    (never latest), and record success. The complete workflow must succeed before
    a stable release treats the nightly as eligible.
 5. Run the [laptop trial](self-hosting.md#try-lictory-on-a-laptop) on the
@@ -144,8 +144,7 @@ for testing but cannot become stable without a semantic version increment.
 
 `package.json` in Git remains the development baseline, `0.0.0-dev`: no release
 has that version, so builds from source say they are development builds (the
-account menu, `lictory-runner --version`) and the connect dialog of such a
-server installs the latest stable runner. Build checkouts receive the calculated
+account menu). Build checkouts receive the calculated
 version without commits to `main`; images embed it, and the platform's account
 menu shows `X.Y.Z-nightly.*` on nightlies and the clean `X.Y.Z` on stable
 releases; the marketing website shows the latest stable. Release manifests and
@@ -258,7 +257,7 @@ appear. The selected SHA passes CI again (static checks, domain tests and the
 smoke workflows) with the stable version; its nightly already passed every
 browser workflow. The release controller comes from the dispatch's protected
 `main` commit; the application code is checked out separately at the
-nightly's exact SHA. Stable images and the runner and desktop downloads are
+nightly's exact SHA. Stable images and the machine and desktop downloads are
 **rebuilt** from that commit with the stable version, then the tag is
 reserved, release.env and the downloads attached, and the GitHub Release
 published as latest. The original nightly remains unchanged.
@@ -323,31 +322,31 @@ or `cosign verify`; see [verify release images](self-hosting.md#verify-release-i
 A fork that publishes its own releases signs with its own repository's
 identity and must document that identity for its users.
 
-## Runner and desktop app
+## Machine and desktop app
 
-Every release, nightly and stable, also carries the two programs people
-install on their own computers: `lictory-runner` (the
-[factory's runner](../internals/factory.md#distribution)) and the
-[desktop app](../internals/desktop.md). **Release clients**
+Every release carries the machine program and the [desktop app](../internals/desktop.md). **Release clients**
 (`.github/workflows/release-clients.yml`) builds them from the candidate's
 exact source with its version, in parallel with the images, and the publish
 job attaches them to the draft before it publishes:
 
 | Download                                                                                                                               | Built                                                            |
 | -------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------- |
-| `lictory-runner-{linux,darwin}-{x64,arm64}`, `lictory-runner-windows-{x64,arm64}.exe`                                                  | `bun build --compile` cross-compiles all six on one Linux runner |
-| `lictory-runner-install.sh`, `lictory-runner-install.ps1`                                                                              | `apps/runner/install.sh` and `install.ps1`, copied               |
+| `machine.tar.gz`, `machine-release.json`, `machine-install.sh.in`                                                                      | Linux, with the bundle checksum, version and pinned engine image |
 | `Lictory-<version>-mac-universal.dmg` and `.zip` (+ `.zip.blockmap`), `latest-mac.yml`                                                 | macOS runner, Intel and Apple silicon in one app                 |
 | `Lictory-<version>-windows-setup.exe` (+ `.blockmap`), `latest.yml`                                                                    | Windows runner, one installer for x64 and arm64                  |
 | `Lictory-<version>-linux-{x86_64,arm64}.AppImage`, `lictory_<version>_{amd64,arm64}.deb`, `latest-linux.yml`, `latest-linux-arm64.yml` | Linux runner, both architectures                                 |
 | `Lictory-mac-universal.dmg`, `Lictory-windows-setup.exe`, `Lictory-linux-{x64,arm64}.AppImage`, `lictory_{amd64,arm64}.deb`            | Copies of the installers above, without the version              |
 | `SHA256SUMS`, `SHA256SUMS.sigstore.json`                                                                                               | The publish job                                                  |
 
-The names are a contract (`packages/core/src/release/downloads.ts`): the
-connect dialog runs the installer of the latest release with the
-server's own version (`lictory-runner-install.sh --version <server version>`),
-the installers download `lictory-runner-<os>-<arch>` of that release,
-installed desktop apps read `latest*.yml`, which names their versioned
+Before releasing, publish the engine image for the supported architectures,
+sign it, and pin the published index digest in `apps/machine/src/release.ts`.
+The engine is built in its own repository. The API image includes the
+installer template, archive and manifest under `/app/apps/machine/dist`.
+Connect machines through the server's `/api/machine/install.sh` so they
+receive its exact build. Check the digest in the manifest against the signed
+engine before promotion.
+
+The installed desktop apps read `latest*.yml`, which names their versioned
 installers, and [lictory.com/download](https://lictory.com/download) links to
 `https://github.com/chricarp/lictory/releases/latest/download/<name>` of the
 names without a version. GitHub resolves `latest` to the newest stable
@@ -363,19 +362,8 @@ release without a website deployment:
 | `lictory_amd64.deb`            | `lictory_<version>_amd64.deb`             |
 | `lictory_arm64.deb`            | `lictory_<version>_arm64.deb`             |
 
-The runner binaries, its installers and `SHA256SUMS` have no version in
-their names already. Keep every name, add new ones rather than renaming,
-and keep the installers able to install any earlier release.
-
-**Both channels.** Nightlies carry the downloads too. A stable release
-rebuilds a nightly's source, so the packaging is proven on every candidate
-before promotion; testers install nightly apps and runners; and a server on
-the nightly channel gets the runner of its own nightly. Desktop apps update
-only to stable releases: electron-updater reads GitHub's latest release,
-which is never a prerelease. A nightly's downloads go when the nightly is
-[pruned](#nightly-retention); the installer then says so and offers the latest
-stable runner (`--version latest`), whose protocol (`/api/runner/v1`) the
-server still speaks.
+Nightly servers carry their own machine builds. Desktop apps update only
+to stable releases through GitHub's latest release.
 
 **Checked, signed and attested before publication.** The publish job:
 
@@ -398,11 +386,10 @@ produces other bytes (packages are not reproducible), which replace the
 earlier upload while the release is still a draft, and are signed and
 attested again. A published release is never changed.
 
-The installers check every runner download against `SHA256SUMS` before
-installing it. To verify a download yourself:
+To verify a download yourself:
 
 ```sh
-gh attestation verify lictory-runner-linux-x64 --repo chricarp/lictory
+gh attestation verify machine.tar.gz --repo chricarp/lictory
 # or, without a GitHub login:
 cosign verify-blob SHA256SUMS --bundle SHA256SUMS.sigstore.json \
   --certificate-identity https://github.com/chricarp/lictory/.github/workflows/release.yml@refs/heads/main \
@@ -416,11 +403,6 @@ The identity is the publishing workflow, as for the
 
 **Operating system signing** is separate and optional:
 
-- The runner's macOS binaries carry Bun's ad hoc signature, which is all
-  macOS asks of a binary downloaded with `curl` or the installer (neither
-  sets the quarantine flag). Its Windows binaries are not Authenticode
-  signed; `Invoke-WebRequest` does not mark them as downloaded from the
-  internet, so SmartScreen does not stop them.
 - The desktop app is signed, and on macOS notarized, when the
   **desktop-signing** environment has certificates (see
   [one-time configuration](#one-time-github-configuration)). Without them it
@@ -435,8 +417,8 @@ unprivileged, before anything is signed), so a broken set fails where it was
 built. To try the packaging of a branch without releasing anything, run
 **Actions → Release clients → Run workflow** on it: every download is built
 unsigned with the version given and kept as workflow artifacts for a week.
-Pull requests that change the runner, the desktop app or this contract run
-the same workflow from CI (**Runner and desktop packages**, part of
+Pull requests that change the machine, the desktop app or this contract run
+the same workflow from CI (**Machine and desktop packages**, part of
 `Verify`): every download on macOS, Windows and Linux runners, unsigned,
 with the version `0.0.0-nightly.20260101.1`, and the whole set checked.
 
@@ -515,7 +497,7 @@ Environments:
 - **websites**: the Cloudflare token and the websites' public build variables
   ([websites](websites.md#github-configuration)).
 - **desktop-signing** (optional): the desktop app's certificates, read only
-  by the desktop packaging step of [Release clients](#runner-and-desktop-app).
+  by the desktop packaging step of [Release clients](#machine-and-desktop-app).
   Deployment branches `main` and `release/*` (nightlies of maintenance
   branches are signed too), no required reviewers (nightlies run
   unattended). Without it, or with some secrets missing, that platform is

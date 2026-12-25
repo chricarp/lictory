@@ -46,7 +46,7 @@ Read these three first:
   agent sessions, machines, claims, autonomy policy, code hosts and the
   desktop app, and what text and agents can never do
 - [The Factory](./internals/factory.md): agents (owner ∩ scope), runners,
-  agent sessions, the runner protocol, leases, credential brokering and
+  agent sessions, the machine protocol, leases, credential brokering and
   isolation
 - [Claims, autonomy and the Definition of Done](./internals/claims.md):
   which work agents may claim, leases, agent questions, the autonomy

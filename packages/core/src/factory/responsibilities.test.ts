@@ -1,3 +1,8 @@
+import { connectMachine } from "@lictory/core/factory/machine.test-helper";
+import {
+  addMachine,
+  run as runMachine,
+} from "@lictory/core/factory/machines/machines.test-helper";
 import assert from "node:assert/strict";
 import { after, before, test } from "node:test";
 import { and, desc, eq } from "drizzle-orm";
@@ -34,15 +39,6 @@ import {
   describeNotification,
   notificationHref,
 } from "@lictory/core/notifications/format";
-import {
-  authenticateRunner,
-  registerRunner,
-} from "@lictory/core/factory/runners";
-import {
-  claimSession,
-  completeRun,
-  startRun,
-} from "@lictory/core/factory/sessions";
 import type { ResponsibilityTrigger } from "@lictory/core/contracts/responsibilities";
 
 const adminUrl =
@@ -152,22 +148,7 @@ async function fixture() {
     );
     return workItemId;
   };
-  const { token } = (await invoke(web(ada), "createRunnerRegistration", {
-    organizationId,
-    personal: false,
-  })) as { token: string };
-  const registered = await registerRunner(db, {
-    os: "linux",
-    arch: "x64",
-    version: "0.1.0",
-    hostname: "build-1",
-    harnesses: [{ id: "claude-code", version: "2.1.0" }],
-    maxSessions: 4,
-    isolation: "host",
-    token,
-    name: "build-1",
-  });
-  const runner = (await authenticateRunner(db, registered.credential))!;
+  const runner = await connectMachine(db, organizationId, ada);
   const agent = async (ownerId = ada, fields: Record<string, unknown> = {}) =>
     (
       (await invoke(web(ownerId), "createAgent", {
@@ -658,20 +639,9 @@ void test("a responsibility that does not run tells the person who set it once p
   assert.equal((await told()).length, 1);
   // A runner that has Codex: it runs. When that runner goes away, the
   // refusal is news again.
-  const { token } = (await invoke(web(f.ada), "createRunnerRegistration", {
-    organizationId: f.organizationId,
-    personal: false,
-  })) as { token: string };
-  const registered = await registerRunner(db, {
-    os: "linux",
-    arch: "x64",
-    version: "0.1.0",
-    hostname: "build-2",
-    harnesses: [{ id: "codex", version: "1.0.0" }],
-    maxSessions: 4,
-    isolation: "host",
-    token,
+  const registered = await addMachine(db, f.organizationId, f.ada, {
     name: "build-2",
+    report: { harnesses: [{ id: "codex", version: "1.0.0" }] },
   });
   await fire();
   assert.equal((await f.firings(duty.id))[0]?.status, "started");
@@ -679,7 +649,7 @@ void test("a responsibility that does not run tells the person who set it once p
   await db
     .update(s.runner)
     .set({ revokedAt: new Date() })
-    .where(eq(s.runner.id, registered.runnerId));
+    .where(eq(s.runner.id, registered.id));
   await fire();
   assert.equal((await f.firings(duty.id))[0]?.status, "refused");
   assert.equal((await told()).length, 2);
@@ -796,15 +766,9 @@ void test("work item, message and session events are queued only while something
     agentId: other.id,
     prompt: "Try something.",
   })) as { session: SessionEntity };
-  const lease = (await claimSession(db, f.runner))!;
-  assert.equal(lease.sessionId, session.id);
-  await startRun(db, f.runner, session.id, lease.leaseToken);
-  await completeRun(db, f.runner, session.id, {
-    leaseToken: lease.leaseToken,
-    outcome: "failed",
-    error: "Tests failed.",
-    lastSeq: 0,
-  });
+  const attempt = await runMachine(db, f.runner);
+  assert.equal(attempt.given.job.id, session.id);
+  await attempt.end("failed", { error: "Tests failed." });
   const failed = await f.events("session.failed");
   assert.equal(failed.length, 1);
   assert.equal(failed[0]!.subject.sessionId, session.id);

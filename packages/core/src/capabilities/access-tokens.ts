@@ -171,7 +171,7 @@ const listAccessTokens = defineCapability({
       .where(
         and(
           eq(s.accessToken.userId, ctx.principal.userId),
-          // Agent tokens are listed with their agent (Factory → Agents).
+          // Agent tokens are listed with their agent (Agents).
           isNull(s.accessToken.agentId),
         ),
       )

@@ -14,10 +14,8 @@ import {
   GitPullRequest,
   Hand,
   History,
-  RotateCcw,
   Server,
   SquareTerminal,
-  TriangleAlert,
 } from "lucide-react";
 import {
   Collapsible,
@@ -38,11 +36,7 @@ import { absoluteTime, relativeTime } from "@lictory/core/lib/work-items";
 import { Button } from "@lictory/ui/button";
 import { toast } from "@lictory/ui/toast";
 import { Link } from "@lictory/platform/lib/navigation";
-import {
-  sessionWait,
-  notKeptMeaning,
-  workNotKept,
-} from "@lictory/platform/lib/session-state";
+import { sessionWait } from "@lictory/platform/lib/session-state";
 import { useWorkspace } from "@lictory/platform/components/workspace/provider";
 import {
   ApprovalRequest,
@@ -144,12 +138,7 @@ export function useSessionControls(session: SessionEntity) {
         ? act("retryAgentSession", "Retrying")
         : undefined,
     retryInQueue: steer && allows("retry") && underClaim,
-    // Work that was not kept is started again with a repository instead.
-    canContinue:
-      canStart &&
-      allows("continue") &&
-      !session.continuedById &&
-      !workNotKept(session),
+    canContinue: canStart && allows("continue") && !session.continuedById,
     canMessage: steer && allows("sendMessage"),
   };
 }
@@ -374,11 +363,6 @@ export function SessionPanel({
                               session === latest
                                 ? "Session transcript"
                                 : "Earlier session transcript"
-                            }
-                            onStartAgain={
-                              session === latest && controls.canStart
-                                ? () => setStartingAgain(true)
-                                : undefined
                             }
                           />
                         )}
@@ -1014,11 +998,9 @@ function SessionTranscript({
   onSelect,
   session,
   label,
-  onStartAgain,
 }: {
   session: SessionEntity;
   label: string;
-  onStartAgain?: () => void;
   member?: Member;
   members?: readonly Member[];
   onSelect?: (m: Member) => void;
@@ -1038,9 +1020,7 @@ function SessionTranscript({
     (!member ||
       (member.kind === "lead" && member.generation === session.generation)) &&
     ["completed", "failed"].includes(session.status) &&
-    ((Boolean(summary) && !summed) ||
-      Boolean(error) ||
-      Boolean(session.discardedFiles)) &&
+    ((Boolean(summary) && !summed) || Boolean(error)) &&
     !(error && textsOf(events, "error", "message").has(error));
   const outcome = showsResult ? error : undefined;
   const transcript = useMemo(
@@ -1096,8 +1076,6 @@ function SessionTranscript({
         <Result
           summary={summed ? null : session.resultSummary}
           error={session.error}
-          discardedFiles={session.discardedFiles ?? 0}
-          onStartAgain={onStartAgain}
         />
       )}
     </>
@@ -1142,49 +1120,24 @@ function Meta({
 function Result({
   summary,
   error,
-  discardedFiles,
-  onStartAgain,
 }: {
   summary: string | null;
   error: string | null;
-  // Files it changed with no repository linked, discarded as it ended.
-  discardedFiles: number;
-  // Opens Start session with the same agent, task and item.
-  onStartAgain?: () => void;
 }) {
-  const unkept = !error && discardedFiles > 0;
   return (
     <div
       className={cn(
         "mt-4 rounded-xl px-4 py-3 text-[13px] shadow-(--shadow-border)",
-        error ? "bg-destructive/6" : unkept ? "bg-warning/8" : "bg-success/6",
+        error ? "bg-destructive/6" : "bg-success/6",
       )}
     >
       <p className="flex items-center gap-1.5 text-xs font-semibold text-muted-foreground">
         <SquareTerminal className="size-3.5" aria-hidden />
-        {error
-          ? "It failed"
-          : unkept
-            ? "The agent reports it is done, but its work was not kept"
-            : "The agent reports it is done"}
+        {error ? "It failed" : "The agent reports it is done"}
       </p>
       {summary && <p className="mt-1 whitespace-pre-wrap">{summary}</p>}
       {error && (
         <p className="mt-1 whitespace-pre-wrap text-destructive">{error}</p>
-      )}
-      {unkept && (
-        <>
-          <p className="mt-2 flex items-start gap-1.5 text-xs font-medium text-[color-mix(in_oklab,var(--warning)_70%,var(--foreground))]">
-            <TriangleAlert aria-hidden className="mt-px size-3.5 shrink-0" />
-            {notKeptMeaning(discardedFiles)}
-          </p>
-          {onStartAgain && (
-            <Button variant="secondary" className="mt-3" onClick={onStartAgain}>
-              <RotateCcw className="size-3.5" aria-hidden /> Start again with a
-              repository…
-            </Button>
-          )}
-        </>
       )}
     </div>
   );

@@ -119,7 +119,7 @@ export async function grantModelAccess(
     requestedById,
   );
   if ("problem" in choice) return setup(choice.problem);
-  const { connection, tool, wire, model } = choice;
+  const { connection, wire, model } = choice;
   if (
     (input.mixedOwners ||
       (connection.ownerId &&

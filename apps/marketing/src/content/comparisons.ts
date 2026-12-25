@@ -108,7 +108,7 @@ export const comparisons: readonly Comparison[] = [
         competitor: "partial",
       },
       {
-        feature: "Coding agents on runners you register, each with an owner",
+        feature: "Coding agents on machines you register, each with an owner",
         lictory: "yes",
         competitor: "undocumented",
       },
@@ -146,7 +146,7 @@ export const comparisons: readonly Comparison[] = [
         title: "The short answer",
         body: `Slack is where the team talks. Jira is where the work is tracked. Between them, people copy decisions into tickets and ask which version was agreed.
 
-Lictory is one product for the whole path: a **channel** message is **promoted** into a proposal, refined into a **specification** people approve revision by revision, broken down into **delivery items**, and implemented by **coding agents** on runners you control, linked to your code host’s pull requests and checks. Every step links to the one before it.`,
+Lictory is one product for the whole path: a **channel** message is **promoted** into a proposal, refined into a **specification** people approve revision by revision, broken down into **delivery items**, and implemented by **coding agents** on machines you control, linked to your code host’s pull requests and checks. Every step links to the one before it.`,
       },
       {
         id: "differences",
@@ -168,7 +168,7 @@ Lictory is one product for the whole path: a **channel** message is **promoted**
       {
         id: "cost",
         title: "Seats, integrations and where data lives",
-        body: `Slack and Jira are each licensed per user and run on their vendor’s cloud. Lictory is MIT licensed with every feature in the open-source code: you pay for the server, the runners and the model: a provider’s API, or a model server you run.
+        body: `Slack and Jira are each licensed per user and run on their vendor’s cloud. Lictory is MIT licensed with every feature in the open-source code: you pay for the server, the machines and the model: a provider’s API, or a model server you run.
 
 Fewer products means fewer integrations to maintain and fewer places to revoke access when someone leaves. The trade-off: you operate the server yourself. There is no Lictory cloud.`,
       },
@@ -182,7 +182,7 @@ Fewer products means fewer integrations to maintain and fewer places to revoke a
       {
         question: "Can Lictory replace Slack and Jira for a software team?",
         answer:
-          "For many small and medium software teams, yes: channels, specifications, boards, backlog, sprints or cycles, and coding agents on your own runners. Teams that depend on marketplace apps, service management or time tracking usually keep those tools.",
+          "For many small and medium software teams, yes: channels, specifications, boards, backlog, sprints or cycles, and coding agents on your own machines. Teams that depend on marketplace apps, service management or time tracking usually keep those tools.",
       },
       {
         question: "Can we keep Jira and still use Lictory?",
@@ -307,7 +307,7 @@ In Linear, the requirement is an issue or project description plus comments. In 
 - **Readiness checks.** Per project and versioned: by default specification written, no open blocking discussions, required reviews requested and approved on the current revision, and every child specification ready. Projects add required sections, discipline approvals or manual sign-offs.
 - **Decisions.** Durable records such as “retries reuse the original transaction ID” that outlive their thread.
 - **AI that proposes, never decides.** Lictory Intelligence finds gaps, contradictions and missing edge cases; people accept or reject what it proposes.
-- **Agents with an owner.** Agents have a role, steering and standing responsibilities, and act with their owner’s permissions. Coding agents run on runners you control.`,
+- **Agents with an owner.** Agents have a role, steering and standing responsibilities, and act with their owner’s permissions. Coding agents run on machines you control.`,
       },
       {
         id: "delivery",

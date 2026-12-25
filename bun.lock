@@ -164,19 +164,6 @@
         "vite": "8.4.3",
       },
     },
-    "apps/runner": {
-      "name": "@lictory/runner",
-      "version": "0.1.0",
-      "bin": {
-        "lictory-runner": "src/cli.ts",
-      },
-      "dependencies": {
-        "@ai-sdk/provider": "4.0.40",
-        "@lictory/core": "workspace:*",
-        "ai": "^7.1.5",
-        "zod": "^4.6.7",
-      },
-    },
     "apps/worker": {
       "name": "@lictory/worker",
       "version": "0.0.0",
@@ -256,6 +243,7 @@
       "devDependencies": {
         "@hocuspocus/provider": "4.10.0",
         "fast-check": "^4.11.0",
+        "tsx": "4.23.15",
       },
     },
     "packages/machine-protocol": {
@@ -753,8 +741,6 @@
     "@lictory/marketing": ["@lictory/marketing@workspace:apps/marketing"],
 
     "@lictory/platform": ["@lictory/platform@workspace:apps/platform"],
-
-    "@lictory/runner": ["@lictory/runner@workspace:apps/runner"],
 
     "@lictory/ui": ["@lictory/ui@workspace:packages/ui"],
 

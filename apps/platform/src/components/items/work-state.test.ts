@@ -19,7 +19,6 @@ const session = (over: Partial<WorkSession> = {}): WorkSession => ({
   approvals: [],
   waitingFor: null,
   error: null,
-  discardedFiles: 0,
   startedByPolicy: null,
   ...over,
 });
@@ -67,7 +66,6 @@ const whole = (
     merging: false,
     opening: false,
     autopilot: false,
-    hold: null,
     canReview: true,
     canSendBack: true,
     canStart: true,
@@ -370,10 +368,6 @@ void describe("what the header says and offers next", () => {
     );
     assert.equal(state({ sessions, opening: true }).next, null);
     assert.equal(state({ sessions }).next, "Read what it did");
-    assert.equal(
-      state({ sessions: [session({ discardedFiles: 2 })] }).next,
-      "Start again",
-    );
     assert.deepEqual(state({ status: { name: "Done", category: "done" } }), {
       says: "Done",
       next: null,

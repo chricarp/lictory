@@ -31,7 +31,6 @@ import { organizationParts } from "@lictory/core/domain/parts";
 import type { Actor, Database, Tx } from "@lictory/core/domain/service";
 import { SLOT_STATUSES } from "@lictory/core/factory/entities";
 import {
-  sessionRepositoryAddress,
   sessionRepositoryNamed,
   setSessionLeaseListener,
   setSessionThreadPublisher,
@@ -54,12 +53,9 @@ import {
 } from "@lictory/core/factory/sessions";
 import {
   agentEntity,
-  fleetAgentOf,
-  isFleet,
   RUNNER_ONLINE_MS,
   runnerCanRun,
   runnerEntity,
-  runnerWait,
 } from "@lictory/core/factory/entities";
 import {
   onMachine,
@@ -87,7 +83,7 @@ import { paths } from "@lictory/core/lib/paths";
 // The factory loop, joined up (docs/internals/factory.md#the-factory-loop):
 // the Factory installs the implementations of the boundaries Claims and
 // Channels left open, so a team experiences one loop. Talk to an agent in a
-// channel, it works on a runner, reports and asks in the thread, a person
+// channel, it works on a machine, reports and asks in the thread, a person
 // steers or approves there, and claimed work moves by evidence.
 //
 // `installFactoryLoop` runs at process start in the API and the worker
@@ -156,7 +152,7 @@ const claimAgents: ClaimAgentDirectory = {
       );
     return new Set(rows.map((r) => r.organizationId));
   },
-  agents: async (tx, organizationId, now = new Date(), projectIds = []) => {
+  agents: async (tx, organizationId, now = new Date()) => {
     const rows = await tx
       .select()
       .from(s.agent)
@@ -192,50 +188,8 @@ const claimAgents: ClaimAgentDirectory = {
           ),
         )
     ).map(runnerEntity);
-    // Where a dispatched session of each project would work.
-    const places = new Map<string, { url: string | null }>();
-    if (runners.some(isFleet))
-      for (const projectId of projectIds)
-        places.set(projectId, {
-          url: await sessionRepositoryAddress(tx, {
-            organizationId,
-            projectId,
-            repositoryId: null,
-            repositoryUrl: null,
-          }),
-        });
     const openOf = (agentId: string) =>
       open.find((o) => o.agentId === agentId)?.count ?? 0;
-    // What a fleet's agent finds there: the machines its agents share, and
-    // why nothing starts in a project, as the claim would answer.
-    const onFleet = (a: (typeof rows)[number]) => {
-      const agent = agentEntity(a);
-      const able = runners.filter((runner) =>
-        runnerCanRun(runner, agent, { requestedRunnerId: null }, now.getTime()),
-      );
-      const [roomiest] = able
-        .map((runner) => ({
-          id: runner.id,
-          spare:
-            runner.maxSessions -
-            rows
-              .filter((other) => fleetAgentOf(runner, other))
-              .reduce((sum, other) => sum + openOf(other.id), 0),
-        }))
-        .sort((x, y) => y.spare - x.spare);
-      const waits: Record<string, string> = {};
-      for (const [projectId, { url }] of places) {
-        const reasons = able.map((runner) => runnerWait(runner, agent, url));
-        if (reasons.every(Boolean))
-          waits[projectId] =
-            reasons[0]?.text ?? `No online machine offers what runs ${a.name}.`;
-      }
-      return {
-        spareSessions: Math.max(0, roomiest?.spare ?? 0),
-        sharedBy: roomiest?.id,
-        waits,
-      };
-    };
     return rows.map((a) => ({
       id: a.id,
       name: a.name,
@@ -254,7 +208,6 @@ const claimAgents: ClaimAgentDirectory = {
           now.getTime(),
         ),
       ),
-      ...(a.fleetAgentId ? onFleet(a) : {}),
     }));
   },
 };

@@ -35,7 +35,7 @@ import "./factory-scene.css";
  * Story (what the system does, with people deciding at each gate): Maya
  * mentions a customer request in #payments and promotes it to a proposal.
  * Product, engineering and QA approve revision 4 of its specification. Forge,
- * Priya's agent, claims the ready item on runner build-01 and opens a code
+ * Priya's agent, claims the ready item on machine build-01 and opens a code
  * pull request; CI passes and the reviewer agent approves. Priya merges, and
  * the item is done with the revision it delivered. The rail beside the
  * thread is the item's loop: each stage, and who moved it past its gate.
@@ -255,7 +255,7 @@ function Thread({ s, layout }: { s: S; layout: Layout }) {
         <Message who="Forge" via="Priya Shah" agent time="09:41">
           <p className="fs-text">
             Claimed <span className="fs-key">PAY-148</span>{" "}
-            {wide ? "Add the refund endpoint, " : ""}on runner{" "}
+            {wide ? "Add the refund endpoint, " : ""}on machine{" "}
             <span className="fs-mono">build-01</span>.
           </p>
         </Message>
@@ -418,7 +418,7 @@ export function FactoryScene() {
   return (
     <SceneFrame
       className="hero-scene"
-      label="In the payments channel, Maya promotes a customer request to the proposal PAY-142. Product, engineering and QA approve revision 4 of its specification. Forge, Priya’s agent, claims the ready item PAY-148 on runner build-01 and opens pull request 318. CI passes and the reviewer agent approves, Priya merges it, and PAY-148 is done with revision 4 delivered."
+      label="In the payments channel, Maya promotes a customer request to the proposal PAY-142. Product, engineering and QA approve revision 4 of its specification. Forge, Priya’s agent, claims the ready item PAY-148 on machine build-01 and opens pull request 318. CI passes and the reviewer agent approves, Priya merges it, and PAY-148 is done with revision 4 delivered."
     >
       {(run) => (
         <Stage<S>

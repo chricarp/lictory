@@ -369,21 +369,7 @@ async function isFresh(tx: Tx, session: SessionRow) {
     .from(s.sessionAttempt)
     .where(and(attemptsOf(session), isNotNull(s.sessionAttempt.startedAt)))
     .limit(1);
-  if (began) return false;
-  // A runner of the first protocol may have pushed it.
-  const [ran] = await tx
-    .select({ sequence: s.agentSessionEvent.sequence })
-    .from(s.agentSessionEvent)
-    .where(
-      and(
-        eq(s.agentSessionEvent.organizationId, session.organizationId),
-        eq(s.agentSessionEvent.sessionId, session.id),
-        eq(s.agentSessionEvent.type, "status"),
-        sql`${s.agentSessionEvent.data}->>'phase' = 'assigned' and not (${s.agentSessionEvent.data} ? 'reason')`,
-      ),
-    )
-    .limit(1);
-  return !ran;
+  return !began;
 }
 
 // What people call it: its work item, or itself.

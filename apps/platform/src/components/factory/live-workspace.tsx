@@ -154,10 +154,12 @@ export function LiveWorkspace({
         >
           {keep ? "Close when the agent finishes" : "Keep open for an hour"}
         </Button>
-        <Button size="sm" variant="ghost" onClick={() => void openTab()}>
-          <ExternalLink className="size-3.5" aria-hidden />
-          Open in its own tab
-        </Button>
+        {access.embeddable && !blocked && (
+          <Button size="sm" variant="ghost" onClick={() => void openTab()}>
+            <ExternalLink className="size-3.5" aria-hidden />
+            Open in its own tab
+          </Button>
+        )}
       </div>
       {error && (
         <p role="alert" className="p-4 text-[13px] text-destructive">
@@ -165,9 +167,15 @@ export function LiveWorkspace({
         </p>
       )}
       {blocked || !access.embeddable ? (
-        <p className="p-5 text-[13px] text-muted-foreground">
-          This workspace needs a separate tab in your browser.
-        </p>
+        <div className="grid flex-1 place-content-center justify-items-center gap-3 p-6 text-center">
+          <p className="text-[13px] text-muted-foreground">
+            Files, terminal and diff open in a tab of their own here.
+          </p>
+          <Button onClick={() => void openTab()}>
+            <ExternalLink className="size-3.5" aria-hidden />
+            Open the workspace
+          </Button>
+        </div>
       ) : url ? (
         <iframe
           title="Live workspace"

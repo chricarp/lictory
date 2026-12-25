@@ -4,7 +4,6 @@ import {
   asc,
   desc,
   eq,
-  gt,
   gte,
   inArray,
   isNull,
@@ -12,9 +11,7 @@ import {
   lte,
   or,
   sql,
-  type SQL,
 } from "drizzle-orm";
-import { alias } from "drizzle-orm/pg-core";
 import * as s from "@lictory/core/db/schema";
 import {
   agentApproval,
@@ -26,7 +23,6 @@ import {
   partOffError,
   requireStep,
 } from "@lictory/core/domain/errors";
-import { partOn } from "@lictory/core/domain/part-filter";
 import {
   agentsMayWork,
   requireAgentsMayWork,
@@ -49,18 +45,13 @@ import {
 } from "@lictory/core/contracts/responsibilities";
 import {
   asksPermission,
-  isFleet,
-  runnerEntity,
-  runnerWait,
   sessionEntity,
   memberEntity,
   SLOT_STATUSES,
-  takesSlot,
   type SessionStatus,
 } from "@lictory/core/factory/entities";
 import {
   publishSessionEvent,
-  resolveSessionWorkspace,
   sessionPushed,
   sessionRepositoryAddress,
   type SessionCompletion,
@@ -71,23 +62,16 @@ import {
   LEASE_SECONDS,
   boundEvent,
   limits,
-  runnerEventSchema,
+  hostedEventSchema,
   repositoryProblem,
-  pushedSha,
-  runnerPhases,
-  runnerJobUrl,
+  hostedPhases,
   sumUsage,
   USAGE_DAYS,
-  type Assignment,
-  type HarnessId,
-  type RunnerEvent,
-  type SessionInput,
+  type HostedEvent,
+  type InputKind,
   type SessionUsage,
-  type WorkWait,
 } from "@lictory/core/factory/protocol";
 import { EARLIER_BEGINS, EARLIER_ENDS } from "@lictory/core/factory/quotes";
-import { sessionInstructions } from "@lictory/core/factory/instructions";
-import { steeringText } from "@lictory/core/factory/agents";
 import { composeBriefing } from "@lictory/core/factory/briefing";
 import { targetMember } from "@lictory/core/factory/machines/members";
 import {
@@ -95,11 +79,7 @@ import {
   type CrewInput,
 } from "@lictory/core/factory/machines/crew";
 import { requireOwnCredential } from "@lictory/core/gateway/connections";
-import {
-  requireMachine,
-  runs,
-  type RunnerRow,
-} from "@lictory/core/factory/runners";
+import { type RunnerRow } from "@lictory/core/factory/runners";
 import {
   answered,
   deliverHeld,
@@ -127,13 +107,11 @@ import {
 } from "@lictory/core/factory/store";
 import { sessionCardId, stableId } from "@lictory/core/factory/thread-ids";
 import { readChannelAccess } from "@lictory/core/channels/access";
-import { platformUrl } from "@lictory/core/lib/auth-base-url";
-import { paths as appPaths } from "@lictory/core/lib/paths";
 import { queueNotifications } from "@lictory/core/notifications/events";
 
 // Agent sessions (docs/internals/factory.md#sessions): one run of an agent on
 // one task. People start and steer them through capabilities; runners claim
-// them on a lease and report through the runner protocol. Every status
+// them on a lease and report through the machine protocol. Every status
 // change goes through the declared machine (`agentSession`).
 
 export type SessionActor = {
@@ -144,7 +122,6 @@ export type SessionActor = {
 
 const ACTIVE: SessionStatus[] = ["assigned", "running", "waiting"];
 // Another session of the same agent, in the claim's limit check.
-const busySession = alias(s.agentSession, "busy_session");
 const SESSION_TOKEN_MS = 24 * 60 * 60_000;
 const MAX_PROMPT = 20_000;
 const MAX_MESSAGE = 8_000;
@@ -184,22 +161,6 @@ export async function memberName(tx: Tx | Database, userId: string) {
     .from(s.user)
     .where(eq(s.user.id, userId));
   return row?.name ?? "Someone";
-}
-
-// Everyone of that name: a name proves nobody's identity, so it can only
-// take an approval's weight away, never give one.
-async function membersNamed(tx: Tx, organizationId: string, names: string[]) {
-  const rows = await tx
-    .select({ id: s.user.id })
-    .from(s.member)
-    .innerJoin(s.user, eq(s.user.id, s.member.userId))
-    .where(
-      and(
-        eq(s.member.organizationId, organizationId),
-        inArray(sql`lower(${s.user.name})`, names),
-      ),
-    );
-  return rows.map((r) => r.id);
 }
 
 export async function agentOf(tx: Tx | Database, session: SessionRow) {
@@ -245,7 +206,7 @@ export async function steerable(
 export async function addInput(
   tx: Tx,
   session: SessionRow,
-  kind: SessionInput["kind"] | "workspace" | "keep_open",
+  kind: InputKind,
   data: Record<string, unknown>,
   userId: string | null,
 ) {
@@ -263,36 +224,6 @@ export async function addInput(
     sessionId: session.id,
   });
   return sequence;
-}
-
-// A runner can withdraw its own outstanding prompt. It cannot decide
-// for a person or close a question raised through askPerson. As with a
-// person's answer, the caller holds the lock on the owning session.
-async function withdrawRequest(
-  tx: Tx,
-  session: SessionRow,
-  requestId: string,
-  note: string,
-  now: Date,
-) {
-  const a = s.agentApproval;
-  const scope = and(
-    eq(a.organizationId, session.organizationId),
-    eq(a.sessionId, session.id),
-    eq(a.requestKey, requestId),
-    sql`${a.detail}->>'runnerAttempt' = ${String(session.attempts)}`,
-  );
-  const [request] = await tx
-    .select({ id: a.id, status: a.status })
-    .from(a)
-    .where(scope);
-  if (!request || !agentApproval.allows(request.status, "expire")) return;
-  requireStep(agentApproval, request.status, "expire");
-  await tx
-    .update(a)
-    .set({ status: "expired", decidedAt: now, note })
-    .where(scope);
-  return request.id;
 }
 
 // Ends the current run's credentials and questions; used whenever a
@@ -336,7 +267,6 @@ export async function notifyFinished(tx: Tx, session: SessionRow) {
         status: session.status,
         summary: session.resultSummary?.slice(0, 300) ?? null,
         error: session.error?.slice(0, 300) ?? null,
-        discardedFiles: session.discardedFiles,
       },
       dedupeKey: `agent-session:${session.id}:${session.attempts}:${session.status}`,
     },
@@ -460,7 +390,7 @@ async function assertCanStart(
       undefined,
       "invalid_state",
     );
-  // Agents that run sessions: on a runner, or hosted in Lictory. External
+  // Agents that run sessions: on a machine, or hosted in Lictory. External
   // agents and Lictory Intelligence run none here.
   if (agent.kind !== "runner" && agent.kind !== "hosted")
     throw new DomainError(
@@ -638,11 +568,6 @@ export async function startSessionIn(
         "validation",
         `${agent.name} works in Lictory, not on a machine.`,
       );
-    if (agent.fleetAgentId && input.runnerId)
-      throw new DomainError(
-        "validation",
-        `${agent.name} works on the machines that offer it. Start it without choosing one.`,
-      );
     if (repositoryUrl) {
       const problem = repositoryProblem(repositoryUrl);
       if (problem) throw new DomainError("validation", problem);
@@ -710,9 +635,8 @@ export async function startSessionIn(
             isNull(s.runner.revokedAt),
           ),
         );
-      if (!runner)
+      if (!runner || runner.hosted)
         throw new DomainError("validation", "That machine is unavailable.");
-      requireMachine(runner);
       if (runner.ownerId && runner.ownerId !== agent.ownerId)
         throw new DomainError(
           "forbidden",
@@ -821,7 +745,6 @@ export async function startSessionIn(
     // (docs/internals/factory.md#limits): it says why it waits.
     const atLimit =
       agent.kind === "runner" &&
-      !agent.fleetAgentId &&
       (await workingSessions(tx, organizationId, agent.id)) >=
         agent.maxConcurrentSessions;
     const sequence = await appendEvents(tx, row!, [
@@ -1213,8 +1136,6 @@ export async function retrySession(
         notBefore: null,
         cause: null,
       }),
-      returns: 0,
-      jobUrl: null,
       headSha: null,
       completionReceipt: null,
       runnerId: null,
@@ -1908,13 +1829,13 @@ export async function agentUsage(
 const leaseLost = () =>
   new DomainError(
     "conflict",
-    "This machine no longer holds the session's lease. Stop working on it.",
+    "This worker no longer holds the session’s lease.",
     undefined,
     "lease_lost",
   );
 
-// Locks the session and checks the runner's lease: a write with an older
-// lease (or after the session ended) fails, and renews the lease otherwise.
+// A hosted worker can retry a committed completion, but cannot reclaim an
+// expired lease between expiry and the recovery job.
 async function leased(
   tx: Tx,
   runner: RunnerRow,
@@ -1933,6 +1854,8 @@ async function leased(
   if (
     session?.runnerId !== runner.id ||
     session.leaseToken !== leaseToken ||
+    !session.leaseExpiresAt ||
+    session.leaseExpiresAt <= now ||
     !ACTIVE.includes(session.status)
   )
     throw leaseLost();
@@ -1956,98 +1879,6 @@ export async function assignedRepository(
     if (!(error instanceof DomainError)) throw error;
     return { url: null, refused: error.message };
   }
-}
-
-// A session a fleet gave back waits this long, twice as long each time in a
-// row, before it is offered there again: starting it costs a machine.
-const RETURNED_MS = 60_000;
-const RETURNED_MAX_MS = 60 * 60_000;
-// A run this long did its work: what comes back later counts from one.
-const WORKED_MS = 10 * 60_000;
-// Another runner's reason stands this long before a fleet replaces it.
-const REASON_MS = 60_000;
-// Reasons one claim writes at most; the next claims write the others.
-const REASONS = 50;
-
-// The oldest session a fleet can start now, or null. Older ones it cannot
-// start say why, so a queued session never waits silently, and none of them
-// keeps a later one from starting.
-async function fleetCandidate(
-  tx: Tx,
-  runner: RunnerRow,
-  claimable: SQL | undefined,
-  full: boolean,
-  now: Date,
-) {
-  const queue = await tx
-    .select({
-      id: s.agentSession.id,
-      organizationId: s.agentSession.organizationId,
-      projectId: s.agentSession.projectId,
-      repositoryId: s.agentSession.repositoryId,
-      repositoryUrl: s.agentSession.repositoryUrl,
-      waitingFor: s.agentSession.waitingFor,
-      fleetAgentId: s.agent.fleetAgentId,
-    })
-    .from(s.agentSession)
-    .innerJoin(s.agent, eq(s.agent.id, s.agentSession.agentId))
-    .where(claimable)
-    .orderBy(asc(s.agentSession.createdAt));
-  const fleet = runnerEntity(runner);
-  const repositories = new Map<
-    string,
-    Awaited<ReturnType<typeof assignedRepository>>
-  >();
-  let written = 0;
-  for (const session of queue) {
-    const stored = session.waitingFor;
-    const own = stored?.runnerId === runner.id;
-    if (own && stored.notBefore && Date.parse(stored.notBefore) > now.getTime())
-      continue;
-    const place = JSON.stringify([
-      session.projectId,
-      session.repositoryId,
-      session.repositoryUrl,
-    ]);
-    const repository =
-      repositories.get(place) ?? (await assignedRepository(tx, session));
-    repositories.set(place, repository);
-    const wait =
-      (repository.refused
-        ? { text: repository.refused, until: null }
-        : runnerWait(fleet, session, repository.url)) ??
-      (full
-        ? { text: `${fleet.name} has no machine free.`, until: null }
-        : null);
-    if (!wait) return session.id;
-    if (
-      written >= REASONS ||
-      (stored &&
-        ((stored.text === wait.text && stored.until === wait.until) ||
-          (!own && now.getTime() - Date.parse(stored.at) < REASON_MS)))
-    )
-      continue;
-    const [locked] = await tx
-      .select()
-      .from(s.agentSession)
-      .where(
-        and(
-          eq(s.agentSession.organizationId, runner.organizationId),
-          eq(s.agentSession.id, session.id),
-          eq(s.agentSession.status, "queued"),
-        ),
-      )
-      .for("update", { skipLocked: true });
-    if (!locked) continue;
-    written++;
-    await projectSession(
-      tx,
-      await updateSession(tx, locked, {
-        waitingFor: { ...wait, runnerId: runner.id, at: now.toISOString() },
-      }),
-    );
-  }
-  return null;
 }
 
 // Whether the agent of a queued session can still act. Without its owner it
@@ -2105,24 +1936,21 @@ export async function issueSessionToken(
 }
 
 // Claims the oldest queued session this runner may run, or null.
-export async function claimSession(
+export async function claimHostedSession(
   db: Database,
   authenticated: RunnerRow,
   now = new Date(),
-): Promise<Assignment | null> {
+) {
   await recoverExpiredSessions(db, {
     now,
     organizationId: authenticated.organizationId,
   });
-  // Lictory's hosted runner takes hosted agents' sessions and nothing
-  // else; a machine takes only runner agents it runs (`runs`).
   for (let attempt = 0; attempt < 5; attempt++) {
     const outcome = await writeAndPublish(
       db,
       authenticated.organizationId,
       async (tx, publish) => {
-        // A poll can outlive a heartbeat or revocation. Serialize claims of
-        // this runner before counting its slots and using its current offer.
+        // Workers in separate processes share the organization’s slot limit.
         const [runner] = await tx
           .select()
           .from(s.runner)
@@ -2130,6 +1958,7 @@ export async function claimSession(
             and(
               eq(s.runner.organizationId, authenticated.organizationId),
               eq(s.runner.id, authenticated.id),
+              eq(s.runner.hosted, true),
               isNull(s.runner.revokedAt),
             ),
           )
@@ -2137,7 +1966,7 @@ export async function claimSession(
         if (!runner)
           throw new DomainError(
             "forbidden",
-            "This machine was removed. Connect the machine again.",
+            "The hosted worker is unavailable.",
             undefined,
             "revoked",
           );
@@ -2153,93 +1982,27 @@ export async function claimSession(
           );
         // Waiting sessions keep their lease without taking a slot.
         const full = (busy?.count ?? 0) >= runner.maxSessions;
-        // A full fleet still says why the queue waits.
-        if (full && !isFleet(runner)) return { done: true as const };
+        if (full) return { done: true as const };
         const claimable = and(
           eq(s.agentSession.organizationId, runner.organizationId),
           eq(s.agentSession.status, "queued"),
           agentsMayWork(runner.organizationId),
-          // Work a machine began is saved where only machines find it.
           eq(s.agentSession.generation, 0),
           eq(s.agentSession.way, "solo"),
-          eq(s.agentSession.way, "solo"),
-          runner.hosted
-            ? eq(s.agent.kind, "hosted")
-            : and(eq(s.agent.kind, "runner"), runs(runner, "agent")),
+          eq(s.agent.kind, "hosted"),
           isNull(s.agent.archivedAt),
-          or(
-            isNull(s.agentSession.requestedRunnerId),
-            eq(s.agentSession.requestedRunnerId, runner.id),
-          ),
-          // A personal runner only runs its owner's agents.
-          runner.ownerId ? eq(s.agent.ownerId, runner.ownerId) : undefined,
-          // A runner agent works at most its limit of sessions at once,
-          // on every runner together; the others wait in the queue. A
-          // fleet's agents have the fleet's limit.
-          runner.hosted || isFleet(runner)
-            ? undefined
-            : sql`(${tx
-                .select({ count: sql`count(*)` })
-                .from(busySession)
-                .where(
-                  and(
-                    eq(busySession.organizationId, runner.organizationId),
-                    eq(busySession.agentId, s.agent.id),
-                    inArray(busySession.status, [...SLOT_STATUSES]),
-                  ),
-                )}) < ${s.agent.maxConcurrentSessions}`,
         );
-        const chosen = isFleet(runner)
-          ? await fleetCandidate(tx, runner, claimable, full, now)
-          : undefined;
-        if (chosen === null) return { done: true as const };
         const [candidate] = await tx
           .select({ session: s.agentSession, agent: s.agent })
           .from(s.agentSession)
           .innerJoin(s.agent, eq(s.agent.id, s.agentSession.agentId))
-          .where(
-            and(claimable, chosen ? eq(s.agentSession.id, chosen) : undefined),
-          )
+          .where(claimable)
           .orderBy(asc(s.agentSession.createdAt))
           .limit(1)
           .for("update", { of: s.agentSession, skipLocked: true });
         if (!candidate) return { done: true as const };
         const { session, agent } = candidate;
         requireStep(agentSession, session.status, "assign");
-        if (!runner.hosted && !isFleet(runner)) {
-          // Claims of one agent's sessions take turns here, so runners
-          // claiming at once never exceed its limit together.
-          // Its limit as it is now: an edit may have committed meanwhile.
-          const [current] = await tx
-            .select({
-              maxConcurrentSessions: s.agent.maxConcurrentSessions,
-              archivedAt: s.agent.archivedAt,
-            })
-            .from(s.agent)
-            .where(
-              and(
-                eq(s.agent.organizationId, runner.organizationId),
-                eq(s.agent.id, agent.id),
-              ),
-            )
-            .for("no key update");
-          const [working] = await tx
-            .select({ count: sql<number>`count(*)::int` })
-            .from(s.agentSession)
-            .where(
-              and(
-                eq(s.agentSession.organizationId, runner.organizationId),
-                eq(s.agentSession.agentId, agent.id),
-                inArray(s.agentSession.status, [...SLOT_STATUSES]),
-              ),
-            );
-          if (
-            !current ||
-            current.archivedAt ||
-            (working?.count ?? 0) >= current.maxConcurrentSessions
-          )
-            return { done: false as const };
-        }
         if (!(await ownerRemains(tx, session, agent, publish, now)))
           return { done: false as const };
         const leaseToken = randomBytes(24).toString("base64url");
@@ -2266,7 +2029,6 @@ export async function claimSession(
             status: "assigned",
             runnerId: runner.id,
             attempts: attemptNumber,
-            jobUrl: null,
             headSha: null,
             completionReceipt: null,
             leaseToken,
@@ -2281,89 +2043,10 @@ export async function claimSession(
         );
         await projectSession(tx, row);
         publish(threadEvent(row, "status"));
-        const [requester, item, organization] = await Promise.all([
-          memberName(tx, session.requestedById),
-          session.workItemId
-            ? tx
-                .select({
-                  id: s.workItem.id,
-                  number: s.workItem.number,
-                  title: s.workItem.title,
-                  key: s.project.key,
-                })
-                .from(s.workItem)
-                .innerJoin(s.project, eq(s.project.id, s.workItem.projectId))
-                .where(eq(s.workItem.id, session.workItemId))
-                .then((r) => r[0])
-            : undefined,
-          tx
-            .select({ slug: s.organization.slug })
-            .from(s.organization)
-            .where(eq(s.organization.id, session.organizationId))
-            .then((r) => r[0]),
-        ]);
-        const base = platformUrl().replace(/\/$/, "");
-        // The steering version the session received when it started.
-        const instructions = await steeringText(
-          tx,
-          agent,
-          session.steeringVersion,
-        );
-        const assignment: Assignment = {
-          sessionId: row.id,
-          leaseToken,
-          leaseExpiresAt: leaseExpiresAt.toISOString(),
-          attempt: attemptNumber,
-          organizationId: row.organizationId,
-          title: row.title,
-          // The task, then what Lictory adds to it.
-          prompt: row.context
-            ? `${row.prompt}\n\n---\n${row.context}`
-            : row.prompt,
-          guidance: sessionInstructions({
-            instructions,
-            readOnly: row.readOnly,
-          }),
-          ...(row.readOnly ? { readOnly: true } : {}),
-          agent: {
-            id: agent.id,
-            name: agent.name,
-            handle: agent.handle,
-            harness: agent.harness as HarnessId | null,
-            model: agent.model,
-            fleetAgentId: agent.fleetAgentId,
-            instructions,
-            access: agent.access === "read" ? "read" : "write",
-          },
-          requestedBy: { id: session.requestedById, name: requester },
-          workItem: item
-            ? {
-                id: item.id,
-                key: `${item.key}-${item.number}`,
-                title: item.title,
-              }
-            : null,
-          repository: row.branch
-            ? {
-                url: (await assignedRepository(tx, row)).url,
-                baseBranch: row.baseBranch,
-                branch: row.branch,
-              }
-            : null,
-          lictory: {
-            url: base,
-            mcpUrl: `${base}/api/mcp`,
-            token: token.secret,
-          },
-          ...(organization
-            ? {
-                sessionUrl: `${base}${appPaths.factorySession(organization.slug, row.id)}`,
-              }
-            : {}),
-          inputCursor: row.inputCursor,
-          modelProxy: agent.harness === "lictory",
+        return {
+          done: true as const,
+          assignment: { runner, session: row, leaseToken },
         };
-        return { done: true as const, assignment };
       },
     );
     if (outcome.done)
@@ -2372,7 +2055,7 @@ export async function claimSession(
   return null;
 }
 
-export async function startRun(
+export async function startHostedRun(
   db: Database,
   runner: RunnerRow,
   sessionId: string,
@@ -2402,7 +2085,7 @@ export async function startRun(
   });
 }
 
-export class SequenceGap extends DomainError {
+class SequenceGap extends DomainError {
   constructor(readonly acked: number) {
     super(
       "conflict",
@@ -2448,9 +2131,9 @@ export async function threadReplies(
   return first < 0 ? [] : [session.eventSequence + 1 + first];
 }
 
-// Stores a batch of runner events. Idempotent by the runner's sequence:
+// Stores a batch from the hosted worker. Idempotent by sequence.
 // events at or below the stored one are already in the log and skipped.
-export async function appendRunnerEvents(
+export async function appendHostedEvents(
   db: Database,
   runner: RunnerRow,
   sessionId: string,
@@ -2458,16 +2141,14 @@ export async function appendRunnerEvents(
   rawEvents: unknown[],
   now = new Date(),
   usage?: SessionUsage,
-  jobUrl?: string,
 ) {
-  if (jobUrl) runnerJobUrl.parse(jobUrl);
   if (rawEvents.length > limits.batchEvents)
     throw new DomainError(
       "validation",
       `Send at most ${limits.batchEvents} events per batch.`,
     );
   const events = rawEvents
-    .map((raw) => runnerEventSchema.parse(raw) as RunnerEvent)
+    .map((raw) => hostedEventSchema.parse(raw) as HostedEvent)
     .sort((a, b) => a.seq - b.seq);
   return writeAndPublish(db, runner.organizationId, async (tx, publish) => {
     const session = await leased(tx, runner, sessionId, leaseToken, now);
@@ -2480,17 +2161,12 @@ export async function appendRunnerEvents(
       expected++;
     }
     let status = session.status;
-    let waitingFor = session.waitingFor;
     // A wait for the next message began in this batch (and is still on).
     let startedWait = false;
-    let summary = session.resultSummary;
     const approvals: string[] = [];
-    let withdrawn: string | undefined;
-    // Who answered on the runner, by name: all a runner knows of them.
-    const answeredBy = new Set<string>();
     // Each request's place in the log, so the thread hears it in order.
     const asks: { id: string; index: number }[] = [];
-    const stored: { type: RunnerEvent["type"]; data: unknown; at?: Date }[] =
+    const stored: { type: HostedEvent["type"]; data: unknown; at?: Date }[] =
       [];
     for (const event of fresh) {
       const at = event.at ? new Date(event.at) : now;
@@ -2535,66 +2211,17 @@ export async function appendRunnerEvents(
           continue;
         }
       }
-      if (event.type === "summary")
-        summary = String((event.data as { text: string }).text).slice(
-          0,
-          limits.text,
-        );
       // The harness waits on a person's next message, or works again.
       if (event.type === "status") {
-        const { phase, requestId, message, until, outcome, by } =
-          event.data as {
-            phase: string;
-            requestId?: string;
-            message?: string;
-            until?: string;
-            outcome?: "answered" | "withdrawn";
-            by?: string;
-          };
-        if (phase === runnerPhases.held && message)
-          waitingFor = {
-            text: message.slice(0, 400),
-            until: until ?? null,
-            runnerId: runner.id,
-            at: now.toISOString(),
-          };
-        else if (phase === runnerPhases.working) waitingFor = null;
-        if (phase === runnerPhases.requestClosed && requestId) {
-          if (outcome === "answered" && by) answeredBy.add(by.toLowerCase());
-          const id = await withdrawRequest(
-            tx,
-            session,
-            requestId,
-            outcome === "answered"
-              ? `Answered${by ? ` by ${by}` : ""} on ${runner.name}.`
-              : "The agent withdrew it.",
-            now,
-          );
-          if (id) {
-            withdrawn = id;
-            const index = approvals.indexOf(id);
-            if (index >= 0) {
-              approvals.splice(index, 1);
-              asks.splice(index, 1);
-            }
-            if (
-              agentSession.allows(status, "resume") &&
-              !startedWait &&
-              !(await pendingApprovals(tx, session))
-            ) {
-              requireStep(agentSession, status, "resume");
-              status = "running";
-            }
-          }
-        }
+        const { phase } = event.data;
         if (
-          phase === runnerPhases.awaitingMessage &&
+          phase === hostedPhases.awaitingMessage &&
           (status === "assigned" || status === "running")
         ) {
           status = "waiting";
           startedWait = true;
         } else if (
-          phase === runnerPhases.working &&
+          phase === hostedPhases.working &&
           status === "waiting" &&
           !(await pendingApprovals(tx, session))
         ) {
@@ -2625,19 +2252,8 @@ export async function appendRunnerEvents(
       session,
       {
         runnerSequence: fresh.at(-1)!.seq,
-        ...(!session.jobUrl && jobUrl && { jobUrl }),
         eventSequence,
         status,
-        waitingFor: takesSlot(status) ? waitingFor : null,
-        resultSummary: summary,
-        ...(answeredBy.size && {
-          steeredBy: steeredBy(
-            session,
-            ...(await membersNamed(tx, session.organizationId, [
-              ...answeredBy,
-            ])),
-          ),
-        }),
         ...(status !== session.status && session.status === "assigned"
           ? { startedAt: now }
           : {}),
@@ -2648,10 +2264,7 @@ export async function appendRunnerEvents(
     await projectSession(tx, row);
     if (approvals.length) await notifyAsked(tx, row, approvals);
     // Waiting on a message (or working again) changes the card and the claim.
-    // Refresh all the thread's approval cards even when another prompt
-    // still keeps the session waiting.
-    if (withdrawn) publish(threadEvent(row, "approval_answered", withdrawn));
-    else if (!approvals.length && row.status !== session.status)
+    if (!approvals.length && row.status !== session.status)
       publish(threadEvent(row, "status"));
     // Waiting for its requester's next message asks them once per wait (an
     // approval request asks for itself, above). A batch can answer one wait
@@ -2694,68 +2307,6 @@ export async function appendRunnerEvents(
   });
 }
 
-// Steering inputs after `after` for the runner holding the lease.
-export async function readInputs(
-  db: Database,
-  runner: RunnerRow,
-  sessionId: string,
-  leaseToken: string,
-  after: number,
-  now = new Date(),
-) {
-  return factoryWrite(db, runner.organizationId, async (tx) => {
-    const session = await leased(tx, runner, sessionId, leaseToken, now);
-    const rows = await tx
-      .select()
-      .from(s.agentSessionInput)
-      .where(
-        and(
-          eq(s.agentSessionInput.sessionId, session.id),
-          gt(
-            s.agentSessionInput.sequence,
-            Math.max(after, session.inputCursor),
-          ),
-        ),
-      )
-      .orderBy(asc(s.agentSessionInput.sequence))
-      .limit(100);
-    return {
-      status: session.status,
-      waitingOnAnswer:
-        session.status === "waiting" && (await pendingApprovals(tx, session)),
-      inputs: rows.map((r): SessionInput => ({
-        seq: r.sequence,
-        kind: r.kind as SessionInput["kind"],
-        at: r.createdAt.toISOString(),
-        data: r.data,
-      })),
-    };
-  });
-}
-
-// The runner's lease is valid, without writing anything (used before the
-// long-poll waits).
-export async function sessionStatusForRunner(
-  db: Database,
-  runner: RunnerRow,
-  sessionId: string,
-) {
-  const [row] = await db
-    .select({
-      status: s.agentSession.status,
-      inputSequence: s.agentSession.inputSequence,
-      runnerId: s.agentSession.runnerId,
-    })
-    .from(s.agentSession)
-    .where(
-      and(
-        eq(s.agentSession.organizationId, runner.organizationId),
-        eq(s.agentSession.id, sessionId),
-      ),
-    );
-  return row?.runnerId === runner.id ? row : undefined;
-}
-
 // The session's usage with the current run's report in place of the one
 // before it: a run reports its totals so far, so a report resent or
 // repeated by a later batch replaces, never adds. A run is one claim,
@@ -2791,7 +2342,7 @@ export async function changedFileCount(tx: Tx, sessionId: string) {
   return paths.size || null;
 }
 
-export async function completeRun(
+export async function completeHostedRun(
   db: Database,
   runner: RunnerRow,
   sessionId: string,
@@ -2800,8 +2351,6 @@ export async function completeRun(
     outcome: "completed" | "failed";
     summary?: string;
     error?: string;
-    branch?: string;
-    headSha?: string;
     lastSeq: number;
     usage?: SessionUsage;
   },
@@ -2820,8 +2369,7 @@ export async function completeRun(
         body.lastSeq,
         body.summary,
         body.error,
-        body.branch,
-        body.headSha,
+
         usage && [
           usage.inputTokens,
           usage.outputTokens,
@@ -2832,119 +2380,62 @@ export async function completeRun(
       ]),
     )
     .digest("hex");
-  let queued = false;
-  const result = await writeAndPublish(
-    db,
-    runner.organizationId,
-    async (tx, publish) => {
-      const session = await leased(
-        tx,
-        runner,
-        sessionId,
-        body.leaseToken,
-        now,
-        receipt,
-      );
-      if (session.completionReceipt === receipt)
-        return sessionEntity(session, []);
-      // Older runners may report a push even for a review. Its branch
-      // remains the one it reviewed, including for any continuation.
-      const branch = session.readOnly ? undefined : body.branch;
-      const headSha = session.readOnly ? undefined : body.headSha;
-      if (
-        headSha !== undefined &&
-        (!branch || !pushedSha.safeParse(headSha).success)
-      )
-        throw new DomainError(
-          "validation",
-          "Report the full commit SHA with its pushed branch.",
-        );
-      if (body.lastSeq !== session.runnerSequence)
-        throw new SequenceGap(session.runnerSequence);
-      requireStep(agentSession, session.status, "finish");
-      if (branch && !branchShape.test(branch))
-        throw new DomainError("validation", "That branch name is not valid.");
-      const summary =
-        body.summary?.slice(0, limits.text) ?? session.resultSummary;
-      const error =
-        body.outcome === "failed"
-          ? (body.error?.slice(0, 4000) ?? "The agent stopped with an error.")
-          : null;
-      const eventSequence = await appendEvents(tx, session, [
-        ...(body.summary && body.summary !== session.resultSummary
-          ? [{ type: "summary" as const, data: { text: body.summary } }]
-          : []),
-        {
-          type: "status",
-          data: {
-            phase: body.outcome,
-            status: body.outcome,
-            ...(error ? { message: error } : {}),
-          },
-        },
-      ]);
-      await endRun(tx, session);
-      // With no repository the agent worked in a scratch workspace the
-      // runner discards now: what it changed was not kept, and every
-      // surface says so instead of reading the outcome as success.
-      const discardedFiles =
-        session.repositoryId || session.repositoryUrl || branch
-          ? null
-          : await changedFileCount(tx, session.id);
-      let pendingPublication: SessionCompletion | null = null;
-      if (body.outcome === "completed" && branch) {
-        const agent = await agentOf(tx, session);
-        pendingPublication = {
-          organizationId: session.organizationId,
-          sessionId: session.id,
-          agentId: session.agentId,
-          ownerId: agent?.ownerId ?? session.requestedById,
-          agentName: agent?.name ?? "An agent",
-          agentHandle: agent?.handle ?? "agent",
-          requestedById: session.requestedById,
-          projectId: session.projectId,
-          workItemId: session.workItemId,
-          repositoryId: session.repositoryId,
-          repositoryUrl: session.repositoryUrl,
-          baseBranch: session.baseBranch,
-          branch,
-          title: session.title,
-          summary,
-          attempt: session.attempts,
-        };
-      }
-      queued = !!pendingPublication;
-      const row = await updateSession(
-        tx,
-        session,
-        {
+
+  return writeAndPublish(db, runner.organizationId, async (tx, publish) => {
+    const session = await leased(
+      tx,
+      runner,
+      sessionId,
+      body.leaseToken,
+      now,
+      receipt,
+    );
+    if (session.completionReceipt === receipt)
+      return sessionEntity(session, []);
+    if (body.lastSeq !== session.runnerSequence)
+      throw new SequenceGap(session.runnerSequence);
+    requireStep(agentSession, session.status, "finish");
+    const summary =
+      body.summary?.slice(0, limits.text) ?? session.resultSummary;
+    const error =
+      body.outcome === "failed"
+        ? (body.error?.slice(0, 4000) ?? "The agent stopped with an error.")
+        : null;
+    const eventSequence = await appendEvents(tx, session, [
+      ...(body.summary && body.summary !== session.resultSummary
+        ? [{ type: "summary" as const, data: { text: body.summary } }]
+        : []),
+      {
+        type: "status",
+        data: {
+          phase: body.outcome,
           status: body.outcome,
-          resultSummary: summary,
-          discardedFiles,
-          error,
-          branch: branch ?? session.branch,
-          headSha: headSha ?? null,
-          completionReceipt: receipt,
-          pendingPublication,
-          publicationDueAt: pendingPublication ? now : null,
-          eventSequence,
-          leaseToken: null,
-          leaseExpiresAt: null,
-          completedAt: now,
-          ...withRunUsage(session, body.usage),
+          ...(error ? { message: error } : {}),
         },
-        now,
-      );
-      await projectSession(tx, row);
-      await notifyFinished(tx, row);
-      publish(threadEvent(row, "status"));
-      return sessionEntity(row, []);
-    },
-  );
-  // Fast path after commit. A crash here leaves the same work for the
-  // worker. Code deduplicates by session and attempt.
-  if (queued) await publishBranch(db, runner.organizationId, sessionId, now);
-  return result;
+      },
+    ]);
+    await endRun(tx, session);
+    const row = await updateSession(
+      tx,
+      session,
+      {
+        status: body.outcome,
+        resultSummary: summary,
+        error,
+        completionReceipt: receipt,
+        eventSequence,
+        leaseToken: null,
+        leaseExpiresAt: null,
+        completedAt: now,
+        ...withRunUsage(session, body.usage),
+      },
+      now,
+    );
+    await projectSession(tx, row);
+    await notifyFinished(tx, row);
+    publish(threadEvent(row, "status"));
+    return sessionEntity(row, []);
+  });
 }
 
 export async function publishBranch(
@@ -3040,94 +2531,6 @@ export async function publishPendingBranches(
     await publishBranch(db, row.organizationId, row.id, now);
   }
   return due.length;
-}
-
-// A runner hands a session back at once instead of letting its lease expire:
-// it is shutting down, or cannot run it now and says why. The attempt is
-// given back: nothing failed.
-export async function releaseRun(
-  db: Database,
-  runner: RunnerRow,
-  sessionId: string,
-  leaseToken: string,
-  now = new Date(),
-  usage?: SessionUsage,
-  reason?: WorkWait,
-) {
-  return writeAndPublish(db, runner.organizationId, async (tx, publish) => {
-    const session = await leased(tx, runner, sessionId, leaseToken, now);
-    requireStep(agentSession, session.status, "requeue");
-    const eventSequence = await appendEvents(tx, session, [
-      {
-        type: "status",
-        data: {
-          phase: "requeued",
-          status: "queued",
-          message: reason
-            ? `${runner.name} gave the session back: ${reason.text}`
-            : `${runner.name} shut down; the session is queued again.`,
-        },
-      },
-    ]);
-    await endRun(tx, session);
-    const worked =
-      session.startedAt &&
-      now.getTime() - session.startedAt.getTime() > WORKED_MS;
-    const returns = reason ? (worked ? 1 : session.returns + 1) : 0;
-    const delay = Math.min(RETURNED_MS * 2 ** (returns - 1), RETURNED_MAX_MS);
-    const row = await updateSession(
-      tx,
-      session,
-      {
-        status: "queued",
-        runnerId: null,
-        returns,
-        waitingFor: reason
-          ? {
-              ...reason,
-              runnerId: runner.id,
-              at: now.toISOString(),
-              notBefore: new Date(now.getTime() + delay).toISOString(),
-            }
-          : null,
-        attempts: Math.max(0, session.attempts - 1),
-        leaseToken: null,
-        leaseExpiresAt: null,
-        runnerSequence: 0,
-        eventSequence,
-        assignedAt: null,
-        startedAt: null,
-        // What the handed-back run used stays with the session.
-        ...withRunUsage(session, usage),
-      },
-      now,
-    );
-    await projectSession(tx, row);
-    await signalFactory(tx, { organizationId: row.organizationId });
-    publish(threadEvent(row, "status"));
-    return { status: row.status };
-  });
-}
-
-// The session's repository, with credentials when the code host integration
-// brokers them (ports.ts).
-export async function sessionWorkspace(
-  db: Database,
-  runner: RunnerRow,
-  sessionId: string,
-  leaseToken: string,
-  now = new Date(),
-) {
-  const { session, ownerId } = await factoryWrite(
-    db,
-    runner.organizationId,
-    async (tx) => {
-      const session = await leased(tx, runner, sessionId, leaseToken, now);
-      return { session, ownerId: (await agentOf(tx, session)).ownerId };
-    },
-  );
-  const repository = await resolveSessionWorkspace({ ...session, ownerId });
-  return { repository };
 }
 
 // The Code module chose the repository a session works in (its workspace
@@ -3305,51 +2708,17 @@ export async function recordSessionPullRequest(
   return threadEvent(row, "pull_request");
 }
 
-// The model proxy may serve this lease: the session is running, its agent
-// uses the built-in harness and Lictory Intelligence is enabled.
-export async function modelAccess(
-  db: Database,
-  runner: RunnerRow,
-  sessionId: string,
-  leaseToken: string,
-  now = new Date(),
-) {
-  return factoryWrite(db, runner.organizationId, async (tx) => {
-    const session = await leased(tx, runner, sessionId, leaseToken, now);
-    if (session.status !== "running")
-      throw new DomainError(
-        "conflict",
-        `The model is available only while the session is running; it is ${session.status}.`,
-        undefined,
-        "invalid_state",
-      );
-    const agent = await agentOf(tx, session);
-    if (agent.harness !== "lictory")
-      throw new DomainError(
-        "forbidden",
-        "Only the built-in harness uses Lictory's model proxy.",
-      );
-    requireModel();
-    return { organizationId: session.organizationId, sessionId: session.id };
-  });
-}
-
 // --------------------------------------------------------------- recovery
 
-// Sessions whose runner stopped renewing the lease return to the queue, or
-// fail once their attempts are used up; sessions that worked past their
-// agent's limit fail. Safe to run concurrently (rows are claimed with SKIP
+// Hosted sessions whose worker stopped renewing the lease return to the queue, or
+// fail once their attempts are used up. Safe to run concurrently (rows are claimed with SKIP
 // LOCKED) and bounded per call.
 export async function recoverExpiredSessions(
   db: Database,
   options: { now?: Date; organizationId?: string; limit?: number } = {},
 ) {
   const now = options.now ?? new Date();
-  // A session past its work limit fails rather than return to the queue.
-  const outcome = {
-    requeued: 0,
-    failed: await stopOvertimeSessions(db, { ...options, now }),
-  };
+  const outcome = { requeued: 0, failed: 0 };
   const candidates = await db
     .select({
       id: s.agentSession.id,
@@ -3359,6 +2728,7 @@ export async function recoverExpiredSessions(
     .where(
       and(
         inArray(s.agentSession.status, ACTIVE),
+        eq(s.agentSession.generation, 0),
         lt(s.agentSession.leaseExpiresAt, now),
         options.organizationId
           ? eq(s.agentSession.organizationId, options.organizationId)
@@ -3373,8 +2743,10 @@ export async function recoverExpiredSessions(
         .from(s.agentSession)
         .where(
           and(
+            eq(s.agentSession.organizationId, candidate.organizationId),
             eq(s.agentSession.id, candidate.id),
             inArray(s.agentSession.status, ACTIVE),
+            eq(s.agentSession.generation, 0),
             lt(s.agentSession.leaseExpiresAt, now),
           ),
         )
@@ -3382,19 +2754,9 @@ export async function recoverExpiredSessions(
       if (!session) return;
       requireStep(agentSession, session.status, "requeue");
       const exhausted = session.attempts >= session.maxAttempts;
-      const [holder] = session.runnerId
-        ? await tx
-            .select({ hosted: s.runner.hosted })
-            .from(s.runner)
-            .where(eq(s.runner.id, session.runnerId))
-        : [];
-      const message = holder?.hosted
-        ? exhausted
-          ? `Lictory's worker stopped ${session.attempts} times while running this session; it failed. Retry it.`
-          : `Lictory's worker stopped while running this session; it continues from its log (attempt ${session.attempts} of ${session.maxAttempts} used).`
-        : exhausted
-          ? `The machine stopped responding ${session.attempts} times; the session failed. Retry it when a machine is available.`
-          : `The machine stopped responding; the session is queued again (attempt ${session.attempts} of ${session.maxAttempts} used).`;
+      const message = exhausted
+        ? `Lictory's worker stopped ${session.attempts} times while running this session; it failed. Retry it.`
+        : `Lictory's worker stopped while running this session; it continues from its log (attempt ${session.attempts} of ${session.maxAttempts} used).`;
       const eventSequence = await appendEvents(tx, session, [
         {
           type: "status",
@@ -3431,115 +2793,6 @@ export async function recoverExpiredSessions(
     });
   }
   return outcome;
-}
-
-// "2 h", "1 h 30 min", "45 min".
-function workTime(minutes: number) {
-  const hours = Math.floor(minutes / 60);
-  const rest = minutes % 60;
-  if (!hours) return `${rest} min`;
-  return rest ? `${hours} h ${rest} min` : `${hours} h`;
-}
-
-// A runner agent's session that worked longer than its agent allows fails
-// (docs/internals/factory.md#limits); time spent waiting on a person does
-// not count. Its runner loses the lease and stops the harness, and its
-// claim ends like any failed session's. Safe to run concurrently.
-async function stopOvertimeSessions(
-  db: Database,
-  options: { now: Date; organizationId?: string; limit?: number },
-) {
-  const { now } = options;
-  const at = sql`${now.toISOString()}::timestamptz`;
-  const overtime = () =>
-    and(
-      inArray(s.agentSession.status, [...SLOT_STATUSES]),
-      isNull(s.agentSession.waitingFor),
-      eq(s.agent.kind, "runner"),
-      // A machine keeps the time of its attempts itself.
-      eq(s.agentSession.generation, 0),
-      // A fleet stops its own.
-      isNull(s.agent.fleetAgentId),
-      // A session an older release started has no clock: its last write
-      // stands in for the start of its stretch.
-      sql`coalesce(${s.agentSession.workingSince}, ${s.agentSession.updatedAt}) + make_interval(secs => ${s.agent.maxWorkMinutes} * 60 - ${s.agentSession.workedSeconds}) <= ${at}`,
-    );
-  const candidates = await db
-    .select({
-      id: s.agentSession.id,
-      organizationId: s.agentSession.organizationId,
-    })
-    .from(s.agentSession)
-    .innerJoin(s.agent, eq(s.agent.id, s.agentSession.agentId))
-    .where(
-      and(
-        overtime(),
-        options.organizationId
-          ? eq(s.agentSession.organizationId, options.organizationId)
-          : undefined,
-      ),
-    )
-    .limit(options.limit ?? 20);
-  let stopped = 0;
-  for (const candidate of candidates) {
-    await writeAndPublish(db, candidate.organizationId, async (tx, publish) => {
-      const [found] = await tx
-        .select({ session: s.agentSession, agent: s.agent })
-        .from(s.agentSession)
-        .innerJoin(s.agent, eq(s.agent.id, s.agentSession.agentId))
-        .where(
-          and(
-            eq(s.agentSession.organizationId, candidate.organizationId),
-            eq(s.agentSession.id, candidate.id),
-            overtime(),
-          ),
-        )
-        .for("update", { of: s.agentSession, skipLocked: true });
-      if (!found) return;
-      const { session, agent } = found;
-      requireStep(agentSession, session.status, "overrun");
-      const message = `Stopped after ${workTime(agent.maxWorkMinutes)} of work. Retry starts it over; raise the limit on ${agent.name}'s page.`;
-      const eventSequence = await appendEvents(tx, session, [
-        {
-          type: "status",
-          data: { phase: "failed", status: "failed", message },
-        },
-      ]);
-      await endRun(tx, session);
-      const row = await updateSession(
-        tx,
-        session,
-        {
-          status: "failed",
-          leaseToken: null,
-          leaseExpiresAt: null,
-          eventSequence,
-          error: message,
-          completedAt: now,
-          // The whole stretch, also for a session without a clock (its
-          // last write stood in): the claim it held reads it to tell a
-          // stop at the limit from other failures.
-          workedSeconds:
-            session.workedSeconds +
-            Math.max(
-              0,
-              Math.floor(
-                (now.getTime() -
-                  (session.workingSince ?? session.updatedAt).getTime()) /
-                  1000,
-              ),
-            ),
-          workingSince: null,
-        },
-        now,
-      );
-      await projectSession(tx, row);
-      await notifyFinished(tx, row);
-      publish(threadEvent(row, "status"));
-      stopped++;
-    });
-  }
-  return stopped;
 }
 
 // ------------------------------------------------------ hosted sessions

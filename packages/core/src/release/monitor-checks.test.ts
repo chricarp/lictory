@@ -1,3 +1,4 @@
+import { report } from "@lictory/core/factory/machines/machines.test-helper";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { after, before, test } from "node:test";
@@ -75,6 +76,7 @@ void test("the monitor reports offline runners, stranded sessions, suspended web
     id: crypto.randomUUID(),
     organizationId,
     name,
+    report: report(),
     credentialHash: crypto.randomUUID(),
     credentialPrefix: "lcr_test",
     harnesses: [{ id: "codex", version: null }],
@@ -162,19 +164,19 @@ void test("the monitor reports offline runners, stranded sessions, suspended web
   const details = (check: string) =>
     found.filter((p) => p.name === check).map((p) => p.detail);
   assert.deepEqual(details("runner"), [
-    `1 organization runner(s) offline for more than 10 min: build-01 (last seen ${
+    `1 organization machine(s) offline for more than 10 min: build-01 (last seen ${
       (
         await client`SELECT last_seen_at::text AS t FROM runner WHERE name = 'build-01'`
       )[0]!.t as string
-    }) (revoke a retired runner in Factory -> Runners)`,
+    }) (revoke a retired machine in Machines)`,
   ]);
   const sessions = details("agent_session");
   assert.equal(sessions.length, 2, sessions.join("\n"));
   assert.match(
     sessions[0]!,
-    /^1 queued for more than 15 min with no online runner/,
+    /^1 queued for more than 15 min with no online machine/,
   );
-  assert.match(sessions[1]!, /^1 assigned to a runner for more than 10 min/);
+  assert.match(sessions[1]!, /^1 assigned to a machine for more than 10 min/);
   assert.deepEqual(details("agent_event_subscription"), [
     "1 webhook subscription(s) suspended (latest: Suspended after 5 failed attempts to deliver one event.)",
   ]);

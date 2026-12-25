@@ -34,7 +34,7 @@ test("connect exactly this machine, take it out of service, put it back and remo
       db,
       seeded.owner.id,
       seeded.organizationId,
-      { personal: false, machine: true },
+      { personal: false },
     );
     await enroll(db, {
       token: other.token,
