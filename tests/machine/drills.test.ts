@@ -43,7 +43,9 @@ void describe("a session on a machine", suite, () => {
       const world = await openWorld();
       const machine = await world.machine("first");
       await machine.doctor();
+      const code = `remember-${crypto.randomUUID()}`;
       const id = await world.task([
+        { remember: code },
         {
           run: "id -u; grep -E '^(CapEff|NoNewPrivs|Seccomp):' /proc/self/status",
         },
@@ -128,9 +130,15 @@ void describe("a session on a machine", suite, () => {
 
       // A new session on this branch resumes the agent's own conversation.
       const next = await world.continue(id, [
-        { recall: "From a container" },
+        { recall: true },
         { write: "next.txt", text: "follow-up\n" },
+        { hold: GATE },
       ]);
+      await world.saved(next, "next.txt");
+      // A fallback to a new thread can also carry a summary of the last
+      // task. Check the original engine conversation was unpacked too.
+      assert.ok(await world.inside(next, "cat /shift/engine/kept.json"));
+      await world.pass(next, GATE);
       await world.completed(next);
       const errors = (await world.events(next)).filter(
         (e) => e.type === "error",
@@ -139,7 +147,7 @@ void describe("a session on a machine", suite, () => {
         errors.map((e) => e.data),
         [],
       );
-      contains(await world.said(next), "I remember it.");
+      contains(await world.said(next), `I remember ${code}.`);
       assert.equal((await world.session(next)).branch, branch);
       assert.equal(await world.file(next, "next.txt"), "follow-up");
     },

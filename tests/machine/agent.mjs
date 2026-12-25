@@ -167,11 +167,10 @@ async function turn(prompt) {
     if (canceled) return;
     if (step.say) say(step.say);
     if (step.recall) {
-      if (!heard.slice(0, -1).some((text) => text.includes(step.recall)))
-        return say(
-          `I remember ${heard.length - 1} earlier prompts, none with those words. Resume requested: ${!!option("--resume")}.`,
-        );
-      say("I remember it.");
+      // The engine can resume the native thread or replay its history into
+      // a fresh CLI process. Only the earlier task contained this code.
+      const code = /remember-[a-f0-9-]{36}/.exec(heard.join("\n"))?.[0];
+      say(`I remember ${code ?? "nothing"}.`);
     }
     if (step.model && !(step.unless && existsSync(step.unless)))
       say(await think());
