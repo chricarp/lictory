@@ -469,7 +469,10 @@ void test("nightlies are scheduled, fully verified before publication and built 
   // run, which keeps the nightly from being promoted.
   const trial = nightly.jobs.trial!;
   assert.deepEqual(trial.needs, ["plan", "publish"]);
-  assert.match(trial.if!, /needs\.publish\.result == 'success'/);
+  assert.equal(
+    trial.if,
+    "${{ !cancelled() && needs.publish.result == 'success' }}",
+  );
   assert.deepEqual(trial.permissions, { contents: "read" });
   // Default-branch context: only the workflow's own commit runs, and no cached
   // Bun binary is restored (CodeQL cache poisoning).
@@ -929,7 +932,7 @@ void test("CI leaves the client packages and the laptop trial to the release tha
   for (const flow of ["nightly", "release"] as const) {
     const publish = workflow(flow).jobs.publish!;
     assert.match(publish.if!, /^!cancelled\(\) && /);
-    for (const job of publish.needs as string[])
+    for (const job of publish.needs!)
       assert.ok(publish.if!.includes(`needs.${job}.result == 'success'`), job);
   }
   const directory = mkdtempSync(join(tmpdir(), "ci-detect-"));
