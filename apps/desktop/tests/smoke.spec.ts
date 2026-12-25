@@ -1,4 +1,4 @@
-import { mkdtemp, rm } from "node:fs/promises";
+import { mkdtemp, readFile, rm } from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
 import {
@@ -14,8 +14,9 @@ import { startFakeServer } from "./fake-server";
 // The desktop app end to end against a fake Lictory server: add a server,
 // load it with the desktop bridge, show its badge, notifications and the
 // organization's name, follow a deep link, keep other sites and unsafe links
-// out of the app, say when the network is gone, and reopen where it was. The
-// app's own screens are checked with axe along the way.
+// out of the app, say when the network is gone, and reopen where it was; then
+// a Shift hub, alone and beside Lictory, and one that lies. The app's own
+// screens are checked with axe along the way.
 // Needs `bun run build` first and a display (xvfb-run on Linux).
 
 const appDirectory = path.resolve(import.meta.dirname, "..");
@@ -69,7 +70,7 @@ async function expectNamedTabStops(page: Page, expected: RegExp[]) {
   }
 }
 
-async function launch(userData: string) {
+async function launch(userData: string, env: Record<string, string> = {}) {
   return electron.launch({
     // CI containers have no setuid sandbox helper; the app still runs every
     // renderer with Electron's sandboxed preload rules.
@@ -77,7 +78,7 @@ async function launch(userData: string) {
       ...(process.platform === "linux" ? ["--no-sandbox"] : []),
       appDirectory,
     ],
-    env: { ...process.env, LICTORY_DESKTOP_USER_DATA: userData },
+    env: { ...process.env, LICTORY_DESKTOP_USER_DATA: userData, ...env },
   });
 }
 
@@ -95,7 +96,7 @@ test("connect to a server, use the bridge and deep links, reopen", async () => {
   try {
     const shell = await app.firstWindow();
     await expect(
-      shell.getByRole("heading", { name: "Connect to your Lictory server" }),
+      shell.getByRole("heading", { name: "Connect to your server" }),
     ).toBeVisible();
     // The bundled typeface, not a system fallback (the page's policy must
     // allow its font).
@@ -120,13 +121,13 @@ test("connect to a server, use the bridge and deep links, reopen", async () => {
     await address.fill("ftp://lictory.example.com");
     await shell.getByRole("button", { name: "Connect" }).click();
     await expect(shell.getByRole("alert")).toHaveText(
-      "A Lictory server address starts with https:// (or http://), not ftp://.",
+      "A server address starts with https:// (or http://), not ftp://.",
     );
     await address.fill("http://127.0.0.1:1");
     await shell.getByRole("button", { name: "Connect" }).click();
     // Plain words and the next step; Chromium's code only as a detail.
     await expect(shell.getByRole("alert")).toHaveText(
-      "127.0.0.1:1 uses a blocked port. Use the address you open Lictory at in your browser, usually without a port.",
+      "127.0.0.1:1 uses a blocked port. Use the address you open in your browser, usually without a port.",
     );
     await expect(shell.getByText("Details: ERR_UNSAFE_PORT")).toBeVisible();
     // In the product's code face, bundled like the text face.
@@ -355,6 +356,178 @@ test("connect to a server, use the bridge and deep links, reopen", async () => {
   } finally {
     await app.close();
     await server.close();
+    await rm(userData, { recursive: true, force: true });
+  }
+});
+
+test("a Shift hub alone and beside Lictory, and one that lies", async () => {
+  const lictory = await startFakeServer();
+  // A hub works at one address: here "localhost", typed as 127.0.0.1.
+  const hub = await startFakeServer({
+    shift: (port) => `http://localhost:${port}`,
+  });
+  // Says it is Shift, at a server that is not.
+  const liar = await startFakeServer({ shift: () => lictory.origin });
+  const old = await startFakeServer({ redirect: lictory.origin });
+  const hubOrigin = hub.origin.replace("127.0.0.1", "localhost");
+  const userData = await mkdtemp(path.join(os.tmpdir(), "lictory-desktop-"));
+  const app = await launch(userData, { LICTORY_DESKTOP_RUNNER: "1" });
+  try {
+    const shell = await app.firstWindow();
+    for (const [name, href] of [
+      ["Set up Lictory", "https://docs.lictory.com/self-hosting/try"],
+      ["set up Shift", "https://lictory.com/shift/download"],
+    ] as const)
+      await expect(
+        shell.getByRole("link", { name, exact: true }),
+      ).toHaveAttribute("href", href);
+
+    // Native dialogs: recorded, and answered with their first button.
+    await app.evaluate(({ dialog }) => {
+      const asked: string[] = [];
+      (globalThis as { asked?: string[] }).asked = asked;
+      dialog.showMessageBox = ((
+        _window: unknown,
+        options: Electron.MessageBoxOptions,
+      ) => {
+        asked.push(`${options.message} ${options.detail}`);
+        return Promise.resolve({ response: 0, checkboxChecked: false });
+      }) as typeof dialog.showMessageBox;
+    });
+    const asked = () =>
+      app.evaluate(() => (globalThis as { asked?: string[] }).asked ?? []);
+
+    const address = shell.getByLabel("Server address");
+    const connect = async (origin: string) => {
+      await address.fill(origin);
+      await shell.getByRole("button", { name: "Connect" }).click();
+    };
+    await connect(liar.origin);
+    await expect(shell.getByRole("alert")).toContainText(
+      "but no Shift answers there",
+    );
+    expect(await asked()).toEqual([]);
+
+    // The person is told which address is added instead of the typed one.
+    await connect(hub.origin);
+    const page = await serverPage(app, hubOrigin);
+    expect(await asked()).toEqual([
+      expect.stringContaining(`Add ${hubOrigin}?`),
+    ]);
+    await expect(page.locator("#bridge")).toContainText("bridge:");
+    await page.evaluate(() =>
+      (
+        window as {
+          lictoryDesktop?: { setOrganizationName?: (n: string) => void };
+        }
+      ).lictoryDesktop?.setOrganizationName?.("Harborline Freight"),
+    );
+    const switcher = shell.getByRole("navigation", { name: "Servers" });
+    await expect(
+      switcher.getByRole("button", {
+        name: /^HF Harborline Freight, 3 unread/,
+      }),
+    ).toBeVisible();
+    // Shift alone: nothing names a product, and no Lictory runner is offered.
+    await expect(shell.locator(".server-product")).toHaveCount(0);
+    await switcher.getByRole("button", { name: "Settings" }).click();
+    const runner = shell.getByRole("region", { name: /Personal runner/ });
+    await expect(
+      shell.getByRole("heading", { name: "Settings" }),
+    ).toBeVisible();
+    await expect(runner).toBeHidden();
+
+    // Both: each says which it is, and the runner offers only Lictory, added
+    // where its old address leads.
+    await switcher.getByRole("button", { name: "Add a server" }).click();
+    // News from another server interrupts nobody who is typing.
+    const setBadge = (count: number) =>
+      page.evaluate(
+        (n) =>
+          (
+            window as { lictoryDesktop?: { setBadge(n: number): void } }
+          ).lictoryDesktop?.setBadge(n),
+        count,
+      );
+    await address.pressSequentially("lic");
+    await setBadge(4);
+    await expect(
+      switcher.getByRole("button", { name: /4 unread/ }),
+    ).toBeVisible();
+    await expect(address).toBeFocused();
+    await expect(address).toHaveValue("lic");
+    await setBadge(3);
+    await connect(old.origin);
+    await serverPage(app, lictory.origin);
+    await expect(shell.locator(".server-product")).toHaveText([
+      "Shift",
+      "Lictory",
+    ]);
+    const shiftButton = switcher.getByRole("button", {
+      name: `HF Harborline Freight (Shift, ${new URL(hubOrigin).host}), 3 unread`,
+    });
+    await expect(shiftButton).toHaveAttribute(
+      "title",
+      `Harborline Freight (Shift, ${new URL(hubOrigin).host})`,
+    );
+    await switcher.getByRole("button", { name: "Settings" }).click();
+    await expect(runner).toBeVisible();
+    await expect(shell.getByText(`Shift · ${hubOrigin}`)).toBeVisible();
+    await expect(
+      shell.getByLabel("Server", { exact: true }).getByRole("option"),
+    ).toHaveText([lictory.host]);
+    await axe(shell, "settings with both products");
+    // Nor does the main process register the runner with a hub.
+    const hubId = await shell.evaluate(async () => {
+      const state = await window.lictoryShell!.state();
+      return state.servers.find((s) => s.product === "shift")!.id;
+    });
+    expect(
+      await shell.evaluate(
+        (serverId) =>
+          window.lictoryShell!.runner({
+            action: "register",
+            serverId,
+            token: "token",
+          }),
+        hubId,
+      ),
+    ).toEqual({ ok: false, error: "Choose one of your Lictory servers." });
+
+    // One-use tokens: not in the dialog for an unknown link, not on disk, and
+    // a second one reaches a page that is already open.
+    const openLink = (link: string) =>
+      app.evaluate(
+        ({ app: electronApp }, argument) =>
+          void electronApp.emit(
+            "second-instance",
+            {},
+            ["lictory", argument],
+            process.cwd(),
+          ),
+        link,
+      );
+    await openLink("lictory://127.0.0.1:1/connect?from=mail#token=secret");
+    await expect
+      .poll(async () => (await asked())[1])
+      .toContain("A link to /connect?from=mail on http://127.0.0.1:1,");
+    for (const token of ["#token=secret-one", "#token=secret-two"]) {
+      await openLink(`lictory://${new URL(hubOrigin).host}/invite${token}`);
+      await expect(page.locator("#started")).toHaveText(token);
+    }
+    await expect(shiftButton).toHaveAttribute("aria-current", "page");
+    const stored = () => readFile(path.join(userData, "servers.json"), "utf8");
+    await expect.poll(stored).toContain('"/invite"');
+    expect(await stored()).not.toContain("secret");
+    expect((await asked()).join()).not.toContain("secret");
+  } finally {
+    await app.close();
+    await Promise.all([
+      lictory.close(),
+      hub.close(),
+      liar.close(),
+      old.close(),
+    ]);
     await rm(userData, { recursive: true, force: true });
   }
 });

@@ -5,6 +5,7 @@ import {
   type MenuItemConstructorOptions,
 } from "electron";
 import type { Shell } from "./shell";
+import { serverLabel } from "../shared/servers";
 
 const DOCS_URL = "https://docs.lictory.com/basics/desktop";
 const ISSUES_URL = "https://github.com/chricarp/lictory/issues";
@@ -17,7 +18,7 @@ export function installMenu(shell: Shell, options: { isDev: boolean }) {
   const servers = shell.servers.servers
     .slice(0, 9)
     .map((server, i): MenuItemConstructorOptions => ({
-      label: server.name,
+      label: serverLabel(server, shell.servers.servers),
       type: "radio",
       checked: server.id === shell.servers.activeId,
       accelerator: `CmdOrCtrl+${i + 1}`,
@@ -226,7 +227,7 @@ export function installMenu(shell: Shell, options: { isDev: boolean }) {
       },
       { type: "separator" },
       {
-        label: `Remove ${server.name}…`,
+        label: `Remove ${serverLabel(server, shell.servers.servers)}…`,
         click: () => void shell.removeServer(server.id),
       },
     ]).popup({ window: shell.window });

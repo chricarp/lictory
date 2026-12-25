@@ -21,7 +21,16 @@ const servers = [
 const context = { serverOrigin: server, servers, signInUntil: null, now: 1000 };
 
 void test("loopback hosts are recognised", () => {
-  for (const host of ["localhost", "app.localhost", "127.0.0.1", "[::1]"])
+  for (const host of [
+    "localhost",
+    "localhost.",
+    "app.localhost",
+    "127.0.0.1",
+    "[::1]",
+    new URL("http://[::ffff:127.0.0.1]").hostname,
+    "0.0.0.0",
+    "[::]",
+  ])
     assert.equal(isLoopbackHost(host), true, host);
   for (const host of ["lictory.example.com", "10.0.0.1", "localhost.example"])
     assert.equal(isLoopbackHost(host), false, host);
@@ -47,7 +56,7 @@ void test("in-app paths cannot name another origin", () => {
 void test("the in-app path of a URL is read only on its own origin", () => {
   assert.equal(
     inAppPathOf(`${server}/acme/inbox?x=1#top`, server),
-    "/acme/inbox?x=1#top",
+    "/acme/inbox?x=1",
   );
   assert.equal(inAppPathOf("https://other.example.org/acme", server), null);
 });

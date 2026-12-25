@@ -49,14 +49,17 @@ import {
 import type { NetworkProblem } from "../shared/net-errors";
 import { mediaPrompt, type MediaKind } from "../shared/permissions";
 import { parseServerAddress, probeServer } from "../shared/server-address";
+import { probeFetch } from "./probe-fetch";
 import {
   addServer,
+  hasBothProducts,
   initials,
   moveServer,
   nameFromOrganization,
   removeServer,
   selectServer,
   serverForShortcut,
+  serverLabel,
   updateServer,
   type Server,
   type ServersState,
@@ -68,6 +71,7 @@ import {
   isInAppPath,
   isSafeExternalUrl,
   originOf,
+  withoutFragment,
 } from "../shared/urls";
 import {
   MIN_HEIGHT,
@@ -360,6 +364,8 @@ export class Shell {
         name: s.name,
         origin: s.origin,
         host: new URL(s.origin).host,
+        product: s.product,
+        label: serverLabel(s, this.servers.servers),
         initials: initials(s.name),
         hue: hueOf(s.origin),
         unread: this.unread.get(s.id) ?? 0,
@@ -367,6 +373,7 @@ export class Shell {
         offline: this.offline.has(s.id),
         shortcut: i < 9 ? String(i + 1) : null,
       })),
+      bothProducts: hasBothProducts(this.servers.servers),
       activeId: this.servers.activeId,
       screen: this.screen(),
       title: active ? pageTitle(active.contents, active.server) : "Lictory",
@@ -409,13 +416,15 @@ export class Shell {
       next.servers.some(
         (s, i) =>
           s.id !== this.servers.servers[i]?.id ||
-          s.name !== this.servers.servers[i]?.name,
+          s.name !== this.servers.servers[i]?.name ||
+          s.product !== this.servers.servers[i]?.product,
       );
     this.servers = next;
     if (options.save === "soon") this.options.stores.servers.writeSoon(next);
     else this.options.stores.servers.write(next);
     if (listChanged) {
       this.hooks?.menu();
+      this.hooks?.tray(this.totalUnread());
       this.hooks?.serversChanged(next);
     }
     this.layout();
@@ -474,16 +483,36 @@ export class Shell {
     return entry;
   }
 
+  // The server being checked. It is unwanted once another one is added or
+  // the person goes elsewhere.
+  private adding = new AbortController();
+
   async addServer(address: string): Promise<AddServerResult> {
+    this.adding.abort();
     const parsed = parseServerAddress(address);
     if (!parsed.ok) return parsed;
-    const probe = await this.probe(parsed.origin);
+    const { signal } = (this.adding = new AbortController());
+    const cancelled = {
+      ok: false,
+      error: "Not added.",
+      cancelled: true,
+    } as const;
+    const probe = await this.probe(parsed.origin, signal);
+    if (signal.aborted) return cancelled;
     if (!probe.ok) return probe;
+    const existing = this.servers.servers.find(
+      (s) => s.origin === probe.origin,
+    );
+    if (probe.moved && !existing) {
+      const confirmed = await this.confirmMoved(parsed.origin, probe.origin);
+      if (signal.aborted || !confirmed) return cancelled;
+    }
     let result;
     try {
       result = addServer(this.servers, {
         id: randomUUID(),
         origin: probe.origin,
+        product: probe.product,
         now: new Date(),
       });
     } catch (error) {
@@ -491,30 +520,46 @@ export class Shell {
     }
     this.overlay = null;
     this.setServers(result.state);
-    this.ensureView(result.server);
+    const view = this.ensureView(result.server);
+    // Another product answers there now: not the old one's page.
+    if (existing && existing.product !== probe.product) {
+      this.stopRetry(existing.id);
+      view.load(null);
+      this.unread.delete(existing.id);
+      this.updateBadge();
+    }
     this.layout();
     this.activeView()?.contents.focus();
     return { ok: true, serverId: result.server.id };
   }
 
+  // A hub reached at another address than its own: the person sees which one
+  // is added, in a native dialog.
+  private async confirmMoved(typed: string, own: string) {
+    if (!this.window) return false;
+    const { response } = await dialog.showMessageBox(this.window, {
+      type: "question",
+      buttons: ["Add server", "Cancel"],
+      defaultId: 0,
+      cancelId: 1,
+      message: `Add ${own}?`,
+      detail: `${new URL(typed).host} says that this is its address, and Shift works only there. Add it only if you trust it.`,
+    });
+    return response === 0;
+  }
+
   // The probe runs in an empty in-memory session: no server's cookies are
   // ever sent to an address being checked.
-  private probe(origin: string) {
+  private probe(origin: string, signal: AbortSignal) {
     const ses = electronSession.fromPartition("lictory-probe", {
       cache: false,
     });
-    return probeServer(origin, (url, init) =>
-      ses.fetch(url, {
-        signal: init.signal,
-        credentials: "omit",
-        cache: "no-store",
-        headers: { Accept: "application/json" },
-      }),
-    );
+    return probeServer(origin, probeFetch(ses, signal));
   }
 
   select(id: string) {
     if (!this.servers.servers.some((s) => s.id === id)) return;
+    if (id !== this.servers.activeId || this.overlay) this.adding.abort();
     this.overlay = null;
     this.setServers(selectServer(this.servers, id), { save: "soon" });
     this.focusContent();
@@ -530,7 +575,9 @@ export class Shell {
   }
 
   showScreen(screen: "add-server" | "settings" | "server") {
+    const before = this.screen().kind;
     this.overlay = screen === "server" ? null : screen;
+    if (this.screen().kind !== before) this.adding.abort();
     this.show();
     this.layout();
     this.changed();
@@ -543,9 +590,7 @@ export class Shell {
   retry(id: string) {
     const entry = this.views.get(id);
     if (!entry) return;
-    const pending = this.retries.get(id);
-    if (pending?.timer) clearTimeout(pending.timer);
-    if (pending) pending.timer = null;
+    this.stopRetry(id);
     const url = entry.contents.getURL();
     if (originOf(url) === entry.server.origin) entry.contents.reload();
     else entry.load(entry.server.lastPath);
@@ -562,6 +607,14 @@ export class Shell {
     });
   }
 
+  // Before another load, which the timer would interrupt; a failure
+  // schedules the next one.
+  private stopRetry(id: string) {
+    const pending = this.retries.get(id);
+    if (pending?.timer) clearTimeout(pending.timer);
+    if (pending) pending.timer = null;
+  }
+
   private clearRetry(id: string) {
     const pending = this.retries.get(id);
     if (pending?.timer) clearTimeout(pending.timer);
@@ -569,7 +622,8 @@ export class Shell {
   }
 
   retryFailed() {
-    for (const id of this.errors.keys()) this.retry(id);
+    for (const id of this.errors.keys())
+      if (!this.views.get(id)?.contents.isLoading()) this.retry(id);
   }
 
   async removeServer(id: string) {
@@ -580,7 +634,7 @@ export class Shell {
       buttons: ["Remove", "Cancel"],
       defaultId: 1,
       cancelId: 1,
-      message: `Remove ${server.name}?`,
+      message: `Remove ${serverLabel(server, this.servers.servers)}?`,
       detail: "Signs you out of this server and removes its data from the app.",
     });
     if (response !== 0) return;
@@ -613,9 +667,17 @@ export class Shell {
     this.select(serverId);
     this.show();
     const current = originOf(entry.contents.getURL());
-    if (current === entry.server.origin && !entry.contents.isLoading())
+    // A failed page still has the server's address, but not its page.
+    if (
+      current === entry.server.origin &&
+      !entry.contents.isLoading() &&
+      !this.errors.has(serverId)
+    )
       entry.contents.send(WEB.navigate, path);
-    else entry.load(path);
+    else {
+      this.stopRetry(serverId);
+      entry.load(path);
+    }
   }
 
   openExternal(url: string) {
@@ -778,13 +840,19 @@ export class Shell {
     const server = this.servers.servers.find((s) => s.id === serverId);
     const key = `${serverId}:${notification.tag ?? randomUUID()}`;
     this.notifications.get(key)?.close();
+    // Several servers: name the one it came from. Only macOS has a subtitle.
+    const from =
+      this.servers.servers.length > 1 && server
+        ? serverLabel(server, this.servers.servers)
+        : undefined;
+    const mac = process.platform === "darwin";
     const native = new Notification({
       title: notification.title,
-      body: notification.body,
+      body: mac
+        ? notification.body
+        : [notification.body, from].filter(Boolean).join("\n"),
       silent: !this.settings.notificationSound,
-      // Several servers: name the one it came from.
-      subtitle:
-        this.servers.servers.length > 1 && server ? server.name : undefined,
+      subtitle: mac ? from : undefined,
       icon: process.platform === "darwin" ? undefined : this.options.icon,
     });
     native.on("click", () => {
@@ -831,11 +899,12 @@ export class Shell {
       defaultId: 0,
       cancelId: 1,
       message: `Add ${link.host} to Lictory?`,
-      detail: `A link to ${link.path} on ${origin}, which is not one of your servers. Add it only if you trust it.`,
+      detail: `A link to ${withoutFragment(link.path)} on ${origin}, which is not one of your servers. Add it only if you trust it.`,
     });
     if (response !== 0) return;
     const added = await this.addServer(origin);
     if (!added.ok) {
+      if (added.cancelled) return;
       void dialog.showMessageBox(this.window, {
         type: "error",
         message: `${link.host} could not be added.`,

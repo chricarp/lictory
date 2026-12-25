@@ -1,11 +1,16 @@
 import { h, icon, icons, logo } from "./dom";
 import { renderSettings } from "./settings";
 import type { Screen, ShellServer, ShellState } from "../shared/ipc";
+import { productNames } from "../shared/servers";
 
 // The shell page: the top bar, the server switcher on the left and the local
 // screens (welcome, add a server, settings, a server that cannot load). A
 // server's page is a separate view the main process places over the content
 // area, so this page never sees it.
+
+// Where a server comes from, for a person who has none yet.
+const SET_UP_LICTORY_URL = "https://docs.lictory.com/self-hosting/try";
+const SET_UP_SHIFT_URL = "https://lictory.com/shift/download";
 
 const api = window.lictoryShell!;
 const root = document.getElementById("app")!;
@@ -25,8 +30,9 @@ function serverButton(server: ShellServer, current: ShellState) {
   const unread = server.unread > 99 ? "99+" : String(server.unread);
   // The name read out starts with the initials shown, so a person using
   // voice control can say what they see (WCAG 2.5.3).
+  const product = current.bothProducts ? productNames[server.product] : null;
   const label = [
-    server.initials ? `${server.initials} ${server.name}` : server.name,
+    server.initials ? `${server.initials} ${server.label}` : server.label,
     server.unread ? `${unread} unread` : null,
     server.shortcut ? shortcutLabel(current, server.shortcut) : null,
   ]
@@ -41,7 +47,7 @@ function serverButton(server: ShellServer, current: ShellState) {
         type: "button",
         class: "server",
         "data-key": `server:${server.id}`,
-        title: `${server.name} (${server.host})`,
+        title: product ? server.label : `${server.name} (${server.host})`,
         "aria-label": label,
         "aria-current": active ? "page" : undefined,
         style: `--hue: ${server.hue}`,
@@ -74,6 +80,9 @@ function serverButton(server: ShellServer, current: ShellState) {
     // the button's visible name (the name says "3 unread").
     server.unread
       ? h("span", { class: "server-badge", "aria-hidden": "true" }, unread)
+      : null,
+    product
+      ? h("span", { class: "server-product", "aria-hidden": "true" }, product)
       : null,
   );
 }
@@ -180,7 +189,7 @@ function topBar(current: ShellState) {
         active &&
         current.servers.length > 1 &&
         !title.includes(active.name)
-        ? h("span", { class: "topbar-server" }, active.name)
+        ? h("span", { class: "topbar-server" }, active.label)
         : null,
       onServer && active?.loading && !active.offline
         ? h("span", {
@@ -231,7 +240,7 @@ function addServerForm(current: ShellState, welcome: boolean) {
     inputMode: "url",
     autocomplete: "url",
     spellcheck: false,
-    placeholder: "lictory.example.com",
+    placeholder: "server.example.com",
     required: true,
     "aria-describedby": "server-address-hint",
   });
@@ -255,7 +264,7 @@ function addServerForm(current: ShellState, welcome: boolean) {
           void api.addServer(input.value).then((result) => {
             submit.disabled = false;
             submit.textContent = "Connect";
-            if (!result.ok) {
+            if (!result.ok && !result.cancelled) {
               error.textContent = result.error;
               detail.textContent = result.detail
                 ? `Details: ${result.detail}`
@@ -272,7 +281,7 @@ function addServerForm(current: ShellState, welcome: boolean) {
     h(
       "p",
       { class: "hint", id: "server-address-hint" },
-      "The address you open Lictory at in your browser",
+      "The address you open in your browser",
     ),
     error,
     detail,
@@ -297,6 +306,9 @@ function addServerForm(current: ShellState, welcome: boolean) {
   return form;
 }
 
+const externalLink = (href: string, text: string) =>
+  h("a", { href, target: "_blank", rel: "noreferrer", class: "link" }, text);
+
 function welcomeScreen(current: ShellState, welcome: boolean) {
   return h(
     "main",
@@ -308,12 +320,22 @@ function welcomeScreen(current: ShellState, welcome: boolean) {
       h(
         "h1",
         { id: "connect-title" },
-        welcome ? "Connect to your Lictory server" : "Add a server",
+        welcome ? "Connect to your server" : "Add a server",
       ),
       welcome
         ? h("p", { class: "lead" }, "Ask your administrator for the address.")
         : null,
       addServerForm(current, welcome),
+      welcome
+        ? h(
+            "p",
+            { class: "hint set-up" },
+            "No server yet? ",
+            externalLink(SET_UP_LICTORY_URL, "Set up Lictory"),
+            " or ",
+            externalLink(SET_UP_SHIFT_URL, "set up Shift"),
+          )
+        : null,
     ),
   );
 }
@@ -418,9 +440,12 @@ function renderScreen(current: ShellState) {
   screenKey = key;
   screenUpdate = null;
   switch (screen.kind) {
+    // What was typed stays while other servers report news.
     case "welcome":
+      screenUpdate = () => undefined;
       return welcomeScreen(current, true);
     case "add-server":
+      screenUpdate = () => undefined;
       return welcomeScreen(current, false);
     case "error": {
       const view = errorScreen(current, screen);
@@ -457,10 +482,14 @@ function render(next: ShellState) {
   const focused = document.activeElement
     ?.closest("[data-key]")
     ?.getAttribute("data-key");
-  layout.replaceChildren(
+  // The content stays in the document: taken out, a field being typed in
+  // loses the focus.
+  for (const child of [...layout.children])
+    if (child !== content) child.remove();
+  if (!content.isConnected) layout.append(content);
+  content.before(
     topBar(next),
     next.servers.length ? rail(next) : h("div", { class: "rail empty" }),
-    content,
   );
   if (!announcer.isConnected) root.append(announcer);
   announce(next);

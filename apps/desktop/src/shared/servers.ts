@@ -1,21 +1,32 @@
-import { isInAppPath, originOf } from "./urls";
+import { isInAppPath, originOf, withoutFragment } from "./urls";
 
 // The servers a person added, in the order of the server switcher. The file
 // holds addresses and view preferences only: sign-ins live in each server's
 // own browser session (its partition), never here.
+
+// What a server said it is when it was added. Anyone can claim to be either,
+// so it chooses labels and which servers the personal runner offers, never
+// what a server's page may do.
+export type ServerProduct = "lictory" | "shift";
+
+export const productNames: Record<ServerProduct, string> = {
+  lictory: "Lictory",
+  shift: "Shift",
+};
 
 export type Server = {
   // Random; also names the server's persistent session partition, so
   // removing and adding a server again starts signed out.
   id: string;
   origin: string;
+  product: ServerProduct;
   // The host, or the organization's name once its page reports one.
   name: string;
   // The organization the person uses on this server, as its page last
   // reported it (only when they belong to exactly one there).
   organization: string | null;
   addedAt: string;
-  // The last in-app path, reopened on the next launch.
+  // The last in-app path without its fragment, reopened on the next launch.
   lastPath: string | null;
   zoomLevel: number;
 };
@@ -59,6 +70,9 @@ const clampZoom = (value: unknown) =>
     ? Math.max(-3, Math.min(5, value))
     : 0;
 
+const storedPath = (value: unknown) =>
+  isInAppPath(value) ? withoutFragment(value) : null;
+
 // Reads the stored file, keeping every valid entry of a damaged one.
 export function normalizeServers(raw: unknown): ServersState {
   if (!isRecord(raw) || !Array.isArray(raw.servers)) return emptyServers;
@@ -77,6 +91,8 @@ export function normalizeServers(raw: unknown): ServersState {
     servers.push({
       id,
       origin,
+      // Files from before the app knew Shift do not say.
+      product: entry.product === "shift" ? "shift" : "lictory",
       name:
         typeof entry.name === "string" && entry.name.trim()
           ? entry.name.trim().slice(0, MAX_NAME)
@@ -86,7 +102,7 @@ export function normalizeServers(raw: unknown): ServersState {
         typeof entry.addedAt === "string"
           ? entry.addedAt
           : new Date(0).toISOString(),
-      lastPath: isInAppPath(entry.lastPath) ? entry.lastPath : null,
+      lastPath: storedPath(entry.lastPath),
       zoomLevel: clampZoom(entry.zoomLevel),
     });
     if (servers.length === MAX_SERVERS) break;
@@ -106,15 +122,36 @@ export function findByOrigin(state: ServersState, origin: string) {
 // instead of being added twice.
 export function addServer(
   state: ServersState,
-  input: { id: string; origin: string; name?: string; now: Date },
+  input: {
+    id: string;
+    origin: string;
+    product: ServerProduct;
+    name?: string;
+    now: Date;
+  },
 ): { state: ServersState; server: Server; added: boolean } {
   const existing = findByOrigin(state, input.origin);
-  if (existing)
+  if (existing) {
+    // What it says it is may have changed since; its old pages went with it.
+    const server =
+      existing.product === input.product
+        ? existing
+        : {
+            ...existing,
+            product: input.product,
+            lastPath: null,
+            name: withoutOrganization(existing),
+            organization: null,
+          };
     return {
-      state: { ...state, activeId: existing.id },
-      server: existing,
+      state: {
+        servers: state.servers.map((s) => (s === existing ? server : s)),
+        activeId: server.id,
+      },
+      server,
       added: false,
     };
+  }
   if (state.servers.length >= MAX_SERVERS)
     throw new Error(
       `Lictory can keep up to ${MAX_SERVERS} servers. Remove one to add another.`,
@@ -123,6 +160,7 @@ export function addServer(
   const server: Server = {
     id: input.id,
     origin: input.origin,
+    product: input.product,
     name:
       name === undefined || name === ""
         ? defaultServerName(input.origin)
@@ -191,9 +229,7 @@ export function updateServer(
                 }
               : {}),
             ...(patch.lastPath !== undefined
-              ? {
-                  lastPath: isInAppPath(patch.lastPath) ? patch.lastPath : null,
-                }
+              ? { lastPath: storedPath(patch.lastPath) }
               : {}),
             ...(patch.zoomLevel !== undefined
               ? { zoomLevel: clampZoom(patch.zoomLevel) }
@@ -225,6 +261,40 @@ export function nameFromOrganization(
     return { ...s, name, organization: next };
   });
   return changed ? { ...state, servers } : state;
+}
+
+// A server's name once it no longer says which organization it is for: one
+// the person chose stays.
+function withoutOrganization(server: Server) {
+  return server.name === server.organization
+    ? defaultServerName(server.origin)
+    : server.name;
+}
+
+// Lictory and Shift servers side by side: only then is the product named.
+export function hasBothProducts(servers: readonly Pick<Server, "product">[]) {
+  return new Set(servers.map((s) => s.product)).size > 1;
+}
+
+// The servers the personal runner may work for: lictory-runner speaks only
+// to Lictory.
+export function runnerServers(state: ServersState) {
+  return state.servers.filter((s) => s.product === "lictory");
+}
+
+// A server's name in menus, the tray and notifications. One organization
+// may have the same name in both products, so the product is added then,
+// with the host, because the server alone says which product it is.
+export function serverLabel(
+  server: Pick<Server, "name" | "origin" | "product">,
+  servers: readonly Pick<Server, "product">[],
+) {
+  if (!hasBothProducts(servers)) return server.name;
+  const host = defaultServerName(server.origin);
+  const product = productNames[server.product];
+  return server.name === host
+    ? `${host} (${product})`
+    : `${server.name} (${product}, ${host})`;
 }
 
 // ⌘1…⌘9 (Ctrl on Windows and Linux) open the server at that position in the

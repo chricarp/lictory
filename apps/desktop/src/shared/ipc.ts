@@ -1,4 +1,5 @@
 import type { RunnerSnapshot, LogLine } from "./runner";
+import type { ServerProduct } from "./servers";
 import type { Settings } from "./settings";
 
 // Messages between the main process and its two kinds of pages: a server's
@@ -54,6 +55,9 @@ export type ShellServer = {
   name: string;
   origin: string;
   host: string;
+  product: ServerProduct;
+  // The name with the product and host when both products are there.
+  label: string;
   initials: string;
   hue: number;
   unread: number;
@@ -83,6 +87,8 @@ export type ShellState = {
   platform: NodeJS.Platform;
   version: string;
   servers: ShellServer[];
+  // Lictory and Shift servers side by side: the switcher names the product.
+  bothProducts: boolean;
   activeId: string | null;
   screen: Screen;
   title: string;
@@ -101,7 +107,8 @@ export type ShellState = {
 
 export type AddServerResult =
   | { ok: true; serverId: string }
-  | { ok: false; error: string; detail?: string };
+  // `cancelled`: by the person, who needs no second message.
+  | { ok: false; error: string; detail?: string; cancelled?: true };
 
 export type RunnerCommand =
   | { action: "start" }

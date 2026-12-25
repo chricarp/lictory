@@ -5,12 +5,17 @@
 // Hosts that only reach this computer. Plain http is the default for them,
 // so a development server (http://localhost:3000) needs no scheme.
 export function isLoopbackHost(hostname: string): boolean {
-  const host = hostname.toLowerCase().replace(/^\[|\]$/g, "");
+  const host = hostname.toLowerCase().replace(/^\[|\]$|\.$/g, "");
   return (
     host === "localhost" ||
     host.endsWith(".localhost") ||
     host === "::1" ||
-    /^127(\.\d{1,3}){3}$/.test(host)
+    /^127(\.\d{1,3}){3}$/.test(host) ||
+    // The same addresses mapped into IPv6, and "any address", which reaches
+    // this computer too.
+    /^::ffff:(7f[0-9a-f]{2}:[0-9a-f]{1,4}|0:0)$/.test(host) ||
+    host === "0.0.0.0" ||
+    host === "::"
   );
 }
 
@@ -28,7 +33,7 @@ export function originOf(url: string): string | null {
 const controlCharacters = /[\u0000-\u001f\u007f]/;
 const MAX_PATH = 4096;
 
-// A path inside a Lictory server (`/acme/items/PAY-1?pr=2#c`): it can never
+// A path inside a server (`/acme/items/PAY-1?pr=2#c`): it can never
 // name another origin, a scheme or a protocol-relative URL.
 export function isInAppPath(path: unknown): path is string {
   if (typeof path !== "string") return false;
@@ -43,12 +48,18 @@ export function isInAppPath(path: unknown): path is string {
   }
 }
 
-// The path, query and fragment of an absolute URL on `origin`, or null.
+// A path as it may be kept or shown: setup, invitation and connect links
+// carry one-use tokens in their fragment, which belongs to the page alone.
+export function withoutFragment(path: string): string {
+  return path.split("#", 1)[0] ?? "";
+}
+
+// The path and query of an absolute URL on `origin`, or null.
 export function inAppPathOf(url: string, origin: string): string | null {
   try {
     const parsed = new URL(url);
     if (parsed.origin !== origin) return null;
-    const path = `${parsed.pathname}${parsed.search}${parsed.hash}`;
+    const path = `${parsed.pathname}${parsed.search}`;
     return isInAppPath(path) ? path : null;
   } catch {
     return null;

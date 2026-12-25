@@ -14,7 +14,7 @@ import {
   type RunnerSupervisor,
   type SpawnRunner,
 } from "../shared/runner";
-import type { ServersState } from "../shared/servers";
+import { runnerServers, type ServersState } from "../shared/servers";
 
 // The personal runner: lictory-runner (apps/runner) started by the desktop
 // app for the person's own agents on this computer. Behind the
@@ -100,7 +100,9 @@ export function createPersonalRunner(options: {
 
   function origin() {
     const id = options.serverId();
-    return options.servers().servers.find((s) => s.id === id)?.origin ?? null;
+    return (
+      runnerServers(options.servers()).find((s) => s.id === id)?.origin ?? null
+    );
   }
 
   async function supervisorFor(serverOrigin: string) {
@@ -126,8 +128,11 @@ export function createPersonalRunner(options: {
     serverId: string,
     token: string,
   ): Promise<RunnerCommandResult> {
-    const server = options.servers().servers.find((s) => s.id === serverId);
-    if (!server) return { ok: false, error: "Choose one of your servers." };
+    const server = runnerServers(options.servers()).find(
+      (s) => s.id === serverId,
+    );
+    if (!server)
+      return { ok: false, error: "Choose one of your Lictory servers." };
     if (!binary || !available())
       return {
         ok: false,
@@ -138,6 +143,14 @@ export function createPersonalRunner(options: {
     const directory = configDirectory();
     mkdirSync(directory, { recursive: true });
     const env = await runnerEnvironment();
+    // It may have been removed, or become a Shift hub, meanwhile.
+    const isHere = () =>
+      runnerServers(options.servers()).some((s) => s.id === serverId);
+    const gone = {
+      ok: false,
+      error: "That server is no longer here.",
+    } as const;
+    if (!isHere()) return gone;
     return new Promise((resolve) => {
       const child = spawn(
         binary,
@@ -170,6 +183,7 @@ export function createPersonalRunner(options: {
       child.on("exit", (code) => {
         clearTimeout(timer);
         if (code === 0) {
+          if (!isHere()) return resolve(gone);
           options.setServerId(serverId);
           resolve({ ok: true });
         } else
@@ -211,7 +225,11 @@ export function createPersonalRunner(options: {
               ok: false,
               error: "This build does not include lictory-runner.",
             };
-          (await supervisorFor(serverOrigin)).start();
+          const started = await supervisorFor(serverOrigin);
+          // It may have been removed, or become a Shift hub, meanwhile.
+          if (origin() !== serverOrigin)
+            return { ok: false, error: "That server is no longer here." };
+          started.start();
           options.onChange();
           return { ok: true };
         }
@@ -230,11 +248,15 @@ export function createPersonalRunner(options: {
     },
     // The runner's server was removed: stop it and forget the choice.
     serversChanged(state: ServersState) {
-      const id = options.serverId();
-      if (id && !state.servers.some((s) => s.id === id)) {
+      const servers = runnerServers(state);
+      // It may still work for another server than the one chosen since.
+      if (
+        supervisedOrigin &&
+        !servers.some((s) => s.origin === supervisedOrigin)
+      )
         void supervisor?.stop();
-        options.setServerId(null);
-      }
+      const id = options.serverId();
+      if (id && !servers.some((s) => s.id === id)) options.setServerId(null);
     },
     async startWithApp(enabled: boolean) {
       if (!runnerFlag || !enabled) return;
