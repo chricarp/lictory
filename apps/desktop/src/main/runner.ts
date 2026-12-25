@@ -14,7 +14,7 @@ import {
   type RunnerSupervisor,
   type SpawnRunner,
 } from "../shared/runner";
-import type { ServersState } from "../shared/servers";
+import { runnerServers, type ServersState } from "../shared/servers";
 
 // The personal runner: lictory-runner (apps/runner) started by the desktop
 // app for the person's own agents on this computer. Behind the
@@ -100,7 +100,9 @@ export function createPersonalRunner(options: {
 
   function origin() {
     const id = options.serverId();
-    return options.servers().servers.find((s) => s.id === id)?.origin ?? null;
+    return (
+      runnerServers(options.servers()).find((s) => s.id === id)?.origin ?? null
+    );
   }
 
   async function supervisorFor(serverOrigin: string) {
@@ -126,8 +128,11 @@ export function createPersonalRunner(options: {
     serverId: string,
     token: string,
   ): Promise<RunnerCommandResult> {
-    const server = options.servers().servers.find((s) => s.id === serverId);
-    if (!server) return { ok: false, error: "Choose one of your servers." };
+    const server = runnerServers(options.servers()).find(
+      (s) => s.id === serverId,
+    );
+    if (!server)
+      return { ok: false, error: "Choose one of your Lictory servers." };
     if (!binary || !available())
       return {
         ok: false,
@@ -231,7 +236,7 @@ export function createPersonalRunner(options: {
     // The runner's server was removed: stop it and forget the choice.
     serversChanged(state: ServersState) {
       const id = options.serverId();
-      if (id && !state.servers.some((s) => s.id === id)) {
+      if (id && !runnerServers(state).some((s) => s.id === id)) {
         void supervisor?.stop();
         options.setServerId(null);
       }

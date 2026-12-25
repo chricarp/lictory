@@ -328,6 +328,18 @@ select {
   line-height: 16px;
   box-shadow: 0 0 0 2px var(--shell);
 }
+.hint.set-up {
+  margin-top: 24px;
+}
+/* Lictory or Shift, only while both are there. */
+.server-product {
+  display: block;
+  margin-top: 3px;
+  color: var(--muted-foreground);
+  font-size: 11px;
+  line-height: 14px;
+  text-align: center;
+}
 .rail-actions {
   display: flex;
   flex-direction: column;

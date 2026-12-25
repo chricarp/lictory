@@ -1,12 +1,19 @@
 # The desktop app
 
 `apps/desktop` (`@lictory/desktop`) is an Electron shell around the web app
-of one or more Lictory servers. Lictory is self-hosted, so the app ships
-with no server: the person adds the servers their teams use, like Slack
-workspaces, and switches between them on the left. It adds what a browser
-tab cannot do well: native notifications, a dock or taskbar badge,
-`lictory://` links, a tray icon, launch at login, keyboard shortcuts,
-updates, and (in preparation) a personal runner for the person's agents.
+of one or more Lictory servers and [Shift](https://lictory.com/shift) hubs.
+Both are self-hosted, so the app ships with no server: the person adds the
+servers their teams use, like Slack workspaces, and switches between them on
+the left. It adds what a browser tab cannot do well: native notifications, a
+dock or taskbar badge, `lictory://` links, a tray icon, launch at login,
+keyboard shortcuts, updates, and (in preparation) a personal runner for the
+person's agents.
+
+One app opens both products, and it lives in this repository: signing, the
+updater, the `lictory://` scheme and the installed copies belong to it, and a
+second app would need all of them again. It never asks "platform or
+factory?". The server's address answers that, and a person with only one
+product never reads about the other after the first screen.
 
 The app adds no server behavior. It loads the web app from each server and
 talks to it through a small bridge; everything the web app shows comes from
@@ -50,12 +57,27 @@ workspace (`.dockerignore`), so they do not grow.
 - **Adding a server.** The person types an address; `parseServerAddress`
   makes it an origin (HTTPS unless it names this computer, path dropped,
   no user name or password). The app then asks `GET /api/session`, the
-  public endpoint every Lictory server answers without a session, and adds
-  the server only if the answer has Lictory's shape. A redirect to another
+  public endpoint every Lictory server answers without a session. If the
+  answer does not have Lictory's shape, it asks `GET /api/v1/instance`, which
+  a Shift hub answers with `"product": "shift"` and its own `origin`; other
+  fields are ignored. Neither: the server is not added. A redirect to another
   HTTPS origin (the canonical address) is followed and that origin is
   stored; a downgrade to HTTP is refused. The request runs in an empty,
   in-memory session, so no server's cookies reach an address being checked.
   Plain HTTP to another computer is accepted only when typed explicitly.
+- **A hub's own address.** Shift accepts changes only from the origin it
+  was set up with. When that differs from the address asked, the app probes
+  it too, adds it only if the hub there names the same origin, and first
+  tells the person in a native dialog. An origin that would leave HTTPS, or
+  that names the server's own loopback, is refused.
+- **Product** (`Server.product`; a file without it means Lictory). Anyone can
+  claim to be either, so it is a label, never a permission: sender checks,
+  partitions, the navigation allowlist and the bridge are the same for both.
+  It is shown only while both kinds are there, with the host in menus, the
+  tray and notifications, because one organization may have the same name in
+  both. The personal runner's settings and commands take Lictory servers only,
+  since `lictory-runner` speaks only to Lictory; without one the section is
+  hidden.
 - **Sessions.** Each server has its own persistent partition
   (`persist:server-<random id>`): cookies, storage and sign-in stay apart,
   exactly like separate browser profiles. Removing a server clears its
@@ -74,7 +96,9 @@ workspace (`.dockerignore`), so they do not grow.
   encrypted by Chromium with the operating system's key store (the
   cookie-encryption fuse is on).
 - **Reopening.** Each server reopens at the last in-app path it showed; the
-  window reopens where it was while that place is still on a display.
+  window reopens where it was while that place is still on a display. A
+  path's `#fragment` is never stored, nor shown in the dialog for an unknown
+  link: Shift's setup and invitation links carry one-use tokens in it.
 - **A server that cannot be loaded** shows an error screen instead of its
   view and is tried again after 5 seconds, then less and less often up to
   every minute, at once when the computer wakes up, and on **Try again** or
@@ -149,7 +173,10 @@ The web app and the shell share one contract,
 `apps/platform/src/lib/desktop.ts` (`desktop()` returns it in the app, null
 in a browser): `platform`, `version`, `notify`, `setBadge`, `onNavigate` and
 the optional `setOrganizationName` (older apps lack it, so the page checks).
-The preload (`src/preload/web.ts`) implements exactly that shape.
+The preload (`src/preload/web.ts`) implements exactly that shape. Shift's
+console uses the same bridge from its own repository
+(`shift/console/src/lib/desktop.ts`), so a change here must keep working for
+the hubs already installed.
 
 **In the shell:**
 
@@ -327,8 +354,9 @@ Two existing mechanisms spare people typing the address:
   (`~/Library/Application Support/Lictory`, `%APPDATA%\Lictory`,
   `~/.config/Lictory`): `{"servers":[{"id":"managed-lictory","origin":"https://lictory.example.com"}]}`.
   Only `id` (8 to 64 letters, digits or dashes; it names the session
-  partition) and `origin` are needed; the rest takes its default
-  (`normalizeServers`, covered by a unit test). Writing it later replaces
+  partition) and `origin` are needed; a Shift hub also needs
+  `"product":"shift"`. The rest takes its default (`normalizeServers`,
+  covered by a unit test). Writing it later replaces
   the person's own list.
 
 `LICTORY_DESKTOP_UPDATES=off` turns self-updating off for computers updated
@@ -429,6 +457,9 @@ flag into a setting.
   axe on each of the app's own screens, a Tab trail of the connect screen and
   the shell (every stop named and showing its focus ring), Back drawn in the
   text color when it can act, and the View menu listing each command once.
+  A second test adds a Shift hub at its own address, alone and beside
+  Lictory (labels, the runner's servers, a token kept out of the dialog and
+  `servers.json`), and refuses a server that claims another's address.
   It needs the Electron binary (`bun run setup`), a display
   (`xvfb-run -a bun run test:smoke` on Linux) and Electron's system
   libraries (GTK 3, NSS); containers without the setuid sandbox helper run it
@@ -436,6 +467,8 @@ flag into a setting.
 
 ## Known limits
 
+- Left out on purpose: sign-in shared between Lictory and Shift, and adding
+  the other server by itself.
 - Every server's page stays loaded so notifications arrive; each costs about
   as much memory as a browser tab.
 - Passkeys work with security keys and phones; platform authenticators

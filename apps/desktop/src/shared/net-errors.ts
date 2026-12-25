@@ -85,7 +85,7 @@ export function describeNetworkError(
     case "ERR_UNSAFE_PORT":
       return problem(
         `${host} uses a blocked port.`,
-        "Use the address you open Lictory at in your browser, usually without a port.",
+        "Use the address you open in your browser, usually without a port.",
       );
   }
   if (code?.startsWith("ERR_CERT_"))

@@ -47,7 +47,7 @@ void test("in-app paths cannot name another origin", () => {
 void test("the in-app path of a URL is read only on its own origin", () => {
   assert.equal(
     inAppPathOf(`${server}/acme/inbox?x=1#top`, server),
-    "/acme/inbox?x=1#top",
+    "/acme/inbox?x=1",
   );
   assert.equal(inAppPathOf("https://other.example.org/acme", server), null);
 });

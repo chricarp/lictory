@@ -1,8 +1,9 @@
 import { describeNetworkError } from "./net-errors";
-import { isLoopbackHost } from "./urls";
+import type { ServerProduct } from "./servers";
+import { isLoopbackHost, originOf } from "./urls";
 
 // Turning what a person types into a server origin, and checking that the
-// origin answers like a Lictory server before it is added.
+// origin answers like a Lictory server or a Shift hub before it is added.
 
 export type AddressResult =
   | { ok: true; origin: string; insecure: boolean }
@@ -11,16 +12,12 @@ export type AddressResult =
 const hasScheme = /^[a-z][a-z0-9+.-]*:\/\//i;
 
 // Accepts `lictory.example.com`, `https://lictory.example.com/acme/inbox`,
-// `localhost:3000` and the like. Lictory is served from the root of its
-// origin, so a path, query or fragment is dropped. Without a scheme the
+// `localhost:3000` and the like. Both products are served from the root of
+// their origin, so a path, query or fragment is dropped. Without a scheme the
 // address is HTTPS, except on this computer.
 export function parseServerAddress(input: string): AddressResult {
   const value = input.trim();
-  if (!value)
-    return {
-      ok: false,
-      error: "Enter your Lictory server's address.",
-    };
+  if (!value) return { ok: false, error: "Enter your server's address." };
   if (/\s/.test(value))
     return { ok: false, error: "A server address cannot contain spaces." };
   let candidate = value;
@@ -40,7 +37,7 @@ export function parseServerAddress(input: string): AddressResult {
       ok: false,
       // http:// is accepted too (on this computer, or with a warning on a
       // network), so the message does not say https:// only.
-      error: `A Lictory server address starts with https:// (or http://), not ${url.protocol}//.`,
+      error: `A server address starts with https:// (or http://), not ${url.protocol}//.`,
     };
   if (url.username || url.password)
     return {
@@ -56,9 +53,12 @@ export function parseServerAddress(input: string): AddressResult {
   };
 }
 
-// The endpoint every Lictory server answers without a session: the web app
-// reads it at boot (apps/api: GET /api/session).
+// What each product answers without a session. Lictory's web app reads its
+// endpoint at boot (apps/api: GET /api/session); Shift's says which product
+// it is and the one address it accepts changes from (Shift's
+// shift/hub/src/domain/organizations.ts).
 export const PROBE_PATH = "/api/session";
+export const SHIFT_PROBE_PATH = "/api/v1/instance";
 
 type ProbeResponse = {
   status: number;
@@ -68,56 +68,109 @@ type ProbeResponse = {
 };
 
 export type ProbeResult =
-  | { ok: true; origin: string; insecure: boolean }
+  | {
+      ok: true;
+      origin: string;
+      insecure: boolean;
+      product: ServerProduct;
+      // The answer came from another address than the one asked, which said
+      // that this is its own: the person is told before it is added.
+      moved: boolean;
+    }
   // `detail`: the technical cause (a network error code), shown apart.
   | { ok: false; error: string; detail?: string };
+
+type Failure = Extract<ProbeResult, { ok: false }>;
 
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null && !Array.isArray(value);
 }
 
-// Whether a response to GET <origin>/api/session came from Lictory. The
-// redirect target counts (http to https, an old domain to a new one), never
-// a downgrade from HTTPS to plain HTTP.
-export function readProbe(requested: string, response: ProbeResponse) {
+const failure = (error: string): Failure => ({ ok: false, error });
+
+const isInsecure = (origin: string) => {
+  const url = new URL(origin);
+  return url.protocol === "http:" && !isLoopbackHost(url.hostname);
+};
+
+// The origin that answered and its JSON, or why the answer cannot be used.
+// The redirect target counts (http to https, an old domain to a new one),
+// never a downgrade from HTTPS to plain HTTP.
+function readResponse(
+  requested: string,
+  response: ProbeResponse,
+): { origin: string; body: Record<string, unknown> | null } | Failure {
   const host = new URL(requested).host;
-  let final: URL;
-  try {
-    final = new URL(response.url || requested);
-  } catch {
-    final = new URL(requested);
-  }
-  if (new URL(requested).protocol === "https:" && final.protocol !== "https:")
-    return {
-      ok: false,
-      error: `${host} redirected to an unencrypted address, which Lictory does not follow.`,
-    } satisfies ProbeResult;
-  const notLictory = {
-    ok: false,
-    error: `${host} answered, but not like a Lictory server. Check the address with your administrator.`,
-  } satisfies ProbeResult;
+  const origin = originOf(response.url) ?? requested;
+  if (requested.startsWith("https:") && !origin.startsWith("https:"))
+    return failure(
+      `${host} redirected to an unencrypted address, which Lictory does not follow.`,
+    );
   if (response.status >= 500)
-    return {
-      ok: false,
-      error: `${host} is not working right now (HTTP ${response.status}). Try again in a moment.`,
-    } satisfies ProbeResult;
-  if (response.status !== 200) return notLictory;
-  if (!response.contentType?.toLowerCase().includes("application/json"))
-    return notLictory;
-  const body = response.body;
+    return failure(
+      `${host} is not working right now (HTTP ${response.status}). Try again in a moment.`,
+    );
+  const json =
+    response.status === 200 &&
+    response.contentType?.toLowerCase().includes("application/json");
+  return {
+    origin,
+    body: json && isRecord(response.body) ? response.body : null,
+  };
+}
+
+// Whether GET <origin>/api/session was answered by Lictory; null when it is
+// something else.
+export function readProbe(
+  requested: string,
+  response: ProbeResponse,
+): ProbeResult | null {
+  const answer = readResponse(requested, response);
+  if ("error" in answer) return answer;
+  const { origin, body } = answer;
   if (
-    !isRecord(body) ||
+    !body ||
     !("user" in body) ||
     !isRecord(body.signIn) ||
     typeof body.signIn.password !== "boolean" ||
     !isRecord(body.providers)
   )
-    return notLictory;
+    return null;
   return {
     ok: true,
-    origin: final.origin,
-    insecure: final.protocol === "http:" && !isLoopbackHost(final.hostname),
-  } satisfies ProbeResult;
+    origin,
+    insecure: isInsecure(origin),
+    product: "lictory",
+    moved: false,
+  };
+}
+
+// Whether GET <origin>/api/v1/instance was answered by a Shift hub, and the
+// address that hub calls its own; null when it is something else. Fields the
+// app does not know are ignored.
+export function readShiftProbe(
+  requested: string,
+  response: ProbeResponse,
+): { answered: string; own: string } | Failure | null {
+  const answer = readResponse(requested, response);
+  if ("error" in answer) return answer;
+  const { origin: answered, body } = answer;
+  if (body?.product !== "shift") return null;
+  const own = typeof body.origin === "string" ? originOf(body.origin) : null;
+  if (!own) return null;
+  const host = new URL(requested).host;
+  if (answered.startsWith("https:") && !own.startsWith("https:"))
+    return failure(
+      `${host} says its address is ${own}, which is not encrypted. Ask your administrator to correct Shift's address.`,
+    );
+  if (
+    isLoopbackHost(new URL(own).hostname) &&
+    !isLoopbackHost(new URL(answered).hostname)
+  )
+    return failure(
+      `${host} says its address is ${own}, which works only on the server itself. Ask your administrator to correct Shift's address.`,
+    );
+  return { answered, own };
 }
 
 export type ProbeFetch = (
@@ -130,36 +183,26 @@ export type ProbeFetch = (
   json(): Promise<unknown>;
 }>;
 
-// Asks `origin` whether it is a Lictory server. The fetch carries no cookies
-// (the main process passes one bound to an empty, in-memory session).
-export async function probeServer(
-  origin: string,
+async function ask(
+  url: string,
   fetch: ProbeFetch,
-  timeoutMs = 10_000,
-): Promise<ProbeResult> {
-  const host = new URL(origin).host;
+  timeoutMs: number,
+): Promise<ProbeResponse | Failure> {
+  const { host } = new URL(url);
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), timeoutMs);
   try {
-    const response = await fetch(`${origin}${PROBE_PATH}`, {
-      signal: controller.signal,
-    });
+    const response = await fetch(url, { signal: controller.signal });
     const contentType = response.headers.get("content-type");
     const body: unknown = contentType?.includes("json")
       ? await response.json().catch(() => null)
       : null;
-    return readProbe(origin, {
-      status: response.status,
-      url: response.url,
-      contentType,
-      body,
-    });
+    return { status: response.status, url: response.url, contentType, body };
   } catch (error) {
     if (controller.signal.aborted)
-      return {
-        ok: false,
-        error: `${host} did not answer within ${Math.round(timeoutMs / 1000)} seconds.`,
-      };
+      return failure(
+        `${host} did not answer within ${Math.round(timeoutMs / 1000)} seconds.`,
+      );
     const reason = error instanceof Error ? error.message : String(error);
     const problem = describeNetworkError(reason, host);
     return {
@@ -170,4 +213,52 @@ export async function probeServer(
   } finally {
     clearTimeout(timer);
   }
+}
+
+// Asks `origin` which product it is: Lictory first, then Shift. The fetch
+// carries no cookies (the main process passes one bound to an empty,
+// in-memory session).
+export async function probeServer(
+  origin: string,
+  fetch: ProbeFetch,
+  timeoutMs = 10_000,
+): Promise<ProbeResult> {
+  const { host } = new URL(origin);
+  const session = await ask(`${origin}${PROBE_PATH}`, fetch, timeoutMs);
+  if ("error" in session) return session;
+  const lictory = readProbe(origin, session);
+  if (lictory) return lictory;
+
+  const askShift = async (at: string) => {
+    const response = await ask(`${at}${SHIFT_PROBE_PATH}`, fetch, timeoutMs);
+    return "error" in response ? response : readShiftProbe(at, response);
+  };
+  const shift = await askShift(origin);
+  if (!shift)
+    return failure(
+      `${host} answered, but neither like Lictory nor like Shift. Check the address with your administrator.`,
+    );
+  if ("error" in shift) return shift;
+  const { own } = shift;
+  if (own !== shift.answered) {
+    // A hub accepts changes only at its own address, so that one is added,
+    // once it says the same.
+    const there = await askShift(own);
+    if (there && "error" in there)
+      return {
+        ...there,
+        error: `${host} says its address is ${own}. ${there.error}`,
+      };
+    if (there?.own !== own || there.answered !== own)
+      return failure(
+        `${host} says its address is ${own}, but no Shift answers there. Check the address with your administrator.`,
+      );
+  }
+  return {
+    ok: true,
+    origin: own,
+    insecure: isInsecure(own),
+    product: "shift",
+    moved: own !== origin,
+  };
 }

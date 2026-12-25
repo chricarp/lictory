@@ -1,5 +1,6 @@
 import { app, Menu, nativeImage, Tray, type NativeImage } from "electron";
 import { badgeLabel, unreadSummary, withUnreadDot } from "../shared/badge";
+import { serverLabel } from "../shared/servers";
 import type { Shell } from "./shell";
 
 // The tray (menu bar on macOS) icon: the unread count, the servers, Open,
@@ -44,8 +45,9 @@ export function createTray(
     icon.setToolTip(`Lictory — ${unreadSummary(total)}`);
     const servers = shell.servers.servers.map((server) => {
       const unread = shell.unreadFor(server.id);
+      const name = serverLabel(server, shell.servers.servers);
       return {
-        label: unread ? `${server.name} (${badgeLabel(unread)})` : server.name,
+        label: unread ? `${name} (${badgeLabel(unread)})` : name,
         click: () => {
           shell.select(server.id);
           shell.show();

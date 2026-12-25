@@ -21,7 +21,9 @@ import {
   normalizeServers,
   partitionFor,
   removeServer,
+  runnerServers,
   serverForShortcut,
+  serverLabel,
   updateServer,
 } from "./servers";
 
@@ -61,8 +63,7 @@ void test("a typed address becomes a server origin", () => {
   // The message names both schemes the form accepts.
   assert.deepEqual(parseServerAddress("ftp://lictory.example.com"), {
     ok: false,
-    error:
-      "A Lictory server address starts with https:// (or http://), not ftp://.",
+    error: "A server address starts with https:// (or http://), not ftp://.",
   });
 });
 
@@ -83,6 +84,8 @@ void test("a server is Lictory when its session endpoint answers like one", () =
     ok: true,
     origin: "https://lictory.example.com",
     insecure: false,
+    product: "lictory",
+    moved: false,
   });
   // A redirect to the canonical address is followed.
   assert.deepEqual(
@@ -90,14 +93,20 @@ void test("a server is Lictory when its session endpoint answers like one", () =
       ...response,
       url: "https://app.lictory.example.com/api/session",
     }),
-    { ok: true, origin: "https://app.lictory.example.com", insecure: false },
+    {
+      ok: true,
+      origin: "https://app.lictory.example.com",
+      insecure: false,
+      product: "lictory",
+      moved: false,
+    },
   );
   // A downgrade is not.
   assert.equal(
     readProbe("https://lictory.example.com", {
       ...response,
       url: "http://lictory.example.com/api/session",
-    }).ok,
+    })?.ok,
     false,
   );
   for (const wrong of [
@@ -106,13 +115,12 @@ void test("a server is Lictory when its session endpoint answers like one", () =
     { ...response, body: { user: null } },
     { ...response, body: [] },
   ])
-    assert.equal(readProbe("https://lictory.example.com", wrong).ok, false);
+    assert.equal(readProbe("https://lictory.example.com", wrong), null);
   const down = readProbe("https://lictory.example.com", {
     ...response,
     status: 502,
   });
-  assert.equal(down.ok, false);
-  assert.match(!down.ok ? down.error : "", /HTTP 502/);
+  assert.match(down && !down.ok ? down.error : "", /HTTP 502/);
 });
 
 void test("probing reports unreachable and silent servers", async () => {
@@ -143,6 +151,113 @@ void test("probing reports unreachable and silent servers", async () => {
   assert.equal(
     (await probeServer("https://lictory.example.com", lictory)).ok,
     true,
+  );
+});
+
+// A network of servers, each answering some paths with JSON.
+const network =
+  (servers: Record<string, unknown>): ProbeFetch =>
+  (url) => {
+    const { origin } = new URL(url);
+    if (!(origin in servers) && !(url in servers))
+      return Promise.reject(new Error("net::ERR_NAME_NOT_RESOLVED"));
+    const body = servers[url];
+    return Promise.resolve({
+      status: body ? 200 : 404,
+      url,
+      headers: { get: () => "application/json" },
+      json: () => Promise.resolve(body ?? { error: "Not found" }),
+    });
+  };
+const shiftHub = (at: string, own = at) => ({
+  [at]: true,
+  [`${at}/api/v1/instance`]: {
+    product: "shift",
+    name: "Lictory Shift",
+    version: "0.1.0",
+    origin: own,
+    needsSetup: false,
+    signIn: { password: true, oidc: [] },
+    later: "a field this app does not know",
+  },
+});
+
+void test("a server that is not Lictory is asked whether it is Shift", async () => {
+  assert.deepEqual(
+    await probeServer(
+      "https://shift.example.com",
+      network(shiftHub("https://shift.example.com")),
+    ),
+    {
+      ok: true,
+      origin: "https://shift.example.com",
+      insecure: false,
+      product: "shift",
+      moved: false,
+    },
+  );
+  const neither = await probeServer(
+    "https://wiki.example.com",
+    network({ "https://wiki.example.com": true }),
+  );
+  assert.match(
+    !neither.ok ? neither.error : "",
+    /neither like Lictory nor like Shift/,
+  );
+});
+
+void test("a hub is added at the address it calls its own, once that answers", async () => {
+  const own = "https://shift.example.com";
+  const inside = "http://10.0.0.5:4800";
+  assert.deepEqual(
+    await probeServer(
+      inside,
+      network({ ...shiftHub(inside, own), ...shiftHub(own) }),
+    ),
+    { ok: true, origin: own, insecure: false, product: "shift", moved: true },
+  );
+
+  const refused = async (at: string, servers: Record<string, unknown>) => {
+    const asked: string[] = [];
+    const fetch = network(servers);
+    const result = await probeServer(at, (url, init) => {
+      asked.push(url);
+      return fetch(url, init);
+    });
+    return { error: result.ok ? "" : result.error, asked };
+  };
+  // Never from HTTPS down to HTTP, and that address is not even asked.
+  const downgrade = await refused(own, {
+    ...shiftHub(own, "http://shift.example.com"),
+    ...shiftHub("http://shift.example.com"),
+  });
+  assert.match(downgrade.error, /not encrypted/);
+  assert.equal(downgrade.asked.length, 2);
+  // Nor from another computer to this one.
+  const loopback = await refused(inside, {
+    ...shiftHub(inside, "http://localhost:4800"),
+    ...shiftHub("http://localhost:4800"),
+  });
+  assert.match(loopback.error, /only on the server itself/);
+  assert.equal(loopback.asked.length, 2);
+  // Another site is not Shift because somebody says so, nor is a chain of
+  // hubs followed.
+  for (const other of [
+    { "https://bank.example": true },
+    shiftHub("https://bank.example", "https://third.example"),
+  ])
+    assert.match(
+      (
+        await refused(own, {
+          ...shiftHub(own, "https://bank.example"),
+          ...other,
+        })
+      ).error,
+      /no Shift answers there/,
+    );
+  assert.match(
+    (await refused(own, shiftHub(own, "https://gone.example"))).error,
+    /says its address is https:\/\/gone\.example\. No server named/,
   );
 });
 
@@ -211,6 +326,7 @@ void test("servers are added once, selected, moved and removed", () => {
   const a = addServer(emptyServers, {
     id: "aaaaaaaa-1",
     origin: "https://a.example.com",
+    product: "lictory",
     now,
   });
   assert.equal(a.added, true);
@@ -219,6 +335,7 @@ void test("servers are added once, selected, moved and removed", () => {
   const b = addServer(a.state, {
     id: "bbbbbbbb-2",
     origin: "https://b.example.com",
+    product: "lictory",
     name: "Acme",
     now,
   });
@@ -226,6 +343,7 @@ void test("servers are added once, selected, moved and removed", () => {
   const again = addServer(b.state, {
     id: "cccccccc-3",
     origin: "https://a.example.com",
+    product: "lictory",
     now,
   });
   assert.equal(again.added, false);
@@ -292,6 +410,7 @@ void test("a servers file written by an administrator before the first launch", 
         name: "lictory.example.com",
         organization: null,
         addedAt: new Date(0).toISOString(),
+        product: "lictory",
         lastPath: null,
         zoomLevel: 0,
       },
@@ -299,10 +418,73 @@ void test("a servers file written by an administrator before the first launch", 
   });
 });
 
+void test("the product labels servers and keeps Shift from the runner", () => {
+  const stored = (id: string, host: string, product?: unknown) => ({
+    id: `${id}-12345678`,
+    origin: `https://${host}`,
+    name: "Acme",
+    ...(product === undefined ? {} : { product }),
+  });
+  const lictory = normalizeServers({
+    servers: [stored("a", "a.example.com"), stored("b", "b.example.com", "x")],
+  });
+  // Files from before Shift, and values the app does not know.
+  assert.deepEqual(
+    lictory.servers.map((s) => s.product),
+    ["lictory", "lictory"],
+  );
+  // One product: names stay as they are.
+  assert.equal(serverLabel(lictory.servers[0]!, lictory.servers), "Acme");
+
+  const both = normalizeServers({
+    servers: [
+      stored("a", "a.example.com"),
+      stored("s", "shift.example.com", "shift"),
+    ],
+  });
+  assert.deepEqual(
+    both.servers.map((s) => serverLabel(s, both.servers)),
+    ["Acme (Lictory, a.example.com)", "Acme (Shift, shift.example.com)"],
+  );
+  assert.deepEqual(
+    runnerServers(both).map((s) => s.origin),
+    ["https://a.example.com"],
+  );
+  // The same address answers as another product now.
+  const again = addServer(both, {
+    id: "cccccccc-3",
+    origin: "https://shift.example.com",
+    product: "lictory",
+    now,
+  });
+  assert.equal(again.added, false);
+  assert.equal(again.state.servers[1]?.product, "lictory");
+  assert.equal(again.server.product, "lictory");
+});
+
+void test("one-use tokens in a link's fragment are never stored", () => {
+  const path = "/setup?next=1#token=secret";
+  const state = normalizeServers({
+    servers: [
+      {
+        id: "aaaaaaaa-1",
+        origin: "https://a.example.com",
+        lastPath: path,
+      },
+    ],
+  });
+  assert.equal(state.servers[0]?.lastPath, "/setup?next=1");
+  assert.equal(
+    updateServer(state, "aaaaaaaa-1", { lastPath: path }).servers[0]?.lastPath,
+    "/setup?next=1",
+  );
+});
+
 void test("stored paths and names are validated on update", () => {
   const { state } = addServer(emptyServers, {
     id: "aaaaaaaa-1",
     origin: "https://a.example.com",
+    product: "lictory",
     now,
   });
   const updated = updateServer(state, "aaaaaaaa-1", {
@@ -322,6 +504,7 @@ void test("a server is named after its organization unless the person named it",
   const { state } = addServer(emptyServers, {
     id: "aaaaaaaa-1",
     origin: "http://localhost:6201",
+    product: "lictory",
     now,
   });
   const named = nameFromOrganization(

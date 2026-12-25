@@ -1,5 +1,6 @@
 import { h } from "./dom";
 import type { LogLine } from "../shared/runner";
+import { productNames } from "../shared/servers";
 import type {
   RunnerState,
   ShellApi,
@@ -172,6 +173,7 @@ export function renderSettings(initial: ShellState, api: ShellApi) {
   );
   const runnerLog = h("pre", {
     class: "log",
+    role: "region",
     tabIndex: 0,
     "aria-label": "Runner log",
   });
@@ -336,14 +338,20 @@ export function renderSettings(initial: ShellState, api: ShellApi) {
             "span",
             { class: "server-row-text" },
             h("span", { class: "setting-label" }, server.name),
-            h("span", { class: "hint" }, server.origin),
+            h(
+              "span",
+              { class: "hint" },
+              state.bothProducts
+                ? `${productNames[server.product]} · ${server.origin}`
+                : server.origin,
+            ),
           ),
           h(
             "button",
             {
               type: "button",
               class: "button",
-              "aria-label": `Remove ${server.name}`,
+              "aria-label": `Remove ${server.label}`,
               on: { click: () => api.removeServer(server.id) },
             },
             "Remove…",
@@ -366,8 +374,11 @@ export function renderSettings(initial: ShellState, api: ShellApi) {
     );
 
     const runner = state.runner;
-    runnerSection.hidden = !runner.enabled;
-    if (runner.enabled) {
+    // lictory-runner works for Lictory servers only.
+    const lictory = state.servers.filter((s) => s.product === "lictory");
+    const showRunner = runner.enabled && lictory.length > 0;
+    runnerSection.hidden = !showRunner;
+    if (showRunner) {
       const snap = runner.snapshot;
       runnerStatus.textContent = runner.available
         ? `${runnerStatusText[snap.status]}${snap.pid ? ` · pid ${snap.pid}` : ""}${snap.message ? ` · ${snap.message}` : ""}`
@@ -378,7 +389,7 @@ export function renderSettings(initial: ShellState, api: ShellApi) {
       runnerWithApp.input.checked = s.runner.startWithApp;
       const chosen = runnerServer.value || (s.runner.serverId ?? "");
       runnerServer.replaceChildren(
-        ...state.servers.map((server) =>
+        ...lictory.map((server) =>
           h(
             "option",
             { value: server.id, selected: server.id === chosen },
@@ -395,7 +406,7 @@ export function renderSettings(initial: ShellState, api: ShellApi) {
   update(initial);
   queueMicrotask(() => {
     element.focus();
-    if (initial.runner.enabled) watchLogs();
+    if (!runnerSection.hidden) watchLogs();
   });
   return { element, update };
 }

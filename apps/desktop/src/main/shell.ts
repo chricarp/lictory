@@ -51,12 +51,14 @@ import { mediaPrompt, type MediaKind } from "../shared/permissions";
 import { parseServerAddress, probeServer } from "../shared/server-address";
 import {
   addServer,
+  hasBothProducts,
   initials,
   moveServer,
   nameFromOrganization,
   removeServer,
   selectServer,
   serverForShortcut,
+  serverLabel,
   updateServer,
   type Server,
   type ServersState,
@@ -68,6 +70,7 @@ import {
   isInAppPath,
   isSafeExternalUrl,
   originOf,
+  withoutFragment,
 } from "../shared/urls";
 import {
   MIN_HEIGHT,
@@ -360,6 +363,8 @@ export class Shell {
         name: s.name,
         origin: s.origin,
         host: new URL(s.origin).host,
+        product: s.product,
+        label: serverLabel(s, this.servers.servers),
         initials: initials(s.name),
         hue: hueOf(s.origin),
         unread: this.unread.get(s.id) ?? 0,
@@ -367,6 +372,7 @@ export class Shell {
         offline: this.offline.has(s.id),
         shortcut: i < 9 ? String(i + 1) : null,
       })),
+      bothProducts: hasBothProducts(this.servers.servers),
       activeId: this.servers.activeId,
       screen: this.screen(),
       title: active ? pageTitle(active.contents, active.server) : "Lictory",
@@ -479,11 +485,17 @@ export class Shell {
     if (!parsed.ok) return parsed;
     const probe = await this.probe(parsed.origin);
     if (!probe.ok) return probe;
+    if (probe.moved && !(await this.confirmMoved(parsed.origin, probe.origin)))
+      return {
+        ok: false,
+        error: `Not added. This Shift works only at ${probe.origin}.`,
+      };
     let result;
     try {
       result = addServer(this.servers, {
         id: randomUUID(),
         origin: probe.origin,
+        product: probe.product,
         now: new Date(),
       });
     } catch (error) {
@@ -495,6 +507,21 @@ export class Shell {
     this.layout();
     this.activeView()?.contents.focus();
     return { ok: true, serverId: result.server.id };
+  }
+
+  // A hub reached at another address than its own: the person sees which one
+  // is added, in a native dialog.
+  private async confirmMoved(typed: string, own: string) {
+    if (!this.window) return false;
+    const { response } = await dialog.showMessageBox(this.window, {
+      type: "question",
+      buttons: ["Add server", "Cancel"],
+      defaultId: 0,
+      cancelId: 1,
+      message: `Add ${own}?`,
+      detail: `${new URL(typed).host} says that this is its address, and Shift works only there. Add it only if you trust it.`,
+    });
+    return response === 0;
   }
 
   // The probe runs in an empty in-memory session: no server's cookies are
@@ -784,7 +811,9 @@ export class Shell {
       silent: !this.settings.notificationSound,
       // Several servers: name the one it came from.
       subtitle:
-        this.servers.servers.length > 1 && server ? server.name : undefined,
+        this.servers.servers.length > 1 && server
+          ? serverLabel(server, this.servers.servers)
+          : undefined,
       icon: process.platform === "darwin" ? undefined : this.options.icon,
     });
     native.on("click", () => {
@@ -831,7 +860,7 @@ export class Shell {
       defaultId: 0,
       cancelId: 1,
       message: `Add ${link.host} to Lictory?`,
-      detail: `A link to ${link.path} on ${origin}, which is not one of your servers. Add it only if you trust it.`,
+      detail: `A link to ${withoutFragment(link.path)} on ${origin}, which is not one of your servers. Add it only if you trust it.`,
     });
     if (response !== 0) return;
     const added = await this.addServer(origin);
