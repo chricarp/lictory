@@ -143,6 +143,14 @@ export function createPersonalRunner(options: {
     const directory = configDirectory();
     mkdirSync(directory, { recursive: true });
     const env = await runnerEnvironment();
+    // It may have been removed, or become a Shift hub, meanwhile.
+    const isHere = () =>
+      runnerServers(options.servers()).some((s) => s.id === serverId);
+    const gone = {
+      ok: false,
+      error: "That server is no longer here.",
+    } as const;
+    if (!isHere()) return gone;
     return new Promise((resolve) => {
       const child = spawn(
         binary,
@@ -175,6 +183,7 @@ export function createPersonalRunner(options: {
       child.on("exit", (code) => {
         clearTimeout(timer);
         if (code === 0) {
+          if (!isHere()) return resolve(gone);
           options.setServerId(serverId);
           resolve({ ok: true });
         } else
@@ -216,7 +225,11 @@ export function createPersonalRunner(options: {
               ok: false,
               error: "This build does not include lictory-runner.",
             };
-          (await supervisorFor(serverOrigin)).start();
+          const started = await supervisorFor(serverOrigin);
+          // It may have been removed, or become a Shift hub, meanwhile.
+          if (origin() !== serverOrigin)
+            return { ok: false, error: "That server is no longer here." };
+          started.start();
           options.onChange();
           return { ok: true };
         }

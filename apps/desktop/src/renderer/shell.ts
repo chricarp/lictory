@@ -264,7 +264,7 @@ function addServerForm(current: ShellState, welcome: boolean) {
           void api.addServer(input.value).then((result) => {
             submit.disabled = false;
             submit.textContent = "Connect";
-            if (!result.ok) {
+            if (!result.ok && !result.cancelled) {
               error.textContent = result.error;
               detail.textContent = result.detail
                 ? `Details: ${result.detail}`
@@ -440,9 +440,12 @@ function renderScreen(current: ShellState) {
   screenKey = key;
   screenUpdate = null;
   switch (screen.kind) {
+    // What was typed stays while other servers report news.
     case "welcome":
+      screenUpdate = () => undefined;
       return welcomeScreen(current, true);
     case "add-server":
+      screenUpdate = () => undefined;
       return welcomeScreen(current, false);
     case "error": {
       const view = errorScreen(current, screen);

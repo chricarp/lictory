@@ -9,6 +9,7 @@ import {
 import {
   parseServerAddress,
   probeServer,
+  redirectRefusal,
   readProbe,
   type ProbeFetch,
 } from "./server-address";
@@ -60,6 +61,9 @@ void test("a typed address becomes a server origin", () => {
     const result = parseServerAddress(input);
     assert.equal(result.ok, false, input);
   }
+  // Nor is the token of a pasted invitation repeated.
+  const pasted = parseServerAddress("https://a.example:x/invite#token=secret");
+  assert.doesNotMatch(pasted.ok ? "" : pasted.error, /secret/);
   // The message names both schemes the form accepts.
   assert.deepEqual(parseServerAddress("ftp://lictory.example.com"), {
     ok: false,
@@ -101,13 +105,6 @@ void test("a server is Lictory when its session endpoint answers like one", () =
       moved: false,
     },
   );
-  // A downgrade is not, nor the way back to this computer.
-  for (const [from, to] of [
-    ["https://lictory.example.com", "http://lictory.example.com/api/session"],
-    ["http://lictory.example.com", "http://127.0.0.1:3000/api/session"],
-    ["https://lictory.example.com", "https://localhost:3000/api/session"],
-  ] as const)
-    assert.equal(readProbe(from, { ...response, url: to })?.ok, false, to);
   for (const wrong of [
     { ...response, status: 404 },
     { ...response, contentType: "text/html" },
@@ -120,6 +117,29 @@ void test("a server is Lictory when its session endpoint answers like one", () =
     status: 502,
   });
   assert.match(down && !down.ok ? down.error : "", /HTTP 502/);
+});
+
+void test("a redirect is refused when it is less safe than what was typed", () => {
+  for (const [from, to, why] of [
+    ["https://a.example/x", "http://a.example/x", /unencrypted/],
+    ["https://a.example/x", "http://localhost:3000/x", /unencrypted/],
+    ["http://a.example/x", "http://127.0.0.1:3000/x", /this computer/],
+    ["https://a.example/x", "https://localhost:3000/x", /this computer/],
+    ["http://localhost:3000/x", "http://10.0.0.5:3000/x", /Enter that address/],
+    ["http://a.example/x", "http://b.example/x", /Enter that address/],
+  ] as const)
+    assert.match(
+      redirectRefusal(from, to)?.message ?? "",
+      why,
+      `${from} ${to}`,
+    );
+  for (const [from, to] of [
+    ["http://a.example/x", "https://a.example/x"],
+    ["https://a.example/x", "https://b.example/x"],
+    ["http://a.example/x", "http://a.example/y"],
+    ["http://localhost:3000/x", "http://127.0.0.1:3000/x"],
+  ] as const)
+    assert.equal(redirectRefusal(from, to), null, `${from} ${to}`);
 });
 
 void test("probing reports unreachable and silent servers", async () => {
@@ -144,8 +164,8 @@ void test("probing reports unreachable and silent servers", async () => {
   const lictory: ProbeFetch = async (url) => ({
     status: 200,
     url,
-    headers: { get: () => "application/json" },
-    json: async () => lictoryBody,
+    contentType: "application/json",
+    text: JSON.stringify(lictoryBody),
   });
   assert.equal(
     (await probeServer("https://lictory.example.com", lictory)).ok,
@@ -164,8 +184,8 @@ const network =
     return Promise.resolve({
       status: body ? 200 : 404,
       url,
-      headers: { get: () => "application/json" },
-      json: () => Promise.resolve(body ?? { error: "Not found" }),
+      contentType: "application/json",
+      text: JSON.stringify(body ?? { error: "Not found" }),
     });
   };
 const shiftHub = (at: string, own = at) => ({

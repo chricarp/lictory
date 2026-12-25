@@ -16,7 +16,8 @@ const hasScheme = /^[a-z][a-z0-9+.-]*:\/\//i;
 // their origin, so a path, query or fragment is dropped. Without a scheme the
 // address is HTTPS, except on this computer.
 export function parseServerAddress(input: string): AddressResult {
-  const value = input.trim();
+  // An invitation link may be pasted: its token is not repeated in a message.
+  const value = input.trim().split("#", 1)[0] ?? "";
   if (!value) return { ok: false, error: "Enter your server's address." };
   if (/\s/.test(value))
     return { ok: false, error: "A server address cannot contain spaces." };
@@ -93,32 +94,45 @@ const isInsecure = (origin: string) => {
   return url.protocol === "http:" && !isLoopbackHost(url.hostname);
 };
 
-// Why a server may not send the app from one address to another: never from
-// HTTPS to plain HTTP, nor from another computer to this one.
-export function redirectRefusal(from: string, to: string) {
+// Why a server may not send the app from one address to another, by a
+// redirect or by naming its own: never from HTTPS to plain HTTP, nor from
+// another computer to this one, and plain HTTP to another computer only when
+// the person typed that address.
+function refusal(from: string, to: string) {
   const [source, target] = [new URL(from), new URL(to)];
   if (source.protocol === "https:" && target.protocol !== "https:")
     return "unencrypted";
   if (isLoopbackHost(target.hostname) && !isLoopbackHost(source.hostname))
     return "loopback";
+  if (isInsecure(target.origin) && target.origin !== source.origin)
+    return "untyped";
   return null;
 }
 
-// The origin that answered and its JSON, or why the answer cannot be used.
-// The redirect target counts (http to https, an old domain to a new one),
-// unless it is refused.
+// Thrown by the probe's fetch; the message is for the person.
+export class RedirectRefused extends Error {}
+
+export function redirectRefusal(from: string, to: string) {
+  const refused = refusal(from, to);
+  if (!refused) return null;
+  const { host } = new URL(from);
+  const { origin } = new URL(to);
+  return new RedirectRefused(
+    {
+      unencrypted: `${host} redirected to an unencrypted address, which Lictory does not follow.`,
+      loopback: `${host} redirected to an address on this computer, which Lictory does not follow.`,
+      untyped: `${host} redirected to ${origin}, which is not encrypted. Enter that address to add it anyway.`,
+    }[refused],
+  );
+}
+
+// The origin that answered (a redirect counts: http to https, an old domain
+// to a new one) and its JSON, or why the answer cannot be used.
 function readResponse(
   requested: string,
   response: ProbeResponse,
 ): { origin: string; body: Record<string, unknown> | null } | Failure {
   const host = new URL(requested).host;
-  const refused = redirectRefusal(requested, response.url);
-  if (refused)
-    return failure(
-      refused === "loopback"
-        ? `${host} redirected to an address on this computer, which Lictory does not follow.`
-        : `${host} redirected to an unencrypted address, which Lictory does not follow.`,
-    );
   if (response.status >= 500)
     return failure(
       `${host} is not working right now (HTTP ${response.status}). Try again in a moment.`,
@@ -173,15 +187,18 @@ export function readShiftProbe(
   const own = typeof body.origin === "string" ? originOf(body.origin) : null;
   if (!own || own !== body.origin) return null;
   const host = new URL(requested).host;
-  const refused = redirectRefusal(answered, own);
+  const refused = refusal(answered, own);
   if (refused)
     return failure(
-      `${host} says its address is ${own}, which ${refused === "loopback" ? "works only on the server itself" : "is not encrypted"}. Ask your administrator to correct Shift's address.`,
-    );
-  // Plain HTTP to another computer only when it was typed.
-  if (isInsecure(own) && !isInsecure(answered))
-    return failure(
-      `${host} says its address is ${own}, which is not encrypted. Enter that address to add it anyway.`,
+      `${host} says its address is ${own}, which ${
+        {
+          unencrypted:
+            "is not encrypted. Ask your administrator to correct Shift's address.",
+          loopback:
+            "works only on the server itself. Ask your administrator to correct Shift's address.",
+          untyped: "is not encrypted. Enter that address to add it anyway.",
+        }[refused]
+      }`,
     );
   return { answered, own };
 }
@@ -191,10 +208,20 @@ export type ProbeFetch = (
   init: { signal: AbortSignal },
 ) => Promise<{
   status: number;
+  // The address that answered, after redirects.
   url: string;
-  headers: { get(name: string): string | null };
-  json(): Promise<unknown>;
+  contentType: string | null;
+  // Null when it is not JSON or too long.
+  text: string | null;
 }>;
+
+function parseJson(text: string | null): unknown {
+  try {
+    return text === null ? null : JSON.parse(text);
+  } catch {
+    return null;
+  }
+}
 
 async function ask(
   url: string,
@@ -205,13 +232,12 @@ async function ask(
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), timeoutMs);
   try {
-    const response = await fetch(url, { signal: controller.signal });
-    const contentType = response.headers.get("content-type");
-    const body: unknown = contentType?.includes("json")
-      ? await response.json().catch(() => null)
-      : null;
-    return { status: response.status, url: response.url, contentType, body };
+    const { text, ...response } = await fetch(url, {
+      signal: controller.signal,
+    });
+    return { ...response, body: parseJson(text) };
   } catch (error) {
+    if (error instanceof RedirectRefused) return failure(error.message);
     if (controller.signal.aborted)
       return failure(
         `${host} did not answer within ${Math.round(timeoutMs / 1000)} seconds.`,

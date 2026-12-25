@@ -13,7 +13,7 @@ export function isLoopbackHost(hostname: string): boolean {
     /^127(\.\d{1,3}){3}$/.test(host) ||
     // The same addresses mapped into IPv6, and "any address", which reaches
     // this computer too.
-    /^::ffff:7f[0-9a-f]{2}:[0-9a-f]{1,4}$/.test(host) ||
+    /^::ffff:(7f[0-9a-f]{2}:[0-9a-f]{1,4}|0:0)$/.test(host) ||
     host === "0.0.0.0" ||
     host === "::"
   );

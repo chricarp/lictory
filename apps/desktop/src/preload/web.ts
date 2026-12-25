@@ -5,7 +5,7 @@ import type {
   DesktopPlatform,
 } from "@lictory/platform/lib/desktop";
 import { WEB } from "../shared/ipc";
-import { isInAppPath } from "../shared/urls";
+import { isInAppPath, withoutFragment } from "../shared/urls";
 
 // The desktop bridge (apps/platform/src/lib/desktop.ts), exposed to a
 // server's own top-level page only: identity provider pages shown during a
@@ -23,15 +23,15 @@ const version = argument("lictory-version") ?? "0.0.0";
 const listeners = new Set<(path: string) => void>();
 
 ipcRenderer.on(WEB.navigate, (_event: IpcRendererEvent, path: unknown) => {
-  if (!isInAppPath(path)) return;
+  // Not to a page of a sign-in that took over the view meanwhile.
+  if (!isInAppPath(path) || window.location.origin !== origin) return;
   if (listeners.size) for (const listener of listeners) listener(path);
   // A page without the bridge listener (signed out, an error page) loads it.
   else {
-    const { pathname, search, hash } = new URL(path, window.location.href);
+    const { href, hash } = new URL(path, origin);
     const samePage =
-      pathname === window.location.pathname &&
-      search === window.location.search;
-    window.location.assign(path);
+      withoutFragment(href) === withoutFragment(window.location.href);
+    window.location.assign(href);
     // A new fragment alone loads nothing, and a page reads the one-use token
     // in it only when it starts.
     if (hash && samePage) window.location.reload();

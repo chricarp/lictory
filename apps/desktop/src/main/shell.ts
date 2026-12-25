@@ -483,33 +483,29 @@ export class Shell {
     return entry;
   }
 
-  // Counts what makes a server still being checked unwanted: another one is
-  // added, or the person goes elsewhere.
-  private adding = 0;
+  // The server being checked. It is unwanted once another one is added or
+  // the person goes elsewhere.
+  private adding = new AbortController();
 
   async addServer(address: string): Promise<AddServerResult> {
+    this.adding.abort();
     const parsed = parseServerAddress(address);
     if (!parsed.ok) return parsed;
-    const turn = ++this.adding;
+    const { signal } = (this.adding = new AbortController());
     const cancelled = {
       ok: false,
       error: "Not added.",
       cancelled: true,
     } as const;
-    const probe = await this.probe(parsed.origin);
-    if (turn !== this.adding) return cancelled;
+    const probe = await this.probe(parsed.origin, signal);
+    if (signal.aborted) return cancelled;
     if (!probe.ok) return probe;
-    if (
-      probe.moved &&
-      !this.servers.servers.some((s) => s.origin === probe.origin)
-    ) {
+    const existing = this.servers.servers.find(
+      (s) => s.origin === probe.origin,
+    );
+    if (probe.moved && !existing) {
       const confirmed = await this.confirmMoved(parsed.origin, probe.origin);
-      if (turn !== this.adding) return cancelled;
-      if (!confirmed)
-        return {
-          ...cancelled,
-          error: `Not added. This Shift works only at ${probe.origin}.`,
-        };
+      if (signal.aborted || !confirmed) return cancelled;
     }
     let result;
     try {
@@ -524,7 +520,9 @@ export class Shell {
     }
     this.overlay = null;
     this.setServers(result.state);
-    this.ensureView(result.server);
+    const view = this.ensureView(result.server);
+    // Another product answers there now: not the old one's page.
+    if (existing && existing.product !== probe.product) view.load(null);
     this.layout();
     this.activeView()?.contents.focus();
     return { ok: true, serverId: result.server.id };
@@ -547,16 +545,16 @@ export class Shell {
 
   // The probe runs in an empty in-memory session: no server's cookies are
   // ever sent to an address being checked.
-  private probe(origin: string) {
+  private probe(origin: string, signal: AbortSignal) {
     const ses = electronSession.fromPartition("lictory-probe", {
       cache: false,
     });
-    return probeServer(origin, probeFetch(ses));
+    return probeServer(origin, probeFetch(ses, signal));
   }
 
   select(id: string) {
     if (!this.servers.servers.some((s) => s.id === id)) return;
-    this.adding += 1;
+    this.adding.abort();
     this.overlay = null;
     this.setServers(selectServer(this.servers, id), { save: "soon" });
     this.focusContent();
@@ -572,8 +570,9 @@ export class Shell {
   }
 
   showScreen(screen: "add-server" | "settings" | "server") {
-    this.adding += 1;
+    const before = this.screen().kind;
     this.overlay = screen === "server" ? null : screen;
+    if (this.screen().kind !== before) this.adding.abort();
     this.show();
     this.layout();
     this.changed();
@@ -656,7 +655,12 @@ export class Shell {
     this.select(serverId);
     this.show();
     const current = originOf(entry.contents.getURL());
-    if (current === entry.server.origin && !entry.contents.isLoading())
+    // A failed page still has the server's address, but not its page.
+    if (
+      current === entry.server.origin &&
+      !entry.contents.isLoading() &&
+      !this.errors.has(serverId)
+    )
       entry.contents.send(WEB.navigate, path);
     else entry.load(path);
   }

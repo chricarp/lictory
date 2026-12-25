@@ -132,8 +132,11 @@ export function addServer(
 ): { state: ServersState; server: Server; added: boolean } {
   const existing = findByOrigin(state, input.origin);
   if (existing) {
-    // What it says it is may have changed since.
-    const server = { ...existing, product: input.product };
+    // What it says it is may have changed since; its old pages went with it.
+    const server =
+      existing.product === input.product
+        ? existing
+        : { ...existing, product: input.product, lastPath: null };
     return {
       state: {
         servers: state.servers.map((s) => (s === existing ? server : s)),
