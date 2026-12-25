@@ -334,21 +334,27 @@ void test("each runner is rate limited", async () => {
   };
   const credential = await enroll("laptop", true);
   const statuses: number[] = [];
-  // 300 at once, refilled at 20 a second: well within a thousand calls.
-  for (let i = 0; i < 1000; i++) {
-    const response = await post(
-      `/sessions/${crypto.randomUUID()}/start`,
-      { leaseToken: "x" },
-      credential,
+  // 300 at once, refilled at 20 a second: well within a thousand calls. Sent
+  // side by side, so a busy machine still outpaces the refill.
+  while (!statuses.includes(429) && statuses.length < 1000) {
+    const responses = await Promise.all(
+      Array.from({ length: 50 }, () =>
+        post(
+          `/sessions/${crypto.randomUUID()}/start`,
+          { leaseToken: "x" },
+          credential,
+        ),
+      ),
     );
-    statuses.push(response.status);
-    if (response.status === 429) {
-      assert.equal(response.headers.get("retry-after"), "2");
-      break;
+    for (const response of responses) {
+      statuses.push(response.status);
+      if (response.status === 429)
+        assert.equal(response.headers.get("retry-after"), "2");
     }
   }
-  assert.equal(statuses.at(-1), 429);
-  assert.ok(statuses.slice(0, -1).every((status) => status === 409));
+  assert.ok(statuses.includes(429));
+  assert.ok(statuses.every((status) => status === 409 || status === 429));
+  assert.ok(statuses.filter((status) => status === 409).length >= 300);
 
   // A fleet asks for many machines, and holds more sessions than it has slots.
   const fleet = {

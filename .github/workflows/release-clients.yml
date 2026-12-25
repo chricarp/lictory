@@ -30,10 +30,9 @@ on:
         default: false
       artifacts:
         description: >-
-          Name prefix of the uploaded artifacts. Nightly and Release also call
-          CI, which builds the same downloads unsigned in the same run: it
-          passes its own prefix, so neither set overwrites the other and the
-          publishing job's `clients-*` finds only the signed one.
+          Name prefix of the uploaded artifacts. CI passes its own for its
+          unsigned downloads, so the publishing job's `clients-*` can only
+          find the signed ones.
         type: string
         default: clients
   workflow_dispatch:
@@ -100,8 +99,11 @@ jobs:
       fail-fast: false
       matrix:
         include:
+          # Intel: GitHub is short of arm64 macOS runners and cancels a job
+          # none picks up within 15 minutes. The app is universal either way.
+          # Go back to arm64 before GitHub retires Intel runners (fall 2027).
           - system: macOS
-            runner: macos-15
+            runner: macos-15-intel
             platform: --mac
           - system: Windows
             runner: windows-2025

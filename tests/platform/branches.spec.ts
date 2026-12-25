@@ -469,8 +469,13 @@ test("workspace sync explains automatic recovery and resumes when the connection
   await expect(dialog).toContainText("1 change is waiting to be saved");
   await dialog.getByText("Technical details", { exact: true }).click();
   await expect(dialog).toContainText("The connection was interrupted");
-  zero.restore();
+  // The opened details stay open while Zero keeps retrying.
+  const refused = zero.refused();
+  await expect.poll(zero.refused).toBeGreaterThan(refused + 1);
+  await expect(dialog).toContainText("The connection was interrupted");
+  // Before the connection returns: automatic recovery removes the button.
   await dialog.getByRole("button", { name: "Try again", exact: true }).click();
+  zero.restore();
   await expect(dialog).toContainText("Everything is saved");
   await expect(dialog.getByText("Technical details")).toBeHidden();
   // Sent once, however often the connection was retried.
