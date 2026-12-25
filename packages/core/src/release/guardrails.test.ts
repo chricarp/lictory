@@ -341,9 +341,8 @@ void test("every release carries runner and desktop downloads, checked, signed a
   // certificates reach only the desktop packaging step, only when the caller
   // asks for signing, from an environment limited to protected branches.
   const build = workflow("release-clients");
-  // Nightly and Release also run CI, which builds the same downloads
-  // unsigned in the same workflow run. Its artifacts carry another prefix, so
-  // neither set overwrites the other and publishing finds only the signed one.
+  // CI's unsigned artifacts carry another prefix, so publishing can only find
+  // the signed ones.
   const artifacts = "${{ inputs.artifacts || 'clients' }}";
   const inputs = (
     build.on.workflow_call as { inputs: Record<string, { default?: unknown }> }
@@ -470,7 +469,10 @@ void test("nightlies are scheduled, fully verified before publication and built 
   // run, which keeps the nightly from being promoted.
   const trial = nightly.jobs.trial!;
   assert.deepEqual(trial.needs, ["plan", "publish"]);
-  assert.equal(trial.if, undefined);
+  assert.equal(
+    trial.if,
+    "${{ !cancelled() && needs.publish.result == 'success' }}",
+  );
   assert.deepEqual(trial.permissions, { contents: "read" });
   // Default-branch context: only the workflow's own commit runs, and no cached
   // Bun binary is restored (CodeQL cache poisoning).
@@ -918,6 +920,53 @@ void test("a run reads whether the pull request is a draft when it starts, not f
   assert.equal(state("", "true"), "draft=true");
   assert.equal(state("", "false"), "draft=false");
   assert.equal(state("null", "true"), "draft=true");
+});
+
+void test("CI leaves the client packages and the laptop trial to the release that calls it", (t) => {
+  const step = workflow("ci").jobs.changes!.steps!.find(
+    (step) => step.id === "detect",
+  )!;
+  assert.equal(step.env!.RELEASE_VERSION, "${{ inputs.release_version }}");
+  // CI's skipped jobs never decide whether to publish: publishing names every
+  // result it needs.
+  for (const flow of ["nightly", "release"] as const) {
+    const publish = workflow(flow).jobs.publish!;
+    assert.match(publish.if!, /^!cancelled\(\) && /);
+    for (const job of publish.needs!)
+      assert.ok(publish.if!.includes(`needs.${job}.result == 'success'`), job);
+  }
+  const directory = mkdtempSync(join(tmpdir(), "ci-detect-"));
+  t.after(() => rmSync(directory, { recursive: true, force: true }));
+  // A called workflow sees its caller's event, never "workflow_call".
+  const detect = (event: string, version: string) => {
+    const output = join(directory, "output");
+    writeFileSync(output, "");
+    execFileSync(
+      "bash",
+      ["--noprofile", "--norc", "-eo", "pipefail", "-c", step.run!],
+      {
+        env: {
+          PATH: process.env.PATH,
+          GITHUB_OUTPUT: output,
+          EVENT: event,
+          RELEASE_VERSION: version,
+        },
+      },
+    );
+    return readFileSync(output, "utf8").trim().split("\n");
+  };
+  const every = ["unit=true", "e2e=true", "audit=true", "docs=true"];
+  assert.deepEqual(detect("schedule", "1.2.3-nightly.20260101.1"), [
+    ...every,
+    "trial=false",
+    "clients=false",
+  ]);
+  // Run by hand on a branch, CI builds and tries everything itself.
+  assert.deepEqual(detect("workflow_dispatch", ""), [
+    ...every,
+    "trial=true",
+    "clients=true",
+  ]);
 });
 
 void test("Verify never reports success for a draft whose selected tiers did not run", () => {

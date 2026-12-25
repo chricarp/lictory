@@ -207,6 +207,12 @@ jobs:
   publish:
     name: Publish the stable release
     needs: [plan, verify, build, clients]
+    # Explicit: the called CI skips the tiers this run covers itself, and a
+    # skipped job must never decide whether a release is published.
+    if: >-
+      !cancelled() && needs.plan.result == 'success' &&
+      needs.verify.result == 'success' && needs.build.result == 'success' &&
+      needs.clients.result == 'success'
     runs-on: ubuntu-24.04
     # Uploads about 1.5 GB of runner and desktop downloads.
     timeout-minutes: 45
