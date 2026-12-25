@@ -50,7 +50,7 @@ void describe("a session on a machine", { skip: !image }, () => {
         },
         { run: "touch /opt/x /etc/x /root/x; ls /var/run/docker.sock" },
         { run: "curl -s http://169.254.169.254/latest/meta-data/; true" },
-        { use: "lictory", tool: "listProjects" },
+        { use: "lictory", tool: "listOrganizations" },
         { model: true },
         { write: "inside.txt", text: "made in a container\n" },
         { commit: "From a container" },
@@ -99,7 +99,7 @@ void describe("a session on a machine", { skip: !image }, () => {
       );
       contains(talk, "No such file");
       // Lictory's own tool, with the session's token.
-      assert.match(talk, /listProjects: .*Payments/);
+      assert.match(talk, /listOrganizations: .*Acme/);
       // The provider's answer, through the gateway, which put the key in.
       contains(talk, "Hello");
       const [call] = world.provider.seen;
@@ -142,7 +142,10 @@ void describe("a session on a machine", { skip: !image }, () => {
       // let go.
       await until(() => !world.containers().length, 20_000);
       await world.machine("second");
-      await until(async () => (await world.attempts(id)).length === 2, 60_000);
+      await world.reach(
+        id,
+        async () => (await world.attempts(id)).length === 2,
+      );
       await world.pass(id, GATE);
       await world.completed(id);
 
@@ -193,7 +196,10 @@ void describe("a session on a machine", { skip: !image }, () => {
       // moment it wakes.
       await world.pass(id, GATE);
       await world.machine("second");
-      await until(async () => (await world.attempts(id)).length === 2, 60_000);
+      await world.reach(
+        id,
+        async () => (await world.attempts(id)).length === 2,
+      );
       await world.pass(id, GATE);
       await world.completed(id);
       const { branch } = await world.session(id);
@@ -226,7 +232,10 @@ void describe("a session on a machine", { skip: !image }, () => {
       assert.deepEqual(world.containers(), []);
       assert.equal((await world.session(id)).status, "queued");
       await world.machine("second");
-      await until(async () => (await world.attempts(id)).length === 2, 60_000);
+      await world.reach(
+        id,
+        async () => (await world.attempts(id)).length === 2,
+      );
       await world.pass(id, GATE);
       await world.completed(id);
       const [one, two] = await world.attempts(id);
@@ -260,7 +269,10 @@ void describe("a session on a machine", { skip: !image }, () => {
       await until(machine.ended);
       await machine.start();
       await world.saved(id, "late.txt");
-      await until(async () => (await world.attempts(id)).length === 2, 60_000);
+      await world.reach(
+        id,
+        async () => (await world.attempts(id)).length === 2,
+      );
       await world.pass(id, late);
       await world.pass(id, GATE);
       await world.completed(id);
@@ -298,9 +310,9 @@ void describe("a session on a machine", { skip: !image }, () => {
         { request: "echo allowed > allowed.txt" },
         { say: "Done." },
       ]);
-      await until(
+      await world.reach(
+        id,
         async () => (await world.attempts(id))[0]?.state === "released",
-        60_000,
       );
       assert.equal((await world.session(id)).status, "waiting");
       await until(() => !world.containers().length, 30_000);
@@ -330,10 +342,14 @@ void describe("a session on a machine", { skip: !image }, () => {
       await world.saved(id, "draft.txt");
       world.host(false);
       await world.pass(id, GATE);
-      await until(async () => {
-        const { waitingFor, nextReason } = await world.session(id);
-        return waitingFor?.on === "host" && nextReason === "publish";
-      }, 120_000);
+      await world.reach(
+        id,
+        async () => {
+          const { waitingFor, nextReason } = await world.session(id);
+          return waitingFor?.on === "host" && nextReason === "publish";
+        },
+        90_000,
+      );
       const { branch } = await world.session(id);
       assert.equal(world.git("for-each-ref", `refs/heads/${branch}`), "");
       const before = await world.said(id);
@@ -359,9 +375,9 @@ void describe("a session on a machine", { skip: !image }, () => {
         { model: true },
         { write: "after.txt", text: "{attempt}\n" },
       ]);
-      await until(
+      await world.reach(
+        id,
         async () => (await world.session(id)).waitingFor?.on === "budget",
-        60_000,
       );
       // The call that spent it was the last.
       assert.equal(world.provider.seen.length, 1);

@@ -4,12 +4,7 @@
 // it is real.
 import { execFileSync, spawnSync } from "node:child_process";
 import { randomUUID } from "node:crypto";
-import {
-  existsSync,
-  mkdirSync,
-  readFileSync,
-  writeFileSync,
-} from "node:fs";
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { createInterface } from "node:readline";
 import { setTimeout as sleep } from "node:timers/promises";
@@ -28,10 +23,10 @@ const option = (name) => {
   if (at < 0) return null;
   return args[at] === name ? args[at + 1] : args[at].slice(name.length + 1);
 };
-const sessionId =
-  option("--resume") ?? option("--session-id") ?? randomUUID();
+const sessionId = option("--resume") ?? option("--session-id") ?? randomUUID();
 const model = option("--model") ?? process.env.ANTHROPIC_DEFAULT_OPUS_MODEL;
-const servers = JSON.parse(option("--mcp-config") ?? "{}").mcpServers ?? {};
+// The MCP servers the engine gives it, after it started.
+let servers = {};
 // It remembers its sessions in the folder the real one has for them.
 const memory = join(process.env.HOME, ".claude/projects/scripted");
 const file = join(memory, `${sessionId}.json`);
@@ -112,7 +107,9 @@ async function think() {
     const text = await answer.text();
     if (answer.ok) return JSON.parse(text).content[0].text;
     if (tries === 5 || answer.status === 402)
-      throw new Error(`API Error: ${answer.status} ${text}`);
+      throw Object.assign(new Error(`API Error: ${answer.status} ${text}`), {
+        status: answer.status,
+      });
     await sleep(500 * tries);
   }
 }
@@ -184,13 +181,12 @@ async function turn(prompt) {
     if (step.use)
       say(`${step.tool}: ${await use(step.use, step.tool, step.with ?? {})}`);
     // Waits for a file the drill makes.
-    if (step.hold)
-      while (!existsSync(step.hold) && !canceled) await sleep(50);
+    if (step.hold) while (!existsSync(step.hold) && !canceled) await sleep(50);
     if (step.request) await permitted(step.request);
   }
 }
 
-const result = (more) =>
+const over = (more) =>
   send({
     type: "result",
     duration_ms: 1,
@@ -225,11 +221,18 @@ async function work(prompt) {
   try {
     await turn(prompt);
     if (canceled)
-      result({ subtype: "error_during_execution", is_error: true, errors: [] });
-    else result({ subtype: "success", is_error: false, result: "Done." });
+      over({ subtype: "error_during_execution", is_error: true, errors: [] });
+    else over({ subtype: "success", is_error: false, result: "Done." });
   } catch (error) {
     say(error.message);
-    result({ subtype: "success", is_error: true, result: error.message });
+    // How the real one ends when its model refuses.
+    over({
+      subtype: "success",
+      is_error: true,
+      terminal_reason: "api_error",
+      api_error_status: error.status ?? null,
+      result: error.message,
+    });
   }
 }
 
@@ -242,18 +245,21 @@ createInterface({ input: process.stdin })
       asked.get(request_id)?.(response ?? {});
     } else if (message.type === "control_request") {
       const { request_id, request } = message;
+      let response = {};
       if (request.subtype === "interrupt") canceled = true;
-      const response =
-        request.subtype === "initialize"
-          ? {
-              commands: [],
-              agents: [],
-              models: [],
-              account: {},
-              output_style: "default",
-              available_output_styles: ["default"],
-            }
-          : {};
+      if (request.subtype === "initialize")
+        response = {
+          commands: [],
+          agents: [],
+          models: [],
+          account: {},
+          output_style: "default",
+          available_output_styles: ["default"],
+        };
+      if (request.subtype === "mcp_set_servers") {
+        ({ servers } = request);
+        response = { added: Object.keys(servers), removed: [], errors: {} };
+      }
       process.stdout.write(
         `${JSON.stringify({ type: "control_response", response: { subtype: "success", request_id, response } })}\n`,
       );

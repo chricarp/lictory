@@ -4,6 +4,7 @@ import {
   boolean,
   check,
   customType,
+  foreignKey,
   index,
   integer,
   jsonb,
@@ -19,10 +20,15 @@ import type {
   AgentRelease,
 } from "@lictory/machine-protocol/agent-versions";
 import type { Cause, Wait } from "@lictory/machine-protocol/causes";
+import type {
+  ProjectEnvironment,
+  ProjectSecretView,
+} from "@lictory/machine-protocol/environment";
 import type { CodingTool } from "@lictory/machine-protocol/profiles";
 import type { SignInState } from "@lictory/machine-protocol/sign-ins";
 import type { DiffFile, Publication } from "@lictory/machine-protocol/work";
 import { organization, user } from "@lictory/core/db/auth-schema";
+import { codeRepositoryProject } from "@lictory/core/db/code-schema";
 import { project } from "@lictory/core/db/domain-schema";
 import {
   agent,
@@ -87,6 +93,8 @@ export const sessionAttempt = pgTable(
     // The plans it uses through its machine's own sign-ins. One attempt at a
     // time has each.
     plans: text("plans").array().notNull().default([]),
+    // The model connection that served it. Null: no agent ran.
+    connectionId: text("connection_id"),
     leaseHash: text("lease_hash").notNull(),
     leaseExpiresAt: at("lease_expires_at").notNull(),
     // When it has worked long enough. Its clock stands still from
@@ -253,6 +261,77 @@ export const machineSignIn = pgTable(
       "machine_sign_in_state",
       sql`${t.state} in ('signed_in', 'checking', 'ended')`,
     ),
+  ],
+);
+
+// What agents find around a repository when they work for a project: its
+// setup command, services, plain variables and the hosts they reach. One for
+// each repository a project administrator linked, because a session can name
+// any address and must never get another repository's secrets.
+export const projectEnvironment = pgTable(
+  "project_environment",
+  {
+    organizationId: org(),
+    projectId: text("project_id").notNull(),
+    repositoryId: text("repository_id").notNull(),
+    setupCommand: text("setup_command"),
+    // Null: whatever the machine allows.
+    allowedHosts: jsonb("allowed_hosts").$type<string[]>(),
+    environment: jsonb("environment").$type<ProjectEnvironment>().notNull(),
+    updatedById: text("updated_by_id")
+      .notNull()
+      .references(() => user.id),
+    updatedAt: at("updated_at").defaultNow().notNull(),
+  },
+  (t) => [
+    primaryKey({ columns: [t.organizationId, t.projectId, t.repositoryId] }),
+    foreignKey({
+      name: "project_environment_link_fk",
+      columns: [t.organizationId, t.repositoryId, t.projectId],
+      foreignColumns: [
+        codeRepositoryProject.organizationId,
+        codeRepositoryProject.repositoryId,
+        codeRepositoryProject.projectId,
+      ],
+    }).onDelete("cascade"),
+  ],
+);
+
+// Ciphertext. A new value has a new id, so a machine knows whether it holds
+// today's.
+export const projectSecret = pgTable(
+  "project_secret",
+  {
+    id: text("id").primaryKey(),
+    organizationId: org(),
+    projectId: text("project_id").notNull(),
+    repositoryId: text("repository_id").notNull(),
+    name: text("name").notNull(),
+    // `setup`: only the setup command. `agent`: the agent, too.
+    scope: text("scope").$type<ProjectSecretView["scope"]>().notNull(),
+    value: bytea("value").notNull(),
+    updatedById: text("updated_by_id")
+      .notNull()
+      .references(() => user.id),
+    updatedAt: at("updated_at").defaultNow().notNull(),
+  },
+  (t) => [
+    uniqueIndex("project_secret_name_idx").on(
+      t.organizationId,
+      t.projectId,
+      t.repositoryId,
+      t.name,
+    ),
+    foreignKey({
+      name: "project_secret_link_fk",
+      columns: [t.organizationId, t.repositoryId, t.projectId],
+      foreignColumns: [
+        codeRepositoryProject.organizationId,
+        codeRepositoryProject.repositoryId,
+        codeRepositoryProject.projectId,
+      ],
+    }).onDelete("cascade"),
+    check("project_secret_scope", sql`${t.scope} in ('setup', 'agent')`),
   ],
 );
 

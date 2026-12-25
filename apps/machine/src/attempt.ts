@@ -1109,6 +1109,7 @@ export class Attempt {
     const result = await sandbox
       .run(["sh", "-c", command], {
         env: {
+          ...environment.variables,
           CI: "1",
           ...serviceVariables(environment.services),
           ...Object.fromEntries(

@@ -30,6 +30,7 @@ import {
   readConversation,
   readWork,
   saveChange,
+  secretsFor,
 } from "@lictory/core/factory/machines/work";
 import { plansFor } from "@lictory/core/gateway/sign-ins";
 import { MAX_FILE } from "@lictory/machine-protocol/files";
@@ -295,14 +296,13 @@ export function machineRoutes() {
       return Response.json(found, { headers: noStore });
     }),
   );
-  // Sessions get no secrets of a project yet.
+  // The project's secrets once more, after a crash.
   app.post(
     "/api/machine/v1/attempts/:id/secrets",
     limit(8 * 1024),
-    held(secretsRequest, async (machine, lease) => {
-      await endedSessions(db, machine, lease, []);
-      return { secrets: [] };
-    }),
+    held(secretsRequest, async (machine, lease) => ({
+      secrets: await secretsFor(db, machine, lease),
+    })),
   );
   app.post(
     "/api/machine/v1/attempts/:id/events",

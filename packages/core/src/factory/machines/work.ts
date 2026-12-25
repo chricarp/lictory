@@ -3,8 +3,10 @@ import { and, count, desc, eq, inArray, isNotNull, sql } from "drizzle-orm";
 import type { z } from "zod";
 import { agentSession } from "@lictory/core/contracts/state-machines";
 import * as s from "@lictory/core/db/schema";
+import { recordAuditEvent } from "@lictory/core/domain/audit";
 import { DomainError, requireStep } from "@lictory/core/domain/errors";
 import type { Database, Tx } from "@lictory/core/domain/service";
+import { secretsOnceMore } from "@lictory/core/factory/environment";
 import {
   invalid,
   own,
@@ -33,7 +35,10 @@ import {
   updateSession,
   type SessionRow,
 } from "@lictory/core/factory/store";
-import { resolveSessionWorkspace } from "@lictory/core/factory/ports";
+import {
+  knownSessionRepository,
+  resolveSessionWorkspace,
+} from "@lictory/core/factory/ports";
 import { openBytes, sealBytes } from "@lictory/core/lib/credentials";
 import {
   fileName,
@@ -303,6 +308,26 @@ export async function gitCredential(
   return workspace?.auth ?? null;
 }
 
+// What the assignment named in `secretIds`, as it is now.
+export const secretsFor = (db: Database, by: Machine, lease: Lease) =>
+  withLease(db, by, lease, async ({ tx, session }) => {
+    const known = await knownSessionRepository(tx, session);
+    const secrets = await secretsOnceMore(tx, session, known?.id).catch(
+      (error) => {
+        throw error instanceof DomainError ? invalid(error.message) : error;
+      },
+    );
+    if (secrets.length)
+      await recordAuditEvent(tx, {
+        organizationId: session.organizationId,
+        actor: null,
+        action: "agent_session.secrets_reread",
+        target: { type: "agentSession", id: session.id, label: session.title },
+        detail: { machine: by.name, names: secrets.map(({ name }) => name) },
+      });
+    return secrets;
+  });
+
 // Which of these sessions are over, so that a machine short of room knows
 // whose files may go.
 export const endedSessions = (
@@ -375,29 +400,78 @@ export const keepConversation = (
       });
   });
 
-// Up to where the kept conversation knows what people said. Null: there is
-// none.
-export async function conversationKnows(tx: Tx, session: SessionRow) {
-  const [kept] = await tx
-    .select({ inputSequence: s.sessionConversation.inputSequence })
-    .from(s.sessionConversation)
-    .where(conversationOf(session));
-  return kept?.inputSequence ?? null;
+// Whether a session may go on in the conversation of the one it continues:
+// the same agent on the same work, with the same right to write. What
+// somebody's own model connection paid for goes on for that person only, and
+// a conversation holds those before it.
+async function mayInherit(tx: Tx, session: SessionRow, parent: SessionRow) {
+  if (
+    parent.agentId !== session.agentId ||
+    parent.workItemId !== session.workItemId ||
+    parent.projectId !== session.projectId ||
+    parent.branch !== session.branch ||
+    parent.readOnly !== session.readOnly
+  )
+    return false;
+  const [foreign] = await tx.execute(sql`
+    with recursive chain(id, parent_id) as (
+      select id, parent_session_id from ${s.agentSession}
+        where organization_id = ${parent.organizationId} and id = ${parent.id}
+      union
+      select a.id, a.parent_session_id from ${s.agentSession} a
+        join chain on a.id = chain.parent_id
+        where a.organization_id = ${parent.organizationId}
+    )
+    select 1 from ${s.sessionAttempt} t
+      join chain on chain.id = t.session_id
+      left join ${s.modelConnection} c
+        on c.id = t.connection_id and c.organization_id = t.organization_id
+      where t.organization_id = ${parent.organizationId}
+        and t.reason <> 'publish'
+        and (c.id is null or (c.owner_id is not null and c.owner_id <> ${session.requestedById}))
+      limit 1`);
+  return !foreign;
+}
+
+// The kept conversation a session's next attempt goes on in: its own, or
+// else that of the session it continues.
+export async function keptConversation(tx: Tx, session: SessionRow) {
+  const kept = async (of: SessionRow) => {
+    const [row] = await tx
+      .select({ inputSequence: s.sessionConversation.inputSequence })
+      .from(s.sessionConversation)
+      .where(conversationOf(of));
+    return row && { of, inputSequence: row.inputSequence };
+  };
+  const mine = await kept(session);
+  if (mine) return mine;
+  if (!session.parentSessionId) return null;
+  const [parent] = await tx
+    .select()
+    .from(s.agentSession)
+    .where(
+      own(s.agentSession, session.organizationId, session.parentSessionId),
+    );
+  const theirs = parent && (await kept(parent));
+  return theirs && (await mayInherit(tx, session, parent)) ? theirs : null;
 }
 
 // Empty: nothing is kept.
 export const readConversation = (db: Database, by: Machine, lease: Lease) =>
   withLease(db, by, lease, async ({ tx, session }) => {
-    const [kept] = await tx
-      .select({ archive: s.sessionConversation.archive })
-      .from(s.sessionConversation)
-      .where(conversationOf(session));
-    if (!kept) return Buffer.alloc(0);
+    const of = (await keptConversation(tx, session))?.of;
+    const [kept] = of
+      ? await tx
+          .select({ archive: s.sessionConversation.archive })
+          .from(s.sessionConversation)
+          .where(conversationOf(of))
+      : [];
+    if (!of || !kept) return Buffer.alloc(0);
     try {
       return openBytes(
         session.organizationId,
         CONVERSATION,
-        session.id,
+        of.id,
         kept.archive,
       );
     } catch {

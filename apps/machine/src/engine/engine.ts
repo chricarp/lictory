@@ -309,16 +309,25 @@ export class Engine {
     );
     this.#helpers = setup.helpers;
     this.#threadId = stable("thread", work.job.id);
-    const projectId = stable("project", work.job.id);
-    const about = {
+    const about: About = {
       harness: work.profile.harness,
       job: this.#threadId,
       thread: this.#threadId,
+      project: stable("project", work.job.id),
     };
+    const { conversationOf = work.job.id } = work.job;
     const resumed =
-      kept !== null &&
-      (await unpackSession(this.#sandbox, about, kept.archive));
-    if (resumed) this.#threadId = about.thread = resumed;
+      kept &&
+      (await unpackSession(
+        this.#sandbox,
+        { ...about, job: stable("thread", conversationOf) },
+        kept.archive,
+      ));
+    if (resumed) {
+      this.#threadId = about.thread = resumed.thread;
+      about.project = resumed.project;
+    }
+    const projectId = about.project;
     await this.#write(
       `${paths.data}/userdata/settings.json`,
       JSON.stringify(setup.settings),
@@ -342,6 +351,8 @@ export class Engine {
       ],
       {
         ...shared,
+        // Before all that Lictory sets, and before the secrets.
+        ...work.environment.variables,
         ...serviceVariables(work.environment.services),
         ...Object.fromEntries(
           work.environment.secrets

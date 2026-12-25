@@ -9,6 +9,7 @@ import {
   type CapabilityContext,
 } from "@lictory/core/capabilities/core";
 import { agentSession, machine } from "@lictory/core/contracts/state-machines";
+import { resumeAgents, stopAllAgents } from "@lictory/core/factory/stop";
 import { changeMachine } from "@lictory/core/factory/machines/enroll";
 import { sessionResult } from "@lictory/core/factory/machines/results";
 import {
@@ -117,7 +118,35 @@ const publishSessionCapability = defineCapability({
   run: (ctx, input) => publishSessionAgain(ctx.db, actor(ctx), input),
 });
 
+const everyAgent = {
+  kind: "command" as const,
+  surfaces: webOnly,
+  humanOnly: { reason: "autonomy" as const, where: "Factory" },
+  idempotent: true,
+  input: z.object({ organizationId }),
+};
+
+const stopAllAgentsCapability = defineCapability({
+  ...everyAgent,
+  name: "stopAllAgents",
+  title: "Stop all agents",
+  description:
+    "Administrators: stop every agent of the organization now. No session begins, no Autopilot merge is asked for, and working sessions end their agent, save what they have and wait in the queue until resumeAgents.",
+  run: (ctx, input) => stopAllAgents(ctx.db, actor(ctx), input.organizationId),
+});
+
+const resumeAgentsCapability = defineCapability({
+  ...everyAgent,
+  name: "resumeAgents",
+  title: "Let agents work again",
+  description:
+    "Administrators: undo stopAllAgents. Stopped sessions go on from what they saved.",
+  run: (ctx, input) => resumeAgents(ctx.db, actor(ctx), input.organizationId),
+});
+
 export const machineCapabilities = [
+  stopAllAgentsCapability,
+  resumeAgentsCapability,
   setMachineStateCapability,
   listCodingAgentsCapability,
   changeCodingAgentCapability,

@@ -15,10 +15,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { promisify } from "node:util";
-import {
-  onTestFinished,
-  until,
-} from "@lictory/machine/test/check.test-helper";
+import { onTestFinished, until } from "@lictory/machine/test/check.test-helper";
 import * as lictory from "./lictory";
 
 // The engine image that is on this computer. Without one there are no drills.
@@ -107,14 +104,7 @@ export async function openWorld({ leaseSeconds = 12, parkSeconds = 300 } = {}) {
     const cli = join(program, "machine.mjs");
     await promisify(execFile)(
       "node",
-      [
-        cli,
-        "connect",
-        "--url",
-        server.url,
-        "--token",
-        await server.invite(),
-      ],
+      [cli, "connect", "--url", server.url, "--token", await server.invite()],
       { env },
     );
     let child: ChildProcess;
@@ -168,7 +158,7 @@ export async function openWorld({ leaseSeconds = 12, parkSeconds = 300 } = {}) {
   const git = (...args: string[]) => run("git", ["-C", server.gitDir, ...args]);
   const told = async (id: string) => JSON.stringify(await server.events(id));
   // Waits, and says what became of the session when it waits for nothing.
-  const reach = (id: string, look: () => unknown, ms: number) =>
+  const reach = (id: string, look: () => unknown, ms = 60_000) =>
     until(look, ms).catch(async (error: unknown) => {
       const { status, error: why, waitingFor } = await server.session(id);
       const at = JSON.stringify({ status, why, waitingFor });
@@ -180,6 +170,7 @@ export async function openWorld({ leaseSeconds = 12, parkSeconds = 300 } = {}) {
     ...server,
     machine,
     git,
+    reach,
     // What the session's branch has on the code host.
     file: async (id: string, name: string) =>
       git("show", `${(await server.session(id)).branch}:${name}`),
@@ -206,17 +197,13 @@ export async function openWorld({ leaseSeconds = 12, parkSeconds = 300 } = {}) {
     // A checkpoint that has this file, by what Lictory knows: only that one is
     // taken up again.
     saved: (id: string, name: string) =>
-      reach(
-        id,
-        async () => {
-          const { checkpointSha } = await server.session(id);
-          return (
-            checkpointSha &&
-            lines(git("ls-tree", "--name-only", checkpointSha)).includes(name)
-          );
-        },
-        60_000,
-      ),
+      reach(id, async () => {
+        const { checkpointSha } = await server.session(id);
+        return (
+          checkpointSha &&
+          lines(git("ls-tree", "--name-only", checkpointSha)).includes(name)
+        );
+      }),
     completed: (id: string) =>
       reach(
         id,

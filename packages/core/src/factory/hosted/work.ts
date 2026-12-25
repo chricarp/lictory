@@ -9,6 +9,7 @@ import {
   sql,
 } from "drizzle-orm";
 import * as s from "@lictory/core/db/schema";
+import { agentsMayWork } from "@lictory/core/domain/parts";
 import type { Database } from "@lictory/core/domain/service";
 import {
   runHostedSession,
@@ -54,6 +55,7 @@ async function parkedWork(db: Database) {
         isNull(s.agentSession.leaseExpiresAt),
         isNotNull(s.agentSession.leaseToken),
         inArray(s.agentSession.status, ["assigned", "running", "waiting"]),
+        agentsMayWork(s.agentSession.organizationId),
         sql`(${s.agentSession.status} <> 'waiting' or (
           not exists (
             select 1 from ${s.agentApproval} a
@@ -81,6 +83,7 @@ async function queuedOrganizations(db: Database) {
     .where(
       and(
         eq(s.agentSession.status, "queued"),
+        agentsMayWork(s.agentSession.organizationId),
         eq(s.agent.kind, "hosted"),
         isNull(s.agent.archivedAt),
       ),

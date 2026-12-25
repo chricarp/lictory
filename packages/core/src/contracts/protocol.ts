@@ -972,6 +972,11 @@ export const directorySchema = z.object({
   // The parts of Lictory this directory's organization uses. Absent in rows
   // written before parts, and before a directory loads: both.
   parts: z.object({ work: z.boolean(), factory: z.boolean() }).optional(),
+  // An administrator stopped all agents, and none works until somebody
+  // resumes. Absent: they may work.
+  agentsStopped: z
+    .object({ at: z.string(), byId: z.string().nullable() })
+    .optional(),
   projects: z.array(entitySchema.options[0]),
   members: z.array(directoryMemberSchema),
   // People who left (or deleted their account), by name only, so their

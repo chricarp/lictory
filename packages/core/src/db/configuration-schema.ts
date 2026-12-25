@@ -64,6 +64,10 @@ export const organizationParts = pgTable(
     factory: boolean("factory").notNull(),
     updatedBy: text("updated_by"),
     updatedAt: timestamp("updated_at").defaultNow().notNull(),
+    // An administrator stopped every agent, and none begins until somebody
+    // resumes (`factory/stop.ts`).
+    agentsStoppedAt: timestamp("agents_stopped_at", { withTimezone: true }),
+    agentsStoppedBy: text("agents_stopped_by"),
   },
   (t) => [check("organization_parts_one_on", sql`${t.work} or ${t.factory}`)],
 );

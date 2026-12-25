@@ -58,6 +58,7 @@ function attempt(over: {
   deadlineMs?: number;
   parkSeconds?: number;
   environment?: Record<string, string>;
+  variables?: Assignment["environment"]["variables"];
   secrets?: Assignment["environment"]["secrets"];
   job?: Partial<Assignment["job"]>;
   agents?: Assignment["agents"];
@@ -155,6 +156,7 @@ function attempt(over: {
       environment: {
         trusted: [],
         services: [],
+        variables: over.variables ?? {},
         secrets: over.secrets ?? [],
         mcpServers: {},
         skills: [],
@@ -189,6 +191,38 @@ void test("a setup command that fails ends the job and shows its output without 
   contains(String(command.data.output), "42 [redacted]");
   assert.equal(a.repo.has("refs/lictory"), "");
   assert.equal(existsSync(a.sandbox), false);
+});
+
+void test("a project's variables reach setup and the agent, and replace nothing of Lictory's", async () => {
+  let given: Record<string, string> = {};
+  const a = attempt({
+    setup: "echo $STAGE $TOKEN $CI",
+    variables: {
+      STAGE: "staging",
+      TOKEN: "plain",
+      CI: "no",
+      DO_NOT_TRACK: "0",
+    },
+    secrets: [{ name: "TOKEN", value: "secret-value-42", scope: "agent" }],
+    host: (host) => ({
+      ...host,
+      open: async (...args) => ({
+        ...(await host.open(...args)),
+        start: async (_, env) => {
+          given = env;
+          throw new Error("Seen enough.");
+        },
+      }),
+    }),
+  });
+  await a.running.run();
+  const setup = a.said.find((e) => e.data.exitCode === 0)!;
+  contains(String(setup.data.output), "staging [redacted] 1");
+  assert.partialDeepStrictEqual(given, {
+    STAGE: "staging",
+    TOKEN: "secret-value-42",
+    DO_NOT_TRACK: "1",
+  });
 });
 
 void test("no code of the work ever meets a secret that is for setup only", async () => {

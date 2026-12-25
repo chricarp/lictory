@@ -134,6 +134,16 @@ export async function grantModelAccess(
     sessionId,
   );
   if (down) return { wait: down };
+  // Who paid for a conversation decides who may go on with it.
+  await tx
+    .update(s.sessionAttempt)
+    .set({ connectionId: connection.id })
+    .where(
+      and(
+        eq(s.sessionAttempt.id, attemptId),
+        eq(s.sessionAttempt.organizationId, organizationId),
+      ),
+    );
 
   if (pastGateway(connection.provider)) {
     const taken = await takeSignIn(tx, {

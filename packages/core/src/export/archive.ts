@@ -187,6 +187,8 @@ const entities: { table: PgTable; omit?: string[] }[] = [
   { table: s.sessionAttempt, omit: ["leaseHash"] },
   { table: s.sessionChange },
   { table: s.codingAgentVersion },
+  { table: s.projectEnvironment },
+  { table: s.projectSecret, omit: ["value"] },
   { table: s.modelConnection, omit: ["secret"] },
   { table: s.budget },
   { table: s.usageRecord },

@@ -597,6 +597,8 @@ const directoryReads = [
       .select({
         work: s.organizationParts.work,
         factory: s.organizationParts.factory,
+        stoppedAt: s.organizationParts.agentsStoppedAt,
+        stoppedBy: s.organizationParts.agentsStoppedBy,
       })
       .from(s.organizationParts)
       .where(eq(s.organizationParts.organizationId, p.organizationId!)),
@@ -678,7 +680,13 @@ function assembleDirectory([
   );
   const latestReadiness = new Map(readinessRows.map((r) => [r.projectId, r]));
   return {
-    parts: parts ?? allParts,
+    parts: parts ? { work: parts.work, factory: parts.factory } : allParts,
+    ...(parts?.stoppedAt && {
+      agentsStopped: {
+        at: parts.stoppedAt.toISOString(),
+        byId: parts.stoppedBy,
+      },
+    }),
     projects,
     members,
     formerMembers,

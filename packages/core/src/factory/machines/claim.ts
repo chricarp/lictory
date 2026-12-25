@@ -11,13 +11,15 @@ import {
 } from "drizzle-orm";
 import { agentSession, machine } from "@lictory/core/contracts/state-machines";
 import * as s from "@lictory/core/db/schema";
-import { requireStep } from "@lictory/core/domain/errors";
+import { DomainError, requireStep } from "@lictory/core/domain/errors";
+import { agentsMayWork } from "@lictory/core/domain/parts";
 import type { Database, Tx } from "@lictory/core/domain/service";
 import { steeringText } from "@lictory/core/factory/agents";
 import {
   SLOT_STATUSES,
   type SessionWait,
 } from "@lictory/core/factory/entities";
+import { environmentFor } from "@lictory/core/factory/environment";
 import { sessionInstructions } from "@lictory/core/factory/instructions";
 import {
   deliverHeld,
@@ -39,6 +41,7 @@ import {
   continuation,
   firstPrompt,
   MAX_MESSAGES,
+  nextTask,
   sinceCheckpoint,
 } from "@lictory/core/factory/machines/prompt";
 import {
@@ -50,8 +53,8 @@ import {
   settleNow,
 } from "@lictory/core/factory/machines/versions";
 import {
-  conversationKnows,
   inheritWork,
+  keptConversation,
   lastBranch,
   savedWork,
   trailers,
@@ -81,7 +84,6 @@ import {
 import { platformUrl } from "@lictory/core/lib/auth-base-url";
 import { paths } from "@lictory/core/lib/paths";
 import type { Wait } from "@lictory/machine-protocol/causes";
-import { assignedEnvironment } from "@lictory/machine-protocol/environment";
 import {
   SESSION_TRAILER,
   type Assignment,
@@ -119,6 +121,7 @@ const takes = (by: Machine) =>
   and(
     eq(q.organizationId, by.organizationId),
     eq(q.status, "queued"),
+    agentsMayWork(by.organizationId),
     eq(s.agent.kind, "runner"),
     runs(by, "agent"),
     isNull(s.agent.archivedAt),
@@ -320,6 +323,29 @@ async function placeOf(tx: Tx, session: SessionRow) {
   return { url, known, branch: session.branch };
 }
 
+// What its project puts around the repository, or why it cannot work here.
+async function surroundings(
+  tx: Tx,
+  by: Machine,
+  session: SessionRow,
+  repositoryId: string | undefined,
+) {
+  const given = await environmentFor(tx, session, repositoryId).catch(
+    (error) => {
+      throw error instanceof DomainError
+        ? new Waits(setup(error.message))
+        : error;
+    },
+  );
+  if (given.allowedHosts && by.report.isolation !== "container")
+    throw new Waits(
+      setup(
+        `This project limits which hosts its sessions reach, and ${by.name} runs them without a container, so it cannot hold them to it. Use a machine with containers.`,
+      ),
+    );
+  return given;
+}
+
 // Its branch is its own and nobody made it yet: one that is there already is
 // somebody else's.
 async function isFresh(tx: Tx, session: SessionRow) {
@@ -385,6 +411,7 @@ async function assign(
     queued.id,
   );
   if (down) throw new Waits(down);
+  const around = await surroundings(tx, by, queued, known?.id);
   const fresh = await isFresh(tx, queued);
   const inherited = await inheritWork(tx, queued);
   // A run that ended with its question open left what was said behind it.
@@ -412,7 +439,12 @@ async function assign(
     overflow < 0 ? session.inputSequence : messages[overflow]!.seq - 1;
   if (overflow >= 0) messages.length = overflow;
   // What an agent heard after its conversation was kept it has to hear again.
-  const knows = Math.min(told, (await conversationKnows(tx, session)) ?? told);
+  const conversation = await keptConversation(tx, session);
+  const inheritsFrom =
+    conversation && conversation.of.id !== session.id ? conversation.of : null;
+  const knows = inheritsFrom
+    ? 0
+    : Math.min(told, conversation?.inputSequence ?? told);
   const task = { ...session, nextReason: reason };
   const news = {
     activity: await sinceCheckpoint(tx, task),
@@ -464,7 +496,8 @@ async function assign(
         attemptId,
         agent,
         requestedById: session.requestedById,
-        hostsLimited: by.report.hostsLimited === true,
+        hostsLimited:
+          around.allowedHosts !== null || by.report.hostsLimited === true,
       });
   if (access && "wait" in access) throw new Waits(access.wait);
   const token = publishOnly
@@ -534,13 +567,22 @@ async function assign(
       named: true,
       ...(row.readOnly && { readOnly: true }),
       prompt: firstPrompt(task, guidance, news),
-      continuation: onMachine(session)
-        ? continuation(task, {
-            activity: news.activity,
-            messages: messages.filter((m) => m.seq > knows),
-            answers: news.answers.filter((a) => a.seq > knows),
-          })
-        : null,
+      ...(inheritsFrom && { conversationOf: inheritsFrom.id }),
+      continuation: inheritsFrom
+        ? nextTask(
+            task,
+            inheritsFrom.steeringVersion === session.steeringVersion
+              ? null
+              : guidance,
+            news,
+          )
+        : onMachine(session)
+          ? continuation(task, {
+              activity: news.activity,
+              messages: messages.filter((m) => m.seq > knows),
+              answers: news.answers.filter((a) => a.seq > knows),
+            })
+          : null,
       ...(publishOnly && { publishOnly }),
       interactive: false,
       url: sessionUrl,
@@ -563,7 +605,8 @@ async function assign(
       ...(!known && { patchOnly: true }),
       ...saved,
       branchSha,
-      setupCommand: null,
+      setupCommand: around.setupCommand,
+      ...(known && { setupBranch: known.defaultBranch }),
     },
     profile: {
       harness: tool,
@@ -585,9 +628,9 @@ async function assign(
     },
     agents,
     lictory: token && { mcpUrl: `${base}/api/mcp`, token: token.secret },
-    environment: assignedEnvironment.parse({}),
-    secretIds: [],
-    allowedHosts: null,
+    environment: around.environment,
+    secretIds: around.secretIds,
+    allowedHosts: around.allowedHosts,
     inputCursor: prompted,
     deadline: deadline.toISOString(),
     maxSeconds,

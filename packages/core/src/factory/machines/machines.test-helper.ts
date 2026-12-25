@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { and, asc, eq, sql } from "drizzle-orm";
 import { noEffects } from "@lictory/core/capabilities/core";
 import { invoke } from "@lictory/core/capabilities/registry";
+import { sessionRepository } from "@lictory/core/code/ports";
 import * as s from "@lictory/core/db/schema";
 import { seedOrganization } from "@lictory/core/domain/organization";
 import type { Database } from "@lictory/core/domain/service";
@@ -69,7 +70,14 @@ export const report = (over: Partial<MachineReport> = {}): MachineReport => ({
 // The code host: Lictory can push to every repository but the ones it only
 // knows by address.
 export const published: SessionCompletion[] = [];
-export function installCodeHost() {
+const payments: typeof sessionRepository = async (_tx, session) =>
+  session.repositoryUrl?.includes("outside")
+    ? null
+    : { id: "payments", cloneUrl: REPOSITORY, defaultBranch: "main" };
+export const installCodeHost = () => installWith(payments);
+// Lictory knows the repositories that are linked (`linkRepository`).
+export const installLinkedCodeHost = () => installWith(sessionRepository);
+function installWith(known: typeof sessionRepository) {
   setSessionWorkspaceResolver({
     resolve: async (session) => ({
       url: session.repositoryUrl!,
@@ -82,10 +90,7 @@ export function installCodeHost() {
       },
     }),
     address: async (_tx, session) => session.repositoryUrl,
-    known: async (_tx, session) =>
-      session.repositoryUrl?.includes("outside")
-        ? null
-        : { id: "payments", defaultBranch: "main" },
+    known,
   });
   setSessionCompletionListener({
     pushed: async (completion) => void published.push(completion),
@@ -94,6 +99,51 @@ export function installCodeHost() {
 export function removeCodeHost() {
   setSessionWorkspaceResolver(null);
   setSessionCompletionListener(null);
+}
+
+// A repository a project administrator linked, by default the one sessions
+// work in.
+export async function linkRepository(
+  db: Database,
+  world: { organizationId: string; owner: string },
+  projectIds: string[],
+  url = REPOSITORY,
+) {
+  const { organizationId, owner } = world;
+  const connectionId = crypto.randomUUID();
+  const repositoryId = crypto.randomUUID();
+  await db.insert(s.codeConnection).values({
+    id: connectionId,
+    organizationId,
+    provider: "github",
+    name: "Code",
+    baseUrl: "https://code.example.test",
+    authKind: "token",
+    accountLabel: "acme",
+    encryptedCredential: "x",
+    encryptedWebhookSecret: "x",
+    lastVerifiedAt: new Date(),
+    createdById: owner,
+  });
+  await db.insert(s.codeRepository).values({
+    id: repositoryId,
+    organizationId,
+    connectionId,
+    externalId: repositoryId,
+    fullName: new URL(url).pathname.slice(1).replace(/\.git$/, ""),
+    defaultBranch: "main",
+    webUrl: url.replace(/\.git$/, ""),
+    cloneUrl: url,
+    visibility: "private",
+  });
+  for (const projectId of projectIds)
+    await db.insert(s.codeRepositoryProject).values({
+      organizationId,
+      repositoryId,
+      projectId,
+      linkedById: owner,
+    });
+  return repositoryId;
 }
 
 export const web = (db: Database, userId: string) => ({

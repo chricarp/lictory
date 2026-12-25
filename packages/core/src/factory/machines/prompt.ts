@@ -13,6 +13,7 @@ import * as s from "@lictory/core/db/schema";
 import type { Tx } from "@lictory/core/domain/service";
 import { asksPermission } from "@lictory/core/factory/entities";
 import { words } from "@lictory/core/factory/machines/base";
+import { withoutEarlierSession } from "@lictory/core/factory/quotes";
 import type { Said } from "@lictory/core/factory/machines/attempts";
 import type { SessionRow } from "@lictory/core/factory/store";
 
@@ -80,6 +81,24 @@ export const continuation = (
     section("answers", answers.map(answered), MAX_MESSAGES),
     section("messages", said(messages), MAX_MESSAGES),
     session.nextReason !== "recovery" && "Continue.",
+  ]);
+
+// The same when it goes on in the conversation of the session before this
+// one, which knows everything but the new task.
+export const nextTask = (
+  session: Pick<SessionRow, "nextReason" | "handoff" | "prompt" | "context">,
+  // Set when Lictory tells its agents something else since.
+  guidance: string | null,
+  news: News,
+) =>
+  joined([
+    guidance,
+    "This is your next task, on the same branch.",
+    session.prompt,
+    withoutEarlierSession(session.context),
+    session.nextReason !== "start" && continuation(session, news),
+    session.nextReason === "start" &&
+      section("messages", said(news.messages), MAX_MESSAGES),
   ]);
 
 // The complete first message of an attempt.

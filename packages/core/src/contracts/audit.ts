@@ -119,6 +119,32 @@ export const auditActions = {
     category: "agent",
     label: "Stopped a coding agent's version",
   },
+  // What agents find around a project's repository. Names, never values.
+  "project.environment_changed": {
+    category: "access",
+    label: "Changed a project's environment for agents",
+  },
+  "project.secret_set": {
+    category: "access",
+    label: "Set a project's secret",
+  },
+  "project.secret_deleted": {
+    category: "access",
+    label: "Deleted a project's secret",
+  },
+  // Lictory itself: the machine of a live session asked after a crash.
+  "agent_session.secrets_reread": {
+    category: "access",
+    label: "Gave a machine a project's secrets again",
+  },
+  "organization.agents_stopped": {
+    category: "agent",
+    label: "Stopped all agents",
+  },
+  "organization.agents_resumed": {
+    category: "agent",
+    label: "Let agents work again",
+  },
   "organization.parts_changed": {
     category: "access",
     label: "Changed what the organization uses",

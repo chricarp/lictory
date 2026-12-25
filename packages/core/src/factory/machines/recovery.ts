@@ -13,6 +13,7 @@ import {
 import { agentSession, machine } from "@lictory/core/contracts/state-machines";
 import * as s from "@lictory/core/db/schema";
 import { requireStep } from "@lictory/core/domain/errors";
+import { agentsMayWork } from "@lictory/core/domain/parts";
 import type { Database, Tx } from "@lictory/core/domain/service";
 import {
   carry,
@@ -533,6 +534,11 @@ export async function reconcile(
         (now.clockStoppedAt === null && now.deadline <= new Date())
       )
         return;
+      // It gets the work back once agents may work again.
+      const [may] = await tx.execute<{ may: boolean }>(
+        sql`select ${agentsMayWork(by.organizationId)} as may`,
+      );
+      if (!may!.may) return;
       requireStep(agentSession, session.status, "readopt");
       const state = session.parkedAt
         ? "waiting"

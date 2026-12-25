@@ -15,6 +15,14 @@ const variable = z
       ),
     "Lictory or the system uses this name. Choose another.",
   );
+/** For a value that is no secret, which nobody hides. How an agent reaches its model or the network is Lictory's to say. */
+const plainVariable = variable.refine(
+  (name) =>
+    !/^(ANTHROPIC|OPENAI|AZURE_OPENAI|GEMINI|CLAUDE|CODEX|COPILOT|OPENCODE|PI|SSH|SSL_CERT|CURL_CA|REQUESTS_CA)_|^CARGO_HTTP_CA|(^|_)PROXY$|^(PIP_CERT|JAVA_TOOL_OPTIONS|NODE_(EXTRA_CA_CERTS|USE_SYSTEM_CA|USE_ENV_PROXY|TLS_REJECT_UNAUTHORIZED))$/.test(
+      name,
+    ),
+  "Lictory sets this name itself. Choose another.",
+);
 /** `registry.example.com:5000/team/image:tag`, or with a digest. Never an option of the container runtime. */
 const image = z
   .string()
@@ -149,6 +157,8 @@ export const projectEnvironment = z.object({
       );
       return new Set(ports).size === ports.length;
     }, "Two services answer on the same port."),
+  /** What the setup command and the agent find in their environment. Not for secrets: people read them, also in logs. */
+  variables: z.record(plainVariable, z.string().max(4000)).default({}),
   mcpServers: z.record(slug, mcpServer).default({}),
   /** Instructions agents load when a task calls for them, beside the repository's own. */
   skills: z

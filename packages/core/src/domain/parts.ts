@@ -1,4 +1,5 @@
 import { and, eq, inArray, sql } from "drizzle-orm";
+import type { PgColumn } from "drizzle-orm/pg-core";
 import {
   allParts,
   partIds,
@@ -32,6 +33,12 @@ export async function organizationParts(
     .where(eq(s.organizationParts.organizationId, organizationId));
   return row ?? allParts;
 }
+
+// Whether agents may work: nobody stopped them all (`factory/stop.ts`). Read
+// under the organization's lock, by everything that lets one begin.
+export const agentsMayWork = (organizationId: string | PgColumn) =>
+  sql`not exists (select 1 from ${s.organizationParts} stopped
+    where stopped.organization_id = ${organizationId} and stopped.agents_stopped_at is not null)`;
 
 export async function requirePart(
   db: Database | Tx,

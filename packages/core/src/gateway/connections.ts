@@ -22,10 +22,10 @@ import {
 } from "@lictory/core/gateway/checks";
 import {
   fitProblem,
-  toolOf,
   type AgentRow,
   type ConnectionRow,
 } from "@lictory/core/gateway/choice";
+import { toolOf } from "@lictory/core/factory/machines/base";
 import { oneOwner } from "@lictory/core/gateway/grant";
 import {
   encryptSecret,

@@ -6,6 +6,7 @@ import { invoke } from "@lictory/core/capabilities/registry";
 import * as s from "@lictory/core/db/schema";
 import { claim } from "@lictory/core/factory/machines/claim";
 import {
+  addAgent,
   addWorld,
   attemptOf,
   installCodeHost,
@@ -41,7 +42,10 @@ import {
   continueSession,
   sendSessionMessage,
 } from "@lictory/core/factory/sessions";
-import { openDatabase } from "@lictory/core/gateway/gateway.test-helper";
+import {
+  addConnection,
+  openDatabase,
+} from "@lictory/core/gateway/gateway.test-helper";
 import { MAX_FILE } from "@lictory/machine-protocol/files";
 
 // What an agent made: it reaches the code host once, and what the host does
@@ -410,6 +414,121 @@ void test("the next attempt gets the conversation back, and hears again what cam
     Buffer.alloc(0),
   );
   assert.equal((await readConversation(db, world.second, b.lease))?.length, 0);
+});
+
+const kept = Buffer.from("what the agent remembers");
+// A session of `userId` that ended, with its conversation.
+async function ended(world: World, userId = world.owner) {
+  const { id } = await start(db, world, {}, userId);
+  const a = await run(db, world.first);
+  await keepConversation(db, world.first, a.lease, { inputSeq: 0 }, kept);
+  await a.end("completed", { summary: "Totals are right." });
+  return { id, attemptId: a.lease.attemptId };
+}
+// The session its agent's owner sends it back with.
+async function sentBack(
+  world: World,
+  id: string,
+  change: Partial<typeof s.agentSession.$inferInsert> = {},
+) {
+  const next = await continueSession(
+    db,
+    { userId: world.owner },
+    {
+      organizationId: world.organizationId,
+      sessionId: id,
+      text: "Add a test.",
+    },
+  );
+  await db
+    .update(s.agentSession)
+    .set({ requestedById: world.owner, ...change })
+    .where(eq(s.agentSession.id, next.id));
+  const b = await run(db, world.second);
+  assert.notEqual(b.given.job.id, id);
+  return {
+    ...b,
+    remembers: await readConversation(db, world.second, b.lease),
+  };
+}
+
+void test("a continuation goes on in the conversation of the session before it", async () => {
+  const world = await addWorld(db);
+  const first = await ended(world);
+  const b = await sentBack(world, first.id);
+  const { job } = b.given;
+  assert.equal(job.conversationOf, first.id);
+  assert.deepEqual(b.remembers, kept);
+  // It knows the task before this one, and only hears the new one. Without
+  // the conversation it needs both.
+  assert.match(job.continuation!, /Add a test\./);
+  assert.doesNotMatch(job.continuation!, /off by a cent|Totals are right/);
+  assert.match(job.prompt, /off by a cent[\s\S]*Totals are right/);
+
+  // From its first save on it has its own.
+  await keepConversation(
+    db,
+    world.second,
+    b.lease,
+    { inputSeq: 0 },
+    Buffer.from("and the test"),
+  );
+  await b.release({ cause: "node", reason: "Restart." });
+  await skipWait(db, job.id);
+  const c = await run(db, world.first);
+  assert.equal(c.given.job.conversationOf, undefined);
+  assert.doesNotMatch(c.given.job.continuation!, /Add a test\./);
+  assert.equal(
+    (await readConversation(db, world.first, c.lease))?.toString(),
+    "and the test",
+  );
+});
+
+void test("a conversation goes to nobody else's work", async () => {
+  const world = await addWorld(db);
+  const other = await addWorld(db);
+  const theirs = await ended(other);
+  const another = await addAgent(db, world.organizationId, world.owner);
+  const inherits = async (
+    change: Partial<typeof s.agentSession.$inferInsert> = {},
+  ) => {
+    const b = await sentBack(world, (await ended(world)).id, change);
+    await b.end("completed");
+    // What it is told and what it may read agree.
+    assert.equal(b.remembers!.length > 0, !!b.given.job.conversationOf);
+    return !!b.given.job.conversationOf;
+  };
+  assert.equal(await inherits(), true);
+  assert.equal(await inherits({ parentSessionId: theirs.id }), false);
+  assert.equal(await inherits({ agentId: another.id }), false);
+  assert.equal(await inherits({ projectId: world.projectId }), false);
+  assert.equal(await inherits({ branch: "agent/other" }), false);
+  assert.equal(await inherits({ readOnly: true }), false);
+
+  // A person's own connection served the first of three sessions: only that
+  // person goes on with what came of it.
+  const chain = async (ownerId: string) => {
+    const personal = await addConnection(
+      db,
+      world.shop,
+      "http://127.0.0.1:9",
+      "anthropic-messages",
+      { ownerId },
+    );
+    const before = await ended(world);
+    await db
+      .update(s.sessionAttempt)
+      .set({ connectionId: personal })
+      .where(eq(s.sessionAttempt.id, before.attemptId));
+    const b = await sentBack(world, before.id);
+    await keepConversation(db, world.second, b.lease, { inputSeq: 0 }, kept);
+    await b.end("completed");
+    const c = await sentBack(world, b.given.job.id);
+    await c.end("completed");
+    return [b, c].map((one) => one.given.job.conversationOf !== undefined);
+  };
+  assert.deepEqual(await chain(world.owner), [true, true]);
+  assert.deepEqual(await chain(world.ada), [false, false]);
 });
 
 void test("a file reaches people who may read the session and its machine, and nobody else", async () => {

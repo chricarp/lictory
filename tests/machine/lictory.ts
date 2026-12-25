@@ -32,10 +32,7 @@ import {
   json,
   openProvider,
 } from "@lictory/core/gateway/provider.test-helper";
-import {
-  onTestFinished,
-  until,
-} from "@lictory/machine/test/check.test-helper";
+import { onTestFinished, until } from "@lictory/machine/test/check.test-helper";
 import { serve } from "@lictory/machine/test/host.test-helper";
 import {
   FAKE_GITHUB_SITE,
@@ -301,8 +298,7 @@ export async function openLictory({
   const own = <T extends typeof s.sessionAttempt | typeof s.agentSessionEvent>(
     table: T,
     id: string,
-  ) =>
-    and(eq(table.organizationId, organizationId), eq(table.sessionId, id));
+  ) => and(eq(table.organizationId, organizationId), eq(table.sessionId, id));
   const events = (id: string) =>
     db
       .select()

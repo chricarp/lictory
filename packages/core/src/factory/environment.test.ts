@@ -1,0 +1,305 @@
+import assert from "node:assert/strict";
+import { after, before, test } from "node:test";
+import { and, eq, inArray } from "drizzle-orm";
+import { invoke } from "@lictory/core/capabilities/registry";
+import * as s from "@lictory/core/db/schema";
+import { claim } from "@lictory/core/factory/machines/claim";
+import {
+  addMachine,
+  addWorld,
+  installLinkedCodeHost,
+  linkRepository,
+  removeCodeHost,
+  run,
+  sessionOf,
+  start,
+  web,
+  type World,
+} from "@lictory/core/factory/machines/machines.test-helper";
+import { secretsFor } from "@lictory/core/factory/machines/work";
+import {
+  addProject,
+  addUser,
+  openDatabase,
+} from "@lictory/core/gateway/gateway.test-helper";
+
+// What a project puts around its repository. A secret goes in, and leaves
+// only for the machine of a live session that may have it.
+
+const database = await openDatabase(process.env.SCHEMA_TEST_DATABASE_URL);
+const { db } = database;
+before(installLinkedCodeHost);
+after(async () => {
+  removeCodeHost();
+  await database.close();
+});
+
+const VALUE = "a-token-nobody-reads";
+const tracker = { command: ["tracker"], environment: { TOKEN: "${API_KEY}" } };
+type Seen = {
+  repositoryId: string | null;
+  environment: Record<string, unknown> & { secrets: { name: string }[] };
+};
+
+const calls = (world: World, userId = world.owner, projectId?: string) => {
+  const call = (name: string, fields: Record<string, unknown> = {}) =>
+    invoke(web(db, userId), name, {
+      organizationId: world.organizationId,
+      projectId: projectId ?? world.projectId,
+      ...fields,
+    });
+  return {
+    read: () => call("getProjectEnvironment") as Promise<Seen>,
+    update: (fields: Record<string, unknown>) =>
+      call("updateProjectEnvironment", fields),
+    put: (name: string, fields: Record<string, unknown>) =>
+      call("putProjectSecret", { name, ...fields }),
+    remove: (name: string) => call("deleteProjectSecret", { name }),
+  };
+};
+async function linkedWorld() {
+  const world = await addWorld(db);
+  await linkRepository(db, world, [world.projectId]);
+  return { world, ...calls(world) };
+}
+const audited = (world: World, action: string) =>
+  db
+    .select()
+    .from(s.auditEvent)
+    .where(
+      and(
+        eq(s.auditEvent.organizationId, world.organizationId),
+        eq(s.auditEvent.action, action),
+      ),
+    );
+
+test("a secret reaches the machine of a live session, and nobody else", async () => {
+  const { world, read, update, put } = await linkedWorld();
+  await put("API_KEY", { value: VALUE, scope: "agent" });
+  await update({
+    setupCommand: "npm ci",
+    allowedHosts: ["registries"],
+    services: [{ kind: "redis" }],
+    variables: { STAGE: "test" },
+    mcpServers: { tracker },
+  });
+  const seen = await read();
+  assert.partialDeepStrictEqual(seen.environment, {
+    setupCommand: "npm ci",
+    variables: { STAGE: "test" },
+    secrets: [{ name: "API_KEY", scope: "agent" }],
+  });
+  const told = await db
+    .select()
+    .from(s.auditEvent)
+    .where(eq(s.auditEvent.organizationId, world.organizationId));
+  assert.ok(!JSON.stringify([seen, told]).includes(VALUE));
+  const [stored] = await db
+    .select()
+    .from(s.projectSecret)
+    .where(eq(s.projectSecret.organizationId, world.organizationId));
+  assert.ok(!stored!.value.includes(VALUE));
+
+  await start(db, world);
+  const { given, lease } = await run(db, world.first);
+  assert.equal(given.repository.setupCommand, "npm ci");
+  assert.equal(given.repository.setupBranch, "main");
+  assert.deepEqual(given.allowedHosts, ["registries"]);
+  // The provider looks nothing up for it either.
+  assert.equal(given.profile.gateway?.hostsLimited, true);
+  assert.partialDeepStrictEqual(given.environment, {
+    services: [{ kind: "redis" }],
+    variables: { STAGE: "test" },
+    secrets: [{ name: "API_KEY", value: VALUE, scope: "agent" }],
+  } as object);
+  // The value stays a reference: the machine fills it in.
+  assert.deepEqual(given.environment.mcpServers, { tracker });
+
+  // Its machine hears them again after a crash, and no other one.
+  const again = () => secretsFor(db, world.first, lease);
+  assert.deepEqual(await again(), [
+    { id: given.secretIds[0], name: "API_KEY", value: VALUE },
+  ]);
+  await assert.rejects(secretsFor(db, world.second, lease));
+  await assert.rejects(
+    secretsFor(db, world.first, { ...lease, leaseToken: "another" }),
+  );
+  // Another value is another secret, so the machine knows that it cannot
+  // look for the one it gave the agent.
+  await put("API_KEY", { value: "the-next-one", scope: "agent" });
+  assert.ok(!(await again())!.some(({ id }) => given.secretIds.includes(id)));
+  const reread = await audited(world, "agent_session.secrets_reread");
+  assert.equal(reread.length, 2);
+  assert.deepEqual(reread[0]!.detail, {
+    machine: "node-1",
+    names: ["API_KEY"],
+  });
+});
+
+test("a session that only reads gets no secret, and nothing that needs one", async () => {
+  const { world, update, put } = await linkedWorld();
+  await update({ setupCommand: "npm ci" });
+  const reading = async () => {
+    const { id } = await start(db, world);
+    await db
+      .update(s.agentSession)
+      .set({ readOnly: true })
+      .where(eq(s.agentSession.id, id));
+    return run(db, world.first);
+  };
+  assert.equal((await reading()).given.repository.setupCommand, "npm ci");
+  await put("API_KEY", { value: VALUE, scope: "agent" });
+  await put("NPM_TOKEN", { value: VALUE });
+  await update({
+    mcpServers: { tracker, docs: { url: "https://docs.example.test" } },
+  });
+  const { given, lease } = await reading();
+  assert.equal(given.repository.setupCommand, null);
+  assert.deepEqual(given.secretIds, []);
+  assert.deepEqual(given.environment.secrets, []);
+  assert.deepEqual(Object.keys(given.environment.mcpServers), ["docs"]);
+  assert.ok(!JSON.stringify(given).includes(VALUE));
+  assert.deepEqual(await secretsFor(db, world.first, lease), []);
+});
+
+test("only a project's administrators see or change what is around it", async () => {
+  const { world, update, put } = await linkedWorld();
+  const other = await addWorld(db);
+  const mia = await addUser(db, "Mia");
+  await db.insert(s.member).values({
+    id: crypto.randomUUID(),
+    organizationId: world.organizationId,
+    userId: mia,
+    role: "member",
+    createdAt: new Date(),
+  });
+  await update({ image: "acme/build" });
+  await put("NPM_TOKEN", { value: VALUE });
+  for (const userId of [other.owner, mia]) {
+    const them = calls(world, userId);
+    await assert.rejects(them.read());
+    await assert.rejects(them.update({ image: "evil/image" }));
+    await assert.rejects(them.put("OTHER", { value: VALUE }));
+    await assert.rejects(them.remove("NPM_TOKEN"));
+  }
+  const { environment } = await calls(world).read();
+  assert.equal(environment.image, "acme/build");
+  assert.equal(environment.secrets.length, 1);
+});
+
+test("a setup secret becomes the agent's only from somebody who knows it", async () => {
+  const { read, update, put, remove } = await linkedWorld();
+  await assert.rejects(put("API_KEY", { scope: "setup" }), /Enter the value/);
+  await put("API_KEY", { value: VALUE, scope: "setup" });
+  await assert.rejects(put("API_KEY", { scope: "agent" }), /again/);
+  await assert.rejects(update({ mcpServers: { tracker } }), /only setup/);
+  await put("API_KEY", { value: VALUE, scope: "agent" });
+  await update({ mcpServers: { tracker } });
+  // What an MCP server needs cannot go away under it.
+  await assert.rejects(put("API_KEY", { scope: "setup" }), /tracker/);
+  await assert.rejects(remove("API_KEY"), /tracker/);
+  await update({ mcpServers: {} });
+  await remove("API_KEY");
+  assert.deepEqual((await read()).environment.secrets, []);
+});
+
+test("a project cannot set what Lictory sets, and what it leaves out stays", async () => {
+  const { read, update, put } = await linkedWorld();
+  await update({ variables: { STAGE: "test" }, setupCommand: "npm ci" });
+  for (const name of [
+    "ANTHROPIC_BASE_URL",
+    "LICTORY_GATEWAY_KEY",
+    "HOME",
+    "PATH",
+    "HTTPS_PROXY",
+    "YARN_HTTP_PROXY",
+    "NODE_EXTRA_CA_CERTS",
+    "GIT_SSH_COMMAND",
+    "lower_case",
+  ])
+    await assert.rejects(update({ variables: { [name]: "mine" } }), name);
+  for (const name of ["PATH", "SSL_CERT_FILE", "GIT_ASKPASS"])
+    await assert.rejects(put(name, { value: VALUE }), name);
+  // A product that calls a model has a key of its own.
+  await put("ANTHROPIC_API_KEY", { value: VALUE, scope: "agent" });
+  await put("NPM_TOKEN", { value: VALUE });
+  await assert.rejects(update({ variables: { NPM_TOKEN: "x" } }), /secret/);
+  await assert.rejects(put("STAGE", { value: VALUE }), /variable/);
+  await update({ services: [{ kind: "postgres" }] });
+  assert.partialDeepStrictEqual((await read()).environment, {
+    setupCommand: "npm ci",
+    variables: { STAGE: "test" },
+  });
+});
+
+test("the environment is that of the session's own project and repository", async () => {
+  const world = await addWorld(db);
+  const second = await addProject(
+    db,
+    world.organizationId,
+    "Books",
+    world.owner,
+  );
+  await assert.rejects(calls(world).put("NPM_TOKEN", { value: VALUE }), /Link/);
+  await linkRepository(db, world, [world.projectId, second]);
+  await calls(world).put("NPM_TOKEN", { value: VALUE });
+  await calls(world, world.owner, second).update({ setupCommand: "make" });
+
+  // Two projects use the repository, and this session belongs to neither.
+  await start(db, world);
+  const { given } = await run(db, world.first);
+  assert.deepEqual(given.environment.secrets, []);
+  assert.equal(given.repository.setupCommand, null);
+
+  const works = async (projectId: string) => {
+    const { id } = await start(db, world);
+    await db
+      .update(s.agentSession)
+      .set({ projectId })
+      .where(eq(s.agentSession.id, id));
+    return (await run(db, world.first)).given;
+  };
+  assert.equal((await works(second)).repository.setupCommand, "make");
+  const mine = await works(world.projectId);
+  assert.equal(mine.environment.secrets.length, 1);
+  assert.equal(mine.repository.setupCommand, null);
+
+  // One the organization only knows by address gets nothing.
+  await db
+    .update(s.agent)
+    .set({ maxConcurrentSessions: 4 })
+    .where(eq(s.agent.id, world.agent.id));
+  await start(db, world, {
+    repositoryUrl: "https://code.example.test/outside/other.git",
+  });
+  assert.deepEqual((await run(db, world.second)).given.secretIds, []);
+
+  // Unlinked, its secrets are gone with it.
+  const { repositoryId } = await calls(world).read();
+  await db
+    .delete(s.codeRepositoryProject)
+    .where(
+      and(
+        eq(s.codeRepositoryProject.organizationId, world.organizationId),
+        eq(s.codeRepositoryProject.repositoryId, repositoryId!),
+      ),
+    );
+  const left = await db
+    .select()
+    .from(s.projectSecret)
+    .where(inArray(s.projectSecret.repositoryId, [repositoryId!]));
+  assert.deepEqual(left, []);
+});
+
+test("a list of hosts needs a machine that can hold a session to it", async () => {
+  const { world, update } = await linkedWorld();
+  await update({ allowedHosts: ["example.com"] });
+  const { id } = await start(db, world);
+  const bare = await addMachine(db, world.organizationId, world.owner, {
+    name: "bare",
+    report: { isolation: "process" },
+  });
+  assert.equal(await claim(db, bare), null);
+  assert.match((await sessionOf(db, id)).waitingFor!.text, /container/);
+  assert.ok(await claim(db, world.first));
+});

@@ -77,6 +77,16 @@
       "entry": ["src/**/*.test.ts"],
       "project": ["src/**/*.ts"],
     },
+    "apps/machine": {
+      // esbuild bundles the program and what runs beside the agent.
+      "entry": [
+        "src/cli.ts",
+        "src/sandbox/inside.ts",
+        "src/**/*.test.ts",
+        "scripts/*.ts",
+      ],
+      "project": ["src/**/*.ts", "scripts/**/*.ts"],
+    },
     "apps/runner": {
       "entry": ["src/**/*.test.ts"],
       "project": ["src/**/*.ts", "scripts/**/*.ts"],

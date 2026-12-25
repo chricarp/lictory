@@ -5,5 +5,5 @@
     "lib": ["esnext"],
     "types": ["node", "ws"]
   },
-  "include": ["src/**/*.ts", "scripts/**/*.ts", "e2e/**/*.ts"]
+  "include": ["src/**/*.ts", "scripts/**/*.ts"]
 }

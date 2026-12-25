@@ -541,6 +541,8 @@ export async function runDispatcher(
         );
         result.completed += followed.completed;
         result.merges += followed.merges;
+        // An administrator stopped all agents.
+        if (roster.agentsStopped) return { followUps: [], reservations: [] };
         // Follow-ups and new work draw on one count of the sessions each
         // agent can still take; claimed work goes first.
         const agents = await dispatchAgents(tx, organizationId, now);

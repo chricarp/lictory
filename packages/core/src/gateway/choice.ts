@@ -1,6 +1,7 @@
 import { and, eq, isNull } from "drizzle-orm";
 import * as s from "@lictory/core/db/schema";
 import type { Database, Tx } from "@lictory/core/domain/service";
+import { toolOf } from "@lictory/core/factory/machines/base";
 import { harnessLabels, type HarnessId } from "@lictory/core/factory/protocol";
 import {
   codingTools,
@@ -25,14 +26,6 @@ export type Choice =
     }
   | { problem: string };
 
-const tools: Partial<Record<HarnessId, CodingTool>> = {
-  "claude-code": "claude",
-  codex: "codex",
-  opencode: "opencode",
-};
-export const toolOf = (harness: string | null): CodingTool | null =>
-  tools[harness as HarnessId] ?? null;
-
 // The protocols a coding tool and a connection have in common.
 export const sharedWires = (tool: CodingTool, wires: readonly ModelWire[]) =>
   wires.filter((w) =>
@@ -47,7 +40,7 @@ const modelOf = (agent: Pick<AgentRow, "model">, connection: ConnectionRow) =>
     : (connection.models[0]?.id ?? null));
 
 const noTool = ({ name, harness }: Pick<AgentRow, "name" | "harness">) =>
-  `${name} runs with ${harness ? harnessLabels[harness as HarnessId] : "a program"}, which takes no model connection. Choose Claude Code, Codex or OpenCode.`;
+  `${name} runs with ${harness ? harnessLabels[harness as HarnessId] : "a program"}, which machines do not run. Choose ${new Intl.ListFormat("en", { type: "disjunction" }).format(Object.values(codingTools).map((t) => t.label))}.`;
 
 // Why this agent cannot use this connection, whoever asks, or null.
 export function fitProblem(

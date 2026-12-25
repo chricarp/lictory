@@ -177,6 +177,8 @@ export const assignment = z.object({
      * restore them and send only this. Without them it sends `prompt`.
      */
     continuation: z.string().nullable().default(null),
+    /** The session those conversations are of, when this one goes on from another. Absent: this one. */
+    conversationOf: z.string().optional(),
     /** The agent has nothing left to do: take what was saved and publish it. No engine starts. */
     publishOnly: z.boolean().optional(),
     /** Kept open. A `keep_open` input changes it. */

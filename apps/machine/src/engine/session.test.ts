@@ -16,12 +16,17 @@ void test("a replacement conversation belongs to the same job on its next attemp
   }).open(randomUUID());
   try {
     const job = randomUUID(),
-      thread = randomUUID();
-    const about = { harness: "claude", job, thread };
+      thread = randomUUID(),
+      project = randomUUID();
+    const about = { harness: "claude", job, thread, project };
     const archive = (await packSession(sandbox, about))!;
-    assert.equal(
-      await unpackSession(sandbox, { ...about, thread: job }, archive),
-      thread,
+    assert.deepEqual(
+      await unpackSession(
+        sandbox,
+        { ...about, thread: job, project: job },
+        archive,
+      ),
+      { thread, project },
     );
     assert.equal(
       await unpackSession(sandbox, { ...about, job: randomUUID() }, archive),
