@@ -306,6 +306,11 @@ export async function openLictory({
   onTestFinished(async () => {
     await kill();
     if (process.env.LICTORY_E2E_LOG) console.log(log);
+    // A retry can hide a database deadlock even from a successful drill.
+    if (log.includes('"event":"machine.error"'))
+      throw new Error(
+        "The machine API logged an unexpected error. Run with LICTORY_E2E_LOG=1 for details.",
+      );
   });
   await start();
   const worker = run("worker");

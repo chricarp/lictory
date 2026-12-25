@@ -336,6 +336,7 @@ void test("a sign-in the vendor could not be asked about waits, and is no longer
   await again.open([]);
   await again.tend();
   await looked({ signIns: again });
+  await again.close();
 });
 
 void test("what a program renewed survives a machine that is killed in the job", async () => {
@@ -354,6 +355,7 @@ void test("what a program renewed survives a machine that is killed in the job",
   );
   await next.lentTo("att1")[0]!.back(null, false);
   await looked({ signIns: next });
+  await next.close();
   const later = m.make();
   await later.open([]);
   assert.equal(later.report[0]!.state, "signed_in");
