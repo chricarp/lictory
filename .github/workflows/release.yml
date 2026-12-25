@@ -207,8 +207,8 @@ jobs:
   publish:
     name: Publish the stable release
     needs: [plan, verify, build, clients]
-    # Explicit, because CI skips the tiers this run covers itself, and GitHub's
-    # implicit success() counts a skipped job inside a called workflow.
+    # Explicit: the called CI skips the tiers this run covers itself, and a
+    # skipped job must never decide whether a release is published.
     if: >-
       !cancelled() && needs.plan.result == 'success' &&
       needs.verify.result == 'success' && needs.build.result == 'success' &&

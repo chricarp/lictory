@@ -927,8 +927,8 @@ void test("CI leaves the client packages and the laptop trial to the release tha
     (step) => step.id === "detect",
   )!;
   assert.equal(step.env!.RELEASE_VERSION, "${{ inputs.release_version }}");
-  // A skip inside called CI reaches the caller's dependent jobs through the
-  // implicit success(): publishing names every result it needs instead.
+  // CI's skipped jobs never decide whether to publish: publishing names every
+  // result it needs.
   for (const flow of ["nightly", "release"] as const) {
     const publish = workflow(flow).jobs.publish!;
     assert.match(publish.if!, /^!cancelled\(\) && /);
