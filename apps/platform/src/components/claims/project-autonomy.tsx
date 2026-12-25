@@ -109,6 +109,15 @@ export function ProjectAutonomy({
       current = false;
     };
   }, [organization.id, project.id, version]);
+  const sample = useCodeHosts().repositories.some(
+    (r) => r.provider === "lictory" && r.projectIds.includes(project.id),
+  );
+  if (sample)
+    return (
+      <p className="text-sm text-muted-foreground">
+        Only a person can start a task in the sample project.
+      </p>
+    );
   if (!loaded || !draft)
     return error ? (
       <InlineError>{error}</InlineError>

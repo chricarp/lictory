@@ -211,6 +211,21 @@ export const assignment = z.object({
     /** The same for every attempt on this repository, for the machine's copy of it. `cloneUrl` may differ. */
     key: z.string().optional(),
     cloneUrl: z.string(),
+    held: z
+      .object({
+        head: z
+          .string()
+          .regex(/^[0-9a-f]{40}$/)
+          .nullable(),
+        seed: z
+          .record(
+            z.string().regex(/^[a-zA-Z0-9_-]+(?:[.][a-z]+)+$/),
+            z.string(),
+          )
+          .optional(),
+        checkCommand: z.string(),
+      })
+      .optional(),
     baseBranch: z.string(),
     branch: z.string(),
     fresh: z.boolean().optional(),
@@ -414,6 +429,7 @@ export const finishRequest = leased.extend({
     .nullable(),
   mergedTaskHeads: z.array(commit).max(100).optional(),
   /** Absent when it failed before there was anything to publish. */
+  machineCheck: z.object({ head: commit, passed: z.boolean() }).optional(),
   publication: z.enum(publications).optional(),
   /** The work's own head, wherever it is now. */
   headSha: commit.nullish(),
@@ -440,6 +456,7 @@ export const workRequest = leased.extend({
   head: commit,
 });
 export const workReadRequest = leased.extend({
+  main: z.boolean().optional(),
   member: z
     .object({ id: memberId, generation: z.number().int().nonnegative() })
     .optional(),

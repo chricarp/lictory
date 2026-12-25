@@ -14,6 +14,10 @@ export type AuditCategory = (typeof auditCategories)[number];
 // and a past-tense label) before recording them; the audit view and CSV use
 // the label, filters use the category.
 export const auditActions = {
+  "sample.removed": {
+    category: "organization",
+    label: "Removed the sample project",
+  },
   "organization.created": {
     category: "organization",
     label: "Created the organization",

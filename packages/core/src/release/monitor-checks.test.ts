@@ -76,6 +76,7 @@ void test("the monitor reports offline runners, stranded sessions, suspended web
     id: crypto.randomUUID(),
     organizationId,
     name,
+    protocol: 2,
     report: report(),
     credentialHash: crypto.randomUUID(),
     credentialPrefix: "lcr_test",

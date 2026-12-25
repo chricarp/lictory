@@ -73,6 +73,16 @@ export function ItemCode({
   const [linking, setLinking] = useState(false);
   const [error, setError] = useState<string>();
   const [copied, setCopied] = useState(false);
+  if (serving.some((r) => r.provider === "lictory"))
+    return (
+      <>
+        {writes
+          .filter((w) => !w.pullRequestId)
+          .map((w) => (
+            <WriteStatus key={w.id} write={w} />
+          ))}
+      </>
+    );
   if (!connections.length && !links.length) return null;
   const key = identifier(project, item.number);
   const branchName = suggestBranchName(key, item.title);

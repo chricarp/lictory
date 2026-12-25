@@ -13,6 +13,7 @@ export type ReviewDecision =
   "approved" | "changes_requested" | "review_required" | "none";
 
 export type MergeCandidate = {
+  provider?: string;
   state: "open" | "closed" | "merged";
   draft: boolean;
   headSha: string;
@@ -25,6 +26,7 @@ export type MergeCandidate = {
   reviews?: readonly {
     decision: "approve" | "request_changes";
     headSha: string;
+    agentId?: string | null;
   }[];
   // A project this pull request delivers work for requires CI to pass in
   // its Definition of Done: no reported check is then no evidence, and the
@@ -56,6 +58,8 @@ export function reviewState(
   return pr.reviewDecision;
 }
 
+export const approvalNeeded = "Approve this change first.";
+
 export function mergeBlockers(pr: MergeCandidate): string[] {
   const refusal = codePullRequest.refusal(pr.state, "merge");
   if (refusal) return [refusal];
@@ -73,8 +77,25 @@ export function mergeBlockers(pr: MergeCandidate): string[] {
     );
   if (reviewState(pr) === "changes_requested")
     blockers.push("A reviewer requested changes.");
+  if (pr.provider === "lictory") {
+    if (pr.checks.state === "none")
+      blockers.push("Run the tests on the machine first.");
+    if (
+      !pr.reviews?.some(
+        (r) =>
+          r.headSha === pr.headSha &&
+          r.agentId === null &&
+          r.decision === "approve",
+      )
+    )
+      blockers.push(approvalNeeded);
+  }
   if (pr.mergeable === false)
-    blockers.push("It conflicts with its base branch.");
+    blockers.push(
+      pr.provider === "lictory"
+        ? "Send this back to the agent to merge origin/main and run the tests again."
+        : "It conflicts with its base branch.",
+    );
   return blockers;
 }
 

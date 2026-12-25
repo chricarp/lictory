@@ -1521,6 +1521,18 @@ export async function setAutonomyPolicy(
         projectId,
         "the autonomy policy",
       );
+      if (
+        policy.level !== "assist" &&
+        (await claimPorts().evidence.manualOnly?.(
+          tx,
+          organizationId,
+          projectId,
+        ))
+      )
+        throw new DomainError(
+          "validation",
+          "Only a person can start a task in the sample project.",
+        );
       const project = roster.projects.find((p) => p.id === projectId)!;
       const agents = await claimPorts().agents.agents(tx, organizationId);
       for (const agentId of policy.implementerAgentIds) {

@@ -20,6 +20,7 @@ import {
   MoreHorizontal,
   RotateCcw,
 } from "lucide-react";
+import { SessionResult } from "@lictory/platform/components/factory/session-result";
 import { Tabs, TabsPanel } from "@ui-sdk/react/tabs";
 import { paths } from "@lictory/core/lib/paths";
 import { agentSession } from "@lictory/core/contracts/state-machines";
@@ -822,18 +823,38 @@ function ChangesTab({
       onOpen={(id) => view.setTab("activity", { session: id })}
     />
   );
+  const latest = view.target;
+  const checkpoint =
+    latest &&
+    (!change ||
+      latest.mayPublish === true ||
+      (!latest.pullRequestId && latest.id !== change.agentSessionId)) ? (
+      <SessionResult
+        key={[
+          latest.id,
+          latest.generation,
+          latest.status,
+          latest.saved,
+          latest.headSha,
+        ].join(":")}
+        sessionId={latest.id}
+      />
+    ) : null;
   if (!change)
     return work.complete ? (
       <div className="min-h-0 flex-1 overflow-y-auto">
         {solutions}
         <Centered>
-          <EmptyState
-            illustration="drafts"
-            title={solutions ? "No pull request yet" : "No changes yet"}
-          >
-            An agent&apos;s work shows here once it opens a pull request. So
-            does any pull request that names {identifier(project, item.number)}.
-          </EmptyState>
+          {checkpoint ?? (
+            <EmptyState
+              illustration="drafts"
+              title={solutions ? "No pull request yet" : "No changes yet"}
+            >
+              An agent&apos;s work shows here once it opens a pull request. So
+              does any pull request that names{" "}
+              {identifier(project, item.number)}.
+            </EmptyState>
+          )}
           <div className="mx-auto max-w-sm">{code}</div>
         </Centered>
       </div>
@@ -866,7 +887,19 @@ function ChangesTab({
           pr={change}
           workItem={item}
           aside={about}
-          footer={code}
+          footer={
+            <>
+              {checkpoint ??
+                (change.provider === "lictory" && change.agentSessionId && (
+                  <SessionResult
+                    key={change.headSha}
+                    sessionId={change.agentSessionId}
+                    attachmentsFor={change.headSha}
+                  />
+                ))}
+              {code}
+            </>
+          }
           seed={change.id === state.changeId ? seed : null}
           onSentBack={onSentBack}
         />

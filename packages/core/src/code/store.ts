@@ -324,7 +324,7 @@ export async function upsertChecks(
       ),
     );
   for (const pr of prs) touched.pullRequestIds.add(pr.id);
-  if (newlyFailed) {
+  if (newlyFailed && repository.connectionId) {
     // On an open pull request's head, or the default branch's head.
     const pr = prs.find((p) => p.state === "open");
     if (pr || repository.defaultBranchHeadSha === sha)
@@ -678,7 +678,7 @@ async function recordMerged(
     .orderBy(desc(s.codeWrite.createdAt))
     .limit(1);
   let actorId = write?.requestedById ?? null;
-  if (!actorId && info.mergedByLogin) {
+  if (!actorId && info.mergedByLogin && repository.connectionId) {
     const [identity] = await tx
       .select({ userId: s.codeHostIdentity.userId })
       .from(s.codeHostIdentity)

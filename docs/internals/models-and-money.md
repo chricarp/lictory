@@ -31,7 +31,10 @@ input. Each connection has its own outage breaker.
 
 An agent uses the connection its owner chose. Without a choice, look for a
 single compatible organization connection first. Only if none fits should
-the requester's own connections count. Ambiguity needs a person to choose.
+the requester's own connections count, and the installation's model only
+when neither fits: its administrator turns it on for every organization at
+once, and that must not make their choices ambiguous. Ambiguity needs a
+person to choose.
 Keep the gateway's choice of protocol in step with the coding tool on the
 machine. A connection can offer several, but the tool is configured for one.
 A failed connection never authorizes switching to a different one.
@@ -59,8 +62,15 @@ seconds and end at once when the attempt is revoked.
 - A proxy in front of the API must neither buffer nor compress this path, and
   must let requests of up to 32 MB through.
 
-A provider that fails several times, limits the rate or refuses the key pauses
-its connection for everyone; one session tries it again when the pause ends.
+A provider that fails several times, asks for a long wait, refuses the key or
+has an account without credit pauses its connection for everyone; one session
+tries it again when the pause ends. Which failures count is one rule for
+machines and for Lictory's own calls (`gateway/failures.ts`). What Lictory
+itself refuses never counts.
+
+A process that stops begins no new call. It keeps the request until its calls
+in flight are done and then answers 503: coding tools send it again by
+themselves, but most give up long before a slow answer ends.
 
 ## Shared usage
 

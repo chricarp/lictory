@@ -1,3 +1,4 @@
+import { TrySample } from "./sample-project";
 import { useSettingsQuery } from "@lictory/platform/components/settings/factory-fields";
 import { useShell } from "@lictory/platform/components/workspace/shell";
 import type { ModelConnectionView } from "@lictory/core/gateway/connections";
@@ -75,8 +76,9 @@ export function useSetup() {
         ),
         built: finished.filter((i) => !!i.committedRevisionId).length,
         codeConnections: code.connections,
-        repositories: code.repositories.filter((r) => r.projectIds.length > 0)
-          .length,
+        repositories: code.repositories.filter(
+          (r) => r.provider !== "lictory" && r.projectIds.length > 0,
+        ).length,
         runners: factory.runners,
         agents: factory.agents.filter((a) => a.ownerId === userId || a.shared),
         members: directory.members.length,
@@ -102,7 +104,12 @@ export function useSetup() {
     items,
     delivery,
   ]);
-  return { ...result, ready };
+  return {
+    ...result,
+    ready,
+    sample: code.repositories.find((r) => r.provider === "lictory"),
+    models: models.data?.connections ?? [],
+  };
 }
 
 // Invitations are Better Auth records outside synchronized state; while an
@@ -137,10 +144,12 @@ export function SetupChecklist({
   setup,
   brief = false,
 }: {
-  setup: ReturnType<typeof setupSteps>;
+  setup: ReturnType<typeof setupSteps> & {
+    sample?: ReturnType<typeof useSetup>["sample"];
+  };
   brief?: boolean;
 }) {
-  const { organization } = useWorkspace();
+  const { organization, isAdmin } = useWorkspace();
   const id = useId();
   const next = setup.steps.find((s) => !s.done && s.action);
   const steps = brief ? setup.steps.filter((s) => !s.done) : setup.steps;
@@ -179,7 +188,7 @@ export function SetupChecklist({
             key={step.id}
             data-setup-step={step.id}
             data-done={step.done || undefined}
-            className="flex items-center gap-3 px-4 py-2.5"
+            className="flex flex-wrap items-center gap-3 px-4 py-2.5"
           >
             <span
               className={cn(
@@ -239,6 +248,11 @@ export function SetupChecklist({
                 }
               />
             )}
+            {isAdmin &&
+              step.id === "code" &&
+              step.action &&
+              !step.done &&
+              !setup.sample && <TrySample />}
           </li>
         ))}
       </ol>

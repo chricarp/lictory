@@ -15365,6 +15365,12 @@
           "notNull": true,
           "default": "'full-access'"
         },
+        "fleet_agent_id": {
+          "name": "fleet_agent_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
         "instructions": {
           "name": "instructions",
           "type": "text",
@@ -16429,6 +16435,13 @@
           "primaryKey": false,
           "notNull": false
         },
+        "returns": {
+          "name": "returns",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "default": 0
+        },
         "read_only": {
           "name": "read_only",
           "type": "boolean",
@@ -16502,6 +16515,12 @@
           "primaryKey": false,
           "notNull": false
         },
+        "job_url": {
+          "name": "job_url",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
         "head_sha": {
           "name": "head_sha",
           "type": "text",
@@ -16547,6 +16566,12 @@
         "result_summary": {
           "name": "result_summary",
           "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "discarded_files": {
+          "name": "discarded_files",
+          "type": "integer",
           "primaryKey": false,
           "notNull": false
         },
@@ -17666,6 +17691,13 @@
           "notNull": true,
           "default": "'[]'::jsonb"
         },
+        "labels": {
+          "name": "labels",
+          "type": "text[]",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "'{}'"
+        },
         "max_sessions": {
           "name": "max_sessions",
           "type": "integer",
@@ -17698,12 +17730,18 @@
           "primaryKey": false,
           "notNull": false
         },
+        "fleet": {
+          "name": "fleet",
+          "type": "jsonb",
+          "primaryKey": false,
+          "notNull": false
+        },
         "protocol": {
           "name": "protocol",
           "type": "integer",
           "primaryKey": false,
-          "notNull": false,
-          "default": 2
+          "notNull": true,
+          "default": 1
         },
         "report": {
           "name": "report",
@@ -17866,7 +17904,7 @@
         },
         "runner_protocol": {
           "name": "runner_protocol",
-          "value": "case when \"runner\".\"hosted\" then \"runner\".\"protocol\" is null else \"runner\".\"protocol\" is not distinct from 2 and \"runner\".\"report\" is not null end"
+          "value": "\"runner\".\"protocol\" in (1, 2) and (\"runner\".\"protocol\" = 1 or \"runner\".\"report\" is not null)"
         }
       },
       "isRLSEnabled": false

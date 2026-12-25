@@ -1,3 +1,4 @@
+import { SampleProject } from "./sample-project";
 import { CrewFaces } from "@lictory/platform/components/factory/crew-rail";
 import { lazy, Suspense, useMemo, useSyncExternalStore } from "react";
 import {
@@ -242,8 +243,11 @@ function Home() {
         .slice(0, 3)
     : [];
   const firstName = (user.name || "").split(" ")[0];
-  const checklist = showSetup && (
-    <SetupChecklist setup={setup} brief={waiting.length > 0} />
+  const sample = organization.parts.factory && isAdmin && setup.sample;
+  const checklist = sample ? (
+    <SampleProject repository={sample} models={setup.models} />
+  ) : (
+    showSetup && <SetupChecklist setup={setup} brief={waiting.length > 0} />
   );
   const waitingPanel = (
     <Panel
@@ -333,22 +337,24 @@ function Home() {
     return (
       <HomePage>
         <div className="mx-auto flex w-full max-w-3xl flex-col gap-4 px-4 pt-8 pb-12 sm:px-6 lg:pt-14">
-          {outside || (
-            <div className="mb-4">
-              <h2
-                id={TASK_HEADING}
-                className="mb-4 text-center text-xl font-semibold tracking-[-0.015em]"
-              >
-                What should we build?
-              </h2>
-              <TaskComposer
-                labelledBy={TASK_HEADING}
-                placeholder="Describe the change in your own words"
-                // The checklist below already holds the next thing to do.
-                quiet={showSetup}
-              />
-            </div>
-          )}
+          {outside ||
+            ((!sample ||
+              setup.steps.some((s) => s.id === "code" && s.done)) && (
+              <div className="mb-4">
+                <h2
+                  id={TASK_HEADING}
+                  className="mb-4 text-center text-xl font-semibold tracking-[-0.015em]"
+                >
+                  What should we build?
+                </h2>
+                <TaskComposer
+                  labelledBy={TASK_HEADING}
+                  placeholder="Describe the change in your own words"
+                  // The checklist below already holds the next thing to do.
+                  quiet={showSetup}
+                />
+              </div>
+            ))}
           {waiting.length === 0 && checklist}
           {waitingPanel}
           {waiting.length > 0 && checklist}

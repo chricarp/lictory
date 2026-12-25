@@ -141,6 +141,8 @@ export function Solutions({
   const organizationId = organization.id,
     sessionId = session.id,
     generation = session.generation;
+  // In a two-agent comparison the lead's solution is the task diff below.
+  const minimum = session.way === "compare" ? 1 : 2;
   const snapshots = JSON.stringify(
     members
       .filter((m) => m.generation === generation && m.isolated)
@@ -148,7 +150,7 @@ export function Solutions({
   );
   useEffect(() => {
     const ids = (JSON.parse(snapshots) as [string][]).map(([id]) => id);
-    if (ids.length < 2) return;
+    if (ids.length < minimum) return;
     let live = true;
     void Promise.all(
       ids.map(async (memberId) => {
@@ -184,6 +186,7 @@ export function Solutions({
     sessionId,
     generation,
     snapshots,
+    minimum,
     session.status,
     session.saved,
     revision,
@@ -216,7 +219,7 @@ export function Solutions({
         </Button>
       </div>
     );
-  if (list.length < 2) return null;
+  if (list.length < minimum) return null;
   const decision = session.resultSummary?.match(
     /^Selected (\S+) because (.+)$/im,
   );
@@ -233,8 +236,14 @@ export function Solutions({
     >
       <div className="mx-auto max-w-4xl space-y-2">
         <h2 className="text-[13px] font-semibold">
-          Solutions{" "}
-          <span className="ml-1 text-muted-foreground">{list.length}</span>
+          {list.length === 1 ? (
+            "Compare with the lead’s change"
+          ) : (
+            <>
+              Solutions{" "}
+              <span className="ml-1 text-muted-foreground">{list.length}</span>
+            </>
+          )}
         </h2>
         {chosen && (
           <p className="text-[13px] leading-5 [overflow-wrap:anywhere]">

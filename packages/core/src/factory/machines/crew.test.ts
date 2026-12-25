@@ -707,6 +707,34 @@ void test("default and inherited crews drop unavailable helpers without revealin
   );
 });
 
+void test("a review that lost its reviewer waits, says why and goes on when there is one", async () => {
+  const w = await addWorld(db);
+  const { organizationId, owner, agent } = w;
+  const reviewer = await addAgent(db, organizationId, owner, {
+    name: "Proofreader",
+  });
+  await updateAgent(db, owner, organizationId, agent.id, {
+    crew: [reviewer.id],
+    way: "review",
+  });
+  await setAgentArchived(db, owner, organizationId, reviewer.id, true);
+  const { id } = await start(db, w);
+  assert.equal(await claim(db, w.first), null);
+  const waiting = await sessionOf(db, id);
+  assert.equal(waiting.way, "review");
+  assert.match(
+    waiting.waitingFor!.text,
+    /Review needs another agent\. Proofreader was left out/,
+  );
+  await setAgentArchived(db, owner, organizationId, reviewer.id, false);
+  await skipWait(db, id);
+  const { given } = await run(db, w.first);
+  assert.deepEqual(
+    [given.job.id, given.profile.helpers.map((h) => h.id)],
+    [id, [reviewer.id]],
+  );
+});
+
 void test("readoption restores working and waiting members and their open questions", async () => {
   const w = await addWorld(db);
   const { organizationId, owner } = w;

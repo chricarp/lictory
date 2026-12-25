@@ -209,6 +209,11 @@ export type CodeEvidence =
   | { connected: true; pullRequests: CodePullRequestEvidence[] };
 
 export type DeliveryEvidenceSource = {
+  manualOnly?(
+    tx: Tx,
+    organizationId: string,
+    projectId: string,
+  ): Promise<boolean>;
   evidence(
     tx: Tx,
     organizationId: string,

@@ -446,7 +446,7 @@ export function installCodeLoop(
   const evidence = createCodeEvidence(db);
   const merges = createCodeMergeExecutor(db, options);
   configureClaimPorts({
-    evidence: { evidence: (tx, org, ids) => evidence.evidence(tx, org, ids) },
+    evidence,
     merges: { requestMerge: (tx, request) => merges.requestMerge(tx, request) },
   });
   setSessionWorkspaceResolver(workspaceResolver(db, options));

@@ -7,6 +7,7 @@ import {
   processDueOrganizationDeletions,
   processNotificationEvents,
   recoverExpiredSessions,
+  leaveRetiredMachines,
   processCodeWork,
   reconcileCodeRepositories,
 } from "@lictory/core/jobs";
@@ -393,9 +394,12 @@ export function workerJobs(
         const counts = await recoverExpiredSessions(db, {
           limit: FACTORY_LEASE_BATCH,
         });
+        const { left } = await leaveRetiredMachines(db, FACTORY_LEASE_BATCH);
         return {
-          more: counts.requeued + counts.failed >= FACTORY_LEASE_BATCH,
-          counts,
+          more:
+            Math.max(counts.requeued + counts.failed, left) >=
+            FACTORY_LEASE_BATCH,
+          counts: { ...counts, left },
         };
       },
     },

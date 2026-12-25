@@ -74,6 +74,7 @@ const machine: RunnerEntity = {
   version: "1.0.0",
   hostname: "build-1",
   harnesses: [],
+  labels: [],
   maxSessions: 1,
   isolation: "host",
   lastSeenAt: null,

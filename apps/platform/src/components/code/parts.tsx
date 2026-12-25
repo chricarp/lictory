@@ -34,15 +34,21 @@ export const codePaths = {
   pullRequest: (org: string, id: string) => `/${org}/code/pull-requests/${id}`,
 };
 
-export const providerLabels = {
+export const hostLabels = {
   github: "GitHub",
   gitlab: "GitLab",
   bitbucket: "Bitbucket",
 } as const;
 
+export const providerLabels = { ...hostLabels, lictory: "Lictory" } as const;
+
 // GitLab calls them merge requests.
 export const changeNoun = (provider: keyof typeof providerLabels) =>
-  provider === "gitlab" ? "merge request" : "pull request";
+  provider === "lictory"
+    ? "change"
+    : provider === "gitlab"
+      ? "merge request"
+      : "pull request";
 
 export function PullRequestIcon({
   state,

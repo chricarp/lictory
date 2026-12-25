@@ -36,6 +36,7 @@ import {
   setSessionThreadPublisher,
   type SessionThreadEvent,
 } from "@lictory/core/factory/ports";
+import { inService } from "@lictory/core/factory/retired";
 import {
   announceQuestion,
   postSessionMessage,
@@ -185,6 +186,7 @@ const claimAgents: ClaimAgentDirectory = {
             eq(s.runner.organizationId, organizationId),
             eq(s.runner.hosted, false),
             isNull(s.runner.revokedAt),
+            inService,
           ),
         )
     ).map(runnerEntity);
@@ -687,7 +689,8 @@ async function mergedPull(
       by: ` by ${name}${sent.via ? ` via ${sent.via}` : ""}`,
     };
   }
-  if (!pull.mergedByLogin) return { number: pull.number, by: "" };
+  if (!pull.mergedByLogin || !pull.connectionId)
+    return { number: pull.number, by: "" };
   const [linked] = await tx
     .select({ name: s.user.name })
     .from(s.codeHostIdentity)

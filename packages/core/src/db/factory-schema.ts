@@ -30,6 +30,7 @@ import type {
   SessionWait,
 } from "@lictory/core/factory/entities";
 import type { SessionCompletion } from "@lictory/core/factory/ports";
+import type { SessionUsage } from "@lictory/core/factory/protocol";
 import type { Cause } from "@lictory/machine-protocol/causes";
 import type {
   CodingTool,
@@ -109,6 +110,9 @@ export const agent = pgTable(
     // Runner agents: which harness runs them and with which model.
     harness: text("harness"),
     model: text("model"),
+    // Only for a rollback to the release before machines, like the other
+    // columns that say so: docs/operations/migrations.md#next-contract.
+    fleetAgentId: text("fleet_agent_id"),
     // On a machine: whose model it uses. Null: the only connection that fits.
     modelConnectionId: text("model_connection_id"),
     way: text("way").$type<Way>().notNull().default("solo"),
@@ -293,6 +297,8 @@ export const runner = pgTable(
       .$type<{ id: string; version: string | null; permissions?: string }[]>()
       .notNull()
       .default([]),
+    // For a rollback.
+    labels: text("labels").array().notNull().default([]),
     maxSessions: integer("max_sessions").notNull().default(2),
     // `host` or `container`.
     isolation: text("isolation").notNull().default("host"),
@@ -301,7 +307,12 @@ export const runner = pgTable(
     // it (the runner's clock).
     lastError: text("last_error"),
     lastErrorAt: timestamp("last_error_at", { withTimezone: true }),
-    protocol: integer("protocol").default(2),
+    // For a rollback.
+    fleet: jsonb("fleet"),
+    // 2: a machine. 1: Lictory itself, or a computer of the program before
+    // machines, whose release names no protocol. The latter never works again
+    // here and is shown nowhere (`inService`).
+    protocol: integer("protocol").notNull().default(1),
     // A machine's own report, whole, and the versions of the coding agents
     // its sessions get. Those its image brings are not among `agents`.
     report: jsonb("report").$type<MachineReport>(),
@@ -345,7 +356,7 @@ export const runner = pgTable(
     ),
     check(
       "runner_protocol",
-      sql`case when ${t.hosted} then ${t.protocol} is null else ${t.protocol} is not distinct from 2 and ${t.report} is not null end`,
+      sql`${t.protocol} in (1, 2) and (${t.protocol} = 1 or ${t.report} is not null)`,
     ),
   ],
 );
@@ -440,6 +451,8 @@ export const agentSession = pgTable(
     // Why a queued session does not start on a machine that could run it, or
     // why a running one is held there. Ends with the next status.
     waitingFor: jsonb("waiting_for").$type<SessionWait>(),
+    // For a rollback.
+    returns: integer("returns").notNull().default(0),
     // It only reads (a review): nothing it changes is published.
     readOnly: boolean("read_only").notNull().default(false),
     title: text("title").notNull(),
@@ -466,6 +479,8 @@ export const agentSession = pgTable(
     repositoryId: text("repository_id"),
     baseBranch: text("base_branch"),
     branch: text("branch"),
+    // For a rollback.
+    jobUrl: text("job_url"),
     headSha: text("head_sha"),
     // Digest of a hosted worker’s final request for idempotent completion.
     completionReceipt: text("completion_receipt"),
@@ -486,6 +501,10 @@ export const agentSession = pgTable(
       { onDelete: "set null" },
     ),
     resultSummary: text("result_summary"),
+    // For a rollback, and `usage` for the backfill `session-usage`, which
+    // copies it to `usage_record`. Nothing here writes them.
+    discardedFiles: integer("discarded_files"),
+    usage: jsonb("usage").$type<Record<string, SessionUsage>>(),
     // The code pull request the session opened (owned by Code).
     pullRequestId: text("pull_request_id"),
     pullRequestUrl: text("pull_request_url"),

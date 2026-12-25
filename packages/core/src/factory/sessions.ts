@@ -57,6 +57,7 @@ import {
   type SessionCompletion,
   type SessionThreadEvent,
 } from "@lictory/core/factory/ports";
+import { inService } from "@lictory/core/factory/retired";
 import { suggestBranchName } from "@lictory/core/code/keys";
 import {
   LEASE_SECONDS,
@@ -664,6 +665,7 @@ export async function startSessionIn(
             eq(s.runner.organizationId, organizationId),
             eq(s.runner.id, requestedRunnerId),
             isNull(s.runner.revokedAt),
+            inService,
           ),
         );
       if (!runner || runner.hosted)
@@ -759,16 +761,16 @@ export async function startSessionIn(
         ],
         requestedRunnerId,
         status: "queued",
-        waitingFor: hosted
-          ? null
-          : {
-              ...(model && "problem" in model
-                ? { on: "setup" as const, text: model.problem.slice(0, 400) }
-                : { text: "Waiting for a machine to take this session." }),
-              runnerId: "",
-              until: null,
-              at: new Date().toISOString(),
-            },
+        waitingFor:
+          !hosted && model && "problem" in model
+            ? {
+                on: "setup",
+                text: model.problem.slice(0, 400),
+                runnerId: "",
+                until: null,
+                at: new Date().toISOString(),
+              }
+            : null,
         title,
         prompt,
         context: briefing.text,

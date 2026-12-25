@@ -1,4 +1,9 @@
 import { z } from "zod";
+import {
+  codingToolIds,
+  codingTools,
+  type CodingTool,
+} from "@lictory/machine-protocol/profiles";
 
 export const REGISTRATION_TOKEN_PREFIX = "lrt_";
 // A lease lasts this long past the last heartbeat or write.
@@ -16,21 +21,19 @@ export const limits = {
 
 // ------------------------------------------------------------- harnesses
 
-export const harnessIds = [
-  "claude-code",
-  "codex",
-  "opencode",
-  "copilot",
-  "pi",
-] as const;
-export type HarnessId = (typeof harnessIds)[number];
-export const harnessLabels: Record<HarnessId, string> = {
-  "claude-code": "Claude Code",
-  codex: "Codex",
-  opencode: "OpenCode",
-  copilot: "GitHub Copilot",
-  pi: "Pi",
-};
+// The machines' coding tools. Agents name one of them differently.
+export type HarnessId = Exclude<CodingTool, "claude"> | "claude-code";
+export const harnessOf = (tool: CodingTool): HarnessId =>
+  tool === "claude" ? "claude-code" : tool;
+export const toolOf = (harness: string | null): CodingTool | null =>
+  codingToolIds.find((tool) => harnessOf(tool) === harness) ?? null;
+export const harnessIds = codingToolIds.map(harnessOf) as [
+  HarnessId,
+  ...HarnessId[],
+];
+export const harnessLabels = Object.fromEntries(
+  codingToolIds.map((tool) => [harnessOf(tool), codingTools[tool].label]),
+) as Record<HarnessId, string>;
 
 export const isolationModes = ["host", "container"] as const;
 export type Isolation = (typeof isolationModes)[number];

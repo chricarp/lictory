@@ -201,7 +201,8 @@ async function taskProject(
   const active = await tx
     .select({ id: s.project.id, name: s.project.name })
     .from(s.project)
-    .innerJoin(s.agent, own(s.agent, input.organizationId, input.agentId))
+    // An unknown agent is refused as such, when its session starts.
+    .leftJoin(s.agent, own(s.agent, input.organizationId, input.agentId))
     .where(
       and(
         eq(s.project.organizationId, input.organizationId),
@@ -238,7 +239,7 @@ async function taskProject(
 }
 
 // The plain type and the in-progress status a task gets in its project.
-async function taskPlace(
+export async function taskPlace(
   tx: Tx,
   organizationId: string,
   projectId: string,

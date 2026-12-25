@@ -9,6 +9,15 @@ the work they deliver. It is the "Code" row of
 
 ## Ownership
 
+For code kept in Lictory, a repository has no host connection. The machine
+saves a self-contained Git bundle so a replacement machine can start at the
+approved commit. The same outbox records the change, reviews and delivery.
+Its local adapter checks the approved head and the base again under the
+organization lock. A merge can only advance the branch to the exact commit
+tested by the machine. Combining edits from a newer base requires a new
+test run and review. The repository owns these bundles independently of
+temporary session checkpoints.
+
 - **The code host owns every mirrored field.** Repositories, branches, pull
   requests (title, state, review decision, head), checks, issues and commits
   are written only by ingest (webhooks, reconciliation, backfill) and by the

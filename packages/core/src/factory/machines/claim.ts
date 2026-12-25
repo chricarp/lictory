@@ -687,11 +687,13 @@ async function assign(
   const { organizationId } = queued;
   requireScope(queued, agent);
   const { url, known, branch } = await placeOf(tx, queued);
-  const down = await takeProbe(
-    tx,
-    [{ organizationId, kind: "host", key: repositoryName(url) }],
-    queued.id,
-  );
+  const down =
+    !known?.held &&
+    (await takeProbe(
+      tx,
+      [{ organizationId, kind: "host", key: repositoryName(url) }],
+      queued.id,
+    ));
   if (down) throw new Waits(down);
   const fresh = await isFresh(tx, queued);
   // In the assignment savepoint: a blocked claim leaves questions open
@@ -867,6 +869,7 @@ async function assign(
   const branchSha = onMachine(session) ? await lastBranch(tx, session) : null;
   const row = await updateSession(tx, session, {
     status: "assigned",
+    ...(known?.held && { repositoryId: known.id }),
     generation,
     attempts: generation,
     agentCount: 0,
@@ -957,13 +960,14 @@ async function assign(
       ...(fresh && { fresh }),
       // Without a credential of its own nothing can be pushed there.
       ...(!known && { patchOnly: true }),
+      ...(known?.held && { patchOnly: true, held: known.held }),
       ...saved,
       tasks: await taskBranches(tx, session),
       worktrees:
         publishOnly || (!onMachine(session) && !session.parentSessionId)
           ? []
           : await savedTrees(tx, session),
-      branchSha,
+      branchSha: known?.held ? null : branchSha,
       setupCommand: around.setupCommand,
       ...(known && { setupBranch: known.defaultBranch }),
     },

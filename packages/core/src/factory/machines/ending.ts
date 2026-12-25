@@ -114,8 +114,7 @@ export async function finished(
         (session.readOnly || input.pushed.branch !== session.branch)
       )
         throw invalid("The pushed branch is not this session's branch.");
-      if (input.usage)
-        held.reportedUsage = reportedUsage(held, input.usage);
+      if (input.usage) held.reportedUsage = reportedUsage(held, input.usage);
       if (held.stopping) return void (await stopped(tx, session, held));
       const released = { state: "released" as const };
       const cause =
@@ -326,7 +325,10 @@ export const released = (
         return;
       }
       if (input.done) {
-        await recordPublication({ tx, session, held }, { publication: "kept" });
+        await recordPublication(
+          { tx, session, held },
+          { publication: "kept", pushed: null },
+        );
         session = await updateSession(tx, session, {
           resultSummary: input.done.summary ?? session.resultSummary,
         });

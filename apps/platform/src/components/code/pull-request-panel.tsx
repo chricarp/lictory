@@ -55,11 +55,8 @@ import {
   useFiles,
 } from "@lictory/platform/components/code/change-files";
 
-// One change, to read and to decide on: its files (read from the host when
-// asked, never stored), its checks and reviews, sending it back to the agent
-// that wrote it, and the merge. The item's Changes and the pull request's
-// own page are both this panel. A person approves and merges the commit
-// they see: the decision waits until the files are that commit's.
+// Both the item's Changes and the pull request's own page use this panel.
+// Approval waits until the diff on screen belongs to the current commit.
 
 export function PullRequestPanel({
   pr,
@@ -94,7 +91,7 @@ export function PullRequestPanel({
     { pullRequestId: pr.id, workItemId: workItem?.id },
     onSentBack,
   );
-  const { offered, refusal } = useSendBackOffer(pr, workItem?.id);
+  const { offered, refusal, revising } = useSendBackOffer(pr, workItem?.id);
   const canSendBack = offered && !refusal;
   const agent = pr.agentId ? agentById.get(pr.agentId) : undefined;
   const agentName = agent?.name ?? "the agent";
@@ -151,10 +148,16 @@ export function PullRequestPanel({
           aria-label="Decision and evidence"
           className="space-y-4 border-t bg-shell/60 p-4 @min-[58rem]/change:h-full @min-[58rem]/change:w-80 @min-[58rem]/change:shrink-0 @min-[58rem]/change:overflow-y-auto @min-[58rem]/change:border-t-0 @min-[58rem]/change:border-l @min-[86rem]/change:w-96"
         >
-          <Merge key={pr.headSha} pr={pr} seen={files.shown} />
+          {revising ? (
+            <p role="status" className="p-3 text-[13px] text-muted-foreground">
+              Waiting for the revised change.
+            </p>
+          ) : (
+            <Merge key={pr.headSha} pr={pr} seen={files.shown} />
+          )}
           {aside}
           <Reviews pr={pr} />
-          <Discussion pr={pr} seen={files.shown} />
+          {pr.webUrl && <Discussion pr={pr} seen={files.shown} />}
         </aside>
       </div>
     </div>
@@ -219,32 +222,39 @@ function ChangeSummary({
         <div className="flex min-h-6 flex-wrap items-center gap-x-2 gap-y-1.5 [--actor-ring:var(--background)]">
           <PullRequestStateChip state={stateOf(pr)} />
           <h2 className="font-medium text-foreground">
-            <span className="sr-only">Pull request </span>#{pr.number}
+            <span className="sr-only">
+              {pr.provider === "lictory" ? "Change " : "Pull request "}
+            </span>
+            #{pr.number}
           </h2>
           <span className="inline-flex min-w-0 items-center font-medium text-foreground">
             <Author pr={pr} />
           </span>
-          <span className="inline-flex min-w-0 items-center gap-1.5">
-            <BranchChip name={pr.headBranch} />
-            <span aria-label="into">→</span>
-            <BranchChip name={pr.baseBranch} />
-          </span>
+          {pr.provider !== "lictory" && (
+            <span className="inline-flex min-w-0 items-center gap-1.5">
+              <BranchChip name={pr.headBranch} />
+              <span aria-label="into">→</span>
+              <BranchChip name={pr.baseBranch} />
+            </span>
+          )}
           <span className="inline-flex flex-wrap items-center gap-x-1.5">
             <HeadFacts pr={pr} />
           </span>
         </div>
       </div>
-      <a
-        href={pr.webUrl}
-        target="_blank"
-        rel="noreferrer"
-        className="inline-flex h-6 shrink-0 items-center gap-1 rounded-md px-1.5 font-medium focus-ring outline-none hover:bg-muted hover:text-foreground"
-      >
-        <span className="max-sm:sr-only">
-          Open on {providerLabels[pr.provider]}
-        </span>
-        <ArrowUpRight className="size-3.5" aria-hidden />
-      </a>
+      {pr.webUrl && (
+        <a
+          href={pr.webUrl}
+          target="_blank"
+          rel="noreferrer"
+          className="inline-flex h-6 shrink-0 items-center gap-1 rounded-md px-1.5 font-medium focus-ring outline-none hover:bg-muted hover:text-foreground"
+        >
+          <span className="max-sm:sr-only">
+            Open on {providerLabels[pr.provider]}
+          </span>
+          <ArrowUpRight className="size-3.5" aria-hidden />
+        </a>
+      )}
     </header>
   );
 }
@@ -293,7 +303,16 @@ function useSendBackOffer(
   const conversation = conversationsOf(
     workItemId ? ofItem.sessions : known,
   ).find((c) => inConversation(c, pr.agentSessionId));
+  const latest = conversation?.latest;
   return {
+    revising:
+      pr.provider === "lictory" &&
+      pr.state === "open" &&
+      latest &&
+      (!latest.completedAt ||
+        (latest.status === "completed" &&
+          latest.headSha &&
+          latest.headSha !== pr.headSha)),
     offered:
       canWork &&
       pr.state === "open" &&

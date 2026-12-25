@@ -218,6 +218,7 @@ void test("the dispatcher is due only with live claims or a runner online for a 
     organizationId,
     name: "Laptop",
     credentialPrefix: "lr_test",
+    protocol: 2,
     report: report(),
     credentialHash: `test-${runnerId}`,
     createdById: userId,

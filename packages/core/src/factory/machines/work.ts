@@ -7,6 +7,7 @@ import { membersOf } from "@lictory/core/factory/machines/members";
 import { recordAuditEvent } from "@lictory/core/domain/audit";
 import { DomainError, requireStep } from "@lictory/core/domain/errors";
 import type { Database, Tx } from "@lictory/core/domain/service";
+import { versionOf } from "@lictory/core/code/held";
 import { checkReopen } from "@lictory/core/factory/task-tree";
 import { secretsOnceMore } from "@lictory/core/factory/environment";
 import {
@@ -219,8 +220,20 @@ export const readWork = (
   by: Machine,
   lease: Lease,
   member?: { id: string; generation: number },
+  main = false,
 ) =>
   withLease(db, by, lease, async ({ tx, session }) => {
+    if (main) {
+      const repo = await knownSessionRepository(tx, session);
+      if (!repo?.held?.head || repo.id !== session.repositoryId)
+        throw invalid("No saved main branch for this session.");
+      const [version] = await tx
+        .select({ bundle: s.codeBundle.bundle })
+        .from(s.codeBundle)
+        .where(versionOf(session.organizationId, repo.id, repo.held.head));
+      if (!version) throw invalid("Main is no longer available.");
+      return Buffer.from(version.bundle);
+    }
     if (member) {
       // A newer save may have put the same commit on a ref which is now gone.
       const t = s.memberWork;
@@ -388,7 +401,7 @@ export async function recordPublication(
   { tx, session, held }: Pick<Held, "tx" | "session" | "held">,
   input: Pick<
     z.output<typeof finishRequest>,
-    "publication" | "headSha" | "held"
+    "publication" | "headSha" | "held" | "machineCheck" | "pushed"
   >,
 ): Promise<Pick<Partial<SessionRow>, "checkpointSha">> {
   const { publication = null, headSha = null, held: problem } = input;
@@ -397,6 +410,53 @@ export async function recordPublication(
     headSha,
   });
   if (problem || !publication || publication === "kept") return {};
+  if (
+    publication === "updated" &&
+    input.pushed &&
+    session.repositoryId &&
+    (await knownSessionRepository(tx, session))?.held
+  ) {
+    const c = s.sessionChange;
+    const [diff] = await tx
+      .select()
+      .from(c)
+      .where(
+        and(
+          eq(c.organizationId, session.organizationId),
+          eq(c.sessionId, session.id),
+          eq(c.attemptId, held.id),
+        ),
+      );
+    const [work] = await tx.select().from(s.sessionWork).where(workOf(session));
+    if (
+      !headSha ||
+      input.machineCheck?.head !== headSha ||
+      input.pushed.headSha !== headSha ||
+      diff?.head !== headSha ||
+      work?.head !== headSha ||
+      work.attemptId !== held.id ||
+      work.base !== diff.base ||
+      !work.bundle
+        .toString("utf8", 0, 100)
+        .startsWith("# v2 git bundle\n" + headSha + " refs/")
+    )
+      throw invalid(
+        "The saved commit, change and test run must match. Retry the task.",
+      );
+    await tx
+      .insert(s.codeBundle)
+      .values({
+        organizationId: session.organizationId,
+        repositoryId: session.repositoryId,
+        head: headSha,
+        base: work.base,
+        bundle: work.bundle,
+        files: diff.files,
+        passed: input.machineCheck.passed,
+      })
+      .onConflictDoNothing();
+    return {};
+  }
   // Its bundle was the only place of that commit.
   return (await dropWork(tx, session)).length ? { checkpointSha: null } : {};
 }

@@ -1,7 +1,5 @@
-import {
-  serviceVariables,
-  type AssignedEnvironment,
-} from "@lictory/machine-protocol/environment";
+import { type AssignedEnvironment } from "@lictory/machine-protocol/environment";
+import { serviceVariables } from "@lictory/machine-protocol/service-variables";
 
 /** What a program needs to run and to reach the network. None of it is a secret of the machine. */
 const harmless = [

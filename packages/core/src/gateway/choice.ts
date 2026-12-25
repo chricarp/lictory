@@ -84,7 +84,8 @@ export function fitProblem(
 const byName = (list: ConnectionRow[]) => list.map((c) => c.name).join(", ");
 
 // `forUserId`: whose work it is. Their own connections count when the
-// organization has none that fits.
+// organization has none that fits, and the installation's model when neither
+// has: turning it on must not make a choice of theirs ambiguous.
 export function chooseConnection(
   agent: Pick<AgentRow, "name" | "harness" | "model" | "modelConnectionId">,
   connections: readonly ConnectionRow[],
@@ -112,10 +113,11 @@ export function chooseConnection(
   }
   let closest: string | null = null;
   const usable = connections.filter((c) => c.enabled && !c.removedAt);
-  for (const own of [false, true]) {
-    const candidates = usable.filter((c) =>
-      own ? c.ownerId !== null && c.ownerId === forUserId : c.ownerId === null,
-    );
+  for (const candidates of [
+    usable.filter((c) => c.ownerId === null && !isInstallation(c)),
+    usable.filter((c) => c.ownerId !== null && c.ownerId === forUserId),
+    usable.filter(isInstallation),
+  ]) {
     const fitting = candidates.filter((c) => fitProblem(agent, c) === null);
     const [first] = fitting;
     if (fitting.length > 1)

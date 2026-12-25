@@ -1,4 +1,5 @@
 import { machineFor } from "../helpers/machine";
+import { seedModels } from "../helpers/model-settings";
 import { eq } from "drizzle-orm";
 import { expect, test, type Page } from "@playwright/test";
 import * as s from "@lictory/core/db/schema";
@@ -213,6 +214,7 @@ test("an item has tabs only where the Factory is on, and starts an agent from it
     users: ["Ada Lovelace"],
   });
   await seedAgent(seeded, "Forge");
+  await seedModels(seeded, "anthropic-messages");
   await seedMachine(seeded, "build-1");
   const workItemId = crypto.randomUUID();
   await seeded.command({

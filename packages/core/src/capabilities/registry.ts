@@ -51,6 +51,7 @@ import { factoryCapabilities } from "@lictory/core/capabilities/factory";
 import { connectorCapabilities } from "@lictory/core/capabilities/connectors";
 import { environmentCapabilities } from "@lictory/core/capabilities/environment";
 import { machineCapabilities } from "@lictory/core/capabilities/machines";
+import { sampleCapabilities } from "@lictory/core/capabilities/sample";
 import { liveWorkspaceCapabilities } from "@lictory/core/factory/workspaces/capabilities";
 import { modelCapabilities } from "@lictory/core/capabilities/models";
 import {
@@ -96,6 +97,7 @@ export const capabilities: readonly AnyCapability[] = [
     alsoPart: "work" as const,
   })),
   ...inPart("factory", machineCapabilities),
+  ...inPart("factory", sampleCapabilities),
   ...inPart("factory", environmentCapabilities),
   ...modelCapabilities,
   ...inPart("factory", liveWorkspaceCapabilities),

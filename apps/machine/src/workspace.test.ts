@@ -222,6 +222,29 @@ for (const patchOnly of [true, false]) {
   });
 }
 
+void test("saving the crew after the lead cannot replace the change about to publish", async () => {
+  const repo = repository();
+  const a = await attempt(repo);
+  await a.workspace.prepare(signal);
+  const path = join(a.sandbox.paths.data, "worktrees", "one");
+  a.git("worktree", "add", "-b", "one", path, "HEAD");
+  writeFileSync(join(path, "design.txt"), "alternative");
+  writeFileSync(join(a.sandbox.paths.workspace, "design.txt"), "chosen");
+  await a.workspace.commitRest("The chosen design");
+  await a.workspace.checkpoint();
+  const candidate = await a.workspace.checkpointMember({
+    id: "one",
+    branch: "one",
+    path,
+  });
+  const published = await a.workspace.publish();
+  assert.notEqual(published.headSha, candidate);
+  assert.equal(
+    git(repo.bare, "show", published.headSha + ":design.txt"),
+    "chosen",
+  );
+});
+
 void test("an isolated draft removes secrets without affecting the main draft", async () => {
   const repo = repository();
   const value = "sk-test-0123456789";

@@ -46,7 +46,7 @@ import {
 import { useCodeHosts } from "@lictory/platform/components/code/store";
 import {
   message,
-  providerLabels,
+  hostLabels as providerLabels,
   webhookRefusal,
 } from "@lictory/platform/components/code/parts";
 
@@ -72,7 +72,14 @@ export function CodeHostSettings() {
     replace?: CodeConnectionEntity;
   } | null>(null);
   const [webhook, setWebhook] = useState<Connected | null>(null);
-  const linkable = projects.filter((p) => !p.archivedAt && canManage(p.id));
+  const linkable = projects.filter(
+    (p) =>
+      !p.archivedAt &&
+      canManage(p.id) &&
+      !repositories.some(
+        (r) => r.provider === "lictory" && r.projectIds.includes(p.id),
+      ),
+  );
   return (
     <>
       <SettingsSection
