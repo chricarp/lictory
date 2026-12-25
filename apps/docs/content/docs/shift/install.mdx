@@ -25,10 +25,10 @@ To remove it:
 
 ## On a server
 
-|         | Needs                                                                                               | Memory | Free disk |
-| ------- | --------------------------------------------------------------------------------------------------- | ------ | --------- |
-| Hub     | Linux with systemd, Docker with Compose, curl, `gh` 2.67 or newer or `cosign`, and an HTTPS address | 1 GB   | 5 GB      |
-| Machine | Linux with systemd, Docker, git and curl                                                            | 4 GB   | 20 GB     |
+|         | Needs                                                                                                | Memory | Free disk |
+| ------- | ---------------------------------------------------------------------------------------------------- | ------ | --------- |
+| Hub     | Linux with systemd, Docker with Compose, curl, `gh` 2.102 or newer or `cosign`, and an HTTPS address | 1 GB   | 5 GB      |
+| Machine | Linux with systemd, Docker, git and curl                                                             | 4 GB   | 20 GB     |
 
 One server can be both to begin with. Keep them apart in production: a machine
 runs code nobody has read yet. Both need npm's registry, where the
@@ -44,8 +44,8 @@ Point a name such as `shift.example.com` at the server and open ports 80 and 443
 <ShiftCommand name="install" title="Install the hub" />
 
 `gh` confirms that Shift's release workflow built the file. If it does not, nothing
-is installed. It needs no account for that, but version 2.67 or newer: an older one
-can let a forged file pass. Ubuntu 24.04 has an older one, so take it from
+is installed. It needs no account for that, but version 2.102 or newer: an older one
+can accept a file it should refuse. Ubuntu 24.04 has an older one, so take it from
 [cli.github.com](https://cli.github.com).
 [With `cosign` instead](https://github.com/chricarp/lictory-shift/blob/main/shift/docs/security.md#what-a-release-is-made-of).
 
