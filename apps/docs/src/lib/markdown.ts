@@ -1,16 +1,13 @@
 import { renderPlaceholder } from "fumadocs-core/mdx-plugins/remark-llms.runtime";
 
 import { shiftForkNotice, shiftStatus } from "@lictory/ui/shift";
-
-import { bootstrap, commands, type CliCommand } from "@lictory/docs/lib/cli";
 import {
   shiftCommands,
-  shiftLinks,
-  shiftNoRelease,
-  shiftNoReleaseNote,
   type ShiftCommandName,
-  type ShiftLinkName,
-} from "@lictory/docs/lib/shift";
+} from "@lictory/ui/shift-release";
+
+import { bootstrap, commands, type CliCommand } from "@lictory/docs/lib/cli";
+import { shiftLinks, type ShiftLinkName } from "@lictory/docs/lib/shift";
 import { absoluteUrl, site } from "@lictory/docs/lib/site";
 import type { source } from "@lictory/docs/lib/source";
 
@@ -84,12 +81,11 @@ const renderers = {
   DirectPublishing: () => "",
   ReviewedChange: () => "",
   SpaceAccess: () => "",
-  ShiftCommand: ({ attributes }: Placeholder) => {
-    const { code, lang } = shiftCommands[attributes.name as ShiftCommandName];
-    return block(`${shiftNoRelease}:\n\n\`\`\`${lang}\n${code}\n\`\`\``);
-  },
+  ShiftCommand: ({ attributes }: Placeholder) =>
+    block(
+      `\`\`\`sh\n${shiftCommands[attributes.name as ShiftCommandName]}\n\`\`\``,
+    ),
   ShiftForkNotice: () => block(shiftForkNotice),
-  ShiftNoRelease: () => block(`> **${shiftNoRelease}.** ${shiftNoReleaseNote}`),
   ShiftLink: ({ attributes, children }: Placeholder) =>
     `[${children.trim()}](${shiftLinks[attributes.to as ShiftLinkName]})`,
   ShiftStatus: () =>

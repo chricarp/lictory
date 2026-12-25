@@ -6,6 +6,7 @@ import {
   shiftWork,
 } from "@lictory/marketing/components/shift/content";
 import { ShiftPage } from "@lictory/marketing/components/shift/shift-page";
+import { shiftDownloadPath } from "@lictory/marketing/lib/get-started";
 import { publicPageMetadata } from "@lictory/marketing/lib/public-metadata";
 import { absoluteUrl } from "@lictory/marketing/lib/site";
 import {
@@ -17,7 +18,6 @@ import { shift } from "@lictory/ui/shift";
 
 export const metadata = publicPageMetadata(shift.path, { ownImage: true });
 
-// No offer: there is no release to get yet.
 const softwareNode = {
   "@type": "SoftwareApplication",
   "@id": absoluteUrl(`${shift.path}#software`),
@@ -28,6 +28,7 @@ const softwareNode = {
   operatingSystem: "Linux (server, Docker); used in a web browser",
   license: "https://opensource.org/license/mit",
   isAccessibleForFree: true,
+  downloadUrl: absoluteUrl(shiftDownloadPath),
   publisher: { "@id": schemaIds.organization },
   featureList: [...shiftWork, ...Object.values(shiftProofs)].map(
     ({ body }) => body,

@@ -3,14 +3,9 @@ title: Install Shift
 description: Try Shift on your own computer with one command, or install the hub on a server and take the four steps to the first job.
 ---
 
-<Callout type="warn" title="No release yet">
-  The commands on this page download a release. There is none yet, so they do
-  not work today.
-</Callout>
-
 ## Try it
 
-On a computer with Docker:
+On a Linux computer or a Mac with Docker. Nobody has tried it on a Mac yet.
 
 <ShiftCommand name="try" title="Start a trial" />
 
@@ -30,10 +25,10 @@ To remove it:
 
 ## On a server
 
-|         | Needs                                                                                 | Memory | Free disk |
-| ------- | ------------------------------------------------------------------------------------- | ------ | --------- |
-| Hub     | Linux with systemd, Docker with Compose, curl, `gh` or `cosign`, and an HTTPS address | 1 GB   | 5 GB      |
-| Machine | Linux with systemd, Docker, git and curl                                              | 4 GB   | 20 GB     |
+|         | Needs                                                                                      | Memory | Free disk |
+| ------- | ------------------------------------------------------------------------------------------ | ------ | --------- |
+| Hub     | Linux with systemd, Docker with Compose, curl, `gh` 2.49 or `cosign`, and an HTTPS address | 1 GB   | 5 GB      |
+| Machine | Linux with systemd, Docker, git and curl                                                   | 4 GB   | 20 GB     |
 
 One server can be both to begin with. Keep them apart in production: a machine
 runs code nobody has read yet. Both need npm's registry, where the
@@ -48,8 +43,10 @@ Point a name such as `shift.example.com` at the server and open ports 80 and 443
 
 <ShiftCommand name="install" title="Install the hub" />
 
-`gh` confirms that Shift's release workflow built the file; it needs no account
-for that. If it does not, nothing is installed. The setup starts the hub,
+`gh` confirms that Shift's release workflow built the file. If it does not, nothing
+is installed. It needs no account for that, but version 2.49 or newer. Ubuntu 24.04
+has an older one: take it from [cli.github.com](https://cli.github.com). The setup
+starts the hub,
 PostgreSQL and a proxy that gets its own certificate, prints a link for the first
 owner and schedules a [backup](/shift/operate#back-up) every night at 03:00.
 
@@ -70,6 +67,12 @@ Open the link. It works once.
 
 </Step>
 </Steps>
+
+### Only for your team, with Tailscale
+
+End the command with `sudo sh setup.sh --tailscale` instead. The hub is then on your
+[tailnet](https://tailscale.com/docs), without a public address or an open port.
+[What it needs](/shift/machines#a-private-network-with-tailscale).
 
 ### Your own PostgreSQL
 

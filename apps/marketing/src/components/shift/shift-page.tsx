@@ -9,13 +9,17 @@ import {
   shiftNight,
   shiftProofs,
   shiftReasons,
+  shiftTry,
   shiftWork,
 } from "@lictory/marketing/components/shift/content";
 import { MarketingFooter } from "@lictory/marketing/components/marketing/chrome";
 import { CtaLink } from "@lictory/marketing/components/marketing/cta-link";
 import { MarketingHeader } from "@lictory/marketing/components/marketing/header";
 import type { CtaTracking } from "@lictory/marketing/lib/cta-analytics";
-import { shiftDocsUrl } from "@lictory/marketing/lib/get-started";
+import {
+  shiftDocsUrl,
+  shiftDownloadPath,
+} from "@lictory/marketing/lib/get-started";
 import { shift, shiftForkNotice, shiftStatus } from "@lictory/ui/shift";
 
 // /shift: server-rendered without client components, so the published page
@@ -90,20 +94,20 @@ function Actions({ placement }: { placement: CtaTracking["placement"] }) {
   return (
     <>
       <CtaLink
-        href={shiftDocsUrl}
-        tracking={{ cta: "shift_docs", placement, page: "shift" }}
+        href={shiftDownloadPath}
+        tracking={{ cta: "shift_download", placement, page: "shift" }}
         size="lg"
       >
-        Read the docs
+        Download Shift
         <ArrowRight aria-hidden className="size-4" />
       </CtaLink>
       <CtaLink
-        href={shift.repositoryUrl}
-        tracking={{ cta: "shift_github", placement, page: "shift" }}
+        href={shiftDocsUrl}
+        tracking={{ cta: "shift_docs", placement, page: "shift" }}
         size="lg"
         variant="secondary"
       >
-        Source code
+        Read the docs
       </CtaLink>
     </>
   );
@@ -125,7 +129,7 @@ function Hero() {
             <Actions placement="hero" />
           </div>
           <p className="cta-next-step">
-            {shift.license} licensed. New, no release yet:{" "}
+            {shift.license} licensed. New:{" "}
             <a href="#status" className="section-intro-link">
               where it stands
             </a>
@@ -268,8 +272,7 @@ function Proofs() {
           <p className="marker">Tests</p>
           <h2 id="proof-title">Try to break it</h2>
           <p className="section-intro">
-            Three tests, and what they look like. They need an installation, and
-            there is no release yet.
+            Three tests for your own installation, and what they look like.
           </p>
         </div>
         <ol>
@@ -394,10 +397,8 @@ function FinalCta() {
   return (
     <section aria-labelledby="start-title" className="final-cta site-width">
       <div>
-        <h2 id="start-title">Read it before you run it</h2>
-        <p>
-          There is no release yet. The docs say what holds and what does not.
-        </p>
+        <h2 id="start-title">{shiftTry.title}</h2>
+        <p>{shiftTry.lead}</p>
         <p className="shift-notice">{shiftForkNotice}</p>
       </div>
       <div>

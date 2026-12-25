@@ -32,7 +32,6 @@ const docs = defineDocs({
           "ShiftCommand",
           "ShiftForkNotice",
           "ShiftLink",
-          "ShiftNoRelease",
           "ShiftStatus",
         ],
       },

@@ -7,6 +7,7 @@ const pages = [
   "/",
   "/download",
   "/shift",
+  "/shift/download",
   "/guides/requirements-review",
   "/compare/jira",
 ];

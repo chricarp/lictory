@@ -3,8 +3,6 @@ title: Machines
 description: Add Linux machines to Shift, see how many jobs each runs, set what jobs can reach and connect through a company network.
 ---
 
-<ShiftNoRelease />
-
 A **machine** takes jobs from the hub and runs each in a container of its own. It
 only calls out. Nothing connects to it.
 
@@ -90,6 +88,24 @@ that was refused.
 - **No internet.** Copy both images to a registry of yours. Set `SHIFT_IMAGE` in
   `.env` and add machines with `--image`. Without an npm registry of your own, build
   an image that has the coding agents.
+
+## A private network with Tailscale
+
+People and machines anywhere reach a hub that the internet does not see.
+
+1. [Install Tailscale](https://tailscale.com/download) on the hub's server and run
+   `sudo tailscale up`. Turn on
+   [MagicDNS and HTTPS](https://login.tailscale.com/admin/dns) for the tailnet.
+2. In `/opt/lictory-shift`, run `sudo sh setup.sh --tailscale`. The address is the
+   server's name there, such as `https://shift.tail1234.ts.net`.
+3. Put the machines into the tailnet, then [add them](#add-a-machine).
+
+- Tailscale's rules decide which devices reach the hub. Allow its port 443 to your
+  team and your machines.
+- Jobs reach the hub and nothing else in the tailnet, unless you name a host.
+- Code hosts outside cannot call back. Shift asks them every two minutes instead.
+- To leave, run `sudo sh setup.sh https://shift.example.com --proxy`, then the
+  install command again on each machine.
 
 ## Pools
 

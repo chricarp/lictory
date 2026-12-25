@@ -1,4 +1,7 @@
-import { downloadPath } from "@lictory/marketing/lib/get-started";
+import {
+  downloadPath,
+  shiftDownloadPath,
+} from "@lictory/marketing/lib/get-started";
 
 // The header's live state, on the server-rendered markup
 // (components/marketing/header.tsx): a hairline once the page scrolls, the
@@ -9,7 +12,9 @@ import { downloadPath } from "@lictory/marketing/lib/get-started";
 export function pageNavHref(pathname: string) {
   if (pathname === "/guides" || pathname.startsWith("/guides/"))
     return "/guides";
-  return pathname === downloadPath ? downloadPath : null;
+  return pathname === downloadPath || pathname === shiftDownloadPath
+    ? pathname
+    : null;
 }
 
 export function enhanceHeader(header: HTMLElement, pathname: string) {
