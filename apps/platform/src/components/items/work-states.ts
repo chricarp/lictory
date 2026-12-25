@@ -81,7 +81,9 @@ export function useWorkStateOf(projectId: string) {
       // What needs a person first, then what works, then the newest.
       const conversation =
         conversations.find((c) =>
-          [...c.sessions, ...c.reviews].some((s) => s.status === "waiting"),
+          [...c.sessions, ...c.reviews].some(
+            (s) => s.status === "waiting" && !s.waitingForTasks,
+          ),
         ) ??
         conversations.find((c) => isActive(c.latest)) ??
         conversations[0];

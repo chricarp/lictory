@@ -74,6 +74,7 @@ void test("the web capability uses only the signed-in person and their login", a
       ),
     );
     assert.deepEqual(await invoke(signed, "sessionWorkspace", input), {
+      configured: true,
       available: true,
       reason: null,
       keepOpen: false,
@@ -134,12 +135,15 @@ void test("no admin override, foreign tenant, token, review or disabled installa
     );
   }
   const off = { ...hub, domain: undefined };
-  assert.equal((await sessionWorkspace(off, person)).available, false);
+  const disabled = await sessionWorkspace(off, person);
+  assert.equal(disabled.configured, false);
+  assert.equal(disabled.available, false);
   await assert.rejects(ticket(off, person), /domain/);
   await db
     .update(s.agentSession)
     .set({ readOnly: true })
     .where(eq(s.agentSession.id, job.id));
+  assert.equal((await sessionWorkspace(hub, person)).configured, true);
   await assert.rejects(ticket(hub, person), /Review/);
 });
 

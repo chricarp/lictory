@@ -16,6 +16,8 @@ const session = (over: Partial<WorkSession> = {}): WorkSession => ({
   parentSessionId: null,
   readOnly: false,
   agentCount: 1,
+  startedBySessionId: null,
+  waitingForTasks: null,
   approvals: [],
   waitingFor: null,
   error: null,
@@ -104,6 +106,22 @@ void describe("what the header says and offers next", () => {
     assert.equal(state({ agreed: true }).says, "Ready to build");
     assert.equal(state({ heldBy: "Cursor" }).says, "Cursor is working");
     assert.equal(state({ archived: true, change: change() }).next, null);
+  });
+
+  void test("a lead waiting for tasks has no request for a person", () => {
+    const sessions = [
+      session({
+        status: "waiting",
+        waitingForTasks: { mode: "all", until: "2026-01-02T00:00:00Z" },
+      }),
+    ];
+    assert.equal(whole({ sessions }).turn, "agent");
+    assert.deepEqual(state({ sessions }), {
+      says: "Waiting for tasks",
+      next: "Stop",
+      tab: "activity",
+    });
+    assert.equal(state({ sessions, mine: () => false }).next, null);
   });
 
   void test("while the agent works or waits", () => {

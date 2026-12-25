@@ -108,8 +108,6 @@ import {
 } from "@lictory/core/factory/store";
 import { sessionCardId, stableId } from "@lictory/core/factory/thread-ids";
 import { readChannelAccess } from "@lictory/core/channels/access";
-import { platformUrl } from "@lictory/core/lib/auth-base-url";
-import { paths as appPaths } from "@lictory/core/lib/paths";
 import { limitsOf } from "@lictory/core/factory/task-limits";
 import {
   checkReopen,

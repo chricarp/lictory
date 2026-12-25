@@ -173,8 +173,10 @@ export async function live(tx: Tx, target: Target) {
 }
 
 export async function sessionWorkspace(hub: Installation, target: Target) {
+  let configured = false;
   try {
     origin(hub, target.sessionId);
+    configured = true;
     return await factoryWrite(hub.db, target.organizationId, async (tx) => {
       const { attemptId } = await live(tx, target);
       const i = s.agentSessionInput;
@@ -192,6 +194,7 @@ export async function sessionWorkspace(hub: Installation, target: Target) {
         .orderBy(desc(i.sequence))
         .limit(1);
       return {
+        configured,
         available: true,
         reason: null,
         keepOpen: last?.data.open === true,
@@ -202,6 +205,7 @@ export async function sessionWorkspace(hub: Installation, target: Target) {
   } catch (error) {
     if (!(error instanceof DomainError)) throw error;
     return {
+      configured,
       available: false,
       reason: error.message,
       keepOpen: false,

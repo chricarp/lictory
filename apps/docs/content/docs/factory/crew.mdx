@@ -56,12 +56,60 @@ To ask for a different solution, select **Use this one** and confirm with
 The lead integrates the solution and runs checks again on the final branch.
 Review that change before merging.
 
+## Start tasks on separate machines
+
+A crew works inside one session. For work that benefits from separate
+machines, open the lead under **Agents** and turn on **May start tasks for
+other agents** under **Crew**. The owner can do this for a machine agent
+with write access. Turn it off to prevent new tasks.
+
+Ask the lead to split the work, for example “Have Builder index product
+names and Tester check the order of tied results in separate tasks.”
+Each task gets a sub-item in the same project, a branch and a session.
+Each running task uses a machine slot and its agent’s model budget.
+
+In **Activity**, look under **Tasks** for the agent, machine, branch and
+result. On a phone, tap the task count. Open a task to read its conversation
+or give instructions. Follow **Part of** to return to the lead.
+
+**Waiting for tasks** means the lead has saved its work and released its
+machine. The other tasks can keep running. The lead resumes after one or
+all finish, or when the wait expires. If a task fails, open it to see why.
+The lead usually brings the branches it chooses into one pull request.
+A finished session doesn’t mark the sub-item Done.
+
+When you stop the lead, the confirmation includes its open tasks by
+default. Clear that checkbox to let them keep running independently.
+If the lead finishes or fails while tasks are still open, choose **Stop
+tasks** in **Activity** to end those tasks. The lead’s result stays as it is.
+
+**Not merged** means the lead’s final change didn’t include that task’s
+branch. Open the task to inspect its work before deciding what to keep.
+
+### Set limits for new tasks
+
+Administrators can change **Task limits** in **Organization settings →
+Spend and budgets**. Each new lead and all its descendants share the limits
+in effect when the lead starts. Existing work keeps its limits.
+
+| Limit                 | Default | What counts                                                                              |
+| --------------------- | ------: | ---------------------------------------------------------------------------------------- |
+| Tasks in total        |      20 | Every task started below the lead, even after it ends. Set to 0 to prevent new tasks.    |
+| Open at once          |      10 | Queued, starting, running and waiting tasks below the lead.                              |
+| Levels below the lead |       2 | The lead starts tasks and those agents can start their own. Set to 1 for the lead alone. |
+| Waits for results     |      30 | How many times agents can release a machine to wait for tasks.                           |
+| Minutes of work       |   1,440 | Combined working time on all machines, including the lead and retries.                   |
+
+Choose **Save limits** to apply changes. To return to the original values,
+choose **Restore defaults**, then **Save limits**.
+
 ## Open the live workspace
 
 On installations with a workspace domain, open **Workspace** while the task
 runs on a machine to inspect its files, terminal and changes. If the browser
-blocks the embedded view, choose **Open in its own tab**. Open it from the
-task each time. The address works once.
+can’t display it inside the task, choose **Open the workspace** to open a
+separate tab. When the embedded view is available, **Open in its own tab**
+does the same. Open it from the task each time. The address works once.
 
 Choose **Keep open for an hour** before the agent finishes if you need more
 time. Choose **Close when the agent finishes** to undo that request.
@@ -70,7 +118,7 @@ time. Choose **Close when the agent finishes** to undo that request.
 
 Each agent uses its own model access and budget. A personal plan or
 connection requires the same owner for the whole crew. A read-only agent
-cannot join work that writes. All members share the machine slot, time
+cannot join work that writes. Members of the same crew share the machine slot, time
 limit and workspace access of the session. Running several models can cost
 more even when they finish sooner.
 

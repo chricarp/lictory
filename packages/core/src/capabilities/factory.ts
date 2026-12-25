@@ -1278,7 +1278,10 @@ const runResponsibilityCapability = defineCapability({
 
 const taskSettings = {
   surfaces: webOnly,
-  humanOnly: { reason: "autonomy", where: "Organization settings → Factory" },
+  humanOnly: {
+    reason: "autonomy",
+    where: "Organization settings → Spend and budgets",
+  },
 } as const;
 const taskTools = [
   defineCapability({
@@ -1313,11 +1316,39 @@ const taskTools = [
     input: z.object({
       organizationId,
       agentId,
-      prompt: z.string().trim().min(1).max(20000),
-      title: z.string().trim().min(1).max(120).optional(),
-      from: z.enum(["saved", "base"]).default("saved"),
-      pullRequest: z.boolean().default(false),
-      mutationId: z.uuid().optional(),
+      prompt: z
+        .string()
+        .trim()
+        .min(1)
+        .max(20000)
+        .describe(
+          "The whole task: goal, limits and how to check the result. The other agent does not see this conversation.",
+        ),
+      title: z
+        .string()
+        .trim()
+        .min(1)
+        .max(120)
+        .optional()
+        .describe("Name of the sub-item. Without it, the prompt names it."),
+      from: z
+        .enum(["saved", "base"])
+        .default("saved")
+        .describe(
+          "saved: start from this session's last saved work. base: start from the project's base branch.",
+        ),
+      pullRequest: z
+        .boolean()
+        .default(false)
+        .describe(
+          "true: the task opens its own pull request. false: you merge its branch into your work.",
+        ),
+      mutationId: z
+        .uuid()
+        .optional()
+        .describe(
+          "Your own id for this request. Send the same one again to retry without starting a second task.",
+        ),
     }),
     async run(ctx, { from, pullRequest, ...input }) {
       let outcome: MutationOutcome | undefined;
@@ -1356,8 +1387,18 @@ const taskTools = [
     surfaces: everywhere,
     input: z.object({
       organizationId,
-      mode: z.enum(["all", "next"]).default("all"),
-      timeoutSeconds: z.int().min(1).max(86400).default(3600),
+      mode: z
+        .enum(["all", "next"])
+        .default("all")
+        .describe(
+          "all: wait until every open task ends. next: wait until one more ends.",
+        ),
+      timeoutSeconds: z
+        .int()
+        .min(1)
+        .max(86400)
+        .default(3600)
+        .describe("Resume after this many seconds even if tasks still run."),
     }),
     run: (ctx, input) => waitForAgentTasks(ctx.db, actor(ctx), input),
   }),

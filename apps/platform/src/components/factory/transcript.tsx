@@ -146,6 +146,16 @@ export const TranscriptRow = memo(function TranscriptRow({
         />
       );
   }
+  if (
+    item.kind === "tool" &&
+    session.taskCount > 0 &&
+    item.result &&
+    !(item.result.data as Data).isError &&
+    /(?:^|[_.:])(startAgentTask|waitForAgentTasks|listAgentTasks)$/.test(
+      str((item.call.data as Data).name),
+    )
+  )
+    return null;
   if (item.kind === "tool")
     return <ToolRow call={item.call} result={item.result} />;
   const { event } = item;
@@ -315,6 +325,13 @@ export const TranscriptRow = memo(function TranscriptRow({
         </Line>
       );
     case "status": {
+      if (data.phase === "tasks")
+        return (
+          <Line icon={<Play />}>
+            The wait ended. The lead can review the task results.
+          </Line>
+        );
+      if (data.phase === "parked" && session.waitingForTasks) return null;
       if (!str(data.message)) return null;
       // A person's own act (started, interrupted, canceled, retried) is a
       // decision in the conversation, not log noise: it reads at message

@@ -1,3 +1,4 @@
+import { OrganizationTaskLimits } from "./task-limits";
 import { useState } from "react";
 import { ChartColumn, Gauge, Plus, RefreshCw } from "lucide-react";
 import { callCapability } from "@lictory/core/capabilities/client";
@@ -218,6 +219,7 @@ export function OrganizationSpend() {
           />
         )}
       </SettingsSection>
+      {isAdmin && <OrganizationTaskLimits />}
     </>
   );
 }

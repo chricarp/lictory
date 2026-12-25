@@ -58,6 +58,8 @@ export type WorkSession = Pick<
   | "saved"
   | "mayPublish"
   | "parked"
+  | "waitingForTasks"
+  | "startedBySessionId"
   | "waitingFor"
   | "error"
   | "startedByPolicy"
@@ -143,7 +145,7 @@ export function workState<S extends WorkSession, C extends WorkChange>(
   const mayDecide = facts.canReview ? "you" : "others";
   const waiting =
     parts.find((s) => s.approvals.length > 0) ??
-    parts.find((s) => s.status === "waiting");
+    parts.find((s) => s.status === "waiting" && !s.waitingForTasks);
   if (facts.question && !waiting?.approvals.length)
     return {
       label: `${facts.question.from} has a question`,
@@ -315,6 +317,13 @@ function workingState<S extends WorkSession>(
     tab: "activity" as const,
     sessionId: session.id,
   };
+  if (session.status === "waiting" && session.waitingForTasks)
+    return {
+      ...place,
+      label: "Waiting for tasks",
+      turn: "agent",
+      tone: "info",
+    };
   const noMachine =
     session.status === "queued" &&
     !session.waitingFor &&
@@ -406,8 +415,9 @@ function finishedState<S extends WorkSession>(
   return {
     label: `${name} finished`,
     turn,
-    detail:
-      session.agentCount > 1
+    detail: session.startedBySessionId
+      ? "Part of another task"
+      : session.agentCount > 1
         ? "No pull request from the lead"
         : "It changed no code",
     tone: "success",

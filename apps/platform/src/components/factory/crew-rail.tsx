@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { type ReactNode, useEffect, useRef, useState } from "react";
 import { ChevronRight, CircleStop, GitFork } from "lucide-react";
 import { agentSession } from "@lictory/core/contracts/state-machines";
 import { callCapability } from "@lictory/core/capabilities/client";
@@ -128,6 +128,8 @@ function State({ member }: { member: Member }) {
 }
 
 export function CrewRail({
+  taskRows,
+  workingTasks,
   members,
   session,
   selected,
@@ -136,7 +138,9 @@ export function CrewRail({
 }: {
   members: readonly Member[];
   session: SessionEntity;
-  selected: Member;
+  selected?: Member;
+  taskRows: ReactNode;
+  workingTasks: number;
   onSelect: (m: Member) => void;
   steer: boolean;
 }) {
@@ -145,8 +149,18 @@ export function CrewRail({
   const [open, setOpen] = useState(false);
   const [pending, setPending] = useState<string>();
   const generation = session.generation ?? 0;
-  const summary = crewSummary(
-    members.filter((m) => m.generation === generation),
+  const currentMembers = members.filter((m) => m.generation === generation);
+  const summary = crewSummary(currentMembers);
+  const count = session.taskCount ?? 0;
+  const taskSummary = `Tasks ${count} · ${workingTasks} working`;
+  const taskList = count > 0 && (
+    <section
+      aria-label="Tasks"
+      className="pt-2 not-first:mt-1 not-first:border-t"
+    >
+      <h3 className="px-2 py-1 text-xs font-semibold">{taskSummary}</h3>
+      {taskRows}
+    </section>
   );
   const rows = crewTree(members);
   const stop = async (m: Member) => {
@@ -170,7 +184,7 @@ export function CrewRail({
   const tree = (sheet: boolean) => (
     <div className="space-y-1">
       {rows.map(({ member: m, depth }, i) => {
-        const current = memberKey(m) === memberKey(selected);
+        const current = !!selected && memberKey(m) === memberKey(selected);
         const prior = m.generation !== generation;
         return (
           <div key={memberKey(m)}>
@@ -276,15 +290,20 @@ export function CrewRail({
   return (
     <>
       <aside
-        aria-label="Crew"
+        aria-label={selected ? "Crew" : "Tasks"}
         data-crew=""
         className="order-last hidden w-64 shrink-0 overflow-y-auto border-l bg-tray/50 px-2 pb-3 @min-[680px]/session:block"
       >
-        <p className="flex items-center justify-between px-2 py-3 text-xs text-muted-foreground">
-          <strong className="font-semibold text-foreground">Crew</strong>
-          {summary}
-        </p>
-        {tree(false)}
+        {selected && (
+          <>
+            <p className="flex items-center justify-between px-2 py-3 text-xs text-muted-foreground">
+              <strong className="font-semibold text-foreground">Crew</strong>
+              {summary}
+            </p>
+            {tree(false)}
+          </>
+        )}
+        {taskList}
       </aside>
       <div className="shrink-0 border-b px-3 py-1 @min-[680px]/session:hidden">
         <Button
@@ -292,26 +311,33 @@ export function CrewRail({
           className="w-full justify-between"
           onClick={() => setOpen(true)}
         >
-          <span className="flex min-w-0 items-center gap-2">
-            <AgentAvatar
-              agent={identity(selected, session, agentById)}
-              size={16}
-            />
-            <span className="truncate">{selected.name}</span>
-          </span>
+          {selected && (
+            <span className="flex min-w-0 items-center gap-2">
+              <AgentAvatar
+                agent={identity(selected, session, agentById)}
+                size={16}
+              />
+              <span className="truncate">{selected.name}</span>
+            </span>
+          )}
           <span className="flex shrink-0 items-center gap-1 text-xs text-muted-foreground">
-            {summary}
+            {selected
+              ? count
+                ? `${currentMembers.length} ${currentMembers.length === 1 ? "agent" : "agents"} · ${count} ${count === 1 ? "task" : "tasks"}`
+                : summary
+              : taskSummary}
             <ChevronRight aria-hidden className="size-3.5" />
           </span>
         </Button>
         {open && (
           <Dialog
-            title="Crew"
-            description={summary}
+            title={selected ? (count ? "Crew and tasks" : "Crew") : taskSummary}
+            description={selected ? summary : undefined}
             onClose={() => setOpen(false)}
             width="max-w-sm"
           >
-            <div data-crew="">{tree(true)}</div>
+            {selected && <div data-crew="">{tree(true)}</div>}
+            {selected ? taskList : taskRows}
           </Dialog>
         )}
       </div>

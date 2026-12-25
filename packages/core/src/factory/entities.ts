@@ -305,6 +305,7 @@ export function sessionEntity(
     rootSessionId: row.rootSessionId ?? row.id,
     taskCount: row.taskCount,
     openTaskCount: row.openTaskCount,
+    ...(row.taskCount > 0 && { integratedItems: row.integratedItems }),
     waitingForTasks: row.taskWait
       ? { mode: row.taskWait.mode, until: row.taskWait.until }
       : null,

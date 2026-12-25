@@ -233,15 +233,15 @@ A project's Definition of Done (what must be true before work is Done; Lictory's
 
 Only inside a machine session allowed to start tasks. Create a sub-item in this project and start an agent the original requester may use on its own branch. Start from the last saved work or the base branch. By default the lead merges the result and opens the only pull request. Reuse mutationId to retry.
 
-| Field            | Type                | Required | Description                                           |
-| ---------------- | ------------------- | -------- | ----------------------------------------------------- |
-| `organizationId` | string              | Yes      | Exact organization id or slug from listOrganizations. |
-| `agentId`        | string              | Yes      | Agent id (see listAgents).                            |
-| `prompt`         | string              | Yes      |                                                       |
-| `title`          | string              |          |                                                       |
-| `from`           | `"saved"`, `"base"` |          |                                                       |
-| `pullRequest`    | boolean             |          |                                                       |
-| `mutationId`     | id                  |          |                                                       |
+| Field            | Type                | Required | Description                                                                                               |
+| ---------------- | ------------------- | -------- | --------------------------------------------------------------------------------------------------------- |
+| `organizationId` | string              | Yes      | Exact organization id or slug from listOrganizations.                                                     |
+| `agentId`        | string              | Yes      | Agent id (see listAgents).                                                                                |
+| `prompt`         | string              | Yes      | The whole task: goal, limits and how to check the result. The other agent does not see this conversation. |
+| `title`          | string              |          | Name of the sub-item. Without it, the prompt names it.                                                    |
+| `from`           | `"saved"`, `"base"` |          | saved: start from this session's last saved work. base: start from the project's base branch.             |
+| `pullRequest`    | boolean             |          | true: the task opens its own pull request. false: you merge its branch into your work.                    |
+| `mutationId`     | id                  |          | Your own id for this request. Send the same one again to retry without starting a second task.            |
 
 ```json title="startAgentTask arguments"
 {
@@ -274,11 +274,11 @@ Inside a lead session, list its direct tasks with state, summary, change, branch
 
 Inside a lead session, wait for all open tasks or the next one to finish, fail or stop. If waiting, end this turn now. Lictory saves the conversation, releases the machine and resumes with results and branches at completion or the deadline.
 
-| Field            | Type              | Required | Description                                           |
-| ---------------- | ----------------- | -------- | ----------------------------------------------------- |
-| `organizationId` | string            | Yes      | Exact organization id or slug from listOrganizations. |
-| `mode`           | `"all"`, `"next"` |          |                                                       |
-| `timeoutSeconds` | integer           |          |                                                       |
+| Field            | Type              | Required | Description                                                           |
+| ---------------- | ----------------- | -------- | --------------------------------------------------------------------- |
+| `organizationId` | string            | Yes      | Exact organization id or slug from listOrganizations.                 |
+| `mode`           | `"all"`, `"next"` |          | all: wait until every open task ends. next: wait until one more ends. |
+| `timeoutSeconds` | integer           |          | Resume after this many seconds even if tasks still run.               |
 
 ```json title="waitForAgentTasks arguments"
 {

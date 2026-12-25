@@ -1,3 +1,4 @@
+import { Switch } from "@lictory/ui/switch";
 import { useState } from "react";
 import {
   ArrowDown,
@@ -342,6 +343,24 @@ export function AgentCrew({
   editable: boolean;
 }) {
   const [edit, setEdit] = useState(false);
+  const { organization } = useWorkspace();
+  const [busy, setBusy] = useState(false);
+  const [problem, setProblem] = useState<string>();
+  async function allowTasks(mayStartTasks: boolean) {
+    setBusy(true);
+    setProblem(undefined);
+    try {
+      await callCapability("updateAgent", {
+        organizationId: organization.id,
+        agentId: agent.id,
+        mayStartTasks,
+      });
+    } catch (e) {
+      setProblem((e as Error).message);
+    } finally {
+      setBusy(false);
+    }
+  }
   const plan = { way: agent.way ?? "solo", crew: agent.crew ?? [] };
   return (
     <>
@@ -368,6 +387,34 @@ export function AgentCrew({
             <MemberLabel key={choice} choice={choice} />
           ))}
         </li>
+        {agent.access === "write" && (
+          <li className="space-y-1 px-3.5 py-3 text-[13px]">
+            <div className="flex items-center justify-between gap-3">
+              <span className="font-medium">
+                May start tasks for other agents
+              </span>
+              {editable ? (
+                <Switch
+                  aria-label="May start tasks for other agents"
+                  checked={agent.mayStartTasks ?? false}
+                  disabled={busy}
+                  onCheckedChange={allowTasks}
+                />
+              ) : (
+                <span>{agent.mayStartTasks ? "On" : "Off"}</span>
+              )}
+            </div>
+            <p className="text-xs leading-5 text-muted-foreground">
+              Each task gets its own branch and uses a machine slot and model
+              budget.
+            </p>
+            {problem && (
+              <p role="alert" className="text-xs text-destructive">
+                {problem}
+              </p>
+            )}
+          </li>
+        )}
       </Panel>
       {edit && <EditCrew agent={agent} onClose={() => setEdit(false)} />}
     </>

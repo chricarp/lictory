@@ -71,10 +71,11 @@ export function useFactory() {
   }, [directory, sessionRows, sessionsResult.type]);
 }
 
-export function useSession(sessionId: string) {
+export function useSession(sessionId: string, enabled = true) {
   const { organization } = useWorkspace();
   const [row, result] = useQuery(
     queries.factorySession({ organizationId: organization.id, sessionId }),
+    { enabled },
   );
   return {
     session: (row as Row | undefined)?.data as SessionEntity | undefined,
@@ -153,4 +154,47 @@ export function useMembers(sessionId: string, enabled = true) {
     [rows],
   );
   return { members, complete: result.type === "complete" };
+}
+
+// Older tasks can fall outside the recent sessions window. Nested tasks
+// may share the root item as a parent when the lead is itself a subtask.
+export function useAgentTasks(
+  lead: SessionEntity,
+  recent: readonly SessionEntity[],
+) {
+  const { organization, items } = useWorkspace();
+  const rootId = lead.rootSessionId ?? lead.id;
+  const count = lead.taskCount ?? 0;
+  const current = count
+    ? recent.filter((s) => s.startedBySessionId === lead.id)
+    : [];
+  const missing = current.length < count;
+  const { session: root } = useSession(rootId, missing && rootId !== lead.id);
+  const itemIds = missing
+    ? items
+        .filter(
+          (i) =>
+            i.parentId &&
+            (i.parentId === lead.workItemId ||
+              i.parentId === root?.workItemId) &&
+            !current.some((s) => s.workItemId === i.id),
+        )
+        .slice(0, 100)
+        .map((i) => i.id)
+    : [];
+  const [rows] = useQuery(
+    queries.workItemSessions({
+      organizationId: organization.id,
+      workItemIds: itemIds,
+    }),
+    { enabled: !!itemIds.length },
+  );
+  const tasks = new Map(current.map((s) => [s.id, s]));
+  for (const row of (rows ?? []) as readonly Row[]) {
+    const s = row.data as SessionEntity;
+    if (s.startedBySessionId === lead.id) tasks.set(s.id, s);
+  }
+  return [...tasks.values()].sort((a, b) =>
+    a.createdAt.localeCompare(b.createdAt),
+  );
 }
