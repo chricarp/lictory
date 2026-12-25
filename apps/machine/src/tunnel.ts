@@ -24,10 +24,12 @@ import {
   type SignInResult,
 } from "@lictory/machine-protocol/sign-ins";
 import { PassThrough, Writable } from "node:stream";
-import type { Attempt } from "@lictory/machine/attempt";
-import type { Engine } from "@lictory/machine/engine/engine";
+
 import { reason } from "@lictory/machine/log";
 import type { SignIns } from "@lictory/machine/sign-ins";
+
+type Engine = { readonly address: string; pair(ttl: number): Promise<unknown> };
+type Attempt = { engine: Engine | null; workspaceSignal: AbortSignal };
 
 // Pair inside the supervisor. The browser only ever sees Lictory's cookie. Cache by
 // engine object (not port, which can be reused) and by digest of the workspace grant.
@@ -224,10 +226,11 @@ function connect(
     const ack = (err?: Error | null) => (err ? reset() : send(f.ack, id));
     let queued = 0;
     const flow = () => {
-      if (queued || window.full) (ws ?? response)?.pause();
-      else (ws ?? response)?.resume();
+      if (queued || window.full) (ws ?? response)?.pause?.();
+      else (ws ?? response)?.resume?.();
     };
     const forward = (chunk: Buffer, binary = true) => {
+      if (window.full && ws && !ws.pause) return reset();
       window.send(chunk.length);
       const type = binary ? f.data : f.text;
       // On a slow tunnel only who fills it waits, until this much of it is gone.
@@ -253,6 +256,8 @@ function connect(
         }
         if (type !== f.data && type !== f.text) return reset();
         if (ws) ws.send(body, { binary: type === f.data }, ack);
+        else if (input.method === "GET" || input.method === "HEAD")
+          return reset();
         else if (http) http.write(body, ack);
         else reset();
       },

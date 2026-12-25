@@ -165,6 +165,10 @@ async function turn(prompt) {
   const attempt = process.env.LICTORY_ATTEMPT ?? "none";
   for (const step of JSON.parse(block[1])) {
     if (canceled) return;
+    if (step.crew)
+      await (
+        await import("./crew-agent.mjs")
+      ).act({ step, prompt, say, server: servers["t3-code"], usage });
     if (step.say) say(step.say);
     if (step.recall) {
       // The engine can resume the native thread or replay its history into

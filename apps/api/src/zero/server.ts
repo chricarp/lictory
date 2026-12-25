@@ -233,6 +233,7 @@ const queryParts: Record<QueryName, Part | null> = {
   workItemSessions: "factory",
   factorySession: "factory",
   factorySessionEvents: "factory",
+  factorySessionMembers: "factory",
   codeHosts: "factory",
   codeList: "factory",
   codePullRequest: "factory",

@@ -61,6 +61,7 @@ import {
   updateSession,
   type SessionRow,
 } from "@lictory/core/factory/store";
+import { trackMembers } from "@lictory/core/factory/machines/members";
 import { closeBreaker } from "@lictory/core/gateway/breaker";
 import { endSignIn } from "@lictory/core/gateway/sign-ins";
 import { queueNotifications } from "@lictory/core/notifications/events";
@@ -70,6 +71,7 @@ import {
   nodeEventData,
   wholeRequest,
   type NodeEvent,
+  type SessionAgent,
 } from "@lictory/machine-protocol/events";
 import {
   savedRef,
@@ -121,7 +123,11 @@ const phase = (name: string, message?: unknown) => ({
   type: "status" as const,
   data: { phase: name, ...(message !== undefined && { message }) },
 });
-type Logged = { type: SessionEventType; data: Record<string, unknown> };
+type Logged = {
+  memberId?: string;
+  type: SessionEventType;
+  data: Record<string, unknown>;
+};
 
 function readEvent(event: NodeEvent): NodeEvent {
   const bounded =
@@ -140,6 +146,7 @@ function readEvent(event: NodeEvent): NodeEvent {
   const agent = eventAgent.safeParse(event.data.agent);
   return {
     ...event,
+    memberId: event.memberId ?? (agent.success ? agent.data.id : undefined),
     data: { ...parsed.data, ...(agent.success && { agent: agent.data }) },
   };
 }
@@ -193,7 +200,7 @@ function logged(event: NodeEvent, generation: number): Logged | null {
           };
     }
     case "command": {
-      const { itemId, command, output, exitCode, status } =
+      const { itemId, command, output, exitCode, status, check } =
         event.data as Data<"command">;
       const callId = call(itemId);
       // One that never ended may have done something all the same: the next
@@ -205,6 +212,7 @@ function logged(event: NodeEvent, generation: number): Logged | null {
             data: {
               callId,
               command,
+              ...(check && { check }),
               output: output ?? "",
               exitCode: exitCode ?? (status === "failed" ? 1 : null),
               ...by,
@@ -224,18 +232,27 @@ function logged(event: NodeEvent, generation: number): Logged | null {
       };
     }
     case "subagent": {
-      const { itemId, title, name, status } = event.data as Data<"subagent">;
+      const { itemId, title, name, status, childId } =
+        event.data as Data<"subagent">;
       const callId = call(itemId);
       return status === "running"
         ? {
             type: "tool_call",
-            data: { callId, name: name ?? "Subagent", summary: title },
+            data: {
+              callId,
+              name: name ?? "Subagent",
+              summary: title,
+              childId,
+              ...by,
+            },
           }
         : {
             type: "tool_result",
             data: {
               callId,
               name: name ?? "Subagent",
+              childId,
+              ...by,
               output: title,
               ...(status === "failed" && { isError: true }),
             },
@@ -335,6 +352,7 @@ async function follow(on: Held, events: NodeEvent[]): Promise<void> {
   const said: (Logged & { at: Date })[] = [];
   const asked: { id: string; index: number }[] = [];
   const sameAnswer: string[] = [];
+  const updates: SessionAgent[] = [];
   for (const event of events) {
     const at = when(event.at);
     if (event.type === "checkpoint") {
@@ -358,7 +376,11 @@ async function follow(on: Held, events: NodeEvent[]): Promise<void> {
     if (held.stopping) {
       const log = event.type !== "request" && !ofModels(event);
       const entry = log && logged(event, held.generation);
-      if (entry) said.push({ ...entry, at });
+      if (entry) said.push({ ...entry, at, memberId: event.memberId });
+      continue;
+    }
+    if (event.type === "agent") {
+      updates.push(event.data as Data<"agent">);
       continue;
     }
     if (event.type === "request") {
@@ -367,7 +389,7 @@ async function follow(on: Held, events: NodeEvent[]): Promise<void> {
         const { id, answer, entry } = added;
         if (answer) sameAnswer.push(id);
         else asked.push({ id, index: said.length });
-        said.push({ ...entry, at });
+        said.push({ ...entry, at, memberId: event.memberId });
       }
       continue;
     }
@@ -379,8 +401,16 @@ async function follow(on: Held, events: NodeEvent[]): Promise<void> {
     }
     if (event.type === "error") {
       const { signInRefused, message, agent } = event.data as Data<"error">;
-      const [plan] = held.plans;
-      if (signInRefused && !agent && plan) {
+      const participant = agent?.participantId;
+      const connection = participant
+        ? held.crewConnections[participant]
+        : held.connectionId;
+      const plan =
+        connection && held.plans.includes(connection) ? connection : null;
+      const trouble = participant
+        ? held.crewTrouble[participant]
+        : held.trouble;
+      if (signInRefused && plan) {
         await endSignIn(
           tx,
           session.organizationId,
@@ -388,23 +418,31 @@ async function follow(on: Held, events: NodeEvent[]): Promise<void> {
           plan,
           message.slice(0, 1000),
         );
-        held.trouble = {
-          on: "sign_in",
+        const refused = {
+          on: "sign_in" as const,
           text: "Somebody has to sign in again on this machine.",
           since: new Date().toISOString(),
           connectionId: plan,
         };
-        await saveAttempt(tx, held, { trouble: held.trouble });
-      } else if (!agent && held.trouble && /\bAPI\b/i.test(message)) {
+        if (participant) {
+          held.crewTrouble[participant] = refused;
+          await saveAttempt(tx, held, { crewTrouble: held.crewTrouble });
+        } else {
+          held.trouble = refused;
+          await saveAttempt(tx, held, { trouble: refused });
+        }
+      } else if (trouble && /\bAPI\b/i.test(message)) {
         // Lictory knows better than the coding tool why its model is away.
         said.push({
           type: "error",
           data: {
-            message: held.trouble.text,
+            message: trouble.text,
+            ...(agent && { agent }),
             detail: message.slice(0, 1000),
             retryable: true,
           },
           at,
+          memberId: event.memberId,
         });
         continue;
       }
@@ -456,9 +494,11 @@ async function follow(on: Held, events: NodeEvent[]): Promise<void> {
       continue;
     }
     const entry = logged(event, held.generation);
-    if (entry) said.push({ ...entry, at });
+    if (entry) said.push({ ...entry, at, memberId: event.memberId });
   }
 
+  if (updates.length)
+    Object.assign(set, await trackMembers(tx, session, updates));
   // A helper's words are not the agent's answer to a person.
   const replies = await threadReplies(
     tx,
@@ -508,7 +548,8 @@ async function follow(on: Held, events: NodeEvent[]): Promise<void> {
     );
     return;
   }
-  const waits = open || turn === "idle" || turn === "failed";
+  const busy = session.workingCount > 0;
+  const waits = !busy && (open || turn === "idle" || turn === "failed");
   if (waits && agentSession.allows(before, "wait")) {
     await saveAttempt(tx, held, { state: "waiting", ...clockStops });
     session = await moveSession(
@@ -522,7 +563,7 @@ async function follow(on: Held, events: NodeEvent[]): Promise<void> {
     if (!open) await notifyWaiting(tx, session);
   } else if (
     !waits &&
-    (turn === "working" || ended) &&
+    (busy || turn === "working" || ended) &&
     before === "waiting" &&
     agentSession.allows(before, "resume")
   ) {
@@ -536,7 +577,7 @@ async function follow(on: Held, events: NodeEvent[]): Promise<void> {
     );
   } else {
     if (stands) await saveAttempt(tx, held, clockStops);
-    else if (turn === "working" && !waits && held.clockStoppedAt)
+    else if ((busy || turn === "working") && !waits && held.clockStoppedAt)
       await saveAttempt(tx, held, clockRuns);
     await projectSession(tx, session);
   }
@@ -580,7 +621,12 @@ async function ask(
   const action = data.action as { kind?: unknown } | null | undefined;
   const id = crypto.randomUUID();
   const requestKey = `${held.generation}:${data.requestId}`;
+  const title = data.agent
+    ? `${data.agent.name} asks — ${data.title}`.slice(0, 400)
+    : data.title;
   const detail = {
+    ...(event.memberId && { memberId: event.memberId }),
+    ...(data.agent && { agent: data.agent }),
     ...(permission
       ? {
           tool: words(action?.kind) || "permission",
@@ -601,7 +647,7 @@ async function ask(
       sessionId: session.id,
       requestKey,
       generation: held.generation,
-      title: data.title,
+      title,
       // Whole: a person decides about all of it.
       detail,
     })
@@ -613,13 +659,14 @@ async function ask(
     );
   return {
     id,
-    answer: await earlierAnswer(tx, session, { id, title: data.title, detail }),
+    answer: await earlierAnswer(tx, session, { id, title, detail }),
     entry: {
       type: "approval_request" as const,
       // The log shows it; the request itself has all of it.
       data: boundForLog({
         requestId: requestKey,
-        title: data.title,
+        title,
+        ...(data.agent && { agent: data.agent }),
         ...(permission && { tool: detail.tool, input: detail.input }),
         ...(data.detail && { reason: data.detail }),
         ...(!permission && data.options.length && { options: data.options }),
@@ -822,6 +869,7 @@ export const readInputs = (
           eq(i.organizationId, session.organizationId),
           eq(i.sessionId, session.id),
           gt(i.sequence, after),
+          sql`${i.kind} <> 'workspace' and ${i.data}->>'workspaceAttempt' is distinct from ${held.id}`,
           not(isHeld),
           // Only words carry over. An earlier attempt's answers and controls
           // are never sent again.
@@ -835,16 +883,21 @@ export const readInputs = (
       .limit(100);
     const inputs = rows.flatMap(({ input, approval }): JobInput[] => {
       const { sequence: seq, kind, data } = input;
+      const target =
+        typeof data.memberId === "string" ? { memberId: data.memberId } : {};
       if (kind === "message")
         return [
           {
             seq,
             kind: "message",
+            ...target,
             text: words(data.text),
             from: words(data.authorName, "A person"),
           },
         ];
-      if (kind === "interrupt") return [{ seq, kind: "interrupt" }];
+      if (kind === "keep_open")
+        return [{ seq, kind, open: data.open === true }];
+      if (kind === "interrupt") return [{ seq, kind: "interrupt", ...target }];
       if (kind === "cancel") return [{ seq, kind: "stop" }];
       if (kind !== "approval_answer" || !approval) return [];
       if (approval.generation === null)
@@ -852,6 +905,7 @@ export const readInputs = (
           {
             seq,
             kind: "message",
+            ...target,
             text: answerText(approval.title, data),
             from: words(data.byName, "A person"),
           },

@@ -89,7 +89,9 @@ export async function takeSignIn(
     );
   await tx
     .update(s.sessionAttempt)
-    .set({ plans: [connection.id] })
+    .set({
+      plans: sql`array_append(array_remove(${s.sessionAttempt.plans},${connection.id}), ${connection.id})`,
+    })
     .where(
       and(
         eq(s.sessionAttempt.id, attemptId),

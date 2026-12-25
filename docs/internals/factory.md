@@ -693,6 +693,26 @@ including recovery, scheduled work and automatic merges. Any organization
 administrator can resume. Resuming releases the hold and leaves Factory,
 budgets, approvals and available slots in charge of when work starts.
 
+### One session, one crew
+
+The session keeps the lead’s chosen crew and way of working across attempts.
+The engine owns delegation and its thread tree. Thread IDs address steering
+and identify whose log to read, including after recovery. A crew member’s
+provider instance instead follows its agent ID so a missing member can never
+hand its conversation to the next agent on the list. A guest uses the lead’s
+budget and its own model. Native subagents belong to the coding tool.
+
+All of them share the session’s authority, sandbox, clock and one machine
+slot. A question pauses work only when nobody else is working. There is no
+isolation between their credentials. Each gateway key limits the attempt,
+model and budget. A personal connection or a plan sign-in requires the whole
+crew to have one owner. A narrower agent cannot join a session that can edit.
+
+An isolated worktree starts from a commit. Its drafts need their own
+checkpoints alongside the main one, restored before the engine starts.
+A candidate’s checks describe that solution. Only checks run again in the
+lead’s checkout count as evidence for the final change.
+
 ## Credential brokering and the workspace
 
 Model keys and code host credentials never live on a runner.
@@ -1082,3 +1102,34 @@ they change in place without a revision.
   the same checks as people's starts. `startSessionIn` and
   `sendSessionMessageIn` run the same commands inside a caller's transaction
   that holds the organization lock.
+
+## Live workspaces
+
+Treat the engine as a page controlled by the agent. Give each session its
+own host on a separate site (`WORKSPACE_DOMAIN`). Sibling domains of the
+platform share cookie authority. The platform and the workspace both allow
+only the exact platform origin to frame the entry pages. Use a sandbox with
+`allow-forms allow-scripts allow-same-origin` and no top navigation. Always
+offer a separate tab with no opener. That works even where embedded cookies
+are blocked, and on a plain HTTP evaluation network.
+
+Ask `sessionWorkspace` from the web with the current login. Availability is
+personal and lease-dependent, so it cannot be published on a shared session
+row. Mint a fresh address for each frame or tab. Only the platform can check
+the login cookie. A redirect carries the ticket in a fragment to the platform,
+which checks it and posts a single-use entry to the workspace. Its HttpOnly
+cookie identifies that login and lease. The machine pairs with the engine
+locally. Neither side gets the other's cookies. The database holds grants so
+successive requests can reach different API replicas. Each machine must open
+a tunnel to **each** replica via `LICTORY_MACHINE_TUNNELS`. A load balancer
+alone cannot route a request to the process holding that socket.
+
+The engine is inside the agent's trust boundary. A user with a terminal has
+the same access as the agent. Keep repository publishing, network limits,
+model credentials and budgets outside. The browser policy records changes
+before forwarding them. Terminal use is recorded without keystrokes or
+output. A workspace message belongs to the session history and may be
+needed on retry. Its attempt already received it through the tunnel, so
+exclude it from delivery to that attempt. Keep-open requests expire with
+the attempt. Plan sign-in uses a separate socket on the platform and needs
+no workspace domain. Its terminal bytes stay out of the session and audit log.

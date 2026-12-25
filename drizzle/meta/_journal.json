@@ -610,6 +610,20 @@
       "when": 1798206585896,
       "tag": "0086_project_environment",
       "breakpoints": true
+    },
+    {
+      "idx": 87,
+      "version": "7",
+      "when": 1798210261422,
+      "tag": "0087_crew",
+      "breakpoints": true
+    },
+    {
+      "idx": 88,
+      "version": "7",
+      "when": 1798210327363,
+      "tag": "0088_workspace_inputs",
+      "breakpoints": true
     }
   ]
 }

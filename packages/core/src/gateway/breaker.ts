@@ -156,6 +156,7 @@ export const endProbe = (tx: Tx, organizationId: string, sessionId: string) =>
 // ------------------------------------------------------------ model calls
 
 type Call = {
+  participantId?: string | null;
   organizationId: string;
   attemptId: string;
   connection: { id: string; name: string };
@@ -173,12 +174,20 @@ export const callFailed = (db: Database, call: Call, failure: Failure) =>
     };
     await tx
       .update(s.sessionAttempt)
-      .set({ trouble })
+      .set(
+        call.participantId
+          ? {
+              crewTrouble: sql`${s.sessionAttempt.crewTrouble} || ${JSON.stringify({ [call.participantId]: trouble })}::jsonb`,
+            }
+          : { trouble },
+      )
       .where(
         and(
           eq(s.sessionAttempt.id, call.attemptId),
           eq(s.sessionAttempt.organizationId, call.organizationId),
-          sql`${s.sessionAttempt.trouble} - 'since' is distinct from ${JSON.stringify(trouble)}::jsonb - 'since'`,
+          call.participantId
+            ? undefined
+            : sql`${s.sessionAttempt.trouble} - 'since' is distinct from ${JSON.stringify(trouble)}::jsonb - 'since'`,
         ),
       );
     // A spent budget is ours, not the provider's.
@@ -212,7 +221,9 @@ export async function callWorked(db: Database, call: Call): Promise<void> {
   );
   const [row] = await db
     .select({
-      trouble: s.sessionAttempt.trouble,
+      trouble: call.participantId
+        ? sql<Wait | null>`${s.sessionAttempt.crewTrouble} -> ${call.participantId}::text`
+        : s.sessionAttempt.trouble,
       breaker: s.breaker.key,
       problem: s.modelConnection.problem,
     })
@@ -223,7 +234,16 @@ export async function callWorked(db: Database, call: Call): Promise<void> {
   if (!row?.trouble && !row?.breaker && !row?.problem) return;
   await factoryWrite(db, call.organizationId, async (tx) => {
     if (row.trouble)
-      await tx.update(s.sessionAttempt).set({ trouble: null }).where(attempt);
+      await tx
+        .update(s.sessionAttempt)
+        .set(
+          call.participantId
+            ? {
+                crewTrouble: sql`${s.sessionAttempt.crewTrouble} - ${call.participantId}::text`,
+              }
+            : { trouble: null },
+        )
+        .where(attempt);
     // What the last check found is over as well.
     if (row.problem)
       await tx

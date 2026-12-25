@@ -120,6 +120,8 @@ export function agentEntity(row: AgentRow) {
     kind: row.kind,
     harness: row.harness as HarnessId | null,
     model: row.model,
+    way: row.way,
+    crew: row.crew,
     // The model connection its owner chose; null: any that fits. Absent on
     // projections written before connections existed.
     modelConnectionId: row.modelConnectionId,
@@ -418,6 +420,11 @@ export function sessionEntity(
 ) {
   return {
     type: "session" as const,
+    way: row.way,
+    crew: row.crew,
+    generation: row.generation,
+    agentCount: row.agentCount,
+    workingCount: row.workingCount,
     id: row.id,
     agentId: row.agentId,
     runnerId: row.runnerId,
@@ -539,11 +546,27 @@ export function responsibilityEntity(
 }
 export type ResponsibilityEntity = ReturnType<typeof responsibilityEntity>;
 
+export function memberEntity(row: typeof s.sessionMember.$inferSelect) {
+  const agent = { ...row.data };
+  delete agent.usage;
+  return {
+    type: "sessionMember" as const,
+    sessionId: row.sessionId,
+    generation: row.generation,
+    ...agent,
+  };
+}
+export type SessionMemberEntity = ReturnType<typeof memberEntity>;
 export type FactoryEntity =
-  AgentEntity | RunnerEntity | SessionEntity | ResponsibilityEntity;
+  | SessionMemberEntity
+  | AgentEntity
+  | RunnerEntity
+  | SessionEntity
+  | ResponsibilityEntity;
 
 // One row of the event log as the browser reads it.
 export type SessionEventRow = {
+  readonly memberId?: string | null;
   readonly sessionId: string;
   readonly sequence: number;
   readonly type: string;

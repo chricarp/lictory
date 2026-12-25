@@ -24,6 +24,8 @@ const agent = (
   harness: "claude-code",
   model: null,
   modelConnectionId: null,
+  way: "solo",
+  crew: [],
   toolOptions: {},
   runtimeMode: "full-access",
   fleetAgentId: null,

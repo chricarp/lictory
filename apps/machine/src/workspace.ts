@@ -1,12 +1,14 @@
-import { randomUUID } from "node:crypto";
+import { createHash, randomUUID } from "node:crypto";
 import { createWriteStream } from "node:fs";
 import { mkdir, rename, rm, stat, writeFile } from "node:fs/promises";
-import { join } from "node:path";
+import { join, relative } from "node:path";
 import { Readable, Transform } from "node:stream";
 import { pipeline } from "node:stream/promises";
 import {
   MAX_WORK,
   savedRef,
+  memberRef,
+  type MemberTree,
   SESSION_TRAILER,
   type Assignment,
 } from "@lictory/machine-protocol/protocol";
@@ -339,8 +341,14 @@ export type Outcome = {
 };
 /** Where work goes that the code host does not take. */
 export type Keeper = {
-  put(at: { base: string; head: string }, file: string): Promise<unknown>;
-  get(file: string): Promise<unknown>;
+  put(
+    at: { base: string; head: string; member?: MemberTree },
+    file: string,
+  ): Promise<unknown>;
+  get(
+    file: string,
+    member?: { id: string; generation: number },
+  ): Promise<unknown>;
   /** Which of these jobs are over. */
   ended(jobs: string[]): Promise<string[]>;
 };
@@ -431,6 +439,10 @@ export class Workspace {
   /** Which copy of the repository holds what this attempt started from. */
   #version = 0;
   #checkpoints = 0;
+  readonly #members = new Map<
+    string,
+    { state: string; head: string; ref: string | null }
+  >();
   /** The host said no to a checkpoint. It is not asked again about every one. */
   #declined = false;
   #last = "";
@@ -632,6 +644,21 @@ export class Workspace {
     if (this.#guarded && start.start !== this.#own) this.#under = this.#own;
     this.#sent.push(start.base);
     if (start.branch) this.#sent.push(start.branch);
+    for (const tree of this.#work.repository.worktrees ?? []) {
+      const to = this.#memberName(tree.id);
+      if (!tree.ref) await this.#fromLictory(host, tree.head, signal, tree);
+      else {
+        const name = `${this.#ours}/${to}`;
+        await mirror.fetch(
+          host,
+          [{ from: tree.ref, to: name }],
+          tree.head,
+          signal,
+        );
+        if ((await mirror.resolve(name)) !== tree.head)
+          throw this.#lost("A crew member's checkpoint was changed.");
+      }
+    }
     if (this.#open) await this.#fill(await this.#open(), signal);
     else if (start.earlier) throw new MovedError(branch);
     return start;
@@ -704,12 +731,13 @@ export class Workspace {
     host: Host,
     sha: string,
     signal: AbortSignal,
+    member?: { id: string; generation: number },
   ): Promise<void> {
     // Beside the copy, which another job may make again meanwhile.
     const file = `${this.#mirror.dir}.${randomUUID()}`;
     try {
-      await this.#keeper.get(file);
-      const ref = `${this.#ours}/resume`;
+      await this.#keeper.get(file, member);
+      const ref = `${this.#ours}/${member ? this.#memberName(member.id) : "resume"}`;
       if ((await stat(file)).size)
         await this.#mirror.receive(host, file, sha, ref, signal);
       else
@@ -1042,10 +1070,10 @@ export class Workspace {
    * the secret's name where its value was: neither the host nor Lictory gets the value, and nothing
    * else is lost.
    */
-  async #fit(sha: string, name: string): Promise<string> {
+  async #fit(sha: string, name: string, member = false): Promise<string> {
     const held = await this.#leaks(sha);
     if (!held.length) {
-      this.#leaking = null;
+      if (!member) this.#leaking = null;
       return sha;
     }
     const mirror = this.#mirror;
@@ -1065,7 +1093,7 @@ export class Workspace {
           .filter(Boolean)
           .join(" "),
       );
-    this.#leaking = { where, from };
+    if (!member) this.#leaking = { where, from };
     if ((await this.#leaks(clean)).length)
       throw new JobError(
         `Could not take ${where} out of the saved work. ${await this.archive()}`,
@@ -1260,6 +1288,89 @@ export class Workspace {
     return (await this.#mirror.commit(head ?? this.#start!.start)).tree;
   }
 
+  #memberName(id: string) {
+    return (
+      "member-" + createHash("sha256").update(id).digest("hex").slice(0, 32)
+    );
+  }
+  async restoreMembers() {
+    const root = this.#sandbox!.paths.data + "/worktrees";
+    for (const { id, path, head, branch } of this.#work.repository.worktrees ??
+      []) {
+      const folder = join(root, path);
+      if (
+        !folder.startsWith(root + "/") ||
+        branch === this.#work.repository.branch
+      )
+        throw this.#lost("A crew worktree cannot be restored here.");
+      const { uncommitted, parents, tree } = await this.#mirror.commit(head);
+      await this.#inside(
+        'git check-ref-format --branch "$1" >/dev/null; git worktree add --quiet -b "$1" "$2" "$3"; if [ -n "$4" ]; then git -C "$2" reset --quiet --mixed HEAD~1; fi',
+        [branch, folder, head, uncommitted ? "1" : ""],
+      );
+      this.#members.set(id, {
+        state: `${tree} ${uncommitted ? parents[0] : head}`,
+        head,
+        ref: null,
+      });
+    }
+  }
+
+  async checkpointMember(tree: { id: string; path: string; branch: string }) {
+    if (!this.#sandbox || !this.#start || this.#work.job.readOnly) return null;
+    const root = this.#sandbox.paths.data + "/worktrees/";
+    if (!tree.path.startsWith(root)) return null;
+    const path = relative(root, tree.path);
+    if (!path || path.startsWith("..")) return null;
+    const member: MemberTree = {
+      id: tree.id,
+      branch: tree.branch,
+      path,
+      ref: null,
+    };
+    const said = await this.#inside(
+      'if [ ! -f "$1/.git" ]; then exit 0; fi; cd "$1"; shift; ' + COMMIT,
+      [tree.path, DRAFT, "", this.#work.repository.baseBranch, ""],
+    );
+    const last = this.#members.get(tree.id);
+    if (!said || last?.state === said) return null;
+    const missing = await this.#leftOut(said.split("\n"));
+    if (missing) this.#say(missing);
+    const name = this.#memberName(tree.id);
+    const head = await this.#fit(await this.#take(name), name, true);
+    const ref = memberRef(this.#work.job.id, this.#work.generation, tree.id);
+    if (
+      ref.length <= 400 &&
+      ref.slice(ref.lastIndexOf("/") + 1).length <= 255 &&
+      !this.#declined &&
+      !this.#mirror.silent &&
+      !this.#work.repository.patchOnly
+    ) {
+      try {
+        await this.#sendLargeFiles(head);
+        if (
+          await this.#mirror.push(
+            await this.#host("publish"),
+            head,
+            ref,
+            last?.ref ? last.head : null,
+            this.#patience,
+            true,
+          )
+        )
+          member.ref = ref;
+      } catch (error) {
+        this.#signal.throwIfAborted();
+        if (isLictoryError(error)) throw error;
+      }
+    }
+    if (member.ref)
+      await this.#keeper.put({ base: this.#start.base, head, member }, "");
+    else await this.#keep(head, name, member);
+    this.#members.set(tree.id, { state: said, head, ref: member.ref });
+    return head;
+  }
+
   /** The last checkpoint holds every edit. */
   get whole(): boolean {
     return !this.#warned;
@@ -1321,7 +1432,7 @@ export class Workspace {
     await this.#keep(sha, "checkpoint");
     return "hub";
   }
-  async #keep(sha: string, name: string) {
+  async #keep(sha: string, name: string, member?: MemberTree) {
     const { base } = this.#start!;
     const file = join(
       await this.#folder(),
@@ -1349,7 +1460,10 @@ export class Workspace {
       throw new Error(
         `The code host does not take this work and its ${Math.ceil(size / 2 ** 20)} MB are too much for Lictory. It is on this machine in ${file} for ${KEPT_DAYS} days.`,
       );
-    await this.#keeper.put({ base, head: sha }, file);
+    await this.#keeper.put(
+      { base, head: sha, ...(member && { member }) },
+      file,
+    );
     await rm(file, { force: true });
     if (unsent.length)
       throw new JobError(

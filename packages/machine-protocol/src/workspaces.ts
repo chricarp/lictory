@@ -3,6 +3,7 @@ export const maxFrame = 8 * 1024 * 1024;
 /** Streams on one machine's tunnel, and how many of them one person may have. */
 export const maxStreams = 1024;
 export const maxPersonStreams = 256;
+export const maxSockets = 32;
 export const windowBytes = 256 * 1024;
 /** What may wait for a slow tunnel before its sources stop. */
 export const maxQueued = maxFrame;

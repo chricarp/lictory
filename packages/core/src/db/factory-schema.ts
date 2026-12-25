@@ -1,3 +1,8 @@
+import type {
+  Way,
+  SessionAgent,
+  CrewChoice,
+} from "@lictory/machine-protocol/events";
 import { sql } from "drizzle-orm";
 import {
   type AnyPgColumn,
@@ -110,6 +115,8 @@ export const agent = pgTable(
       () => modelConnection.id,
       { onDelete: "set null" },
     ),
+    way: text("way").$type<Way>().notNull().default("solo"),
+    crew: jsonb("crew").$type<string[]>().notNull().default([]),
     // Its coding tool's own options, such as `effort`, and what it may do
     // alone there: everything its container allows (`full-access`), or
     // edits without commands (`auto-accept-edits`).
@@ -531,6 +538,10 @@ export const agentSession = pgTable(
     accessTokenId: text("access_token_id"),
     // On machines (docs/internals/factory.md#machines). Every claim raises the
     // generation: an older one can change nothing.
+    way: text("way").$type<Way>().notNull().default("solo"),
+    crew: jsonb("crew").$type<CrewChoice[]>().notNull().default([]),
+    agentCount: integer("agent_count").notNull().default(0),
+    workingCount: integer("working_count").notNull().default(0),
     generation: integer("generation").notNull().default(0),
     // Why the next attempt runs, and what it is told besides the task.
     nextReason: text("next_reason")
@@ -596,9 +607,30 @@ export const agentSession = pgTable(
 // The session's append-only event log, shaped for synchronization: bounded
 // payloads, per-session sequence, no credentials. Written only by
 // factory/sessions.ts.
+export const sessionMember = pgTable(
+  "session_member",
+  {
+    organizationId: text("organization_id")
+      .notNull()
+      .references(() => organization.id, { onDelete: "cascade" }),
+    sessionId: text("session_id")
+      .notNull()
+      .references(() => agentSession.id, { onDelete: "cascade" }),
+    generation: integer("generation").notNull(),
+    memberId: text("member_id").notNull(),
+    data: jsonb("data").$type<SessionAgent>().notNull(),
+  },
+  (t) => [
+    primaryKey({
+      columns: [t.organizationId, t.sessionId, t.generation, t.memberId],
+    }),
+  ],
+);
+
 export const agentSessionEvent = pgTable(
   "agent_session_event",
   {
+    memberId: text("member_id"),
     organizationId: text("organization_id")
       .notNull()
       .references(() => organization.id, { onDelete: "cascade" }),
@@ -612,7 +644,12 @@ export const agentSessionEvent = pgTable(
       .defaultNow()
       .notNull(),
   },
-  (t) => [primaryKey({ columns: [t.sessionId, t.sequence] })],
+  (t) => [
+    primaryKey({ columns: [t.sessionId, t.sequence] }),
+    index("session_member_events_idx")
+      .on(t.sessionId, t.memberId, t.sequence)
+      .where(sql`${t.memberId} is not null`),
+  ],
 );
 
 // Steering inputs for the runner (messages, interrupt, cancel, approval
@@ -640,7 +677,7 @@ export const agentSessionInput = pgTable(
     primaryKey({ columns: [t.sessionId, t.sequence] }),
     check(
       "agent_session_input_kind",
-      sql`${t.kind} in ('message', 'interrupt', 'cancel', 'approval_answer')`,
+      sql`${t.kind} in ('message', 'interrupt', 'cancel', 'approval_answer', 'keep_open', 'workspace')`,
     ),
   ],
 );
@@ -689,6 +726,7 @@ export const agentApproval = pgTable(
 export const factoryEntity = pgTable(
   "factory_entity",
   {
+    sessionId: text("session_id"),
     key: text("key").primaryKey(),
     organizationId: text("organization_id")
       .notNull()
@@ -703,6 +741,9 @@ export const factoryEntity = pgTable(
       .notNull(),
   },
   (t) => [
+    index("factory_entity_session_idx")
+      .on(t.sessionId)
+      .where(sql`${t.sessionId} is not null`),
     index("factory_entity_scope_idx").on(t.organizationId, t.type, t.updatedAt),
     index("factory_entity_work_item_idx")
       .on(t.workItemId)

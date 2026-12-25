@@ -2,7 +2,10 @@
 import { jsonLog } from "@lictory/api/log";
 import "@lictory/api/configuration";
 
-import { serve } from "@hono/node-server";
+import { getRequestListener } from "@hono/node-server";
+import { installation } from "@lictory/core/factory/workspaces/access";
+import { workspaceServer } from "@lictory/core/factory/workspaces/server";
+import { requestSession } from "@lictory/core/lib/session-lookup";
 import { closeDatabase, db } from "@lictory/core/db";
 import { refreshAiAvailability } from "@lictory/core/domain/ai";
 import { installCodeLoop } from "@lictory/core/code/loop";
@@ -81,21 +84,20 @@ let draining = false;
 let inflight = 0;
 const app = createApp({ draining: () => draining });
 
-const server = serve(
-  {
-    fetch: async (request, env) => {
-      inflight++;
-      try {
-        return await app.fetch(request, env);
-      } finally {
-        inflight--;
-      }
-    },
-    port,
-    hostname,
-  },
-  (info) =>
-    jsonLog("info", "api.listening", { port: info.port, hostname, mail }),
+const server = workspaceServer(
+  installation(db),
+  requestSession,
+  getRequestListener(async (request, env) => {
+    inflight++;
+    try {
+      return await app.fetch(request, env);
+    } finally {
+      inflight--;
+    }
+  }),
+);
+server.listen(port, hostname, () =>
+  jsonLog("info", "api.listening", { port, hostname, mail }),
 );
 
 // Organizations still showing the AI provider state from before this start.
