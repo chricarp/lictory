@@ -3,8 +3,8 @@ import { test } from "node:test";
 import {
   canWrite,
   connectionProblem,
+  failedAttempt,
   presentation,
-  reasonWhileRetrying,
   viewStatus,
   type ConnectionName,
 } from "@lictory/platform/data/connection";
@@ -73,27 +73,14 @@ void test("writes are only accepted while Zero can reach the server", () => {
   assert.match(connectionProblem("error", "push failed") ?? "", /push failed/);
 });
 
-void test("the reason of a failed attempt stays until the connection is back", () => {
-  assert.equal(
-    reasonWhileRetrying("connecting", "timeout", undefined),
-    "timeout",
-  );
-  assert.equal(
-    reasonWhileRetrying("connecting", undefined, "timeout"),
-    "timeout",
-  );
-  assert.equal(
-    reasonWhileRetrying("connecting", "refused", "timeout"),
-    "refused",
-  );
-  assert.equal(
-    reasonWhileRetrying("connected", undefined, "timeout"),
-    undefined,
-  );
-  assert.equal(
-    reasonWhileRetrying("needs-auth", undefined, "timeout"),
-    undefined,
-  );
+void test("a failed attempt's reason is kept through retries, and only through them", () => {
+  assert.equal(failedAttempt("connecting", "timeout", undefined), "timeout");
+  assert.equal(failedAttempt("connecting", undefined, "timeout"), "timeout");
+  assert.equal(failedAttempt("connecting", "refused", "timeout"), "refused");
+  assert.equal(failedAttempt("connected", undefined, "timeout"), undefined);
+  // Back from a hidden tab or an error: the next attempt has not failed.
+  for (const connection of ["disconnected", "error"] as const)
+    assert.equal(failedAttempt(connection, "hidden", "timeout"), undefined);
 });
 
 void test("zero-cache unable to call the API reads as a server problem", () => {

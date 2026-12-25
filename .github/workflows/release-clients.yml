@@ -101,6 +101,7 @@ jobs:
         include:
           # Intel: GitHub is short of arm64 macOS runners and cancels a job
           # none picks up within 15 minutes. The app is universal either way.
+          # Go back to arm64 before GitHub retires Intel runners (fall 2027).
           - system: macOS
             runner: macos-15-intel
             platform: --mac

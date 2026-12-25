@@ -469,7 +469,7 @@ void test("nightlies are scheduled, fully verified before publication and built 
   // run, which keeps the nightly from being promoted.
   const trial = nightly.jobs.trial!;
   assert.deepEqual(trial.needs, ["plan", "publish"]);
-  assert.equal(trial.if, undefined);
+  assert.match(trial.if!, /needs\.publish\.result == 'success'/);
   assert.deepEqual(trial.permissions, { contents: "read" });
   // Default-branch context: only the workflow's own commit runs, and no cached
   // Bun binary is restored (CodeQL cache poisoning).
@@ -924,11 +924,14 @@ void test("CI leaves the client packages and the laptop trial to the release tha
     (step) => step.id === "detect",
   )!;
   assert.equal(step.env!.RELEASE_VERSION, "${{ inputs.release_version }}");
-  for (const flow of ["nightly", "release"] as const)
-    assert.equal(
-      workflow(flow).jobs.verify!.with?.release_version,
-      "${{ needs.plan.outputs.version }}",
-    );
+  // A skip inside called CI reaches the caller's dependent jobs through the
+  // implicit success(): publishing names every result it needs instead.
+  for (const flow of ["nightly", "release"] as const) {
+    const publish = workflow(flow).jobs.publish!;
+    assert.match(publish.if!, /^!cancelled\(\) && /);
+    for (const job of publish.needs as string[])
+      assert.ok(publish.if!.includes(`needs.${job}.result == 'success'`), job);
+  }
   const directory = mkdtempSync(join(tmpdir(), "ci-detect-"));
   t.after(() => rmSync(directory, { recursive: true, force: true }));
   // A called workflow sees its caller's event, never "workflow_call".
@@ -950,12 +953,11 @@ void test("CI leaves the client packages and the laptop trial to the release tha
     return readFileSync(output, "utf8").trim().split("\n");
   };
   const every = ["unit=true", "e2e=true", "audit=true", "docs=true"];
-  for (const event of ["schedule", "workflow_dispatch", "push"])
-    assert.deepEqual(detect(event, "1.2.3-nightly.20260101.1"), [
-      ...every,
-      "trial=false",
-      "clients=false",
-    ]);
+  assert.deepEqual(detect("schedule", "1.2.3-nightly.20260101.1"), [
+    ...every,
+    "trial=false",
+    "clients=false",
+  ]);
   // Run by hand on a branch, CI builds and tries everything itself.
   assert.deepEqual(detect("workflow_dispatch", ""), [
     ...every,

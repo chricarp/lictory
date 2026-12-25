@@ -177,6 +177,12 @@ jobs:
   publish:
     name: Assemble and publish nightly images
     needs: [plan, verify, build, clients]
+    # Explicit, because CI skips the tiers this run covers itself, and GitHub's
+    # implicit success() counts a skipped job inside a called workflow.
+    if: >-
+      !cancelled() && needs.plan.result == 'success' &&
+      needs.verify.result == 'success' && needs.build.result == 'success' &&
+      needs.clients.result == 'success'
     runs-on: ubuntu-24.04
     timeout-minutes: 60
     permissions:
@@ -283,6 +289,7 @@ jobs:
   trial:
     name: Laptop trial of the published nightly
     needs: [plan, publish]
+    if: ${{ !cancelled() && needs.publish.result == 'success' }}
     runs-on: ubuntu-24.04
     timeout-minutes: 25
     permissions:
