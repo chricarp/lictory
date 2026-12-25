@@ -88,7 +88,9 @@ export async function heartbeat(
       .select()
       .from(s.runner)
       .where(mine)
-      .for("update")) as Machine[];
+      // A lease writer can need FOR KEY SHARE here for its foreign key.
+      // Serialize reports without blocking that check.
+      .for("no key update")) as Machine[];
     if (!before)
       throw new MachineError("unauthorized", "This machine was removed.");
     const [row] = (await tx

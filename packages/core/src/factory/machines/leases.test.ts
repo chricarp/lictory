@@ -322,6 +322,35 @@ void test("a stalled machine cannot keep an attempt past its deadline by renewin
   assert.deepEqual(await holds(db, world.first, [a.lease]), [false]);
 });
 
+void test("renewing a lease does not wait on a writer checking its machine foreign key", async () => {
+  const world = await addWorld(db);
+  await start(db, world);
+  const a = await run(db, world.first);
+  let pending!: ReturnType<typeof holds>;
+  let renewed = false;
+  const blocked = await db.transaction(async (tx) => {
+    await tx
+      .select({ id: s.runner.id })
+      .from(s.runner)
+      .where(eq(s.runner.id, world.first.id))
+      .for("key share");
+    pending = holds(db, world.first, [a.lease]).then((result) => {
+      renewed = true;
+      return result;
+    });
+    await until(
+      () =>
+        tx.execute(
+          sql`select pid from pg_locks where not granted and pg_backend_pid() = any(pg_blocking_pids(pid))`,
+        ),
+      (rows) => renewed || rows.length > 0,
+    );
+    return !renewed;
+  });
+  assert.deepEqual(await pending, [true]);
+  assert.equal(blocked, false);
+});
+
 void test("a heartbeat queued on a locked attempt cannot revive one another machine has", async () => {
   const world = await addWorld(db);
   await start(db, world);

@@ -1,3 +1,6 @@
+import { git, repository, serve } from "@lictory/machine/test/host.test-helper";
+import { finishing } from "@lictory/machine/test/check.test-helper";
+import { memberRef, savedRef } from "@lictory/machine-protocol/protocol";
 import assert from "node:assert/strict";
 import { after, before, test } from "node:test";
 import { eq, sql } from "drizzle-orm";
@@ -22,6 +25,7 @@ import { openDatabase } from "@lictory/core/gateway/gateway.test-helper";
 
 const database = await openDatabase(process.env.SCHEMA_TEST_DATABASE_URL);
 const { db } = database;
+finishing();
 before(installCodeHost);
 after(async () => {
   removeCodeHost();
@@ -129,4 +133,45 @@ void test("a lost machine keeps its key until the attempt can no longer return",
     .where(eq(s.agentSession.id, id));
   await expireMachineData(db);
   assert.deepEqual(await keys(), []);
+});
+
+void test("the fake host loses only the expired session's main and member refs, including after an outage", async () => {
+  const world = await addWorld(db);
+  const repo = repository();
+  let away = true;
+  const host = await serve(
+    repo.dir,
+    { username: "x", password: "one-hour" },
+    undefined,
+    (_, response) => {
+      if (away) response.writeHead(503).end();
+      return away;
+    },
+  );
+  const { id } = await start(db, world);
+  const a = await run(db, world.first);
+  await a.save(1);
+  await a.end("completed");
+  const expired = [savedRef(id, 1, 1), memberRef(id, 1, "builder.1/work")];
+  const kept = [
+    savedRef(id, 2, 1),
+    memberRef(crypto.randomUUID(), 1, "builder"),
+    "refs/heads/main",
+  ];
+  for (const ref of [...expired, ...kept])
+    git(repo.bare, "update-ref", ref, "HEAD");
+  await db
+    .update(s.agentSession)
+    .set({
+      repositoryUrl: host.url,
+      repositoryId: crypto.randomUUID(),
+      completedAt: sql`now()-interval '181 days'`,
+    })
+    .where(eq(s.agentSession.id, id));
+  await expireMachineData(db);
+  for (const ref of expired) assert.ok(repo.has(ref));
+  away = false;
+  await expireMachineData(db);
+  for (const ref of expired) assert.equal(repo.has(ref), "");
+  for (const ref of kept) assert.ok(repo.has(ref));
 });

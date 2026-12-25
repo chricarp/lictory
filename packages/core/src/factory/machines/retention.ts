@@ -1,5 +1,8 @@
 import { and, eq, inArray, isNull, lt, ne, sql } from "drizzle-orm";
 import * as s from "@lictory/core/db/schema";
+import { removeCheckpoints } from "@lictory/core/code/checkpoints";
+import { resolveSessionWorkspace } from "@lictory/core/factory/ports";
+import { factoryWrite } from "@lictory/core/factory/store";
 import { lock, type Database, type Tx } from "@lictory/core/domain/service";
 import { liveStates, own } from "@lictory/core/factory/machines/base";
 
@@ -55,6 +58,51 @@ async function expireArchives(tx: Tx, organizationId: string) {
     sql`not exists (select 1 from ${q} child where child.organization_id = ${organizationId}
       and child.parent_session_id = ${q.id} and child.status in ('queued','assigned','running','waiting'))`,
   );
+  const publishable = sql`(select t.publication = 'kept' and t.state = 'completed' from ${a} t
+          where t.organization_id = ${organizationId} and t.session_id = ${q.id} and t.publication is not null
+          order by t.generation desc limit 1) is not true`;
+  // Detach the expired generations before contacting the host. A retry or
+  // continuation after this commit cannot acquire a ref being collected.
+  const expiredRefs = tx
+    .select({ id: q.id })
+    .from(q)
+    .where(
+      and(
+        done,
+        publishable,
+        lt(q.refsExpiredThrough, q.generation),
+        sql`not exists(select 1 from ${q} other where other.organization_id=${organizationId} and other.id<>${q.id}
+      and (other.completed_at is null or other.completed_at>=${old} or other.pending_publication is not null or
+        (select t.publication = 'kept' and t.state = 'completed' from ${a} t
+          where t.organization_id = ${organizationId} and t.session_id = other.id and t.publication is not null
+          order by t.generation desc limit 1))
+      and (starts_with(other.checkpoint_ref,'refs/lictory/'||${q.id}||'/') or exists(
+        select 1 from ${s.memberWork} mw where mw.organization_id=${organizationId} and mw.session_id=other.id
+        and starts_with(mw.ref,'refs/lictory/'||${q.id}||'/'))))`,
+      ),
+    )
+    .limit(batch);
+  const refs = await tx
+    .update(q)
+    .set({
+      refsExpiredThrough: q.generation,
+      checkpointRef: null,
+      checkpointSha: sql`case when ${q.checkpointRef} is null then ${q.checkpointSha} end`,
+    })
+    .where(
+      and(eq(q.organizationId, organizationId), inArray(q.id, expiredRefs)),
+    )
+    .returning({ id: q.id });
+  if (refs.length)
+    await tx.delete(s.memberWork).where(
+      and(
+        eq(s.memberWork.organizationId, organizationId),
+        inArray(
+          s.memberWork.sessionId,
+          refs.map((r) => r.id),
+        ),
+      ),
+    );
   const expired = (
     table: typeof s.sessionConversation | typeof s.sessionWork,
   ) =>
@@ -70,11 +118,7 @@ async function expireArchives(tx: Tx, organizationId: string) {
             and(
               done,
               // A completed session can still be waiting for Publish again.
-              table === s.sessionWork
-                ? sql`(select t.publication = 'kept' and t.state = 'completed' from ${a} t
-          where t.organization_id = ${organizationId} and t.session_id = ${q.id} and t.publication is not null
-          order by t.generation desc limit 1) is not true`
-                : undefined,
+              table === s.sessionWork ? publishable : undefined,
               sql`exists (select 1 from ${table} saved where saved.organization_id = ${organizationId}
           and saved.session_id = ${q.id} and saved.created_at < ${old})`,
             ),
@@ -105,7 +149,52 @@ async function expireArchives(tx: Tx, organizationId: string) {
           ),
         ),
       );
-  return { conversations: conversations.length, work: work.length };
+  return {
+    conversations: conversations.length,
+    work: work.length,
+    refs: refs.length,
+  };
+}
+
+async function collectRefs(db: Database, organizationId: string) {
+  const rows = await db
+    .select({ session: q, ownerId: s.agent.ownerId })
+    .from(q)
+    .innerJoin(s.agent, own(s.agent, organizationId, q.agentId))
+    .where(
+      and(
+        eq(q.organizationId, organizationId),
+        lt(q.refsRemovedThrough, q.refsExpiredThrough),
+        sql`${q.repositoryId} is not null`,
+      ),
+    );
+  for (const { session, ownerId } of rows) {
+    const through = session.refsExpiredThrough;
+    try {
+      const workspace = await resolveSessionWorkspace({ ...session, ownerId });
+      if (!workspace?.auth) continue;
+      await removeCheckpoints(workspace, session.id, through);
+      await factoryWrite(db, organizationId, (tx) =>
+        tx
+          .update(q)
+          .set({ refsRemovedThrough: through })
+          .where(
+            and(
+              own(q, organizationId, session.id),
+              lt(q.refsRemovedThrough, through),
+            ),
+          ),
+      );
+    } catch {
+      console.warn(
+        JSON.stringify({
+          event: "machine.checkpoint_cleanup_deferred",
+          organizationId,
+          sessionId: session.id,
+        }),
+      );
+    }
+  }
 }
 
 export async function expireMachineData(db: Database) {
@@ -128,6 +217,7 @@ export async function expireMachineData(db: Database) {
       counts.conversations += removed.conversations;
       if (!Object.values(removed).includes(batch)) break;
     }
+    await collectRefs(db, id);
   }
   return counts;
 }

@@ -1403,6 +1403,25 @@ export function createCodeService(
       return db.transaction(async (tx) => {
         await lock(tx, organizationId);
         const access = await codeAccess(tx, actor.userId, organizationId);
+        if (actor.agentScope?.sessionId) {
+          const [session] = await tx
+            .select({
+              parent: s.agentSession.startedBySessionId,
+              allowed: s.agentSession.taskPullRequest,
+            })
+            .from(s.agentSession)
+            .where(
+              and(
+                eq(s.agentSession.organizationId, organizationId),
+                eq(s.agentSession.id, actor.agentScope.sessionId),
+              ),
+            );
+          if (session?.parent && !session.allowed)
+            throw new DomainError(
+              "forbidden",
+              "Leave this branch for the lead to merge into its pull request.",
+            );
+        }
         let repository: typeof s.codeRepository.$inferSelect;
         let title = (input.title ?? "").trim();
         let body = input.body ?? "";

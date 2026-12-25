@@ -372,7 +372,11 @@ export function machineRoutes() {
       const read = async () =>
         (await readInputs(db, machine, lease, body.after))!;
       const first = await read();
-      if (first.inputs.length || !body.wait) return { inputs: first.inputs };
+      if (first.inputs.length || !body.wait)
+        return {
+          inputs: first.inputs,
+          ...(first.parkForTasks && { parkForTasks: true }),
+        };
       const inputs = await poll(
         c,
         body.wait,

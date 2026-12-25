@@ -149,6 +149,35 @@ export async function projectSession(tx: Tx, row: SessionRow) {
     ),
     row.workItemId,
   );
+  if (
+    row.startedBySessionId &&
+    ["queued", "completed", "failed", "canceled"].includes(row.status)
+  ) {
+    const parent = await lockSession(
+      tx,
+      row.organizationId,
+      row.startedBySessionId,
+    );
+    if (parent) {
+      const [counts] = await tx
+        .select({
+          taskCount: sql<number>`count(*)::int`,
+          openTaskCount: sql<number>`count(*) filter(where ${s.agentSession.status} not in ('completed','failed','canceled'))::int`,
+        })
+        .from(s.agentSession)
+        .where(
+          and(
+            eq(s.agentSession.organizationId, row.organizationId),
+            eq(s.agentSession.startedBySessionId, parent.id),
+          ),
+        );
+      if (
+        counts!.taskCount !== parent.taskCount ||
+        counts!.openTaskCount !== parent.openTaskCount
+      )
+        await projectSession(tx, await updateSession(tx, parent, counts!));
+    }
+  }
   // A continuation that starts, fails, is canceled or is retried changes
   // whether the session it continues can be continued again.
   if (

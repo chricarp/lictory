@@ -926,5 +926,5 @@ export const readInputs = (
         },
       ];
     });
-    return { sessionId: session.id, inputs };
+    return { sessionId: session.id, inputs, parkForTasks: !!session.taskWait };
   });

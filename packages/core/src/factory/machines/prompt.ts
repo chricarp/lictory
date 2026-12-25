@@ -72,6 +72,7 @@ export const continuation = (
   { activity, messages, answers }: News,
 ) =>
   joined([
+    session.nextReason === "tasks" && session.handoff,
     session.nextReason === "recovery" &&
       "You were interrupted. The branch holds your work up to the last checkpoint: look at it, then continue.",
     session.nextReason === "retry" &&
@@ -105,6 +106,8 @@ export const nextTask = (
 export function firstPrompt(
   session: Pick<
     SessionRow,
+    | "startedBySessionId"
+    | "taskPullRequest"
     | "prompt"
     | "context"
     | "nextReason"
@@ -138,6 +141,7 @@ export function firstPrompt(
     }`,
     follow_up: `You finished, and a person said more.${review}`,
     answer: `You stopped here to wait for a person.${review}`,
+    tasks: session.handoff,
     publish: null,
   }[session.nextReason];
   return joined([
@@ -154,7 +158,9 @@ export function firstPrompt(
     earlier,
     !session.readOnly &&
       session.branch &&
-      `You are on branch ${session.branch}. Commit your work here. Lictory pushes the branch and opens the pull request, so do neither.`,
+      (session.startedBySessionId && !session.taskPullRequest
+        ? `Commit on ${session.branch}. Lictory pushes this branch for your lead to merge. Do not push or open a pull request.`
+        : `You are on branch ${session.branch}. Commit your work here. Lictory pushes the branch and opens the pull request, so do neither.`),
   ]);
 }
 

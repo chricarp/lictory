@@ -30,6 +30,7 @@ import {
 import {
   authorize,
   isAdmin,
+  lock as lockOrganization,
   type Database,
   type Tx,
 } from "@lictory/core/domain/service";
@@ -107,6 +108,14 @@ import {
 } from "@lictory/core/factory/store";
 import { sessionCardId, stableId } from "@lictory/core/factory/thread-ids";
 import { readChannelAccess } from "@lictory/core/channels/access";
+import { platformUrl } from "@lictory/core/lib/auth-base-url";
+import { paths as appPaths } from "@lictory/core/lib/paths";
+import { limitsOf } from "@lictory/core/factory/task-limits";
+import {
+  checkReopen,
+  descendants,
+  leadOf,
+} from "@lictory/core/factory/task-tree";
 import { queueNotifications } from "@lictory/core/notifications/events";
 
 // Agent sessions (docs/internals/factory.md#sessions): one run of an agent on
@@ -115,6 +124,7 @@ import { queueNotifications } from "@lictory/core/notifications/events";
 // change goes through the declared machine (`agentSession`).
 
 export type SessionActor = {
+  tokenId?: string | null;
   userId: string;
   // Set when a Factory agent calls (its owner's id is `userId`).
   agent?: AgentScope | null;
@@ -449,6 +459,12 @@ export async function startSessionIn(
     // by a project administrator): the requester need not be a member.
     trustedChannel?: boolean;
     steeredBy?: string[];
+    task?: {
+      lead: SessionRow;
+      root: SessionRow;
+      from: "saved" | "base";
+      pullRequest: boolean;
+    };
   } = {},
 ) {
   const { organizationId } = input;
@@ -462,7 +478,14 @@ export async function startSessionIn(
       organizationId,
       "factory",
     );
-    if (actor.agent?.sessionId)
+    const task = options.task;
+    if (
+      actor.agent?.sessionId &&
+      (task?.lead.id !== actor.agent.sessionId ||
+        task.lead.agentId !== actor.agent.id ||
+        task.root.requestedById !== actor.userId ||
+        task.lead.organizationId !== organizationId)
+    )
       throw new DomainError(
         "forbidden",
         "An agent session cannot start other sessions. Ask the person who started it.",
@@ -480,7 +503,10 @@ export async function startSessionIn(
       );
     if (existing) {
       // A retried start returns the session it created.
-      if (existing.requestedById !== actor.userId)
+      if (
+        existing.requestedById !== actor.userId ||
+        existing.startedBySessionId !== (task?.lead.id ?? null)
+      )
         throw new DomainError("conflict", "This session id is already used.");
       return sessionEntity(existing, []);
     }
@@ -691,6 +717,19 @@ export async function startSessionIn(
       .insert(s.agentSession)
       .values({
         id: sessionId,
+        rootSessionId: task?.root.id ?? sessionId,
+        startedBySessionId: task?.lead.id,
+        taskDepth: task ? task.lead.taskDepth + 1 : 0,
+        taskPullRequest: task?.pullRequest,
+        taskLimits:
+          !task && agent.mayStartTasks
+            ? await limitsOf(tx, organizationId)
+            : null,
+        ...(task?.from === "saved" && {
+          baseSha: task.lead.baseSha,
+          checkpointRef: task.lead.checkpointRef,
+          checkpointSha: task.lead.checkpointSha,
+        }),
         ...crew,
         organizationId,
         agentId: agent.id,
@@ -723,6 +762,15 @@ export async function startSessionIn(
         maxAttempts: input.maxAttempts ?? 3,
       })
       .returning();
+    if (
+      task?.from === "saved" &&
+      task.lead.checkpointSha &&
+      !task.lead.checkpointRef
+    ) {
+      await tx.execute(sql`insert into session_work (organization_id,session_id,attempt_id,base,head,bundle)
+        select organization_id,${sessionId},attempt_id,base,head,bundle from session_work
+        where organization_id=${organizationId} and session_id=${task.lead.id} and head=${task.lead.checkpointSha}`);
+    }
     const requester = await memberName(tx, actor.userId);
     const policy = input.startedByPolicy ?? null;
     const duty = input.startedByResponsibility ?? null;
@@ -738,9 +786,11 @@ export async function startSessionIn(
     // the briefing carried (versions and note ids, never the notes' text: the
     // log is every member's to read, memory is not).
     const told = briefing.substantive ? { briefing: briefing.record } : {};
-    const started = input.parentSessionId
-      ? `${starter} continued an earlier session.`
-      : `${starter} started the session.`;
+    const started = task
+      ? `Started by the lead of “${task.lead.title}”.`
+      : input.parentSessionId
+        ? `${starter} continued an earlier session.`
+        : `${starter} started the session.`;
     // Held by its agent's limit of sessions at once
     // (docs/internals/factory.md#limits): it says why it waits.
     const atLimit =
@@ -748,14 +798,16 @@ export async function startSessionIn(
       (await workingSessions(tx, organizationId, agent.id)) >=
         agent.maxConcurrentSessions;
     const sequence = await appendEvents(tx, row!, [
-      policy || duty
+      policy || duty || task
         ? {
             type: "context",
             data: {
-              source: policy ? "policy" : "responsibility",
-              summary: policy
-                ? `${starter} dispatched this task.`
-                : `Responsibility: ${starter}.`,
+              source: task ? "task" : policy ? "policy" : "responsibility",
+              summary: task
+                ? started
+                : policy
+                  ? `${starter} dispatched this task.`
+                  : `Responsibility: ${starter}.`,
               text: [prompt, ...(context ? ["", context] : [])].join("\n"),
               ...told,
             },
@@ -768,7 +820,7 @@ export async function startSessionIn(
               authorName: requester,
             },
           },
-      ...((context || briefing.substantive) && !policy && !duty
+      ...((context || briefing.substantive) && !policy && !duty && !task
         ? [
             {
               type: "context" as const,
@@ -784,7 +836,15 @@ export async function startSessionIn(
           message: atLimit
             ? `${started} ${agent.name} works at most ${agent.maxConcurrentSessions} ${agent.maxConcurrentSessions === 1 ? "session" : "sessions"} at once and is at that limit, so this one starts when one of them ends.`
             : started,
-          byId: policy ? policy.setById : duty ? duty.setById : actor.userId,
+          ...(task
+            ? { startedBySessionId: task.lead.id }
+            : {
+                byId: policy
+                  ? policy.setById
+                  : duty
+                    ? duty.setById
+                    : actor.userId,
+              }),
           ...(input.parentSessionId
             ? { continues: input.parentSessionId }
             : {}),
@@ -948,54 +1008,88 @@ export async function interruptSession(
 export async function cancelSession(
   db: Database,
   actor: SessionActor,
-  input: { organizationId: string; sessionId: string },
+  input: { organizationId: string; sessionId: string; keepTasks?: boolean },
+  byLead = false,
 ) {
-  return writeAndPublish(db, input.organizationId, async (tx, publish) => {
-    const { session } = await steerable(
-      tx,
-      actor,
-      input.organizationId,
-      input.sessionId,
-      { adminMay: true },
-    );
+  const events: SessionThreadEvent[] = [];
+  const { organizationId, sessionId } = input;
+  const result = await db.transaction(async (tx) => {
+    // Exclude new descendants and finishers while walking the tree.
+    await lockOrganization(tx, organizationId);
+    let session: SessionRow;
+    if (byLead) {
+      const { lead } = await leadOf(tx, actor, organizationId);
+      const child = await lockSession(tx, organizationId, sessionId);
+      if (child?.startedBySessionId !== lead.id) throw notFound();
+      session = child;
+    } else {
+      session = (
+        await steerable(tx, actor, organizationId, sessionId, {
+          adminMay: true,
+        })
+      ).session;
+    }
     requireStep(agentSession, session.status, "cancel");
     if (session.status === "canceled") return sessionEntity(session, []);
-    const name = await memberName(tx, actor.userId);
-    const inputSequence = await addInput(
-      tx,
-      session,
-      "cancel",
-      {},
-      actor.userId,
+    if (!input.keepTasks) {
+      for (const child of await descendants(tx, session)) {
+        const row = await lockSession(tx, organizationId, child.id);
+        if (row) await cancelOne(tx, row, actor, events, byLead);
+      }
+    }
+    return sessionEntity(
+      await cancelOne(
+        tx,
+        (await lockSession(tx, organizationId, sessionId)) ?? session,
+        actor,
+        events,
+        byLead,
+      ),
+      [],
     );
-    const eventSequence = await appendEvents(tx, session, [
-      {
-        type: "status",
-        data: {
-          phase: "canceled",
-          status: "canceled",
-          message: `${name} canceled the session.`,
-          byId: actor.userId,
-        },
-      },
-    ]);
-    await endRun(tx, session);
-    await stopAttempt(tx, session);
-    const row = await updateSession(tx, session, {
-      status: "canceled",
-      inputSequence,
-      parkedAt: null,
-      notBefore: null,
-      eventSequence,
-      // The runner's later writes fail: its lease is gone.
-      leaseToken: null,
-      leaseExpiresAt: null,
-      completedAt: new Date(),
-    });
-    await projectSession(tx, row);
-    publish(threadEvent(row, "status"));
-    return sessionEntity(row, []);
   });
+  for (const event of events) await publishSessionEvent(event);
+  return result;
+}
+
+async function cancelOne(
+  tx: Tx,
+  session: SessionRow,
+  actor: SessionActor,
+  events: SessionThreadEvent[],
+  byLead: boolean,
+) {
+  requireStep(agentSession, session.status, "cancel");
+  const name = byLead ? actor.agent!.name : await memberName(tx, actor.userId);
+  const inputSequence = await addInput(tx, session, "cancel", {}, actor.userId);
+  const eventSequence = await appendEvents(tx, session, [
+    {
+      type: "status",
+      data: {
+        phase: "canceled",
+        status: "canceled",
+        message: `${name} canceled the session.`,
+        byId: actor.userId,
+      },
+    },
+  ]);
+  await endRun(tx, session);
+  await stopAttempt(tx, session);
+  const row = await updateSession(tx, session, {
+    status: "canceled",
+    inputSequence,
+    taskWait: null,
+    parkedAt: null,
+    notBefore: null,
+    eventSequence,
+    // The runner's later writes fail: its lease is gone.
+    leaseToken: null,
+    leaseExpiresAt: null,
+    completedAt: new Date(),
+  });
+  await projectSession(tx, row);
+  events.push(threadEvent(row, "status"));
+  return row;
 }
 
 // Whether the dispatcher started this session under one of its claims: the
@@ -1032,6 +1126,7 @@ export async function retrySession(
     );
     if (!membership.parts.factory) throw partOffError("factory");
     requireStep(agentSession, session.status, "retry");
+    await checkReopen(tx, session);
     // A dispatched session's claim ended with it (failed or canceled):
     // running it again would work on an unclaimed item the dispatcher may
     // hand to another session. The item is dispatched again instead, under
@@ -1586,6 +1681,11 @@ export async function askPerson(
         `${agent.name} works in Lictory: ask with ask_person.`,
       );
     requireStep(agentSession, session.status, "wait");
+    if (session.taskWait)
+      throw new DomainError(
+        "conflict",
+        "End your turn to wait for your tasks.",
+      );
     const [open] = await tx
       .select({ title: s.agentApproval.title })
       .from(s.agentApproval)
@@ -2893,6 +2993,7 @@ export async function waitingOn(
       and(
         eq(s.agentSession.organizationId, organizationId),
         eq(s.agentSession.status, "waiting"),
+        isNull(s.agentSession.taskWait),
         or(
           eq(s.agentSession.requestedById, userId),
           eq(s.agent.ownerId, userId),

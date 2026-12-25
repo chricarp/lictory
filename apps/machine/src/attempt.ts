@@ -1203,7 +1203,11 @@ export class Attempt {
         });
       if (!answer) continue;
       if (!answer.inputs.length && closing && this.#closing)
-        return this.#end({ kind: "completed" });
+        return this.#end(
+          answer.parkForTasks
+            ? { kind: "release", parked: true, reason: "Waiting for tasks." }
+            : { kind: "completed" },
+        );
       for (const input of answer.inputs) {
         if (input.kind === "finish") {
           // What came after it stays unconfirmed, and Lictory sends the agent back for it.
@@ -1745,6 +1749,9 @@ export class Attempt {
             this.#neverBegan && { neverBegan: true }),
           ...(ending.kind === "failed" && ending.moved && { moved: true }),
           pushed: outcome.pushed ?? null,
+          ...(outcome.mergedTaskHeads && {
+            mergedTaskHeads: outcome.mergedTaskHeads,
+          }),
           ...(outcome.publication && { publication: outcome.publication }),
           headSha: outcome.headSha ?? null,
           held: held && this.#redact.text(held).slice(0, 1000),

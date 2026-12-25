@@ -70,6 +70,7 @@ async function attempt(
   repo: Repository,
   over: {
     worktrees?: Assignment["repository"]["worktrees"];
+    tasks?: Assignment["repository"]["tasks"];
     branch?: string;
     fresh?: boolean;
     baseSha?: string;
@@ -141,6 +142,7 @@ async function attempt(
       },
       repository: {
         worktrees: over.worktrees,
+        tasks: over.tasks,
         cloneUrl: repo.url,
         baseBranch: over.baseBranch ?? "main",
         setupBranch: "main",
@@ -266,6 +268,29 @@ void test("image discovery and checkout see the same fetch even if the base move
     readFileSync(join(a.mirror.dir, "stores.tar"), "utf8"),
     "cached",
   );
+});
+
+void test("a lead imports only unchanged task branches and reports only the ones it merged", async () => {
+  const repo = repository();
+  const tasks = ["one", "two", "discarded", "moved"].map((name) => {
+    const branch = "lictory/" + name;
+    return { branch, head: repo.commit(branch, name + ".txt", name) };
+  });
+  repo.commit("lictory/moved", "other.txt", "another person's work");
+  const a = await attempt(repo, {
+    tasks,
+    trailers: ["Lictory-Session: https://example.test/lead"],
+  });
+  await a.workspace.prepare(signal);
+  assert.throws(() => a.git("rev-parse", "--verify", "origin/lictory/moved"));
+  for (const { branch } of tasks.slice(0, 2))
+    a.git("merge", "--no-edit", "origin/" + branch);
+  const outcome = await a.publish();
+  assert.deepEqual(
+    outcome.mergedTaskHeads,
+    tasks.slice(0, 2).map((t) => t.head),
+  );
+  assert.deepEqual(outcome.pushed!.files.toSorted(), ["one.txt", "two.txt"]);
 });
 
 void test("work is published on the job's branch, with every path it touches", async () => {

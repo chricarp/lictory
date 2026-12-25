@@ -128,8 +128,8 @@ stops when its session leaves the active states and expires after a day.
 Agents never decide for people in the Factory: answering an approval request
 is a `decision` that only the session's requester or the agent's owner may
 take, and an agent principal (including the session's own token) is refused
-even when its owner could answer. A session's token cannot start further
-sessions, so a session cannot fan out on its own.
+even when its owner could answer. A session token cannot start a session directly. The
+[task tools](#tasks-across-machines) are the only exception.
 
 ## Agent sessions
 
@@ -438,6 +438,38 @@ An isolated worktree starts from a commit. Its drafts need their own
 checkpoints alongside the main one, restored before the engine starts.
 A candidate’s checks describe that solution. Only checks run again in the
 lead’s checkout count as evidence for the final change.
+
+### Tasks across machines
+
+A task has its own work item, branch, session and agent. Only a live session
+of a machine agent with permission to start tasks can use the task tools.
+The lead supplies the work. The root requester supplies the authority to
+choose the agent, and the project's scope still applies. Carry the people
+who steered the work through delegation and back through integration for
+four-eyes checks. A task inherits a saved commit or the base. It never
+inherits the lead's conversation or credentials.
+
+Follow `started_by_session_id` for the tree. `parent_session_id` means a
+continuation on the same branch. The board may also be shallower than the
+tree. A Subtask cannot contain another Subtask, so both sit under the root
+item. Completing a task supplies a branch. When the machine finds that
+task's head in the lead's commit, the pull request for that commit can
+supply evidence for both items. The usual Definition of Done still applies.
+
+The root keeps the limits in effect at its start. Retries spend from the
+same allowance. Concurrent attempts reserve working time before dispatch
+and release the unused part when they end. The gateway still charges each
+agent and enforces the usual budgets.
+
+Register a wait for a fixed set of open children before telling the lead to
+end its turn. Parking saves the conversation, releases the lease and checks
+those children again. A worker checks parked waits after a child ends or a
+deadline passes. Both paths consume the wait under the same session lock.
+A notification alone would lose a child that finished during the save.
+
+Detach expired checkpoint generations before asking the host to remove
+them. A retry can create newer refs while the host is away. Collect only
+the detached generations, including their member refs.
 
 ## Hosted sessions
 

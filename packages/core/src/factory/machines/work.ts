@@ -6,6 +6,7 @@ import * as s from "@lictory/core/db/schema";
 import { recordAuditEvent } from "@lictory/core/domain/audit";
 import { DomainError, requireStep } from "@lictory/core/domain/errors";
 import type { Database, Tx } from "@lictory/core/domain/service";
+import { checkReopen } from "@lictory/core/factory/task-tree";
 import { secretsOnceMore } from "@lictory/core/factory/environment";
 import {
   invalid,
@@ -342,6 +343,7 @@ export const publishSessionAgain = (
       input.sessionId,
     );
     requireStep(agentSession, session.status, "publish");
+    await checkReopen(tx, session);
     if (!(await mayPublish(tx, session)))
       throw new DomainError(
         "conflict",

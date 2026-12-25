@@ -25,6 +25,7 @@ const agent = (
   model: null,
   modelConnectionId: null,
   way: "solo",
+  mayStartTasks: false,
   crew: [],
   toolOptions: {},
   runtimeMode: "full-access",

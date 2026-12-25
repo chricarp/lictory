@@ -109,6 +109,7 @@ export const sessionAttempt = pgTable(
     leaseExpiresAt: at("lease_expires_at").notNull(),
     // When it has worked long enough. Its clock stands still from
     // `clock_stopped_at`: it waits for a person, or publishes.
+    allocatedSeconds: integer("allocated_seconds"),
     deadline: at("deadline").notNull(),
     clockStoppedAt: at("clock_stopped_at"),
     // Its session was taken away. It may save what it has, and nothing else.

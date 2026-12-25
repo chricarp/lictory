@@ -1,3 +1,4 @@
+import type { TaskLimits } from "@lictory/core/factory/task-limits";
 import { sql } from "drizzle-orm";
 import {
   boolean,
@@ -67,6 +68,7 @@ export const organizationParts = pgTable(
     // An administrator stopped every agent, and none begins until somebody
     // resumes (`factory/stop.ts`).
     agentsStoppedAt: timestamp("agents_stopped_at", { withTimezone: true }),
+    taskLimits: jsonb("task_limits").$type<TaskLimits>(),
     agentsStoppedBy: text("agents_stopped_by"),
   },
   (t) => [check("organization_parts_one_on", sql`${t.work} or ${t.factory}`)],

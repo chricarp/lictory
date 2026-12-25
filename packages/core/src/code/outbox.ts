@@ -485,6 +485,46 @@ export function createCodeOutbox(
         `#${performed.info.number}`,
         performed.info.webUrl,
       );
+      if (item && write.agentSessionId) {
+        const session = s.agentSession;
+        const items = await tx
+          .select({ id: s.workItem.id })
+          .from(session)
+          .innerJoin(
+            s.workItem,
+            and(
+              eq(s.workItem.organizationId, write.organizationId),
+              eq(s.workItem.projectId, item.projectId),
+              sql`${s.workItem.id}=any(${session.integratedItems})`,
+            ),
+          )
+          .where(
+            and(
+              eq(session.organizationId, write.organizationId),
+              eq(session.id, write.agentSessionId),
+              eq(session.headSha, performed.info.headSha),
+            ),
+          );
+        for (const child of items)
+          await addLink(
+            tx,
+            {
+              organizationId: write.organizationId,
+              workItemId: child.id,
+              projectId: item.projectId,
+              repositoryId: repository.id,
+              target: "pull_request",
+              targetId: id,
+              source: "agent_session",
+              createdById: write.requestedById,
+              performedVia: write.performedVia,
+              agentSessionId: write.agentSessionId,
+              ref: `#${performed.info.number}`,
+              url: performed.info.webUrl,
+            },
+            touched,
+          );
+      }
       const branch = await upsertBranch(
         tx,
         repository,

@@ -300,8 +300,8 @@ void test("going back is instant everywhere, and holds until somebody takes the 
   assert.equal(await a.uses(), "1.0.0");
   assert.equal((await claude()).mode, "held");
   await change({ step: "update" });
-  assert.equal(await a.uses(), "1.2.0");
-  assert.equal(await b.uses(), "1.0.0");
+  // An explicit update visits machines by id, independent of join order.
+  assert.deepEqual([await a.uses(), await b.uses()].sort(), ["1.0.0", "1.2.0"]);
 });
 
 void test("a fixed version stays, and one the registry does not have is refused", async () => {
