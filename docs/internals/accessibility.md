@@ -120,6 +120,10 @@ control of a page (often a conversation's composer) the browser reports the
 document itself as focused before wrapping to the first stop; that is the
 browser's end of document, not a stop on the page.
 
+A decision often removes the button that made it. Focus then stays in the
+part that shows what comes next (the item's workflow card, a closed editor's
+text), never on the document, from where Tab starts the page again.
+
 Every drag has a single-pointer and keyboard alternative on the same
 surface (WCAG 2.5.7). Board cards and backlog rows (project and team) carry a
 **Move** menu (`components/delivery/move-menu.tsx`): on the board it moves the

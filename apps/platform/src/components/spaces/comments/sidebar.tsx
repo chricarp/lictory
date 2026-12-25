@@ -35,6 +35,7 @@ import {
   DiscussionCounts,
   QuoteBlock,
 } from "@lictory/platform/components/discussions/presentation";
+import { sendKeys } from "@lictory/platform/lib/shortcuts";
 
 // The page's discussions beside the document, in document order: threads
 // whose text is on screen first, then those whose text changed or was
@@ -94,6 +95,7 @@ export function CommentsPanel({
   hint,
   blockingEffect,
   lineName,
+  branched,
   otherLines,
 }: {
   threads: readonly ThreadView[];
@@ -117,6 +119,8 @@ export function CommentsPanel({
   // The line whose discussions these are, and the page's other lines with
   // open discussions.
   lineName: string;
+  // Without other lines the heading does not name this one.
+  branched: boolean;
   otherLines: readonly OtherLine[];
 }) {
   const [showResolved, setShowResolved] = useState(false);
@@ -152,10 +156,13 @@ export function CommentsPanel({
           tabIndex={-1}
           className="min-w-0 truncate text-sm font-semibold outline-none"
         >
-          Comments{" "}
-          <span className="font-normal text-muted-foreground">
-            on {lineName}
-          </span>
+          Comments
+          {branched && (
+            <span className="font-normal text-muted-foreground">
+              {" "}
+              on {lineName}
+            </span>
+          )}
         </h2>
         <DiscussionCounts open={open.length} blocking={blocking} />
         {onClose && (
@@ -509,7 +516,7 @@ function ThreadCard({
                 minHeight="4rem"
                 maxHeight="16rem"
                 aria-label={`Reply to ${author}`}
-                placeholder="Reply… (⌘↵ to send)"
+                placeholder={`Reply… (${sendKeys} to send)`}
               />
               <div className="flex justify-end gap-1">
                 <Button
@@ -696,7 +703,7 @@ function NewThread({
     <Composer
       autoFocus
       label={pending.quote ? "Comment on the selected text" : "New comment"}
-      placeholder="Add a comment… (⌘↵ to post)"
+      placeholder={`Add a comment… (${sendKeys} to post)`}
       submitLabel="Comment"
       onSubmit={async (body, blocking) => {
         await onSubmit(body, blocking);
@@ -737,7 +744,7 @@ function PageComment({
     <Composer
       autoFocus
       label="Comment on the page"
-      placeholder="Comment on the whole page… (⌘↵ to post)"
+      placeholder={`Comment on the whole page… (${sendKeys} to post)`}
       submitLabel="Comment"
       onSubmit={async (body, blocking) => {
         await onSubmit(body, blocking);

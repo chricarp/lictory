@@ -145,10 +145,7 @@ export function PageStatement({
   // A new page's first version is empty: calling it published contradicts
   // the empty page under it.
   const blank =
-    space.publishing === "reviewed" &&
-    head !== undefined &&
-    (version ?? 1) <= 1 &&
-    !head.markdown.trim();
+    head !== undefined && (version ?? 1) <= 1 && !head.markdown.trim();
   const published = blank
     ? "Not published yet"
     : version

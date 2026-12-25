@@ -149,13 +149,17 @@ export function SplitView({ children }: { children: ReactNode }) {
       )
     : undefined;
   const hrefFor = useCallback(
-    (item: WorkItem) =>
-      paths.item(
+    (item: WorkItem) => {
+      const query = new URLSearchParams(searchParams);
+      // The open item's own session and change.
+      for (const key of ["session", "change"]) query.delete(key);
+      return paths.item(
         organization.slug,
         project.key,
         identifier(project, item.number),
-        searchParams,
-      ),
+        query,
+      );
+    },
     [organization.slug, project, searchParams],
   );
   if (!selected)

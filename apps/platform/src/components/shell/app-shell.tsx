@@ -63,7 +63,10 @@ import {
   usePaneResize,
 } from "@lictory/platform/components/workspace/pane-resizer";
 import { DockProvider } from "@lictory/platform/components/intelligence/dock/store";
-import { LittoLauncher } from "@lictory/platform/components/intelligence/dock/launcher";
+import {
+  LittoLauncher,
+  LittoShortcut,
+} from "@lictory/platform/components/intelligence/dock/launcher";
 import { OrganizationBrand } from "@lictory/platform/components/workspace/organization-brand";
 import { PhoneSyncNotice } from "@lictory/platform/components/workspace/sync-status";
 import {
@@ -233,11 +236,13 @@ function ShellFrame({
     overlayOpener.current = null;
     if (
       opener instanceof HTMLElement &&
-      opener.isConnected &&
       // Whatever closing moved on to (the next overlay, Litto) keeps focus.
       (!document.activeElement || document.activeElement === document.body)
     )
-      opener.focus({ preventScroll: true });
+      // A started session replaces the page part that held its button.
+      (opener.isConnected ? opener : document.getElementById("main"))?.focus({
+        preventScroll: true,
+      });
   }, [overlayOpen]);
   const [currentItem, setCurrentItem] = useState<WorkItem>();
   const [drawer, setDrawer] = useState(false);
@@ -247,6 +252,7 @@ function ShellFrame({
     usePanelCollapsed(organization.id, "sidebar");
   const sidebarRef = useRef<HTMLElement | null>(null);
   const [dockReady, setDockReady] = useState(false);
+  const showDock = useCallback(() => setDockReady(true), []);
   const restoreSidebarFocus = useRef(false);
   // Warm the on-demand overlays once the workspace is idle, so the first
   // shortcut opens them without a visible load.
@@ -678,6 +684,7 @@ function ShellFrame({
   return (
     <ShellContext value={shell}>
       <DockProvider enabled={parts.work && directory.ai.connected}>
+        <LittoShortcut onUse={showDock} />
         <title>{title}</title>
         <OrganizationBrand organization={organization} />
         <div className="flex h-dvh overflow-clip bg-sidebar text-foreground">

@@ -48,14 +48,11 @@ import {
 } from "@lictory/platform/components/factory/task-choices";
 import { useWorkspace } from "@lictory/platform/components/workspace/provider";
 import { useShell } from "@lictory/platform/components/workspace/shell";
+import { sendKeys } from "@lictory/platform/lib/shortcuts";
 
 // A task in one step (the `startTask` capability): what should be done, by
 // which agent, in which repository. The same field on Home and in the New
 // task dialog, so an unfinished sentence is in both.
-
-const isMac = () =>
-  typeof navigator !== "undefined" &&
-  /Mac|iP(hone|ad)/.test(navigator.platform);
 
 const draftKey = (organizationId: string) =>
   `lictory:new-task:${organizationId}`;
@@ -486,7 +483,7 @@ export function TaskComposer({
                 !canStart && "opacity-0",
               )}
             >
-              <Kbd>{isMac() ? "⌘↵" : "Ctrl ↵"}</Kbd>
+              <Kbd>{sendKeys}</Kbd>
             </span>
             <Button type="submit" disabled={!canStart}>
               {pending ? "Starting…" : "Start"}

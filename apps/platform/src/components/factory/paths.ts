@@ -7,6 +7,9 @@ import { paths } from "@lictory/core/lib/paths";
 export const factoryPaths = {
   agents: (org: string) => `/${org}/factory/agents`,
   newAgent: (org: string) => `/${org}/factory/agents?new=1`,
+  // Leads back to the work once the agent is there.
+  newAgentFor: (org: string, workItemId: string) =>
+    `/${org}/factory/agents?new=1&role=developer&for=${workItemId}`,
   agent: paths.factoryAgent,
   machines: (org: string) => `/${org}/factory/machines`,
   codingTools: (org: string) => `/${org}/factory/machines?tools=1`,

@@ -2,6 +2,13 @@ import type { OrganizationParts, Part } from "@lictory/core/contracts/parts";
 import { paths } from "@lictory/core/lib/paths";
 import { factoryPaths } from "@lictory/platform/components/factory/paths";
 
+// Shortcuts named beside their controls, as this platform writes them.
+const onMac =
+  typeof navigator !== "undefined" &&
+  /Mac|iPhone|iPad/.test(navigator.platform);
+export const sendKeys = onMac ? "⌘↵" : "Ctrl+↵";
+export const newChatKeys = onMac ? "⌘⇧O" : "Ctrl+Shift+O";
+
 export type ShortcutScope = "global" | "navigation" | "list";
 
 export type ShellShortcutAction =

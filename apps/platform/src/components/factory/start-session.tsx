@@ -202,12 +202,19 @@ export function StartSessionDialog({
                 variant="outline"
                 render={
                   <Link
-                    href={`${factoryPaths.agents(organization.slug)}?new=1`}
+                    href={
+                      workItemId
+                        ? factoryPaths.newAgentFor(
+                            organization.slug,
+                            workItemId,
+                          )
+                        : factoryPaths.newAgent(organization.slug)
+                    }
                     onClick={onClose}
                   />
                 }
               >
-                New agent
+                Add an agent
               </Button>
             </div>
           )}

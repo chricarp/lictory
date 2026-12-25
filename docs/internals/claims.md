@@ -85,9 +85,9 @@ stored projections and the domain's relations and backoffs (`readClaimable` in
   linked: #12 by Ada"). Pull requests an agent session of this factory
   opened do not count, so work whose agent's claim ended can be taken
   again. Only an agent whose session a person started on that very item
-  may claim it anyway: people can still start an agent explicitly. The
-  rule reads the Code module's mirror through the `DeliveryEvidenceSource`
-  port, only for items otherwise claimable;
+  may claim it anyway, also when it is started already: people can still
+  start an agent explicitly. The rule reads the Code module's mirror through
+  the `DeliveryEvidenceSource` port, only for items otherwise claimable;
 - the workflow has an active started status;
 - its type is not a container (`isTopLevel`, Epic by default): a container
   groups implementation work, and agents take its children. An agreed
@@ -114,6 +114,13 @@ for its owner, so the readiness policy, accepted scope, iteration events,
 activity and notifications apply exactly as for a person's board move. The
 owner needs `changeProperties` in the project; an agent never has more access
 than its person.
+
+A session a person starts on an item (`startSessionOnItem`) moves it the same
+way, attributed to the person and without a claim, and assigns it to them when
+nobody has it: the board, pages and channels then show who works on it, and its
+Definition of Done can complete it. An item whose scope is not agreed stays
+where it is, as with a read-only session or a person who may not move it; the
+session starts all the same.
 
 Whatever moves the item afterwards, the claim follows (`followItemClaim`,
 called by `applyMutation` for every item command): Done completes it,

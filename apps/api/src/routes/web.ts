@@ -406,7 +406,7 @@ export function webRoutes() {
     );
     if (!parsed.success)
       return c.json(
-        { error: { message: "Enter an email address or username." } },
+        { error: { message: "Enter an email address or handle." } },
         400,
       );
     try {
@@ -446,7 +446,7 @@ export function webRoutes() {
         const handle = normalizeHandle(recipient);
         if (handleProblem(handle))
           return c.json(
-            { error: { message: "Enter a valid email address or username." } },
+            { error: { message: "Enter a valid email address or handle." } },
             400,
           );
         const [account] = await db

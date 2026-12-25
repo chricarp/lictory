@@ -192,6 +192,7 @@ export default function PageSurface({
           pageId={page.id}
           discussions={discussions}
           lineName={line.branch?.name ?? "main"}
+          branched={discussions.branched}
           otherLines={discussions.counts.others}
           anchoring={bound.anchoring}
           canComment={line.canComment}

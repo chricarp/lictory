@@ -81,7 +81,12 @@ export function SettingsSection({
         <div className="mt-0.5 grid size-8 shrink-0 place-items-center rounded-lg bg-muted text-foreground max-sm:hidden [&>svg]:size-4">
           {icon}
         </div>
-        <div className="min-w-0 flex-1 basis-48">
+        <div
+          className={cn(
+            "min-w-0 flex-1 basis-48",
+            !description && "self-center",
+          )}
+        >
           <Heading id={`${id}-title`} className="text-sm font-semibold">
             {title}
           </Heading>

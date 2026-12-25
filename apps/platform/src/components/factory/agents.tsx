@@ -41,7 +41,12 @@ import { agentActivity } from "@lictory/platform/components/factory/overview-blo
 import { ComingUp } from "@lictory/platform/components/factory/agent-responsibilities";
 import { AgentStateChip } from "@lictory/platform/components/factory/agent-directory";
 import { factoryPaths } from "@lictory/platform/components/factory/paths";
-import { absoluteTime, relativeTime } from "@lictory/core/lib/work-items";
+import {
+  absoluteTime,
+  identifier,
+  relativeTime,
+} from "@lictory/core/lib/work-items";
+import { paths } from "@lictory/core/lib/paths";
 import { Tooltip } from "@lictory/ui/tooltip";
 import { Panel } from "@lictory/platform/components/shell/panel";
 import { ListRow } from "@lictory/platform/components/shell/list-row";
@@ -382,10 +387,15 @@ export function AgentDialog({
   role?: string | null;
   onClose: (submitted?: boolean) => void;
 }) {
-  const { organization, directory, userId } = useWorkspace();
+  const { organization, directory, userId, items } = useWorkspace();
   const parts = useParts();
   const search = useSearchParams();
   const { openNewTask } = useShell();
+  // The work the agent is added for, when a person came from it.
+  const meantForItem = items.find((i) => i.id === search.get("for"));
+  const meantForProject = directory.projects.find(
+    (p) => p.id === meantForItem?.projectId,
+  );
   const blank: Workplace =
     parts.work && directory.ai.connected ? "hosted" : "runner";
   const { runners } = useFactory();
@@ -568,7 +578,16 @@ export function AgentDialog({
         } else if (search.get("firstTask") === "1" && kind === "runner") {
           router.replace(factoryPaths.agents(organization.slug));
           openNewTask();
-        } else
+        } else if (meantForItem && meantForProject)
+          router.replace(
+            paths.item(
+              organization.slug,
+              meantForProject.key,
+              identifier(meantForProject, meantForItem.number),
+              new URLSearchParams({ tab: "activity" }),
+            ),
+          );
+        else
           router.push(
             `${factoryPaths.agent(organization.slug, agentId)}${template?.needs.length ? `?hired=${template.id}` : ""}`,
           );
@@ -579,7 +598,7 @@ export function AgentDialog({
       setPending(false);
     }
   };
-  const label = "text-[13px] font-medium";
+  const label = "block text-[13px] font-medium";
   const homeProject = home.projectId
     ? directory.projects.find((p) => p.id === home.projectId)
     : undefined;

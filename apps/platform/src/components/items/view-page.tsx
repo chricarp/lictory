@@ -237,7 +237,9 @@ export function ViewPage({
         ) : overview ? (
           proposals ? (
             (noProposalNote ??
-            "A rough idea is enough. Reviewers and agents refine it.")
+            (organization.parts.factory
+              ? "A rough idea is enough. Reviewers and agents refine it."
+              : "A rough idea is enough. Reviewers refine it."))
           ) : (
             noProposalNote
           )

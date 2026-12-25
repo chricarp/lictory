@@ -84,7 +84,7 @@ void test("the last step is the first result, offered once the way is clear", ()
   assert.equal(step(factoryOnly, "task").action, undefined);
   assert.deepEqual(step(prepared, "task").action, {
     label: "New task",
-    task: true,
+    opens: "task",
   });
   assert.equal(
     step({ ...prepared, agents: [] }, "task").action?.label,

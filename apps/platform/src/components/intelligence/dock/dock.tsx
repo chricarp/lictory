@@ -380,29 +380,6 @@ export function IntelligenceDock() {
     return store.subscribe(take);
   }, [store]);
 
-  // ⌘J / Ctrl+J opens and minimizes the dock from anywhere.
-  useEffect(() => {
-    if (hidden) return;
-    const onKey = (event: KeyboardEvent) => {
-      if (
-        (event.metaKey || event.ctrlKey) &&
-        !event.shiftKey &&
-        !event.altKey &&
-        event.key.toLowerCase() === "j"
-      ) {
-        event.preventDefault();
-        if (open) setOpen(false);
-        else {
-          const current = store?.get().selection;
-          if (current) setAttached(current);
-          setOpen(true);
-        }
-      }
-    };
-    window.addEventListener("keydown", onKey);
-    return () => window.removeEventListener("keydown", onKey);
-  }, [hidden, open, store]);
-
   const newChat = () => {
     const current = chat;
     const reset = () => {

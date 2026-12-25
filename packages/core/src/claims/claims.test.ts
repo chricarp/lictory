@@ -12,6 +12,7 @@ import {
   type Actor,
 } from "@lictory/core/domain/service";
 import { seedOrganization } from "@lictory/core/domain/organization";
+import { startSessionOnItem } from "@lictory/core/factory/start-on-item";
 import { projectionDrift } from "@lictory/core/domain/projection-reader.test-helper";
 import {
   configureClaimPorts,
@@ -1798,6 +1799,70 @@ void test("claimability: the reason for people names no command; agents still le
     }),
     /\(acceptDeliveryScope\)/,
   );
+});
+
+void test("a session a person starts begins its agreed item, which its evidence completes; a draft stays", async () => {
+  const f = await fixture();
+  const agentId = crypto.randomUUID();
+  await db.insert(s.agent).values({
+    id: agentId,
+    organizationId: f.organizationId,
+    handle: "forge",
+    name: "Forge",
+    ownerId: f.ada,
+    kind: "runner",
+    createdById: f.ada,
+  });
+  const start = (workItemId: string, readOnly = false) =>
+    startSessionOnItem(
+      db,
+      { userId: f.ada, surface: "web" },
+      {
+        organizationId: f.organizationId,
+        agentId,
+        workItemId,
+        prompt: "Work on it.",
+        readOnly,
+      },
+    );
+  const spec = await f.agreed();
+  const draft = await f.create(f.types.Story);
+  await start(draft);
+  assert.equal((await f.item(draft)).statusId, f.statuses.Backlog);
+  await start(spec, true);
+  assert.equal((await f.item(spec)).statusId, f.statuses.Todo);
+  const session = await start(spec);
+  assert.equal((await f.item(spec)).statusId, f.statuses["In Progress"]);
+  assert.equal((await f.item(spec)).assigneeId, f.ada);
+  // Its agent may still claim the item it was started on; another may not.
+  const claim = (actor: Actor) =>
+    claimItem(db, actor, {
+      organizationId: f.organizationId,
+      workItemId: spec,
+    });
+  await assert.rejects(claim(f.agent()), /has not started/);
+  const own = { ...f.agent(), agentSessionId: session.id };
+  const { claimId } = await claim(own);
+  await releaseClaim(db, own, { organizationId: f.organizationId, claimId });
+  assert.equal((await f.item(spec)).statusId, f.statuses["In Progress"]);
+  configureClaimPorts({
+    evidence: {
+      evidence: (_tx, _org, ids) =>
+        Promise.resolve(
+          new Map(
+            ids.map((id) => [
+              id,
+              { connected: true, pullRequests: [pr("merged")] },
+            ]),
+          ),
+        ),
+    },
+  });
+  await db.transaction((tx) =>
+    followDefinitionOfDone(tx, f.organizationId, [spec]),
+  );
+  assert.equal((await f.item(spec)).statusId, f.statuses.Done);
+  assert.deepEqual(await f.drift(), []);
 });
 
 void test("Definition of Done: evidence completes the item and records the delivered revision", async () => {

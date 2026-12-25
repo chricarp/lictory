@@ -520,7 +520,7 @@ export async function evaluateDone(
       : item?.hasSpecification && !subject.committedRevisionId
         ? "Every check passes, but no revision is accepted for delivery. A person accepts the scope or moves the item to Done."
         : !candidate
-          ? "Every check passes, but nobody is accountable for moving it: assign the item or move it to Done."
+          ? "Every check passes, but the item was assigned to nobody. Someone moves it to Done."
           : !accountableId
             ? "Every check passes, but the accountable person cannot change properties in this project. Someone who can moves it to Done."
             : null;

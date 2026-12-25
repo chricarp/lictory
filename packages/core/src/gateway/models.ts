@@ -101,7 +101,7 @@ export const canServeWork = (row: ConnectionRow) =>
   row.enabled &&
   !row.removedAt &&
   !pastGateway(row.provider) &&
-  !!row.secret &&
+  (!!row.secret || providerFacts[row.provider].secret === "optional") &&
   row.wires.length > 0 &&
   row.models.length > 0;
 

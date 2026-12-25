@@ -386,6 +386,7 @@ export function ItemDetail({
   const discussions = useSpecDiscussionsState({
     content: ctx.current?.content ?? "",
     threads: ctx.threads,
+    linked: mode.kind === "read" ? searchParams.get("thread") : null,
     reviewable: ctx.reviewable,
     roomy,
     docked: wide,
@@ -1201,6 +1202,7 @@ export function ItemDetail({
                           setMode={(kind) => setMode({ kind })}
                           onQuote={discussions.startDiscussion}
                           onNavigate={setMode}
+                          shown={inOverview}
                         />
                       )}
                     </div>

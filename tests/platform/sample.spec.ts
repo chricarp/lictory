@@ -140,5 +140,9 @@ test("A machine and a model can carry Daylight from Home to an approved change",
   await page.goto(root);
   await expect(sample.getByRole("button", { name: /Start Add/ })).toBeEnabled();
   await sample.getByRole("button", { name: "Remove sample" }).click();
+  await page
+    .getByRole("dialog")
+    .getByRole("button", { name: "Remove sample" })
+    .click();
   await expect(create).toBeVisible();
 });

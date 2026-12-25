@@ -334,7 +334,10 @@ function ProjectBacklog({ project }: { project: Project }) {
           </p>
         ) : (
           <>
-            <BacklogColumns specification={specified(rows)} />
+            <BacklogColumns
+              specification={specified(rows)}
+              movable={rowActions.canMove}
+            />
             <SectionRows
               rows={rows}
               sectionId={id}
@@ -861,8 +864,11 @@ function IterationHeader({
 // The cells carry the same meaning in their titles for assistive technology.
 export function BacklogColumns({
   specification = true,
+  movable = false,
 }: {
   specification?: boolean;
+  // The rows end with the button that reorders them.
+  movable?: boolean;
 }) {
   return (
     <div
@@ -878,7 +884,8 @@ export function BacklogColumns({
       <span className="w-7 shrink-0 text-center" title="Estimate">
         Est.
       </span>
-      <span className="size-4 shrink-0" />
+      <span className="size-5 shrink-0" />
+      {movable && <span className="size-6 shrink-0" />}
     </div>
   );
 }

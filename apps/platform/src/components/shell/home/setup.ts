@@ -48,7 +48,10 @@ export type SetupStep = {
   // Where to do it. Null when only an administrator may; absent when an
   // earlier step comes first, or when it is done on Home itself.
   action?:
-    { label: string; href: string } | { label: string; task: true } | null;
+    | { label: string; href: string }
+    // Opens the dialog of that name where the person is.
+    | { label: string; opens: "task" | "proposal" }
+    | null;
 };
 
 export function setupSteps(
@@ -104,7 +107,7 @@ export function setupSteps(
       machine.done &&
       model.done && {
         action: hasAgent
-          ? { label: "New task", task: true }
+          ? { label: "New task", opens: "task" }
           : {
               label: "Add an agent",
               href: factoryPaths.newAgent(org) + "&role=developer&firstTask=1",
@@ -115,12 +118,7 @@ export function setupSteps(
     id: "proposal",
     title: "Write a first proposal",
     done: facts.workItems > 0,
-    action: facts.project
-      ? {
-          label: "New proposal",
-          href: paths.proposals(org, facts.project.key),
-        }
-      : null,
+    action: facts.project ? { label: "New proposal", opens: "proposal" } : null,
   };
   const team: SetupStep = {
     id: "team",

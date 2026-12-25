@@ -111,6 +111,7 @@ export function useMyReview() {
 // revision; decisions are only offered to assigned reviewers and always name
 // the revision they apply to.
 export function ReviewPanel() {
+  const { directory } = useWorkspace();
   const {
     reviews,
     assignments,
@@ -267,7 +268,12 @@ export function ReviewPanel() {
                         ) : null}
                         {a.userId
                           ? memberName(a.userId)
-                          : `Anyone in ${disciplineName(a.disciplineId)}`}
+                          : directory.disciplines.some(
+                                (d) =>
+                                  d.id === a.disciplineId && !d.userIds.length,
+                              )
+                            ? `Nobody is in ${disciplineName(a.disciplineId)} yet`
+                            : `Anyone in ${disciplineName(a.disciplineId)}`}
                       </span>
                     ))}
                   {granted.map((a) => (
@@ -381,9 +387,8 @@ export function ReviewPanel() {
 
 export function RequestReview({
   trigger,
-}: {
-  trigger: Parameters<typeof Popover>[0]["trigger"];
-}) {
+  align = "end",
+}: Pick<Parameters<typeof Popover>[0], "trigger" | "align">) {
   const { directory, memberName, userId } = useWorkspace();
   const { mutate, mutateConfirmed, base, reviews, assignments, current, item } =
     useItem();
@@ -394,8 +399,9 @@ export function RequestReview({
   );
   const [roleId, setRoleId] = useState<string | undefined>(
     () =>
-      reviewerRoles.find((r) => !r.userIds.includes(userId))?.id ??
-      reviewerRoles[0]?.id,
+      reviewerRoles.find(
+        (r) => r.userIds.length > 0 && !r.userIds.includes(userId),
+      )?.id ?? reviewerRoles[0]?.id,
   );
   const [reviewer, setReviewer] = useState<string>("any");
   const [required, setRequired] = useState(true);
@@ -425,9 +431,11 @@ export function RequestReview({
         ),
     );
   // Most specifications need every other reviewing discipline: offer that
-  // as one action instead of one round trip per discipline.
+  // as one action instead of one round trip per discipline. One without
+  // people is left out: nobody could approve, and the scope would wait forever.
   const missing = reviewerRoles.filter(
-    (r) => !used.has(r.name) && !r.userIds.includes(userId),
+    (r) =>
+      r.userIds.length > 0 && !used.has(r.name) && !r.userIds.includes(userId),
   );
   // The disciplines of a bulk request in flight. Captured when it starts, so
   // the shortcut stays visible (as progress) after the first review lands
@@ -478,7 +486,7 @@ export function RequestReview({
       ? `${names.slice(0, -1).join(", ")} and ${names.at(-1)}`
       : "";
   return (
-    <Popover width={320} align="end" trigger={trigger}>
+    <Popover width={320} align={align} trigger={trigger}>
       {(close) => (
         <form
           className="space-y-3 p-3 text-[13px]"
@@ -634,6 +642,12 @@ export function RequestReview({
                     />
                   )}
                 </Popover>
+                {role && !role.userIds.length && (
+                  <span className="mt-1 block text-xs text-warning">
+                    Nobody is in {role.name} yet, so nobody can approve. Add
+                    people in the project settings.
+                  </span>
+                )}
                 {role && asked && (
                   <span className="mt-1 block text-xs text-warning">
                     {reviewer === "any"

@@ -72,6 +72,7 @@ import {
   listRunners,
   revokeRunner,
 } from "@lictory/core/factory/runners";
+import { startSessionOnItem } from "@lictory/core/factory/start-on-item";
 import { startTask } from "@lictory/core/factory/tasks";
 import { trackCommitted } from "@lictory/core/capabilities/workspace";
 import type { Actor, MutationOutcome } from "@lictory/core/domain/service";
@@ -799,7 +800,7 @@ const startSessionCapability = defineCapability({
   name: "startAgentSession",
   title: "Start agent session",
   description:
-    "Ask an agent to do a task. Hosted agents work in Lictory. Coding agents wait for a repository and an available machine. `prompt` says what to do; `workItemId` names the work item (its key becomes the default branch); `repositoryUrl` (https or ssh, no credentials) and `baseBranch` say where the code is. You need to own the agent or the agent must be shared. With `channelId` (and optionally `threadRootMessageId`) the session's live card, its approval requests and the agent's answers are posted in that thread, and replies there by you or the agent's owner steer it; you must be able to post in the channel. Retrying with the same `mutationId` returns the same session.",
+    "Ask an agent to do a task. Hosted agents work in Lictory. Coding agents wait for a repository and an available machine. `prompt` says what to do; `workItemId` names the work item (its key becomes the default branch), which moves to In Progress, yours if nobody has it, when its scope is agreed; `repositoryUrl` (https or ssh, no credentials) and `baseBranch` say where the code is. You need to own the agent or the agent must be shared. With `channelId` (and optionally `threadRootMessageId`) the session's live card, its approval requests and the agent's answers are posted in that thread, and replies there by you or the agent's owner steer it; you must be able to post in the channel. Retrying with the same `mutationId` returns the same session.",
   kind: "command",
   surfaces: everywhere,
   idempotent: true,
@@ -861,7 +862,21 @@ const startSessionCapability = defineCapability({
       ),
   }),
   async run(ctx, input) {
-    const session = await startSession(ctx.db, actor(ctx), input);
+    const { workItemId } = input;
+    let outcome: MutationOutcome | undefined;
+    const session = workItemId
+      ? await startSessionOnItem(
+          ctx.db,
+          commandActor(ctx),
+          { ...input, workItemId },
+          {
+            applied: (committed) => {
+              outcome = committed;
+            },
+          },
+        )
+      : await startSession(ctx.db, actor(ctx), input);
+    if (outcome) trackCommitted(ctx.effects, outcome, ctx.principal.surface);
     ctx.effects.track("agent_session_started", {
       with_work_item: Boolean(input.workItemId),
     });

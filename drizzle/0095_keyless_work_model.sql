@@ -1,0 +1,2 @@
+ALTER TABLE "model_connection" DROP CONSTRAINT "model_connection_work_shared";--> statement-breakpoint
+ALTER TABLE "model_connection" ADD CONSTRAINT "model_connection_work_shared" CHECK ("model_connection"."work_model" is null or ("model_connection"."enabled" and "model_connection"."owner_id" is null and "model_connection"."removed_at" is null and ("model_connection"."secret" is not null or "model_connection"."provider" = 'self-hosted') and "model_connection"."provider" not in ('plan', 'tool-token')));

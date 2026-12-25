@@ -195,10 +195,15 @@ async function implementingSessions(tx: Tx, input: SendBackInput) {
 }
 
 // Work somebody parked, canceled or finished is in progress again.
-async function itemInProgress(
+export async function itemInProgress(
   tx: Tx,
   actor: Actor,
-  input: SendBackInput,
+  input: {
+    organizationId: string;
+    mutationId: string;
+    // Who answers for it from now on, when nobody does yet.
+    unassignedTo?: string;
+  },
   workItemId: string,
   effects: { applied?(outcome: MutationOutcome): void },
 ) {
@@ -206,6 +211,7 @@ async function itemInProgress(
   const [item] = await tx
     .select({
       projectId: s.workItem.projectId,
+      assigneeId: s.workItem.assigneeId,
       category: s.workflowStatus.category,
     })
     .from(s.workItem)
@@ -236,9 +242,16 @@ async function itemInProgress(
     actor,
     {
       protocol: PROTOCOL,
-      id: derivedId(input.mutationId, "sendBackItem"),
+      id: input.mutationId,
       organizationId,
-      command: { type: "updateWorkItem", workItemId, statusId: started.id },
+      command: {
+        type: "updateWorkItem",
+        workItemId,
+        statusId: started.id,
+        ...(!item.assigneeId && input.unassignedTo
+          ? { assigneeId: input.unassignedTo }
+          : {}),
+      },
     },
     effects,
   );
@@ -289,7 +302,13 @@ export async function sendBackTask(
         "invalid_state",
       );
     if (latest.workItemId)
-      await itemInProgress(tx, actor, input, latest.workItemId, effects);
+      await itemInProgress(
+        tx,
+        actor,
+        { organizationId, mutationId: derivedId(mutationId, "sendBackItem") },
+        latest.workItemId,
+        effects,
+      );
     const as = { userId: actor.userId, agent: actor.agentScope ?? null };
     if (latest.status !== "completed") {
       await sendSessionMessageIn(tx, as, {

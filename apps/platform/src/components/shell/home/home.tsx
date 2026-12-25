@@ -157,6 +157,10 @@ function Home() {
       ),
     [items, projects, delivery, userId, sessions, listed, work],
   );
+  const setup = useSetup();
+  const sample = factory && isAdmin && setup.sample;
+  // The sample's card already offers its own tasks.
+  const sampleProjectId = sample ? sample.projectIds[0] : undefined;
   const ready = useMemo(
     () =>
       work
@@ -166,12 +170,14 @@ function Home() {
               projects,
               delivery,
               userId,
-              startable: (item) => claimability(item).claimable,
+              startable: (item) =>
+                !(item.projectId === sampleProjectId && item.number <= 3) &&
+                claimability(item).claimable,
             },
             SHOWN,
           )
         : { rows: [], total: 0 },
-    [items, projects, delivery, userId, claimability, work],
+    [items, projects, delivery, userId, claimability, work, sampleProjectId],
   );
   // The window is days, so the current hour is precise enough: a stable
   // snapshot of the clock, recomputed with synchronized changes.
@@ -204,7 +210,6 @@ function Home() {
     [projects],
   );
   const org = organization.slug;
-  const setup = useSetup();
   const showSetup = (isAdmin || factory) && setup.ready && !setup.complete;
   const outsideProjects =
     !isAdmin && !directory.projectMembers.some((m) => m.userId === userId);
@@ -243,7 +248,6 @@ function Home() {
         .slice(0, 3)
     : [];
   const firstName = (user.name || "").split(" ")[0];
-  const sample = organization.parts.factory && isAdmin && setup.sample;
   const checklist = sample ? (
     <SampleProject repository={sample} models={setup.models} />
   ) : (

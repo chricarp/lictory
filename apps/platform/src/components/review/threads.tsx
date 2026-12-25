@@ -40,17 +40,12 @@ import type {
   Draft,
   Placement,
 } from "@lictory/platform/components/review/spec-discussions";
+import { sendKeys } from "@lictory/platform/lib/shortcuts";
 
 function useMentionable() {
   const { directory } = useWorkspace();
   return directory.members;
 }
-
-// The send shortcut as this platform writes it.
-export const sendKeys =
-  typeof navigator !== "undefined" && /Mac|iPhone|iPad/.test(navigator.platform)
-    ? "⌘↵"
-    : "Ctrl+↵";
 
 // Long conversations show their opening message and the latest replies;
 // the ones between fold into one line until asked for.

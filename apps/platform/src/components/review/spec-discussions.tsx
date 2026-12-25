@@ -134,6 +134,7 @@ function readChoice(): boolean | undefined {
 export function useSpecDiscussionsState({
   content,
   threads,
+  linked,
   reviewable,
   roomy,
   docked,
@@ -141,6 +142,8 @@ export function useSpecDiscussionsState({
 }: {
   content: string;
   threads: readonly Thread[];
+  // The discussion the address names: a notification leads to it.
+  linked: string | null;
   reviewable: boolean;
   roomy: boolean;
   // The panel sits beside the text (not a sheet over it).
@@ -190,6 +193,14 @@ export function useSpecDiscussionsState({
     },
     [setPanelOpen],
   );
+  // Opened once, and not remembered as this browser's choice.
+  const [arrived, setArrived] = useState<string | null>(null);
+  if (linked && linked !== arrived && threads.some((t) => t.id === linked)) {
+    setArrived(linked);
+    setChoice(true);
+    setSheetOpen(true);
+    setActive(linked);
+  }
   // A thread that no longer exists is not selected.
   if (active && !threads.some((t) => t.id === active)) setActive(null);
   return useMemo<Value>(

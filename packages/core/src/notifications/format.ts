@@ -312,17 +312,19 @@ export function notificationHref(
     return paths.factoryAgent(orgSlug, str(d.agentId)!, "responsibilities");
   const session = str(d.sessionId);
   if (session) return paths.factorySession(orgSlug, session);
+  const pullRequest = str(d.pullRequestId)
+    ? `?pr=${encodeURIComponent(str(d.pullRequestId)!)}`
+    : "";
+  const discussion = str(d.threadId)
+    ? `?thread=${encodeURIComponent(str(d.threadId)!)}`
+    : "";
   const key = str(d.itemKey);
   if (key)
-    return `${paths.itemByKey(orgSlug, key)}${str(d.pullRequestId) ? `?pr=${encodeURIComponent(str(d.pullRequestId)!)}` : ""}`;
+    return `${paths.itemByKey(orgSlug, key)}${pullRequest || discussion}`;
   const spaceSlug = str(d.spaceSlug);
   const pageId = str(d.pageId);
   if (spaceSlug && pageId) {
-    const query = str(d.threadId)
-      ? `?thread=${encodeURIComponent(str(d.threadId)!)}`
-      : str(d.pullRequestId)
-        ? `?pr=${encodeURIComponent(str(d.pullRequestId)!)}`
-        : "";
+    const query = discussion || pullRequest;
     return `${paths.spacePage(orgSlug, spaceSlug, pageId)}${query}`;
   }
   const channelId = str(d.channelId);

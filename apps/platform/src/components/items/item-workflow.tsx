@@ -8,6 +8,7 @@ import {
   ListTree,
   TriangleAlert,
 } from "lucide-react";
+import { useKeepFocus } from "@lictory/platform/lib/keep-focus";
 import { Link } from "@lictory/platform/lib/navigation";
 import { cn } from "@lictory/core/lib/utils";
 import { paths } from "@lictory/core/lib/paths";
@@ -29,7 +30,10 @@ import { Button } from "@lictory/ui/button";
 import { useItem } from "@lictory/platform/components/items/item-context";
 import { useWorkspace } from "@lictory/platform/components/workspace/provider";
 import { StatusIcon } from "@lictory/platform/components/items/status";
-import { useMyReview } from "@lictory/platform/components/review/review-panel";
+import {
+  RequestReview,
+  useMyReview,
+} from "@lictory/platform/components/review/review-panel";
 
 const labels: Record<LifecycleStage, string> = {
   proposal: "Shape the proposal",
@@ -72,6 +76,7 @@ export function ItemWorkflow({
     project,
     current,
     readOnly,
+    canRequestReviews,
     entities,
     reviews,
     approvals,
@@ -81,6 +86,7 @@ export function ItemWorkflow({
   // A requested reviewer sees their own step first: the decision, and
   // whether an approval they gave earlier stopped applying.
   const mine = useMyReview();
+  const keepFocus = useKeepFocus<HTMLElement>();
   const { organization, delivery, items } = useWorkspace();
   const stage = lifecycleStage(item, delivery);
   const delivering = [
@@ -137,10 +143,15 @@ export function ItemWorkflow({
     (r) => r.required && r.status !== "cancelled",
   );
   const empty = !current?.content.trim();
-  const requestReviews = !readOnly && noReviewYet && !empty && (
-    <Button size="sm" onClick={onReview}>
-      Request reviews
-    </Button>
+  const requestReviews = canRequestReviews && noReviewYet && !empty && (
+    <RequestReview
+      align="start"
+      trigger={(props) => (
+        <Button {...props} size="sm">
+          Request reviews
+        </Button>
+      )}
+    />
   );
   // Accepting a ready scope happens in the panel below; the other
   // stages point to the place where their next step happens.
@@ -186,7 +197,7 @@ export function ItemWorkflow({
   ) : stage === "ready" ? null : (
     <Link
       href={destination}
-      className="inline-flex h-8 shrink-0 items-center gap-1.5 rounded-md px-2.5 text-xs font-medium text-primary focus-ring outline-none hover:bg-primary/5"
+      className="inline-flex h-7 shrink-0 items-center gap-1.5 rounded-md px-2.5 text-xs font-medium text-primary focus-ring outline-none hover:bg-primary/5 max-sm:-ml-2.5"
     >
       {delivering ? "Open board" : "Open backlog"}
       <ArrowRight className="size-3.5" />
@@ -443,9 +454,10 @@ export function ItemWorkflow({
   );
   return (
     <section
+      {...keepFocus}
       aria-label="Item workflow"
       className={cn(
-        "mt-5",
+        "mt-5 outline-none",
         children &&
           "rounded-[1.25rem] bg-tray p-1 ring-1 ring-border/70 ring-inset",
       )}
@@ -458,7 +470,7 @@ export function ItemWorkflow({
             into a one-word column. */}
         <div className="flex flex-wrap items-start justify-between gap-x-4 gap-y-2.5">
           <div className="min-w-0 flex-[1_1_20rem]">
-            <p className="flex items-center gap-2 text-[15px] font-semibold tracking-[-0.015em]">
+            <p className="flex min-h-7 items-center gap-2 text-[15px] font-semibold tracking-[-0.015em]">
               <span
                 aria-hidden
                 className={cn(

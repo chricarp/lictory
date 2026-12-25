@@ -28,6 +28,7 @@ import {
   DropdownSelect,
   DropdownSelectOption,
 } from "@lictory/ui/dropdown-select";
+import { useKeepFocus } from "@lictory/platform/lib/keep-focus";
 import { useWorkspace } from "@lictory/platform/components/workspace/provider";
 import {
   MarkdownEditor,
@@ -366,6 +367,7 @@ export function Merge({
   seen: string | null;
 }) {
   const { memberName } = useWorkspace();
+  const keepFocus = useKeepFocus<HTMLDivElement>();
   const { repositories } = useCodeHosts();
   const memberOf = useLoginMember();
   const loginName = (login: string) => {
@@ -447,7 +449,7 @@ export function Merge({
   const status = writes.map((w) => <WriteStatus key={w.id} write={w} />);
   if (pr.state === "merged")
     return (
-      <div className="space-y-3">
+      <div {...keepFocus} className="space-y-3 outline-none">
         {status}
         <MergedNotice>
           <p>
@@ -486,7 +488,7 @@ export function Merge({
     );
   if (pr.state === "closed")
     return (
-      <div className="space-y-3">
+      <div {...keepFocus} className="space-y-3 outline-none">
         {status}
         <p className="rounded-xl bg-card px-4 py-3 text-[13px] text-muted-foreground shadow-(--shadow-border)">
           Closed without merging
@@ -495,7 +497,7 @@ export function Merge({
       </div>
     );
   return (
-    <div className="space-y-3">
+    <div {...keepFocus} className="space-y-3 outline-none">
       {status}
       <MergeBox
         target={pr.baseBranch}

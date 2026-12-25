@@ -82,9 +82,8 @@ export function PromoteDialog({
   const firstLine = plainExcerpt(message.body, 240);
   const [title, setTitle] = useState(firstLine);
   const [body, setBody] = useState("");
-  const [includeThread, setIncludeThread] = useState(
-    message.replyCount > 0 || Boolean(message.threadRootId),
-  );
+  const inThread = message.replyCount > 0 || Boolean(message.threadRootId);
+  const [includeThread, setIncludeThread] = useState(inThread);
   const [blocking, setBlocking] = useState(false);
   const editable = projects.filter(
     (p) => !p.archivedAt && capabilitiesIn(p.id).editSpecifications,
@@ -301,13 +300,17 @@ export function PromoteDialog({
           </Field>
         )}
         <div className="flex flex-col gap-2 text-[13px]">
-          <label className="flex items-center gap-2">
-            <Checkbox
-              checked={includeThread}
-              onCheckedChange={(checked) => setIncludeThread(checked === true)}
-            />
-            Quote the whole thread
-          </label>
+          {inThread && (
+            <label className="flex items-center gap-2">
+              <Checkbox
+                checked={includeThread}
+                onCheckedChange={(checked) =>
+                  setIncludeThread(checked === true)
+                }
+              />
+              Quote the whole thread
+            </label>
+          )}
           {kind === "discussion" && (
             <label className="flex items-center gap-2">
               <Checkbox

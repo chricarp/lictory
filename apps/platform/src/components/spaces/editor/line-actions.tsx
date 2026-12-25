@@ -75,7 +75,8 @@ export function CommentsToggle({
   onToggle,
 }: {
   space: Pick<Space, "publishing">;
-  lineName: string;
+  // Named only where the page has other lines.
+  lineName: string | undefined;
   counts: LineDiscussionCounts;
   open: boolean;
   onToggle: () => void;
@@ -89,7 +90,7 @@ export function CommentsToggle({
   const others = elsewhere
     ? `${openDiscussionsLabel(elsewhere)} on other branches`
     : null;
-  const here = `${count ? discussions : "No open discussions"} on ${lineName}`;
+  const here = `${count ? discussions : "No open discussions"}${lineName ? ` on ${lineName}` : ""}`;
   const parts = [here, blocking, others].filter(Boolean);
   const label = `Comments: ${parts.join(", ")}`;
   return (

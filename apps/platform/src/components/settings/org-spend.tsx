@@ -50,7 +50,8 @@ const unpriced = (n: number) =>
   n.toLocaleString("en") + " unpriced " + (n === 1 ? "call" : "calls");
 
 export function OrganizationSpend() {
-  const { isAdmin } = useWorkspace();
+  const { isAdmin, organization } = useWorkspace();
+  const { factory } = organization.parts;
   const [group, setGroup] = useState<
     "purpose" | "person" | "agent" | "model" | "project" | "day"
   >("purpose");
@@ -80,7 +81,9 @@ export function OrganizationSpend() {
         description={
           isAdmin
             ? "All model use · UTC"
-            : "Your requests and your agents · UTC"
+            : factory
+              ? "Your requests and your agents · UTC"
+              : "Your requests · UTC"
         }
         action={
           <Button variant="ghost" size="sm" onClick={reload}>
@@ -131,7 +134,7 @@ export function OrganizationSpend() {
               >
                 <SegmentedItem value="purpose">Purpose</SegmentedItem>
                 <SegmentedItem value="person">Person</SegmentedItem>
-                <SegmentedItem value="agent">Agent</SegmentedItem>
+                {factory && <SegmentedItem value="agent">Agent</SegmentedItem>}
                 <SegmentedItem value="model">Model</SegmentedItem>
                 <SegmentedItem value="project">Project</SegmentedItem>
                 <SegmentedItem value="day">Day</SegmentedItem>
@@ -200,7 +203,9 @@ export function OrganizationSpend() {
         description={
           isAdmin
             ? "Limits apply to all model use. At a limit, requests pause until it resets or you raise it. People can keep working."
-            : "Budgets for your agents. Administrators set the limits."
+            : factory
+              ? "Budgets for your agents. Administrators set the limits."
+              : "Administrators set the limits."
         }
         action={
           isAdmin &&
@@ -218,7 +223,9 @@ export function OrganizationSpend() {
             empty={
               isAdmin
                 ? "No spending limits set."
-                : "No budgets set for your agents."
+                : factory
+                  ? "No budgets set for your agents."
+                  : "No budgets set."
             }
           >
             {budgets.data.budgets.map((b) => (
@@ -245,7 +252,7 @@ export function OrganizationSpend() {
           />
         )}
       </SettingsSection>
-      {isAdmin && <OrganizationTaskLimits />}
+      {isAdmin && factory && <OrganizationTaskLimits />}
     </>
   );
 }
@@ -462,7 +469,9 @@ function BudgetForm({
               options={[
                 { value: "org", label: "Organization" },
                 { value: "project", label: "Project" },
-                { value: "agent", label: "Agent" },
+                ...(organization.parts.factory
+                  ? [{ value: "agent", label: "Agent" }]
+                  : []),
               ]}
             />
             <Choice

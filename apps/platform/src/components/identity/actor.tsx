@@ -299,7 +299,7 @@ export function AgentActor({
       )}
       {/* Read as words ("Forge via Ada"); a flex gap draws the space. */}{" "}
       <Tooltip label={`Acts for ${person.name}`}>
-        <span className="min-w-0 truncate text-muted-foreground">
+        <span className="min-w-0 truncate text-[length:inherit] text-muted-foreground">
           {showRole && agent.role?.trim() && <span aria-hidden>· </span>}
           via {firstName(person.name)}
         </span>
@@ -385,7 +385,7 @@ export function Facepile({
     <span
       role="group"
       aria-label={label ?? `${people.length} people`}
-      className={cn("inline-flex items-center", className)}
+      className={cn("inline-flex items-center empty:hidden", className)}
       style={{ gap: 0 }}
     >
       {shown.map((p, i) => (

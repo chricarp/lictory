@@ -48,7 +48,7 @@ export const organizationSettingsSections = [
     id: "models",
     label: "Models",
     group: "Connections",
-    keywords: "provider API key plan agent model",
+    keywords: "ai provider API key plan model litto",
   },
   {
     id: "spend",

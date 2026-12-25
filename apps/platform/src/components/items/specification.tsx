@@ -43,6 +43,7 @@ import {
   keyboardSelect,
   keyboardSelectionHint,
 } from "@lictory/platform/lib/keyboard-selection";
+import { sendKeys } from "@lictory/platform/lib/shortcuts";
 
 type Mode = "read" | "edit";
 
@@ -51,6 +52,7 @@ export function Specification({
   setMode,
   onQuote,
   onSuggest,
+  shown,
 }: {
   mode: Mode;
   setMode: (mode: Mode) => void;
@@ -58,6 +60,8 @@ export function Specification({
   onQuote: (draft: QuoteDraft) => void;
   // Suggests a change of the selected text (reviewable specifications).
   onSuggest?: (draft: QuoteDraft) => void;
+  // The tab with this text is open: its skip link has somewhere to go.
+  shown: boolean;
 }) {
   const { current, readOnly, canEdit, memberName, reviewable, entities } =
     useItem();
@@ -74,30 +78,38 @@ export function Specification({
         (c) => c.id === p.mergedCommitId && c.revisionId === current.id,
       ),
   );
+  // Closing the editor removes what had the focus; the text takes it, so the
+  // keyboard goes on from here and not from the top of the page.
+  const closeEditor = () => {
+    setMode("read");
+    sectionRef.current?.focus({ preventScroll: true });
+  };
   // Plain work (tasks, bugs) has a description that is edited directly; only
   // specifications are reviewed through suggestions and anchored discussions.
   return (
-    <section ref={sectionRef}>
+    <section ref={sectionRef} tabIndex={-1} className="outline-none">
       {/* A keyboard reviewer's way past the item list and the header,
           straight to the text (or its editor). */}
-      <PageSkipLink
-        label={reviewable ? "Skip to specification" : "Skip to description"}
-        target={() => {
-          const section = sectionRef.current;
-          // The reader, else the editor, else the empty text's "start
-          // writing" button, in that order (not document order).
-          for (const selector of [
-            "[data-spec-root]",
-            '[contenteditable="true"]',
-            "textarea",
-            "[data-spec-empty]",
-          ]) {
-            const element = section?.querySelector<HTMLElement>(selector);
-            if (element) return element;
-          }
-          return section;
-        }}
-      />
+      {shown && (
+        <PageSkipLink
+          label={reviewable ? "Skip to specification" : "Skip to description"}
+          target={() => {
+            const section = sectionRef.current;
+            // The reader, else the editor, else the empty text's "start
+            // writing" button, in that order (not document order).
+            for (const selector of [
+              "[data-spec-root]",
+              '[contenteditable="true"]',
+              "textarea",
+              "[data-spec-empty]",
+            ]) {
+              const element = section?.querySelector<HTMLElement>(selector);
+              if (element) return element;
+            }
+            return section;
+          }}
+        />
+      )}
       <div className="mb-2 flex items-center gap-2">
         <SectionLabel>
           {reviewable ? "Specification" : "Description"}
@@ -142,9 +154,9 @@ export function Specification({
           onEdit={() => canEdit && setMode("edit")}
         />
       ) : reviewable ? (
-        <LiveEditor onDone={() => setMode("read")} />
+        <LiveEditor onDone={closeEditor} />
       ) : (
-        <Editor mode={mode} onDone={() => setMode("read")} />
+        <Editor onDone={closeEditor} />
       )}
     </section>
   );
@@ -757,7 +769,7 @@ function SaveRevision({
           {pending === "saving"
             ? `Saving revision ${next}…`
             : `Save revision ${next}`}
-          <Kbd>⌘↵</Kbd>
+          <Kbd>{sendKeys}</Kbd>
         </Button>
       </div>
       {error && (
@@ -776,9 +788,9 @@ function SaveRevision({
 // Plain work items (no specification): the description is edited directly.
 // Saving creates a revision against the exact base; if the base moved while
 // typing the user sees a diff, never a merge.
-function Editor({ mode, onDone }: { mode: "edit"; onDone: () => void }) {
+function Editor({ onDone }: { onDone: () => void }) {
   const { current, mutate, base, revisions, item } = useItem();
-  // Without Work & Spaces there are no revisions to name or approve.
+  // Without Work & Spaces there are no revisions to name.
   const { work } = useParts();
   const [baseRevision] = useState(current!);
   const [content, setContent] = useState(current?.content ?? "");
@@ -841,15 +853,11 @@ function Editor({ mode, onDone }: { mode: "edit"; onDone: () => void }) {
         onValueChange={setContent}
         onSubmit={() => void submit()}
         onEscape={onDone}
-        aria-label={work ? "Specification" : "Description"}
-        placeholder={
-          work
-            ? "Intent, expected behavior, failure behavior, acceptance criteria. Type / for blocks"
-            : "What should happen, and how to tell that it does. Type / for blocks"
-        }
+        aria-label="Description"
+        placeholder="What should happen, and how to tell that it does. Type / for blocks"
         minHeight="20rem"
       />
-      {work && mode === "edit" && (
+      {work && (
         <Input
           value={summary}
           onValueChange={setSummary}
@@ -868,19 +876,12 @@ function Editor({ mode, onDone }: { mode: "edit"; onDone: () => void }) {
           disabled={pending || conflicted}
         >
           {work ? `Save revision ${(revisions[0]?.number ?? 0) + 1}` : "Save"}
-          <Kbd>⌘↵</Kbd>
+          <Kbd>{sendKeys}</Kbd>
         </Button>
       </div>
       {error && (
         <p role="alert" className="text-xs text-destructive">
           {error}
-        </p>
-      )}
-      {work && (
-        <p className="text-xs text-muted-foreground">
-          {mode === "edit"
-            ? "Saving marks existing approvals outdated and re-requests reviews."
-            : "An assigned reviewer merges it as the next revision."}
         </p>
       )}
     </div>

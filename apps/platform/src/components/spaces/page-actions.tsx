@@ -73,6 +73,9 @@ type PageActions = {
   // The latest polite announcement of a structural change.
   announcement: string;
 };
+// A page just created here opens in the editor, the first time it is shown.
+export const startsInEditor = new Set<string>();
+
 const PageActionsContext = createContext<PageActions | null>(null);
 
 export function usePageActions() {
@@ -200,6 +203,7 @@ export function PageActionsProvider({
             });
             setCreating(undefined);
             setAnnouncement(`Created “${title}”.`);
+            startsInEditor.add(pageId);
             router.push(paths.spacePage(organization.slug, space.slug, pageId));
           }}
         />

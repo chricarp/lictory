@@ -43,10 +43,10 @@ export function Presence({ itemId }: { itemId: string }) {
         : `${names[0]} and ${names.length - 1} others are viewing`;
   return (
     <span
-      className="inline-flex items-center gap-1 text-xs text-muted-foreground"
+      className="inline-flex min-w-0 items-center gap-1 text-xs text-muted-foreground"
       title={names.join(", ")}
     >
-      <span className="flex -space-x-1">
+      <span className="flex shrink-0 -space-x-1">
         {viewers.slice(0, 3).map((id) => (
           <Avatar
             key={id}
@@ -57,7 +57,7 @@ export function Presence({ itemId }: { itemId: string }) {
           />
         ))}
       </span>
-      <span className="hidden sm:inline">{text}</span>
+      <span className="hidden truncate sm:inline">{text}</span>
     </span>
   );
 }

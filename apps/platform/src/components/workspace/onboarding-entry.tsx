@@ -258,7 +258,7 @@ export function OnboardingEntry({
         )}
         {createOnly && (
           <Link href="/" className="mt-7 block text-sm text-muted-foreground">
-            Back to workspace
+            Back
           </Link>
         )}
       </Steps>

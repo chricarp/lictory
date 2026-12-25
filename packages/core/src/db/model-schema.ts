@@ -73,7 +73,7 @@ export const modelConnection = pgTable(
       .where(sql`${t.workModel} is not null`),
     check(
       "model_connection_work_shared",
-      sql`${t.workModel} is null or (${t.enabled} and ${t.ownerId} is null and ${t.removedAt} is null and ${t.secret} is not null and ${t.provider} not in ('plan', 'tool-token'))`,
+      sql`${t.workModel} is null or (${t.enabled} and ${t.ownerId} is null and ${t.removedAt} is null and (${t.secret} is not null or ${t.provider} = 'self-hosted') and ${t.provider} not in ('plan', 'tool-token'))`,
     ),
     uniqueIndex("model_connection_name_idx")
       .on(t.organizationId, sql`lower(${t.name})`)

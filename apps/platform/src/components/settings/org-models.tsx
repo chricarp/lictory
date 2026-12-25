@@ -38,11 +38,15 @@ import { Dialog } from "@lictory/ui/dialog";
 import { codingTools } from "@lictory/machine-protocol/profiles";
 import { ModelForm } from "./model-form";
 
+const servedBy = (factory: boolean) =>
+  factory ? "Litto, reviews and agents in Lictory" : "Litto and reviews";
+
 export function OrganizationModels() {
   const query = useSettingsQuery<{ connections: ModelConnectionView[] }>(
     "listModelConnections",
   );
   const { organization, isAdmin, directory } = useWorkspace();
+  const { factory } = organization.parts;
   const user = useSessionUser();
   const [adding, setAdding] = useState(false);
   const needsModel = organization.parts.work && !directory.ai.connected;
@@ -60,7 +64,11 @@ export function OrganizationModels() {
       id="model-connections"
       icon={<KeyRound />}
       title="Model connections"
-      description="Shared API keys can serve both Lictory and agents on machines."
+      description={
+        factory
+          ? "Shared API keys can serve both Lictory and agents on machines."
+          : "Litto, reviews and summaries use the model you choose here."
+      }
       action={
         <Button
           variant={
@@ -80,10 +88,12 @@ export function OrganizationModels() {
             {!isAdmin
               ? "Ask an organization administrator to choose a shared model."
               : suitable.length === 1
-                ? `You can use ${suitable[0]!.name} for Litto, reviews and agents in Lictory.`
+                ? `You can use ${suitable[0]!.name} for ${servedBy(factory)}.`
                 : suitable.length
-                  ? "Choose a shared connection below for Litto, reviews and agents in Lictory."
-                  : "Connect a provider key for the organization. Personal keys and coding plans can’t be shared with Litto."}
+                  ? `Choose a shared connection below for ${servedBy(factory)}.`
+                  : factory
+                    ? "Connect a provider key for the organization. Personal keys and coding plans can’t be shared with Litto."
+                    : "Connect a provider key for the organization."}
           </p>
           {user.instanceAdmin && !suitable.length && (
             <Button
@@ -100,7 +110,11 @@ export function OrganizationModels() {
       ) : (
         <SettingsList
           isEmpty={!connections.length}
-          empty="No models yet. Connect one to give an agent its first task."
+          empty={
+            factory
+              ? "No models yet. Connect one to give an agent its first task."
+              : "No models yet."
+          }
         >
           {connections.map((c) => (
             <Connection key={c.id} connection={c} reload={query.reload} />
@@ -160,9 +174,11 @@ function Connection({
           <div className="flex flex-wrap items-center gap-2">
             <span className="font-medium">{c.name}</span>
             {c.installation ? (
-              <StatusChip tone={c.enabled ? "success" : "neutral"}>
-                {c.enabled ? "Available on machines" : "In Lictory only"}
-              </StatusChip>
+              organization.parts.factory && (
+                <StatusChip tone={c.enabled ? "success" : "neutral"}>
+                  {c.enabled ? "Available on machines" : "In Lictory only"}
+                </StatusChip>
+              )
             ) : !c.enabled ? (
               <StatusChip>Off</StatusChip>
             ) : c.problem ? (
@@ -264,8 +280,10 @@ function Connection({
           }}
         >
           <p>
-            Litto, reviews, summaries and agents in Lictory will send requests
-            to {c.name}.
+            {organization.parts.factory
+              ? "Litto, reviews, summaries and agents in Lictory"
+              : "Litto, reviews and summaries"}{" "}
+            will send requests to {c.name}.
           </p>
           <Choice
             label="Model"

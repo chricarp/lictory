@@ -851,7 +851,10 @@ function ProjectBoard({ project }: { project: Project }) {
           </>
         }
       />
-      {usesIterations && iterationParam !== "all" && !iteration ? (
+      {usesIterations &&
+      iterationParam !== "all" &&
+      !iteration &&
+      !scoped.length ? (
         <EmptyState
           illustration="planning"
           title={`No active ${project.iterationMode === "automatic" ? "cycle" : "sprint"}`}

@@ -19,7 +19,9 @@ export function SessionResult({
     { sessionId },
   );
   if (!query.data) return attachmentsFor ? null : <QueryState query={query} />;
-  const { change, files, mayPublish } = query.data;
+  const { change: saved, files, mayPublish } = query.data;
+  // The first checkpoint is the code as the agent found it.
+  const change = saved?.files.length || saved?.truncated ? saved : null;
   const attachments = files.length > 0 && (
     <section
       aria-label="Files from the agent"
@@ -55,7 +57,7 @@ export function SessionResult({
     </section>
   );
   if (attachmentsFor)
-    return change?.head === attachmentsFor ? attachments : null;
+    return saved?.head === attachmentsFor ? attachments : null;
   return (
     <section
       className="mx-auto max-w-4xl space-y-3 py-5 text-[13px]"

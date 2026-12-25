@@ -46,6 +46,7 @@ import { MessageScrollerProvider } from "@lictory/ui/ai/message-scroller";
 import { popupContainer } from "@lictory/ui/popup";
 import { PageHeader } from "@lictory/platform/components/shell/page-header";
 import { Drawer, DrawerBackdrop, DrawerContent } from "@ui-sdk/react/drawer";
+import { newChatKeys } from "@lictory/platform/lib/shortcuts";
 
 const ease = [0.23, 1, 0.32, 1] as const;
 
@@ -197,7 +198,7 @@ function Header({ title, toolbar }: { title: ReactNode; toolbar: ReactNode }) {
             variant="ghost"
             size="sm"
             onClick={newChat}
-            title="New conversation (⌘⇧O)"
+            title={`New conversation (${newChatKeys})`}
           >
             <SquarePen className="size-3.5" /> New conversation
           </Button>

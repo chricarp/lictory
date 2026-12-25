@@ -308,6 +308,8 @@ function SearchList<T extends string>({
       <div className="flex items-center gap-2 border-b px-3">
         <Search className="size-3.5 text-muted-foreground" aria-hidden />
         <CommandInput
+          // Where the list stands in a dialog itself, typing starts here.
+          data-autofocus
           placeholder={placeholder}
           aria-label={title ?? placeholder}
           className="h-9 w-full bg-transparent text-sm outline-none placeholder:text-placeholder touch:text-base"

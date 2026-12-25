@@ -156,7 +156,7 @@ export function useWorkStateOf(projectId: string) {
             decider: () => "",
             canStart: startable.some((a) => a.id === change?.agentId),
           }),
-        canStart: !readOnly && !isTopLevel(type) && startable.length > 0,
+        canStart: !readOnly && !isTopLevel(type),
       });
       // The agent the state speaks of.
       const speaks = [

@@ -1097,7 +1097,8 @@ attributed to the anonymized account, like specification threads.
   the key stored in the content. Page links show the linked page's current
   title (and the cited version when pinned), or "Unavailable page" without a
   title when I cannot read it. Decisions show their stored title.
-- **Editing.** Main in a Direct space opens as published; "Edit" (or
+- **Editing.** Main in a Direct space opens as published (a page I just created
+  opens in its draft); "Edit" (or
   "Edit unpublished draft" when it has unpublished changes) opens its live draft.
   A branch I author or collaborate on opens in its draft. In a Reviewed
   space main is read-only and says "Changes to this page are reviewed. Start

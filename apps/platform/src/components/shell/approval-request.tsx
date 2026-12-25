@@ -247,7 +247,12 @@ export function ApprovalRequest({
       </div>
       {open && (
         <div id={bodyId} className="px-3.5 pb-3.5 pl-[46px]">
-          <Context {...props} linkSession={linkSession} linkItem={linkItem} />
+          <Context
+            {...props}
+            linkSession={linkSession}
+            linkItem={linkItem}
+            compact
+          />
         </div>
       )}
     </li>
@@ -402,6 +407,7 @@ function Context({
   runner,
   linkSession,
   linkItem,
+  compact,
   onDecide,
 }: Props & { linkSession: boolean; linkItem: boolean }) {
   const { organization, userId, items, projects, memberName } = useWorkspace();
@@ -447,16 +453,18 @@ function Context({
     <div className="mt-3 space-y-3 text-[13px]">
       {reason && <p className="leading-5">{reason}</p>}
       <dl className="grid grid-cols-[auto_minmax(0,1fr)] gap-x-3 gap-y-1.5 text-xs">
-        {linkSession && (
-          <Fact label="Session">
-            <Link
-              href={paths.factorySession(org, session.id)}
-              className="truncate font-medium text-foreground underline-offset-2 focus-ring outline-none hover:underline"
-            >
-              {sessionTitle(session.title)}
-            </Link>
-          </Fact>
-        )}
+        {/* A session started for an item carries the item's title. */}
+        {linkSession &&
+          !(linkItem && item && project && item.title === session.title) && (
+            <Fact label="Session">
+              <Link
+                href={paths.factorySession(org, session.id)}
+                className="truncate font-medium text-foreground underline-offset-2 focus-ring outline-none hover:underline"
+              >
+                {sessionTitle(session.title)}
+              </Link>
+            </Fact>
+          )}
         {linkItem && item && project && (
           <Fact label="Work item">
             <Link
@@ -614,6 +622,8 @@ function Context({
           question={question}
           agentName={askingAgent(approval.detail) ?? agent?.name}
           subject={approval.title}
+          // Opened in a list to be answered: the cursor goes there.
+          autoFocus={compact}
           onDecide={onDecide}
         />
       ) : (
@@ -679,6 +689,7 @@ export function Decide({
   question,
   agentName,
   subject,
+  autoFocus,
   onDecide,
 }: {
   sessionId: string;
@@ -687,6 +698,7 @@ export function Decide({
   agentName?: string;
   // The request's title.
   subject: string;
+  autoFocus?: boolean;
   onDecide?: (
     decision: "approve" | "deny" | "answer",
     note?: string,
@@ -742,8 +754,15 @@ export function Decide({
         </label>
         <Textarea
           id={noteId}
+          autoFocus={autoFocus}
           value={note}
           onValueChange={setNote}
+          onKeyDown={(event) => {
+            if (event.key === "Enter" && (event.metaKey || event.ctrlKey)) {
+              event.preventDefault();
+              event.currentTarget.form?.requestSubmit();
+            }
+          }}
           maxLength={2000}
           rows={2}
           disabled={sent !== null}

@@ -497,7 +497,7 @@ async function assertCanStoreSecrets(db: Database | Tx) {
 const refusedBy = (row: Definition, problem: string) =>
   new DomainError(
     "validation",
-    `${providerFacts[row.provider].label} did not accept this. ${problem}`,
+    `${row.provider === "self-hosted" ? "The server" : providerFacts[row.provider].label} did not accept this. ${problem}`,
     undefined,
     "provider_refused",
   );
@@ -982,7 +982,7 @@ export async function chooseWorkModel(
     )
       throw new DomainError(
         "validation",
-        "Choose the installation model or a shared connection with an API key.",
+        "Choose the installation model or a shared connection.",
       );
     await tx
       .update(s.modelConnection)

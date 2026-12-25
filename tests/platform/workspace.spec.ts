@@ -198,7 +198,7 @@ test("work item panels collapse independently and persist across routes and relo
     .getByRole("textbox", { name: "Filter by title or identifier" })
     .or(page.getByRole("button", { name: "Search items", exact: true }));
   const heading = page.getByRole("heading", { name: "Focused epic" });
-  const initialWidth = (await heading.boundingBox())!.width;
+  const initialLeft = (await heading.boundingBox())!.x;
   await page.getByRole("button", { name: "Hide work item list" }).click();
   await expect(filter).toBeHidden();
   await expect(
@@ -207,7 +207,7 @@ test("work item panels collapse independently and persist across routes and relo
   await expect(
     page.getByRole("navigation", { name: "Workspace" }),
   ).toBeVisible();
-  expect((await heading.boundingBox())!.width).toBeGreaterThan(initialWidth);
+  expect((await heading.boundingBox())!.x).toBeLessThan(initialLeft);
 
   const collapseSidebar = page.getByRole("button", {
     name: "Collapse app sidebar",
@@ -617,7 +617,7 @@ test("epic and story refinement: create, review, block, branch, PR, approve, sta
   // is preselected.
   await page.getByRole("link", { name: "Organization settings" }).click();
   await page.getByRole("link", { name: "Members", exact: true }).click();
-  await page.getByLabel("Teammate email or username").fill("@riley_chen");
+  await page.getByLabel("Teammate email or handle").fill("@riley_chen");
   await expect(
     page.getByRole("combobox", { name: "Invitation project" }),
   ).toHaveText("Payments");

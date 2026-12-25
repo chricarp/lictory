@@ -21,6 +21,7 @@ import { identifier, needsMyReview } from "@lictory/core/lib/work-items";
 import type { WorkItem } from "@lictory/core/contracts/protocol";
 import { lifecycleStage, readyForSelection } from "@lictory/core/lib/lifecycle";
 import { useWorkspace } from "@lictory/platform/components/workspace/provider";
+import { useKeepFocus } from "@lictory/platform/lib/keep-focus";
 import { lastCall } from "@lictory/platform/lib/last-call";
 import { ListRow } from "@lictory/platform/components/shell/list-row";
 import { AgentAvatar } from "@lictory/platform/components/identity/actor";
@@ -545,8 +546,9 @@ export function AttentionList({ rows }: { rows: readonly WaitingRow[] }) {
   // items, but attention is scarce; the first page is what matters.
   const PAGE = 50;
   const [shown, setShown] = useState(PAGE);
+  const keepFocus = useKeepFocus<HTMLDivElement>();
   return (
-    <div className="h-full overflow-y-auto">
+    <div {...keepFocus} className="h-full overflow-y-auto outline-none">
       {rows.length === 0 ? (
         <EmptyState illustration="inbox" title="Nothing needs your attention" />
       ) : (

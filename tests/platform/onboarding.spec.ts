@@ -99,11 +99,9 @@ for (const mode of ["phone", "laptop"] as const)
     await page.getByRole("button", { name: "Continue", exact: true }).click();
     await configureFirstProject(page);
     const invitee = `${crypto.randomUUID()}@example.test`;
-    await page
-      .getByLabel("Emails or usernames")
-      .fill(`${invitee}, bad@@address`);
+    await page.getByLabel("Emails or handles").fill(`${invitee}, bad@@address`);
     await page.getByRole("button", { name: "Add", exact: true }).click();
-    await expect(page.getByText("Not an email or username")).toBeVisible();
+    await expect(page.getByText("Not an email or handle")).toBeVisible();
     await expect(
       page.getByRole("list", { name: "People to invite" }).getByText(invitee),
     ).toBeVisible();

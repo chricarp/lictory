@@ -53,6 +53,8 @@ export function ModelForm({
   onSaved: (c: ModelConnectionView) => void;
 }) {
   const { organization, isAdmin } = useWorkspace();
+  // Plans and personal keys serve only agents on machines.
+  const { factory } = organization.parts;
   const [provider, setProvider] = useState<ModelProvider>(
     connection?.provider ?? (tool === "codex" ? "openai" : "anthropic"),
   );
@@ -127,22 +129,24 @@ export function ModelForm({
     >
       {!connection && (
         <>
-          <Segmented
-            aria-label="Connect with"
-            value={plan ? "plan" : "key"}
-            onValueChange={(v) =>
-              changeProvider(
-                v === "plan"
-                  ? "plan"
-                  : tool === "codex"
-                    ? "openai"
-                    : "anthropic",
-              )
-            }
-          >
-            <SegmentedItem value="key">Provider key</SegmentedItem>
-            <SegmentedItem value="plan">Coding plan</SegmentedItem>
-          </Segmented>
+          {factory && (
+            <Segmented
+              aria-label="Connect with"
+              value={plan ? "plan" : "key"}
+              onValueChange={(v) =>
+                changeProvider(
+                  v === "plan"
+                    ? "plan"
+                    : tool === "codex"
+                      ? "openai"
+                      : "anthropic",
+                )
+              }
+            >
+              <SegmentedItem value="key">Provider key</SegmentedItem>
+              <SegmentedItem value="plan">Coding plan</SegmentedItem>
+            </Segmented>
+          )}
           {plan ? (
             <Choice
               label="Plan"
@@ -205,7 +209,9 @@ export function ModelForm({
         <div className="space-y-1.5">
           <label className="flex items-center gap-2 font-medium">
             <Switch checked={enabled} onCheckedChange={setEnabled} />
-            Allow agents to use this connection
+            {factory
+              ? "Allow agents to use this connection"
+              : "Use this connection"}
           </label>
           {!enabled && (
             <p className="text-xs text-warning">
@@ -215,7 +221,7 @@ export function ModelForm({
           )}
         </div>
       )}
-      {!connection && (
+      {!connection && (factory || !canShare) && (
         <div className="space-y-1.5">
           {canShare ? (
             <Choice

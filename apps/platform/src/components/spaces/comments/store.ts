@@ -90,6 +90,9 @@ export function usePageDiscussions(pageId: string) {
 
 export type LineDiscussions = Discussions & {
   counts: LineDiscussionCounts;
+  // Whether the page has another line to tell this one from: without one,
+  // its name says nothing to the reader.
+  branched: boolean;
   loaded: boolean;
 };
 
@@ -111,13 +114,15 @@ export function useLineDiscussions(
       lineDiscussionCounts(discussions.threads, branches, { branchId, isMain }),
     [discussions.threads, branches, branchId, isMain],
   );
+  const branched = branches.length > 1;
   return useMemo(
     () => ({
       threads,
       messages: discussions.messages,
       counts,
+      branched,
       loaded: discussions.loaded,
     }),
-    [threads, discussions.messages, counts, discussions.loaded],
+    [threads, discussions.messages, counts, branched, discussions.loaded],
   );
 }

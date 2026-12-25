@@ -545,7 +545,7 @@ function Invites({
     onChange([...new Set(next)].slice(0, 50));
     setText(bad.join(" "));
     setProblem(
-      bad.length ? `Not an email or username: ${bad.join(", ")}` : undefined,
+      bad.length ? `Not an email or handle: ${bad.join(", ")}` : undefined,
     );
   };
   const onKeyDown = (e: KeyboardEvent<HTMLInputElement>) => {
@@ -559,7 +559,7 @@ function Invites({
   return (
     <div>
       <label htmlFor="invite" className="mb-2 block text-sm font-medium">
-        Emails or usernames
+        Emails or handles
       </label>
       <div className="flex gap-2">
         <Input

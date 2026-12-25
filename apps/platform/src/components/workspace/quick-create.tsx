@@ -355,6 +355,7 @@ export function QuickCreate({
               <MarkdownEditor
                 value={description}
                 onValueChange={setDescription}
+                onSubmit={() => void submit(true)}
                 placeholder={
                   type?.hasSpecification
                     ? "What problem should this solve? Expected behavior, acceptance criteria, failure cases… (Markdown)"

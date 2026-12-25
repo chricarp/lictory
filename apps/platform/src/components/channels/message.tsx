@@ -611,18 +611,10 @@ function PromotionCard({
   message: MessageRow;
   userId: string;
 }) {
-  const kind = message.payload?.promotion;
   return (
     <div className="mt-0.5 flex max-w-xl items-start gap-2 rounded-lg border bg-card px-3 py-2">
       <Sparkles className="mt-1 size-3.5 shrink-0 text-primary" aria-hidden />
       <div className="min-w-0 text-[13px]">
-        <p className="text-xs font-semibold text-muted-foreground">
-          {kind === "decision"
-            ? "Decision recorded"
-            : kind === "discussion"
-              ? "Discussion opened"
-              : "Proposal created"}
-        </p>
         <MessageMarkdown source={message.body} userId={userId} />
       </div>
     </div>

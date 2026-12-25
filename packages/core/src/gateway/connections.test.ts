@@ -872,6 +872,13 @@ void test("only the administrator can choose a shared key of this organization f
   await rejects(choose(foreign), "not_found");
   await rejects(choose(shared.id, shop.ada), "forbidden");
   assert.equal(await modelForWork(db, shop.organizationId), null);
+  // A server that asks for no key serves Work as it serves agents.
+  const keyless = await addConnection(db, shop, provider.url, "openai-chat", {
+    provider: "self-hosted",
+    secret: null,
+  });
+  await choose(keyless);
+  assert.equal((await modelForWork(db, shop.organizationId))?.id, keyless);
   await choose(shared.id);
   assert.equal((await modelForWork(db, shop.organizationId))?.id, shared.id);
   assert.equal(await modelForWork(db, other.organizationId), null);

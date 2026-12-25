@@ -523,38 +523,33 @@ export function NewMessageDialog({ onClose }: { onClose: () => void }) {
       }
     >
       <div className="space-y-3">
-        <div className="flex flex-wrap items-center gap-1.5">
-          {people.map((id) => (
-            <span
-              key={id}
-              className="inline-flex items-center gap-1 rounded-full bg-muted py-0.5 pr-2 pl-0.5 text-xs [--actor-ring:var(--muted)]"
-            >
-              <Actor userId={id} size={20} label="none" />
-              {memberName(id)}
-            </span>
-          ))}
-          <Popover
-            width={280}
-            trigger={(props) => (
-              <Button {...props} size="sm" variant="secondary" data-autofocus>
-                {people.length ? "Add someone" : "Choose people"}
-              </Button>
-            )}
-          >
-            <PeoplePicker
-              multiple
-              value={people}
-              excludeIds={[userId]}
-              memberValue={(person) => person.id}
-              onSelect={(id) =>
-                setPeople((ids) =>
-                  ids.includes(id)
-                    ? ids.filter((x) => x !== id)
-                    : [...ids, id].slice(0, 8),
-                )
-              }
-            />
-          </Popover>
+        {people.length > 0 && (
+          <div className="flex flex-wrap items-center gap-1.5">
+            {people.map((id) => (
+              <span
+                key={id}
+                className="inline-flex items-center gap-1 rounded-full bg-muted py-0.5 pr-2 pl-0.5 text-xs [--actor-ring:var(--muted)]"
+              >
+                <Actor userId={id} size={20} label="none" />
+                {memberName(id)}
+              </span>
+            ))}
+          </div>
+        )}
+        <div className="overflow-hidden rounded-xl ring-1 ring-foreground/10">
+          <PeoplePicker
+            multiple
+            value={people}
+            excludeIds={[userId]}
+            memberValue={(person) => person.id}
+            onSelect={(id) =>
+              setPeople((ids) =>
+                ids.includes(id)
+                  ? ids.filter((x) => x !== id)
+                  : [...ids, id].slice(0, 8),
+              )
+            }
+          />
         </div>
         {error && (
           <p role="alert" className="text-[13px] text-destructive">

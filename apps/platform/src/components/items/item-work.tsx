@@ -727,9 +727,13 @@ function GiveToAgent({ work }: { work: ItemWork }) {
           !startable.length && (
             <Button
               variant="secondary"
-              render={<Link href={factoryPaths.newAgent(organization.slug)} />}
+              render={
+                <Link
+                  href={factoryPaths.newAgentFor(organization.slug, item.id)}
+                />
+              }
             >
-              Hire an agent
+              Add an agent
             </Button>
           )
         }

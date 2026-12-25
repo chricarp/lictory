@@ -408,9 +408,9 @@ function Invite({
               setRecipient(e.target.value);
               setUrl(undefined);
             }}
-            placeholder="Email or @username"
+            placeholder="Email or @handle"
             required
-            aria-label="Teammate email or username"
+            aria-label="Teammate email or handle"
           />
           <Button
             type="submit"

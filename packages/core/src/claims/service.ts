@@ -452,19 +452,25 @@ async function lineage(tx: Tx, organizationId: string, itemId: string) {
   return [...rows].map((row) => row.id);
 }
 
-// A pull request a person opened keeps the factory off the item, not a
-// person: an agent whose session a person started on this very item may
-// claim it although one is linked. Every other refusal still holds.
+// An agent whose session a person started on this very item may claim it
+// although a person's pull request is linked, which keeps only the factory
+// off it, or although it is started: starting the session started it. Every
+// other refusal still holds.
 async function startedOnItemByPerson(
   tx: Tx,
   actor: Actor,
   organizationId: string,
   workItemId: string,
+  started: boolean,
   verdict: Claimability,
 ) {
   if (
     !actor.agentSessionId ||
-    verdict.reasons.some((r) => r.code !== "pull_request_linked")
+    verdict.reasons.some(
+      (r) =>
+        r.code !== "pull_request_linked" &&
+        !(r.code === "status_not_claimable" && started),
+    )
   )
     return false;
   const [session] = await tx
@@ -933,6 +939,7 @@ export async function claimItem(
           actor,
           organizationId,
           item.id,
+          facts.facts.category(item.statusId) === "started",
           verdict,
         ))
       )

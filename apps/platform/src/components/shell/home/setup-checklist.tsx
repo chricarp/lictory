@@ -57,7 +57,16 @@ export function useSetup() {
     (!needsModels || !!models.data || !!models.error) &&
     (!isAdmin || !alone || invited !== undefined);
   const result = useMemo(() => {
-    const finished = items.filter((i) => categoryOf(delivery, i) === "done");
+    // Work an agent took on, and what that work is part of.
+    const byId = new Map(items.map((i) => [i.id, i]));
+    const worked = new Set<string>();
+    for (const session of factory.sessions) {
+      let id: string | null | undefined = session.workItemId;
+      while (id && !worked.has(id)) {
+        worked.add(id);
+        id = byId.get(id)?.parentId;
+      }
+    }
     return setupSteps(
       {
         project: project && { key: project.key },
@@ -74,7 +83,12 @@ export function useSetup() {
         taskStarted: factory.sessions.some(
           (s) => !!s.workItemId && !!s.repositoryId,
         ),
-        built: finished.filter((i) => !!i.committedRevisionId).length,
+        built: items.filter(
+          (i) =>
+            worked.has(i.id) &&
+            !!i.committedRevisionId &&
+            categoryOf(delivery, i) === "done",
+        ).length,
         codeConnections: code.connections,
         repositories: code.repositories.filter(
           (r) => r.provider !== "lictory" && r.projectIds.length > 0,
@@ -267,10 +281,18 @@ function StepAction({
   action: NonNullable<SetupStep["action"]>;
   variant: "primary" | "secondary" | "ghost";
 }) {
-  const { openNewTask } = useShell();
-  if ("task" in action)
+  const { openNewTask, openCreate } = useShell();
+  if ("opens" in action)
     return (
-      <Button size="sm" variant={variant} onClick={openNewTask}>
+      <Button
+        size="sm"
+        variant={variant}
+        onClick={() =>
+          action.opens === "task"
+            ? openNewTask()
+            : openCreate({ intent: "proposal" })
+        }
+      >
         {action.label}
       </Button>
     );

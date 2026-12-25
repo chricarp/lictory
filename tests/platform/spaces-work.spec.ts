@@ -524,7 +524,8 @@ test("a template starts a new page with its structure", async ({ browser }) => {
   await expect(
     ada.page.getByRole("heading", { level: 1, name: "Card dispute runbook" }),
   ).toBeVisible();
-  const content = reader(ada.page);
+  // A new page opens in its editor.
+  const content = liveEditor(ada.page);
   for (const heading of [
     "When to use this runbook",
     "Before you start",

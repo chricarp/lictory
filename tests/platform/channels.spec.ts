@@ -149,12 +149,14 @@ test("a conversation in a channel becomes a proposal @smoke", async ({
   await adaMessage.getByRole("button", { name: /2 replies/ }).click();
   const adaThread = page.getByRole("complementary", { name: "Thread" });
   // Exactly one proposal, however the dialog was submitted.
-  await expect(adaThread.getByText("Proposal created")).toHaveCount(1);
+  await expect(adaThread.getByText("promoted this to a proposal")).toHaveCount(
+    1,
+  );
   await expect(adaThread.getByText(/CHN-1/)).toBeVisible();
   await expect(
     second.page
       .getByRole("complementary", { name: "Thread" })
-      .getByText("Proposal created"),
+      .getByText("promoted this to a proposal"),
   ).toBeVisible();
   // The proposal quotes the conversation and links back to it.
   await page.goto(seeded.itemPath(1));

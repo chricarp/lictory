@@ -308,7 +308,7 @@ test("native delivery preserves accepted scope through an amendment, completion 
   await page.getByRole("button", { name: "Edit", exact: true }).click();
   await fillMarkdown(
     page,
-    "Specification",
+    "Description",
     "An amended payment behavior that is not part of the accepted scope yet.",
   );
   await page.getByRole("button", { name: /^Save revision 2/ }).click();

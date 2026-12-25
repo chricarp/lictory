@@ -499,9 +499,10 @@ function DraftEditor({
     };
   }, [editor, editable]);
 
-  // Reopening removed the focused button: once the new session can be
-  // edited, focus returns to the editor, unless it went somewhere else.
-  const focusWhenEditable = useRef(reopened);
+  // Edit (main opens for editing only when asked) and reopening removed the
+  // focused button: once the session can be edited, focus goes to the
+  // editor, unless it went somewhere else.
+  const focusWhenEditable = useRef(reopened || line.isMain);
   useEffect(() => {
     if (!focusWhenEditable.current || !editor || !editable) return;
     // Tiptap's view is ready for focus once the editor is created.
@@ -510,7 +511,9 @@ function DraftEditor({
       if (!editor.isInitialized || !editor.isEditable) return;
       focusWhenEditable.current = false;
       const active = document.activeElement;
-      if (!active || active === document.body) editor.commands.focus("end");
+      if (active && active !== document.body) return;
+      if (reopened) editor.commands.focus("end");
+      else editor.commands.focus("start", { scrollIntoView: false });
     };
     focus();
     editor.on("create", focus);
@@ -519,7 +522,7 @@ function DraftEditor({
       editor.off("create", focus);
       editor.off("mount", focus);
     };
-  }, [editor, editable]);
+  }, [editor, editable, reopened]);
 
   // Leaving with edits the service has not stored would lose them.
   useEffect(() => {
