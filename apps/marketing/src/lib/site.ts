@@ -130,7 +130,7 @@ export const publicPages: readonly PublicPage[] = [
     path: `${shift.path}/download`,
     title: `Download ${shift.name}`,
     description:
-      "Try Shift with one command on a computer with Docker, or install it on a Linux server. With checksums and signed proof of who built each file.",
+      "Try Shift with one command on a computer with Docker and Compose, or install it on a Linux server. With checksums and signed proof of who built it.",
     changeFrequency: "monthly",
     priority: 0.8,
   },

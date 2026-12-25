@@ -24,7 +24,7 @@ export const shiftServer = {
   needs: [
     {
       title: "Hub",
-      body: "Linux with systemd, Docker Compose, curl and gh 2.51 or newer. 1 GB of memory, 5 GB of disk.",
+      body: "Linux with systemd, Docker Compose, curl and gh 2.67 or newer. 1 GB of memory, 5 GB of disk.",
     },
     {
       title: "Machine",
@@ -34,7 +34,7 @@ export const shiftServer = {
   before:
     "Point a name at the server, open ports 80 and 443, and put the name into the last line:",
   after:
-    "gh is GitHub’s command line. It confirms that Shift’s release workflow built the file; if it does not, nothing is installed. It needs no account for that. Ubuntu 24.04 has a version that is too old.",
+    "gh is GitHub’s command line. It confirms that Shift’s release workflow built the file; if it does not, nothing is installed. It needs no account for that. A version before 2.67 can let a forged file pass, and Ubuntu 24.04 has an older one.",
 } as const;
 
 export const shiftInstallGuideUrl = `${shiftDocsUrl}/install#on-a-server`;

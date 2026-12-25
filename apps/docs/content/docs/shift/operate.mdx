@@ -47,9 +47,9 @@ What is there is saved before, and nothing changes if the backup is damaged.
 sudo sh update.sh
 ```
 
-It downloads the latest release, checks with `gh` 2.51 or newer or `cosign` who built it, and
-backs up. Without either tool it stops; `--unverified` goes on. `updates.log` keeps
-every update and what confirmed it.
+It downloads the latest release, checks who built it with `gh` 2.67 or newer, or
+with `cosign`, and backs up. Without either tool it stops; `--unverified` goes on.
+`updates.log` keeps every update and what confirmed it.
 
 If the new version does not start, or you stop it halfway, the old one comes back
 with its data. After a power cut run it again: it finishes what it began.

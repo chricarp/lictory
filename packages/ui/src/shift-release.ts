@@ -57,7 +57,7 @@ export const shiftCommands = {
   try: `curl -fsSL ${download}/try.sh | sh`,
   "try-remove": `curl -fsSL ${download}/try.sh | sh -s -- --remove`,
   install: `from=${download}
-curl -fsSL --remote-name-all "$from/lictory-shift.tar.gz" "$from/attestation.json"
+curl -fsSL --fail-early --remote-name-all "$from/lictory-shift.tar.gz" "$from/attestation.json" &&
 ${verify("lictory-shift.tar.gz")} &&
   sudo tar xzf lictory-shift.tar.gz -C /opt &&
   cd /opt/lictory-shift &&
