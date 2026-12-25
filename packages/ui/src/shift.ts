@@ -30,6 +30,7 @@ export const shiftStatus = {
     "GitHub, gitlab.com and GitLab's paid features",
     "Entra ID, Okta, Slack and Teams",
     "A managed PostgreSQL",
+    "A real Tailscale network",
     "macOS, Podman, gVisor and Kata",
     "A security test by somebody else",
   ],

@@ -81,7 +81,7 @@ export function MarketingFooter({ sections = "" }: { sections?: string }) {
           </div>
           <div className="flex flex-col gap-2">
             <Link href={downloadPath} className={footerLinkClass}>
-              Download
+              Download Lictory
             </Link>
             <Link href={shiftPath} className={footerLinkClass}>
               {shift.name}

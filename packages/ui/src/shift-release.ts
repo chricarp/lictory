@@ -37,12 +37,12 @@ export const shiftFiles = {
     file(
       "lictory-shift.spdx.json",
       "Contents of the hub’s image",
-      "The packages in it, as SPDX.",
+      "The packages in the x64 image, as SPDX.",
     ),
     file(
       "lictory-shift-engine.spdx.json",
       "Contents of the image jobs run in",
-      "The packages in it, as SPDX.",
+      "The packages in the x64 image, as SPDX.",
     ),
   ],
 } as const;

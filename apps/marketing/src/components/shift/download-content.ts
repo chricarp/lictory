@@ -1,7 +1,7 @@
 import { shiftTry } from "@lictory/marketing/components/shift/content";
 import { shiftDocsUrl } from "@lictory/marketing/lib/get-started";
 import { absoluteUrl } from "@lictory/marketing/lib/site";
-import { shift, shiftStatus } from "@lictory/ui/shift";
+import { shift, shiftForkNotice, shiftStatus } from "@lictory/ui/shift";
 import {
   shiftCommands,
   shiftFiles,
@@ -24,7 +24,7 @@ export const shiftServer = {
   needs: [
     {
       title: "Hub",
-      body: "Linux with systemd, Docker Compose, curl and gh 2.49 or newer. 1 GB of memory, 5 GB of disk.",
+      body: "Linux with systemd, Docker Compose, curl and gh 2.51 or newer. 1 GB of memory, 5 GB of disk.",
     },
     {
       title: "Machine",
@@ -43,9 +43,10 @@ export const shiftCosignUrl = `${shift.repositoryUrl}/blob/main/shift/docs/secur
 
 export const shiftCheck = {
   title: "Check a file",
-  checksums: "With SHA256SUMS in the same folder:",
+  checksums:
+    "For lictory-shift.tar.gz and try.sh, with SHA256SUMS in the same folder. On a Mac write shasum -a 256 instead of sha256sum:",
   attestation:
-    "The attestation covers every file. For another one, change the name:",
+    "With attestation.json in the same folder. It covers every other file; change the name to check one:",
 } as const;
 
 const code = (command: string) => `\`\`\`sh\n${command}\n\`\`\``;
@@ -98,4 +99,6 @@ ${shiftCheck.attestation}
 
 ${code(shiftCommands.verify)}
 
-[With cosign instead](${shiftCosignUrl}).`;
+[With cosign instead](${shiftCosignUrl}).
+
+${shiftForkNotice}`;

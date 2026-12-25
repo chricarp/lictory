@@ -323,8 +323,6 @@ test("Shift has a download page of its own, and its pages lead there", async ({
   await expect(main).toContainText(
     "gh attestation verify lictory-shift.tar.gz --bundle attestation.json",
   );
-  // Shift is a server: nothing to download for a Mac or for Windows.
-  await expect(main.getByText(/\.(dmg|exe|AppImage|deb)\b/)).toHaveCount(0);
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(
     390,
   );

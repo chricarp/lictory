@@ -158,7 +158,7 @@ export const shiftFaqs: ReadonlyArray<{ question: string; answer: string }> = [
 /** The last word of /shift and the first section of /shift/download. */
 export const shiftTry = {
   title: "Try it on your computer",
-  lead: "One command, on Linux or a Mac with Docker. It brings a machine and a small repository whose tests fail, for an agent to repair. You need a key for a model.",
+  lead: "One command, on Linux or a Mac with Docker and Compose. It brings a machine and a small repository whose tests fail, for an agent to repair. You need a key for a model.",
 } as const;
 
 const bullets = (items: readonly Entry[]) =>
