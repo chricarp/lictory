@@ -220,8 +220,8 @@ when a step fails). Elsewhere (`--yes`, pipes, CI) it prints plain text;
 It ends with **Next steps**: the address, the admin console
 (`https://<host>/admin`) and, when no AI provider is set in the environment,
 how to connect a language model (`sudo lictory ai setup` or
-`https://<host>/admin/ai`). Until a model is connected, members see the
-instance-setup gate.
+`https://<host>/admin/ai`). Organizations can also choose a shared key in
+Organization settings → Models. Without a model, Litto asks for setup.
 
 | TLS mode         | Who terminates TLS              | Notes                                                                                                                       |
 | ---------------- | ------------------------------- | --------------------------------------------------------------------------------------------------------------------------- |

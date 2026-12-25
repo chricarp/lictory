@@ -5,6 +5,8 @@ import {
   Output,
   type LanguageModel,
 } from "ai";
+import { workModel, type WorkCall } from "@lictory/core/ai/work-model";
+import { DomainError } from "@lictory/core/domain/errors";
 import { AnalyzerError } from "@lictory/core/ai/analyzer-error";
 import { z } from "zod";
 import {
@@ -16,7 +18,6 @@ import { itemReviewSystem, pullRequestSystem } from "@lictory/core/ai/prompts";
 import { env, type Environment } from "@lictory/core/lib/env";
 import {
   aiProvider,
-  configuredModel,
   DEFAULT_AI_MODEL,
   DEFAULT_AI_TIMEOUT_SECONDS,
   EndpointRefused,
@@ -141,22 +142,25 @@ const substituted: Target["config"] = {
   baseURL: "https://api.openai.com/v1",
 };
 
-/** The configured provider's model, or the substitute a caller passes. */
+export type AnalyzerSource =
+  { call: WorkCall } | { model: LanguageModel; modelId?: string };
+
+/** Every production call needs the organization and purpose for billing. */
 export async function analyzerTarget(
-  options: { model?: LanguageModel; modelId?: string } = {},
+  options: AnalyzerSource,
 ): Promise<Target & { modelId: string }> {
-  if (options.model)
+  if ("model" in options)
     return {
       model: options.model,
       config: substituted,
       modelId: options.modelId ?? aiModelId(),
     };
-  const { model, config } = await configuredModel();
+  const { model, config } = await workModel(options.call);
   return { model, config, modelId: config.model };
 }
 
 export async function createAnalyzer(
-  options: { model?: LanguageModel; modelId?: string } = {},
+  options: AnalyzerSource,
 ): Promise<Analyzer> {
   const target = await analyzerTarget(options);
   const run = <T>(
@@ -250,6 +254,7 @@ export function describeProviderError(
   // Our own explanations (Microsoft Entra sign-in, refused endpoints) are
   // written for people already, also when the SDK wrapped them.
   for (let e: unknown = error, depth = 0; e && depth < 5; depth++) {
+    if (e instanceof DomainError) return e.message;
     if (e instanceof EntraError || e instanceof EndpointRefused)
       return e.message;
     if (RetryError.isInstance(e)) e = e.lastError;

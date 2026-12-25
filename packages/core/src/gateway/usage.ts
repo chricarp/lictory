@@ -40,7 +40,8 @@ export async function recordUsage(
   record: SpentBy &
     Spent & {
       id: string;
-      source: "gateway" | "harness";
+      source: "gateway" | "harness" | "lictory";
+      purpose?: typeof s.usageRecord.$inferSelect.purpose;
       estimated: boolean;
       // What budgets count for it when its cost is unknown.
       atMostMicroUsd: number;
@@ -71,6 +72,7 @@ export async function recordUsage(
     .insert(s.usageTotal)
     .values({
       organizationId: record.organizationId,
+      purpose: record.purpose,
       day: createdAt.toISOString().slice(0, 10),
       projectId: record.projectId,
       agentId: record.agentId,
@@ -82,6 +84,7 @@ export async function recordUsage(
       target: [
         s.usageTotal.organizationId,
         s.usageTotal.day,
+        s.usageTotal.purpose,
         s.usageTotal.projectId,
         s.usageTotal.agentId,
         s.usageTotal.requestedById,
@@ -172,6 +175,7 @@ export async function recordReportedUsage(
 // ------------------------------------------------------------- for people
 
 export const spendGroups = [
+  "purpose",
   "day",
   "project",
   "agent",
@@ -235,6 +239,7 @@ export async function getSpend(
   const bySession = group === "session" || query.sessionId !== undefined;
   const t = bySession ? s.usageRecord : s.usageTotal;
   const keys: Record<SpendGroup, SQL<string | null>> = {
+    purpose: sql`${t.purpose}`,
     day: bySession
       ? sql`(${s.usageRecord.createdAt} at time zone 'utc')::date::text`
       : sql`${s.usageTotal.day}::text`,
@@ -245,6 +250,7 @@ export async function getSpend(
     session: sql`${s.usageRecord.sessionId}`,
   };
   const labels: Record<SpendGroup, SQL<string | null>> = {
+    purpose: sql`null::text`,
     day: sql`null::text`,
     project: sql`max(${s.project.name})`,
     agent: sql`max(${s.agent.name})`,

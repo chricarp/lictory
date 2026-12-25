@@ -27,7 +27,7 @@ import {
   responsibilityState,
 } from "@lictory/core/contracts/state-machines";
 import { readChannelAccess } from "@lictory/core/channels/access";
-import { aiConfigured } from "@lictory/core/domain/ai";
+import { modelForWork } from "@lictory/core/gateway/models";
 import { recordAuditEvent } from "@lictory/core/domain/audit";
 import { DomainError, requireStep } from "@lictory/core/domain/errors";
 import { partOn } from "@lictory/core/domain/part-filter";
@@ -773,8 +773,8 @@ async function refusalReason(
     return null;
   }
   // Every other workplace runs in Lictory, on Lictory Intelligence.
-  if (!aiConfigured())
-    return `Lictory Intelligence has no usable AI model, so ${agent.name} cannot run in Lictory. An instance administrator fixes it at /admin/ai.`;
+  if (!(await modelForWork(db, agent.organizationId)))
+    return `Lictory Intelligence has no usable AI model, so ${agent.name} cannot run in Lictory. Ask an administrator to choose one in Organization settings → Models.`;
   return null;
 }
 

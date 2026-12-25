@@ -236,6 +236,7 @@ export const instanceAiSetting = pgTable(
       .$type<Record<string, unknown>>()
       .notNull()
       .default({}),
+    machines: boolean("machines").notNull().default(false),
     secrets: text("secrets"),
     version: integer("version").notNull().default(1),
     updatedById: text("updated_by_id"),

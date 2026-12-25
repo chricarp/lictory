@@ -19,10 +19,8 @@ function destination(
   customEndpoint: boolean,
 ): string {
   const spec = textProviders[provider];
-  if (spec.hosting === "self-hosted")
-    return `A model server run by this installation's operator (${spec.label}).`;
-  if (customEndpoint)
-    return `${spec.label} models through the operator's gateway or proxy.`;
+  if (spec.hosting === "self-hosted") return `A model server (${spec.label}).`;
+  if (customEndpoint) return `${spec.label} models through a gateway or proxy.`;
   return `${spec.label}${spec.noStorageRequest ? ", which is asked not to store requests" : ""}.`;
 }
 
@@ -52,8 +50,6 @@ export function OrganizationIntelligence() {
   );
 }
 
-// Where the organization's content goes. Instance administrators connect the
-// model; every organization of the instance uses it.
 function AiPolicySection() {
   const { directory } = useWorkspace();
   const {

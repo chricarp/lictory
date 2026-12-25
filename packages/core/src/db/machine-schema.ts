@@ -24,6 +24,7 @@ import type {
   ProjectEnvironment,
   ProjectSecretView,
 } from "@lictory/machine-protocol/environment";
+import type { Usage } from "@lictory/machine-protocol/events";
 import type { CodingTool } from "@lictory/machine-protocol/profiles";
 import type { SignInState } from "@lictory/machine-protocol/sign-ins";
 import type { DiffFile, Publication } from "@lictory/machine-protocol/work";
@@ -93,6 +94,8 @@ export const sessionAttempt = pgTable(
     // The plans it uses through its machine's own sign-ins. One attempt at a
     // time has each.
     plans: text("plans").array().notNull().default([]),
+    // A coding tool reports running totals until this attempt settles.
+    reportedUsage: jsonb("reported_usage").$type<Usage>(),
     // The model connection that served it. Null: no agent ran.
     connectionId: text("connection_id"),
     // Only the versions it received may be opened again after a crash.
@@ -256,9 +259,7 @@ export const gatewayKey = pgTable(
     attemptId: text("attempt_id")
       .notNull()
       .references(() => sessionAttempt.id, { onDelete: "cascade" }),
-    connectionId: text("connection_id")
-      .notNull()
-      .references(() => modelConnection.id, { onDelete: "cascade" }),
+    connectionId: text("connection_id").notNull(),
     // The only models it may ask for.
     models: text("models").array().notNull(),
     // Somebody named the hosts this attempt reaches, so the provider may not

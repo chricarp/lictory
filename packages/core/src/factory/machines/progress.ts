@@ -17,7 +17,6 @@ import {
   deliverHeld,
   isHeld,
   pendingApprovals,
-  reportedUsage,
 } from "@lictory/core/factory/machines/attempts";
 import {
   clockRuns,
@@ -316,11 +315,7 @@ export async function takeEvents(
     });
     const acked = fresh.at(-1)?.seq ?? held.acceptedSequence;
     if (input.usage)
-      on.session = await updateSession(
-        tx,
-        on.session,
-        reportedUsage(on.session, held, input.usage),
-      );
+      await saveAttempt(tx, held, { reportedUsage: input.usage });
     if (fresh.length) {
       await saveAttempt(tx, held, { acceptedSequence: acked });
       await follow(on, fresh);

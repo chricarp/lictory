@@ -104,8 +104,7 @@ Read these three first:
 - [Organization data export](./internals/data-export.md): the export job,
   what an archive contains, and the archive format and its versioning
 - [Database model](./internals/database-model.md)
-- [Lictory Intelligence](./internals/ai.md): AI model wiring, the
-  instance-setup gate, reviews, Litto, Context and provider error handling
+- [Lictory Intelligence](./internals/ai.md): model selection, reviews, Litto, Context and provider error handling
 - [Notifications](./internals/notifications.md)
 - [Organization branding](./internals/branding.md): logos, browser icon and
   brand color, how one color becomes readable tones, what email carries and

@@ -46,7 +46,7 @@ type Spending = {
 export type Scope = {
   organizationId: string;
   projectId: string | null;
-  agentId: string;
+  agentId: string | null;
 };
 
 const appliesTo = ({ organizationId, projectId, agentId }: Scope) =>
@@ -56,7 +56,10 @@ const appliesTo = ({ organizationId, projectId, agentId }: Scope) =>
       isNull(s.budget.projectId),
       projectId ? eq(s.budget.projectId, projectId) : undefined,
     ),
-    or(isNull(s.budget.agentId), eq(s.budget.agentId, agentId)),
+    or(
+      isNull(s.budget.agentId),
+      agentId ? eq(s.budget.agentId, agentId) : undefined,
+    ),
   );
 
 // What each budget has used since its UTC day or month began, and what calls
@@ -132,7 +135,7 @@ const reached = (u: Spending, held = false) =>
     u.microUsd + (held ? u.heldMicroUsd : 0) >= u.budget.limitMicroUsd);
 
 const dollars = (microUsd: number) =>
-  `$${(microUsd / 1e6).toLocaleString("en-US", { maximumFractionDigits: 2 })}`;
+  `$${(microUsd / 1e6).toLocaleString("en-US", { maximumFractionDigits: 6 })}`;
 function spentText({ budget: b, tokens }: Spending) {
   const limit =
     b.limitTokens !== null && tokens >= b.limitTokens
@@ -219,8 +222,13 @@ export function reserve(
   db: Database,
   call: Call,
   most: Estimate,
+  admit?: (tx: Tx) => Promise<void>,
 ): Promise<Reservation> {
-  const scope = appliesTo({ ...call, projectId: call.projectId ?? null });
+  const scope = appliesTo({
+    ...call,
+    agentId: call.agentId ?? null,
+    projectId: call.projectId ?? null,
+  });
   return db.transaction(async (tx) => {
     // The lock comes first and alone: a statement that waited for it would
     // still see what was before.
@@ -240,6 +248,7 @@ export function reserve(
     if ("unknown" in most && all.some((u) => u.budget.limitMicroUsd !== null))
       return { refused: costLimited(most.unknown) };
     if (all.some((u) => reached(u, true))) return { wait: true };
+    await admit?.(tx);
     await tx.insert(s.modelCall).values({
       ...call,
       tokens: most.tokens,
@@ -286,7 +295,8 @@ export function recoverCalls(db: Database, options: { limit: number }) {
         connectionId: call.connectionId,
         requestedById: call.requestedById,
         model: call.model,
-        source: "gateway",
+        purpose: call.purpose,
+        source: call.purpose === "machine" ? "gateway" : "lictory",
         inputTokens: call.inputTokens,
         cachedInputTokens: 0,
         cacheWriteTokens: 0,

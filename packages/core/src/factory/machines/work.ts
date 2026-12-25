@@ -600,6 +600,7 @@ async function mayInherit(tx: Tx, session: SessionRow, parent: SessionRow) {
         on c.id = granted.id and c.organization_id = t.organization_id
       where t.organization_id = ${parent.organizationId}
         and t.reason <> 'publish'
+        and granted.id is distinct from 'installation:' || t.organization_id
         and (c.id is null or (c.owner_id is not null and c.owner_id <> ${session.requestedById}))
       limit 1`);
   return !foreign;

@@ -1,7 +1,7 @@
 # The Factory
 
 The Factory runs coding agents on machines the team controls. It also runs
-hosted agents inside Lictory, with the instance’s model and no workspace.
+hosted agents inside Lictory, with the organization’s selected model and no workspace.
 Both use the same session history, authority and approvals. The Factory can
 be used independently of Work & Spaces or with it on a shared work item.
 See [the software factory](software-factory.md) and [parts](parts.md).
@@ -12,7 +12,7 @@ An **agent** (`agent`) is a named, non-human member of one organization:
 a handle unique in the organization (`@forge`, never a member's handle), an
 optional icon, an **owner** and a **scope**. Kinds: `runner` (a harness run
 on a machine), `hosted` (works in Lictory itself, run by Lictory's worker with
-the instance’s model; see [hosted sessions](#hosted-sessions)),
+the organization’s selected model; see [hosted sessions](#hosted-sessions)),
 `external` (an MCP client with a token bound to the agent) and
 `intelligence` (Lictory Intelligence, built in; never created by people). An
 owner may move an agent between `runner` and `hosted` while it has no active
@@ -483,10 +483,9 @@ Code: `packages/core/src/factory/hosted/`.
 - **Claims are exclusive.** Only a hosted worker takes a hosted session,
   and only before a machine has started work. Hosted sessions never
   receive a repository, branch or machine credential.
-- **Model access.** A hosted session runs on the instance's model; without a
+- **Model access.** A hosted session runs on the organization’s selected model; without a
   usable one, starting is refused (`ai_unavailable`) and a session taken
-  anyway fails before anything is sent. The agent's model overrides the
-  instance's.
+  anyway fails before anything is sent.
 - **Tools.** The capabilities its principal may call: the session's agent
   as over MCP with the session's token (owner ∩ scope, never a decision,
   never a browser-only operation), the organization filled in, plus

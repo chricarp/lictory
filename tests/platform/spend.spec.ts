@@ -17,6 +17,22 @@ test("spend separates unpriced work and only administrators change budgets", asy
   const path = "/" + w.slug + "/settings/spend";
   await signIn(page, w.owner.email);
   await page.goto(path);
+  for (const name of [
+    "Agents on machines",
+    "Agents in Lictory",
+    "Litto",
+    "Reviews and proposals",
+    "Summaries",
+    "Earlier session reports",
+  ])
+    await expect(
+      page.getByRole("row", { name: new RegExp(name) }),
+    ).toBeVisible();
+  await page.getByText("Person", { exact: true }).first().click();
+  await expect(
+    page.getByRole("row", { name: /No person recorded/ }),
+  ).toBeVisible();
+  await page.getByText("Agent", { exact: true }).first().click();
   await expect(page.getByRole("row", { name: /Smith/ })).toContainText(
     "1 unpriced call",
   );

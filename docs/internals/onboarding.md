@@ -109,11 +109,9 @@ seconds, the invitation carries the project only). Without a discipline a member
 can read and discuss but cannot be asked to review; Home tells them so until a
 project administrator gives them one. Reviewers are chosen for individual
 specifications when requesting review; onboarding does not grant approvals or
-preassign every discipline to every item. Setup asks nothing about Lictory
-Intelligence. An organization that uses Work & Spaces uses the instance's model;
-until an instance administrator connects one, the instance-setup screen follows
-the question, with a way back to it (see [the instance-setup
-gate](ai.md#the-instance-setup-gate)). SSO administration and providers that are
+preassign every discipline to every item. If Work & Spaces needs a model, setup
+opens Organization settings → Models. See [model selection](ai.md#model-selection).
+SSO administration and providers that are
 not implemented are not presented as available configuration. Collaboration does
 not require a code host.
 

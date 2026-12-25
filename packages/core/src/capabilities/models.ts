@@ -13,6 +13,7 @@ import {
   setBudget,
 } from "@lictory/core/gateway/budgets";
 import {
+  chooseWorkModel,
   checkModelConnection,
   connectModel,
   listModelConnections,
@@ -102,7 +103,7 @@ const listModelConnectionsCapability = defineCapability({
   name: "listModelConnections",
   title: "List model connections",
   description:
-    "Where the organization's agents get their models: provider keys, model servers and signed-in plans, with their models, prices (dollars per million tokens) and what is wrong with each. Includes the caller's own connections; keys are never returned.",
+    "Models for Litto, Work & Spaces and agents. Includes the installation model when provided, provider keys, model servers and signed-in plans, with their models, prices (dollars per million tokens) and what is wrong with each. Includes the caller's own connections; keys are never returned.",
   kind: "query",
   surfaces: everywhere,
   input: z.object({ organizationId }),
@@ -245,7 +246,7 @@ const listBudgetsCapability = defineCapability({
   name: "listBudgets",
   title: "List budgets",
   description:
-    "What agents may spend per UTC day or month, what they have spent of it, and which agents wait because their price is unknown. Administrators see every budget, others those of their own agents.",
+    "Daily or monthly model budgets across Lictory and machines, how much is spent, and which agents wait because their price is unknown. Administrators see every budget, others those of their own agents.",
   kind: "query",
   surfaces: everywhere,
   input: z.object({ organizationId }),
@@ -298,7 +299,7 @@ const getSpendCapability = defineCapability({
   name: "getSpend",
   title: "Get spend",
   description:
-    "What agents used on machines: tokens, dollars and calls per day, project, agent, person, model or session, the last 30 days unless a range is given. Calls of unknown price are counted in `unpriced`, never as free. Administrators see everyone's, others what they started and what their own agents used.",
+    "Model usage in Lictory and on machines. Tokens, dollars and calls by purpose, day, project, agent, person, model or session, the last 30 days unless a range is given. Calls of unknown price are counted in `unpriced`, never as free. Administrators see everyone's, others what they started and what their own agents used.",
   kind: "query",
   surfaces: everywhere,
   input: z.object({
@@ -316,14 +317,31 @@ const getSpendCapability = defineCapability({
   run: (ctx, input) => getSpend(ctx.db, ctx.principal.userId, input),
 });
 
+const chooseWorkModelCapability = defineCapability({
+  name: "chooseWorkModel",
+  title: "Choose the model for Litto and Work & Spaces",
+  description:
+    "Organization administrators choose the installation model or a shared API key and model for Litto, reviews, summaries and agents running in Lictory.",
+  kind: "command",
+  surfaces: webOnly,
+  humanOnly: credentials,
+  input: z.object({
+    organizationId,
+    connectionId,
+    model: z.string().min(1).max(200),
+  }),
+  run: (ctx, input) => chooseWorkModel(ctx.db, ctx.principal.userId, input),
+});
+
 export const modelCapabilities: AnyCapability[] = [
+  chooseWorkModelCapability,
   listModelConnectionsCapability,
   connectModelCapability,
   updateModelConnectionCapability,
   checkModelConnectionCapability,
   removeModelConnectionCapability,
-  signOutModelConnectionCapability,
-  setAgentModelCapability,
+  { ...signOutModelConnectionCapability, part: "factory" },
+  { ...setAgentModelCapability, part: "factory" },
   listBudgetsCapability,
   setBudgetCapability,
   removeBudgetCapability,

@@ -136,6 +136,7 @@ import {
   draftEntity,
   type ProjectedDraftRow,
 } from "@lictory/core/domain/specification-drafts";
+import { workSelection } from "@lictory/core/gateway/models";
 import { signalSpaceAccess } from "@lictory/core/spaces/signals";
 import { becameMergeable } from "@lictory/core/contracts/merge-readiness";
 import { notifyItemActivity } from "@lictory/core/notifications/server";
@@ -610,6 +611,19 @@ const directoryReads = [
       .where(eq(s.readinessRevision.organizationId, p.organizationId!))
       .orderBy(s.readinessRevision.projectId, desc(s.readinessRevision.number)),
   ),
+  compiledRead("directory.workModel", (q, p) =>
+    q
+      .select({
+        provider: s.modelConnection.provider,
+        model: s.modelConnection.workModel,
+        custom: typedSql<boolean>(
+          "boolean",
+          sql`${s.modelConnection.baseUrl} is not null`,
+        ),
+      })
+      .from(s.modelConnection)
+      .where(workSelection(p.organizationId!)),
+  ),
   compiledRead("directory.parts", (q, p) =>
     q
       .select({
@@ -649,6 +663,7 @@ function assembleDirectory([
   typeRows,
   iterationRows,
   readinessRows,
+  [workModel],
   [parts],
 ]: DirectoryRows): DirectoryProjection {
   const projects = projectRows.map((row) =>
@@ -714,7 +729,7 @@ function assembleDirectory([
     readiness: projects.map((p) =>
       readinessRevisionSummary(p.id, latestReadiness.get(p.id)),
     ),
-    ai: aiServerState(),
+    ai: aiServerState(workModel),
   };
 }
 

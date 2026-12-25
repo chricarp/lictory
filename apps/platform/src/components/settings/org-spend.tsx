@@ -23,6 +23,14 @@ import {
   useSettingsQuery,
 } from "./factory-fields";
 
+const purposes: Record<string, string> = {
+  machine: "Agents on machines",
+  hosted: "Agents in Lictory",
+  litto: "Litto",
+  analysis: "Reviews and proposals",
+  summary: "Summaries",
+  legacy: "Earlier session reports",
+};
 const usd = new Intl.NumberFormat("en-US", {
   style: "currency",
   currency: "USD",
@@ -43,9 +51,9 @@ const unpriced = (n: number) =>
 
 export function OrganizationSpend() {
   const { isAdmin } = useWorkspace();
-  const [group, setGroup] = useState<"agent" | "model" | "project" | "day">(
-    "agent",
-  );
+  const [group, setGroup] = useState<
+    "purpose" | "person" | "agent" | "model" | "project" | "day"
+  >("purpose");
   const to = new Date().toISOString().slice(0, 10);
   const range = { from: to.slice(0, 8) + "01", to };
   const daily = useSettingsQuery<Spend>("getSpend", { ...range, group: "day" });
@@ -71,8 +79,8 @@ export function OrganizationSpend() {
         icon={<ChartColumn />}
         description={
           isAdmin
-            ? "All tasks on machines · UTC"
-            : "Tasks you started and work by your agents · UTC"
+            ? "All model use · UTC"
+            : "Your requests and your agents · UTC"
         }
         action={
           <Button variant="ghost" size="sm" onClick={reload}>
@@ -85,8 +93,8 @@ export function OrganizationSpend() {
           <QueryState query={daily} />
         ) : !totals.calls ? (
           <SettingsBody className="text-[13px] text-muted-foreground">
-            No usage yet this month. Daily spend appears when agents use a
-            model.
+            No usage yet this month. Spend appears after the first model
+            request.
           </SettingsBody>
         ) : (
           <>
@@ -116,15 +124,25 @@ export function OrganizationSpend() {
             </SettingsBody>
             <SettingsBody className="border-t">
               <Segmented
+                className="grid grid-cols-3 sm:inline-flex sm:flex-wrap"
                 aria-label="Group spend by"
                 value={group}
                 onValueChange={setGroup}
               >
+                <SegmentedItem value="purpose">Purpose</SegmentedItem>
+                <SegmentedItem value="person">Person</SegmentedItem>
                 <SegmentedItem value="agent">Agent</SegmentedItem>
                 <SegmentedItem value="model">Model</SegmentedItem>
                 <SegmentedItem value="project">Project</SegmentedItem>
                 <SegmentedItem value="day">Day</SegmentedItem>
               </Segmented>
+              {group === "purpose" &&
+                table.data?.rows.some((r) => r.key === "legacy") && (
+                  <p className="mt-2 text-xs text-muted-foreground">
+                    Earlier reports count once per run on the day the session
+                    started. Individual call dates are unknown.
+                  </p>
+                )}
               {table.data ? (
                 <table className="mt-3 w-full table-fixed text-left text-xs tabular-nums">
                   <thead className="text-muted-foreground">
@@ -138,14 +156,22 @@ export function OrganizationSpend() {
                     {table.data.rows.map((r) => (
                       <tr key={r.key ?? "none"} className="border-t">
                         <td className="py-2 pr-2">
-                          {group === "day" && r.key
-                            ? dayName(r.key)
-                            : (r.label ??
-                              (group === "project"
-                                ? "No project"
-                                : group === "model"
-                                  ? "Model not reported"
-                                  : "Former agent"))}
+                          {group === "purpose"
+                            ? (purposes[r.key ?? ""] ?? "Purpose unknown")
+                            : group === "day" && r.key
+                              ? dayName(r.key)
+                              : (r.label ??
+                                (group === "project"
+                                  ? "No project"
+                                  : group === "model"
+                                    ? "Model not reported"
+                                    : group === "person"
+                                      ? r.key
+                                        ? "Former member"
+                                        : "No person recorded"
+                                      : r.key
+                                        ? "Former agent"
+                                        : "No agent recorded"))}
                         </td>
                         <td className="text-right">{tokens(r)}</td>
                         <td className="py-2 pl-2 text-right">
@@ -173,7 +199,7 @@ export function OrganizationSpend() {
         icon={<Gauge />}
         description={
           isAdmin
-            ? "At a limit, agents wait until the next UTC day or month, or until you raise the limit."
+            ? "Limits apply to all model use. At a limit, requests pause until it resets or you raise it. People can keep working."
             : "Budgets for your agents. Administrators set the limits."
         }
         action={
@@ -458,7 +484,9 @@ function BudgetForm({
                 "Choose " + (scope === "agent" ? "an agent" : "a project")
               }
               options={(scope === "agent"
-                ? agents.filter((a) => a.kind === "runner")
+                ? agents.filter(
+                    (a) => a.kind === "runner" || a.kind === "hosted",
+                  )
                 : projects
               )
                 .filter((a) => !a.archivedAt)

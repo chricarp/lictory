@@ -10,15 +10,17 @@ choice:
   Litto and conversation titles;
 - optionally, a **speech-to-text model** for dictation in the Litto composer.
 
-Either can be a cloud service or an open-weight model on your own hardware. An
-organization that uses Work & Spaces needs a language model: until an instance
-administrator connects one, its members see **Lictory is being set up**. One
-that uses only the [Factory](/factory) works without. Dictation is optional and
-shows **No dictation** until a speech-to-text provider is configured. How
-Lictory uses the model and its guarantees: [Lictory Intelligence
-internals](https://github.com/chricarp/lictory/blob/main/docs/internals/ai.md#providers).
+The installation model is the default for Litto, reviews, summaries and
+agents in Lictory. Organization administrators can choose a shared API
+key instead in **Organization settings → Models**. Without either model,
+Litto asks for setup. Organization settings and Factory remain available.
 
-## Supported providers
+In **/admin/ai**, decide whether agents on machines may use the installation
+model. Their calls can incur charges on your account. Access starts off.
+You can change this permission even when the environment supplies the
+model. Dictation is optional and stays the same across organizations.
+
+## Supported providers## Supported providers
 
 ### Language models
 
@@ -250,8 +252,7 @@ most every ten seconds.
 - Keys are encrypted with `DELIVERY_CREDENTIALS_KEY` (set it before storing
   any in production), never logged, never sent to browsers and never shown
   again in the console.
-- Only instance administrators change providers; every organization on the
-  installation uses the same language model.
+- Only instance administrators change the installation provider.
 - A provider change applies to queued reviews and later turns of existing
   conversations. Tell organization administrators before you switch.
 

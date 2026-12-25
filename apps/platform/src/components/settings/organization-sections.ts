@@ -47,14 +47,12 @@ export const organizationSettingsSections = [
   {
     id: "models",
     label: "Models",
-    part: "factory",
     group: "Connections",
     keywords: "provider API key plan agent model",
   },
   {
     id: "spend",
     label: "Spend and budgets",
-    part: "factory",
     group: "Connections",
     keywords: "cost money limits tokens spend budget",
   },

@@ -34,7 +34,7 @@ test("Home follows Factory setup through the first task and hides it from member
     .filter({ hasText: "Connect a model" })
     .getByRole("link")
     .click();
-  await expect(page.getByText(/No models yet/)).toBeVisible();
+  await expect(page.getByText("In Lictory only")).toBeVisible();
   await seedModels(w, "anthropic-messages");
   await page.goto(root);
   await expect(setup).toContainText("2 of 4 done");
@@ -64,7 +64,7 @@ test("Home follows Factory setup through the first task and hides it from member
   await expect(setup).toHaveCount(0);
 });
 
-test("Work alone leaves model, spend and environment settings out", async ({
+test("Work alone includes models and spend, and leaves environment settings out", async ({
   page,
 }) => {
   const w = await seedWorkspace({
@@ -74,17 +74,13 @@ test("Work alone leaves model, spend and environment settings out", async ({
     parts: { work: true, factory: false },
   });
   await signIn(page, w.owner.email);
-  for (const path of [
-    "/settings/models",
-    "/settings/spend",
-    "/ppr/settings/environment",
-  ]) {
-    await page.goto("/" + w.slug + path);
-    await expect(page.getByText("Factory is off")).toBeVisible();
-    await expect(
-      page.getByRole("link", {
-        name: /^(Models|Spend and budgets|Agents’ environment)$/,
-      }),
-    ).toHaveCount(0);
-  }
+  await page.goto("/" + w.slug + "/settings/models");
+  await expect(page.getByText("Used by Litto and Work & Spaces")).toBeVisible();
+  await page.goto("/" + w.slug + "/settings/spend");
+  await expect(page.getByText("Spend this month")).toBeVisible();
+  await page.goto("/" + w.slug + "/ppr/settings/environment");
+  await expect(page.getByText("Factory is off")).toBeVisible();
+  await expect(
+    page.getByRole("link", { name: "Agents’ environment" }),
+  ).toHaveCount(0);
 });

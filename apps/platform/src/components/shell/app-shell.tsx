@@ -665,7 +665,7 @@ function ShellFrame({
   );
   return (
     <ShellContext value={shell}>
-      <DockProvider enabled={parts.work}>
+      <DockProvider enabled={parts.work && directory.ai.connected}>
         <title>{title}</title>
         <OrganizationBrand organization={organization} />
         <div className="flex h-dvh overflow-clip bg-sidebar text-foreground">
@@ -786,7 +786,7 @@ function ShellFrame({
                 </PhoneChromeContext>
               </main>
             </div>
-            {dockReady && parts.work && (
+            {dockReady && parts.work && directory.ai.connected && (
               <Suspense fallback={null}>
                 <IntelligenceDock />
               </Suspense>

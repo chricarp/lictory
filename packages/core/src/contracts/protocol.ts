@@ -997,11 +997,7 @@ export const directorySchema = z.object({
   iterations: z.array(iterationSchema),
   // The readiness checks each project currently requires (latest revision).
   readiness: z.array(readinessRevisionSchema).default([]),
-  // connected: an instance administrator connected a model; until then the
-  // instance-setup gate replaces the workspace. provider and model say where
-  // content goes (never the endpoint or a key); dictation, its mode (live
-  // streaming or recorded clips) and provider: whether and how the composer
-  // dictates.
+  // Organization model or installation default, never its address or key.
   ai: z
     .object({
       connected: z.boolean(),

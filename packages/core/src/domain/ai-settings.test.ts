@@ -16,6 +16,7 @@ import {
   readStoredSettings,
   refreshAiState,
   saveAiSettings,
+  setMachineAccess,
   watchAiSettings,
 } from "@lictory/core/domain/ai-settings";
 import {
@@ -269,6 +270,16 @@ void test("when the environment configures AI, the console cannot change it", as
       "llama3.3:70b",
     );
     assert.equal((await aiSettingsView(db)).editable, false);
+    const stored = await readStoredSettings(db);
+    await setMachineAccess(db, actor, true);
+    assert.equal((await aiSettingsView(db)).machines, true);
+    assert.deepEqual(
+      (await readStoredSettings(db))?.settings,
+      stored?.settings,
+    );
+    assert.equal((await loadAiState(db)).source, "environment");
+    await setMachineAccess(db, actor, false);
+    assert.equal((await aiSettingsView(db)).machines, false);
   } finally {
     delete process.env.LICTORY_AI_PROVIDER;
     delete process.env.LICTORY_AI_MODEL;

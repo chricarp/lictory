@@ -555,7 +555,7 @@ void test("a plan lead and a gateway member both count, and a second sign-in for
   assert.equal(records.length, 2);
   assert.equal(records.find((r) => r.agentId === lead.id)?.inputTokens, 10);
   assert.equal(
-    (await sessionOf(db, session.id)).usage?.[held.id]?.inputTokens,
+    records.reduce((sum, r) => sum + r.inputTokens, 0),
     22,
   );
 });

@@ -26,7 +26,8 @@ import { PageHeader } from "@lictory/platform/components/shell/page-header";
 import { Panel } from "@lictory/platform/components/shell/panel";
 import { ListRow } from "@lictory/platform/components/shell/list-row";
 import { callCapability } from "@lictory/core/capabilities/client";
-import { USAGE_DAYS, type SessionUsage } from "@lictory/core/factory/protocol";
+import type { Spend } from "@lictory/core/gateway/usage";
+import { USAGE_DAYS } from "@lictory/core/factory/protocol";
 import { formatUsage } from "@lictory/platform/components/factory/overview-blocks";
 import {
   Actor,
@@ -82,10 +83,7 @@ export function AgentPage() {
     () =>
       sessions
         .filter((s) => s.agentId === agentId)
-        .map(
-          (s) =>
-            `${s.id}:${s.status}:${s.usage ? s.usage.inputTokens + s.usage.outputTokens : 0}`,
-        )
+        .map((s) => `${s.id}:${s.status}:${s.eventCount}`)
         .join(),
     [sessions, agentId],
   );
@@ -320,6 +318,7 @@ function About({
   const { runners } = useFactory();
   const works = agent.kind === "runner" || agent.kind === "hosted";
   const week = useAgentUsage(works ? agent : null, usageVersion);
+  const model = agent.kind === "hosted" ? directory.ai.model : agent.model;
   const owner = directory.members.find((m) => m.id === agent.ownerId);
   const projects = agent.projectIds
     ?.map((id) => directory.projects.find((p) => p.id === id))
@@ -337,12 +336,12 @@ function About({
     ...(agent.role ? ([["Role", agent.role]] as [string, ReactNode][]) : []),
     ["Home", homeLabel(agent, directory)],
     ["Kind", agentKindLabel(agent, runners)],
-    ...(agent.model
+    ...(model
       ? ([
           [
             "Model",
             <span key="model" className="font-mono text-xs">
-              {agent.model}
+              {model}
             </span>,
           ],
         ] as [string, ReactNode][])
@@ -373,14 +372,17 @@ function About({
           ],
         ] as [string, ReactNode][])
       : []),
-    ...(week?.usage
+    ...(week?.total.calls
       ? ([
           [
             `Last ${USAGE_DAYS} days`,
             <span key="usage" className="tabular-nums">
-              {formatUsage(week.usage)}
-              {week.reported < week.sessions &&
-                ` · ${week.reported} of ${week.sessions} sessions`}
+              {formatUsage({
+                ...week.total,
+                turns: 0,
+                costUsd: week.total.costUsd ?? undefined,
+              })}
+              {!!week.total.unpriced && ` · ${week.total.unpriced} unpriced`}
             </span>,
           ],
         ] as [string, ReactNode][])
@@ -407,12 +409,6 @@ function About({
   );
 }
 
-type AgentUsage = {
-  sessions: number;
-  reported: number;
-  usage: SessionUsage | null;
-};
-
 // What the agent's sessions of the last days consumed, read again whenever
 // `version` changes; null until read, or when it could not be.
 function useAgentUsage(agent: AgentEntity | null, version: string) {
@@ -420,13 +416,17 @@ function useAgentUsage(agent: AgentEntity | null, version: string) {
   // Kept with the agent it is for, so another agent's never shows.
   const [read, setRead] = useState<{
     agentId: string;
-    usage: AgentUsage | null;
+    usage: Spend | null;
   } | null>(null);
   const agentId = agent?.id;
   useEffect(() => {
     if (!agentId) return;
     let live = true;
-    callCapability<AgentUsage>("getAgentUsage", {
+    callCapability<Spend>("getSpend", {
+      group: "day",
+      from: new Date(Date.now() - (USAGE_DAYS - 1) * 86400000)
+        .toISOString()
+        .slice(0, 10),
       organizationId: organization.id,
       agentId,
     }).then(

@@ -7,7 +7,6 @@ import {
   endAttempt,
   messagesAfter,
   pendingApprovals,
-  reportedUsage,
   stopped,
 } from "@lictory/core/factory/machines/attempts";
 import {
@@ -103,19 +102,14 @@ export async function finished(
     lease,
     async (on) => {
       const { tx, held, publish } = on;
-      let { session } = on;
+      const { session } = on;
       requireAll(held, input.lastSeq);
       if (
         input.pushed &&
         (session.readOnly || input.pushed.branch !== session.branch)
       )
         throw invalid("The pushed branch is not this session's branch.");
-      if (input.usage)
-        session = await updateSession(
-          tx,
-          session,
-          reportedUsage(session, held, input.usage),
-        );
+      if (input.usage) held.reportedUsage = input.usage;
       if (held.stopping) return void (await stopped(tx, session, held));
       const released = { state: "released" as const };
       const cause =
