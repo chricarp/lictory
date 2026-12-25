@@ -244,7 +244,7 @@ function Current({
               <p className="flex flex-wrap items-center gap-2 font-medium">
                 {d.label}
                 <Badge tone="neutral">
-                  {d.hosting === "self-hosted" ? "Self-hosted" : "Cloud"}
+                  {d.hosting === "self-hosted" ? "Your own server" : "Cloud"}
                 </Badge>
                 {d.mode && (
                   <Badge tone="neutral">
@@ -667,7 +667,7 @@ function ProviderSelect({
         g.ids.map((id) => (
           <DropdownSelectOption key={id} value={id}>
             {specOf(part, id)!.label}
-            {g.hosting === "self-hosted" ? " · self-hosted" : ""}
+            {g.hosting === "self-hosted" ? " · your own server" : ""}
           </DropdownSelectOption>
         )),
       )}

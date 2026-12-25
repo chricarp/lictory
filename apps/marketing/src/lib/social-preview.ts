@@ -17,7 +17,7 @@ export const previewLabels = {
   project: "Project",
   board: "Board",
   backlog: "Backlog",
-  iteration: "Iteration",
+  iteration: "Sprint",
   reviews: "Reviews",
   view: "View",
 } as const;

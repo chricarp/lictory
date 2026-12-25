@@ -43,7 +43,7 @@ const listPageWorkCapability = defineCapability({
   name: "listPageWork",
   title: "List work on a page",
   description:
-    "The work a page you can read knows about: `references` (work items its published version mentions, with block ids), `citedBy` (items whose specification revisions cite it), `attachedTo` (items it is attached to), `createdItems` (items created from its content, with the quoted block), `branchOrigins` (branches of this page proposed from work items), `contexts` (projects, teams and iterations that keep it as context) and `referencedByPages` (other pages you can read whose published version links here). Items carry key, title and current revision id; read their status with getWorkItem.",
+    "The work a page you can read knows about: `references` (work items its published version mentions, with block ids), `citedBy` (items whose specification revisions cite it), `attachedTo` (items it is attached to), `createdItems` (items created from its content, with the quoted block), `branchOrigins` (branches of this page proposed from work items), `contexts` (projects, teams and sprints that keep it as context) and `referencedByPages` (other pages you can read whose published version links here). Items carry key, title and current revision id; read their status with getWorkItem.",
   kind: "query",
   surfaces: everywhere,
   input: z.object({ organizationId, pageId: id }),
@@ -55,7 +55,7 @@ const listContextPagesCapability = defineCapability({
   name: "listContextPages",
   title: "List context pages",
   description:
-    "Context pages of a project you can read, in order: the project's own list (board and backlog) by default, a team's with `teamId`, an iteration's (goals, notes, retrospectives) with `iterationId`, or every list of the project with `all: true`. Each entry has the page, its space, its published title and `linkId` (for unlinkContextPage and moveContextPage).",
+    "Context pages of a project you can read, in order: the project's own list (board and backlog) by default, a team's with `teamId`, a sprint's (goals, notes, retrospectives) with `iterationId`, or every list of the project with `all: true`. Each entry has the page, its space, its published title and `linkId` (for unlinkContextPage and moveContextPage).",
   kind: "query",
   surfaces: everywhere,
   input: z
@@ -68,11 +68,11 @@ const listContextPagesCapability = defineCapability({
         .boolean()
         .default(false)
         .describe(
-          "true lists every context list of the project (its own, its teams' and its iterations').",
+          "true lists every context list of the project (its own, its teams' and its sprints').",
         ),
     })
     .refine((q) => !(q.teamId && q.iterationId), {
-      message: "Name a team or an iteration, not both.",
+      message: "Name a team or a sprint, not both.",
       path: ["iterationId"],
     }),
   run: (ctx, q) =>

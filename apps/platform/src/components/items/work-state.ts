@@ -7,7 +7,13 @@ import type { CodePullRequestEntity } from "@lictory/core/code/entities";
 import { reviewState } from "@lictory/core/code/merge-rules";
 import type { StatusTone } from "@lictory/ui/status-chip";
 import type { Conversation } from "@lictory/platform/components/factory/conversation";
+import { changeNoun } from "@lictory/platform/lib/change-noun";
 import { firstName, sessionWait } from "@lictory/platform/lib/session-state";
+
+const numbered = (change: WorkChange) => {
+  const noun = changeNoun(change.provider);
+  return `${noun[0]!.toUpperCase()}${noun.slice(1)} #${change.number}`;
+};
 
 // Where a piece of work stands, in one sentence, and the one thing to do
 // next. The page's header says it, whatever tab is open.
@@ -68,6 +74,7 @@ export type WorkSession = Pick<
 export type WorkChange = Pick<
   CodePullRequestEntity,
   | "id"
+  | "provider"
   | "number"
   | "state"
   | "draft"
@@ -204,7 +211,7 @@ export function workState<S extends WorkSession, C extends WorkChange>(
       ? {
           label: `${facts.agentName(reviewing)} is reviewing`,
           turn: "agent",
-          detail: `Pull request #${change.number}`,
+          detail: numbered(change),
           tone: "info",
           moving: true,
           action: facts.canReview
@@ -218,7 +225,7 @@ export function workState<S extends WorkSession, C extends WorkChange>(
     return {
       label: "Merged",
       turn: "over",
-      detail: `Pull request #${change.number} into ${change.baseBranch}`,
+      detail: `${numbered(change)} into ${change.baseBranch}`,
       tone: "merged",
       action: null,
       tab: "overview",
@@ -236,7 +243,7 @@ export function workState<S extends WorkSession, C extends WorkChange>(
     return {
       label: "Closed without merging",
       turn: "nobody",
-      detail: `Pull request #${change.number}`,
+      detail: numbered(change),
       tone: "neutral",
       action: { kind: "review", label: "See the changes" },
       tab: "overview",
@@ -268,9 +275,7 @@ export function workState<S extends WorkSession, C extends WorkChange>(
         : "Not started",
     turn: "nobody",
     tone: "neutral",
-    action: facts.canStart
-      ? { kind: "start", label: "Give to an agent" }
-      : null,
+    action: facts.canStart ? { kind: "start", label: "Start agent" } : null,
     tab: "overview",
   };
 }
@@ -431,7 +436,7 @@ function finishedState<S extends WorkSession>(
     detail: session.startedBySessionId
       ? "Part of another task"
       : session.agentCount > 1
-        ? "No pull request from the lead"
+        ? "No changes from the lead"
         : "It changed no code",
     tone: "success",
     action: { kind: "answer", label: "Read what it did" },
@@ -453,7 +458,7 @@ function openState(change: WorkChange, facts: WorkFacts): WorkState {
     return {
       label: "Merging",
       turn: "agent",
-      detail: `Pull request #${change.number} into ${change.baseBranch}`,
+      detail: `${numbered(change)} into ${change.baseBranch}`,
       tone: "info",
       moving: true,
       action: null,

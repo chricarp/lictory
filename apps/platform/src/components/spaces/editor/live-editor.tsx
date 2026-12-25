@@ -45,6 +45,7 @@ import type { SpacePage } from "@lictory/platform/data/spaces";
 import { documentExtensions } from "@lictory/platform/components/spaces/editor/document";
 import { personColor } from "@lictory/platform/components/spaces/editor/colors";
 import { RemoteSelection } from "@lictory/platform/components/spaces/editor/remote-selection";
+import { TemplateHint } from "@lictory/platform/components/spaces/editor/template-hint";
 import { touchTarget } from "@lictory/platform/components/spaces/touch";
 import {
   DraftSession,
@@ -420,6 +421,7 @@ function DraftEditor({
         }),
         Collaboration.configure({ document: session.doc, field: "default" }),
         RemoteSelection,
+        TemplateHint,
         CollaborationCaret.configure({
           provider: session.provider,
           user,

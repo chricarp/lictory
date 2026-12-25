@@ -22,7 +22,7 @@ List work item summaries with review, readiness, child counts and lifecycle stag
 | `statusId`        | string                                                                                                        |          | Workflow status id (from getWorkspace).                                                   |
 | `assigneeId`      | string or null                                                                                                |          | A member id, or null for unassigned items.                                                |
 | `parentId`        | string                                                                                                        |          | Only direct children of this work item.                                                   |
-| `iterationId`     | string                                                                                                        |          | Iteration id (from getWorkspace).                                                         |
+| `iterationId`     | string                                                                                                        |          | Sprint id (from getWorkspace).                                                            |
 | `refinementState` | `"draft"`, `"refinement"`, `"in_review"`, `"ready"`                                                           |          | Only items in this refinement state.                                                      |
 | `lifecycle`       | `"proposal"`, `"refinement"`, `"review"`, `"ready"`, `"committed"`, `"underway"`, `"completed"`, `"canceled"` |          | Only items at this lifecycle stage; ready means checks pass and delivery has not started. |
 | `query`           | string                                                                                                        |          | Text to search for.                                                                       |
@@ -40,7 +40,7 @@ List work item summaries with review, readiness, child counts and lifecycle stag
 
 **Get work item.** Query (read tokens too)
 
-A work item with its current specification (Markdown, once, under specification), readiness checks, reviews and approvals, discussions with messages, suggestions, branches, pull requests, relations, Lictory Intelligence runs and recent activity. The item names its type, status, assignee, team and iteration (`names`) beside their ids, so no [getWorkspace](/reference/mcp/organization#getworkspace) lookup is needed to read it. Identify it by id or by key (e.g. PAY-142). Revision contents are included only with includeRevisionContent.
+A work item with its current specification (Markdown, once, under specification), readiness checks, reviews and approvals, discussions with messages, suggestions, branches, pull requests, relations, Lictory Intelligence runs and recent activity. The item names its type, status, assignee, team and sprint (`names`) beside their ids, so no [getWorkspace](/reference/mcp/organization#getworkspace) lookup is needed to read it. Identify it by id or by key (e.g. PAY-142). Revision contents are included only with includeRevisionContent.
 
 | Field                    | Type    | Required | Description                                                          |
 | ------------------------ | ------- | -------- | -------------------------------------------------------------------- |
@@ -131,7 +131,7 @@ Create a work item (Epic, Story, Task, Bug, Subtask or a custom type enabled in 
 | `title`          | string         | Yes      | Work item title.                                                                                                   |
 | `description`    | string         |          | Specification or description, in Markdown.                                                                         |
 | `statusId`       | string         |          | Workflow status id (from getWorkspace).                                                                            |
-| `iterationId`    | string or null |          | Iteration id (from getWorkspace).                                                                                  |
+| `iterationId`    | string or null |          | Sprint id (from getWorkspace).                                                                                     |
 | `assigneeId`     | string or null |          | User id of the person to assign (from searchMembers); null unassigns.                                              |
 | `source`         | object         |          | The committed page content the item is created from, \{ pageId, commitId, blockId?, quote? \}, kept with the item. |
 
@@ -150,7 +150,7 @@ Create a work item (Epic, Story, Task, Bug, Subtask or a custom type enabled in 
 
 **Update work item properties.** Command · retry key `mutationId`
 
-Change non-material properties: status, refinement state (draft, refinement, in_review; `ready` is derived from readiness checks), type, team (or null), priority, assignee, parent, milestone, iteration, estimate, labels. An estimate must be one of the project's scale (Fibonacci, linear, or T-shirt points). Moving a ready item back is rejected while its readiness checks still pass. Never creates a revision or stales approvals. Requires change-properties in the item's project.
+Change non-material properties: status, refinement state (draft, refinement, in_review; `ready` is derived from readiness checks), type, team (or null), priority, assignee, parent, milestone, sprint, estimate, labels. An estimate must be one of the project's scale (Fibonacci, linear, or T-shirt points). Moving a ready item back is rejected while its readiness checks still pass. Never creates a revision or stales approvals. Requires change-properties in the item's project.
 
 | Field             | Type                                                | Required | Description                                                                           |
 | ----------------- | --------------------------------------------------- | -------- | ------------------------------------------------------------------------------------- |
@@ -165,7 +165,7 @@ Change non-material properties: status, refinement state (draft, refinement, in_
 | `assigneeId`      | string or null                                      |          | User id of the person to assign (from searchMembers); null unassigns.                 |
 | `parentId`        | string or null                                      |          | New parent work item id; null detaches it.                                            |
 | `milestoneId`     | string or null                                      |          | Milestone id (from listMilestones).                                                   |
-| `iterationId`     | string or null                                      |          | Iteration id (from getWorkspace).                                                     |
+| `iterationId`     | string or null                                      |          | Sprint id (from getWorkspace).                                                        |
 | `estimate`        | integer or null                                     |          | Estimate as a number in the project's estimate scale (getWorkspace); null clears it.  |
 | `labelIds`        | list of string                                      |          | Label ids (from listLabels).                                                          |
 

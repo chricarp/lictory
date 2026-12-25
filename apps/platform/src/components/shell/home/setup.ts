@@ -45,13 +45,13 @@ export type SetupStep = {
   done: boolean;
   // Said even once done, when done does not tell the whole story.
   note?: string;
-  // Where to do it. Null when only an administrator may; absent when an
-  // earlier step comes first, or when it is done on Home itself.
+  // Only an administrator can do it: others do not see it.
+  admin?: boolean;
+  // Where to do it. Absent when something else comes first.
   action?:
     | { label: string; href: string }
     // Opens the dialog of that name where the person is.
-    | { label: string; opens: "task" | "proposal" }
-    | null;
+    | { label: string; opens: "task" | "proposal" };
 };
 
 export function setupSteps(
@@ -77,12 +77,11 @@ export function setupSteps(
     title: "Connect a repository",
     detail: "Agents open pull requests there",
     done: codeHost && facts.repositories > 0,
-    action: isAdmin
-      ? {
-          label: codeHost ? "Choose" : "Connect",
-          href: paths.settings(org, "code"),
-        }
-      : null,
+    admin: true,
+    action: {
+      label: codeHost ? "Choose" : "Connect",
+      href: paths.settings(org, "code"),
+    },
   };
   const model: SetupStep = {
     id: "model",
@@ -100,9 +99,12 @@ export function setupSteps(
     id: "task",
     title: "Start the first task",
     done: facts.taskStarted,
-    detail: hasAgent
-      ? "Describe the change you want"
-      : "Add an agent to make the change",
+    detail:
+      !isAdmin && !code.done
+        ? "Once an administrator has connected a repository"
+        : hasAgent
+          ? "Describe the change you want"
+          : "Add an agent to make the change",
     ...(code.done &&
       machine.done &&
       model.done && {
@@ -118,7 +120,11 @@ export function setupSteps(
     id: "proposal",
     title: "Write a first proposal",
     done: facts.workItems > 0,
-    action: facts.project ? { label: "New proposal", opens: "proposal" } : null,
+    // Projects are an administrator's to create.
+    admin: !facts.project,
+    ...(facts.project && {
+      action: { label: "New proposal", opens: "proposal" },
+    }),
   };
   const team: SetupStep = {
     id: "team",
@@ -129,9 +135,8 @@ export function setupSteps(
       facts.invited > 0 && {
         note: `${facts.invited} invited, not joined yet`,
       }),
-    action: isAdmin
-      ? { label: "Invite", href: paths.settings(org, "members") }
-      : null,
+    admin: true,
+    action: { label: "Invite", href: paths.settings(org, "members") },
   };
   const before: SetupStep[] = [
     ...(factory ? [code, model, machine, task] : []),
@@ -145,7 +150,7 @@ export function setupSteps(
         label: "Open proposals",
         href: paths.proposals(org, facts.project.key),
       }
-    : null;
+    : undefined;
   const value: SetupStep = !factory
     ? {
         id: "value",
@@ -161,7 +166,9 @@ export function setupSteps(
         done: facts.built > 0,
         ...(prepared && { action: proposals }),
       };
-  const steps = work ? [...before, value] : before;
+  const steps = (work ? [...before, value] : before).filter(
+    (step) => isAdmin || !step.admin,
+  );
   const done = steps.filter((s) => s.done).length;
   return { steps, done, complete: done === steps.length };
 }

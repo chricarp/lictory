@@ -30,6 +30,10 @@ when something waits on the person, else on Updates.
   the desktop app's native notification (an approval request also wakes
   agents). A session tells its requester once per wait, not per event.
   Updates keeps the outcome (the session finished or failed).
+  A review request counts as read once nothing waits on the person any more:
+  they decided, the request was cancelled, or a newer revision asks nothing of
+  them (`requestOver` in `src/notifications/service.ts`). It is derived when the
+  feed is read, so no decision has to look for the notifications it answers.
   Conversation activity is digested per conversation, by one rule: a
   direct conversation, a thread (its replies) and a channel (its top-level
   messages, for people who chose "all messages") are each one row ("Ben

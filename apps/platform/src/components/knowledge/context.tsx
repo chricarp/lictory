@@ -290,8 +290,8 @@ export function ContextSection({
               </Button>
               {onCreateNotes && (
                 <Button variant="ghost" size="sm" onClick={onCreateNotes}>
-                  <FilePlus2 className="size-3.5" aria-hidden /> Create
-                  iteration notes
+                  <FilePlus2 className="size-3.5" aria-hidden /> Create sprint
+                  notes
                 </Button>
               )}
             </>
@@ -594,8 +594,8 @@ export function IterationContext({
               width={360}
               trigger={(props) => (
                 <Button {...props} variant="ghost" size="sm">
-                  <FilePlus2 className="size-3.5" aria-hidden /> Create
-                  iteration notes
+                  <FilePlus2 className="size-3.5" aria-hidden /> Create sprint
+                  notes
                 </Button>
               )}
             >

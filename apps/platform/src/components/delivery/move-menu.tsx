@@ -38,7 +38,7 @@ export function refocusMoved(itemId: string) {
 
 // "Move" on a board card or backlog row: every drag has a single-pointer and
 // keyboard alternative (WCAG 2.5.7). Ranks within the list the item is shown
-// in and, on the board, moves it to another column.
+// in, and moves it to another one: a board's column, a backlog's sprint.
 export function MoveMenu({
   itemId,
   label,
@@ -46,6 +46,7 @@ export function MoveMenu({
   count,
   where,
   columns,
+  columnsLabel = "Column",
   column,
   onColumn,
   onRank,
@@ -60,8 +61,9 @@ export function MoveMenu({
   // The list's name ("In progress", "Backlog"), read with the place.
   where: string;
   columns?: readonly { id: string; name: string }[];
+  columnsLabel?: string;
   column?: string;
-  onColumn?: (statusId: string) => void;
+  onColumn?: (id: string) => void;
   onRank: (to: RankMove) => void;
   className?: string;
 }) {
@@ -96,7 +98,7 @@ export function MoveMenu({
         {columns && onColumn && (
           <>
             <MenuGroup>
-              <MenuLabel>Column</MenuLabel>
+              <MenuLabel>{columnsLabel}</MenuLabel>
               <MenuRadioGroup
                 value={column}
                 onValueChange={(next) => {

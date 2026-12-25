@@ -151,7 +151,7 @@ test("the task composer adds an agent and a connected model without sending the 
   await expect(
     form.getByRole("button", { name: /^How: Several try/ }),
   ).toBeVisible();
-  await expect(form.getByText(/studio-fast/)).toBeVisible();
+  await expect(form.getByText(/Studio Fast · /)).toBeVisible();
 });
 
 test("workspace openings get new addresses and only the frame can report a block", async ({

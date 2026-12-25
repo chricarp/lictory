@@ -139,7 +139,7 @@ export const shortcuts: readonly Shortcut[] = [
   {
     id: "go-code",
     keys: ["g", "d"],
-    label: "Go to Code changes",
+    label: "Go to Changes",
     scope: "navigation",
     singleKey: true,
     part: "factory",

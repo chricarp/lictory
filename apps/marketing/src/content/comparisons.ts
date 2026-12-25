@@ -259,7 +259,7 @@ Lictory is not a time tracker, a capacity planner, a portfolio suite or a workfl
       {
         question: "Can we use Lictory and Jira together?",
         answer:
-          "Not for the same work. Lictory runs delivery itself and does not connect to Jira: specifications, boards, iterations, agents and the Definition of Done all read the same items, so one system owns them.",
+          "Not for the same work. Lictory runs delivery itself and does not connect to Jira: specifications, boards, sprints, agents and the Definition of Done all read the same items, so one system owns them.",
       },
       {
         question: "Can we import our Jira projects?",

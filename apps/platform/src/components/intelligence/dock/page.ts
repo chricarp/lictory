@@ -38,7 +38,7 @@ const labels: Record<PageKind, string> = {
   item: "Work item",
   board: "Board",
   backlog: "Backlog",
-  iteration: "Iteration",
+  iteration: "Sprint",
   team: "Team",
   reviews: "Needs my review",
   view: "Saved view",
@@ -236,8 +236,8 @@ export function pageSuggestions(
     case "backlog":
       return [
         {
-          label: "Plan the next iteration",
-          prompt: `Help me plan the next iteration${where}: which top-ranked items are ready, and which need refinement first?`,
+          label: "Plan the next sprint",
+          prompt: `Help me plan the next sprint${where}: which top-ranked items are ready, and which need refinement first?`,
         },
         {
           label: "What is not ready?",
@@ -247,9 +247,8 @@ export function pageSuggestions(
     case "iteration":
       return [
         {
-          label: "Summarize this iteration",
-          prompt:
-            "Summarize this iteration: progress, risks and blocked items.",
+          label: "Summarize this sprint",
+          prompt: "Summarize this sprint: progress, risks and blocked items.",
         },
       ];
     case "team":

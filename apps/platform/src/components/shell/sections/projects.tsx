@@ -282,7 +282,7 @@ function ProjectNav({ project }: { project: Project }) {
       }
       icon={<GitPullRequest />}
     >
-      Code changes
+      Changes
     </SidebarLink>
   );
   const boardLink = (

@@ -49,7 +49,7 @@ Milestones defined on a project. Archived milestones are omitted unless includeA
 
 **Get insights.** Query (read tokens too)
 
-Figures computed from the workspace, for questions about how work is going. topic `refinement`: specification refinement states, review progress, readiness checks and specifications that need attention. topic `delivery`: work by status, the active iteration's burndown and velocity, blocked or stalled work. topic `people`: workload per person and pending review requests. Narrow with projectId and teamId. The chat shows the result as cards; comment on it instead of repeating the numbers.
+Figures computed from the workspace, for questions about how work is going. topic `refinement`: specification refinement states, review progress, readiness checks and specifications that need attention. topic `delivery`: work by status, the active sprint's burndown and velocity, blocked or stalled work. topic `people`: workload per person and pending review requests. Narrow with projectId and teamId. The chat shows the result as cards; comment on it instead of repeating the numbers.
 
 | Field            | Type                                     | Required | Description                                                                                                                                       |
 | ---------------- | ---------------------------------------- | -------- | ------------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -86,14 +86,14 @@ Find organization members by name, email or handle.
 
 ### `getIterationReport`
 
-**Get iteration report.** Query (read tokens too)
+**Get sprint report.** Query (read tokens too)
 
-Burndown series, totals, frozen summary and recent velocity of an iteration.
+Burndown series, totals, frozen summary and recent velocity of a sprint.
 
 | Field            | Type   | Required | Description                                           |
 | ---------------- | ------ | -------- | ----------------------------------------------------- |
 | `organizationId` | string | Yes      | Exact organization id or slug from listOrganizations. |
-| `iterationId`    | string | Yes      | Iteration id (from getWorkspace).                     |
+| `iterationId`    | string | Yes      | Sprint id (from getWorkspace).                        |
 
 ```json title="getIterationReport arguments"
 {
@@ -151,7 +151,7 @@ Organization administrators: create a project (a product area). `key` prefixes i
 
 **Update project.** Command · retry key `mutationId`
 
-Project administrators: rename or describe the project and change its delivery settings: readiness policy, estimate scale, iteration mode and cadence, and the Lictory Intelligence review action policy.
+Project administrators: rename or describe the project and change its delivery settings: readiness policy, estimate scale, sprint mode and cadence, and the Lictory Intelligence review action policy.
 
 | Field                | Type                                            | Required | Description                                                                                                                                                                                 |
 | -------------------- | ----------------------------------------------- | -------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -162,9 +162,9 @@ Project administrators: rename or describe the project and change its delivery s
 | `description`        | string or null                                  |          | New description; null clears it.                                                                                                                                                            |
 | `readinessPolicy`    | `"off"`, `"warn"`, `"block"`                    |          | What happens when a specification that is not Ready moves into a started status: off (informative), warn (allowed and recorded) or block (refused).                                         |
 | `estimateScale`      | `"none"`, `"fibonacci"`, `"linear"`, `"tshirt"` |          | How work is estimated; none turns estimates off.                                                                                                                                            |
-| `iterationMode`      | `"off"`, `"manual"`, `"automatic"`              |          | off: no iterations; manual: sprints people start and complete; automatic: cycles scheduled for you.                                                                                         |
-| `iterationWeeks`     | integer                                         |          | Length of an iteration in weeks.                                                                                                                                                            |
-| `iterationStartDay`  | integer                                         |          | Weekday iterations start on: 0 Sunday, 1 Monday … 6 Saturday.                                                                                                                               |
+| `iterationMode`      | `"off"`, `"manual"`, `"automatic"`              |          | off: neither; manual: sprints people start and complete; automatic: cycles scheduled for you.                                                                                               |
+| `iterationWeeks`     | integer                                         |          | Length of a sprint in weeks.                                                                                                                                                                |
+| `iterationStartDay`  | integer                                         |          | Weekday sprints start on: 0 Sunday, 1 Monday … 6 Saturday.                                                                                                                                  |
 | `upcomingIterations` | integer                                         |          | Automatic cycles: how many future cycles to keep scheduled.                                                                                                                                 |
 | `aiActionPolicy`     | `"on_request"`, `"advisory"`, `"required"`      |          | Lictory Intelligence review of pull requests: on_request (only when someone asks), advisory (automatic, findings inform) or required (merge waits for a completed run on the current head). |
 | `mergeReadyNotice`   | boolean                                         |          | Notify the author and collaborators when a pull request becomes ready to merge.                                                                                                             |
@@ -610,7 +610,7 @@ Project administrators: archive a status, moving its items to `replacementId`.
 
 ### `createIteration`
 
-**Create iteration.** Command · retry key `mutationId`
+**Create sprint.** Command · retry key `mutationId`
 
 Plan a sprint in a project with manual sprints (project administrators or change-properties).
 
@@ -620,8 +620,8 @@ Plan a sprint in a project with manual sprints (project administrators or change
 | `mutationId`     | id             |          | Idempotency key. Retrying with the same value never applies the command twice. |
 | `projectId`      | string         | Yes      | Project id (from getWorkspace).                                                |
 | `iterationId`    | id             |          | Identifier for the new entity. Omit to have one assigned.                      |
-| `name`           | string or null | Yes      | Iteration name; null: numbered automatically.                                  |
-| `goal`           | string or null | Yes      | What the iteration should achieve; null for none.                              |
+| `name`           | string or null | Yes      | Sprint name; null: numbered automatically.                                     |
+| `goal`           | string or null | Yes      | What the sprint should achieve; null for none.                                 |
 | `startsAt`       | date           | Yes      | First day (YYYY-MM-DD).                                                        |
 | `endsAt`         | date           | Yes      | Last day (YYYY-MM-DD).                                                         |
 
@@ -639,16 +639,16 @@ Plan a sprint in a project with manual sprints (project administrators or change
 
 ### `updateIteration`
 
-**Update iteration.** Command · retry key `mutationId`
+**Update sprint.** Command · retry key `mutationId`
 
-Change an iteration's name, goal or dates.
+Change a sprint's name, goal or dates.
 
 | Field            | Type           | Required | Description                                                                    |
 | ---------------- | -------------- | -------- | ------------------------------------------------------------------------------ |
 | `organizationId` | string         | Yes      | Exact organization id or slug from listOrganizations.                          |
 | `mutationId`     | id             |          | Idempotency key. Retrying with the same value never applies the command twice. |
 | `projectId`      | string         | Yes      | Project id (from getWorkspace).                                                |
-| `iterationId`    | string         | Yes      | Iteration id (from getWorkspace).                                              |
+| `iterationId`    | string         | Yes      | Sprint id (from getWorkspace).                                                 |
 | `name`           | string or null |          | New name; null: numbered automatically.                                        |
 | `goal`           | string or null |          | New goal; null clears it.                                                      |
 | `startsAt`       | date           |          | New first day (YYYY-MM-DD).                                                    |
@@ -665,16 +665,16 @@ Change an iteration's name, goal or dates.
 
 ### `startIteration`
 
-**Start iteration.** Command · retry key `mutationId`
+**Start sprint.** Command · retry key `mutationId`
 
-Start a planned sprint; one iteration per project is active. Start while the iteration is planned (it becomes active).
+Start a planned sprint; one sprint per project is active. Start while the iteration is planned (it becomes active).
 
 | Field            | Type   | Required | Description                                                                    |
 | ---------------- | ------ | -------- | ------------------------------------------------------------------------------ |
 | `organizationId` | string | Yes      | Exact organization id or slug from listOrganizations.                          |
 | `mutationId`     | id     |          | Idempotency key. Retrying with the same value never applies the command twice. |
 | `projectId`      | string | Yes      | Project id (from getWorkspace).                                                |
-| `iterationId`    | string | Yes      | Iteration id (from getWorkspace).                                              |
+| `iterationId`    | string | Yes      | Sprint id (from getWorkspace).                                                 |
 
 ```json title="startIteration arguments"
 {
@@ -687,7 +687,7 @@ Start a planned sprint; one iteration per project is active. Start while the ite
 
 ### `completeIteration`
 
-**Complete iteration.** Command · retry key `mutationId`
+**Complete sprint.** Command · retry key `mutationId`
 
 Complete the active sprint, moving unfinished items to `carryOverTo` (or the backlog when null). The report is frozen. Complete while the iteration is active (it becomes completed).
 
@@ -696,8 +696,8 @@ Complete the active sprint, moving unfinished items to `carryOverTo` (or the bac
 | `organizationId` | string         | Yes      | Exact organization id or slug from listOrganizations.                          |
 | `mutationId`     | id             |          | Idempotency key. Retrying with the same value never applies the command twice. |
 | `projectId`      | string         | Yes      | Project id (from getWorkspace).                                                |
-| `iterationId`    | string         | Yes      | Iteration id (from getWorkspace).                                              |
-| `carryOverTo`    | string or null | Yes      | Iteration that receives unfinished items; null moves them to the backlog.      |
+| `iterationId`    | string         | Yes      | Sprint id (from getWorkspace).                                                 |
+| `carryOverTo`    | string or null | Yes      | Sprint that receives unfinished items; null moves them to the backlog.         |
 
 ```json title="completeIteration arguments"
 {

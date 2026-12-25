@@ -283,12 +283,12 @@ const commandDocs: Record<CommandType, CommandDoc> = {
   linkContextPage: {
     title: "Link context page",
     description:
-      "Keep a page as context of a project (board and backlog), one of its teams (`teamId`) or one of its iterations (`iterationId`: goals, notes, retrospectives), placed between the context pages `afterId` and `beforeId` of that list (both omitted: last). Project administrators and members whose discipline changes item properties manage context pages; the page must be readable by you, and only its readers see the link. Returns `linkId`. Reverse with unlinkContextPage.",
+      "Keep a page as context of a project (board and backlog), one of its teams (`teamId`) or one of its sprints (`iterationId`: goals, notes, retrospectives), placed between the context pages `afterId` and `beforeId` of that list (both omitted: last). Project administrators and members whose discipline changes item properties manage context pages; the page must be readable by you, and only its readers see the link. Returns `linkId`. Reverse with unlinkContextPage.",
   },
   unlinkContextPage: {
     title: "Unlink context page",
     description:
-      "Remove a context page from its project, team or iteration list (`linkId` from listContextPages). The page itself is unchanged; link it again to restore it.",
+      "Remove a context page from its project, team or sprint list (`linkId` from listContextPages). The page itself is unchanged; link it again to restore it.",
   },
   moveContextPage: {
     title: "Reorder context page",
@@ -303,7 +303,7 @@ const commandDocs: Record<CommandType, CommandDoc> = {
   updateProject: {
     title: "Update project",
     description:
-      "Project administrators: rename or describe the project and change its delivery settings: readiness policy, estimate scale, iteration mode and cadence, and the Lictory Intelligence review action policy.",
+      "Project administrators: rename or describe the project and change its delivery settings: readiness policy, estimate scale, sprint mode and cadence, and the Lictory Intelligence review action policy.",
   },
   publishReadinessChecks: {
     title: "Publish Definition of Ready",
@@ -345,7 +345,7 @@ const commandDocs: Record<CommandType, CommandDoc> = {
   },
   updateWorkItem: {
     title: "Update work item properties",
-    description: `Change non-material properties: status, refinement state (${refinement.targets("move").join(", ")}; \`ready\` is derived from readiness checks), type, team (or null), priority, assignee, parent, milestone, iteration, estimate, labels. An estimate must be one of the project's scale (Fibonacci, linear, or T-shirt points). Moving a ready item back is rejected while its readiness checks still pass. Never creates a revision or stales approvals. Requires change-properties in the item's project.`,
+    description: `Change non-material properties: status, refinement state (${refinement.targets("move").join(", ")}; \`ready\` is derived from readiness checks), type, team (or null), priority, assignee, parent, milestone, sprint, estimate, labels. An estimate must be one of the project's scale (Fibonacci, linear, or T-shirt points). Moving a ready item back is rejected while its readiness checks still pass. Never creates a revision or stales approvals. Requires change-properties in the item's project.`,
   },
   acceptDeliveryScope: {
     title: "Accept delivery scope",
@@ -601,20 +601,20 @@ const commandDocs: Record<CommandType, CommandDoc> = {
     destructive: true,
   },
   createIteration: {
-    title: "Create iteration",
+    title: "Create sprint",
     description:
       "Plan a sprint in a project with manual sprints (project administrators or change-properties).",
   },
   updateIteration: {
-    title: "Update iteration",
-    description: "Change an iteration's name, goal or dates.",
+    title: "Update sprint",
+    description: "Change a sprint's name, goal or dates.",
   },
   startIteration: {
-    title: "Start iteration",
-    description: `Start a planned sprint; one iteration per project is active. ${iteration.rule("start")}`,
+    title: "Start sprint",
+    description: `Start a planned sprint; one sprint per project is active. ${iteration.rule("start")}`,
   },
   completeIteration: {
-    title: "Complete iteration",
+    title: "Complete sprint",
     description: `Complete the active sprint, moving unfinished items to \`carryOverTo\` (or the backlog when null). The report is frozen. ${iteration.rule("complete")}`,
   },
   createType: {
@@ -831,7 +831,7 @@ const getWorkspace = defineCapability({
   name: "getWorkspace",
   title: "Get workspace configuration",
   description:
-    "The organization's projects (with their delivery settings, workflow statuses, enabled types, members, disciplines, teams and iterations), work item types and the AI model Lictory Intelligence uses, plus your application role and your capabilities in each project. Pass `projectId` to limit projects, statuses, teams, iterations and disciplines to that project. Organization roles are admin or member. Use it to resolve ids for other tools.",
+    "The organization's projects (with their delivery settings, workflow statuses, enabled types, members, disciplines, teams and sprints), work item types and the AI model Lictory Intelligence uses, plus your application role and your capabilities in each project. Pass `projectId` to limit projects, statuses, teams, sprints and disciplines to that project. Organization roles are admin or member. Use it to resolve ids for other tools.",
   kind: "query",
   surfaces: everywhere,
   input: z.object({
@@ -947,9 +947,9 @@ const searchEpicsCapability = defineCapability({
 const getIterationReport = defineCapability({
   name: "getIterationReport",
   part: "work",
-  title: "Get iteration report",
+  title: "Get sprint report",
   description:
-    "Burndown series, totals, frozen summary and recent velocity of an iteration.",
+    "Burndown series, totals, frozen summary and recent velocity of a sprint.",
   kind: "query",
   surfaces: everywhere,
   input: iterationReportQuerySchema,
@@ -1128,7 +1128,7 @@ const getWorkItem = defineCapability({
   name: "getWorkItem",
   title: "Get work item",
   description:
-    "A work item with its current specification (Markdown, once, under specification), readiness checks, reviews and approvals, discussions with messages, suggestions, branches, pull requests, relations, Lictory Intelligence runs and recent activity. The item names its type, status, assignee, team and iteration (`names`) beside their ids, so no getWorkspace lookup is needed to read it. Identify it by id or by key (e.g. PAY-142). Revision contents are included only with includeRevisionContent.",
+    "A work item with its current specification (Markdown, once, under specification), readiness checks, reviews and approvals, discussions with messages, suggestions, branches, pull requests, relations, Lictory Intelligence runs and recent activity. The item names its type, status, assignee, team and sprint (`names`) beside their ids, so no getWorkspace lookup is needed to read it. Identify it by id or by key (e.g. PAY-142). Revision contents are included only with includeRevisionContent.",
   kind: "query",
   surfaces: everywhere,
   input: z
@@ -1217,7 +1217,7 @@ const getWorkItem = defineCapability({
             ? (roster.teams.find((t) => t.id === item.teamId)?.name ?? null)
             : null,
           iteration: iteration
-            ? (iteration.name ?? `Iteration ${iteration.number}`)
+            ? (iteration.name ?? `Sprint ${iteration.number}`)
             : null,
           createdBy: person(item.createdById),
         },
@@ -1282,7 +1282,7 @@ const getInsights = defineCapability({
   part: "work",
   title: "Get insights",
   description:
-    "Figures computed from the workspace, for questions about how work is going. topic `refinement`: specification refinement states, review progress, readiness checks and specifications that need attention. topic `delivery`: work by status, the active iteration's burndown and velocity, blocked or stalled work. topic `people`: workload per person and pending review requests. Narrow with projectId and teamId. The chat shows the result as cards; comment on it instead of repeating the numbers.",
+    "Figures computed from the workspace, for questions about how work is going. topic `refinement`: specification refinement states, review progress, readiness checks and specifications that need attention. topic `delivery`: work by status, the active sprint's burndown and velocity, blocked or stalled work. topic `people`: workload per person and pending review requests. Narrow with projectId and teamId. The chat shows the result as cards; comment on it instead of repeating the numbers.",
   kind: "query",
   surfaces: everywhere,
   input: z.object({

@@ -130,7 +130,7 @@ test("a page becomes reviewed, delivered work that proposes the page update back
     );
     // Native delivery: the item has an iteration.
     await expect(
-      ada.page.getByRole("button", { name: /^Iteration:/ }).first(),
+      ada.page.getByRole("button", { name: /^Sprint:/ }).first(),
     ).toBeVisible();
 
     // 4. Delivered natively: its subtask is done.

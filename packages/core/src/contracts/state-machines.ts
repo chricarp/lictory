@@ -347,26 +347,26 @@ export const iteration = stateMachine({
   name: "iteration",
   states: {
     planned: "Not started; work can be planned into it.",
-    active: "Underway. One iteration per project is active at a time.",
+    active: "Underway. One sprint per project is active at a time.",
     completed: "Finished; its report is frozen.",
   },
   steps: {
     plan: {
       does: "Plan work into it",
       from: ["planned", "active"],
-      refused: "That iteration is completed. Choose an active or planned one.",
+      refused: "That sprint is completed. Choose an active or planned one.",
     },
     start: {
       does: "Start",
       from: ["planned"],
       to: "active",
-      refused: "Only a planned iteration can be started.",
+      refused: "Only a planned sprint can be started.",
     },
     complete: {
       does: "Complete",
       from: ["active"],
       to: "completed",
-      refused: "Only the active iteration can be completed.",
+      refused: "Only the active sprint can be completed.",
     },
   },
 });

@@ -331,15 +331,10 @@ export function ItemWorkflow({
   // Evidence, grouped by what it is about: the specification's refinement
   // (always the current revision) and, once a revision is accepted, delivery.
   // The statement names the stage (the refinement state's sentence), so
-  // the evidence lists facts only once: the revision as plain metadata,
-  // then what holds it back. Pills are states; text is metadata.
+  // the evidence lists facts only once: what holds the revision back (the
+  // specification's heading names it). Pills are states; text is metadata.
   const specEvidence = type.hasSpecification && (
     <>
-      {current && (
-        <li className="pr-1 text-muted-foreground">
-          Revision {current.number}
-        </li>
-      )}
       {item.readinessTotal > 0 && (
         <li>
           <Opens

@@ -197,7 +197,7 @@ Project navigation follows the purpose of the work, independently of item type:
   Its Ready for delivery queue is eligibility, not commitment. An amendment does
   not reset the original delivery state or replace its recorded scope.
 - **Delivery** uses the project's board and backlog. With the Factory,
-  **Code changes** lists the project's pull requests beside them.
+  **Changes** lists the project's pull requests beside them.
 - **All items** is the catalog across every configured type and lifecycle stage,
   including completed, canceled and optionally archived work.
 

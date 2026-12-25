@@ -242,17 +242,11 @@ export function SetupChecklist({
                     {step.note}
                   </span>
                 ))}
-              {!step.done &&
-                (step.detail !== undefined || step.action === null) && (
-                  <span className="block text-xs leading-4 text-muted-foreground">
-                    {[
-                      step.detail,
-                      step.action === null && "An administrator sets this up",
-                    ]
-                      .filter(Boolean)
-                      .join(" · ")}
-                  </span>
-                )}
+              {!step.done && step.detail !== undefined && (
+                <span className="block text-xs leading-4 text-muted-foreground">
+                  {step.detail}
+                </span>
+              )}
             </span>
             {!step.done && step.action && (
               <StepAction

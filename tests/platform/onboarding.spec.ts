@@ -540,7 +540,7 @@ test("cycle selects support keyboard choices, numeric zero, and persisted projec
   });
   await page.goto(paths.projectSettings(orgSlug, "PAY", "planning"));
   await page.getByRole("radio", { name: /^Cycles/ }).click();
-  const length = page.getByRole("combobox", { name: "Iteration length" });
+  const length = page.getByRole("combobox", { name: "Sprint length" });
   await length.click();
   await page.getByRole("option", { name: "3 weeks", exact: true }).click();
   await expect(length).toHaveText("3 weeks");

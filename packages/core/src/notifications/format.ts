@@ -183,13 +183,13 @@ export function describeNotification(
       };
     case "iteration_started":
       return {
-        headline: `${str(d.iterationName) ?? "An iteration"} started`,
+        headline: `${str(d.iterationName) ?? "A sprint"} started`,
         body: str(d.projectName) ?? str(d.teamName),
       };
     case "iteration_completed": {
       const carried = d.carriedOver as { count?: number } | null | undefined;
       return {
-        headline: `${str(d.iterationName) ?? "An iteration"} was completed`,
+        headline: `${str(d.iterationName) ?? "A sprint"} was completed`,
         body:
           [
             str(d.projectName) ?? str(d.teamName),

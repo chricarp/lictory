@@ -103,15 +103,20 @@ void test("the last step is the first result, offered once the way is clear", ()
   });
 });
 
-void test("steps only administrators can take offer no action to others", () => {
-  assert.equal(step(empty, "code", false).action, null);
-  assert.equal(step(empty, "team", false).action, null);
-  assert.deepEqual(step(empty, "machine", false).action, {
-    label: "Connect",
-    href: "/acme/factory/machines?add=1",
-  });
+void test("others do not see the steps only administrators can take", () => {
+  const seen = (facts: SetupFacts) =>
+    setupSteps(facts, "acme", false).steps.map((s) => s.id);
+  assert.deepEqual(seen(empty), [
+    "model",
+    "machine",
+    "task",
+    "proposal",
+    "value",
+  ]);
+  assert.match(step(empty, "task", false).detail ?? "", /administrator/);
   // Without an active project there is nowhere to write a proposal yet.
-  assert.equal(step({ ...empty, project: null }, "proposal").action, null);
+  assert.deepEqual(seen({ ...workOnly, project: null }), ["value"]);
+  assert.equal(step({ ...empty, project: null }, "proposal").action, undefined);
 });
 
 void test("inviting someone completes the team step before they join", () => {

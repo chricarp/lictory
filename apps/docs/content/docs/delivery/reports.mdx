@@ -1,10 +1,10 @@
 ---
-title: Iteration reports
-description: Read an iteration's burndown, scope changes and velocity, and understand why a completed report never changes.
+title: Sprint reports
+description: Read a sprint's burndown, scope changes and velocity, and understand why a completed report never changes.
 ---
 
 Every sprint and cycle has a **report**. Open it from the backlog:
-**Report** on the active iteration, or a finished one under **Completed**.
+**Report** on the active sprint, or a finished one under **Completed**.
 Completing a sprint also offers **View report**.
 
 ![The Sprint 1 report: Committed at start, Completed, Added after start and Removed after start, the sprint’s pages above them, and the burndown chart with its dashed ideal pace](/screenshots/delivery-iteration-report.webp)
@@ -12,15 +12,15 @@ Completing a sprint also offers **View report**.
 ## What the report shows
 
 - **Totals**: **Committed at start**, **Completed**, **Added after start**,
-  **Removed after start** and, once the iteration is completed, **Carried
+  **Removed after start** and, once the sprint is completed, **Carried
   over**. Each shows points and item count.
-- **Burndown**: remaining points per day, once the iteration has started.
+- **Burndown**: remaining points per day, once the sprint has started.
   The dashed line is the ideal pace; the upper line is the scope as it
   changed.
 - **Velocity**: committed and completed points of up to eight recent
-  completed iterations.
-- **Pages**: the iteration's [context pages](/knowledge/context-pages), with
-  **Add page** and **Create iteration notes**.
+  completed sprints.
+- **Pages**: the sprint's [context pages](/knowledge/context-pages), with
+  **Add page** and **Create sprint notes**.
 
 ## How the numbers are made
 
@@ -28,14 +28,14 @@ Reports are not computed from the items' current state. Each change that
 matters (an item added or removed, an estimate changed, an item completed or
 reopened) is recorded as it happens, and the burndown replays those records.
 
-Completing an iteration freezes its totals: later edits, re-estimates or
+Completing a sprint freezes its totals: later edits, re-estimates or
 moves don't rewrite the report.
 
 ## Points or items
 
 Reports count points when the project uses estimates, and items when it
 doesn't (**No estimates** in **Project settings → Planning**). If nothing in
-the iteration is estimated yet, the burndown counts items and says so.
+the sprint is estimated yet, the burndown counts items and says so.
 Velocity needs estimates.
 
 T-shirt sizes are stored as points (XS 1, S 2, M 3, L 5, XL 8).
@@ -45,7 +45,7 @@ T-shirt sizes are stored as points (XS 1, S 2, M 3, L 5, XL 8).
 - **Late estimates count as scope change.** Estimating after the sprint
   started raises the scope line.
 - **Reopened work comes back.** Reopening a completed item in an active
-  iteration adds its points back to what remains.
+  sprint adds its points back to what remains.
 - **Velocity is the project's.** A backlog narrowed to a team doesn't
   compare its plan with it.
 
@@ -53,5 +53,5 @@ T-shirt sizes are stored as points (XS 1, S 2, M 3, L 5, XL 8).
 
 - Read **Added after start** at the retrospective: frequent additions
   usually mean work started before it was ready.
-- Link the retrospective notes to the iteration. See
-  [iteration notes](/delivery/iterations#iteration-notes).
+- Link the retrospective notes to the sprint. See
+  [sprint notes](/delivery/iterations#sprint-notes).

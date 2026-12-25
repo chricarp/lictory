@@ -868,7 +868,7 @@ function phonePlace(pathname: string, routeProject: string | undefined) {
     case "factory":
       return pathname.split("/")[3] === "machines" ? "Machines" : "Agents";
     case "code":
-      return "Code changes";
+      return "Changes";
     case "intelligence":
       return "Litto";
     case "search":

@@ -347,7 +347,8 @@ const doneEntries = {
     [s.disciplineMember, s.discipline, s.projectMember, s.member],
   ),
   // Without Work & Spaces no one holds a discipline and every member may
-  // (`capabilitiesOf`): the members these items could be attributed to.
+  // (`capabilitiesOf`): the members these items could be attributed to (their
+  // assignee, their claim's owner, who opened their pull request).
   factoryOnly: entry(
     compiledRead("done.factoryOnly", (q, p) =>
       q
@@ -397,15 +398,18 @@ const doneEntries = {
 export type DoneEvaluation = {
   entity: DoneEvaluationEntity;
   // Who Done is attributed to when the item moves by itself: the live
-  // claim's owner, else the assignee. Null when nobody can (see `held`).
+  // claim's owner, else the assignee, else who opened the merged change. Null
+  // when nobody can (see `held`).
   accountableId: string | null;
   claimId: string | null;
+  // Merged while nobody had started it.
+  unstarted: boolean;
   code: CodeEvidence;
 };
 
 // Items the Definition of Done is evaluated for: work in progress
-// (started) or held by a live claim. Done items leave the projection; the
-// completion is recorded in their activity.
+// (started), held by a live claim, or merged before anybody started it. Done
+// items leave the projection; the completion is recorded in their activity.
 export async function evaluateDone(
   tx: Tx,
   organizationId: string,
@@ -449,8 +453,22 @@ export async function evaluateDone(
           ),
       );
   const claimed = new Map(claims.map((c) => [c.workItemId, c]));
+  const open = subjects.filter(
+    (x) =>
+      (x.category === "backlog" || x.category === "unstarted") &&
+      !claimed.has(x.id),
+  );
+  const merged = new Set(
+    open.length
+      ? await claimPorts().evidence.merged?.(
+          tx,
+          organizationId,
+          open.map((x) => x.id),
+        )
+      : [],
+  );
   const evaluated = subjects.filter(
-    (x) => x.category === "started" || claimed.has(x.id),
+    (x) => x.category === "started" || claimed.has(x.id) || merged.has(x.id),
   );
   if (!evaluated.length) return results;
   const evaluatedIds = evaluated.map((x) => x.id);
@@ -508,7 +526,14 @@ export async function evaluateDone(
     const passed = definitionPasses(checks);
     const claim = claimed.get(subject.id);
     const item = itemOf.get(subject.id);
-    const candidate = claim?.ownerId ?? item?.assigneeId ?? null;
+    const candidate =
+      claim?.ownerId ??
+      item?.assigneeId ??
+      (code.connected
+        ? code.pullRequests.find((p) => p.state === "merged" && p.authorId)
+            ?.authorId
+        : null) ??
+      null;
     const accountableId =
       candidate &&
       (anyone.has(candidate) ||
@@ -562,6 +587,7 @@ export async function evaluateDone(
       },
       accountableId: held ? null : accountableId,
       claimId: claim?.id ?? null,
+      unstarted: merged.has(subject.id),
       code,
     });
   }

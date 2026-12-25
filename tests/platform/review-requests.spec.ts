@@ -26,7 +26,7 @@ test("one action requests every other reviewing discipline", async ({
     .click();
   // The popover closes only once the server accepted every request.
   await expect(dialog).toBeHidden();
-  await expect(page.getByText("0 / 2 approved")).toBeVisible();
+  await expect(page.getByText("0/2 approved")).toBeVisible();
   const reviews = page.getByRole("list", { name: "Requested reviews" });
   await expect(reviews.getByRole("listitem")).toHaveCount(2);
   for (const discipline of ["Engineering", "QA"]) {
@@ -61,7 +61,7 @@ test("one action requests every other reviewing discipline", async ({
   await expect(form).toContainText("this adds a reviewer");
   await submit.click();
   await expect(form).toBeHidden();
-  await expect(page.getByText("0 / 3 approved")).toBeVisible();
+  await expect(page.getByText("0/3 approved")).toBeVisible();
 });
 
 test("a refused request keeps the popover open and names what was requested", async ({
@@ -97,5 +97,5 @@ test("a refused request keeps the popover open and names what was requested", as
     "Requested Engineering. QA was not requested:",
   );
   await expect(dialog).toBeVisible();
-  await expect(page.getByText("0 / 1 approved")).toBeVisible();
+  await expect(page.getByText("0/1 approved")).toBeVisible();
 });

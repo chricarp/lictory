@@ -1865,6 +1865,49 @@ void test("a session a person starts begins its agreed item, which its evidence 
   assert.deepEqual(await f.drift(), []);
 });
 
+void test("Definition of Done: a change merged before anybody started its item completes it once, for who opened it", async () => {
+  const f = await fixture();
+  const spec = await f.agreed();
+  const accepted = (await f.item(spec)).committedRevisionId;
+  let merged: string[] = [];
+  configureClaimPorts({
+    evidence: {
+      merged: () => Promise.resolve(merged),
+      evidence: (_tx, _org, ids) =>
+        Promise.resolve(
+          new Map(
+            ids.map((id) => [
+              id,
+              {
+                connected: true,
+                pullRequests: [{ ...pr("merged"), authorId: f.ada }],
+              },
+            ]),
+          ),
+        ),
+    },
+  });
+  const follow = () =>
+    db.transaction((tx) =>
+      followDefinitionOfDone(tx, f.organizationId, [spec]),
+    );
+  assert.equal((await follow()).completed, 0);
+  merged = [spec];
+  assert.equal((await follow()).completed, 1);
+  assert.equal((await f.item(spec)).statusId, f.statuses.Done);
+  assert.equal((await f.item(spec)).deliveredRevisionId, accepted);
+  assert.deepEqual(await f.drift(), []);
+  // A person who moves it back decides; the same merge does not undo that.
+  await f.run({
+    type: "updateWorkItem",
+    workItemId: spec,
+    statusId: f.statuses.Todo,
+  });
+  assert.equal((await follow()).completed, 0);
+  assert.equal((await f.item(spec)).statusId, f.statuses.Todo);
+  assert.deepEqual(await f.drift(), []);
+});
+
 void test("Definition of Done: evidence completes the item and records the delivered revision", async () => {
   const f = await fixture();
   const spec = await f.agreed();

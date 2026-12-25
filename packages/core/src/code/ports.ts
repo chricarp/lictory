@@ -1,4 +1,5 @@
 import { and, asc, desc, eq, inArray, isNull, sql } from "drizzle-orm";
+import { anyOf } from "@lictory/core/db/any-of";
 import * as s from "@lictory/core/db/schema";
 import type {
   CodeEvidence as ClaimsCodeEvidence,
@@ -403,6 +404,28 @@ export function createCodeEvidence(db: Database | Tx) {
           ),
         );
       return !!held;
+    },
+    async merged(tx: Tx, organizationId: string, workItemIds: string[]) {
+      const rows = await tx
+        .selectDistinct({ id: s.codeWorkLink.workItemId })
+        .from(s.codeWorkLink)
+        .innerJoin(
+          s.codePullRequest,
+          and(
+            eq(s.codePullRequest.organizationId, s.codeWorkLink.organizationId),
+            eq(s.codePullRequest.id, s.codeWorkLink.targetId),
+          ),
+        )
+        .where(
+          and(
+            eq(s.codeWorkLink.organizationId, organizationId),
+            anyOf(s.codeWorkLink.workItemId, workItemIds),
+            eq(s.codeWorkLink.target, "pull_request"),
+            isNull(s.codeWorkLink.unlinkedAt),
+            eq(s.codePullRequest.state, "merged"),
+          ),
+        );
+      return rows.map((row) => row.id);
     },
     // The Definition of Done's port (claims/ports.ts): every item's
     // currently linked pull requests, in the claims transaction.

@@ -31,12 +31,10 @@ test("Home follows Factory setup through the first task for members and administ
   await signIn(member.page, w.users[1]!.email);
   await member.page.goto(root);
   const progress = member.page.getByRole("region", { name: "Set up Garden" });
-  await expect(progress.locator('[data-setup-step="code"]')).toContainText(
-    "An administrator sets this up",
+  await expect(progress.locator('[data-setup-step="task"]')).toContainText(
+    "Once an administrator has connected a repository",
   );
-  await expect(
-    progress.locator('[data-setup-step="code"]').getByRole("link"),
-  ).toHaveCount(0);
+  await expect(progress.locator('[data-setup-step="code"]')).toHaveCount(0);
   await seedRepository(w, "garden/web");
   await expect(setup).toContainText("1 of 4 done");
   await setup
@@ -54,7 +52,7 @@ test("Home follows Factory setup through the first task for members and administ
   await expect(
     member.page.getByRole("heading", { name: "What should we build?" }),
   ).toBeVisible();
-  await expect(progress).toContainText("3 of 4 done");
+  await expect(progress).toContainText("2 of 3 done");
   await expect(
     progress.getByRole("link", { name: "Add an agent" }),
   ).toBeVisible();

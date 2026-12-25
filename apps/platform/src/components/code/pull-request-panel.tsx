@@ -1,4 +1,4 @@
-import { useMemo, type ReactNode } from "react";
+import { useMemo, useState, type ReactNode } from "react";
 import { ArrowUpRight, ChevronRight } from "lucide-react";
 import {
   Collapsible,
@@ -8,6 +8,7 @@ import {
 import type { SessionEntity } from "@lictory/core/factory/entities";
 import type { CodePullRequestEntity } from "@lictory/core/code/entities";
 import { relativeTime } from "@lictory/core/lib/work-items";
+import { useElementWidth } from "@lictory/platform/components/discussions/width";
 import { Markdown } from "@lictory/platform/components/items/markdown";
 import { useWorkspace } from "@lictory/platform/components/workspace/provider";
 import {
@@ -55,6 +56,9 @@ import {
   useFiles,
 } from "@lictory/platform/components/code/change-files";
 
+// From this width (`@min-[58rem]/change`) the decision stands beside the diff.
+const BESIDE = 928;
+
 // Both the item's Changes and the pull request's own page use this panel.
 // Approval waits until the diff on screen belongs to the current commit.
 
@@ -95,10 +99,21 @@ export function PullRequestPanel({
   const canSendBack = offered && !refusal;
   const agent = pr.agentId ? agentById.get(pr.agentId) : undefined;
   const agentName = agent?.name ?? "the agent";
+  const [panel, setPanel] = useState<HTMLElement | null>(null);
+  const width = useElementWidth(panel);
+  const beside = width === 0 || width >= BESIDE;
+  const decision = revising ? (
+    <p role="status" className="p-3 text-[13px] text-muted-foreground">
+      Waiting for the revised change.
+    </p>
+  ) : (
+    <Merge key={pr.headSha} pr={pr} seen={files.shown} />
+  );
   return (
-    <div className="@container/change h-full">
+    <div ref={setPanel} className="@container/change h-full">
       {/* Wide: the change and the decision about it scroll apart, so the
-          merge is in reach from any line. Narrow: one page. */}
+          merge is in reach from any line. Narrow: one page, which the
+          decision leads, so nobody scrolls the whole diff to reach it. */}
       <div
         data-change-scroll
         className="h-full overflow-y-auto @min-[58rem]/change:flex @min-[58rem]/change:overflow-hidden"
@@ -118,6 +133,7 @@ export function PullRequestPanel({
                 meta={<HeadFacts pr={pr} />}
               />
             )}
+            {!beside && decision}
             <Description pr={pr} open={!workItem} />
             <FilesChanged
               files={files}
@@ -148,13 +164,7 @@ export function PullRequestPanel({
           aria-label="Decision and evidence"
           className="space-y-4 border-t bg-shell/60 p-4 @min-[58rem]/change:h-full @min-[58rem]/change:w-80 @min-[58rem]/change:shrink-0 @min-[58rem]/change:overflow-y-auto @min-[58rem]/change:border-t-0 @min-[58rem]/change:border-l @min-[86rem]/change:w-96"
         >
-          {revising ? (
-            <p role="status" className="p-3 text-[13px] text-muted-foreground">
-              Waiting for the revised change.
-            </p>
-          ) : (
-            <Merge key={pr.headSha} pr={pr} seen={files.shown} />
-          )}
+          {beside && decision}
           {aside}
           <Reviews pr={pr} />
           {pr.webUrl && <Discussion pr={pr} seen={files.shown} />}

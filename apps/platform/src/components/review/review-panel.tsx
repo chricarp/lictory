@@ -14,7 +14,6 @@ import {
   CollapsibleTrigger,
 } from "@ui-sdk/react/collapsible";
 import { cn } from "@lictory/core/lib/utils";
-import { relativeTime } from "@lictory/core/lib/work-items";
 import type { EntityOf } from "@lictory/core/contracts/protocol";
 import { isCarriedApproval } from "@lictory/core/contracts/decomposition";
 import { Button } from "@lictory/ui/button";
@@ -128,12 +127,11 @@ export function ReviewPanel() {
     canRequestReviews,
     revisionNumber,
   } = useItem();
+  // The status card holds my decision and the count; this list says who.
+  const onCard = useMyReview().review?.id;
   const active = reviews.filter(
     (r) => r.status !== "cancelled" && r.revisionId === current?.id,
   );
-  const approved = active.filter((r) =>
-    approvals.some((a) => a.reviewId === r.id && a.status === "granted"),
-  ).length;
   const history = approvals
     .filter((a) => a.status !== "granted")
     .sort((a, b) => b.createdAt.localeCompare(a.createdAt));
@@ -162,18 +160,6 @@ export function ReviewPanel() {
       <SuggestionsWaiting />
       <div className="mb-2 flex items-center gap-2">
         <SectionLabel>Review</SectionLabel>
-        {active.length > 0 && (
-          <span
-            className={cn(
-              "text-xs tabular-nums",
-              approved === active.length
-                ? "text-success"
-                : "text-muted-foreground",
-            )}
-          >
-            {approved} / {active.length} approved
-          </span>
-        )}
         {canRequestReviews && (
           <RequestReview
             trigger={(props) => (
@@ -281,8 +267,7 @@ export function ReviewPanel() {
                       key={a.id}
                       className="inline-flex items-center gap-1 text-success"
                     >
-                      <Check className="size-3" /> {memberName(a.reviewerId)} ·
-                      revision {revisionNumber(a.revisionId)}
+                      <Check className="size-3" /> {memberName(a.reviewerId)}
                     </span>
                   ))}
                   {/* An approval of an earlier revision for the same
@@ -303,7 +288,7 @@ export function ReviewPanel() {
                       </span>
                     ))}
                 </div>
-                {!readOnly && canDecide(review) && (
+                {!readOnly && canDecide(review) && review.id !== onCard && (
                   <div className="mt-2 flex flex-wrap gap-1 pl-6">
                     {mine ? (
                       <Button
@@ -374,12 +359,6 @@ export function ReviewPanel() {
             })}
           </CollapsiblePanel>
         </Collapsible>
-      )}
-      {current && (
-        <p className="mt-2 text-xs text-muted-foreground">
-          Approvals apply to revision {current.number} ·{" "}
-          {relativeTime(current.createdAt)}
-        </p>
       )}
     </section>
   );

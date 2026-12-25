@@ -218,7 +218,7 @@ test("board and backlog meet WCAG 2.2 AA automated checks", async ({
   await expectNoAccessibilityViolations(page, "backlog");
   // Backlog rows rank from Move too: the second row of the sprint to the top.
   const sprintRows = page
-    .getByRole("region", { name: "Iteration" })
+    .getByRole("region", { name: "Sprint" })
     .locator("[data-row]");
   await expect(sprintRows).toHaveCount(2);
   const second = (await sprintRows

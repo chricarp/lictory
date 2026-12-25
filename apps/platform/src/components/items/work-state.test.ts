@@ -26,6 +26,7 @@ const session = (over: Partial<WorkSession> = {}): WorkSession => ({
 });
 
 const change = (over: Partial<WorkChange> = {}): WorkChange => ({
+  provider: "github",
   id: "c1",
   number: 7,
   state: "open",
@@ -96,7 +97,7 @@ void describe("what the header says and offers next", () => {
   void test("before anyone works on it", () => {
     assert.deepEqual(state(), {
       says: "Not started",
-      next: "Give to an agent",
+      next: "Start agent",
       tab: "overview",
     });
     assert.equal(state({ canStart: false }).next, null);

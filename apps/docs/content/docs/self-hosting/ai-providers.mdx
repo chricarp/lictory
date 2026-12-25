@@ -24,48 +24,48 @@ model. Dictation is optional and stays the same across organizations.
 
 ### Language models
 
-| Provider (`LICTORY_AI_PROVIDER`)              | Where it runs          | You need                                                                                                                                                                |
-| --------------------------------------------- | ---------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| OpenAI (`openai`)                             | Cloud                  | An API key                                                                                                                                                              |
-| Anthropic (`anthropic`)                       | Cloud                  | An API key and a model; also Claude in Azure AI Foundry (base URL `https://<resource>.services.ai.azure.com/anthropic/v1`)                                              |
-| Google Gemini (`google`)                      | Cloud                  | A Gemini API key and a model                                                                                                                                            |
-| Google Vertex AI (`vertex`)                   | Cloud                  | A model and an API key, a service account key, or the server's own Google Cloud identity with project and location                                                      |
-| Azure OpenAI (`azure`)                        | Cloud                  | The resource's v1 URL (`https://<resource>.openai.azure.com/openai/v1`), a deployment, and a key, a Microsoft Entra service principal, or the server's managed identity |
-| Amazon Bedrock (`bedrock`)                    | Cloud                  | A region, a model or inference profile, and a Bedrock API key, an access key pair, or the server's own AWS identity                                                     |
-| Mistral AI (`mistral`)                        | Cloud                  | An API key and a model                                                                                                                                                  |
-| xAI (`xai`)                                   | Cloud                  | An API key and a model                                                                                                                                                  |
-| Groq (`groq`)                                 | Cloud                  | An API key and a model (open-weight models)                                                                                                                             |
-| DeepSeek (`deepseek`)                         | Cloud                  | An API key and a model                                                                                                                                                  |
-| OpenRouter (`openrouter`)                     | Cloud                  | An API key and a model (`vendor/model`)                                                                                                                                 |
-| Ollama (`ollama`)                             | Self-hosted            | A model you pulled                                                                                                                                                      |
-| vLLM (`vllm`)                                 | Self-hosted            | The model it serves                                                                                                                                                     |
-| LM Studio (`lmstudio`)                        | Self-hosted            | The loaded model                                                                                                                                                        |
-| llama.cpp server (`llamacpp`)                 | Self-hosted            | Any model name                                                                                                                                                          |
-| Other OpenAI-compatible (`openai-compatible`) | Self-hosted or gateway | A base URL with `/chat/completions` and a model (LocalAI, SGLang, TGI, LiteLLM…)                                                                                        |
+| Provider (`LICTORY_AI_PROVIDER`)              | Where it runs              | You need                                                                                                                                                                |
+| --------------------------------------------- | -------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| OpenAI (`openai`)                             | Cloud                      | An API key                                                                                                                                                              |
+| Anthropic (`anthropic`)                       | Cloud                      | An API key and a model; also Claude in Azure AI Foundry (base URL `https://<resource>.services.ai.azure.com/anthropic/v1`)                                              |
+| Google Gemini (`google`)                      | Cloud                      | A Gemini API key and a model                                                                                                                                            |
+| Google Vertex AI (`vertex`)                   | Cloud                      | A model and an API key, a service account key, or the server's own Google Cloud identity with project and location                                                      |
+| Azure OpenAI (`azure`)                        | Cloud                      | The resource's v1 URL (`https://<resource>.openai.azure.com/openai/v1`), a deployment, and a key, a Microsoft Entra service principal, or the server's managed identity |
+| Amazon Bedrock (`bedrock`)                    | Cloud                      | A region, a model or inference profile, and a Bedrock API key, an access key pair, or the server's own AWS identity                                                     |
+| Mistral AI (`mistral`)                        | Cloud                      | An API key and a model                                                                                                                                                  |
+| xAI (`xai`)                                   | Cloud                      | An API key and a model                                                                                                                                                  |
+| Groq (`groq`)                                 | Cloud                      | An API key and a model (open-weight models)                                                                                                                             |
+| DeepSeek (`deepseek`)                         | Cloud                      | An API key and a model                                                                                                                                                  |
+| OpenRouter (`openrouter`)                     | Cloud                      | An API key and a model (`vendor/model`)                                                                                                                                 |
+| Ollama (`ollama`)                             | Your own server            | A model you pulled                                                                                                                                                      |
+| vLLM (`vllm`)                                 | Your own server            | The model it serves                                                                                                                                                     |
+| LM Studio (`lmstudio`)                        | Your own server            | The loaded model                                                                                                                                                        |
+| llama.cpp server (`llamacpp`)                 | Your own server            | Any model name                                                                                                                                                          |
+| Other OpenAI-compatible (`openai-compatible`) | Your own server or gateway | A base URL with `/chat/completions` and a model (LocalAI, SGLang, TGI, LiteLLM…)                                                                                        |
 
 Every feature needs JSON that matches a schema (reviews, intake, titles), and
 Litto and hosted agents need streamed tool calls. Cloud providers above
-support both with current models. Self-hosted, it depends on the server **and**
+support both with current models. On your own server, it depends on the server **and**
 the model: choose one that calls tools, and [check](#check-the-connection)
 before saving. DeepSeek and servers without JSON schema support use JSON mode:
 the schema goes into the instructions and the answer is still validated.
 
 ### Dictation
 
-| Provider (`LICTORY_TRANSCRIPTION_PROVIDER`)   | Where it runs | Mode           | You need                                                                                                                              |
-| --------------------------------------------- | ------------- | -------------- | ------------------------------------------------------------------------------------------------------------------------------------- |
-| OpenAI Realtime (`openai-realtime`)           | Cloud         | Live           | An OpenAI key                                                                                                                         |
-| OpenAI (`openai`)                             | Cloud         | Recorded clips | An OpenAI key                                                                                                                         |
-| Azure OpenAI (`azure`)                        | Cloud         | Recorded clips | The resource URL and a deployment; authenticates like Azure for text                                                                  |
-| Google Cloud Speech (`vertex`)                | Cloud         | Recorded clips | A service account key or the server's Google Cloud identity, with project and location (express-mode API keys do not work for speech) |
-| Groq (`groq`)                                 | Cloud         | Recorded clips | A Groq key (Whisper)                                                                                                                  |
-| Deepgram (`deepgram`)                         | Cloud         | Recorded clips | A key                                                                                                                                 |
-| ElevenLabs (`elevenlabs`)                     | Cloud         | Recorded clips | A key                                                                                                                                 |
-| AssemblyAI (`assemblyai`)                     | Cloud         | Recorded clips | A key                                                                                                                                 |
-| Mistral AI (`mistral`)                        | Cloud         | Recorded clips | A key (Voxtral)                                                                                                                       |
-| Speaches / faster-whisper (`speaches`)        | Self-hosted   | Recorded clips | A Whisper model the server downloaded                                                                                                 |
-| whisper.cpp server (`whisper-cpp`)            | Self-hosted   | Recorded clips | Its URL                                                                                                                               |
-| Other OpenAI-compatible (`openai-compatible`) | Self-hosted   | Recorded clips | A base URL with `/audio/transcriptions` (vLLM, LocalAI)                                                                               |
+| Provider (`LICTORY_TRANSCRIPTION_PROVIDER`)   | Where it runs   | Mode           | You need                                                                                                                              |
+| --------------------------------------------- | --------------- | -------------- | ------------------------------------------------------------------------------------------------------------------------------------- |
+| OpenAI Realtime (`openai-realtime`)           | Cloud           | Live           | An OpenAI key                                                                                                                         |
+| OpenAI (`openai`)                             | Cloud           | Recorded clips | An OpenAI key                                                                                                                         |
+| Azure OpenAI (`azure`)                        | Cloud           | Recorded clips | The resource URL and a deployment; authenticates like Azure for text                                                                  |
+| Google Cloud Speech (`vertex`)                | Cloud           | Recorded clips | A service account key or the server's Google Cloud identity, with project and location (express-mode API keys do not work for speech) |
+| Groq (`groq`)                                 | Cloud           | Recorded clips | A Groq key (Whisper)                                                                                                                  |
+| Deepgram (`deepgram`)                         | Cloud           | Recorded clips | A key                                                                                                                                 |
+| ElevenLabs (`elevenlabs`)                     | Cloud           | Recorded clips | A key                                                                                                                                 |
+| AssemblyAI (`assemblyai`)                     | Cloud           | Recorded clips | A key                                                                                                                                 |
+| Mistral AI (`mistral`)                        | Cloud           | Recorded clips | A key (Voxtral)                                                                                                                       |
+| Speaches / faster-whisper (`speaches`)        | Your own server | Recorded clips | A Whisper model the server downloaded                                                                                                 |
+| whisper.cpp server (`whisper-cpp`)            | Your own server | Recorded clips | Its URL                                                                                                                               |
+| Other OpenAI-compatible (`openai-compatible`) | Your own server | Recorded clips | A base URL with `/audio/transcriptions` (vLLM, LocalAI)                                                                               |
 
 - **Live** (OpenAI Realtime): words appear while people speak. Audio goes
   from the browser straight to OpenAI and never through your server.
@@ -169,7 +169,7 @@ sudo lictory config set LICTORY_AI_PROVIDER=azure LICTORY_AI_API_KEY=<key> \
   LICTORY_TRANSCRIPTION_PROVIDER=azure LICTORY_TRANSCRIPTION_MODEL=<whisper-deployment>
 ```
 
-## Self-hosted models
+## Your own server
 
 ### Where is "localhost"?
 

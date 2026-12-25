@@ -379,7 +379,7 @@ export async function applyKnowledgeCommand(
       const iterationId = c.iterationId ?? null;
       if (teamId && iterationId)
         fail(
-          "Link a context page to the project, a team or an iteration, not both.",
+          "Link a context page to the project, a team or a sprint, not both.",
         );
       if (
         teamId &&
@@ -401,7 +401,7 @@ export async function applyKnowledgeCommand(
       )
         throw new DomainError(
           "not_found",
-          "The iteration is unavailable in this project.",
+          "The sprint is unavailable in this project.",
         );
       await readablePage(tx, actor, c.pageId);
       const [taken] = await tx

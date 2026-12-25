@@ -5,7 +5,7 @@ _product_, for the work area inside an organization.
 
 - **Organization:** Company or workspace containing people, agents, projects, teams, channels, spaces, integrations and policies.
 - **Part:** What an organization uses Lictory for: **Work & Spaces** (`work`) or the **Factory** (`factory`), one or both; an administrator switches them and nothing is deleted. See [parts](parts.md).
-- **Project:** Product area inside an organization (e.g. Payments); owns work items and keys (`PAY-142`), members, disciplines, workflow, types, iterations and readiness policy.
+- **Project:** Product area inside an organization (e.g. Payments); owns work items and keys (`PAY-142`), members, disciplines, workflow, types, sprints and readiness policy.
 - **Team:** Vertical group inside one project; narrows boards/backlogs and grants access to team spaces, owns no workflow config, grants no item capabilities. A work item belongs to exactly one project and optionally one team; moving it between teams never changes its key, status or iteration.
 - **Application / project role:** Administrative authority (Better Auth org owner/admin, project admin/member). Grants no work-item capabilities.
 - **Instance administrator:** Manages one installation's accounts, instance admins, organizations, AI provider and access policy; has no access to any organization's work.
@@ -18,7 +18,7 @@ _product_, for the work area inside an organization.
 - **Thread / Suggestion:** Context-anchored discussion (open/resolved, blocking/non-blocking) vs actionable proposed text change (accepted creates a new revision).
 - **Check / Decision:** Automated readiness check (informative or blocking per the project's readiness policy) vs durable conclusion promoted from discussion.
 - **Delivery item / Workflow status:** Child item recording `sourceRevisionId`; project status in fixed category (`backlog`, `unstarted`, `started`, `done`, `canceled`), always separate from refinement state (`draft`, `refinement`, `in_review`, `ready`).
-- **Iteration / Relation:** Time-box: manual sprint or automatic cycle (one active per project); reports come from recorded events and freeze at completion. Directed link: `blocks`, `relates`, `duplicates`.
+- **Sprint / Relation:** Time-box (`iteration` in code); in a project that schedules them automatically it is called a cycle (one active per project); reports come from recorded events and freeze at completion. Directed link: `blocks`, `relates`, `duplicates`.
 - **Space / Page / Publish:** Knowledge container (org/project/team) of nested pages with commits, branches and PRs; publishing updates `main`. Editable by members of its project or team by default, or restricted to named people. Not work items.
 - **Channel:** Named org/project/team conversation (plus fixed-member DMs) with people and agents; one-level threads; promotes outcomes to proposals, decisions or anchored discussions.
 - **Agent / Role / Steering:** Non-human member (`owner ∩ scope`): a coding harness on a runner, a hosted agent in Lictory, an external MCP client, or Lictory Intelligence. Role: short display role + home (grants nothing). Steering: versioned instructions recorded per session; only the owner changes them, never the agent.

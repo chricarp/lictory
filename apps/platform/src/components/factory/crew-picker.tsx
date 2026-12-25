@@ -31,7 +31,7 @@ import {
 } from "@lictory/platform/components/settings/factory-fields";
 import { Panel } from "@lictory/platform/components/shell/panel";
 import { useWorkspace } from "@lictory/platform/components/workspace/provider";
-import { machineTools } from "./agent-model";
+import { machineTools, modelLabels } from "./agent-model";
 import { useFactoryDirectory } from "./store";
 
 export type Plan = { way: Way; crew: CrewChoice[] };
@@ -261,7 +261,13 @@ function AddMember({
   );
 }
 
-function MemberLabel({ choice }: { choice: CrewChoice }) {
+function MemberLabel({
+  choice,
+  modelLabel = (id) => id,
+}: {
+  choice: CrewChoice;
+  modelLabel?: (id: string) => string;
+}) {
   const { agentById } = useFactoryDirectory();
   const a = typeof choice === "string" ? agentById.get(choice) : undefined;
   return (
@@ -274,7 +280,7 @@ function MemberLabel({ choice }: { choice: CrewChoice }) {
       <span className="truncate">
         {typeof choice === "string"
           ? (a?.name ?? "Unavailable agent")
-          : `${choice.model} · ${codingTools[choice.codingTool].label}`}
+          : `${modelLabel(choice.model)} · ${codingTools[choice.codingTool].label}`}
       </span>
     </span>
   );
@@ -291,6 +297,7 @@ export function TaskHow({
   onChange: (plan: Plan) => void;
   add: (choice: CrewChoice) => void;
 } & ReturnType<typeof useCrewOptions>) {
+  const modelLabel = modelLabels(query.data?.connections);
   return (
     <>
       <How plan={plan} onChange={(way) => onChange({ ...plan, way })} />
@@ -301,7 +308,7 @@ export function TaskHow({
               key={keyOf(choice)}
               className="inline-flex max-w-full items-center gap-1 rounded-full bg-muted pl-2"
             >
-              <MemberLabel choice={choice} />
+              <MemberLabel choice={choice} modelLabel={modelLabel} />
               <Button
                 type="button"
                 size="icon"

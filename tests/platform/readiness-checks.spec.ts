@@ -230,7 +230,7 @@ test("project administrators edit the Definition of Ready per type, review its i
 
   // PAY-2 follows the new rules: only the sign-off is missing.
   await page.goto(`/${slug}/pay/items/PAY-2`);
-  await expect(page.getByText("3 / 4 checks")).toBeVisible();
+  await expect(page.getByText("3/4 checks")).toBeVisible();
   await expect(
     page.getByText("It has a non-empty “Acceptance criteria” section"),
   ).toBeVisible();
@@ -241,5 +241,5 @@ test("project administrators edit the Definition of Ready per type, review its i
   ).toBeVisible();
   await page.screenshot({ path: "/tmp/lictory-readiness-item.png" });
   await page.reload();
-  await expect(page.getByText("4 / 4 checks")).toBeVisible();
+  await expect(page.getByText("4/4 checks")).toBeVisible();
 });

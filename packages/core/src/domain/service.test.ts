@@ -2817,7 +2817,7 @@ void test("sprints: one active per project, carry-over on completion, frozen rep
       projectId: f.projectId,
       iterationId: next,
     }),
-    /already has an active iteration/,
+    /already has an active sprint/,
   );
   // Mid-sprint scope change is visible in the report.
   const late = await create(f, f.types.Bug, { iterationId: sprint });
@@ -2877,7 +2877,7 @@ void test("sprints: one active per project, carry-over on completion, frozen rep
       { type: "startIteration", projectId: f.projectId, iterationId: next },
       f.reviewerId,
     ),
-    /cannot plan iterations/,
+    /cannot plan sprints/,
   );
   assert.equal(
     (await iterationReport(db, f.userId, f.organizationId, next)).velocity.at(

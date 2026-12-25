@@ -16,50 +16,11 @@ export function Readiness() {
   const { readiness, item, project, type } = useItem();
   const { directory, organization } = useWorkspace();
   const checks = readiness?.checks ?? [];
-  const passed = checks.filter((c) => c.passed).length;
   const latest = directory.readiness.find((r) => r.projectId === project.id);
   return (
     <section data-rail-section="readiness" className="scroll-mt-4">
-      <div className="mb-2 flex items-center gap-2">
-        <SectionLabel>Readiness</SectionLabel>
-        {checks.length > 0 && (
-          <span
-            className={cn(
-              "text-xs tabular-nums",
-              passed === checks.length
-                ? "text-success"
-                : "text-muted-foreground",
-            )}
-          >
-            {passed} / {checks.length} checks
-          </span>
-        )}
-      </div>
-      {checks.length > 0 && (
-        // One segment per check, filled from the left (passing, then
-        // blocking, then waiting), so it reads as progress at a glance.
-        <div aria-hidden className="mb-3 flex gap-1">
-          {[
-            ...checks.filter((c) => c.passed),
-            ...checks.filter(blocks),
-            ...checks.filter((c) => !c.passed && !blocks(c)),
-          ].map((c) => (
-            <span
-              key={c.key}
-              className={cn(
-                "h-1.5 flex-1 rounded-full",
-                c.passed
-                  ? "bg-success"
-                  : blocks(c)
-                    ? "bg-destructive"
-                    : // An unmet check is an empty slot whose outline
-                      // keeps 3:1 against the card (WCAG 1.4.11).
-                      "inset-ring inset-ring-input",
-              )}
-            />
-          ))}
-        </div>
-      )}
+      {/* How many pass is the status card's to say (`ItemWorkflow`). */}
+      <SectionLabel className="mb-2">Readiness</SectionLabel>
       {!readiness ? (
         <p className="text-[13px] text-muted-foreground">Evaluating…</p>
       ) : checks.length === 0 ? (

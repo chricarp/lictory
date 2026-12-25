@@ -81,7 +81,7 @@ export const toolFamilies = {
     ],
   },
   planning: {
-    description: "iterations, milestones, insights and iteration reports",
+    description: "sprints, milestones, insights and sprint reports",
     tools: [
       "listMilestones",
       "createMilestone",

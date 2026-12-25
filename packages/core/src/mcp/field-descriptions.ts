@@ -23,7 +23,7 @@ const fields: Record<string, Describe> = {
   projectId: "Project id (from getWorkspace).",
   projectIds: "Project ids (from getWorkspace).",
   teamId: "Team id (from getWorkspace).",
-  iterationId: "Iteration id (from getWorkspace).",
+  iterationId: "Sprint id (from getWorkspace).",
   statusId: "Workflow status id (from getWorkspace).",
   typeId: "Work item type id (from getWorkspace).",
   childTypeId: "Work item type id of the children (from getWorkspace).",

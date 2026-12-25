@@ -226,14 +226,14 @@ test("Home, the rail, the sections and the palette form one shell @smoke", async
   await expect(
     sidebar(page).getByRole("link", { name: "Agents", exact: true }),
   ).toHaveAttribute("aria-current", "page");
-  // Code changes belong to the project; with no host connected yet, the page
+  // Changes belong to the project; with no host connected yet, the page
   // explains how to connect one.
   await projectPages.click();
   await sidebar(page)
-    .getByRole("link", { name: "Code changes", exact: true })
+    .getByRole("link", { name: "Changes", exact: true })
     .click();
   await expect(
-    page.getByRole("heading", { name: "Code changes", level: 1 }),
+    page.getByRole("heading", { name: "Changes", level: 1 }),
   ).toBeVisible();
   await expect(page.getByText("Connect a code host")).toBeVisible();
 

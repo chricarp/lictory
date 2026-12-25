@@ -176,7 +176,7 @@ export function IterationPicker({
       trigger={(props) => (
         <button
           {...props}
-          aria-label={`Iteration: ${current ? iterationLabel(current, project?.iterationMode) : none}`}
+          aria-label={`Sprint: ${current ? iterationLabel(current, project?.iterationMode) : none}`}
           className={trigger}
         >
           {content}

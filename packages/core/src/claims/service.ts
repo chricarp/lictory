@@ -2272,6 +2272,12 @@ export async function followDefinitionOfDone(
     if (entity.passed) {
       const done = firstStatus(await rosterOf(), entity.projectId, "done");
       if (!done) continue;
+      // Its checks completed it once, so a person moved it back: theirs to move.
+      if (
+        evaluation.unstarted &&
+        (await completedBefore(tx, organizationId, entity.workItemId))
+      )
+        continue;
       try {
         await tx.transaction(async (inner) => {
           await recordActivity(inner, {
@@ -2338,6 +2344,25 @@ export async function followDefinitionOfDone(
     );
   }
   return { evaluated: evaluations.size, completed, merges };
+}
+
+async function completedBefore(
+  tx: Tx,
+  organizationId: string,
+  workItemId: string,
+) {
+  const [row] = await tx
+    .select({ id: s.activity.id })
+    .from(s.activity)
+    .where(
+      and(
+        eq(s.activity.organizationId, organizationId),
+        eq(s.activity.workItemId, workItemId),
+        eq(s.activity.action, "definition_of_done_passed"),
+      ),
+    )
+    .limit(1);
+  return Boolean(row);
 }
 
 // Autopilot: when everything but the merge passes on a claimed item's one

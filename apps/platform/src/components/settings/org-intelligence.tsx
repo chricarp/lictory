@@ -19,7 +19,7 @@ function destination(
   customEndpoint: boolean,
 ): string {
   const spec = textProviders[provider];
-  if (spec.hosting === "self-hosted") return `A model server (${spec.label}).`;
+  if (spec.hosting === "self-hosted") return `Your own server (${spec.label}).`;
   if (customEndpoint) return `${spec.label} models through a gateway or proxy.`;
   return `${spec.label}${spec.noStorageRequest ? ", which is asked not to store requests" : ""}.`;
 }

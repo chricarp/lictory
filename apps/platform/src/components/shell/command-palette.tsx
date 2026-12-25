@@ -98,7 +98,11 @@ import {
   useContentSearch,
 } from "@lictory/platform/components/workspace/content-search";
 import type { KnowledgeResult } from "@lictory/core/capabilities/product-knowledge";
-import { recentFirst } from "@lictory/platform/components/shell/palette-match";
+import { searchWords } from "@lictory/core/knowledge/snippet";
+import {
+  holdsWords,
+  recentFirst,
+} from "@lictory/platform/components/shell/palette-match";
 
 type Item = {
   id: string;
@@ -530,7 +534,7 @@ export function CommandPalette({
         },
         {
           id: `code-${p.id}`,
-          label: `${p.name} · Code changes`,
+          label: `${p.name} · Changes`,
           part: "factory",
           group: "Navigate",
           icon: <GitPullRequest className="size-4" />,
@@ -674,6 +678,7 @@ export function CommandPalette({
     projectOf,
   ]);
   const q = query.trim().toLowerCase();
+  const words = useMemo(() => searchWords(q), [q]);
   const parsed = useMemo(() => parseIdentifier(query), [query]);
   const content = useContentSearch(
     userId,
@@ -685,17 +690,14 @@ export function CommandPalette({
   // keystroke is then one pass over lowercase strings.
   const searchable = useMemo(
     () => ({
-      entries: items
-        .filter((i) => !i.archivedAt)
-        .map((item) => {
-          const project = projectOf(item.projectId);
-          return {
-            item,
-            project,
-            id: identifier(project, item.number).toLowerCase(),
-            title: item.title.toLowerCase(),
-          };
-        }),
+      entries: items.map((item) => {
+        const project = projectOf(item.projectId);
+        return {
+          item,
+          project,
+          text: `${identifier(project, item.number)} ${item.title}`.toLowerCase(),
+        };
+      }),
       byId: new Map(items.map((i) => [i.id, i])),
     }),
     [items, projectOf],
@@ -705,10 +707,11 @@ export function CommandPalette({
       q
         ? recentFirst(
             searchable.entries,
-            ({ item, project, id, title }) =>
+            // A whole key opens its item, archived or not.
+            ({ item, project, text }) =>
               parsed
                 ? project?.key === parsed.key && item.number === parsed.number
-                : id.includes(q) || title.includes(q),
+                : !item.archivedAt && holdsWords(words, text),
             12,
           )
         : []
@@ -716,6 +719,7 @@ export function CommandPalette({
       id: item.id,
       label: item.title,
       identifier: identifier(project, item.number),
+      hint: item.archivedAt ? "Archived" : undefined,
       group: "Items",
       icon: <TypeIcon type={typeOf(delivery, item)} />,
       run: () =>
@@ -728,7 +732,8 @@ export function CommandPalette({
     if (q && !parsed && parts.work)
       for (const page of spaceIndex.pageById.values()) {
         if (matchedPages.length >= 12) break;
-        if (page.archivedAt || !page.title.toLowerCase().includes(q)) continue;
+        if (page.archivedAt || !holdsWords(words, page.title.toLowerCase()))
+          continue;
         const space = spaceIndex.spaceById.get(page.spaceId);
         if (!space || space.archivedAt) continue;
         matchedPages.push({
@@ -790,15 +795,17 @@ export function CommandPalette({
         });
       }
     const matchedCommands = commands.filter(
-      (c) => !q || c.label.toLowerCase().includes(q) || c.keywords?.includes(q),
+      (c) =>
+        !q || holdsWords(words, `${c.label} ${c.keywords ?? ""}`.toLowerCase()),
     );
-    // A command whose name has a word starting with what was typed ("dark",
+    // A command whose name has a word starting with each word typed ("dark",
     // "home") is what the person is asking for: it leads the content search.
-    const named = (c: Item) =>
-      c.label
-        .toLowerCase()
-        .split(/[^\p{L}\p{N}]+/u)
-        .some((word) => word.startsWith(q));
+    const named = (c: Item) => {
+      const name = c.label.toLowerCase().split(/[^\p{L}\p{N}]+/u);
+      return words.every((typed) =>
+        name.some((word) => word.startsWith(typed)),
+      );
+    };
     const namedCommands = q ? matchedCommands.filter(named) : [];
     const otherCommands = q
       ? matchedCommands.filter((c) => !named(c))
@@ -845,6 +852,7 @@ export function CommandPalette({
   }, [
     searchable,
     q,
+    words,
     query,
     parsed,
     content.results,
@@ -873,8 +881,7 @@ export function CommandPalette({
           .filter(
             (e) =>
               !q ||
-              e.label.toLowerCase().includes(q) ||
-              e.keywords?.toLowerCase().includes(q),
+              holdsWords(words, `${e.label} ${e.keywords ?? ""}`.toLowerCase()),
           )
           .slice(0, q ? 5 : 3)
           .map<Item>((e) => ({

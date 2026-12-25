@@ -56,7 +56,7 @@ export function BlockInsertHost({
 
 const filterOptions: { value: WorkListFilter; label: string }[] = [
   { value: "epic-children", label: "An epic’s work" },
-  { value: "iteration", label: "An iteration" },
+  { value: "iteration", label: "A sprint" },
   { value: "label", label: "A label" },
   { value: "referenced", label: "Work this page mentions" },
 ];
@@ -156,7 +156,7 @@ function WorkListDialog({
     filter === "epic-children"
       ? "Epic"
       : filter === "iteration"
-        ? "Iteration"
+        ? "Sprint"
         : "Label";
   return (
     <Dialog
@@ -220,7 +220,7 @@ function WorkListDialog({
                     placeholder={
                       choices.length
                         ? `Choose ${targetLabel.toLowerCase()}`
-                        : `No ${filter === "epic-children" ? "epics" : filter === "iteration" ? "iterations" : "labels"} in this project`
+                        : `No ${filter === "epic-children" ? "epics" : filter === "iteration" ? "sprints" : "labels"} in this project`
                     }
                   />
                 </SelectTrigger>

@@ -214,6 +214,13 @@ export type DeliveryEvidenceSource = {
     organizationId: string,
     projectId: string,
   ): Promise<boolean>;
+  // Which of these items have a merged pull request linked. Read before the
+  // evidence, for items nobody started; optional like the fields above.
+  merged?(
+    tx: Tx,
+    organizationId: string,
+    workItemIds: string[],
+  ): Promise<string[]>;
   evidence(
     tx: Tx,
     organizationId: string,

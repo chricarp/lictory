@@ -616,7 +616,7 @@ export const capabilitySchema = z.object({
   changeProperties: z
     .boolean()
     .describe(
-      "Change status, priority, owner, labels, milestones, order and iteration planning, and manage plain work items.",
+      "Change status, priority, owner, labels, milestones, order and sprint planning, and manage plain work items.",
     ),
   requestReviews: z.boolean().describe("Request and cancel reviews."),
   review: z
@@ -837,14 +837,9 @@ export const iterationSchema = z.object({
 });
 export type Iteration = z.infer<typeof iterationSchema>;
 // What a project calls its time-boxes: sprints are planned by hand, cycles
-// run on a schedule. "Iteration" remains the neutral word when the cadence is
-// unknown (or off).
+// run on a schedule. In general, and in words for people, it is a sprint.
 export function iterationNoun(mode?: IterationMode) {
-  return mode === "manual"
-    ? "Sprint"
-    : mode === "automatic"
-      ? "Cycle"
-      : "Iteration";
+  return mode === "automatic" ? "Cycle" : "Sprint";
 }
 // An unnamed iteration is numbered with its project's word for it.
 export function iterationLabel(
@@ -1591,20 +1586,20 @@ const estimateScaleField = z
 const iterationModeField = z
   .enum(iterationModes)
   .describe(
-    "off: no iterations; manual: sprints people start and complete; automatic: cycles scheduled for you.",
+    "off: neither; manual: sprints people start and complete; automatic: cycles scheduled for you.",
   );
 const iterationWeeksField = z
   .number()
   .int()
   .min(1)
   .max(8)
-  .describe("Length of an iteration in weeks.");
+  .describe("Length of a sprint in weeks.");
 const iterationStartDayField = z
   .number()
   .int()
   .min(0)
   .max(6)
-  .describe("Weekday iterations start on: 0 Sunday, 1 Monday … 6 Saturday.");
+  .describe("Weekday sprints start on: 0 Sunday, 1 Monday … 6 Saturday.");
 export const projectSettingsSchema = z.object({
   readinessPolicy: readinessPolicyField,
   estimateScale: estimateScaleField,
@@ -1857,7 +1852,7 @@ export const commandSchema = z.discriminatedUnion("type", [
       })
       .optional()
       .describe(
-        "Also keep the new page as a context page of a project ({ projectId, linkId }), one of its teams (teamId) or iterations (iterationId).",
+        "Also keep the new page as a context page of a project ({ projectId, linkId }), one of its teams (teamId) or sprints (iterationId).",
       ),
     ...pagePosition,
   }),
@@ -3029,13 +3024,13 @@ export const commandSchema = z.discriminatedUnion("type", [
       .trim()
       .max(80)
       .nullable()
-      .describe("Iteration name; null: numbered automatically."),
+      .describe("Sprint name; null: numbered automatically."),
     goal: z
       .string()
       .trim()
       .max(500)
       .nullable()
-      .describe("What the iteration should achieve; null for none."),
+      .describe("What the sprint should achieve; null for none."),
     startsAt: z.string().date().describe("First day (YYYY-MM-DD)."),
     endsAt: z.string().date().describe("Last day (YYYY-MM-DD)."),
   }),
@@ -3077,7 +3072,7 @@ export const commandSchema = z.discriminatedUnion("type", [
     carryOverTo: id
       .nullable()
       .describe(
-        "Iteration that receives unfinished items; null moves them to the backlog.",
+        "Sprint that receives unfinished items; null moves them to the backlog.",
       ),
   }),
   // Organization type registry (organization administrators).

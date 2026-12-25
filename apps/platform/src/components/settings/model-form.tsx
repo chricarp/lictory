@@ -22,7 +22,7 @@ const providers = modelProviders
   .filter((p) => p !== "tool-token" && p !== "plan")
   .map((value) => ({
     value,
-    label: value === "self-hosted" ? "Other" : providerFacts[value].label,
+    label: providerFacts[value].label,
   }));
 const plans = codingToolIds.flatMap((value) => {
   const plan = codingTools[value].plan;

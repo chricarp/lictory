@@ -115,9 +115,7 @@ export function ActivityEntry({ entry }: { entry: EntityOf<"activity"> }) {
   const { work } = useParts();
   const iterationName = (id: string | undefined) => {
     const it = id ? delivery.iterations.get(id) : undefined;
-    return it
-      ? iterationLabel(it, project.iterationMode)
-      : "an earlier iteration";
+    return it ? iterationLabel(it, project.iterationMode) : "an earlier sprint";
   };
   const d = entry.detail ?? {};
   const auto = d.automatic === true;

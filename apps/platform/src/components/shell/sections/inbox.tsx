@@ -1,7 +1,9 @@
+import { useEffect } from "react";
 import { Inbox } from "lucide-react";
 import { paths } from "@lictory/core/lib/paths";
 import { IntelligenceMark } from "@lictory/ui/intelligence-mark";
 import { useWorkspace } from "@lictory/platform/components/workspace/provider";
+import { announceNotificationChange } from "@lictory/platform/components/notifications/client";
 import { useUnread } from "@lictory/platform/components/shell/unread";
 import { useWaitingOnYou } from "@lictory/platform/components/workspace/inbox";
 import {
@@ -21,6 +23,9 @@ function useInboxBadge(): NavBadge | null {
   const { organization } = useWorkspace();
   const unread = useUnread()[organization.id] ?? 0;
   const todo = useWaitingOnYou().length;
+  // What I finish is read in Updates too (`requestOver`), and nobody notifies
+  // me of my own decision.
+  useEffect(announceNotificationChange, [todo]);
   if (todo === 0 && unread === 0) return null;
   return {
     count: todo,

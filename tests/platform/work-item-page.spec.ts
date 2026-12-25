@@ -232,12 +232,12 @@ test("an item has tabs only where the Factory is on, and starts an agent from it
   await expect(state(page)).toContainText("Not started");
   await tab(page, "Activity").click();
   await expect(
-    page.getByRole("heading", { name: "Give this to an agent" }),
+    page.getByRole("heading", { name: "Start agent" }),
   ).toBeVisible();
   await page.getByRole("button", { name: /Forge.*Start/ }).click();
   await page
-    .getByRole("dialog", { name: "Start an agent session" })
-    .getByRole("button", { name: "Start session" })
+    .getByRole("dialog", { name: "Start agent" })
+    .getByRole("button", { name: "Start", exact: true })
     .click();
   await expect(state(page)).toContainText("Forge is about to start");
   await expect(tab(page, "Activity")).toHaveAttribute("aria-selected", "true");

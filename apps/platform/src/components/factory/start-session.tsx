@@ -146,7 +146,7 @@ export function StartSessionDialog({
 
   return (
     <Dialog
-      title="Start an agent session"
+      title="Start agent"
       onClose={onClose}
       onSubmit={() => void submit()}
       footer={
@@ -158,7 +158,7 @@ export function StartSessionDialog({
             type="submit"
             disabled={pending || !effectiveAgentId || !prompt.trim()}
           >
-            {pending ? "Starting…" : "Start session"}
+            {pending ? "Starting…" : "Start"}
           </Button>
         </>
       }

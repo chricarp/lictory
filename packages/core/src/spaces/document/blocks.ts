@@ -31,7 +31,7 @@ const RESOLVED = "__resolvedWorkList";
 
 export const workListLabels: Record<WorkListFilter, string> = {
   "epic-children": "Work in this epic",
-  iteration: "Work in this iteration",
+  iteration: "Work in this sprint",
   label: "Work with this label",
   referenced: "Work referenced on this page",
 };

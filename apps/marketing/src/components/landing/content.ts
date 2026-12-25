@@ -92,7 +92,7 @@ export const modules: ReadonlyArray<{
     name: "Work",
     group: "part",
     summary:
-      "Specifications reviewed like code, then delivery on boards, backlogs and iterations.",
+      "Specifications reviewed like code, then delivery on boards, backlogs and sprints.",
     features: [
       "Revisions, diffs and revision-bound approvals",
       "Boards, backlog, sprints, cycles and estimates",
@@ -364,7 +364,7 @@ export const faqs: ReadonlyArray<{ question: string; answer: string }> = [
   {
     question: "Do we have to leave Slack, Jira or GitHub?",
     answer:
-      "Slack and GitHub stay: your code stays on GitHub, GitLab or Bitbucket, and a channel can be linked to a Slack channel. Jira goes: boards, backlog and iterations run in Lictory, so one system owns the work from conversation to merged code.",
+      "Slack and GitHub stay: your code stays on GitHub, GitLab or Bitbucket, and a channel can be linked to a Slack channel. Jira goes: boards, backlog and sprints run in Lictory, so one system owns the work from conversation to merged code.",
   },
   {
     question: "Do product people need to understand Git?",

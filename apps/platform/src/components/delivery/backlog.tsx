@@ -228,8 +228,34 @@ function ProjectBacklog({ project }: { project: Project }) {
   useLayoutEffect(() => {
     latest.current = { rank, sections };
   });
+  const places = useMemo(() => {
+    if (project.iterationMode === "off") return undefined;
+    const planned = [...delivery.iterations.values()]
+      .filter((i) => i.projectId === project.id && i.state !== "completed")
+      .sort((a, b) => a.number - b.number);
+    if (!planned.length) return undefined;
+    return {
+      label: project.iterationMode === "automatic" ? "Cycle" : "Sprint",
+      list: [
+        ...planned.map((i) => ({
+          id: i.id,
+          name: iterationLabel(i, project.iterationMode),
+        })),
+        { id: "backlog", name: "Backlog" },
+      ],
+    };
+  }, [delivery.iterations, project.id, project.iterationMode]);
   const rowActions = useMemo<RowActions>(
     () => ({
+      places,
+      place: (itemId, sectionId) => {
+        void mutate({
+          type: "updateWorkItem",
+          workItemId: itemId,
+          iterationId: sectionId === "backlog" ? null : sectionId,
+        });
+        refocusMoved(itemId);
+      },
       menu: itemMenu,
       canMove: capabilities.changeProperties,
       dragStart: (itemId) => setDrag(itemId),
@@ -244,7 +270,7 @@ function ProjectBacklog({ project }: { project: Project }) {
       },
       onOpen: peek.onLinkClick,
     }),
-    [itemMenu, capabilities.changeProperties, peek.onLinkClick],
+    [places, mutate, itemMenu, capabilities.changeProperties, peek.onLinkClick],
   );
   const sectionName = (id: string) => {
     const iteration =
@@ -285,7 +311,7 @@ function ProjectBacklog({ project }: { project: Project }) {
     return (
       <section
         key={id}
-        aria-label={id === "backlog" ? "Backlog" : "Iteration"}
+        aria-label={id === "backlog" ? "Backlog" : "Sprint"}
         className={cn(
           "rounded-xl bg-card shadow-(--shadow-border)",
           over?.section === id && "ring-1 ring-primary/40",
@@ -389,7 +415,7 @@ function ProjectBacklog({ project }: { project: Project }) {
           averageVelocity !== undefined && project.estimateScale !== "none" ? (
             <span
               className="tabular-nums"
-              title="Average completed points of recent iterations"
+              title="Average completed points of recent sprints"
             >
               Velocity {averageVelocity} pts
             </span>
@@ -1127,6 +1153,9 @@ const BacklogRowView = memo(function BacklogRowView({
 type RowActions = {
   menu: ReturnType<typeof useItemMenu>;
   canMove: boolean;
+  // The open sprints and the backlog, which "Move" offers beside the rank.
+  places: { label: string; list: { id: string; name: string }[] } | undefined;
+  place: (itemId: string, sectionId: string) => void;
   dragStart: (itemId: string) => void;
   dragEnd: () => void;
   rank: (sectionId: string, itemId: string, to: RankMove) => void;
@@ -1315,6 +1344,10 @@ const BacklogItem = memo(function BacklogItem({
             index={index}
             count={count}
             where={where}
+            columns={actions.places?.list}
+            columnsLabel={actions.places?.label}
+            column={sectionId}
+            onColumn={(to) => actions.place(item.id, to)}
             onRank={onRank}
           />
         )

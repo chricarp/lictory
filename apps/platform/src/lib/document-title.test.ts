@@ -23,7 +23,7 @@ void test("organization surfaces name the organization", () => {
     title("/northstar/factory/machines"),
     "Machines · Northstar · Lictory",
   );
-  assert.equal(title("/northstar/code"), "Code changes · Northstar · Lictory");
+  assert.equal(title("/northstar/code"), "Changes · Northstar · Lictory");
   assert.equal(title("/northstar/inbox"), "Inbox · Northstar · Lictory");
   assert.equal(title("/northstar/settings"), "Settings · Northstar · Lictory");
   assert.equal(title("/northstar/account"), "Account · Lictory");

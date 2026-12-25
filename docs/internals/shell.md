@@ -50,7 +50,7 @@ row.
   when both parts are on. With one action the button starts it directly.
 - **Projects** holds the project in context (named by the route, or the last
   one visited) with its queues, delivery surfaces, code changes, teams and
-  saved views. With the Factory alone it is Tasks, Board and Code changes,
+  saved views. With the Factory alone it is Tasks, Board and Changes,
   never folded. Its spaces are listed once, first in the Spaces section.
   Organization-level pages keep the last project in context rather than
   dropping the person out of it.
@@ -63,8 +63,9 @@ with the task composer instead: "What should we build?".
 
 - **Set up {organization}** derives progress from the data behind each step.
   Factory members can use their own model or a shared one. Home can tell
-  whether a shared plan is signed in without seeing the account. Members see
-  which steps need an administrator and can start the first task themselves.
+  whether a shared plan is signed in without seeing the account. Members do not
+  see the steps only an administrator can take and can start the first task
+  themselves.
   The checklist leaves Home when complete (`components/shell/home/setup.ts`).
 - **Waiting on you** is the Inbox's queue (questions agents ask
   me, reviews requested, pull requests to approve, page changes to review or
@@ -146,7 +147,7 @@ Module pages live at fixed organization-level segments (`/{org}/channels`,
 `/{org}/search`). They rank above the project segment (`/{org}/{project}`),
 so those words are reserved project keys: the server refuses a project whose
 key would be shadowed by a module page. The addresses did not change when the
-sidebar did: Agents is `/{org}/factory/agents`, Code changes is `/{org}/code`,
+sidebar did: Agents is `/{org}/factory/agents`, Changes is `/{org}/code`,
 and `/{org}/factory` and `/{org}/factory/runners` forward to where their
 content is now, so links in messages and scripts keep working.
 

@@ -229,7 +229,7 @@ test("a person starts an agent from an item, told what it works from and that th
 
   // The dialog has the item filled in, prefills an editable task and says what
   // the agent reads: a draft, which agents would not take on their own.
-  const start = page.getByRole("dialog", { name: "Start an agent session" });
+  const start = page.getByRole("dialog", { name: "Start agent" });
   const worksFrom = start.locator("[data-works-from]");
   await expect(worksFrom).toContainText(
     "Forge works from revision 1 of STW-1, still draft",
@@ -240,10 +240,10 @@ test("a person starts an agent from an item, told what it works from and that th
   const taskField = start.getByLabel("What should it do?");
   await expect(taskField).toHaveValue("Work on STW-1: Partial refunds.");
   await expect(
-    start.getByRole("button", { name: "Start session" }),
+    start.getByRole("button", { name: "Start", exact: true }),
   ).toBeEnabled();
   await taskField.fill("Sketch the endpoint.");
-  await start.getByRole("button", { name: "Start session" }).click();
+  await start.getByRole("button", { name: "Start", exact: true }).click();
   // The session opens in the item's Activity.
   await expect(page).toHaveURL(/\/stw\/items\/STW-1\?tab=activity&session=/i);
   await expect(page.getByText("Sketch the endpoint.").first()).toBeVisible();
@@ -419,12 +419,12 @@ test("a person starts an agent in place from the claim panel, palette, queue and
   await expect(claim.getByText("Agents can claim this now.")).toBeVisible();
   const claimStart = claim.getByRole("button", { name: "Start agent" });
   await claimStart.click();
-  const dialog = page.getByRole("dialog", { name: "Start an agent session" });
+  const dialog = page.getByRole("dialog", { name: "Start agent" });
   await expect(dialog.getByLabel("What should it do?")).toHaveValue(
     expectedTask,
   );
   await expect(
-    dialog.getByRole("button", { name: "Start session" }),
+    dialog.getByRole("button", { name: "Start", exact: true }),
   ).toBeEnabled();
   await expect(page).toHaveURL(new RegExp(`${itemUrl}$`));
   await dialog.getByRole("button", { name: "Cancel" }).click();
@@ -433,7 +433,7 @@ test("a person starts an agent in place from the claim panel, palette, queue and
 
   // 1b. The header's one next action opens the same dialog, and gets the
   // focus back on close.
-  const give = page.getByRole("button", { name: "Give to an agent" });
+  const give = page.getByRole("button", { name: "Start agent" }).first();
   await give.click();
   await expect(dialog).toBeVisible();
   await dialog.getByRole("button", { name: "Cancel" }).click();
@@ -501,7 +501,7 @@ test("a person starts an agent in place from the claim panel, palette, queue and
   // Clicking inside the dialog must not dismiss the peek underneath.
   await dialog.getByLabel("What should it do?").click();
   await expect(peek).toBeVisible();
-  await dialog.getByRole("button", { name: "Start session" }).click();
+  await dialog.getByRole("button", { name: "Start", exact: true }).click();
   await expect(page).toHaveURL(/\/items\/INP-1\?tab=activity&session=/i);
   await expect(page.getByText(expectedTask).first()).toBeVisible();
 });

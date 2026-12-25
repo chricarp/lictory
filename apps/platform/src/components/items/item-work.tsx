@@ -718,11 +718,7 @@ function GiveToAgent({ work }: { work: ItemWork }) {
     <Centered>
       <EmptyState
         illustration="ready"
-        title={
-          state.label.endsWith("is working")
-            ? state.label
-            : "Give this to an agent"
-        }
+        title={state.label.endsWith("is working") ? state.label : "Start agent"}
         action={
           !startable.length && (
             <Button
@@ -868,9 +864,9 @@ function ChangesTab({
   return (
     <>
       {changes.length > 1 && (
-        <Switcher label="Pull request">
+        <Switcher label="Change">
           <DropdownSelect
-            aria-label="Pull request"
+            aria-label="Change"
             value={change.id}
             onValueChange={(id) => view.setTab("changes", { change: id })}
             size="sm"

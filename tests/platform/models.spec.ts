@@ -84,7 +84,9 @@ test("an administrator edits a compatible provider and can pause and restore acc
   await expect(dialog.getByRole("alert")).toContainText("Copy it again");
   await expect(dialog.getByRole("alert")).not.toContainText("an invalid key");
   await dialog.getByLabel("Provider", { exact: true }).click();
-  await page.getByRole("option", { name: "Other", exact: true }).click();
+  await page
+    .getByRole("option", { name: "Your own server", exact: true })
+    .click();
   await expect(dialog.getByLabel("Server address")).toBeVisible();
   await expect(dialog.getByLabel(/API key/)).toHaveValue("");
   await dialog.getByRole("button", { name: "Cancel" }).click();

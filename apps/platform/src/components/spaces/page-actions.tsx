@@ -324,10 +324,10 @@ function NewPageDialog({
         />
         {listsIteration && project && iterations.length > 0 && (
           <Field
-            label="Iteration"
+            label="Sprint"
             htmlFor={iterationFieldId}
             optional
-            hint="The page lists this iteration’s work, live."
+            hint="The page lists this sprint’s work, live."
           >
             <DropdownSelect
               id={iterationFieldId}

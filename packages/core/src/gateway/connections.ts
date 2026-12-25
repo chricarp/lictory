@@ -497,7 +497,7 @@ async function assertCanStoreSecrets(db: Database | Tx) {
 const refusedBy = (row: Definition, problem: string) =>
   new DomainError(
     "validation",
-    `${row.provider === "self-hosted" ? "Your model server" : providerFacts[row.provider].label} cannot be used like this. ${problem}`,
+    `${providerFacts[row.provider].label} cannot be used like this. ${problem}`,
     undefined,
     "provider_refused",
   );

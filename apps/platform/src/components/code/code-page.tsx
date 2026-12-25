@@ -101,7 +101,7 @@ export function CodePage() {
   const phone = usePhone();
   const header = (tabs?: React.ReactNode) => (
     <PageHeader
-      title="Code changes"
+      title="Changes"
       icon={<GitPullRequest />}
       tabs={tabs}
       actions={
@@ -146,9 +146,9 @@ export function CodePage() {
     );
   const tabs = (
     <PageTabs
-      label="Code changes view"
+      label="Changes view"
       tabs={[
-        { value: "pull-requests", label: "Pull requests" },
+        { value: "pull-requests", label: "Changes" },
         { value: "issues", label: "Issues" },
         { value: "repositories", label: "Repositories" },
       ]}
@@ -352,15 +352,15 @@ function PullRequests() {
       )}
       <div className="min-h-0 flex-1 overflow-y-auto">
         {!complete && rows.length === 0 ? (
-          <LoadingState label="Loading pull requests" />
+          <LoadingState label="Loading changes" />
         ) : shown.length === 0 ? (
-          <EmptyState title={`No ${state} pull requests`}>
+          <EmptyState title={`No ${state} changes`}>
             {(who === "mine" || who === "review") &&
               "Set your code host login in Organization settings → Code hosts."}
           </EmptyState>
         ) : (
           <ul
-            aria-label="Pull requests"
+            aria-label="Changes"
             className={cn(column, "divide-y divide-border/70")}
           >
             {shown.map((p) => (

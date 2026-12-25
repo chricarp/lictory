@@ -39,9 +39,9 @@ export const pageTemplates: Record<
     description: "What went well, what did not, and actions to take.",
   },
   "iteration-notes": {
-    name: "Iteration notes",
+    name: "Sprint notes",
     description:
-      "Goal, the iteration's live work list, risks, notes and a short retrospective.",
+      "Goal, the sprint's live work list, risks, notes and a short retrospective.",
   },
 };
 

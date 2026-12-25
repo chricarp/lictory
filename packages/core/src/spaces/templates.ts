@@ -3,9 +3,10 @@ import {
   canonicalizeDocument,
   type PageNode,
 } from "@lictory/core/spaces/document/canonical";
-import type {
-  PageTemplateContext,
-  PageTemplateKind,
+import {
+  pageTemplateKinds,
+  type PageTemplateContext,
+  type PageTemplateKind,
 } from "@lictory/core/spaces/template-catalog";
 
 // Starting documents for new pages: small, opinionated structures built
@@ -150,16 +151,14 @@ function content(kind: PageTemplateKind, context: PageTemplateContext): Node[] {
         hint(
           "Actions as tasks, each with an owner. Turn one into a work item once this page is published.",
         ),
-        ...workList("iteration", context, "Work in the iteration"),
+        ...workList("iteration", context, "Work in the sprint"),
       ];
     case "iteration-notes":
       return [
         h(2, "Goal"),
         context.goal?.trim()
           ? p(context.goal.trim())
-          : hint(
-              "What this iteration should achieve, in one or two sentences.",
-            ),
+          : hint("What this sprint should achieve, in one or two sentences."),
         ...(workList("iteration", context).length
           ? [h(2, "Work"), ...workList("iteration", context)]
           : []),
@@ -173,7 +172,7 @@ function content(kind: PageTemplateKind, context: PageTemplateContext): Node[] {
         h(3, "What went well"),
         hint("What to keep doing."),
         h(3, "What to change"),
-        hint("What to try differently next iteration."),
+        hint("What to try differently next sprint."),
         h(2, "Follow-ups"),
         hint("Follow-ups as tasks, each with an owner."),
       ];
@@ -191,6 +190,15 @@ export function templateDocument(
 ): PageNode {
   return canonicalizeDocument({ type: "doc", content: content(kind, context) });
 }
+
+/** Every prompt of the templates, for the editor to know one by its text. */
+export const templateHints: ReadonlySet<string> = new Set(
+  pageTemplateKinds.flatMap((kind) =>
+    content(kind, {}).flatMap(({ content: [only] = [] }) =>
+      only?.text && only.marks?.length ? [only.text] : [],
+    ),
+  ),
+);
 
 /** The template as `createPage`'s `content`. */
 export function templatePageContent(

@@ -13,7 +13,7 @@ import type {
 export const codePalette: PaletteProvider = {
   id: "code",
   part: "factory",
-  group: "Pull requests",
+  group: "Changes",
   useEntries: (query) => {
     const { organization } = useWorkspace();
     const open = useCodeList("codePullRequest", "open");

@@ -924,7 +924,7 @@ test("epic and story refinement: create, review, block, branch, PR, approve, sta
   const toggle = discussionsToggle(page);
   if ((await toggle.getAttribute("aria-expanded")) === "true")
     await toggle.click();
-  await expect(page.getByText("1 / 1 approved")).toBeVisible();
+  await expect(page.getByText("1/1 approved")).toBeVisible();
   // An applied review is the record of who approved which result: it
   // offers no deletion, and it keeps the automatic branch cleanup activity.
   await page.goto(prUrl);
@@ -954,7 +954,7 @@ test("epic and story refinement: create, review, block, branch, PR, approve, sta
     .getByRole("textbox", { name: "Change summary" })
     .fill("Bound the amount");
   await page.getByRole("button", { name: /Save revision 4/ }).click();
-  await expect(page.getByText("0 / 1 approved")).toBeVisible();
+  await expect(page.getByText("0/1 approved")).toBeVisible();
   // The author's card says whose approval went outdated, not only "0/1".
   await expect(
     page.getByRole("region", { name: "Item workflow" }),
@@ -1037,7 +1037,7 @@ test("epic and story refinement: create, review, block, branch, PR, approve, sta
     .getByRole("region", { name: "Item workflow" })
     .getByRole("button", { name: "Approve revision 4" })
     .click();
-  await expect(page.getByText("1 / 1 approved")).toBeVisible();
+  await expect(page.getByText("1/1 approved")).toBeVisible();
   await expect(
     page.getByRole("button", { name: "Refinement: Ready" }).first(),
   ).toBeVisible();

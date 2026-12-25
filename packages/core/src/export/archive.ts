@@ -445,7 +445,7 @@ const workItemCsvHeader = [
   "Estimate",
   "Assignee",
   "Team",
-  "Iteration",
+  "Sprint",
   "Milestone",
   "Parent",
   "Labels",

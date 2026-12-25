@@ -4155,7 +4155,7 @@ export async function applyMutation(
         roster.iterations.find(
           (i) => i.id === iterationId && i.projectId === projectId,
         ),
-        "The iteration is unavailable in this project.",
+        "The sprint is unavailable in this project.",
       );
       requireStep(iterationMachine, found.state, "plan", "validation");
       return found;
@@ -7229,7 +7229,7 @@ export async function iterationReport(
             ),
           )
       )[0],
-      "The iteration is unavailable.",
+      "The sprint is unavailable.",
     );
     const { series, totals } = await iterationReportRows(
       tx,

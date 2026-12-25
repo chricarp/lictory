@@ -327,7 +327,7 @@ function AdminOverview() {
 function AiProviderSection({ ai }: { ai: Overview["ai"] }) {
   const line = (d: Overview["ai"]["text"], none: string) =>
     d.state === "configured"
-      ? `${d.label}${d.hosting === "self-hosted" ? " (self-hosted)" : ""} · ${d.model || "default model"}`
+      ? `${d.label}${d.hosting === "self-hosted" ? " (your own server)" : ""} · ${d.model || "default model"}`
       : d.state === "invalid"
         ? "Misconfigured"
         : none;

@@ -798,7 +798,7 @@ const waitingCapability = defineCapability({
 
 const startSessionCapability = defineCapability({
   name: "startAgentSession",
-  title: "Start agent session",
+  title: "Start agent",
   description:
     "Ask an agent to do a task. Hosted agents work in Lictory. Coding agents wait for a repository and an available machine. `prompt` says what to do; `workItemId` names the work item (its key becomes the default branch), which moves to In Progress, yours if nobody has it, when its scope is agreed; `repositoryUrl` (https or ssh, no credentials) and `baseBranch` say where the code is. You need to own the agent or the agent must be shared. With `channelId` (and optionally `threadRootMessageId`) the session's live card, its approval requests and the agent's answers are posted in that thread, and replies there by you or the agent's owner steer it; you must be able to post in the channel. Retrying with the same `mutationId` returns the same session.",
   kind: "command",

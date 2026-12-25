@@ -295,8 +295,8 @@ function NewConversation({ toolbar }: { toolbar: ReactNode }) {
       icon: <Zap className="size-4" />,
       title: team ? `How is ${team.name} doing?` : "Sprint status",
       prompt: team
-        ? `Summarize the active iteration for ${team.name}: progress, risks and blocked items.`
-        : "Summarize the active iteration: progress, risks and blocked items.",
+        ? `Summarize the active sprint for ${team.name}: progress, risks and blocked items.`
+        : "Summarize the active sprint: progress, risks and blocked items.",
       send: true,
     },
   ].slice(0, 4);

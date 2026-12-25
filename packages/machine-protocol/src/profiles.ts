@@ -236,7 +236,7 @@ export const providerFacts: Record<ModelProvider, ProviderFacts> = {
     secretHint: "API key",
   },
   "self-hosted": {
-    label: "Self-hosted",
+    label: "Your own server",
     wires: ["openai-chat", "openai-responses", "anthropic-messages"],
     baseUrl: null,
     baseUrlHint: "http://<host>:8000/v1",

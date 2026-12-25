@@ -227,15 +227,19 @@ evidence that agents' work is done is never recorded by an agent.
 
 `evaluateDefinitionOfDone` (`claims/definition-of-done.ts`) is pure: checks,
 code evidence, the reviewer agent and sign-offs in, one result per check
-out. It is evaluated for native items in progress or claimed and projected as
-`doneEvaluation` in the item's scope. A Done item leaves the projection; the
+out. It is evaluated for native items in progress or claimed, and for items
+whose pull request merged before anybody started them. It is
+projected as `doneEvaluation` in the item's scope. A Done item leaves the projection; the
 `definition_of_done_passed` activity that moved it keeps each check (with its
 evidence sentence) and the pull requests it read, and the item and its pull
 requests show that record while the item stays in that Done. When every check passes (and there is
 at least one), the item moves to the project's first Done status through
 `updateWorkItem`, attributed to the accountable person (the live claim's
-owner, else the assignee) with `automation: definition_of_done`, and records
-the delivered revision. A passing item that cannot move says why (`held`):
+owner, else the assignee, else who opened the merged pull request) with
+`automation: definition_of_done`, and records
+the delivered revision. An item whose checks
+completed it once and that a person moved back before "started" is not moved
+again: that was their decision. A passing item that cannot move says why (`held`):
 no accepted scope, nobody accountable, or the accountable person cannot
 change properties. An empty definition means people always move work to Done
 themselves.

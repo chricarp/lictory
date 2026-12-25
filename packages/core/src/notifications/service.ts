@@ -185,6 +185,73 @@ export const notificationReadable = sql`(${s.notification.spaceId} is null or ex
   and (${s.notification.kind} not in (${partKinds("factory")})
     or ${partOn(s.notification.organizationId, "factory")})`;
 
+// A review request asks nothing any more once the review was decided or
+// withdrawn, or its item or change no longer waits for one: it reads as
+// read, as the entry left Waiting on you. Derived from the review itself, so
+// a decision that beats the fan-out counts too.
+const detailId = (key: string) =>
+  sql`${s.notification.detail}->>${sql.raw(`'${key}'`)}`;
+const requestOver = sql<boolean>`(case ${s.notification.kind}
+  when 'review_requested' then exists (
+    select 1 from ${s.review} r
+    where r.organization_id = ${s.notification.organizationId}
+      and r.id = ${detailId("reviewId")}
+      and (r.status not in ('requested', 'in_progress') or not exists (
+        select 1 from ${s.review} o
+        where o.organization_id = r.organization_id
+          and o.work_item_id = r.work_item_id
+          and o.responsibility = r.responsibility
+          and o.status in ('requested', 'in_progress')
+          and o.revision_id = (
+            select v.id from ${s.specificationRevision} v
+            where v.organization_id = o.organization_id
+              and v.work_item_id = o.work_item_id
+            order by v.number desc limit 1))))
+  when 'pull_request_review_requested' then exists (
+    select 1 from ${s.specificationPullRequest} p
+    where p.organization_id = ${s.notification.organizationId}
+      and p.id = ${detailId("pullRequestId")}
+      and (p.status = 'merged' or p.deleted_at is not null or exists (
+        select 1 from ${s.pullRequestReview} r
+        join ${s.discipline} d
+          on d.organization_id = r.organization_id and d.id = r.discipline_id
+        where r.organization_id = p.organization_id
+          and r.pull_request_id = p.id
+          and r.decision is not null
+          and d.name = ${detailId("responsibility")})))
+  when 'suggestion_review_requested' then exists (
+    select 1 from ${s.suggestion} x
+    where x.organization_id = ${s.notification.organizationId}
+      and x.id = ${detailId("suggestionId")}
+      and (x.status in ('merged', 'closed') or exists (
+        select 1 from ${s.suggestionDecision} d
+        where d.organization_id = x.organization_id
+          and d.suggestion_id = x.id
+          and d.reviewer_id = ${s.notification.userId}
+          and d.superseded_at is null) or not exists (
+        select 1 from ${s.suggestionReviewer} r
+        where r.organization_id = x.organization_id
+          and r.suggestion_id = x.id
+          and r.user_id = ${s.notification.userId}
+          and r.withdrawn_at is null)))
+  when 'page_review_requested' then exists (
+    select 1 from ${s.pagePullRequest} p
+    where p.organization_id = ${s.notification.organizationId}
+      and p.id = ${detailId("pullRequestId")}
+      and (p.status = 'merged' or p.deleted_at is not null or exists (
+        select 1 from ${s.pagePullRequestReview} r
+        where r.organization_id = p.organization_id
+          and r.pull_request_id = p.id
+          and r.reviewer_id = ${s.notification.userId}
+          and r.stale_at is null
+          and r.withdrawn_at is null) or not exists (
+        select 1 from ${s.pagePullRequestReviewer} asked
+        where asked.organization_id = p.organization_id
+          and asked.pull_request_id = p.id
+          and asked.user_id = ${s.notification.userId})))
+  else false end)`;
+const unreadNow = sql`${s.notification.readAt} is null and not ${requestOver}`;
+
 // Every read and write is scoped to the authenticated user and, through the
 // member join, to organizations they still belong to.
 export function createNotificationService(db: Database) {
@@ -227,7 +294,7 @@ export function createNotificationService(db: Database) {
       if (q.status === "archived")
         where.push(sql`${s.notification.archivedAt} is not null`);
       else where.push(isNull(s.notification.archivedAt));
-      if (q.status === "unread") where.push(isNull(s.notification.readAt));
+      if (q.status === "unread") where.push(unreadNow);
       if (q.before) {
         const [at, id] = q.before.split("|");
         const date = new Date(at ?? "");
@@ -245,6 +312,7 @@ export function createNotificationService(db: Database) {
       const rows = await db
         .select({
           n: s.notification,
+          over: requestOver,
           orgSlug: s.organization.slug,
           orgName: s.organization.name,
           actorName: s.user.name,
@@ -261,7 +329,7 @@ export function createNotificationService(db: Database) {
         .limit(q.limit + 1);
       const page = rows.slice(0, q.limit);
       const items: NotificationItem[] = page.map(
-        ({ n, orgSlug, orgName, actorName }) => ({
+        ({ n, over, orgSlug, orgName, actorName }) => ({
           id: n.id,
           organizationId: n.organizationId,
           organizationSlug: orgSlug,
@@ -273,7 +341,8 @@ export function createNotificationService(db: Database) {
           teamId: n.teamId,
           workItemId: n.workItemId,
           detail: n.detail,
-          readAt: n.readAt?.toISOString() ?? null,
+          readAt:
+            (n.readAt ?? (over ? n.createdAt : null))?.toISOString() ?? null,
           archivedAt: n.archivedAt?.toISOString() ?? null,
           createdAt: n.createdAt.toISOString(),
         }),
@@ -301,7 +370,7 @@ export function createNotificationService(db: Database) {
         .where(
           and(
             eq(s.notification.userId, userId),
-            isNull(s.notification.readAt),
+            unreadNow,
             isNull(s.notification.archivedAt),
             notInArray(s.notification.kind, [...waitingKinds]),
             notificationReadable,
