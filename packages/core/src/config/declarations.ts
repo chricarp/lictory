@@ -103,10 +103,10 @@ export const declarations: readonly Declaration[] = [
     name: "SHUTDOWN_TIMEOUT_MS",
     group: "Runtime",
     services: ["api"],
-    default: "`25000`",
+    default: "`25000` (`240000` in Compose)",
     value: { type: "integer" },
     description:
-      "How long the API drains requests after SIGTERM before it stops.",
+      "How long the API waits for streaming model replies and requests after SIGTERM, in milliseconds. Keep the container stop grace period longer.",
   },
   {
     name: "PLATFORM_DIST_DIR",
@@ -144,7 +144,7 @@ export const declarations: readonly Declaration[] = [
     services: ["api"],
     default: "Live workspaces off",
     description:
-      "Separate domain for live session workspaces. Point its wildcard at the API. See [live workspaces](../internals/factory.md#live-workspaces).",
+      "Separate domain for live session workspaces. Point its wildcard at the API. In Compose, WORKSPACE_TLS names the directory with workspace.caddy, the certificate and the private key. See [live workspaces](../internals/factory.md#live-workspaces).",
   },
   {
     name: "BETTER_AUTH_URL",
@@ -639,6 +639,13 @@ export const declarations: readonly Declaration[] = [
       "Lets connectors (remote MCP servers an organization gives its agents) reach loopback and private-network addresses (10/8, 172.16/12, 192.168/16, 100.64/10, fc00::/7, single-label and `.internal`/`.local`/`.lan` names), and plain http there, for MCP servers on your LAN. Link-local and cloud metadata addresses stay refused. See docs/internals/agents-at-work.md#connectors.",
   },
   {
+    name: "LICTORY_MACHINE_SERVICE_IMAGE",
+    group: "Integrations",
+    services: ["api"],
+    description:
+      "Docker machine image served by the installer. Compose supplies the release’s MACHINE_IMAGE digest. In development, set this to a locally built image.",
+  },
+  {
     name: "MACHINE_LEASE_SECONDS",
     group: "Integrations",
     services: server,
@@ -650,7 +657,7 @@ export const declarations: readonly Declaration[] = [
   {
     name: "MACHINE_PARK_SECONDS",
     group: "Integrations",
-    services: ["api"],
+    services: server,
     default: "`300`",
     value: { type: "integer", minimum: 1 },
     description:

@@ -2360,8 +2360,8 @@ summary() {
   fi
   local next=2
   if [ -z "$(setting LICTORY_AI_PROVIDER)$(setting OPENAI_API_KEY)" ]; then
-    say "${ind}2. Connect an AI model: sudo lictory ai setup (or $url/admin/ai)."
-    say "${ind}   Lictory opens for its members once it is connected."
+    say "${ind}2. For Work & Spaces, connect an AI model: sudo lictory ai setup (or $url/admin/ai)."
+    say "${ind}   Factory machines use the connections in Organization settings > Models."
     next=3
   fi
   say "${ind}${next}. Open the admin console at $url/admin to invite people, create accounts and"
@@ -2434,7 +2434,7 @@ cmd_admin() {
       [ -z "$admin_email_created" ] || {
         note "Next: sign in at $(platform_url) as $admin_email_created, then open $(platform_url)/admin."
         [ -n "$(setting LICTORY_AI_PROVIDER)$(setting OPENAI_API_KEY)" ] ||
-          note "Connect an AI model: sudo lictory ai setup (or $(platform_url)/admin/ai)."
+          note "For Work & Spaces, connect an AI model: sudo lictory ai setup (or $(platform_url)/admin/ai)."
       }
       ;;
     status)
@@ -3259,7 +3259,7 @@ cmd_ai() {
         return "$ai_status"
       fi
       case "$(admin_value '.text.state')" in
-        disabled) die "No AI model is connected, so Lictory shows its setup screen. Connect one: sudo lictory ai setup" 1 ;;
+        disabled) die "No AI model is connected for Work & Spaces. Factory machines can run without it. Connect one: sudo lictory ai setup" 1 ;;
         "") die "$(admin_message)" ;;
       esac
       ai_report
@@ -4482,12 +4482,11 @@ cmd_doctor() {
       done
       [ "$(printf '%s' "$status_json" | jq -r .healthy)" = true ] ||
         check_warn "Not every service runs the release's images: sudo lictory config apply re-activates $version."
-      # Lictory opens for its members only once a model is connected.
       if admin_call ai-status </dev/null; then
         case "$(admin_value '.text.state')" in
           configured) check_ok "AI model: $(ai_describe .text)" ;;
           invalid) check_fail "The AI model settings cannot be used: $(admin_value '.text.problems | join(" ")') (sudo lictory ai setup)" ;;
-          *) check_fail "No AI model is connected, so Lictory shows its setup screen: sudo lictory ai setup" ;;
+          *) check_warn "Factory machines can run without an installation model. For Work & Spaces, run sudo lictory ai setup" ;;
         esac
       else
         check_warn "Could not read the AI settings ($(admin_message)): sudo lictory ai status"

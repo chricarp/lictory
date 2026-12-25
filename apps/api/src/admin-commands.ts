@@ -20,6 +20,8 @@ import {
   refreshAiState,
   saveAiSettings,
 } from "@lictory/core/domain/ai-settings";
+import { setOrganizationParts } from "@lictory/core/domain/parts";
+import { createRunnerRegistration } from "@lictory/core/factory/runners";
 import { closeDatabase, db } from "@lictory/core/db";
 import * as s from "@lictory/core/db/schema";
 import {
@@ -56,7 +58,7 @@ const VALUE_OPTIONS = new Set([
   "admin-email",
   "role",
 ]);
-const FLAG_OPTIONS = new Set(["json", "password-stdin", "admin"]);
+const FLAG_OPTIONS = new Set(["json", "password-stdin", "admin", "trial"]);
 
 function parse(args: string[]): Parsed {
   const parsed: Parsed = {
@@ -197,6 +199,7 @@ type Result = { json: Record<string, unknown>; text: string; code?: number };
 const COMMAND_OPTIONS: Record<string, Set<string>> = {
   status: new Set(["json"]),
   setup: new Set([
+    "trial",
     "json",
     "password-stdin",
     "organization",
@@ -278,6 +281,9 @@ async function run(command: string, parsed: Parsed): Promise<Result> {
       };
     }
     case "setup": {
+      const trial = parsed.flags.has("trial");
+      if (trial && !parsed.flags.has("json"))
+        throw new Usage("--trial requires --json.");
       noArguments(parsed, command);
       const result = await setUpInstance(db, {
         organization: {
@@ -298,8 +304,23 @@ async function run(command: string, parsed: Parsed): Promise<Result> {
           password: await readPassword(parsed, "LICTORY_ADMIN_PASSWORD"),
         },
       });
+      let machineToken: string | undefined;
+      if (trial) {
+        await setOrganizationParts(db, result.user.id, result.organization.id, {
+          factory: true,
+          work: false,
+        });
+        const registration = await createRunnerRegistration(
+          db,
+          result.user.id,
+          result.organization.id,
+          { personal: true },
+        );
+        machineToken = registration.token;
+      }
       return {
         json: {
+          machineToken,
           user: result.user,
           organization: {
             id: result.organization.id,

@@ -10,14 +10,16 @@ choice:
 The installation model is the default for Litto, reviews, summaries and
 agents in Lictory. Organization administrators can choose a shared API
 key instead in **Organization settings → Models**. Without either model,
-Litto asks for setup. Organization settings and Factory remain available.
+Litto asks for setup. Organization settings and Factory remain available. With
+neither, `lictory doctor` warns and `lictory ai check` reports the missing
+connection.
 
 In **/admin/ai**, decide whether agents on machines may use the installation
 model. Their calls can incur charges on your account. Access starts off.
 You can change this permission even when the environment supplies the
 model. Dictation is optional and stays the same across organizations.
 
-## Supported providers## Supported providers
+## Supported providers
 
 ### Language models
 

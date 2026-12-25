@@ -210,6 +210,13 @@ export function containerHost(input: {
   let tools: Promise<string> | null = null;
   async function fillTools(): Promise<string> {
     const volume = toolsOf(await idOf(config.LICTORY_MACHINE_IMAGE));
+    if (process.env.LICTORY_MACHINE_CONTAINER)
+      await call([
+        "volume",
+        "create",
+        `--label=${LABEL}.holder=${nodeId}`,
+        volume,
+      ]);
     // An empty volume starts as a copy of what the image has there.
     await must(
       [
@@ -548,7 +555,8 @@ export function containerHost(input: {
         );
       await pull(config.LICTORY_MACHINE_IMAGE);
       // Finds out now, not in the first job, whether this machine can hold a job to its limits.
-      const id = `check-${nodeId}-${process.pid}`;
+      // Two machines joining the same daemon can have the same PID.
+      const id = `check-${nodeId}-${crypto.randomUUID()}`;
       const network = await connect(
         id,
         config.LICTORY_MACHINE_EGRESS !== "open",

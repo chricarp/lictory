@@ -162,6 +162,20 @@ COPY --from=node-target /usr/local/bin/node /usr/local/bin/node
 RUN groupadd --gid 1000 node \
  && useradd --uid 1000 --gid node --shell /bin/bash --create-home node
 
+# The laptop machine uses the daemon on the computer, never a nested daemon.
+FROM docker:29-cli@sha256:cc8dfc3346c62e18fef4a763004e6a4a09edbe23c2796b5a531bc416fea27439 AS docker-client
+FROM node-target AS machine
+RUN apt-get update && apt-get install -y --no-install-recommends ca-certificates git git-lfs openssh-client util-linux \
+ && rm -rf /var/lib/apt/lists/*
+COPY --from=docker-client /usr/local/bin/docker /usr/local/bin/docker
+COPY --from=docker-client /usr/local/libexec/docker/cli-plugins/docker-buildx /usr/local/libexec/docker/cli-plugins/docker-buildx
+WORKDIR /opt/lictory
+RUN --mount=type=bind,from=machine-build,source=/src/apps/machine/dist,target=/bundle \
+    tar -xzf /bundle/machine.tar.gz && node machine.mjs version
+ENV HOME=/machine LICTORY_MACHINE_DIR=/machine LICTORY_MACHINE_UPDATES=false LICTORY_MACHINE_CONTAINER=1
+ENTRYPOINT ["node", "/opt/lictory/machine.mjs"]
+CMD ["start"]
+
 # API, worker and collaboration service: node apps/api/dist/index.js |
 # node apps/worker/dist/index.js | node apps/collaboration/dist/index.js
 FROM runtime AS api

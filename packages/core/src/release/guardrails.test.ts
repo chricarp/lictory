@@ -71,7 +71,8 @@ void test("releases are pinned by digest in the configured registry", () => {
   const file = releaseFile(stable(), images());
   assert.match(file, /^LICTORY_VERSION=1\.5\.0$/m);
   assert.match(file, /^LICTORY_CHANNEL=stable$/m);
-  assert.equal(file.trim().split("\n").length, 8);
+  assert.ok(file.includes(`MACHINE_IMAGE=${images().machine}\n`));
+  assert.equal(file.trim().split("\n").length, 9);
 });
 
 void test("builds embed the release version and no installation origins", () => {

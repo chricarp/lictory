@@ -52,19 +52,23 @@ install`), laptop-sized PostgreSQL settings and `BACKUP_TARGET=none`.
   zero-cache's initial sync, roles again (the API needs grants on Zero's
   tables), then the API, worker, collaboration service and proxy. Then it
   creates the first administrator with `admin.js setup` and saves the
-  credentials in `~/lictory-try/administrator.txt`.
+  credentials in `~/lictory-try/administrator.txt`. A new trial starts in
+  Factory and connects one personal machine on the Compose egress network.
+  Only the machine mounts the Docker socket. Its state and each sandbox live
+  in separate Docker volumes. Connect an installation model and enable
+  Work & Spaces in Organization settings → General to try both parts.
 - Port 80 (8080 and up when it is taken or Docker is rootless) and Mailpit on
   8025 (or the next free port), both on `127.0.0.1`.
 - Running it again reuses `.env`, replaces the image digests with the newest
   release's and migrates, waits for the running zero-cache to replicate the
   migration (as `deploy.sh` does), then replaces the services: the trial
   upgrades in place. It writes `trial` into the trial directory:
-  `trial stop` stops it and `trial remove` runs
-  `docker compose -p lictory-try down --volumes --rmi all` there, without the
+  `trial stop` stops the machine and services. `trial remove` removes the
+  machine and runs `docker compose -p lictory-try down --volumes` there, without the
   shell's `COMPOSE_FILE`, `COMPOSE_PROFILES`, `COMPOSE_ENV_FILES` and
   `COMPOSE_PATH_SEPARATOR`, and only after that succeeds deletes the directory
   (by default `~/lictory-try`) with `.env`, `administrator.txt` and the other
-  saved files. The launcher prints both commands for the selected directory.
+  saved files. Docker keeps shared images. The launcher prints both commands for the selected directory.
 - A `LICTORY_ADMIN_PASSWORD` the server would refuse (fewer than 10 or more
   than 64 characters, or spaces) stops the launcher before it downloads or
   starts anything.
@@ -220,8 +224,9 @@ when a step fails). Elsewhere (`--yes`, pipes, CI) it prints plain text;
 It ends with **Next steps**: the address, the admin console
 (`https://<host>/admin`) and, when no AI provider is set in the environment,
 how to connect a language model (`sudo lictory ai setup` or
-`https://<host>/admin/ai`). Organizations can also choose a shared key in
-Organization settings → Models. Without a model, Litto asks for setup.
+`https://<host>/admin/ai`). It is the default for Work & Spaces. Organizations
+can also choose a shared key in Organization settings → Models, and Factory
+works with those connections alone.
 
 | TLS mode         | Who terminates TLS              | Notes                                                                                                                       |
 | ---------------- | ------------------------------- | --------------------------------------------------------------------------------------------------------------------------- |

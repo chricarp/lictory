@@ -1,6 +1,9 @@
 import type { Context } from "hono";
 import { RECHECK_MS, watchSignals } from "@lictory/core/factory/signals";
 
+const shutdown = new AbortController();
+export const closeLongPolls = () => shutdown.abort();
+
 // Long-polls `check` until it yields or the wait ends. A watch on Factory
 // signals matching `match` is set before each check, so what commits while
 // the check runs wakes the wait; while the process's signal connection is
@@ -17,8 +20,9 @@ export async function poll<T>(
   match: Parameters<typeof watchSignals>[0],
 ) {
   const deadline = Date.now() + seconds * 1000;
-  const abort = c.req.raw.signal;
+  const abort = AbortSignal.any([c.req.raw.signal, shutdown.signal]);
   for (;;) {
+    if (abort.aborted) return null;
     const watch = watchSignals(match);
     try {
       const result = await check();

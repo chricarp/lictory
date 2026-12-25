@@ -12,7 +12,7 @@
 // COLLABORATION_PORT, the website SITE_URL's port, and zero-cache is
 // expected on LICTORY_DEV_ZERO_PORT. `bun run dev:env` sets them all for a
 // second checkout. See docs/operations/development.md.
-import { spawn, type ChildProcess } from "node:child_process";
+import { execFileSync, spawn, type ChildProcess } from "node:child_process";
 import { existsSync } from "node:fs";
 import { bunMismatch } from "./bun-version";
 
@@ -272,6 +272,10 @@ async function checkZeroCacheReachesApi() {
   lines.push('See "Troubleshooting" in docs/operations/development.md.', "");
   console.error(lines.join("\n"));
 }
+
+execFileSync("bun", ["run", "--cwd", "apps/machine", "build"], {
+  stdio: "inherit",
+});
 
 const services: [string, string, string[], NodeJS.ProcessEnv][] = [
   [

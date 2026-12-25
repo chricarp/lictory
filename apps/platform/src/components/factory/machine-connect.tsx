@@ -10,6 +10,7 @@ import { factoryPaths } from "@lictory/platform/components/factory/paths";
 import { useWorkspace } from "@lictory/platform/components/workspace/provider";
 import { Link } from "@lictory/platform/lib/navigation";
 
+type Location = "server" | "docker";
 type Registration = { id: string; token: string; expiresAt: string };
 export function ConnectMachine({
   machines,
@@ -19,8 +20,11 @@ export function ConnectMachine({
   onClose: () => void;
 }) {
   const { organization, isAdmin } = useWorkspace();
+  const [location, setLocation] = useState<Location>(() =>
+    /Macintosh|Windows/.test(navigator.userAgent) ? "docker" : "server",
+  );
   const [scope, setScope] = useState<"organization" | "personal">(
-    isAdmin ? "organization" : "personal",
+    isAdmin && location === "server" ? "organization" : "personal",
   );
   const [registration, setRegistration] = useState<Registration>();
   const [pending, setPending] = useState(false);
@@ -82,21 +86,43 @@ export function ConnectMachine({
       ) : registration ? (
         <Install
           key={registration.id}
+          docker={location === "docker"}
           registration={registration}
           onRenew={create}
           pending={pending}
         />
       ) : (
         <div className="space-y-4 text-[13px] leading-5">
-          <p>
-            Agents run in containers with Docker or Podman. The installer sets
-            up a service on Linux with systemd, Git and Docker.
-          </p>
+          <RadioCards<Location>
+            legend="Where will it run?"
+            name="machine-location"
+            value={location}
+            disabled={pending}
+            onChange={(next) => {
+              setLocation(next);
+              setScope(
+                isAdmin && next === "server" ? "organization" : "personal",
+              );
+            }}
+            options={[
+              {
+                value: "server",
+                label: "A Linux server",
+                description: "A service that stays online",
+              },
+              {
+                value: "docker",
+                label: "This computer (Docker)",
+                description: "While Docker is running",
+              },
+            ]}
+          />
           {isAdmin ? (
             <RadioCards
               legend="Whose agents can run here?"
               name="machine-scope"
               columns={2}
+              disabled={pending}
               value={scope}
               onChange={setScope}
               options={[
@@ -127,10 +153,12 @@ export function ConnectMachine({
 }
 
 function Install({
+  docker,
   registration,
   onRenew,
   pending,
 }: {
+  docker: boolean;
   registration: Registration;
   onRenew: () => void;
   pending: boolean;
@@ -156,15 +184,19 @@ function Install({
       </div>
     );
   const url = window.location.origin;
-  const command = manual
-    ? `lictory-machine connect --url ${url} --token ${registration.token} && lictory-machine start`
-    : `curl -fsSL ${url}/api/machine/install.sh | sudo sh -s -- ${registration.token}`;
+  const command = docker
+    ? `curl -fsSL ${url}/api/machine/docker.sh | sh -s -- ${registration.token}`
+    : manual
+      ? `lictory-machine connect --url ${url} --token ${registration.token} && lictory-machine start`
+      : `curl -fsSL ${url}/api/machine/install.sh | sudo sh -s -- ${registration.token}`;
   return (
     <div className="space-y-3 text-[13px] leading-5">
       <p>
-        {manual
-          ? "With lictory-machine installed, run this in a terminal. For Podman, set LICTORY_MACHINE_RUNTIME=podman first."
-          : "Run this on the Linux machine with systemd, Git and Docker. It installs and starts the service."}
+        {docker
+          ? "Run this in a terminal with Docker running. On Windows, use WSL. The machine controls Docker on this computer. Agents run in separate containers."
+          : manual
+            ? "With lictory-machine installed, run this in a terminal. For Podman, set LICTORY_MACHINE_RUNTIME=podman first."
+            : "Run this on the Linux machine with systemd, Git and Docker. It installs and starts the service."}
       </p>
       <CommandBlock
         label={manual ? "Connect and start" : "Install and connect"}
@@ -184,9 +216,11 @@ function Install({
       </p>
       <div className="flex flex-wrap items-center justify-between gap-2">
         <span role="status">Waiting for the machine…</span>
-        <Button variant="ghost" size="sm" onClick={() => setManual(!manual)}>
-          {manual ? "Use the installer" : "Already installed?"}
-        </Button>
+        {!docker && (
+          <Button variant="ghost" size="sm" onClick={() => setManual(!manual)}>
+            {manual ? "Use the installer" : "Already installed?"}
+          </Button>
+        )}
       </div>
     </div>
   );
