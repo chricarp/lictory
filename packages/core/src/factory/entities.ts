@@ -122,7 +122,9 @@ export function agentEntity(row: AgentRow) {
     model: row.model,
     // The model connection its owner chose; null: any that fits. Absent on
     // projections written before connections existed.
-    modelConnectionId: row.modelConnectionId as string | null | undefined,
+    modelConnectionId: row.modelConnectionId,
+    toolOptions: row.toolOptions,
+    runtimeMode: row.runtimeMode,
     // The one agent of a fleet it points at (`FleetReport`): the fleet
     // decides harness, model and limits, and runs this one or none.
     fleetAgentId: row.fleetAgentId,
@@ -179,6 +181,11 @@ export function runnerEntity(row: RunnerRow) {
           state: row.state,
           refusing: row.refusing,
           agents: row.agents,
+          engineVersion: row.report.engineVersion,
+          updates: row.report.updates,
+          updating: row.report.updating,
+          updateFailed: row.report.updateFailed,
+          freeMemoryMb: row.report.freeMemoryMb,
           cpus: row.report.cpus,
           memoryMb: row.report.memoryMb,
           freeDiskMb: row.report.freeDiskMb,
@@ -260,7 +267,8 @@ export function runnerCanRun(
   runner: Pick<
     RunnerEntity,
     "id" | "lastSeenAt" | "revokedAt" | "harnesses" | "ownerId" | "fleet"
-  >,
+  > &
+    Partial<Pick<RunnerEntity, "machine">>,
   agent: Pick<
     AgentEntity,
     "kind" | "harness" | "fleetAgentId" | "ownerId" | "archivedAt"
@@ -272,6 +280,8 @@ export function runnerCanRun(
     agent.kind === "runner" &&
     !agent.archivedAt &&
     runnerOnline(runner, now) &&
+    (!runner.machine ||
+      (runner.machine.state === "active" && !runner.machine.refusing)) &&
     (agent.fleetAgentId
       ? !!fleetAgentOf(runner, agent)
       : !isFleet(runner) &&
@@ -404,6 +414,7 @@ export function sessionEntity(
   approvals: ApprovalRow[],
   // The session that continues this one (its child), when known.
   continuedById: string | null = null,
+  mayPublish = false,
 ) {
   return {
     type: "session" as const,
@@ -424,6 +435,7 @@ export function sessionEntity(
     // Why it is queued although a runner could run it, or held there.
     waitingFor: row.waitingFor
       ? {
+          ...(row.waitingFor.on && { on: row.waitingFor.on }),
           runnerId: row.waitingFor.runnerId,
           text: row.waitingFor.text,
           until: row.waitingFor.until ?? row.waitingFor.notBefore ?? null,
@@ -454,6 +466,12 @@ export function sessionEntity(
     pullRequestId: row.pullRequestId,
     pullRequestUrl: row.pullRequestUrl,
     error: row.error,
+    ...(row.generation > 0 && {
+      reason: row.nextReason,
+      parked: Boolean(row.parkedAt),
+      saved: Boolean(row.checkpointSha),
+    }),
+    ...(mayPublish && { mayPublish }),
     attempts: row.attempts,
     maxAttempts: row.maxAttempts,
     // What its runs consumed together, as their harnesses reported it;

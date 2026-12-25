@@ -116,7 +116,12 @@ export const firstName = (name: string) => {
 };
 
 type SessionLike = Pick<SessionEntity, "status"> &
-  Partial<Pick<SessionEntity, "discardedFiles" | "waitingFor">>;
+  Partial<
+    Pick<
+      SessionEntity,
+      "discardedFiles" | "waitingFor" | "mayPublish" | "reason" | "saved"
+    >
+  >;
 
 // A completed session with no repository whose changes were discarded as
 // it ended: the outcome is that its work was not kept, never success.
@@ -127,6 +132,66 @@ export function workNotKept(session: SessionLike | null | undefined) {
 export const notKeptMeaning = (files: number) =>
   `No repository was linked, so the ${files === 1 ? "file" : `${files} files`} it changed ${files === 1 ? "was" : "were"} discarded. Link one and start again to keep the work.`;
 type ClaimLike = Pick<ClaimEntity, "state" | "waitingThreadIds">;
+
+export function sessionWait(session: SessionLike, noMachine = false) {
+  const wait = session.waitingFor;
+  const on = wait?.on;
+  if (on === "held")
+    return {
+      label: "Agents stopped",
+      text: "Work will continue when an administrator lets agents work again.",
+    };
+  if (wait?.on === "budget")
+    return {
+      label: "Waiting for budget",
+      text: wait.text,
+      settings: "spend",
+      action: "View budget",
+    };
+  if (wait && (on === "sign_in" || on === "provider" || on === "rate_limit"))
+    return {
+      label:
+        on === "sign_in"
+          ? "Waiting for sign-in"
+          : "Waiting for a model connection",
+      text: wait.text,
+      settings: "models",
+      action: "Check models",
+    };
+  if (wait?.on === "host")
+    return {
+      label: "Waiting for the code host",
+      text: wait.text,
+      settings: "code",
+      action: "Check connection",
+    };
+  if (
+    session.status === "queued" &&
+    session.reason === "recovery" &&
+    (!on || on === "node" || on === "hub")
+  )
+    return {
+      label: "Waiting to continue",
+      text: session.saved
+        ? "The machine stopped. Another machine can continue from the last save."
+        : "The machine stopped before saving. The task will start again when a machine is ready.",
+      action: "View machines",
+    };
+  if (
+    on === "machine" ||
+    on === "node" ||
+    on === "slot" ||
+    (!wait && noMachine)
+  )
+    return {
+      label: "Waiting for a machine",
+      text:
+        wait?.text ?? "Start a machine that can run this agent or connect one.",
+      action: "View machines",
+    };
+  if (wait) return { label: "On hold", text: wait.text };
+  return null;
+}
 
 // Where a session (and the claim it works for, when there is one) stands.
 // `decider` is the person who answers the agent (the agent's owner or who
@@ -142,6 +207,30 @@ export function sessionState(
 ): SessionState {
   const { claim, decider, noRunner } = options;
   const waitingOn = decider ? `Waiting on ${firstName(decider)}` : null;
+  if (session?.mayPublish)
+    return {
+      label: "Not published",
+      tone: "attention",
+      glyph: "unkept",
+      meaning: "Lictory saved the work because the code host did not take it.",
+      active: false,
+      needsPerson: true,
+    };
+  if (
+    session?.waitingFor?.on ||
+    (session?.status === "queued" && session.reason === "recovery")
+  ) {
+    const wait = sessionWait(session);
+    if (wait)
+      return {
+        label: wait.label,
+        tone: "attention",
+        glyph: "queued",
+        meaning: wait.text,
+        active: true,
+        needsPerson: false,
+      };
+  }
   if (session?.status === "queued" && noRunner)
     return {
       label: "No machine",

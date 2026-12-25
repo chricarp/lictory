@@ -1,0 +1,51 @@
+---
+title: Agents’ environment
+description: Prepare a repository for tasks with setup commands, services, variables, secrets, tools and skills.
+---
+
+Open **Project settings → Agents’ environment** as a project or organization
+administrator. Choose a repository if the project has several. If none are
+listed, link one in **Organization settings → Code hosts**.
+
+Start with the defaults and add only what the repository needs. Changes
+apply to new tasks. Running tasks keep the setup they started with.
+
+## Prepare the project
+
+- **Setup** runs a command before the agent starts. For example, use
+  `npm ci` to install dependencies. Leave the image blank to use the one
+  in the repository's `devcontainer.json`, or Lictory's default.
+- **Services** start fresh for each task. For example, add PostgreSQL to
+  provide a local database and `DATABASE_URL`. Each service needs its own
+  port.
+- **Variables** are plain values such as `NODE_ENV=test`. They may appear
+  in logs. Keep credentials in **Secrets**.
+- **Allowed hosts** can narrow what the machine allows. List one host per
+  line, such as `registry.npmjs.org` or `*.example.com`. The word
+  `registries` includes common package hosts. Include everything setup needs.
+
+## Keep a secret
+
+Choose **Add secret**, enter a name such as `NPM_TOKEN` and a value of at
+least eight characters. Leave **Setup only** selected unless the agent needs
+the value. Setup with secrets runs on the repository's default branch. Trust
+the setup command and anyone who can change it with those values.
+
+**Setup and agent** also lets the agent and every command it runs read the
+secret. Read-only tasks receive no secrets.
+
+Only the name and access are shown after saving. Use **Replace** to enter a
+new value or **Delete** to stop giving it to new tasks. Change any tool that
+uses the secret first.
+
+## Add tools and instructions
+
+Under **Tools (MCP)**, enter a server address or a local command. Put each
+argument on a separate line. For a private docs server, for example, save
+`DOCS_KEY` as a secret the agent can read. Enter
+`Authorization=Bearer ${DOCS_KEY}` in **Headers**. Never paste the value
+into the tool settings.
+
+Under **Skills**, give a set of instructions a short name such as
+`browser-tests`. Explain when to use it and how to run the checks. Agents
+can use these instructions alongside the repository's own skills.

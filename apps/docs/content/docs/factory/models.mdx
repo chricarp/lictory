@@ -1,0 +1,48 @@
+---
+title: Models
+description: Connect a provider or a coding plan and choose which agents use it.
+---
+
+Go to **Organization settings → Models → Connect a model**. An administrator
+can connect a provider for the organization. Anyone can add a personal
+connection. Only you can start and guide tasks on your personal connection.
+An administrator can see its name and remove it.
+
+## Use a provider key
+
+Choose the provider and paste its key. For a compatible server, choose
+**Other** and enter its API address, including the path. Enter a key only if
+the server needs one.
+
+Give the connection a name you will recognize when choosing an agent's model.
+Choose **Connect**. Lictory asks the provider for its models and a short
+answer, which the provider may bill. If the check fails, correct the key or
+address and try again. A failed check saves nothing.
+
+Under **Models and prices**, you can list specific model IDs instead. Put the
+default first. If a price is missing, enter the input and output prices in US
+dollars per million tokens. A [dollar budget](/factory/spend) holds work with
+an unknown price.
+
+## Use a coding plan
+
+Choose **Coding plan**, select the plan and choose **Add plan**. Some plans
+are personal only. Adding the plan records which tool to use. It still needs
+a sign-in on a [machine](/factory/machines).
+
+Each machine keeps its own login. Check the machine list under the plan
+and choose **Refresh** to see whether it is signed in. One task at a time
+can use that plan on each machine. **Sign out** ends access there and leaves
+other machines alone.
+
+## Check, replace or remove
+
+Choose **Check** to ask the provider for a fresh answer. Choose **Edit**
+to replace a key. The stored key is never shown. If you change the address,
+enter the key again. To pause access, turn off **Allow agents to use this
+connection**. Turn it back on here when you are ready.
+
+Before removing a connection, open each [agent](/factory/agents) listed in
+the confirmation and choose a different connection. Removal stops model
+access for tasks still using it. Lictory forgets the key or signs the plan
+out everywhere. Past spend remains in reports.

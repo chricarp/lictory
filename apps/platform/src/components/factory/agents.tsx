@@ -10,10 +10,12 @@ import {
   type RunnerEntity,
 } from "@lictory/core/factory/entities";
 import {
-  harnessIds,
-  harnessLabels,
-  type HarnessId,
-} from "@lictory/core/factory/protocol";
+  AgentModel,
+  ToolOptions,
+  useAgentModel,
+  machineTools,
+} from "./agent-model";
+import { useShell } from "@lictory/platform/components/workspace/shell";
 import { cn } from "@lictory/core/lib/utils";
 import { Button } from "@lictory/ui/button";
 import { Dialog } from "@lictory/ui/dialog";
@@ -385,7 +387,10 @@ export function AgentDialog({
 }) {
   const { organization, directory, userId } = useWorkspace();
   const parts = useParts();
-  const blank: Workplace = parts.work ? "hosted" : "runner";
+  const search = useSearchParams();
+  const { openNewTask } = useShell();
+  const blank: Workplace =
+    parts.work && directory.ai.connected ? "hosted" : "runner";
   const { runners } = useFactory();
   const router = useRouter();
   const machines = runners.filter((r) => !r.hosted && !r.revokedAt);
@@ -426,18 +431,16 @@ export function AgentDialog({
   const offered = own.flatMap((m) =>
     (m.fleet?.agents ?? []).map((a) => ({ ...a, runner: m.name })),
   );
-  // A harness, or the one agent of a fleet, as `fleet:<id>`. Where only a
-  // fleet runs sessions, no harness would ever start.
-  // Until the person picks, a fleet that arrives after the dialog opened counts.
+  const profile = useAgentModel(agent, kind === "runner" && parts.factory, own);
   const only = own.every((m) => m.fleet) ? offered[0] : undefined;
   const [picked, setEngine] = useState<string | null>(
-    agent?.fleetAgentId
-      ? `fleet:${agent.fleetAgentId}`
-      : agent && (agent.harness ?? "claude-code"),
+    agent?.fleetAgentId ? "fleet:" + agent.fleetAgentId : agent ? "" : null,
   );
-  const engine = picked ?? (only ? `fleet:${only.id}` : "claude-code");
+  const engine = (picked ?? (only ? "fleet:" + only.id : "")) || profile.engine;
   const fleetAgentId = engine.startsWith("fleet:") ? engine.slice(6) : null;
-  const [model, setModel] = useState(agent?.model ?? "");
+  const [model, setModel] = useState(
+    agent?.kind === "hosted" ? (agent.model ?? "") : "",
+  );
   const [instructions, setInstructions] = useState(
     agent?.instructions ?? seed?.steering ?? "",
   );
@@ -512,21 +515,27 @@ export function AgentDialog({
     homeTeamId: home.teamId,
     access,
     projectIds: projectIds.length ? projectIds : null,
-    shared,
+    shared:
+      kind === "runner" && !fleetAgentId && profile.connection?.owner
+        ? false
+        : shared,
     ...(kind === "runner"
       ? fleetAgentId
         ? { fleetAgentId }
         : {
-            harness: engine as HarnessId,
+            harness: profile.engine,
             fleetAgentId: null,
-            model: model.trim() || null,
+            ...profile.fields,
+            maxWorkMinutes: Number(maxWorkMinutes),
             defaultRunnerId: defaultRunnerId || null,
           }
       : kind === "hosted"
         ? { model: model.trim() || null }
         : {}),
   };
+  const missingModel = kind === "runner" && !fleetAgentId && !profile.valid;
   const submit = async () => {
+    if (pending || missingModel) return;
     setPending(true);
     setError(null);
     try {
@@ -538,7 +547,6 @@ export function AgentDialog({
           ...fields,
           ...(kind === "runner" && !fleetAgentId
             ? {
-                maxWorkMinutes: Number(maxWorkMinutes),
                 maxConcurrentSessions: Number(maxConcurrentSessions),
               }
             : {}),
@@ -577,6 +585,9 @@ export function AgentDialog({
           router.push(
             factoryPaths.agent(organization.slug, agentId, "connection"),
           );
+        } else if (search.get("firstTask") === "1" && kind === "runner") {
+          router.replace(factoryPaths.agents(organization.slug));
+          openNewTask();
         } else
           router.push(
             `${factoryPaths.agent(organization.slug, agentId)}${template?.needs.length ? `?hired=${template.id}` : ""}`,
@@ -609,387 +620,431 @@ export function AgentDialog({
       </Dialog>
     );
   return (
-    <Dialog
-      title={
-        agent
-          ? `Edit ${agent.name}`
-          : template
-            ? `New agent · ${template.title}`
-            : "New agent"
-      }
-      onClose={() => onClose()}
-      onSubmit={() => void submit()}
-      width="max-w-xl"
-      footer={
-        <>
-          {!agent && (
-            <Button
-              variant="ghost"
-              className="mr-auto"
-              onClick={() => setStep("role")}
-            >
-              All roles
-            </Button>
-          )}
-          <Button variant="ghost" onClick={() => onClose()}>
-            Cancel
-          </Button>
-          <Button
-            type="submit"
-            disabled={
-              pending ||
-              !name.trim() ||
-              !handle.trim() ||
-              ticked.some(draftMissing)
-            }
-          >
-            {pending ? "Saving…" : agent ? "Save" : "Create agent"}
-          </Button>
-        </>
-      }
-    >
-      <div className="space-y-4">
-        {(!agent || kind !== "external") && (
-          <WorkplaceChoice
-            value={kind}
-            onValueChange={setKind}
-            external={!agent}
-            hosted={directory.ai.connected || agent?.kind === "hosted"}
-          />
-        )}
-        <div className="grid grid-cols-[4rem_1fr] gap-3">
-          <div className="space-y-1.5">
-            <label htmlFor={ids.avatar} className={label}>
-              Icon
-            </label>
-            <Input
-              id={ids.avatar}
-              value={avatar}
-              maxLength={4}
-              placeholder="🤖"
-              onChange={(e) => setAvatar(e.target.value)}
-              className="text-center"
-            />
-          </div>
-          <div className="space-y-1.5">
-            <label htmlFor={ids.name} className={label}>
-              Name
-            </label>
-            <Input
-              id={ids.name}
-              data-autofocus
-              value={name}
-              maxLength={60}
-              placeholder="e.g. Forge"
-              onChange={(e) => {
-                setName(e.target.value);
-                if (!handleEdited) setHandle(handleOf(e.target.value));
-              }}
-            />
-          </div>
-        </div>
-        <div className="space-y-1.5">
-          <label htmlFor={ids.handle} className={label}>
-            Handle
-          </label>
-          <div className="relative">
-            <span className="pointer-events-none absolute top-1/2 left-3.5 -translate-y-1/2 text-muted-foreground">
-              @
-            </span>
-            <Input
-              id={ids.handle}
-              value={handle}
-              maxLength={30}
-              className="pl-7 font-mono"
-              onChange={(e) => {
-                setHandleEdited(true);
-                setHandle(e.target.value.toLowerCase());
-              }}
-            />
-          </div>
-        </div>
-        <div className="space-y-1.5">
-          <label htmlFor={ids.description} className={label}>
-            What it is for{" "}
-            <span className="font-normal text-muted-foreground">
-              (optional)
-            </span>
-          </label>
-          <Input
-            id={ids.description}
-            value={description}
-            maxLength={500}
-            placeholder="e.g. Implements ready payments stories"
-            onChange={(e) => setDescription(e.target.value)}
-          />
-        </div>
-        <div className="grid gap-3 sm:grid-cols-2">
-          <div className="space-y-1.5">
-            <label htmlFor={ids.role} className={label}>
-              Role{" "}
-              <span className="font-normal text-muted-foreground">
-                (optional)
-              </span>
-            </label>
-            <Input
-              id={ids.role}
-              value={role}
-              maxLength={60}
-              placeholder="e.g. Developer"
-              onChange={(e) => setRole(e.target.value)}
-            />
-          </div>
-          <div className="space-y-1.5">
-            <label htmlFor={ids.home} className={label}>
-              Home
-            </label>
-            <HomeSelect
-              id={ids.home}
-              projectIds={projectIds}
-              value={home}
-              onChange={setHome}
-            />
-          </div>
-        </div>
-        {kind !== "external" && (
+    <>
+      <Dialog
+        title={
+          agent
+            ? `Edit ${agent.name}`
+            : template
+              ? `New agent · ${template.title}`
+              : "New agent"
+        }
+        onClose={() => onClose()}
+        onSubmit={() => void submit()}
+        width="max-w-xl"
+        footer={
           <>
-            <div className="grid gap-3 sm:grid-cols-2">
-              {kind === "runner" && (
-                <div
-                  className={cn("space-y-1.5", fleetAgentId && "sm:col-span-2")}
-                >
-                  <label htmlFor={ids.harness} className={label}>
-                    {offered.length || fleetAgentId ? "Runs" : "Harness"}
-                  </label>
-                  <DropdownSelect
-                    id={ids.harness}
-                    value={engine}
-                    onValueChange={setEngine}
-                    size="lg"
-                    className="w-full"
-                  >
-                    {offered.map((a) => (
-                      <DropdownSelectOption
-                        key={a.id}
-                        value={`fleet:${a.id}`}
-                        label={`${a.name} on ${a.runner}`}
-                      >
-                        <span className="truncate">{a.name}</span>
-                        <span className="ml-auto pl-3 text-xs text-muted-foreground">
-                          {a.runner}
-                        </span>
-                      </DropdownSelectOption>
-                    ))}
-                    {fleetAgentId && !fleetAgent && (
-                      <DropdownSelectOption value={engine} disabled>
-                        On no connected machine
-                      </DropdownSelectOption>
-                    )}
-                    {harnessIds.map((id) => (
-                      <DropdownSelectOption key={id} value={id}>
-                        {harnessLabels[id]}
-                      </DropdownSelectOption>
-                    ))}
-                  </DropdownSelect>
-                  {fleetAgent && (
-                    <p className="text-xs text-muted-foreground">
-                      {fleetAgentDetail(fleetAgent)}. Set in {fleetAgent.runner}
-                      .
-                    </p>
-                  )}
-                </div>
-              )}
-              {!(kind === "runner" && fleetAgentId) && (
-                <div className="space-y-1.5">
-                  <label htmlFor={ids.model} className={label}>
-                    Model{" "}
-                    <span className="font-normal text-muted-foreground">
-                      (optional)
-                    </span>
-                  </label>
-                  <Input
-                    id={ids.model}
-                    value={model}
-                    maxLength={120}
-                    disabled={kind === "runner" && engine === "lictory"}
-                    placeholder={
-                      kind === "hosted" || engine === "lictory"
-                        ? "Organization default"
-                        : "Harness default"
-                    }
-                    onChange={(e) => setModel(e.target.value)}
-                  />
-                </div>
-              )}
-            </div>
-            {kind === "runner" && !fleetAgentId && (
-              <div className="space-y-1.5">
-                <label htmlFor={ids.runner} className={label}>
-                  Machine
-                </label>
-                <DropdownSelect
-                  id={ids.runner}
-                  value={defaultRunnerId}
-                  onValueChange={setDefaultRunnerId}
-                  size="lg"
-                  className="w-full"
-                  placeholder="Any that can run it"
-                >
-                  <DropdownSelectOption value="">
-                    Any that can run it
-                  </DropdownSelectOption>
-                  {own
-                    .filter((runner) => !isFleet(runner))
-                    .map((runner) => (
-                      <DropdownSelectOption key={runner.id} value={runner.id}>
-                        {runner.name}
-                        {runner.personal ? " (personal)" : ""}
-                      </DropdownSelectOption>
-                    ))}
-                </DropdownSelect>
-              </div>
-            )}
-            {agent && kind === "runner" && !fleetAgentId && (
-              <div className="grid gap-3 sm:grid-cols-2">
-                <div className="space-y-1.5">
-                  <label htmlFor={ids.workLimit} className={label}>
-                    Work limit{" "}
-                    <span className="font-normal text-muted-foreground">
-                      (minutes)
-                    </span>
-                  </label>
-                  <Input
-                    id={ids.workLimit}
-                    type="number"
-                    inputMode="numeric"
-                    required
-                    min={SESSION_LIMITS.workMinutes.min}
-                    max={SESSION_LIMITS.workMinutes.max}
-                    step={1}
-                    value={maxWorkMinutes}
-                    onChange={(e) => setMaxWorkMinutes(e.target.value)}
-                  />
-                </div>
-                <div className="space-y-1.5">
-                  <label htmlFor={ids.concurrent} className={label}>
-                    Sessions at once
-                  </label>
-                  <Input
-                    id={ids.concurrent}
-                    type="number"
-                    inputMode="numeric"
-                    required
-                    min={SESSION_LIMITS.concurrent.min}
-                    max={SESSION_LIMITS.concurrent.max}
-                    step={1}
-                    value={maxConcurrentSessions}
-                    onChange={(e) => setMaxConcurrentSessions(e.target.value)}
-                  />
-                </div>
-              </div>
-            )}
-            {/* Steering changes later are versioned on the agent's page. */}
             {!agent && (
+              <Button
+                variant="ghost"
+                className="mr-auto"
+                onClick={() => setStep("role")}
+              >
+                All roles
+              </Button>
+            )}
+            <Button variant="ghost" onClick={() => onClose()}>
+              Cancel
+            </Button>
+            <Button
+              type="submit"
+              disabled={
+                pending ||
+                missingModel ||
+                !name.trim() ||
+                !handle.trim() ||
+                ticked.some(draftMissing)
+              }
+            >
+              {pending ? "Saving…" : agent ? "Save" : "Create agent"}
+            </Button>
+          </>
+        }
+      >
+        <div className="space-y-4">
+          {search.get("firstTask") !== "1" &&
+            (!agent || kind !== "external") && (
+              <WorkplaceChoice
+                value={kind}
+                onValueChange={setKind}
+                external={!agent}
+                hosted={
+                  (parts.work && directory.ai.connected) ||
+                  agent?.kind === "hosted"
+                }
+              />
+            )}
+          <div className="grid grid-cols-[4rem_1fr] gap-3">
+            <div className="space-y-1.5">
+              <label htmlFor={ids.avatar} className={label}>
+                Icon
+              </label>
+              <Input
+                id={ids.avatar}
+                value={avatar}
+                maxLength={4}
+                placeholder="🤖"
+                onChange={(e) => setAvatar(e.target.value)}
+                className="text-center"
+              />
+            </div>
+            <div className="space-y-1.5">
+              <label htmlFor={ids.name} className={label}>
+                Name
+              </label>
+              <Input
+                id={ids.name}
+                data-autofocus
+                value={name}
+                maxLength={60}
+                placeholder="e.g. Forge"
+                onChange={(e) => {
+                  setName(e.target.value);
+                  if (!handleEdited) setHandle(handleOf(e.target.value));
+                }}
+              />
+            </div>
+          </div>
+          {kind !== "external" && (
+            <>
+              <div className="grid gap-3 sm:grid-cols-2">
+                {kind === "runner" && (
+                  <div
+                    className={cn(
+                      "space-y-1.5",
+                      fleetAgentId && "sm:col-span-2",
+                    )}
+                  >
+                    <label htmlFor={ids.harness} className={label}>
+                      {offered.length || fleetAgentId ? "Runs" : "Coding tool"}
+                    </label>
+                    <DropdownSelect
+                      id={ids.harness}
+                      value={engine}
+                      onValueChange={(v) => {
+                        setEngine(v.startsWith("fleet:") ? v : "");
+                        profile.pickTool(v);
+                      }}
+                      size="lg"
+                      className="w-full"
+                    >
+                      {offered.map((a) => (
+                        <DropdownSelectOption
+                          key={a.id}
+                          value={`fleet:${a.id}`}
+                          label={`${a.name} on ${a.runner}`}
+                        >
+                          <span className="truncate">{a.name}</span>
+                          <span className="ml-auto pl-3 text-xs text-muted-foreground">
+                            {a.runner}
+                          </span>
+                        </DropdownSelectOption>
+                      ))}
+                      {fleetAgentId && !fleetAgent && (
+                        <DropdownSelectOption value={engine} disabled>
+                          On no connected machine
+                        </DropdownSelectOption>
+                      )}
+                      {machineTools.map(({ value, label }) => (
+                        <DropdownSelectOption key={value} value={value}>
+                          {label}
+                        </DropdownSelectOption>
+                      ))}
+                    </DropdownSelect>
+                    {fleetAgent && (
+                      <p className="text-xs text-muted-foreground">
+                        {fleetAgentDetail(fleetAgent)}. Set in{" "}
+                        {fleetAgent.runner}.
+                      </p>
+                    )}
+                  </div>
+                )}
+                {kind === "runner" && !fleetAgentId && (
+                  <AgentModel profile={profile} />
+                )}
+                {kind === "hosted" && (
+                  <div className="space-y-1.5">
+                    <label htmlFor={ids.model} className={label}>
+                      Model{" "}
+                      <span className="font-normal text-muted-foreground">
+                        (optional)
+                      </span>
+                    </label>
+                    <Input
+                      id={ids.model}
+                      value={model}
+                      maxLength={120}
+                      placeholder="Organization default"
+                      onChange={(e) => setModel(e.target.value)}
+                    />
+                  </div>
+                )}
+              </div>
+              {kind === "runner" && !fleetAgentId && (
+                <details
+                  open={!!agent || !!offered.length}
+                  className="space-y-3"
+                >
+                  <summary className="cursor-pointer rounded-sm text-[13px] font-medium focus-ring outline-none">
+                    Tool options and limits
+                  </summary>
+                  <ToolOptions profile={profile} />
+                  <div className="space-y-1.5">
+                    <label htmlFor={ids.runner} className={label}>
+                      Machine
+                    </label>
+                    <DropdownSelect
+                      id={ids.runner}
+                      value={defaultRunnerId}
+                      onValueChange={setDefaultRunnerId}
+                      size="lg"
+                      className="w-full"
+                      placeholder="Any that can run it"
+                    >
+                      <DropdownSelectOption value="">
+                        Any that can run it
+                      </DropdownSelectOption>
+                      {own
+                        .filter((runner) => !isFleet(runner))
+                        .map((runner) => (
+                          <DropdownSelectOption
+                            key={runner.id}
+                            value={runner.id}
+                          >
+                            {runner.name}
+                            {runner.personal ? " (personal)" : ""}
+                          </DropdownSelectOption>
+                        ))}
+                    </DropdownSelect>
+                  </div>
+                  <div className="grid gap-3 sm:grid-cols-2">
+                    <div className="space-y-1.5">
+                      <label htmlFor={ids.workLimit} className={label}>
+                        Time limit{" "}
+                        <span className="font-normal text-muted-foreground">
+                          (minutes)
+                        </span>
+                      </label>
+                      <Input
+                        id={ids.workLimit}
+                        type="number"
+                        inputMode="numeric"
+                        required
+                        min={SESSION_LIMITS.workMinutes.min}
+                        max={SESSION_LIMITS.workMinutes.max}
+                        step={1}
+                        value={maxWorkMinutes}
+                        onChange={(e) => setMaxWorkMinutes(e.target.value)}
+                      />
+                    </div>
+                    {agent && (
+                      <div className="space-y-1.5">
+                        <label htmlFor={ids.concurrent} className={label}>
+                          Sessions at once
+                        </label>
+                        <Input
+                          id={ids.concurrent}
+                          type="number"
+                          inputMode="numeric"
+                          required
+                          min={SESSION_LIMITS.concurrent.min}
+                          max={SESSION_LIMITS.concurrent.max}
+                          step={1}
+                          value={maxConcurrentSessions}
+                          onChange={(e) =>
+                            setMaxConcurrentSessions(e.target.value)
+                          }
+                        />
+                      </div>
+                    )}
+                  </div>
+                </details>
+              )}
+            </>
+          )}
+          <details
+            open={!!agent || kind !== "runner" || !template}
+            className="space-y-3"
+          >
+            <summary className="cursor-pointer rounded-sm text-[13px] font-medium focus-ring outline-none">
+              Profile and instructions
+            </summary>
+            <div className="space-y-1.5">
+              <label htmlFor={ids.handle} className={label}>
+                Handle
+              </label>
+              <div className="relative">
+                <span className="pointer-events-none absolute top-1/2 left-3.5 -translate-y-1/2 text-muted-foreground">
+                  @
+                </span>
+                <Input
+                  id={ids.handle}
+                  value={handle}
+                  maxLength={30}
+                  className="pl-7 font-mono"
+                  onChange={(e) => {
+                    setHandleEdited(true);
+                    setHandle(e.target.value.toLowerCase());
+                  }}
+                />
+              </div>
+            </div>
+            <div className="space-y-1.5">
+              <label htmlFor={ids.description} className={label}>
+                What it is for{" "}
+                <span className="font-normal text-muted-foreground">
+                  (optional)
+                </span>
+              </label>
+              <Input
+                id={ids.description}
+                value={description}
+                maxLength={500}
+                placeholder="e.g. Fixes payment issues"
+                onChange={(e) => setDescription(e.target.value)}
+              />
+            </div>
+            <div className="grid gap-3 sm:grid-cols-2">
               <div className="space-y-1.5">
-                <label htmlFor={ids.instructions} className={label}>
-                  Steering{" "}
+                <label htmlFor={ids.role} className={label}>
+                  Role{" "}
                   <span className="font-normal text-muted-foreground">
                     (optional)
                   </span>
                 </label>
-                <Textarea
-                  id={ids.instructions}
-                  value={instructions}
-                  rows={template ? 7 : 3}
-                  maxLength={8000}
-                  placeholder={
-                    kind === "hosted"
-                      ? "e.g. Write acceptance criteria as Given/When/Then. Ask before changing scope."
-                      : "e.g. Run the tests before you commit. Keep pull requests small."
-                  }
-                  onChange={(e) => setInstructions(e.target.value)}
-                  className={cn(
-                    inputClass,
-                    "h-auto resize-y py-2 text-[14px] leading-6",
-                  )}
+                <Input
+                  id={ids.role}
+                  value={role}
+                  maxLength={60}
+                  placeholder="e.g. Developer"
+                  onChange={(e) => setRole(e.target.value)}
                 />
               </div>
+              <div className="space-y-1.5">
+                <label htmlFor={ids.home} className={label}>
+                  Home
+                </label>
+                <HomeSelect
+                  id={ids.home}
+                  projectIds={projectIds}
+                  value={home}
+                  onChange={setHome}
+                />
+              </div>
+            </div>
+            {kind !== "external" && (
+              <>
+                {/* Steering changes later are versioned on the agent's page. */}
+                {!agent && (
+                  <div className="space-y-1.5">
+                    <label htmlFor={ids.instructions} className={label}>
+                      Steering{" "}
+                      <span className="font-normal text-muted-foreground">
+                        (optional)
+                      </span>
+                    </label>
+                    <Textarea
+                      id={ids.instructions}
+                      value={instructions}
+                      rows={template ? 7 : 3}
+                      maxLength={8000}
+                      placeholder={
+                        kind === "hosted"
+                          ? "e.g. Write acceptance criteria as Given/When/Then. Ask before changing scope."
+                          : "e.g. Run the tests before you commit. Keep pull requests small."
+                      }
+                      onChange={(e) => setInstructions(e.target.value)}
+                      className={cn(
+                        inputClass,
+                        "h-auto resize-y py-2 text-[14px] leading-6",
+                      )}
+                    />
+                  </div>
+                )}
+              </>
             )}
-          </>
-        )}
-        {!agent && kind !== "external" && (
-          <HireResponsibilities
-            drafts={drafts}
-            onChange={setDrafts}
-            projectName={homeProject?.key ?? null}
-          />
-        )}
-        <fieldset className="space-y-2">
-          <legend className={label}>Scope</legend>
-          <Segmented
-            value={access}
-            onValueChange={(v) => setAccess(v)}
-            aria-label="Access"
-          >
-            <SegmentedItem value="write">Read and write</SegmentedItem>
-            <SegmentedItem value="read">Read only</SegmentedItem>
-          </Segmented>
-          <div
-            className="flex flex-wrap gap-1.5"
-            role="group"
-            aria-label="Projects"
-          >
-            <ProjectToggle
-              label="Every project"
-              pressed={!projectIds.length}
-              onToggle={() => setProjectIds([])}
+          </details>
+          {!agent && kind !== "external" && (
+            <HireResponsibilities
+              drafts={drafts}
+              onChange={setDrafts}
+              projectName={homeProject?.key ?? null}
             />
-            {projects.map((project) => (
+          )}
+          <fieldset className="space-y-2">
+            <legend className={label}>Scope</legend>
+            <Segmented
+              value={access}
+              onValueChange={(v) => setAccess(v)}
+              aria-label="Access"
+            >
+              <SegmentedItem value="write">Read and write</SegmentedItem>
+              <SegmentedItem value="read">Read only</SegmentedItem>
+            </Segmented>
+            <div
+              className="flex flex-wrap gap-1.5"
+              role="group"
+              aria-label="Projects"
+            >
               <ProjectToggle
-                key={project.id}
-                label={project.key}
-                title={project.name}
-                pressed={projectIds.includes(project.id)}
-                onToggle={() => {
-                  const next = projectIds.includes(project.id)
-                    ? projectIds.filter((id) => id !== project.id)
-                    : [...projectIds, project.id];
-                  setProjectIds(next);
-                  // The home stays inside the scope.
-                  if (
-                    next.length &&
-                    home.projectId &&
-                    !next.includes(home.projectId)
-                  )
-                    setHome({ projectId: null, teamId: null });
-                }}
+                label="Every project"
+                pressed={!projectIds.length}
+                onToggle={() => setProjectIds([])}
               />
-            ))}
-          </div>
-        </fieldset>
-        <label htmlFor={ids.shared} className="flex items-start gap-3">
-          <Switch
-            id={ids.shared}
-            checked={shared}
-            onCheckedChange={setShared}
-            className="mt-0.5"
-          />
-          <span className="text-[13px]">
-            <span className="font-medium">
-              Others may start sessions with it
-            </span>
-            <span className="block text-xs text-muted-foreground">
-              It still acts as you
-            </span>
-          </span>
-        </label>
-        {error && (
-          <p role="alert" className="text-[13px] text-destructive">
-            {error}
-          </p>
-        )}
-      </div>
-    </Dialog>
+              {projects.map((project) => (
+                <ProjectToggle
+                  key={project.id}
+                  label={project.key}
+                  title={project.name}
+                  pressed={projectIds.includes(project.id)}
+                  onToggle={() => {
+                    const next = projectIds.includes(project.id)
+                      ? projectIds.filter((id) => id !== project.id)
+                      : [...projectIds, project.id];
+                    setProjectIds(next);
+                    // The home stays inside the scope.
+                    if (
+                      next.length &&
+                      home.projectId &&
+                      !next.includes(home.projectId)
+                    )
+                      setHome({ projectId: null, teamId: null });
+                  }}
+                />
+              ))}
+            </div>
+          </fieldset>
+          {kind === "runner" && !fleetAgentId && profile.connection?.owner ? (
+            <p className="text-xs text-muted-foreground">
+              Only you can start tasks with your personal connection.
+            </p>
+          ) : (
+            <label htmlFor={ids.shared} className="flex items-start gap-3">
+              <Switch
+                id={ids.shared}
+                checked={shared}
+                onCheckedChange={setShared}
+                className="mt-0.5"
+              />
+              <span className="text-[13px]">
+                <span className="font-medium">
+                  Others may start sessions with it
+                </span>
+                <span className="block text-xs text-muted-foreground">
+                  It still acts as you
+                </span>
+              </span>
+            </label>
+          )}
+          {error && (
+            <p role="alert" className="text-[13px] text-destructive">
+              {error}
+            </p>
+          )}
+        </div>
+      </Dialog>
+      {profile.dialog}
+    </>
   );
 }
 

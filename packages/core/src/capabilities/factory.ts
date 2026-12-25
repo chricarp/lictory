@@ -1,3 +1,4 @@
+import { agentInput } from "@lictory/machine-protocol/profiles";
 import { z } from "zod";
 import {
   defineCapability,
@@ -132,7 +133,20 @@ const agentFields = {
     .describe(
       "Instead of a harness and model: the id of an agent a machine offers (see listRunners). Only that agent runs its sessions.",
     ),
-  model: z.string().trim().max(120).nullable().optional(),
+  model: z.string().trim().max(200).nullable().optional(),
+  modelConnectionId: id.nullable().optional(),
+  toolOptions: agentInput.shape.options.removeDefault().optional(),
+  runtimeMode: agentInput.shape.runtimeMode.removeDefault().optional(),
+  maxWorkMinutes: z
+    .number()
+    .int()
+    .min(SESSION_LIMITS.workMinutes.min)
+    .max(SESSION_LIMITS.workMinutes.max)
+    .optional()
+    .describe(
+      "Minutes one session may work on a machine before it fails; time waiting on a person does not count.",
+    ),
+
   access: z.enum(["read", "write"]),
   projectIds: z.array(id).max(50).nullable().optional(),
   shared: z.boolean().optional(),
@@ -263,15 +277,6 @@ const updateAgentCapability = defineCapability({
     agentId,
     kind: z.enum(["runner", "hosted"]).optional(),
     ...z.object(agentFields).partial().shape,
-    maxWorkMinutes: z
-      .number()
-      .int()
-      .min(SESSION_LIMITS.workMinutes.min)
-      .max(SESSION_LIMITS.workMinutes.max)
-      .optional()
-      .describe(
-        "Minutes one session may work on a machine before it fails; time waiting on a person does not count.",
-      ),
     maxConcurrentSessions: z
       .number()
       .int()

@@ -14,6 +14,7 @@ import {
   withoutAsking,
   type AgentEntity,
 } from "@lictory/core/factory/entities";
+import { optionFacts } from "./agent-model";
 import { harnessLabels } from "@lictory/core/factory/protocol";
 import { Button } from "@lictory/ui/button";
 import { Menu, MenuContent, MenuItem, MenuTrigger } from "@lictory/ui/menu";
@@ -346,6 +347,12 @@ function About({
           ],
         ] as [string, ReactNode][])
       : []),
+    ...(agent.kind === "runner" && !agent.fleetAgentId
+      ? ([
+          ["Time limit", agent.maxWorkMinutes + " minutes"],
+          ...optionFacts(agent),
+        ] as [string, ReactNode][])
+      : []),
     ["Access", agent.access === "read" ? "Read only" : "Read and write"],
     [
       "Projects",
@@ -534,6 +541,16 @@ function WithoutAsking({ agent }: { agent: AgentEntity }) {
   const { runners } = useFactory();
   if (agent.fleetAgentId)
     return <span>Decided on the machine that offers it</span>;
+  if (agent.runtimeMode)
+    return (
+      <span>
+        {agent.access === "read"
+          ? "Read files"
+          : agent.runtimeMode === "full-access"
+            ? "Edit files and run commands"
+            : "Edit files, ask before commands"}
+      </span>
+    );
   const id = agent.harness;
   if (!id) return <span className="text-muted-foreground">Unknown</span>;
   const harness = harnessLabels[id];

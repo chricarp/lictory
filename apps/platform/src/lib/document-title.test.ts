@@ -32,6 +32,13 @@ void test("organization surfaces name the organization", () => {
 void test("project surfaces name the project", () => {
   assert.equal(title("/northstar/pay", { project }), "Payments · Lictory");
   assert.equal(
+    title("/northstar/pay/items", {
+      project,
+      organization: { ...organization, parts: { work: false } },
+    }),
+    "Tasks · Payments · Lictory",
+  );
+  assert.equal(
     title("/northstar/pay/epics", { project }),
     "All items · Payments · Lictory",
   );

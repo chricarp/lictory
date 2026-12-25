@@ -137,7 +137,7 @@ for (const mode of ["phone", "laptop"] as const)
     await expect(
       page.locator('[data-setup-step="team"][data-done]'),
     ).toContainText("1 invited");
-    await expect(page.locator('[data-setup-step="agent"]')).toBeVisible();
+    await expect(page.locator('[data-setup-step="task"]')).toBeVisible();
     expect(interrupted).toBe(true);
     const client = postgres(process.env.DATABASE_URL!, { max: 1 });
     const db = drizzle(client);

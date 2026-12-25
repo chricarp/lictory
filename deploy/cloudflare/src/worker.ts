@@ -56,6 +56,7 @@ function canonicalPath(path: string, kind: Environment["SITE_KIND"]) {
 
 // Documentation pages that moved, so links people kept still land.
 const movedDocsPages: Record<string, string> = {
+  "/factory/runners": "/factory/machines",
   "/delivery/factory": "/factory/autonomy",
   // Lictory no longer connects to Jira; every project delivers in Lictory.
   "/integrations/jira": "/delivery",

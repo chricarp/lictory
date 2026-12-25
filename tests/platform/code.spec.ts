@@ -140,6 +140,7 @@ test("@smoke a pull request naming an item shows on it, goes green and is merged
     // The pull request's address leads to the item it is about, where the
     // engineer merges it for the head they see.
     await ben.page.goto(`/${seeded.slug}/code`);
+    const files = ben.page.waitForResponse("**/getCodePullRequestFiles");
     await ben.page
       .getByRole("link", { name: /PAY-1: refunds over the API/ })
       .first()
@@ -160,7 +161,13 @@ test("@smoke a pull request naming an item shows on it, goes green and is merged
     ).toBeVisible();
     // The engineer reviews the head in Lictory: recorded for that commit,
     // counted by the merge box, and shown on GitHub signed.
+    const { headSha } = (await (await files).json()) as { headSha: string };
+    expect(headSha).toBeTruthy();
+    const review = ben.page.waitForRequest("**/reviewCodePullRequest");
     await box.getByRole("button", { name: "Approve" }).click();
+    expect((await review).postDataJSON()).toMatchObject({
+      expectedHeadSha: headSha,
+    });
     await expect(box.getByText(/^Approved at [0-9a-f]{7}\.$/)).toBeVisible({
       timeout: 30_000,
     });
@@ -178,7 +185,11 @@ test("@smoke a pull request naming an item shows on it, goes green and is merged
         .first(),
     ).toHaveAttribute("title", "Pull request #1, checks passed, approved");
     await ben.page.getByRole("button", { name: "Merge", exact: true }).click();
+    const merge = ben.page.waitForRequest("**/mergeCodePullRequest");
     await ben.page.getByRole("button", { name: /^Merge [0-9a-f]{7}$/ }).click();
+    expect((await merge).postDataJSON()).toMatchObject({
+      expectedHeadSha: headSha,
+    });
     await expect(ben.page.locator("[data-work-state]")).toContainText(
       "Merged",
       { timeout: 30_000 },

@@ -3,7 +3,8 @@ import { agentSession } from "@lictory/core/contracts/state-machines";
 import * as s from "@lictory/core/db/schema";
 import { DomainError } from "@lictory/core/domain/errors";
 import type { Database } from "@lictory/core/domain/service";
-import { mayPublish, openFile } from "@lictory/core/factory/machines/work";
+import { mayPublish } from "@lictory/core/factory/store";
+import { openFile } from "@lictory/core/factory/machines/work";
 import { readable, type SessionActor } from "@lictory/core/factory/sessions";
 import { filePath } from "@lictory/machine-protocol/files";
 

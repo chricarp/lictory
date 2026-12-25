@@ -15,8 +15,8 @@ export type SetupFacts = {
   workItems: number;
   // Work whose specification somebody reviewed or agreed on.
   reviewed: number;
-  // Work that is done, and how much of it had an agreed specification.
-  finished: number;
+  modelConnected: boolean;
+  taskStarted: boolean;
   built: number;
   codeConnections: readonly { status: string }[];
   // Repositories a project uses.
@@ -35,7 +35,7 @@ export type SetupFacts = {
 };
 
 export type SetupStepId =
-  "machine" | "code" | "agent" | "proposal" | "team" | "value";
+  "machine" | "code" | "model" | "task" | "proposal" | "team" | "value";
 
 export type SetupStep = {
   id: SetupStepId;
@@ -47,7 +47,8 @@ export type SetupStep = {
   note?: string;
   // Where to do it. Null when only an administrator may; absent when an
   // earlier step comes first, or when it is done on Home itself.
-  action?: { label: string; href: string } | null;
+  action?:
+    { label: string; href: string } | { label: string; task: true } | null;
 };
 
 export function setupSteps(
@@ -80,15 +81,33 @@ export function setupSteps(
         }
       : null,
   };
-  const agent: SetupStep = {
-    id: "agent",
-    title: "Add an agent",
-    detail: "It writes the code and answers your questions",
-    done: facts.agents.some((a) => !a.archivedAt && a.kind === "runner"),
-    action: {
-      label: "Add an agent",
-      href: `${factoryPaths.newAgent(org)}&role=developer`,
-    },
+  const model: SetupStep = {
+    id: "model",
+    title: "Connect a model",
+    detail: "Use a provider key or a coding plan",
+    done: facts.modelConnected,
+    action: { label: "Connect", href: paths.settings(org, "models") },
+  };
+  const hasAgent = facts.agents.some(
+    (a) => !a.archivedAt && a.kind === "runner",
+  );
+  const task: SetupStep = {
+    id: "task",
+    title: "Start the first task",
+    done: facts.taskStarted,
+    detail: hasAgent
+      ? "Describe the change you want"
+      : "Add an agent to make the change",
+    ...(code.done &&
+      machine.done &&
+      model.done && {
+        action: hasAgent
+          ? { label: "New task", task: true }
+          : {
+              label: "Add an agent",
+              href: factoryPaths.newAgent(org) + "&role=developer&firstTask=1",
+            },
+      }),
   };
   const proposal: SetupStep = {
     id: "proposal",
@@ -114,12 +133,13 @@ export function setupSteps(
       ? { label: "Invite", href: paths.settings(org, "members") }
       : null,
   };
-  const before = factory
-    ? work
-      ? [proposal, team, machine, code, agent]
-      : [machine, code, agent]
-    : [proposal, team];
-  const prepared = before.every((s) => s.done || s === team);
+  const before: SetupStep[] = [
+    ...(factory ? [code, model, machine, task] : []),
+    ...(work ? [proposal, team] : []),
+  ];
+  const prepared =
+    proposal.done &&
+    (!factory || (code.done && machine.done && model.done && hasAgent));
   const proposals = facts.project
     ? {
         label: "Open proposals",
@@ -134,23 +154,14 @@ export function setupSteps(
         done: facts.reviewed > 0,
         ...(prepared && { action: proposals }),
       }
-    : work
-      ? {
-          id: "value",
-          title: "Have an agent build an approved specification",
-          detail: "You approve its change",
-          done: facts.built > 0,
-          ...(prepared && { action: proposals }),
-        }
-      : {
-          id: "value",
-          title: "Approve an agent’s first change",
-          detail: prepared
-            ? "Write a task above, then review the change"
-            : "Give it a task, then review what it did",
-          done: facts.finished > 0,
-        };
-  const steps = [...before, value];
+    : {
+        id: "value",
+        title: "Have an agent build an approved specification",
+        detail: "You approve its change",
+        done: facts.built > 0,
+        ...(prepared && { action: proposals }),
+      };
+  const steps = work ? [...before, value] : before;
   const done = steps.filter((s) => s.done).length;
   return { steps, done, complete: done === steps.length };
 }

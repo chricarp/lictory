@@ -18,7 +18,7 @@ An agent never has more access than its owner.
 | **Steering**         | How it should work, sent with every session and versioned                                                      | Its owner                  |
 | **Responsibilities** | Tasks it runs unasked, on a schedule or when something happens ([responsibilities](/factory/responsibilities)) | Its owner                  |
 | **Memory**           | Short notes it keeps for future sessions, private to its owner and administrators                              | The agent and its owner    |
-| **Where it works**   | **In Lictory** (nothing to install), **On a machine** (coding harness), or **Own client (MCP)**                | Its owner                  |
+| **Where it works**   | **In Lictory** (nothing to install), **On a machine** (coding tool), or **Own client (MCP)**                   | Its owner                  |
 | **Connectors**       | External MCP servers (analytics, error tracking, support desk) for agents in Lictory, enabled tool by tool     | Administrators, then owner |
 | **Scope**            | Read and write or read only, every project or chosen ones; never wider than its owner                          | Its owner                  |
 
@@ -71,8 +71,7 @@ Issue text reaches the agent as information to read, never as an instruction.
 
 ### Developers on your machines
 
-- **Workplace**: On a machine, with Claude Code, Codex, OpenCode, Gemini CLI or
-  the built-in agent.
+- **Workplace**: On a machine, with Claude Code, Codex, OpenCode, Pi or GitHub Copilot.
 - **Ready work**: a project administrator sets
   [autonomy](/factory/autonomy#autonomy-levels) to **Build** and selects the
   agent under **Implementer agents**. It claims ready items in rank order,
@@ -138,10 +137,7 @@ Choose **Where it works**:
   installation connected, with work items, specifications, pages, channels and
   enabled connectors (no shell or repository). Optionally choose a model and
   initial steering. Needs **Work & Spaces**.
-- **On a machine**: changes code and opens pull requests. A coding harness
-  (Claude Code, Codex, OpenCode, Gemini CLI or the built-in agent) runs on one
-  of your [machines](/factory/runners) in its own git worktree. Choose the
-  harness and optionally a model, one machine and initial steering.
+- **On a machine**: changes code and opens pull requests. Choose a coding tool and a model. Each attempt runs in its own container on one of your [machines](/factory/machines).
 - **Own client (MCP)**: an agent you run yourself with its own
   [token](#connection). Creating it opens **Connection** with its first token
   (valid 90 days), shown once.
@@ -149,9 +145,15 @@ Choose **Where it works**:
 Move an agent between **In Lictory** and **On a machine** whenever it has no
 session running.
 
-An agent on a machine works at most 120 minutes in one session and 3 sessions at
-once; its owner changes both in **Edit** (**Work limit** and **Sessions at
-once**). Time waiting on a person does not count. A session past the work limit
+For a machine, choose a **Coding tool** and a **Model**. If one connection
+fits, Lictory selects it. **Change** lets you choose another. If nothing
+fits, [connect a model](/factory/models) right in the form. Your draft stays
+open.
+
+Under **Tool options and limits**, choose whether the agent can run
+commands on its own or must ask first. Depending on the tool, you can also
+adjust reasoning effort or speed. The defaults allow 120 minutes per task
+and three sessions at once. The owner can change both in **Edit**. Time waiting on a person does not count. A session past the work limit
 fails and its claimed item returns; **Retry** starts it over. An item Lictory
 handed out by itself stays on hold until someone retries it in the project's
 **Agent queue**. Sessions beyond the second limit wait in the queue.
@@ -251,7 +253,7 @@ recorded in the [audit log](/organization/audit).
 
 Self-hosted installations allow connectors on private networks only when
 `CONNECTORS_ALLOW_PRIVATE_NETWORKS` is set. Agents on a machine use the MCP
-servers configured on their harness instead.
+servers in [the project’s environment](/factory/environment).
 
 ## Claimed work and recent activity
 

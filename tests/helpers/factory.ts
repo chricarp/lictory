@@ -73,7 +73,11 @@ export async function seedMachine(seeded: Seeded, name: string) {
 
 // A repository of a connected host, used by the seeded project. Nothing
 // answers behind it.
-export async function seedRepository(seeded: Seeded, fullName: string) {
+export async function seedRepository(
+  seeded: Seeded,
+  fullName: string,
+  isDefault = true,
+) {
   return withDb((db) =>
     db.transaction(async (tx) => {
       const { organizationId, projectId, owner } = seeded;
@@ -112,7 +116,7 @@ export async function seedRepository(seeded: Seeded, fullName: string) {
         repositoryId: repository!.id,
         projectId,
         linkedById: owner.id,
-        isDefault: true,
+        isDefault,
       });
       const touched = new Touched();
       touched.connectionIds.add(connection!.id);

@@ -969,14 +969,37 @@ export function createCodeService(
       });
       const { provider, connection } = connections.open(row);
       try {
+        // File lists are addressed by pull request number and can span
+        // several pages. Only label them if the host held the same head.
+        const head = async () =>
+          (
+            await provider.getPullRequest(
+              connection,
+              repository,
+              pullRequest.number,
+            )
+          )?.headSha;
+        const headSha = await head();
+        if (!headSha)
+          throw new DomainError(
+            "not_found",
+            "The code host could not find this pull request.",
+          );
         const files = await provider.listPullRequestFiles(
           connection,
           repository,
           pullRequest.number,
         );
+        if (headSha !== (await head()))
+          throw new DomainError(
+            "conflict",
+            "The pull request changed while its files were being read. Read the files again.",
+            undefined,
+            "stale_head",
+          );
         let budget = 400_000;
         return {
-          headSha: pullRequest.headSha,
+          headSha,
           files: files.map((f) => {
             const patch = f.patch && f.patch.length <= budget ? f.patch : null;
             if (patch) budget -= patch.length;

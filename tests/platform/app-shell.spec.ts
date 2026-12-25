@@ -134,7 +134,7 @@ test("Home, the rail, the sections and the palette form one shell @smoke", async
   // its work has started. Ada has a review to give, so it only says what is
   // left.
   const setup = page.getByRole("region", { name: "Set up Factory floor" });
-  await expect(setup).toContainText("2 of 6 done");
+  await expect(setup).toContainText("2 of 7 done");
   await expect(setup.getByText("Invite your team")).toHaveCount(0);
   await expect(
     setup

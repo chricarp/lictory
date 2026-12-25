@@ -78,30 +78,17 @@ test("a person runs an agent on their own machine, steers it and approves what i
     );
   await signIn(page, seeded.owner.email);
 
-  // Connect a machine, from an earlier address: the dialog shows commands
-  // with a one-time token.
-  await page.goto(`/${seeded.slug}/factory/runners`);
-  await expect(page).toHaveURL(/\/factory\/machines$/);
+  // This scripted harness still speaks the first protocol. Machines use
+  // a different registration, covered in machines.spec.ts.
   const sidebar = page.getByRole("navigation", {
     name: "Workspace",
     exact: true,
   });
-  await expect(
-    sidebar.getByRole("link", { name: "Machines", exact: true }),
-  ).toHaveAttribute("aria-current", "page");
-  await page.getByRole("button", { name: "Connect a machine" }).first().click();
-  const dialog = page.getByRole("dialog", { name: "Connect a machine" });
-  await dialog.getByRole("button", { name: /For everyone/ }).click();
-  await dialog.getByRole("button", { name: "Show the commands" }).click();
-  const commands = await dialog
-    .getByLabel("Install and register commands")
-    .textContent();
-  const token = /lrt_[\w-]+/.exec(commands ?? "")?.[0];
-  expect(token, commands ?? "").toBeTruthy();
-  // The one-time token is valid for an hour, and says so.
-  await expect(dialog.getByText(/They work once and expire/)).toBeVisible();
-  await dialog.getByRole("button", { name: "Done" }).click();
-
+  const { token } = await withDb((db) =>
+    createRunnerRegistration(db, seeded.owner.id, seeded.organizationId, {
+      personal: false,
+    }),
+  );
   // Register and start the real runner with the scripted harness.
   home = mkdtempSync(join(tmpdir(), "lictory-runner-e2e-"));
   const env = { ...process.env, LICTORY_RUNNER_HOME: home };
@@ -113,7 +100,7 @@ test("a person runs an agent on their own machine, steers it and approves what i
       "--url",
       baseURL!,
       "--token",
-      token!,
+      token,
       "--name",
       "e2e-runner",
     ],
@@ -123,21 +110,7 @@ test("a person runs an agent on their own machine, steers it and approves what i
   runner = spawn("bun", [cli, "start", "--test-harness", "default"], { env });
   runner.stdout?.on("data", (chunk: Buffer) => (output += chunk.toString()));
   runner.stderr?.on("data", (chunk: Buffer) => (output += chunk.toString()));
-  await expect(page.getByText("e2e-runner")).toBeVisible();
-  await expect(page.getByText("Online", { exact: true })).toBeVisible();
-  // Its row opens what the runner reported: machine, version, isolation.
-  const runnerRow = page.getByRole("button", {
-    name: "e2e-runner",
-    exact: true,
-  });
-  await runnerRow.click();
-  await expect(runnerRow).toHaveAttribute("aria-expanded", "true");
-  const detail = page.locator("[data-runner-detail]");
-  await expect(detail.getByText("Isolation")).toBeVisible();
-  await expect(detail.getByText(/in its own git worktree/)).toBeVisible();
-  await expect(detail.getByText("No sessions on it yet.")).toBeVisible();
-  await runnerRow.click();
-  await expect(detail).toBeHidden();
+  await page.goto(`/${seeded.slug}`);
 
   // Create an agent the person owns.
   await sidebar.getByRole("link", { name: "Agents", exact: true }).click();
@@ -433,7 +406,7 @@ test("a fleet offers its agents but cannot be chosen as a harness machine", asyn
   const dialog = page.getByRole("dialog", { name: "New agent" });
   await dialog.getByRole("button", { name: "Start from scratch" }).click();
   await dialog.getByText("On a machine", { exact: true }).click();
-  await expect(dialog.getByLabel("Harness", { exact: true })).toContainText(
+  await expect(dialog.getByLabel("Coding tool", { exact: true })).toContainText(
     "Claude Code",
   );
   // The fleet may arrive after the dialog opened.

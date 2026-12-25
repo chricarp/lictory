@@ -23,6 +23,9 @@ const agent = (
   kind: "runner",
   harness: "claude-code",
   model: null,
+  modelConnectionId: null,
+  toolOptions: {},
+  runtimeMode: "full-access",
   fleetAgentId: null,
   instructions: "",
   steeringVersion: 0,
@@ -75,6 +78,7 @@ const machine: RunnerEntity = {
   lastSeenAt: null,
   lastError: null,
   fleet: null,
+  machine: null,
   registeredAt: at,
   revokedAt: null,
 };

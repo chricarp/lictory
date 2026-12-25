@@ -176,11 +176,9 @@ unattended installs, `--json`, backups, rollbacks and recovery drills.
 
 ## Run agents on your own machines
 
-Agents that write code (Claude Code, Codex, OpenCode, Gemini CLI or the built-in
-agent) run on a **machine** you control: a server, VPS or laptop with
-`lictory-runner`, which connects out to Lictory and runs each session in its own
-worktree. **Machines → Connect a machine** shows the install command with a
-one-time token. See [machines](https://docs.lictory.com/factory/runners).
+Choose **Machines → Connect a machine** to install `lictory-machine`
+on a computer you control. The program connects out to Lictory and runs
+each attempt in its own container. See [machines](https://docs.lictory.com/factory/machines).
 
 ## Work with your coding agent
 

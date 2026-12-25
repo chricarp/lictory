@@ -1,4 +1,14 @@
-import { and, desc, eq, inArray, isNull, sql, type SQL } from "drizzle-orm";
+import {
+  and,
+  desc,
+  eq,
+  inArray,
+  isNotNull,
+  isNull,
+  sql,
+  type SQL,
+} from "drizzle-orm";
+import { agentSession } from "@lictory/core/contracts/state-machines";
 import * as s from "@lictory/core/db/schema";
 import type { Database, Tx } from "@lictory/core/domain/service";
 import {
@@ -23,6 +33,28 @@ import {
 // write `sync_entity`.
 
 export type SessionRow = typeof s.agentSession.$inferSelect;
+
+// Whether publishing again could bring the code host something it does not
+// have. A failed capture may leave only an older checkpoint: that goes back
+// to the agent.
+export async function mayPublish(tx: Tx | Database, session: SessionRow) {
+  const [latest] = await tx
+    .select({
+      publication: s.sessionAttempt.publication,
+      state: s.sessionAttempt.state,
+    })
+    .from(s.sessionAttempt)
+    .where(
+      and(
+        eq(s.sessionAttempt.organizationId, session.organizationId),
+        eq(s.sessionAttempt.sessionId, session.id),
+        isNotNull(s.sessionAttempt.publication),
+      ),
+    )
+    .orderBy(desc(s.sessionAttempt.generation))
+    .limit(1);
+  return latest?.publication === "kept" && latest.state === "completed";
+}
 
 // Trimmed text, or null when blank.
 export function present(value: string | null | undefined) {
@@ -109,6 +141,9 @@ export async function projectSession(tx: Tx, row: SessionRow) {
       { ...row, steeredBy: await recoverSteering(tx, row.organizationId, row) },
       approvals,
       await continuationOf(tx, row),
+      row.generation > 0 &&
+        agentSession.allows(row.status, "publish") &&
+        (await mayPublish(tx, row)),
     ),
     row.workItemId,
   );

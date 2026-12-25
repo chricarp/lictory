@@ -552,7 +552,7 @@ export function Merge({
                     Cancel
                   </Button>
                   <Button
-                    disabled={!seen}
+                    disabled={!seen || !!blockers.length || merging}
                     onClick={async () => {
                       await call("mergeCodePullRequest", {
                         expectedHeadSha: seen,
@@ -836,7 +836,10 @@ export function Reviews({ pr }: { pr: CodePullRequestEntity }) {
                 {review.decision === "approve"
                   ? "approved"
                   : "requested changes"}{" "}
-                {review.current ? "" : "an earlier commit"}
+                {!review.current && "an earlier commit "}{" "}
+                <code className="font-mono text-xs">
+                  {shortSha(review.headSha)}
+                </code>
               </span>
             </p>
             {review.body && (

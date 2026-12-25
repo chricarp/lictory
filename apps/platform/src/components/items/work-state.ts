@@ -6,7 +6,11 @@ import type { CodePullRequestEntity } from "@lictory/core/code/entities";
 import { reviewState } from "@lictory/core/code/merge-rules";
 import type { StatusTone } from "@lictory/ui/status-chip";
 import type { Conversation } from "@lictory/platform/components/factory/conversation";
-import { firstName, workNotKept } from "@lictory/platform/lib/session-state";
+import {
+  firstName,
+  sessionWait,
+  workNotKept,
+} from "@lictory/platform/lib/session-state";
 
 // Where a piece of work stands, in one sentence, and the one thing to do
 // next. The page's header says it, whatever tab is open.
@@ -15,7 +19,8 @@ export type WorkTab = "overview" | "activity" | "changes";
 
 export type WorkAction =
   // Go to the place where the decision is made.
-  | { kind: "answer" | "review" | "merge"; label: string }
+  | { kind: "answer" | "publish" | "review" | "merge"; label: string }
+  | { kind: "wait"; label: string; settings?: string; canStop: boolean }
   // Done from the header itself.
   | { kind: "stop" | "retry" | "startAgain" | "start"; label: string }
   // The agent's question about the specification, in its discussion.
@@ -51,6 +56,10 @@ export type WorkSession = Pick<
   | "parentSessionId"
   | "readOnly"
   | "approvals"
+  | "reason"
+  | "saved"
+  | "mayPublish"
+  | "parked"
   | "waitingFor"
   | "error"
   | "discardedFiles"
@@ -153,6 +162,19 @@ export function workState<S extends WorkSession, C extends WorkChange>(
   const working = conversation && isActive(conversation.latest);
   if (working) return workingState(conversation.latest, facts);
 
+  const kept = conversation?.latest;
+  if (kept?.mayPublish)
+    return {
+      label: "Work saved but not published",
+      turn: facts.mine(kept) ? "you" : "others",
+      detail: "The code host did not take the changes.",
+      tone: "attention",
+      action: facts.mine(kept)
+        ? { kind: "publish", label: "Publish again" }
+        : null,
+      tab: "activity",
+      sessionId: kept.id,
+    };
   const reviewing = conversation?.reviews.find(isActive);
   const latest = conversation?.latest;
   // A run that ended badly is what to decide about, unless its change is
@@ -296,37 +318,54 @@ function workingState<S extends WorkSession>(
     tab: "activity" as const,
     sessionId: session.id,
   };
-  if (session.waitingFor)
+  const noMachine =
+    session.status === "queued" &&
+    !session.waitingFor &&
+    session.reason !== "recovery" &&
+    facts.noMachine(session);
+  const wait = sessionWait(session, noMachine);
+  if (wait)
     return {
-      label: `${name} is on hold`,
-      turn: "agent",
-      detail: session.waitingFor.text,
-      tone: "attention",
       ...place,
+      label: noMachine ? `No machine is online for ${name}` : wait.label,
+      turn: noMachine ? (facts.mine(session) ? "you" : "others") : "agent",
+      detail: wait.text,
+      tone: "attention",
+      action: wait.action
+        ? {
+            kind: "wait",
+            label: wait.action,
+            settings: wait.settings,
+            canStop: !!place.action,
+          }
+        : place.action,
+    };
+  if (session.reason === "publish")
+    return {
+      ...place,
+      label: "Publishing saved work",
+      turn: "agent",
+      tone: "info",
+      moving: true,
     };
   if (session.status !== "queued")
     return {
-      label: `${name} is working`,
+      label:
+        session.reason === "recovery" && session.saved
+          ? `${name} is continuing from the last save`
+          : `${name} is working`,
       turn: "agent",
       tone: "info",
       moving: true,
       ...place,
     };
-  return facts.noMachine(session)
-    ? {
-        label: `No machine is online for ${name}`,
-        turn: facts.mine(session) ? "you" : "others",
-        detail: "It starts when one is",
-        tone: "attention",
-        ...place,
-      }
-    : {
-        label: `${name} is about to start`,
-        turn: "agent",
-        tone: "info",
-        moving: true,
-        ...place,
-      };
+  return {
+    label: `${name} is about to start`,
+    turn: "agent",
+    tone: "info",
+    moving: true,
+    ...place,
+  };
 }
 
 function stoppedState<S extends WorkSession>(

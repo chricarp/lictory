@@ -45,6 +45,20 @@ export const organizationSettingsSections = [
     keywords: "github gitlab bitbucket repositories webhook token",
   },
   {
+    id: "models",
+    label: "Models",
+    part: "factory",
+    group: "Connections",
+    keywords: "provider API key plan agent model",
+  },
+  {
+    id: "spend",
+    label: "Spend and budgets",
+    part: "factory",
+    group: "Connections",
+    keywords: "cost money limits tokens spend budget",
+  },
+  {
     // Slack is its only content; the address keeps its older name.
     id: "integrations",
     label: "Slack",

@@ -81,7 +81,10 @@ function decodeSegment(segment: string): string {
   }
 }
 
-export function pageOf(pathname: string): {
+export function pageOf(
+  pathname: string,
+  work = true,
+): {
   kind: PageKind;
   label: string;
   // Lictory Spaces: the space's slug and the page's id in the address.
@@ -144,11 +147,13 @@ export function pageOf(pathname: string): {
   return {
     kind,
     label:
-      second === "proposals"
-        ? "Proposals"
-        : second === "refinement"
-          ? "Refinement"
-          : labels[kind],
+      !work && (kind === "items" || kind === "epics")
+        ? "Tasks"
+        : second === "proposals"
+          ? "Proposals"
+          : second === "refinement"
+            ? "Refinement"
+            : labels[kind],
   };
 }
 

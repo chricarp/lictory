@@ -1,3 +1,4 @@
+import type { AgentEntity } from "@lictory/core/factory/entities";
 import assert from "node:assert/strict";
 import { after, before, beforeEach, test } from "node:test";
 import { and, eq, sql } from "drizzle-orm";
@@ -495,6 +496,8 @@ void test("a person's own connection is a name to administrators, and nothing to
     [plan.name, "Ada", null, null],
   );
   assert.deepEqual(seen!.steps, ["sign_out", "remove"]);
+  assert.deepEqual(seen!.compatibleTools, []);
+  assert.deepEqual((await list(shop.ada))[0]!.compatibleTools, ["claude"]);
   assert.ok(!JSON.stringify(seen).includes("ada@example.test"));
   assert.deepEqual(await list(shop.bo), []);
   const input = { connectionId: id };
@@ -663,4 +666,79 @@ void test("an explicit personal connection never discloses its name to a differe
   const wait = waitOf((await claim(db, shop, agent)).access);
   assert.equal(wait.on, "setup");
   assert.doesNotMatch(wait.text, /Ada's private account/);
+});
+
+void test("hiring and editing save a compatible tool and connection together, never another person's plan", async () => {
+  const personal = await connect(
+    { ...plan, codingTool: "codex", key: undefined, baseUrl: undefined },
+    shop.ada,
+  );
+  const fields = {
+    kind: "runner",
+    name: "Builder",
+    handle: "builder",
+    harness: "codex",
+    access: "write",
+    modelConnectionId: personal.id,
+    runtimeMode: "auto-accept-edits",
+    toolOptions: { reasoningEffort: "high" },
+    maxWorkMinutes: 45,
+  };
+  await rejects(run("createAgent", fields), "not_found");
+  const { agent } = await run<{
+    agent: AgentEntity;
+  }>("createAgent", fields, shop.ada);
+  assert.equal(agent.modelConnectionId, personal.id);
+  assert.equal(agent.runtimeMode, "auto-accept-edits");
+  assert.deepEqual(agent.toolOptions, fields.toolOptions);
+  assert.equal(agent.maxWorkMinutes, 45);
+  const connection = await connect();
+  const updates = {
+    agentId: agent.id,
+    harness: "claude-code",
+    modelConnectionId: connection.id,
+    model: "big",
+    toolOptions: { effort: "medium" },
+  };
+  await rejects(run("updateAgent", updates), "forbidden");
+  await rejects(
+    run(
+      "updateAgent",
+      { ...updates, harness: "codex", toolOptions: {} },
+      shop.ada,
+    ),
+    "validation",
+  );
+  await rejects(
+    run(
+      "updateAgent",
+      { ...updates, toolOptions: { effort: "unknown" } },
+      shop.ada,
+    ),
+    "validation",
+  );
+  await run("updateAgent", updates, shop.ada);
+  const [saved] = await db
+    .select()
+    .from(s.agent)
+    .where(
+      and(
+        eq(s.agent.organizationId, shop.organizationId),
+        eq(s.agent.id, agent.id),
+      ),
+    );
+  assert.equal(saved?.modelConnectionId, connection.id);
+  assert.deepEqual(saved?.toolOptions, updates.toolOptions);
+  assert.equal(saved?.runtimeMode, "auto-accept-edits");
+  const other = await addShop(db);
+  const foreign = await addConnection(
+    db,
+    other,
+    provider.url,
+    "anthropic-messages",
+  );
+  await rejects(
+    run("updateAgent", { ...updates, modelConnectionId: foreign }, shop.ada),
+    "not_found",
+  );
 });

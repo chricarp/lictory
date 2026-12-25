@@ -4,7 +4,7 @@ description: Give agents tasks, follow and steer their work, answer what they as
 ---
 
 The **Factory** is the part of Lictory where agents work for you. You write
-what you want, an agent does it on [a machine you control](/factory/runners),
+what you want, an agent does it on [a machine you control](/factory/machines),
 in its own git branch, and you approve the change or send it back.
 
 It works alone or with Work & Spaces, where people agree on larger work first
@@ -12,6 +12,16 @@ It works alone or with Work & Spaces, where people agree on larger work first
 work item in your project, and **Agents** and **Machines** are in the sidebar.
 
 <FactoryLoop />
+
+## Set up the first task
+
+On **Home**, administrators can follow the setup list. Link a repository to
+the project, [connect a model](/factory/models), then [connect a machine](/factory/machines).
+Choose **Add an agent** if you need one. The list checks off each step as you
+go and opens the task form after you create the agent.
+
+You can also [prepare the repository](/factory/environment) or
+[set a budget](/factory/spend) before starting work.
 
 ## Give an agent a task
 
@@ -57,17 +67,25 @@ Every work item has three tabs:
 Next to the title, one line says where the work stands and one button is the
 next step:
 
-| It says                                                           | You can                                  |
-| ----------------------------------------------------------------- | ---------------------------------------- |
-| **Forge is working**                                              | **Stop**                                 |
-| **Forge asks for your approval**, **Forge asks you something**    | **Decide**, **Answer**                   |
-| **Forge waits for your reply**                                    | **Reply**                                |
-| **No machine is online for Forge**                                | Start or [connect one](/factory/runners) |
-| **Forge failed**, **Stopped**                                     | **Retry**                                |
-| **Checks failed**, **Changes requested**, **Conflicts with main** | **Send back**                            |
-| **Ready for your review**, **Approved, ready to merge**           | **Review changes**, **Merge**            |
+| It says                                                           | You can                                   |
+| ----------------------------------------------------------------- | ----------------------------------------- |
+| **Forge is working**                                              | **Stop**                                  |
+| **Forge asks for your approval**, **Forge asks you something**    | **Decide**, **Answer**                    |
+| **Forge waits for your reply**                                    | **Reply**                                 |
+| **No machine is online for Forge**                                | Start or [connect one](/factory/machines) |
+| **Forge failed**, **Stopped**                                     | **Retry**                                 |
+| **Checks failed**, **Changes requested**, **Conflicts with main** | **Send back**                             |
+| **Ready for your review**, **Approved, ready to merge**           | **Review changes**, **Merge**             |
 
 The page opens on the tab this is about.
+
+If a machine stops, another can continue from the last save. A question
+can wait without occupying a machine. Answer in **Activity** to queue
+the work again. If a budget or connection holds up the task, **Activity**
+explains why and when it can continue.
+
+If the code host could not take the changes, choose **Publish again**
+in **Activity**. Lictory sends the saved work without running the agent again.
 
 ## Follow and steer
 

@@ -31,6 +31,7 @@ import {
 } from "@lictory/core/factory/sessions";
 import {
   appendEvents,
+  mayPublish,
   projectSession,
   updateSession,
   type SessionRow,
@@ -231,22 +232,6 @@ export async function recordPublication(
 }
 
 // ------------------------------------------------------- publish again
-
-// Whether publishing again could bring the code host something it does not
-// have. A failed capture may leave only an older checkpoint: that goes back
-// to the agent.
-export async function mayPublish(tx: Tx | Database, session: SessionRow) {
-  const [latest] = await tx
-    .select({
-      publication: s.sessionAttempt.publication,
-      state: s.sessionAttempt.state,
-    })
-    .from(s.sessionAttempt)
-    .where(and(attemptsOf(session), isNotNull(s.sessionAttempt.publication)))
-    .orderBy(desc(s.sessionAttempt.generation))
-    .limit(1);
-  return latest?.publication === "kept" && latest.state === "completed";
-}
 
 // Brings saved work to the code host again, without the agent.
 export const publishSessionAgain = (

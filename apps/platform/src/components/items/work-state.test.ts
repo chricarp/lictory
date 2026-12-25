@@ -156,6 +156,39 @@ void describe("what the header says and offers next", () => {
     );
   });
 
+  void test("an earlier change must not hide work saved for publication or a new hold", () => {
+    const saved = {
+      sessions: [session({ mayPublish: true })],
+      change: change(),
+    };
+    assert.deepEqual(state(saved), {
+      says: "Work saved but not published",
+      next: "Publish again",
+      tab: "activity",
+    });
+    assert.equal(state({ ...saved, mine: () => false }).next, null);
+    const queued = session({
+      status: "queued",
+      reason: "recovery",
+      saved: true,
+    });
+    assert.match(whole({ sessions: [queued] }).detail ?? "", /last save/);
+    const held = session({
+      ...queued,
+      waitingFor: {
+        on: "budget",
+        text: "Daily budget used.",
+        runnerId: "r",
+        until: null,
+      },
+    });
+    assert.equal(
+      state({ sessions: [held], change: change() }).says,
+      "Waiting for budget",
+    );
+    assert.equal(state({ sessions: [held] }).next, "View budget");
+  });
+
   void test("while a question about the specification is open", () => {
     const question = { from: "Forge", on: null };
     assert.deepEqual(

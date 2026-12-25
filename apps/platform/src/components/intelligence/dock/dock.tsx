@@ -191,7 +191,7 @@ export function IntelligenceDock() {
   const params = useParams<{ project?: string }>();
   const router = useRouter();
   const reduce = useReducedMotion();
-  const page = pageOf(pathname);
+  const page = pageOf(pathname, organization.parts.work);
   const project = projects.find((p) => p.key === params.project?.toUpperCase());
   const hidden = !store || page.kind === "intelligence";
   const openItem = page.kind === "item" ? item : null;

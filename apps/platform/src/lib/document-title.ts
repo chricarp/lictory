@@ -8,7 +8,7 @@ import {
 export const productName = "Lictory";
 
 type TitleContext = {
-  organization: { name: string };
+  organization: { name: string; parts?: { work: boolean } };
   // The project named by the route, when any.
   project: Project | undefined;
   // The open item, once the store has it.
@@ -83,7 +83,11 @@ export function workspaceTitle(pathname: string, ctx: TitleContext) {
         second === "stories" ||
         second === "items"
       ) {
-        if (third === undefined) parts.push("All items", context);
+        if (third === undefined)
+          parts.push(
+            ctx.organization.parts?.work === false ? "Tasks" : "All items",
+            context,
+          );
         else {
           const title = itemTitle(third, ctx);
           if (title) parts.push(title);

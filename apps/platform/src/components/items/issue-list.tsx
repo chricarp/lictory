@@ -1644,8 +1644,8 @@ const turnGroups = [
   { turn: "you", label: "Needs you" },
   { turn: "agent", label: "Working" },
   { turn: "others", label: "Waiting for someone else" },
-  { turn: "over", label: "Done" },
   { turn: "nobody", label: "Nobody is on it" },
+  { turn: "over", label: "Done" },
 ] as const;
 
 const phoneQuery = "(max-width: 39.99rem)";

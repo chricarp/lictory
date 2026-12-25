@@ -1,0 +1,315 @@
+import { useState } from "react";
+import type { AgentEntity, RunnerEntity } from "@lictory/core/factory/entities";
+import type { ModelConnectionView } from "@lictory/core/gateway/connections";
+import {
+  codingToolIds,
+  codingTools,
+  codingToolOptions,
+  type CodingTool,
+  type RuntimeMode,
+} from "@lictory/machine-protocol/profiles";
+import { Button } from "@lictory/ui/button";
+import { Switch } from "@lictory/ui/switch";
+import {
+  Choice,
+  Field,
+  QueryState,
+  useSettingsQuery,
+} from "@lictory/platform/components/settings/factory-fields";
+import { ModelForm } from "@lictory/platform/components/settings/model-form";
+
+const harnessOf = (tool: CodingTool) =>
+  tool === "claude" ? "claude-code" : tool;
+export const machineTools = codingToolIds.map((tool) => ({
+  value: harnessOf(tool),
+  label: codingTools[tool].label,
+}));
+const priority: CodingTool[] = ["claude", "codex", "opencode", "pi", "copilot"];
+const toolOf = (harness: string | null) =>
+  codingToolIds.find((t) => harnessOf(t) === harness);
+
+export function useAgentModel(
+  agent: AgentEntity | null,
+  enabled: boolean,
+  machines: RunnerEntity[],
+) {
+  const query = useSettingsQuery<{ connections: ModelConnectionView[] }>(
+    "listModelConnections",
+    {},
+    enabled,
+  );
+  const connections =
+    query.data?.connections.filter((c) => c.enabled && c.provider) ?? [];
+  const available = connections.filter((c) => !c.owner);
+  const preferred = available.length ? available : connections;
+  const fits = (tool: CodingTool) =>
+    preferred.some((c) => c.compatibleTools.includes(tool));
+  const suggested =
+    priority.find(
+      (t) =>
+        fits(t) &&
+        machines.some((m) => m.harnesses.some((h) => h.id === harnessOf(t))),
+    ) ??
+    priority.find(fits) ??
+    "claude";
+  const [picked, setPicked] = useState(toolOf(agent?.harness ?? null));
+  const tool = picked ?? suggested;
+  const [options, setOptions] = useState(agent?.toolOptions ?? {});
+  const [runtime, setRuntime] = useState<RuntimeMode>(
+    agent?.runtimeMode ?? "full-access",
+  );
+  const [id, setId] = useState(agent?.modelConnectionId ?? "");
+  const [model, setModel] = useState(
+    agent?.kind === "runner" ? (agent.model ?? "") : "",
+  );
+  const [changing, setChanging] = useState(false);
+  const [adding, setAdding] = useState(false);
+  const candidates = connections.filter((c) =>
+    c.compatibleTools.includes(tool),
+  );
+  const matching = candidates.filter(
+    (c) =>
+      !model || c.codingTool !== null || c.models.some((m) => m.id === model),
+  );
+  const shared = matching.filter((c) => !c.owner);
+  const pool = shared.length ? shared : matching;
+  const connection = id
+    ? candidates.find((c) => c.id === id)
+    : pool.length === 1
+      ? pool[0]
+      : undefined;
+  const plan = connection?.provider === "plan";
+  const selected = model || (connection?.models[0]?.id ?? "");
+  const missingModel =
+    !!connection && !plan && !connection.models.some((m) => m.id === selected);
+  function pickTool(harness: string) {
+    const next = toolOf(harness);
+    if (!next || tool === next) return;
+    setPicked(next);
+    setId("");
+    setModel("");
+    setOptions({});
+    setChanging(false);
+  }
+  function choose(value: string) {
+    setPicked(tool);
+    setId(value);
+    setModel("");
+    setChanging(false);
+  }
+  function save(c: ModelConnectionView) {
+    if (!c.compatibleTools.includes(tool)) {
+      const next = priority.find((t) => c.compatibleTools.includes(t));
+      if (next) pickTool(harnessOf(next));
+      setId(c.id);
+    } else choose(c.id);
+    setAdding(false);
+    query.reload();
+  }
+  return {
+    tool,
+    engine: harnessOf(tool),
+    pickTool,
+    query,
+    candidates,
+    connection,
+    changing,
+    setChanging,
+    choose,
+    selected,
+    setModel: (value: string) => {
+      setPicked(tool);
+      if (connection) setId(connection.id);
+      setModel(value);
+    },
+    plan,
+    missingModel,
+    options,
+    setOptions: (value: typeof options) => {
+      setPicked(tool);
+      setOptions(value);
+    },
+    runtime,
+    setRuntime,
+    open: () => setAdding(true),
+    dialog: adding && (
+      <ModelForm tool={tool} onClose={() => setAdding(false)} onSaved={save} />
+    ),
+    valid:
+      !!query.data &&
+      !missingModel &&
+      (!!connection ||
+        (!id &&
+          !candidates.length &&
+          machines.some((m) => !m.machine && !m.fleet))),
+    fields: {
+      modelConnectionId: connection?.id ?? null,
+      model: selected.trim() || null,
+      toolOptions: options,
+      runtimeMode: runtime,
+    },
+  };
+}
+
+type Profile = ReturnType<typeof useAgentModel>;
+export function AgentModel({ profile: p }: { profile: Profile }) {
+  const c = p.connection;
+  if (!p.query.data) return <QueryState query={p.query} />;
+  return (
+    <>
+      {c &&
+        (p.plan ? (
+          <Field
+            label="Model (optional)"
+            placeholder="Plan default"
+            maxLength={200}
+            value={p.selected}
+            onChange={(e) => p.setModel(e.target.value)}
+          />
+        ) : (
+          <Choice
+            label="Model"
+            value={p.missingModel ? "" : p.selected}
+            placeholder="Choose a model"
+            options={c.models.map((m) => ({
+              value: m.id,
+              label: m.label ?? m.id,
+            }))}
+            onChange={p.setModel}
+          />
+        ))}
+      <div className="space-y-2 sm:col-span-2">
+        {c && !p.changing ? (
+          <div className="flex items-center justify-between gap-2 text-[13px]">
+            <span className="min-w-0 wrap-anywhere">
+              <span className="text-muted-foreground">Connection · </span>
+              {c.name}
+              {c.owner && " (personal)"}
+            </span>
+            <Button
+              type="button"
+              variant="ghost"
+              size="sm"
+              onClick={() => p.setChanging(true)}
+            >
+              Change
+            </Button>
+          </div>
+        ) : (
+          <>
+            {!!p.candidates.length && (
+              <Choice
+                label="Connection"
+                value={c?.id ?? ""}
+                placeholder="Choose a connection"
+                options={p.candidates.map((item) => ({
+                  value: item.id,
+                  label: item.name + (item.owner ? " (personal)" : ""),
+                }))}
+                onChange={p.choose}
+              />
+            )}
+            <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg bg-muted/50 p-3">
+              <span className="text-xs text-muted-foreground">
+                {p.candidates.length
+                  ? "Need another provider?"
+                  : "No models connected for " +
+                    codingTools[p.tool].label +
+                    "."}
+              </span>
+              <Button
+                type="button"
+                size="sm"
+                variant="secondary"
+                onClick={p.open}
+              >
+                Connect a model
+              </Button>
+            </div>
+          </>
+        )}
+        {p.missingModel && (
+          <p role="alert" className="text-xs text-warning">
+            This model is no longer listed. Choose another.
+          </p>
+        )}
+        {c?.problem && <p className="text-xs text-warning">{c.problem}</p>}
+        {c?.signIns &&
+          !c.signIns.some((s) => !s.leaving && s.state === "signed_in") && (
+            <p className="text-xs text-warning">
+              Tasks wait until someone signs in to this plan on a machine.
+            </p>
+          )}
+      </div>
+    </>
+  );
+}
+
+const optionLabel = (value: string) =>
+  value === "xhigh"
+    ? "Extra high"
+    : value.charAt(0).toUpperCase() + value.slice(1);
+export function optionFacts(agent: AgentEntity): [string, string][] {
+  const tool = toolOf(agent.harness);
+  const options = tool && codingToolOptions[tool];
+  return Object.entries(agent.toolOptions ?? {}).map(([id, value]) => [
+    options?.find((o) => o.id === id)?.label ?? id,
+    typeof value === "boolean"
+      ? value
+        ? "On"
+        : "Off"
+      : optionLabel(String(value)),
+  ]);
+}
+
+export function ToolOptions({ profile: p }: { profile: Profile }) {
+  function update(id: string, value: string | boolean) {
+    const changed = { ...p.options };
+    if (value === "") delete changed[id];
+    else changed[id] = value;
+    p.setOptions(changed);
+  }
+  return (
+    <>
+      <Choice
+        label="What it may do alone"
+        value={p.runtime}
+        onChange={p.setRuntime}
+        options={[
+          { value: "full-access", label: "Edit files and run commands" },
+          {
+            value: "auto-accept-edits",
+            label: "Edit files, ask before commands",
+          },
+        ]}
+      />
+      <div className="grid items-center gap-3 sm:grid-cols-2">
+        {codingToolOptions[p.tool]?.map((o) =>
+          o.values ? (
+            <Choice
+              key={o.id}
+              label={o.label}
+              value={String(p.options[o.id] ?? "")}
+              onChange={(v) => update(o.id, v)}
+              options={[
+                { value: "", label: "Tool default" },
+                ...o.values.map((value) => ({
+                  value,
+                  label: optionLabel(value),
+                })),
+              ]}
+            />
+          ) : (
+            <label key={o.id} className="flex items-center gap-2 text-[13px]">
+              <Switch
+                checked={p.options[o.id] === true}
+                onCheckedChange={(v) => update(o.id, v)}
+              />
+              {o.label}
+            </label>
+          ),
+        )}
+      </div>
+    </>
+  );
+}

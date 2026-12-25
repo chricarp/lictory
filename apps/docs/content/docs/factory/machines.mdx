@@ -1,0 +1,124 @@
+---
+title: Machines
+description: Connect a computer to run coding agents, check its tasks, update the service and remove it.
+---
+
+A machine runs coding agents for your organization. The `lictory-machine`
+program connects out to Lictory over HTTPS. You don't need to open a port
+on the machine. Each attempt runs in its own container.
+
+You can connect a **personal** machine for agents you own. An organization
+administrator can also connect a machine **for everyone**. Agents that
+[work in Lictory](/factory/agents#in-lictory) need no machine.
+
+## Connect a machine
+
+For the installer, use a Linux machine with systemd, Git, curl and Docker
+running. It needs access to your Lictory address and the engine image.
+The first download is about 1 GB. Use a dedicated machine. Access to the
+system Docker socket gives the service root privileges on the host.
+
+1. Open **Machines → Connect a machine**. If you're an administrator,
+   choose **For everyone** or **Only for me**.
+2. Choose **Show command** and copy the command to the machine's terminal.
+   The registration token works once and expires in an hour. Keep the
+   command private, including in terminal history.
+3. Run the command with sudo access. It installs the program, connects
+   the machine and starts a service that comes back after a reboot.
+   Leave the dialog open to see the machine's name when it connects.
+4. Choose **View machine**. Check its coding tools and sign-ins. In
+   **Organization settings → Models**, connect a provider or a coding
+   plan for your agents.
+
+The machine takes its computer's name by default. To choose another name,
+append `--name atlas` to the install command. To use an existing user's
+rootless Docker, append `--rootless-user <user>`.
+
+To keep the token out of the command line, run the installer without it
+and paste just the token at the prompt. Replace the example address with
+your Lictory address throughout this guide.
+
+```sh title="Install with a prompt for the token"
+curl -fsSL https://lictory.example.com/api/machine/install.sh | sudo sh
+```
+
+### Run without the service
+
+If you already have the standalone `lictory-machine` program, select
+**Already installed?** to get the command to connect and start it. Use
+Git and Docker or Podman. For Podman, first run
+`export LICTORY_MACHINE_RUNTIME=podman` in the same shell.
+
+You can also pass the token on standard input. Run these commands as the
+same user each time. Only the first connection needs a token.
+
+```sh title="Connect and start in a terminal"
+lictory-machine connect --url https://lictory.example.com --name atlas --token-stdin < token-file
+lictory-machine doctor
+lictory-machine start
+```
+
+Keep the terminal open. Stopping the program saves running work and
+returns it to Lictory. Start it again with `lictory-machine start`.
+
+## Check the service
+
+Open **Machines** to see which machines are ready, what they run and
+how many tasks they can take. Select a machine for its report, recent
+tasks, coding tool versions and sign-ins. If it stops responding, check
+the service and its log on that machine.
+
+```sh title="Check the installed service"
+sudo lictory-machine status
+sudo lictory-machine doctor
+sudo journalctl -u lictory-machine -n 50
+```
+
+The service reads settings from `/etc/lictory-machine/machine.env`.
+After a change, restart it with `sudo systemctl restart lictory-machine`.
+Use `sudo systemctl stop lictory-machine` and
+`sudo systemctl start lictory-machine` to stop and start it separately.
+
+## Take a machine out of service
+
+You can manage a personal machine you own. Administrators can manage
+every machine in the organization.
+
+- **Stop taking work** lets current tasks finish. Use it before maintenance.
+- **Take out of service** stops work here immediately. Other machines can
+  continue from the last save. Changes since that save may be lost.
+- **Put back** lets the machine accept work again.
+
+To stop agents across the organization, an administrator can choose
+**Stop all agents** on **Agents** or in the command palette. Open questions
+stay open. New work and automatic merges wait until an administrator
+chooses **Let agents work again**.
+
+## Update
+
+The installed service takes updates from your Lictory server automatically.
+To update or repair it yourself, run the installer again. A connected
+machine keeps its identity and needs no new token.
+
+```sh title="Update or repair the service"
+curl -fsSL https://lictory.example.com/api/machine/install.sh | sudo sh
+sudo lictory-machine version
+```
+
+Append `-s -- --no-updates` after `sudo sh` to stay on that version.
+Set `LICTORY_MACHINE_UPDATES="true"` in the service settings and restart
+it to take automatic updates again.
+
+## Remove
+
+Choose **Stop taking work** and let the tasks finish. On the machine,
+uninstall the service and remove its local settings and data.
+
+```sh title="Uninstall the service"
+curl -fsSL https://lictory.example.com/api/machine/install.sh | sudo sh -s -- --uninstall
+```
+
+Docker and the engine image remain installed. In **Machines**, select the
+machine and choose **Remove** to revoke its credential. You can do this
+even if the machine is lost. To connect it again, use a new registration
+command.

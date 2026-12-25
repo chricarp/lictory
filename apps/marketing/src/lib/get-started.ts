@@ -26,7 +26,7 @@ export const downloadLabel = "Download";
 
 /** The documentation of the desktop app and of runners. */
 export const desktopDocsUrl = `${docsUrl}/basics/desktop`;
-export const runnerDocsUrl = `${docsUrl}/factory/runners`;
+export const runnerDocsUrl = `${docsUrl}/factory/machines`;
 
 /** Lictory Shift, the standalone software factory: its page and its docs. */
 export const shiftPath = shift.path;

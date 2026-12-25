@@ -1,3 +1,8 @@
+import { lockAgentConnection } from "@lictory/core/gateway/connections";
+import { fitProblem, type ConnectionRow } from "@lictory/core/gateway/choice";
+import { wakeWaiting } from "@lictory/core/gateway/budgets";
+import { toolOf } from "@lictory/core/factory/machines/base";
+import { codingToolOptions } from "@lictory/machine-protocol/profiles";
 import { createHash, randomBytes } from "node:crypto";
 import {
   and,
@@ -61,6 +66,10 @@ export type AgentInput = {
   // (`FleetReport`), which has its own of both, its limits and its machines.
   fleetAgentId?: string | null;
   model?: string | null;
+  modelConnectionId?: string | null;
+  toolOptions?: AgentRow["toolOptions"];
+  runtimeMode?: AgentRow["runtimeMode"];
+  maxWorkMinutes?: number;
   // The first steering (version 1). Later changes go through
   // setAgentSteering, which versions them.
   instructions?: string;
@@ -89,6 +98,9 @@ function engineOf(
     fleetAgentId: null,
     model: kind === "external" ? null : present(model),
     defaultRunnerId: null,
+    modelConnectionId: null,
+    toolOptions: {},
+    runtimeMode: "full-access" as const,
   };
   if (kind !== "runner") return none;
   const fleetAgentId =
@@ -100,6 +112,16 @@ function engineOf(
   if (fleetAgentId) return { ...none, fleetAgentId, model: null };
   return {
     ...none,
+    modelConnectionId:
+      input.modelConnectionId === undefined
+        ? (current?.modelConnectionId ?? null)
+        : input.modelConnectionId,
+    toolOptions:
+      input.toolOptions ??
+      (input.harness && input.harness !== current?.harness
+        ? {}
+        : (current?.toolOptions ?? {})),
+    runtimeMode: input.runtimeMode ?? current?.runtimeMode ?? "full-access",
     harness: (input.harness === undefined
       ? (current?.harness ?? null)
       : input.harness) as HarnessId | null,
@@ -108,6 +130,32 @@ function engineOf(
         ? (current?.defaultRunnerId ?? null)
         : input.defaultRunnerId,
   };
+}
+
+function checkProfile(
+  engine: ReturnType<typeof engineOf>,
+  connection: ConnectionRow | null,
+  name: string,
+) {
+  if (connection) {
+    const problem = fitProblem({ ...engine, name }, connection);
+    if (problem) throw new DomainError("validation", problem);
+  }
+  const tool = toolOf(engine.harness);
+  const allowed = tool && codingToolOptions[tool];
+  for (const [key, value] of Object.entries(engine.toolOptions)) {
+    const option = allowed?.find((o) => o.id === key);
+    if (
+      !option ||
+      (option.values
+        ? typeof value !== "string" || !option.values.includes(value)
+        : typeof value !== "boolean")
+    )
+      throw new DomainError(
+        "validation",
+        "Choose an option supported by this coding tool.",
+      );
+  }
 }
 
 async function validate(
@@ -336,6 +384,17 @@ export async function insertAgent(
     return { agent: agentEntity(existing), created: false };
   }
   const home = await validate(tx, userId, organizationId, input);
+  const engine = engineOf(input.kind, input);
+  checkProfile(
+    engine,
+    await lockAgentConnection(
+      tx,
+      organizationId,
+      userId,
+      input.modelConnectionId,
+    ),
+    input.name,
+  );
   const steering = input.instructions?.trim() ?? "";
   if (steering.length > MAX_STEERING)
     throw new DomainError(
@@ -357,7 +416,11 @@ export async function insertAgent(
       ownerId: userId,
       createdById: userId,
       kind: input.kind,
-      ...engineOf(input.kind, input),
+      ...engine,
+      ...(input.kind === "runner" &&
+        input.maxWorkMinutes !== undefined && {
+          maxWorkMinutes: input.maxWorkMinutes,
+        }),
       instructions: steering,
       steeringVersion: steering ? 1 : 0,
       access: input.access,
@@ -384,6 +447,8 @@ export async function insertAgent(
     detail: {
       kind: row!.kind,
       harness: row!.harness,
+      modelConnectionId: row!.modelConnectionId,
+      runtimeMode: row!.runtimeMode,
       ...(row!.fleetAgentId ? { fleetAgentId: row!.fleetAgentId } : {}),
       access: row!.access,
       projectIds: row!.projectIds,
@@ -418,12 +483,17 @@ export async function updateAgent(
     // Where it works: an agent moves between a runner and Lictory.
     kind?: "runner" | "hosted";
     // Limits of its runner sessions (docs/internals/factory.md#limits).
-    maxWorkMinutes?: number;
     maxConcurrentSessions?: number;
   },
 ) {
   return factoryWrite(db, organizationId, async (tx) => {
     await authorize(tx, userId, organizationId);
+    const connection = await lockAgentConnection(
+      tx,
+      organizationId,
+      userId,
+      changes.modelConnectionId,
+    );
     const current = await lockAgent(tx, organizationId, agentId);
     const kind = changes.kind ?? current.kind;
     const engine = engineOf(kind, changes, current);
@@ -442,6 +512,7 @@ export async function updateAgent(
         "conflict",
         "Restore this agent before changing it.",
       );
+    checkProfile(engine, connection, current.name);
     if (moved) {
       if (current.kind !== "runner" && current.kind !== "hosted")
         throw new DomainError(
@@ -538,6 +609,11 @@ export async function updateAgent(
       .returning();
     await projectAgent(tx, row!);
     if (row!.kind === "hosted") await ensureHostedRunnerIn(tx, organizationId);
+    const modelChanged =
+      row!.modelConnectionId !== current.modelConnectionId ||
+      row!.model !== current.model ||
+      row!.harness !== current.harness;
+    if (modelChanged) await wakeWaiting(tx, organizationId);
     const scopeChanged =
       row!.access !== current.access ||
       JSON.stringify(row!.projectIds) !== JSON.stringify(current.projectIds) ||
@@ -554,6 +630,14 @@ export async function updateAgent(
       action: scopeChanged ? "agent.scope_changed" : "agent.updated",
       target: agentTarget(row!),
       detail: {
+        ...(modelChanged && {
+          modelConnectionId: row!.modelConnectionId,
+          model: row!.model,
+          harness: row!.harness,
+        }),
+        ...(row!.runtimeMode !== current.runtimeMode && {
+          runtimeMode: row!.runtimeMode,
+        }),
         ...(kind !== current.kind
           ? { kind: { from: current.kind, to: row!.kind } }
           : {}),

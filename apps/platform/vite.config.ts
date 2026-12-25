@@ -418,7 +418,7 @@ export default defineConfig(({ mode }) => {
     resolve: {
       alias: [
         {
-          find: /^@lictory\/(core|ui|zero)\/(.*)$/,
+          find: /^@lictory\/(core|ui|zero|machine-protocol)\/(.*)$/,
           replacement: workspace("packages/$1/src/$2"),
         },
         {

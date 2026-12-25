@@ -110,11 +110,11 @@ started first, every row the same shape (agent, who started it, how long it ran,
 its outcome), narrowed by where they stand (active, failed, completed,
 canceled), by agent and by who started it. A session's duration is its running
 time (`startedAt` to `completedAt`), never its time in the queue. The
-**Machines** page (`/{org}/factory/machines`) opens each runner's detail in
-place (what it reported: machine, version, harnesses, isolation, labels,
-capacity, latest sessions) and says which run an older release than the server
-(`runner-version.ts`); comparing needs a release version on both sides, so
-source builds are never flagged. An agent's page
+**Machines** page (`/{org}/factory/machines`) lists connected machines. Each
+machine has its own address, report, tasks and sign-ins. Registration uses
+the same random id as the resulting machine, so the dialog can recognize
+its own registration through Zero. Sign-ins come from the viewer's model
+connections and stay out of the shared projection. An agent's page
 (`/{org}/factory/agents/{agent}`) is the one place for it: what it is, its
 recent sessions and, for its owner, its **Connection** (the tokens an external
 MCP client acts as it with) and its **Wake-ups** (the webhooks and MCP Events
@@ -625,15 +625,17 @@ program takes the other's token or credential.
   over, and only to exactly the same request, if whoever gave it still may.
 - **Work the code host does not take is kept here** (`session_work`), and the
   next attempt starts from it. Publishing it again needs no agent and no
-  model. Conversations and files are encrypted with the organization's key.
+  model. Activity offers **Publish again** from the projected decision
+  about the last completed attempt. The command checks it again under
+  lock. Conversations and files are encrypted with the organization's key.
   A continuation may inherit its direct parent's conversation only for the
   same agent, repository, branch, task and access. Check personal connections
   all the way up the chain. An earlier conversation can be inside a later
   one, even after a switch to an organization connection. If the owner
   cannot be determined, begin a new conversation.
 - **Lock order**: organization (shared), work item and claim, session, agent,
-  attempt, machine. A heartbeat takes the machine first and then its
-  attempts, so nothing that holds an attempt may wait for the machine. A claim
+  attempt, machine. A heartbeat locks the attempts it renews in session
+  order before locking the machine. A claim
   that has the machine already skips locked agents instead of waiting.
 - **Lictory chooses the version of each coding agent.** A version no machine
   of the organization ran goes to one machine first. The others follow when a
@@ -733,8 +735,9 @@ work item key in the message so Code links it), pushes the branch and reports
 it; a failed push keeps the worktree and fails the session with the path. Its
 last `file_change` event lists every changed file with its added and removed
 lines, and the unified diff of the whole files that fit the event's size limit
-(credentials hidden); the item's Changes, and the page of a session without one,
-open each file to its diff.
+(credentials hidden). The conversation shows these events in Activity or
+on the session’s own page when there is no item. Changes reads the pull
+request diff from the code host.
 
 A runner registered with container isolation starts one Docker container per
 session (`containerImage`, which the operator chooses and should pin by

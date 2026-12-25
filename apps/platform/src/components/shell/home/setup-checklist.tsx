@@ -1,3 +1,6 @@
+import { useSettingsQuery } from "@lictory/platform/components/settings/factory-fields";
+import { useShell } from "@lictory/platform/components/workspace/shell";
+import type { ModelConnectionView } from "@lictory/core/gateway/connections";
 import { useEffect, useId, useMemo, useState } from "react";
 import { ArrowRight, Check } from "lucide-react";
 import { cn } from "@lictory/core/lib/utils";
@@ -15,17 +18,42 @@ import {
 // Where the organization stands on its first run, from its own data. `ready` is false until every source has loaded, so a set-up
 // organization never sees the checklist flash.
 export function useSetup() {
-  const { organization, directory, isAdmin, projects, items, delivery, view } =
-    useWorkspace();
+  const {
+    organization,
+    directory,
+    isAdmin,
+    projects,
+    items,
+    delivery,
+    view,
+    userId,
+  } = useWorkspace();
   const project = projects.find((p) => !p.archivedAt) ?? null;
   const factory = useFactory();
   const code = useCodeHosts();
+  const needsModels = organization.parts.factory && isAdmin;
+  const models = useSettingsQuery<{ connections: ModelConnectionView[] }>(
+    "listModelConnections",
+    {},
+    needsModels,
+  );
+  const modelConnected =
+    models.data?.connections.some(
+      (c) =>
+        c.provider &&
+        c.enabled &&
+        !c.problem &&
+        (c.signIns
+          ? c.signIns.some((m) => m.state === "signed_in" && !m.leaving)
+          : c.models.length > 0),
+    ) ?? false;
   const alone = directory.members.length <= 1;
   const invited = usePendingInvitations(organization.id, isAdmin && alone);
   const ready =
     view.status !== "hydrating" &&
     factory.complete &&
     code.complete &&
+    (!needsModels || !!models.data || !!models.error) &&
     (!isAdmin || !alone || invited !== undefined);
   const result = useMemo(() => {
     const finished = items.filter((i) => categoryOf(delivery, i) === "done");
@@ -39,13 +67,16 @@ export function useSetup() {
             !!i.committedRevisionId ||
             i.reviews.some((r) => r.status === "completed"),
         ).length,
-        finished: finished.length,
+        modelConnected,
+        taskStarted: factory.sessions.some(
+          (s) => !!s.workItemId && !!s.repositoryId,
+        ),
         built: finished.filter((i) => !!i.committedRevisionId).length,
         codeConnections: code.connections,
         repositories: code.repositories.filter((r) => r.projectIds.length > 0)
           .length,
         runners: factory.runners,
-        agents: factory.agents,
+        agents: factory.agents.filter((a) => a.ownerId === userId || a.shared),
         members: directory.members.length,
         invited: invited ?? 0,
       },
@@ -57,6 +88,9 @@ export function useSetup() {
     code.repositories,
     factory.runners,
     factory.agents,
+    factory.sessions,
+    modelConnected,
+    userId,
     directory.members.length,
     invited,
     organization.slug,
@@ -171,7 +205,7 @@ export function SetupChecklist({
               </span>
               {step.done &&
                 step.note &&
-                (step.action ? (
+                (step.action && "href" in step.action ? (
                   <Link
                     href={step.action.href}
                     className="block w-fit rounded-sm text-xs leading-4 text-muted-foreground underline underline-offset-2 focus-ring outline-none hover:text-foreground"
@@ -217,6 +251,13 @@ function StepAction({
   action: NonNullable<SetupStep["action"]>;
   variant: "primary" | "secondary" | "ghost";
 }) {
+  const { openNewTask } = useShell();
+  if ("task" in action)
+    return (
+      <Button size="sm" variant={variant} onClick={openNewTask}>
+        {action.label}
+      </Button>
+    );
   return (
     <Button size="sm" variant={variant} render={<Link href={action.href} />}>
       {action.label}
