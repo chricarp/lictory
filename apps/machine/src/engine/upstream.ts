@@ -1,3 +1,4 @@
+import type { Way } from "@lictory/machine-protocol/events";
 import { readFileSync } from "node:fs";
 
 // The engine speaks to its agents as an app on a person's desk. What is not true in a job is changed
@@ -33,15 +34,42 @@ export const tools = [
 
 const briefing = `## Lictory
 
-You work on one job, in a sandbox made for it. Nobody watches: people read your result and the change later.
+You work in one sandbox on one task. People can message you, answer questions and stop your turn.
+- Lictory publishes only the lead's branch and opens one pull request. Never push, open a pull request, change a submodule or ask for credentials.
+- If you are a crew member, read your instructions first. Do the part the lead gave you. Start no other agents. Report what you changed, your commit and which checks passed.
+- A coding tool's native subagents use its own model. Only delegate_task reaches the named crew.
+- After delegating, do useful work or end your turn. Completion wakes you. Do not poll task_status. Wait for commands whose results matter with t3_background_wait.`;
 
-- Lictory publishes the job's branch and opens the pull request when you are done. You cannot do either, nor schedule work, start other jobs or ask for passwords. If something you need is missing, do what is possible without it and say so in your result.
-- Subagents: use your native tool for your own model. Use \`delegate_task\` for the job's helpers, which are other agents and models; \`orchestrator_capabilities\` lists them, once is enough. If your instructions name no helpers there are none.
-- Lictory saves and publishes only the parent repository. Do not edit inside submodules. Point the parent at commits already on their hosts.
-- A helper works in your folder unless you set \`isolation:"worktree"\`, which you need when both of you edit files. Only this folder's branch is published: merge what a helper committed in a worktree into it.
-- After a \`delegate_task\` in the background, end your turn when you have nothing else to do. You are woken when it is done. Do not poll.
-- The job ends with your turn, and whatever still runs ends with it. If you left a command running whose result matters, call \`t3_background_wait\` with its task ids before you end your turn. A development server needs nothing.
-- As a subagent or helper, do the work yourself and start no others unless your task says to.`;
+const ways: Record<Way, string> = {
+  solo: "Work alone. Do not delegate or start subagents.",
+  crew: "Split the task into concrete parts. Hand each member a part with a clear result. Check their work and put the pieces together.",
+  compare:
+    "Try at least two independent solutions, counting your own. Give each member the entire task in its own worktree. Run the project's checks on each result. Keep or combine the best. End with 'Selected <branch> because <reason>' and explain the tradeoffs.",
+  review:
+    "Build the change yourself. Ask crew members who did not build it to review the diff. Fix real findings and ask again, for at most three rounds. List unresolved findings in the summary.",
+};
+export function leadBriefing(
+  way: Way,
+  lead: string,
+  roster: string[],
+  missing: string[] = [],
+) {
+  return [
+    `You are ${lead}, the lead. ${ways[way]}`,
+    ...(way === "solo"
+      ? []
+      : [
+          roster.length
+            ? "Call orchestrator_capabilities once. Use delegate_task with the exact target below. Start each task by telling the member to read its file first. The child sees only that task."
+            : "No crew member is available. Say who is missing and why. Never silently work alone.",
+          ...roster,
+          ...missing,
+          "If delegation fails, say who could not work and why. Never silently work alone. For comparison or review, ask for help if nobody can join.",
+          'Commit before delegating isolated work. Worktrees start at HEAD. When more than one agent edits, give each editor isolation:"worktree". Keep at most eight crew members at work.',
+          "Merge the commits you keep into the session branch in the lead's original folder. Leave every worktree in place so Lictory can save each candidate. Run the project's checks again there after merging. Only those checks count.",
+        ]),
+  ].join("\n");
+}
 
 export const changes: Change[] = [
   {

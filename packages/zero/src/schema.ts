@@ -84,6 +84,7 @@ const spaceReader = table("spaceReader")
 const factoryEntity = table("factoryEntity")
   .from("factory_entity")
   .columns({
+    sessionId: string().from("session_id").optional(),
     key: string(),
     organizationId: string().from("organization_id"),
     type: string(),
@@ -96,6 +97,7 @@ const factoryEntity = table("factoryEntity")
 const agentSessionEvent = table("agentSessionEvent")
   .from("agent_session_event")
   .columns({
+    memberId: string().from("member_id").optional(),
     organizationId: string().from("organization_id"),
     sessionId: string().from("session_id"),
     sequence: number(),

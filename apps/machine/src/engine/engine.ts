@@ -1,3 +1,7 @@
+import {
+  workspaceTheme,
+  workspaceSettings,
+} from "@lictory/machine/workspace-theme";
 import { createHash, randomUUID } from "node:crypto";
 import { setTimeout as sleep } from "node:timers/promises";
 import { serviceVariables } from "@lictory/machine-protocol/environment";
@@ -12,6 +16,7 @@ import type { Exit } from "@lictory/machine/sandbox/leash";
 import type { Sandbox } from "@lictory/machine/sandbox/sandbox";
 import { EngineClient, EngineRefused } from "@lictory/machine/engine/client";
 import { harnessSetup, type Setup } from "@lictory/machine/engine/harness";
+import { Members, type Thread } from "@lictory/machine/engine/members";
 import { busy } from "@lictory/machine/engine/leftovers";
 import {
   packSession,
@@ -26,7 +31,6 @@ import type {
 } from "@lictory/machine/engine/protocol";
 import {
   answerTo,
-  shortId,
   Transcript,
   type OpenRequest,
   type TranscriptPort,
@@ -81,9 +85,6 @@ const stable = (kind: string, jobId: string) => {
   return `${hex.slice(0, 8)}-${hex.slice(8, 12)}-4${hex.slice(13, 16)}-a${hex.slice(17, 20)}-${hex.slice(20, 32)}`;
 };
 
-/** One conversation: the job's own agent, or a subagent or helper of it. */
-type Thread = { id: string; transcript: Transcript; metered: boolean };
-
 /** One attempt's engine, driven only through its public interface. */
 export class Engine {
   readonly #sandbox: Sandbox;
@@ -95,6 +96,33 @@ export class Engine {
   ) => boolean;
   /** Every conversation of the job. An engine serves one job, so all of its threads are the job's. */
   readonly #threads = new Map<string, Thread>();
+  #members?: Members;
+  onActivity: () => void = () => undefined;
+  isLead(id: string) {
+    return id === this.#threadId;
+  }
+  restate() {
+    if (!this.#members) return;
+    this.#members.reset();
+    for (const thread of this.#threads.values())
+      this.#members.update(thread, this.#threadId);
+  }
+  get working() {
+    return (
+      this.#members?.nativeWorking === true ||
+      this.#transcripts.some((t) => t.activeRun && !t.waiting)
+    );
+  }
+  get worktrees() {
+    // Shared children working inside an isolated checkout share its checkpoint too.
+    const seen = new Set<string>();
+    return [...this.#threads.values()].flatMap(({ id, shell }) => {
+      if (!shell?.worktreePath || !shell.branch || seen.has(shell.worktreePath))
+        return [];
+      seen.add(shell.worktreePath);
+      return [{ id, path: shell.worktreePath, branch: shell.branch }];
+    });
+  }
   #helpers: Setup["helpers"] = new Map();
   #client: EngineClient | null = null;
   #token = "";
@@ -105,7 +133,7 @@ export class Engine {
   #cut = false;
   #idleSince = 0;
   /** A message was sent to a quiet agent: its turn is coming although no run shows it yet. */
-  #expecting: { after: number; until: number } | null = null;
+  readonly #expecting = new Map<string, { after: number; until: number }>();
   #timer: NodeJS.Timeout | null = null;
   /** Commands the agent left running: since when the job waits for them, and what they did so far. */
   #leftovers: { since: number; watch: ReturnType<typeof busy> } | null = null;
@@ -147,14 +175,19 @@ export class Engine {
   ): Thread {
     const helper = shell && this.#helpers.get(shell.providerInstanceId);
     const agent = shell && {
-      id: shortId(id),
+      id,
+      participantId: helper?.id,
       name: (helper?.name ?? (shell.title || "Subagent")).slice(0, 80),
     };
     const port: TranscriptPort = {
       emit: (type, data) => {
         // It is at work: going on where it is beats starting over.
         if (type !== "error") this.#afresh = null;
-        return this.emit(type, agent ? { ...data, agent } : data);
+        return this.emit(type, {
+          ...data,
+          memberId: id,
+          ...(agent && { agent }),
+        });
       },
       partial: (text) => this.#redact.partial(text),
       item: async (itemId) =>
@@ -191,11 +224,21 @@ export class Engine {
       checkpoint: () => this.onCheckpoint(),
       changed: () => {
         this.#news = true;
+        this.#members?.update(thread, this.#threadId);
+        this.onActivity();
         this.#look();
       },
       workspace: this.#sandbox.paths.workspace,
     };
-    const thread = { id, transcript: new Transcript(port, past), metered };
+    const thread: Thread = {
+      id,
+      shell,
+      steer: false,
+      started: new Date().toISOString(),
+      ended: null,
+      transcript: new Transcript(port, past),
+      metered,
+    };
     this.#threads.set(id, thread);
     return thread;
   }
@@ -308,6 +351,9 @@ export class Engine {
       },
     );
     this.#helpers = setup.helpers;
+    this.#members = new Members(work.profile, this.#helpers, (data) =>
+      this.emit("agent", data),
+    );
     this.#threadId = stable("thread", work.job.id);
     const about: About = {
       harness: work.profile.harness,
@@ -329,8 +375,12 @@ export class Engine {
     }
     const projectId = about.project;
     await this.#write(
+      `${paths.data}/userdata/themes/lictory.json`,
+      JSON.stringify(workspaceTheme),
+    );
+    await this.#write(
       `${paths.data}/userdata/settings.json`,
-      JSON.stringify(setup.settings),
+      JSON.stringify({ ...setup.settings, ...workspaceSettings }),
     );
     for (const file of setup.files)
       await this.#write(`${paths.home}/${file.path}`, file.text);
@@ -578,7 +628,10 @@ export class Engine {
     this.#subscribe("orchestration.subscribeShell", {}, (item) => {
       const said = item as ShellItem;
       if (said.kind === "thread.updated") this.#meet(said.thread);
-      else if (said.kind === "snapshot")
+      else if (said.kind === "thread.patched") {
+        const shell = this.#threads.get(said.threadId)?.shell;
+        if (shell) this.#meet({ ...shell, ...said.patch });
+      } else if (said.kind === "snapshot")
         for (const shell of [
           ...said.snapshot.threads,
           ...(said.snapshot.archivedThreads ?? []),
@@ -589,7 +642,13 @@ export class Engine {
   }
   /** A subagent or helper began: its log is the job's, too. */
   #meet(shell: ThreadShell, past = false) {
-    if (this.#threads.has(shell.id) || shell.id === this.#left) return;
+    if (shell.id === this.#left) return;
+    const known = this.#threads.get(shell.id);
+    if (known) {
+      known.shell = shell;
+      this.#members?.update(known, this.#threadId);
+      return;
+    }
     const helper = this.#helpers.get(shell.providerInstanceId);
     const metered = helper?.metered ?? this.#first?.metered ?? true;
     this.#open(shell.id, shell, metered, past);
@@ -597,9 +656,11 @@ export class Engine {
   }
   #read(threadId: string) {
     // Every subscription starts with the whole thread, and the transcript knows what it wrote already.
-    const { transcript } = this.#threads.get(threadId)!;
+    const thread = this.#threads.get(threadId)!;
     this.#subscribe("orchestration.subscribeThread", { threadId }, (item) => {
-      if (this.#threads.has(threadId)) transcript.read(item as StreamItem);
+      if (!this.#threads.has(threadId)) return;
+      this.#members?.observe(thread, item as StreamItem);
+      thread.transcript.read(item as StreamItem);
     });
   }
   #subscribe(tag: string, input: object, read: (item: unknown) => void) {
@@ -632,8 +693,11 @@ export class Engine {
     if (this.#timer) clearTimeout(this.#timer);
     this.#timer = null;
     if (this.#stopped) return;
-    if (this.#expecting && lastRun && lastRun.ordinal > this.#expecting.after)
-      this.#expecting = null;
+    for (const [id, pending] of this.#expecting) {
+      const ordinal = this.#threads.get(id)?.transcript.lastRun?.ordinal ?? 0;
+      if (ordinal > pending.after || pending.until <= performance.now())
+        this.#expecting.delete(id);
+    }
     if (this.#active || !lastRun) {
       this.#idleSince = 0;
       this.#leftovers = null;
@@ -647,7 +711,7 @@ export class Engine {
     this.#idleSince ||= performance.now();
     const until = Math.max(
       this.#idleSince + SETTLE_MS,
-      this.#expecting?.until ?? 0,
+      ...[...this.#expecting.values()].map(({ until }) => until),
     );
     this.#timer = setTimeout(
       () => void this.#settle(),
@@ -680,6 +744,7 @@ export class Engine {
       return void (await afresh
         .start()
         .catch((error) => this.onLost(error as Error)));
+    this.#members?.flush();
     this.#idle = true;
     this.#leftovers = null;
     const { status } = lastRun;
@@ -745,21 +810,33 @@ export class Engine {
     text: string,
     id: string = randomUUID(),
     more: object = {},
+    memberId?: string,
   ): Promise<void> {
-    this.#cut = false;
-    const { activeRun, lastRun } = this.#lead;
+    const thread = this.#threads.get(memberId ?? this.#threadId);
+    if (
+      !thread ||
+      (memberId && !this.#members?.describe(thread, this.#threadId).canMessage)
+    )
+      throw new Error(
+        "This agent cannot receive messages. Choose a current crew member.",
+      );
+    if (thread.id === this.#threadId) this.#cut = false;
+    const { activeRun, lastRun } = thread.transcript;
     if (!activeRun)
-      this.#expecting = {
+      this.#expecting.set(thread.id, {
         after: lastRun?.ordinal ?? 0,
         until: performance.now() + 15_000,
-      };
-    await this.#command(this.#threadId, {
+      });
+    await this.#command(thread.id, {
       type: "message.dispatch",
       commandId: id,
       messageId: `${id}:message`,
       text,
       attachments: [],
-      dispatchMode: { type: "queue_after_active" },
+      dispatchMode:
+        memberId && activeRun?.status === "running" && thread.steer
+          ? { type: "steer_active", targetRunId: activeRun.id }
+          : { type: "queue_after_active" },
       deliveryIntent: "auto",
       createdBy: "user",
       // Only what comes from a client lets go of messages the engine held back.
@@ -772,6 +849,26 @@ export class Engine {
       this.onWorking();
     }
     this.#look();
+  }
+
+  async stopMember(memberId: string, commandId: string) {
+    if (this.isLead(memberId)) this.#cut = true;
+    const native = this.#members?.native(memberId);
+    if (native)
+      return this.#command(native.threadId, {
+        type: "subagent.stop",
+        commandId,
+        runId: native.runId,
+        subagentId: native.id,
+      });
+    const thread = this.#threads.get(memberId);
+    if (!thread || !this.#members?.describe(thread, this.#threadId).canStop)
+      throw new Error("This agent cannot be stopped separately now.");
+    return this.#command(thread.id, {
+      type: "thread.stop",
+      commandId,
+      stopDelegatedTasks: false,
+    });
   }
 
   /** Ends the turn that runs. True when nothing is left to interrupt. */
@@ -842,6 +939,7 @@ export class Engine {
 
   /** Ends the agent. What it wrote stays in the sandbox. */
   async stop(): Promise<void> {
+    this.#members?.flush();
     this.#stopped = true;
     if (this.#timer) clearTimeout(this.#timer);
     this.#client?.close();

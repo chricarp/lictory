@@ -1,3 +1,5 @@
+import { createHash } from "node:crypto";
+import { leadBriefing } from "@lictory/machine/engine/upstream";
 import {
   secretsIn,
   type AssignedEnvironment,
@@ -47,7 +49,16 @@ export type Setup = {
   files: File[];
   selection: Selection;
   /** What a helper is called in the job, by the instance its threads run on. */
-  helpers: Map<string, { name: string; metered: boolean }>;
+  helpers: Map<
+    string,
+    {
+      id: string;
+      name: string;
+      metered: boolean;
+      harness: Harness;
+      model: string | null;
+    }
+  >;
   /** Added to the first message. */
   briefing: string | null;
 };
@@ -304,9 +315,11 @@ export function harnessSetup(
 ): Setup {
   const { driver } = harnesses[profile.harness];
   const lead = agentSetup(profile, driver);
-  const helpers = profile.helpers.map((h, i) => ({
+  const instance = (id: string) =>
+    "crew-" + createHash("sha256").update(id).digest("hex").slice(0, 20);
+  const helpers = profile.helpers.map((h) => ({
     ...h,
-    ...agentSetup(h, `helper${i + 1}`, h.name),
+    ...agentSetup(h, instance(h.id), h.name),
   }));
   const files = new Map<string, string>();
   for (const { path, text } of [lead, ...helpers].flatMap((a) => a.files)) {
@@ -332,6 +345,27 @@ export function harnessSetup(
         permissions: { allow: environment.trusted.map((s) => `mcp__${s}`) },
       }),
     );
+  const roster = helpers.map((h) => {
+    const path = `.lictory/${h.selection.instanceId}.md`;
+    files.set(
+      path,
+      [
+        h.name,
+        h.role,
+        h.description,
+        h.readOnly ? "Read only. Do not edit files." : "",
+        h.instructions,
+      ]
+        .filter(Boolean)
+        .join("\n\n"),
+    );
+    const target = {
+      providerInstanceId: h.selection.instanceId,
+      model: h.selection.model,
+      ...(Object.keys(h.options).length && { options: h.options }),
+    };
+    return `- ${h.name} (${[h.role, harnesses[h.harness].label, h.model].filter(Boolean).join(", ")}). ${h.readOnly ? "Read only. " : ""}Read $HOME/${path} first. target: ${JSON.stringify(target)}`;
+  });
   return {
     settings: {
       providerInstances: {
@@ -339,6 +373,12 @@ export function harnessSetup(
         codex: { driver: "codex", enabled: false },
         claudeAgent: { driver: "claudeAgent", enabled: false },
         [driver]: lead.instance,
+        ...Object.fromEntries(
+          (profile.disabled ?? []).map((h) => [
+            instance(h.id),
+            { driver: harnesses[h.harness].driver, enabled: false },
+          ]),
+        ),
         ...Object.fromEntries(
           helpers.map((h) => [h.selection.instanceId, h.instance]),
         ),
@@ -361,16 +401,20 @@ export function harnessSetup(
     helpers: new Map(
       helpers.map((h) => [
         h.selection.instanceId,
-        { name: h.name, metered: h.gateway !== null },
+        {
+          id: h.id,
+          name: h.name,
+          harness: h.harness,
+          model: h.model,
+          metered: h.gateway !== null,
+        },
       ]),
     ),
-    briefing: helpers.length
-      ? `<helpers>\nYou may hand parts of this job to these agents with \`delegate_task\`:\n${helpers
-          .map(
-            (h) =>
-              `- ${h.name}: ${harnesses[h.harness].label}${h.model ? `, ${h.model}` : ""}. target: ${JSON.stringify({ providerInstanceId: h.selection.instanceId, model: h.selection.model })}`,
-          )
-          .join("\n")}\n</helpers>`
-      : null,
+    briefing: leadBriefing(
+      profile.way ?? (helpers.length ? "crew" : "solo"),
+      profile.name ?? "the session agent",
+      roster,
+      profile.missing,
+    ),
   };
 }

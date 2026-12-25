@@ -237,16 +237,32 @@ export const queries = defineQueries({
         .whereExists("members", (m) => m.where("userId", ctx.userID))
         .one(),
   ),
+  factorySessionMembers: defineQuery(
+    z.object({
+      organizationId: z.string().min(1),
+      sessionId: z.string().min(1),
+    }),
+    ({ args, ctx }) =>
+      zql.factoryEntity
+        .where("organizationId", args.organizationId)
+        .where("sessionId", args.sessionId)
+        .where("type", "sessionMember")
+        .whereExists("members", (m) => m.where("userId", ctx.userID)),
+  ),
   // The latest `limit` events of one session's log (newest first); the
   // transcript widens the window to read earlier events.
   factorySessionEvents: defineQuery(
     z.object({
       organizationId: z.string().min(1),
       sessionId: z.string().min(1),
+      memberId: z.string().min(1).optional(),
       limit: z.number().int().min(1).max(2000),
     }),
     ({ args, ctx }) =>
-      zql.agentSessionEvent
+      (args.memberId
+        ? zql.agentSessionEvent.where("memberId", args.memberId)
+        : zql.agentSessionEvent
+      )
         .where("organizationId", args.organizationId)
         .where("sessionId", args.sessionId)
         .whereExists("members", (m) => m.where("userId", ctx.userID))

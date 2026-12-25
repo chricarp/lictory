@@ -3,7 +3,15 @@ import { codingTool as harness, modelWires, runtimeModes } from "./profiles";
 import { agentCopy, agentOrder } from "./agent-versions";
 import { causes } from "./causes";
 import { assignedEnvironment } from "./environment";
-import { nodeEvent, eventLimits, storable, usage } from "./events";
+import {
+  memberId,
+  ways,
+  MAX_CREW,
+  nodeEvent,
+  eventLimits,
+  storable,
+  usage,
+} from "./events";
 import { signInReport } from "./sign-ins";
 import { jobDiff, publications } from "./work";
 
@@ -25,6 +33,8 @@ export const SESSION_TRAILER = "Lictory-Session: ";
 /** Where a session's saved work lies on the code host. The attempt adds its generation and a number. */
 export const savedRef = (jobId: string, generation: number, n: number) =>
   `refs/lictory/${jobId}/${generation}/${n}`;
+export const memberRef = (sessionId: string, generation: number, id: string) =>
+  `refs/lictory/${sessionId}/${generation}/member/${encodeURIComponent(id).replace(/[.~*]/g, (c) => "%" + c.charCodeAt(0).toString(16))}`;
 export const HEARTBEAT_SECONDS = 15;
 export const LEASE_SECONDS = 90;
 export const ONLINE_SECONDS = 45;
@@ -156,6 +166,13 @@ const assignedAgent = z.object({
 });
 export type AssignedAgent = z.infer<typeof assignedAgent>;
 
+const memberTree = z.object({
+  id: memberId,
+  branch: z.string().min(1).max(400),
+  path: z.string().min(1).max(1024),
+  ref: z.string().max(400).nullable(),
+});
+export type MemberTree = z.infer<typeof memberTree>;
 export const assignment = z.object({
   attemptId: z.string(),
   leaseToken: z.string(),
@@ -207,6 +224,14 @@ export const assignment = z.object({
     shared: z.boolean().optional(),
     /** Start here instead of the base branch: what an earlier attempt left on the host. */
     resumeRef: z.string().nullable(),
+    worktrees: z
+      .array(
+        memberTree.extend({
+          generation: z.number().int().nonnegative(),
+          head: z.string().regex(/^[0-9a-f]{40,64}$/),
+        }),
+      )
+      .optional(),
     /** What it has to be. Without a ref Lictory itself has it. */
     resumeSha: z.string().nullable().optional(),
     /** What Lictory last saw on the branch. A person who took it off since then has the say. */
@@ -216,10 +241,24 @@ export const assignment = z.object({
     setupBranch: z.string().optional(),
   }),
   profile: assignedAgent.extend({
+    name: z.string().optional(),
+    way: z.enum(ways).optional(),
+    missing: z.array(z.string()).optional(),
+    disabled: z.array(z.object({ id: z.string(), harness })).optional(),
     runtimeMode: z.enum(runtimeModes),
     /** Agents it may hand parts of the job to, each with its own way to its model. */
     helpers: z
-      .array(assignedAgent.extend({ id: z.string(), name: z.string() }))
+      .array(
+        assignedAgent.extend({
+          id: z.string(),
+          name: z.string(),
+          role: z.string().optional(),
+          description: z.string().optional(),
+          instructions: z.string().optional(),
+          readOnly: z.boolean().optional(),
+        }),
+      )
+      .max(MAX_CREW)
       .default([]),
   }),
   /** Which of the machine's versions the job gets. Those its image brings are not among them. */
@@ -305,10 +344,15 @@ export const jobInput = z.discriminatedUnion("kind", [
   z.object({
     seq: z.number().int().positive(),
     kind: z.literal("message"),
+    memberId: memberId.optional(),
     text: z.string(),
     from: z.string(),
   }),
-  z.object({ seq: z.number().int().positive(), kind: z.literal("interrupt") }),
+  z.object({
+    seq: z.number().int().positive(),
+    kind: z.literal("interrupt"),
+    memberId: memberId.optional(),
+  }),
   z.object({ seq: z.number().int().positive(), kind: z.literal("finish") }),
   z.object({
     seq: z.number().int().positive(),
@@ -364,6 +408,7 @@ export const finishRequest = leased.extend({
 });
 /** The job's change as it is now. `patch` is a mailbox for `git am`, null when it is too large. */
 export const diffRequest = leased.extend({
+  memberId: memberId.optional(),
   ...jobDiff.pick({ files: true, truncated: true }).shape,
   base: commit,
   head: commit,
@@ -374,10 +419,15 @@ export const diffRequest = leased.extend({
  * of everything after `base`.
  */
 export const workRequest = leased.extend({
+  member: memberTree.optional(),
   base: commit,
   head: commit,
 });
-export const workReadRequest = leased;
+export const workReadRequest = leased.extend({
+  member: z
+    .object({ id: memberId, generation: z.number().int().nonnegative() })
+    .optional(),
+});
 /** Jobs whose files this machine keeps. The answer names those that have ended. */
 export const endedRequest = leased.extend({
   jobs: z.array(z.string().max(100)).max(1000),

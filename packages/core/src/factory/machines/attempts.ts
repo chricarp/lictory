@@ -9,6 +9,8 @@ import {
   words,
   type Attempt,
 } from "@lictory/core/factory/machines/base";
+import { stopMembers, membersOf } from "@lictory/core/factory/machines/members";
+import { sumUsage } from "@lictory/core/factory/protocol";
 import { signalFactory } from "@lictory/core/factory/signals";
 import {
   expireApprovals,
@@ -46,16 +48,35 @@ const inputsOf = (session: Session) =>
 export const isHeld = sql`${s.agentSessionInput.data} ? 'held'`;
 
 // Whether the agent still waits on a person's decision.
-export async function pendingApprovals(tx: Tx, session: Session) {
+export async function pendingApprovals(
+  tx: Tx,
+  session: Session,
+  target?: string | null,
+) {
   const [pending] = await tx
     .select({ id: s.agentApproval.id })
     .from(s.agentApproval)
-    .where(and(approvalsOf(session), eq(s.agentApproval.status, "pending")))
+    .where(
+      and(
+        approvalsOf(session),
+        eq(s.agentApproval.status, "pending"),
+        target === undefined
+          ? undefined
+          : target === null
+            ? sql`${s.agentApproval.detail}->'agent' is null`
+            : sql`${s.agentApproval.detail}->>'memberId'=${target}`,
+      ),
+    )
     .limit(1);
   return !!pending;
 }
 
-export type Said = { seq: number; text: string; from: string };
+export type Said = {
+  memberId?: string;
+  seq: number;
+  text: string;
+  from: string;
+};
 
 // The answer to a question the agent asked with `askPerson`. No harness
 // waits for it, so it reaches the agent as words.
@@ -72,6 +93,7 @@ export async function messagesAfter(
   tx: Tx | Database,
   session: Session,
   after: number,
+  deliveredTo?: string,
 ): Promise<Said[]> {
   const rows = await tx
     .select({
@@ -91,6 +113,9 @@ export async function messagesAfter(
       and(
         inputsOf(session),
         gt(s.agentSessionInput.sequence, after),
+        deliveredTo
+          ? sql`${s.agentSessionInput.data}->>'workspaceAttempt' is distinct from ${deliveredTo}`
+          : undefined,
         not(isHeld),
         or(
           eq(s.agentSessionInput.kind, "message"),
@@ -107,11 +132,13 @@ export async function messagesAfter(
       ? {
           seq,
           text: words(data.text),
+          ...(typeof data.memberId === "string" && { memberId: data.memberId }),
           from: words(data.authorName, "A person"),
         }
       : {
           seq,
           text: answerText(words(data.title), data),
+          ...(typeof data.memberId === "string" && { memberId: data.memberId }),
           from: words(data.byName, "A person"),
         },
   );
@@ -132,8 +159,13 @@ export async function deliverHeld(
     .from(s.agentSessionInput)
     .where(and(inputsOf(session), isHeld))
     .orderBy(asc(s.agentSessionInput.sequence));
-  if (!held.length || (await pendingApprovals(tx, session))) return last;
+  if (!held.length) return last;
+  const waiting = new Map<string | null, boolean>();
   for (const { sequence, data } of held) {
+    const target = typeof data.memberId === "string" ? data.memberId : null;
+    if (!waiting.has(target))
+      waiting.set(target, await pendingApprovals(tx, session, target));
+    if (waiting.get(target)) continue;
     const rest = { ...data };
     delete rest.held;
     await tx
@@ -224,7 +256,8 @@ export async function endAttempt(
     cause = null,
     keepRequests = false,
   }: { cause?: Cause | null; keepRequests?: boolean } = {},
-): Promise<Pick<Partial<SessionRow>, "usage">> {
+): Promise<Pick<Partial<SessionRow>, "usage" | "workingCount">> {
+  await stopMembers(tx, session, held.id);
   await tx
     .update(s.sessionAttempt)
     .set({ state, error, cause, endedAt: sql`now()` })
@@ -245,7 +278,44 @@ export async function endAttempt(
     sessionId: session.id,
   });
   const used = await attemptUsage(tx, session.organizationId, held.id);
-  if (used) return { usage: { ...session.usage, [held.id]: used } };
+  if (held.plans.length && session.agentCount) {
+    const reports = [];
+    for (const { data } of await membersOf(tx, session)) {
+      const { usage, participantId } = data;
+      const connectionId = participantId
+        ? held.crewConnections[participantId]
+        : held.connectionId;
+      if (!usage || !connectionId || !held.plans.includes(connectionId))
+        continue;
+      const by = {
+        participantId,
+        organizationId: session.organizationId,
+        projectId: session.projectId,
+        sessionId: session.id,
+        agentId:
+          participantId && session.crew.includes(participantId)
+            ? participantId
+            : session.agentId,
+        requestedById: session.requestedById,
+        attemptId: held.id,
+        connectionId,
+      };
+      const measured = {
+        inputTokens: usage.inputTokens + usage.cachedInputTokens,
+        outputTokens: usage.outputTokens,
+        turns: 0,
+        ...(data.model && { model: data.model }),
+      };
+      await recordReportedUsage(tx, by, measured, data.id);
+      reports.push(measured);
+    }
+    const total =
+      reports.length && sumUsage(used ? [used, ...reports] : reports);
+    if (total)
+      return { workingCount: 0, usage: { ...session.usage, [held.id]: total } };
+  }
+  if (used)
+    return { workingCount: 0, usage: { ...session.usage, [held.id]: used } };
   // No call passed the gateway: what its coding tool said counts, once.
   const said = session.usage?.[held.id];
   if (said)
@@ -262,7 +332,7 @@ export async function endAttempt(
       },
       said,
     );
-  return {};
+  return { workingCount: 0 };
 }
 
 // What a coding tool says it used so far, for this attempt.
@@ -294,7 +364,11 @@ export async function stopAttempt(tx: Tx, session: SessionRow) {
     })
     .where(liveOf(session))
     .returning({ id: s.sessionAttempt.id });
-  if (stopping) await revokeModelAccess(tx, stopping.id);
+  if (stopping) {
+    await stopMembers(tx, session, stopping.id);
+    await updateSession(tx, session, { workingCount: 0 });
+    await revokeModelAccess(tx, stopping.id);
+  }
 }
 
 // The attempt of a session that was taken away is over, and the session stays

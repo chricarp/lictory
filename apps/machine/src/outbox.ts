@@ -86,6 +86,7 @@ export class Outbox {
     const event = {
       seq: this.lastSeq + 1,
       type: kind,
+      ...(typeof data.memberId === "string" && { memberId: data.memberId }),
       at: new Date().toISOString(),
       data: clean,
     };

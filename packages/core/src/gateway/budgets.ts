@@ -280,6 +280,7 @@ export function recoverCalls(db: Database, options: { limit: number }) {
         organizationId: call.organizationId,
         projectId: call.projectId,
         agentId: call.agentId,
+        participantId: call.participantId,
         sessionId: call.sessionId,
         attemptId: call.attemptId,
         connectionId: call.connectionId,

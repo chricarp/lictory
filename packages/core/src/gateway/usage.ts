@@ -32,7 +32,7 @@ export type SpentBy = Pick<
   | "connectionId"
   | "requestedById"
   | "model"
->;
+> & { participantId?: string | null };
 
 // Writes one record and its sums. False: this id is written down already.
 export async function recordUsage(
@@ -145,8 +145,10 @@ export async function recordReportedUsage(
   tx: Tx,
   by: Omit<SpentBy, "attemptId" | "model"> & { attemptId: string },
   usage: SessionUsage,
+  memberId?: string,
 ): Promise<void> {
-  if (await attemptUsage(tx, by.organizationId, by.attemptId)) return;
+  if (!memberId && (await attemptUsage(tx, by.organizationId, by.attemptId)))
+    return;
   const [inputTokens, outputTokens] = [
     tokenCount(usage.inputTokens),
     tokenCount(usage.outputTokens),
@@ -154,7 +156,7 @@ export async function recordReportedUsage(
   if (!inputTokens && !outputTokens) return;
   await recordUsage(tx, {
     ...by,
-    id: `reported:${by.attemptId}`,
+    id: `reported:${by.attemptId}` + (memberId ? `:${memberId}` : ""),
     model: usage.model ?? null,
     source: "harness",
     inputTokens,

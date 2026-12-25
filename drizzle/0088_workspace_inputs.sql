@@ -1,0 +1,2 @@
+ALTER TABLE "agent_session_input" DROP CONSTRAINT "agent_session_input_kind";--> statement-breakpoint
+ALTER TABLE "agent_session_input" ADD CONSTRAINT "agent_session_input_kind" CHECK ("agent_session_input"."kind" in ('message', 'interrupt', 'cancel', 'approval_answer', 'keep_open', 'workspace'));

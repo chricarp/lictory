@@ -13,7 +13,7 @@ import {
   writeFileSync,
 } from "node:fs";
 import { basename, dirname, join } from "node:path";
-import type { Assignment } from "@lictory/machine-protocol/protocol";
+import { memberRef, type Assignment } from "@lictory/machine-protocol/protocol";
 import assert from "node:assert/strict";
 import { describe, mock, test } from "node:test";
 import {
@@ -56,7 +56,7 @@ function lictory() {
   const kept = {
     head: null as string | null,
     put: async (at: { head: string }, from: string) => {
-      copyFileSync(from, file);
+      if (from) copyFileSync(from, file);
       kept.head = at.head;
     },
     get: async (to: string) => copyFileSync(file, to),
@@ -69,6 +69,7 @@ function lictory() {
 async function attempt(
   repo: Repository,
   over: {
+    worktrees?: Assignment["repository"]["worktrees"];
     branch?: string;
     fresh?: boolean;
     baseSha?: string;
@@ -139,6 +140,7 @@ async function attempt(
         trailers: over.trailers ?? [],
       },
       repository: {
+        worktrees: over.worktrees,
         cloneUrl: repo.url,
         baseBranch: over.baseBranch ?? "main",
         setupBranch: "main",
@@ -183,6 +185,60 @@ async function attempt(
     },
   };
 }
+
+for (const patchOnly of [true, false]) {
+  void test(`an isolated draft survives a lost machine via ${patchOnly ? "Lictory" : "a member ref"}`, async () => {
+    const repo = repository();
+    const a = await attempt(repo, { patchOnly });
+    await a.workspace.prepare(signal);
+    const id = "thread:one",
+      branch = "candidate",
+      path = "project/one";
+    const tree = join(a.sandbox.paths.data, "worktrees", path);
+    a.git("worktree", "add", "-b", branch, tree, "HEAD");
+    writeFileSync(join(tree, "untracked"), "draft");
+    const head = await a.workspace.checkpointMember({ id, branch, path: tree });
+    assert.ok(head);
+    const ref = patchOnly ? null : memberRef("job1", 1, id);
+    if (ref) assert.equal(repo.has(ref), head);
+    const b = await attempt(repo, {
+      patchOnly,
+      keeper: a.keeper,
+      generation: 2,
+      worktrees: [{ id, branch, path, head, ref, generation: 1 }],
+    });
+    await b.workspace.prepare(signal);
+    await b.workspace.restoreMembers();
+    const restored = join(b.sandbox.paths.data, "worktrees", path);
+    assert.equal(readFileSync(join(restored, "untracked"), "utf8"), "draft");
+    assert.equal(git(restored, "status", "--porcelain"), "?? untracked");
+    assert.equal(b.has("untracked"), false);
+    assert.equal(
+      await b.workspace.checkpointMember({ id, branch, path: restored }),
+      null,
+    );
+  });
+}
+
+void test("an isolated draft removes secrets without affecting the main draft", async () => {
+  const repo = repository();
+  const value = "sk-test-0123456789";
+  const a = await attempt(repo, { known: [{ name: "API_KEY", value }] });
+  await a.workspace.prepare(signal);
+  const path = join(a.sandbox.paths.data, "worktrees", "one");
+  a.git("worktree", "add", "-b", "one", path, "HEAD");
+  writeFileSync(join(path, "secret.txt"), value);
+  const saved = await a.workspace.checkpointMember({
+    id: "one",
+    branch: "one",
+    path,
+  });
+  assert.ok(saved);
+  const text = git(repo.bare, "show", saved + ":secret.txt");
+  lacks(text, value);
+  contains(text, "API_KEY");
+  assert.equal(a.workspace.leaking, null);
+});
 
 void test("image discovery and checkout see the same fetch even if the base moves", async () => {
   const repo = repository();

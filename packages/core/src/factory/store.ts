@@ -48,13 +48,14 @@ export function factoryWrite<T>(
   });
 }
 
-async function upsertEntity(
+export async function upsertEntity(
   tx: Tx,
   organizationId: string,
   type: string,
   id: string,
   data: Record<string, unknown>,
   workItemId: string | null = null,
+  sessionId: string | null = null,
 ) {
   const now = new Date();
   await tx
@@ -64,12 +65,13 @@ async function upsertEntity(
       organizationId,
       type,
       workItemId,
+      sessionId,
       data,
       updatedAt: now,
     })
     .onConflictDoUpdate({
       target: s.factoryEntity.key,
-      set: { data, workItemId, updatedAt: now },
+      set: { data, workItemId, sessionId, updatedAt: now },
       // A projection never moves to another organization.
       setWhere: eq(s.factoryEntity.organizationId, organizationId),
     });
@@ -211,7 +213,12 @@ export async function projectResponsibility(
 export async function appendEvents(
   tx: Tx,
   session: Pick<SessionRow, "id" | "organizationId" | "eventSequence">,
-  events: { type: SessionEventType; data: unknown; at?: Date }[],
+  events: {
+    type: SessionEventType;
+    data: unknown;
+    at?: Date;
+    memberId?: string;
+  }[],
 ) {
   if (!events.length) return session.eventSequence;
   let sequence = session.eventSequence;
@@ -221,6 +228,7 @@ export async function appendEvents(
       sessionId: session.id,
       sequence: ++sequence,
       type: event.type,
+      memberId: event.memberId,
       data: boundEvent(event.data),
       createdAt: event.at ?? new Date(),
     })),
@@ -419,15 +427,19 @@ export async function revokeSessionTokens(tx: Tx, sessionId: string) {
 // session through capabilities; browsers read the synchronized log).
 export async function latestEvents(
   db: Database | Tx,
-  sessionId: string,
-  options: { limit: number; before?: number },
+  session: Pick<SessionRow, "id" | "organizationId">,
+  options: { limit: number; before?: number; memberId?: string },
 ) {
   const rows = await db
     .select()
     .from(s.agentSessionEvent)
     .where(
       and(
-        eq(s.agentSessionEvent.sessionId, sessionId),
+        eq(s.agentSessionEvent.sessionId, session.id),
+        eq(s.agentSessionEvent.organizationId, session.organizationId),
+        options.memberId
+          ? eq(s.agentSessionEvent.memberId, options.memberId)
+          : undefined,
         options.before !== undefined
           ? sql`${s.agentSessionEvent.sequence} < ${options.before}`
           : undefined,

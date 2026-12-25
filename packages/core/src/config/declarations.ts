@@ -139,6 +139,14 @@ export const declarations: readonly Declaration[] = [
       "The platform's one public origin (`https://lictory.example.com`): Better Auth's base URL, links in email, links back to Lictory from code hosts and Slack, and the exact-origin check for cookie-authenticated writes and for WebSocket connections to the collaboration service.",
   },
   {
+    name: "WORKSPACE_DOMAIN",
+    group: "Public URLs",
+    services: ["api"],
+    default: "Live workspaces off",
+    description:
+      "Separate domain for live session workspaces. Point its wildcard at the API. See [live workspaces](../internals/factory.md#live-workspaces).",
+  },
+  {
     name: "BETTER_AUTH_URL",
     group: "Public URLs",
     services: [...server, "collaboration"],

@@ -1,3 +1,7 @@
+import {
+  memberChange,
+  selectMemberChange,
+} from "@lictory/core/factory/machines/candidates";
 import { z } from "zod";
 import {
   defineCapability,
@@ -8,6 +12,12 @@ import {
   type AnyCapability,
   type CapabilityContext,
 } from "@lictory/core/capabilities/core";
+import {
+  ways,
+  guest,
+  MAX_CREW,
+  memberId,
+} from "@lictory/machine-protocol/events";
 import { agentSession } from "@lictory/core/contracts/state-machines";
 import {
   createAgentToken,
@@ -98,7 +108,16 @@ const handle = z
   .min(3)
   .max(31)
   .describe("Mention handle without @: lowercase letters, digits and _.");
+const crewFields = {
+  way: z.enum(ways).optional(),
+  crew: z
+    .array(z.union([agentId, guest]))
+    .max(MAX_CREW)
+    .optional(),
+};
 const agentFields = {
+  way: crewFields.way,
+  crew: z.array(agentId).max(MAX_CREW).optional(),
   name: z.string().trim().min(1, "Name the agent.").max(60),
   handle,
   description: z.string().max(500).optional(),
@@ -679,6 +698,7 @@ const getSessionCapability = defineCapability({
   kind: "query",
   surfaces: everywhere,
   input: z.object({
+    memberId: memberId.optional(),
     organizationId,
     sessionId,
     events: z
@@ -692,6 +712,32 @@ const getSessionCapability = defineCapability({
   run: (ctx, input) => getSession(ctx.db, actor(ctx), input),
 });
 
+const candidate = z.object({
+  organizationId,
+  sessionId,
+  generation: z.number().int().positive(),
+  memberId,
+});
+const memberChangeCapability = defineCapability({
+  name: "getSessionMemberChange",
+  title: "Get a crew member's change",
+  description:
+    "Read a saved solution, the checks run in its worktree and its usage. Only checks rerun in the main folder count towards delivery.",
+  kind: "query",
+  surfaces: everywhere,
+  input: candidate,
+  run: (ctx, input) => memberChange(ctx.db, actor(ctx), input),
+});
+const useMemberChangeCapability = defineCapability({
+  name: "useSessionMemberChange",
+  title: "Use this solution",
+  description:
+    "Ask the lead to integrate this saved solution. Continues a completed session on the same branch.",
+  kind: "command",
+  surfaces: everywhere,
+  input: candidate,
+  run: (ctx, input) => selectMemberChange(ctx.db, actor(ctx), input),
+});
 const sessionEventsCapability = defineCapability({
   name: "listAgentSessionEvents",
   title: "List agent session events",
@@ -700,6 +746,7 @@ const sessionEventsCapability = defineCapability({
   kind: "query",
   surfaces: everywhere,
   input: z.object({
+    memberId: memberId.optional(),
     organizationId,
     sessionId,
     before: z
@@ -745,6 +792,7 @@ const startSessionCapability = defineCapability({
   surfaces: everywhere,
   idempotent: true,
   input: z.object({
+    ...crewFields,
     organizationId,
     agentId,
     prompt: z.string().min(1).max(20_000).describe("What the agent should do."),
@@ -818,6 +866,7 @@ const startTaskCapability = defineCapability({
   surfaces: everywhere,
   idempotent: true,
   input: z.object({
+    ...crewFields,
     organizationId,
     agentId,
     prompt: z.string().min(1).max(20_000).describe("What the agent should do."),
@@ -872,10 +921,11 @@ const startTaskCapability = defineCapability({
 const sendMessageCapability = defineCapability({
   name: "sendAgentSessionMessage",
   title: "Send message to agent session",
-  description: `Send a steering message to the agent of a session you started or whose agent you own. ${agentSession.rule("sendMessage")}`,
+  description: `Send a steering message to the lead of a session you started or whose agent you own. Pass a memberId from getAgentSession to reach just that thread if canMessage is true. ${agentSession.rule("sendMessage")}`,
   kind: "command",
   surfaces: everywhere,
   input: z.object({
+    memberId: memberId.optional(),
     organizationId,
     sessionId,
     text: z.string().min(1).max(8000).describe("The message to the agent."),
@@ -886,10 +936,10 @@ const sendMessageCapability = defineCapability({
 const interruptCapability = defineCapability({
   name: "interruptAgentSession",
   title: "Interrupt agent session",
-  description: `Stop the agent's current turn; it waits for your next message. ${agentSession.rule("interrupt")}`,
+  description: `Pass a memberId from getAgentSession to stop only that thread if canStop is true. Without it, interrupt the session and wait for your next message. ${agentSession.rule("interrupt")}`,
   kind: "command",
   surfaces: everywhere,
-  input: z.object({ organizationId, sessionId }),
+  input: z.object({ memberId: memberId.optional(), organizationId, sessionId }),
   async run(ctx, input) {
     return { session: await interruptSession(ctx.db, actor(ctx), input) };
   },
@@ -929,6 +979,7 @@ const continueCapability = defineCapability({
   surfaces: everywhere,
   idempotent: true,
   input: z.object({
+    ...crewFields,
     organizationId,
     sessionId,
     text: z
@@ -1169,6 +1220,8 @@ export const factoryCapabilities = [
   getSessionCapability,
   agentUsageCapability,
   sessionEventsCapability,
+  memberChangeCapability,
+  useMemberChangeCapability,
   waitingCapability,
   startSessionCapability,
   startTaskCapability,

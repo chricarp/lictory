@@ -79,14 +79,20 @@
 	}
 }
 
+# Optional wildcard site and certificate, mounted read-only. An empty
+# directory leaves installations without live workspaces unchanged.
+import /etc/caddy/workspaces/*.caddy
+
 {$PROXY_SCHEME}://{$APP_HOST} {
 	import access_log
 	import common_headers
+	# The workspace entry has its own frame-ancestors policy.
+	@ordinary not path /_lictory/open/*
+	header @ordinary X-Frame-Options DENY
 	header {
 		# The API may send a complete Content-Security-Policy for documents;
 		# otherwise framing is still refused.
 		?Content-Security-Policy "frame-ancestors 'none'"
-		X-Frame-Options DENY
 		Permissions-Policy "camera=(), geolocation=(), payment=(), usb=(), microphone=(self)"
 	}
 

@@ -608,6 +608,11 @@ export const agentSession = stateMachine({
           ? "This session is completed. Continue it in a new session."
           : `This session is ${state}. Retry it or start a new session.`,
     },
+    interruptMember: {
+      does: "Stop one active thread in a live session",
+      from: ["running", "waiting"],
+      refused: "Only a live session has an agent to stop.",
+    },
     interrupt: {
       does: "Stop the agent's current turn; it waits for the next message",
       // A waiting agent has no turn to stop: it already waits on a person.
@@ -621,7 +626,7 @@ export const agentSession = stateMachine({
     },
     answerApproval: {
       does: "Approve or deny what the agent asked for",
-      from: ["waiting"],
+      from: ["running", "waiting"],
       refused: (state) =>
         `This session is ${state}; nothing is waiting for an answer.`,
     },

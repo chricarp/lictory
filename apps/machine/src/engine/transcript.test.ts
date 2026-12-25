@@ -1,5 +1,6 @@
 import {
   nodeEventData,
+  type SessionAgent,
   type NodeEventType,
   wholeRequest,
 } from "@lictory/machine-protocol/events";
@@ -11,6 +12,7 @@ import type {
   StreamItem,
   TurnItem,
 } from "@lictory/machine/engine/protocol";
+import { Members, type Thread } from "@lictory/machine/engine/members";
 import { answerTo, Transcript } from "@lictory/machine/engine/transcript";
 
 type Fields = Partial<TurnItem> & Record<string, unknown>;
@@ -559,4 +561,66 @@ void test("a conversation has begun once the agent did something, whatever the e
     false,
   );
   assert.equal(begun(item("reasoning", { text: "Hm." })), true);
+});
+
+void test("native workers cannot receive steering and only a strong Claude reference permits stopping", () => {
+  const updates: SessionAgent[] = [];
+  const { transcript } = open();
+  const thread: Thread = {
+    id: "lead",
+    transcript,
+    metered: true,
+    shell: null,
+    started: new Date().toISOString(),
+    ended: null,
+    steer: false,
+  };
+  const members = new Members(
+    {
+      harness: "claude",
+      model: "model",
+      helpers: [],
+      environment: {},
+      runtimeMode: "auto-accept-edits",
+      options: {},
+      gateway: null,
+    },
+    new Map(),
+    (m) => updates.push(nodeEventData.agent.parse(m)),
+  );
+  const child = {
+    origin: "provider_native",
+    driver: "claudeAgent",
+    providerInstanceId: "claudeAgent",
+    id: "tool",
+    threadId: "lead",
+    runId: "run",
+    childThreadId: null,
+    prompt: "Inspect the tests",
+    status: "running",
+    nativeTaskRef: { strength: "weak", nativeId: "abc" },
+  };
+  members.observe(thread, event("subagent.updated", child));
+  assert.equal(members.nativeWorking, true);
+  assert.equal(updates[0]?.canMessage, false);
+  assert.equal(updates[0]?.canStop, false);
+  const strong = {
+    ...child,
+    nativeTaskRef: { ...child.nativeTaskRef, strength: "strong" },
+  };
+  members.observe(thread, event("subagent.updated", strong));
+  members.flush();
+  assert.equal(updates.at(-1)?.canStop, true);
+  members.observe(
+    thread,
+    event("subagent.updated", {
+      ...strong,
+      status: "interrupted",
+      completedAt: thread.started,
+    }),
+  );
+  members.flush();
+  assert.equal(updates.at(-1)?.status, "stopped");
+  assert.equal(updates.at(-1)?.canStop, false);
+  assert.equal(members.nativeWorking, false);
 });

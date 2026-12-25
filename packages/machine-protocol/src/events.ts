@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { codingTool } from "./profiles";
 
 // What a job's log holds. Machines write the first group, Lictory writes the second.
 export const nodeEventTypes = [
@@ -9,6 +10,7 @@ export const nodeEventTypes = [
   "file_change",
   "plan",
   "subagent",
+  "agent",
   "request",
   "request_withdrawn",
   "error",
@@ -54,12 +56,53 @@ const growing = z.object({
  * its agent's name. The id tells two of the same name apart.
  */
 export const eventAgent = z.object({
-  id: z.string().max(300),
+  id: z.string().max(500),
   name: z.string().max(400),
+  participantId: z.string().max(100).optional(),
 });
 export type EventAgent = z.infer<typeof eventAgent>;
 
+export const ways = ["solo", "crew", "compare", "review"] as const;
+export type Way = (typeof ways)[number];
+export const MAX_CREW = 8;
+export const guest = z.object({
+  codingTool,
+  model: z.string().trim().min(1).max(200),
+  options: z
+    .record(z.string().max(80), z.union([z.string().max(300), z.boolean()]))
+    .optional(),
+  connectionId: z.string().min(1).max(100).optional(),
+});
+export type CrewChoice = string | z.infer<typeof guest>;
+export const memberId = z.string().min(1).max(500);
+export const sessionAgent = z.object({
+  id: memberId,
+  parentId: memberId.nullable(),
+  name: z.string().min(1).max(100),
+  kind: z.enum(["lead", "crew", "subagent"]),
+  codingTool: z.string().max(80),
+  model: z.string().max(300).nullable(),
+  task: z.string().max(400),
+  status: z.enum(["working", "waiting", "done", "failed", "stopped"]),
+  startedAt: z.iso.datetime(),
+  endedAt: z.iso.datetime().nullable(),
+  tokens: z.number().int().nonnegative().nullable(),
+  isolated: z.boolean(),
+  canStop: z.boolean(),
+  canMessage: z.boolean(),
+  participantId: z.string().max(100).optional(),
+  usage: z
+    .object({
+      inputTokens: z.number().int().nonnegative(),
+      outputTokens: z.number().int().nonnegative(),
+      cachedInputTokens: z.number().int().nonnegative(),
+    })
+    .optional(),
+});
+export type SessionAgent = z.infer<typeof sessionAgent>;
+
 export const nodeEventData = {
+  agent: sessionAgent,
   message: growing,
   reasoning: growing,
   tool: z.object({
@@ -72,6 +115,7 @@ export const nodeEventData = {
   command: z.object({
     itemId: z.string().max(300),
     command: text,
+    check: z.boolean().optional(),
     output: text.optional(),
     exitCode: z.number().int().nullable().optional(),
     status: z.enum(["running", "completed", "failed"]),
@@ -95,6 +139,7 @@ export const nodeEventData = {
   }),
   plan: growing,
   subagent: z.object({
+    childId: memberId.optional(),
     itemId: z.string().max(300),
     title: z.string().max(400),
     /** The agent it works with, when it is not the job's own. */
@@ -160,6 +205,7 @@ export const nodeEvent = z.object({
   seq: z.number().int().positive(),
   type: z.enum(nodeEventTypes),
   at: z.iso.datetime(),
+  memberId: memberId.optional(),
   data: z.record(z.string(), z.unknown()),
 });
 export type NodeEvent = z.infer<typeof nodeEvent>;

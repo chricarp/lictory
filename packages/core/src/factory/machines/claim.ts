@@ -57,6 +57,7 @@ import {
   keptConversation,
   lastBranch,
   savedWork,
+  savedTrees,
   trailers,
 } from "@lictory/core/factory/machines/work";
 import { knownSessionRepository } from "@lictory/core/factory/ports";
@@ -76,11 +77,13 @@ import {
   updateSession,
   type SessionRow,
 } from "@lictory/core/factory/store";
-import { takeProbe } from "@lictory/core/gateway/breaker";
 import {
-  grantModelAccess,
-  revokeModelAccess,
-} from "@lictory/core/gateway/grant";
+  grantCrew,
+  CrewWait,
+  modelProfile,
+} from "@lictory/core/factory/machines/crew";
+import { takeProbe } from "@lictory/core/gateway/breaker";
+import { revokeModelAccess } from "@lictory/core/gateway/grant";
 import { platformUrl } from "@lictory/core/lib/auth-base-url";
 import { paths } from "@lictory/core/lib/paths";
 import type { Wait } from "@lictory/machine-protocol/causes";
@@ -252,6 +255,10 @@ export const claim = (db: Database, by: Machine): Promise<Assignment | null> =>
           assign(inner, on, session, agent, tool, publish),
         );
       } catch (error) {
+        if (error instanceof CrewWait) {
+          await waits(tx, on, session, setup(error.message));
+          continue;
+        }
         if (!(error instanceof Waits)) throw error;
         if (!["host", "setup"].includes(error.wait.on))
           blocked.set(key, error.wait);
@@ -429,26 +436,32 @@ async function assign(
       ? "answer"
       : session.nextReason;
 
+  const conversation = await keptConversation(tx, session);
+  const knows =
+    conversation && conversation.of.id !== session.id
+      ? 0
+      : Math.min(told, conversation?.inputSequence ?? told);
+  // Only the original child may hear a targeted message. Keep the unacknowledged
+  // tail in the input queue, including after a conversation restore.
+  const pending = messages.filter((m) => !m.memberId || m.seq > knows);
   // The prompt holds only so much. The rest is delivered whole.
   let room = MAX_MESSAGES;
-  const overflow = messages.findIndex(({ from, text }, i) => {
+  const overflow = pending.findIndex(({ from, text, memberId }, i) => {
+    if (memberId) return true;
     room -= from.length + 2 + text.length + (i ? 2 : 0);
     return room < 0;
   });
   const prompted =
-    overflow < 0 ? session.inputSequence : messages[overflow]!.seq - 1;
-  if (overflow >= 0) messages.length = overflow;
+    overflow < 0 ? session.inputSequence : pending[overflow]!.seq - 1;
+  if (overflow >= 0) pending.length = overflow;
   // What an agent heard after its conversation was kept it has to hear again.
-  const conversation = await keptConversation(tx, session);
   const inheritsFrom =
     conversation && conversation.of.id !== session.id ? conversation.of : null;
-  const knows = inheritsFrom
-    ? 0
-    : Math.min(told, conversation?.inputSequence ?? told);
+
   const task = { ...session, nextReason: reason };
   const news = {
     activity: await sinceCheckpoint(tx, task),
-    messages,
+    messages: pending,
     answers: onMachine(session) ? await answersOf(tx, session) : [],
   };
 
@@ -488,9 +501,9 @@ async function assign(
     // Until the agent runs, nothing of the prompt has reached it.
     inputAcked: told,
   });
-  const access = publishOnly
-    ? null
-    : await grantModelAccess(tx, {
+  const crew = publishOnly
+    ? { access: null, helpers: [], disabled: [], missing: [] }
+    : await grantCrew(tx, by, session, {
         organizationId,
         sessionId: session.id,
         attemptId,
@@ -499,7 +512,16 @@ async function assign(
         hostsLimited:
           around.allowedHosts !== null || by.report.hostsLimited === true,
       });
-  if (access && "wait" in access) throw new Waits(access.wait);
+  if ("wait" in crew && crew.wait) throw new Waits(crew.wait);
+  const { access, helpers, disabled, missing } = crew;
+  if (helpers.length) {
+    for (const harness of new Set(helpers.map((h) => h.harness)))
+      if (harness !== tool) agents.push(...assignedVersions(by, harness));
+    await tx
+      .update(s.sessionAttempt)
+      .set({ agents: Object.fromEntries(agents.map((a) => [a.id, a.version])) })
+      .where(own(s.sessionAttempt, organizationId, attemptId));
+  }
   const token = publishOnly
     ? null
     : await issueSessionToken(tx, session, agent);
@@ -520,6 +542,10 @@ async function assign(
         ...(agents[0] && { version: agents[0].version }),
       },
     },
+    ...missing.map((message) => ({
+      type: "status" as const,
+      data: { phase: "crew", message },
+    })),
   ]);
   const saved = await savedWork(tx, session);
   const branchSha = await lastBranch(tx, session);
@@ -527,6 +553,8 @@ async function assign(
     status: "assigned",
     generation,
     attempts: generation,
+    agentCount: 0,
+    workingCount: 0,
     inputSequence: session.inputSequence,
     nextReason: reason,
     runnerId: by.id,
@@ -579,7 +607,7 @@ async function assign(
         : onMachine(session)
           ? continuation(task, {
               activity: news.activity,
-              messages: messages.filter((m) => m.seq > knows),
+              messages: pending.filter((m) => m.seq > knows),
               answers: news.answers.filter((a) => a.seq > knows),
             })
           : null,
@@ -604,6 +632,7 @@ async function assign(
       // Without a credential of its own nothing can be pushed there.
       ...(!known && { patchOnly: true }),
       ...saved,
+      worktrees: publishOnly ? [] : await savedTrees(tx, session),
       branchSha,
       setupCommand: around.setupCommand,
       ...(known && { setupBranch: known.defaultBranch }),
@@ -613,18 +642,12 @@ async function assign(
       model,
       options: agent.toolOptions,
       runtimeMode: agent.runtimeMode,
-      gateway:
-        access && "key" in access
-          ? {
-              baseUrl: access.baseUrl,
-              key: access.key,
-              wires: access.wires,
-              ...(access.hostsLimited && { hostsLimited: true }),
-            }
-          : null,
-      environment: {},
-      ...(access && "signIn" in access && { signIn: access.signIn }),
-      helpers: [],
+      ...modelProfile(access),
+      name: agent.name,
+      way: session.way,
+      helpers,
+      disabled,
+      missing,
     },
     agents,
     lictory: token && { mcpUrl: `${base}/api/mcp`, token: token.secret },

@@ -100,7 +100,7 @@ export function agentRuns(
       }
     if (type === "request_answered" && data.decision === "deny")
       denied.set(text(data.title), generation);
-    if (type !== "command" || data.itemId === "setup") continue;
+    if (type !== "command" || data.agent || data.itemId === "setup") continue;
     const command = text(data.command).trim();
     if (!isCheck(command)) continue;
     // What nobody reported on again was cut off, or never allowed.

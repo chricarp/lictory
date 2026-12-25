@@ -1,5 +1,5 @@
 import { randomBytes, createHash } from "node:crypto";
-import { and, eq } from "drizzle-orm";
+import { and, eq, sql } from "drizzle-orm";
 import * as s from "@lictory/core/db/schema";
 import type { Tx } from "@lictory/core/domain/service";
 import { signalFactory } from "@lictory/core/factory/signals";
@@ -33,6 +33,11 @@ export type ModelAccessInput = {
   requestedById: string;
   // Somebody named the hosts this attempt reaches.
   hostsLimited?: boolean;
+  participantId?: string;
+  // A plan or personal connection can be read by everyone sharing this sandbox.
+  mixedOwners?: boolean;
+  crewOwnerId?: string;
+  planForTool?: string;
 };
 export type ModelAccess =
   // Nothing to run it with now. `until`: when it is worth asking again.
@@ -112,6 +117,24 @@ export async function grantModelAccess(
   );
   if ("problem" in choice) return setup(choice.problem);
   const { connection, tool, model } = choice;
+  if (
+    (input.mixedOwners ||
+      (connection.ownerId &&
+        input.crewOwnerId &&
+        connection.ownerId !== input.crewOwnerId)) &&
+    (connection.ownerId !== null || pastGateway(connection.provider))
+  )
+    return setup(
+      "A plan or personal connection needs a crew owned by one person. Choose an organization key or change the crew.",
+    );
+  if (
+    input.planForTool &&
+    pastGateway(connection.provider) &&
+    input.planForTool !== connection.id
+  )
+    return setup(
+      "This coding tool already uses another sign-in in this session.",
+    );
   if (!(await ownWork(tx, connection, session, requestedById)))
     return setup(oneOwner(connection));
 
@@ -137,7 +160,13 @@ export async function grantModelAccess(
   // Who paid for a conversation decides who may go on with it.
   await tx
     .update(s.sessionAttempt)
-    .set({ connectionId: connection.id })
+    .set(
+      input.participantId
+        ? {
+            crewConnections: sql`${s.sessionAttempt.crewConnections} || ${JSON.stringify({ [input.participantId]: connection.id })}::jsonb`,
+          }
+        : { connectionId: connection.id },
+    )
     .where(
       and(
         eq(s.sessionAttempt.id, attemptId),
@@ -165,6 +194,8 @@ export async function grantModelAccess(
   const hostsLimited = input.hostsLimited ?? false;
   await tx.insert(s.gatewayKey).values({
     hash: hashKey(key),
+    agentId: agent.id,
+    participantId: input.participantId,
     organizationId,
     sessionId,
     attemptId,

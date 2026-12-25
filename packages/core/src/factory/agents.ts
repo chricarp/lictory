@@ -10,6 +10,7 @@ import {
   sql,
 } from "drizzle-orm";
 import * as s from "@lictory/core/db/schema";
+import type { Way } from "@lictory/machine-protocol/events";
 import { requireMachine } from "@lictory/core/factory/runners";
 import { recordAuditEvent } from "@lictory/core/domain/audit";
 import { DomainError } from "@lictory/core/domain/errors";
@@ -25,6 +26,7 @@ import {
   SESSION_LIMITS,
   type SteeringVersion,
 } from "@lictory/core/factory/entities";
+import { resolveCrew } from "@lictory/core/factory/machines/crew";
 import { harnessIds, type HarnessId } from "@lictory/core/factory/protocol";
 import {
   factoryWrite,
@@ -44,6 +46,8 @@ type AgentRow = typeof s.agent.$inferSelect;
 export const MAX_STEERING = 8000;
 
 export type AgentInput = {
+  way?: Way;
+  crew?: string[];
   name: string;
   handle: string;
   description?: string;
@@ -336,6 +340,19 @@ export async function insertAgent(
     return { agent: agentEntity(existing), created: false };
   }
   const home = await validate(tx, userId, organizationId, input);
+  const crew = await resolveCrew(
+    tx,
+    {
+      ...engineOf(input.kind, input),
+      kind: input.kind,
+      organizationId,
+      id: agentId,
+      ownerId: userId,
+      runtimeMode: "full-access",
+    },
+    userId,
+    input,
+  );
   const steering = input.instructions?.trim() ?? "";
   if (steering.length > MAX_STEERING)
     throw new DomainError(
@@ -357,6 +374,7 @@ export async function insertAgent(
       ownerId: userId,
       createdById: userId,
       kind: input.kind,
+      ...crew,
       ...engineOf(input.kind, input),
       instructions: steering,
       steeringVersion: steering ? 1 : 0,
@@ -479,6 +497,19 @@ export async function updateAgent(
       { ...changes, kind: kind as AgentInput["kind"] },
       current,
     );
+    const crew =
+      changes.way !== undefined || changes.crew !== undefined || moved
+        ? await resolveCrew(tx, { ...current, ...engine, kind }, userId, {
+            way:
+              changes.way ??
+              (moved
+                ? "solo"
+                : current.way === "solo" && changes.crew?.length
+                  ? "crew"
+                  : current.way),
+            crew: changes.crew ?? (moved ? [] : current.crew),
+          })
+        : undefined;
     const limit = (
       value: number | undefined,
       min: number,
@@ -507,6 +538,7 @@ export async function updateAgent(
       .update(s.agent)
       .set({
         ...home,
+        ...crew,
         ...(changes.role !== undefined && { role: changes.role.trim() }),
         kind,
         ...engine,
@@ -554,6 +586,7 @@ export async function updateAgent(
       action: scopeChanged ? "agent.scope_changed" : "agent.updated",
       target: agentTarget(row!),
       detail: {
+        ...(crew && { way: crew.way, crew: crew.crew }),
         ...(kind !== current.kind
           ? { kind: { from: current.kind, to: row!.kind } }
           : {}),

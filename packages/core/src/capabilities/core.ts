@@ -76,6 +76,7 @@ export type HumanOnly = {
 export type Principal = {
   userId: string;
   surface: Surface;
+  loginId?: string;
   // Personal access token used by an MCP client.
   tokenId?: string | null;
   // Read tokens may only invoke queries.

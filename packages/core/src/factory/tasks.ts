@@ -14,6 +14,7 @@ import {
   publishSessionEvent,
   type SessionThreadEvent,
 } from "@lictory/core/factory/ports";
+import type { CrewInput } from "@lictory/core/factory/machines/crew";
 import { startSessionIn } from "@lictory/core/factory/sessions";
 import { typeLevels } from "@lictory/core/lib/work-items";
 
@@ -22,7 +23,7 @@ import { typeLevels } from "@lictory/core/lib/work-items";
 // item starts in progress and belongs to the person who asked, so the work
 // is on the board, its Definition of Done is evaluated and an autonomy
 // policy does not also dispatch it.
-export type StartTaskInput = {
+export type StartTaskInput = CrewInput & {
   mutationId: string;
   organizationId: string;
   agentId: string;
@@ -92,6 +93,8 @@ export async function startTask(
       {
         organizationId,
         agentId: input.agentId,
+        crew: input.crew,
+        way: input.way,
         prompt,
         workItemId,
         repositoryId: input.repositoryId ?? null,
