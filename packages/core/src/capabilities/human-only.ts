@@ -159,6 +159,7 @@ export const browserOperations: readonly BrowserOperation[] = [
       "GET /api/admin/activity",
       "GET /api/admin/ai",
       "PUT /api/admin/ai",
+      "PUT /api/admin/ai/machines",
       "POST /api/admin/ai/test",
       "POST /api/admin/ai/check",
     ],
@@ -282,6 +283,8 @@ export const transportRoutes: Readonly<Record<string, string>> = {
     "Serves an organization logo to email clients, by its content hash.",
   "GET /api/users/:id/photo": "Serves a profile photo.",
   "ALL /api/*": "Unknown API path fallback.",
+  "GET /api/machine/docker.sh":
+    "Serves the script that runs a machine in a container.",
   "GET /api/machine/releases/:file":
     "Serves this release of the machine program.",
   // The machine protocol (docs/internals/factory.md#machines): machines

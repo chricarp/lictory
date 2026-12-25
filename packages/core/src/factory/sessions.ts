@@ -759,16 +759,16 @@ export async function startSessionIn(
         ],
         requestedRunnerId,
         status: "queued",
-        waitingFor: hosted
-          ? null
-          : {
-              ...(model && "problem" in model
-                ? { on: "setup" as const, text: model.problem.slice(0, 400) }
-                : { text: "Waiting for a machine to take this session." }),
-              runnerId: "",
-              until: null,
-              at: new Date().toISOString(),
-            },
+        waitingFor:
+          !hosted && model && "problem" in model
+            ? {
+                on: "setup",
+                text: model.problem.slice(0, 400),
+                runnerId: "",
+                until: null,
+                at: new Date().toISOString(),
+              }
+            : null,
         title,
         prompt,
         context: briefing.text,

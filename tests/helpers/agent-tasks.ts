@@ -74,19 +74,14 @@ export async function taskStory(request: APIRequestContext) {
       error: "Two products with the same score changed places.",
     });
   }
-  async function finish(ending: "failed" | "completed") {
+  // The lead ends without waiting for its tasks: only a failure does that.
+  async function failLead() {
     const tests = await take();
     await tests.end("Ties kept their original order in all six cases.");
-    await lead.end(
-      ending === "completed"
-        ? "The query plan looks good. I kept the original ranking."
-        : "",
-      {
-        outcome: ending,
-        error:
-          ending === "failed" ? "Could not finish the search update." : null,
-      },
-    );
+    await lead.end("", {
+      outcome: "failed",
+      error: "Could not finish the search update.",
+    });
   }
-  return { ...w, forge, session, start, wait, fail, finish };
+  return { ...w, forge, session, start, wait, fail, failLead };
 }

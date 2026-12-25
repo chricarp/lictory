@@ -26,6 +26,7 @@ import {
   CollapsibleTrigger,
 } from "@ui-sdk/react/collapsible";
 import { callCapability } from "@lictory/core/capabilities/client";
+import type { Spend } from "@lictory/core/gateway/usage";
 import { agentSession } from "@lictory/core/contracts/state-machines";
 import {
   sessionTitle,
@@ -63,7 +64,10 @@ import {
   useSessionDuration,
   useSessionStateOf,
 } from "@lictory/platform/components/factory/parts";
-import { formatDuration } from "@lictory/platform/components/factory/overview-blocks";
+import {
+  formatDuration,
+  formatUsage,
+} from "@lictory/platform/components/factory/overview-blocks";
 import {
   useFactory,
   useSessionEvents,
@@ -843,6 +847,9 @@ function SessionMeta({
             {formatDuration(ran)}
           </span>
         )}
+        {!state.active && (
+          <SessionSpend key={session.id + session.status} session={session} />
+        )}
         {itemKey && (
           <Link
             href={paths.itemByKey(org, itemKey)}
@@ -1023,6 +1030,43 @@ const textsOf = (
       return e.type === type && typeof text === "string" ? [text.trim()] : [];
     }),
   );
+
+// What an ended session used, for those who may read it: administrators, who
+// asked for it and the agent's owner. Nothing until read or when unknown.
+function SessionSpend({ session }: { session: SessionEntity }) {
+  const { organization } = useWorkspace();
+  const [total, setTotal] = useState<Spend["total"]>();
+  const { id, createdAt } = session;
+  useEffect(() => {
+    let live = true;
+    callCapability<Spend>("getSpend", {
+      organizationId: organization.id,
+      sessionId: id,
+      group: "session",
+      from: new Date(
+        Math.max(Date.parse(createdAt), Date.now() - 365 * 86_400_000),
+      )
+        .toISOString()
+        .slice(0, 10),
+    }).then(
+      (spend) => live && setTotal(spend.total),
+      () => {},
+    );
+    return () => {
+      live = false;
+    };
+  }, [organization.id, id, createdAt]);
+  if (!total?.calls) return null;
+  return (
+    <span className="tabular-nums">
+      {formatUsage({
+        ...total,
+        turns: 0,
+        costUsd: total.unpriced ? undefined : (total.costUsd ?? undefined),
+      })}
+    </span>
+  );
+}
 
 function SessionTranscript({
   tasks,

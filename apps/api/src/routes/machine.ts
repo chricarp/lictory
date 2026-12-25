@@ -233,13 +233,10 @@ export function machineRoutes() {
     );
     return manifest && releaseFile.parse(JSON.parse(manifest));
   };
-  app.on("GET", [INSTALLER_PATH, "/api/machine/docker.sh"], async (c) => {
+  const installer = async (c: Context, name: "install" | "docker") => {
     const bundle = await release();
     if (!bundle) return c.text("The machine program is not built.", 503);
-    const script = await readFile(
-      `${dist}/${c.req.path === INSTALLER_PATH ? "install" : "docker"}.sh`,
-      "utf8",
-    );
+    const script = await readFile(`${dist}/${name}.sh`, "utf8");
     const values: Record<string, string> = {
       URL: platformUrl(),
       VERSION: bundle.version,
@@ -257,7 +254,9 @@ export function machineRoutes() {
       200,
       { ...noStore, "Content-Type": "text/x-shellscript; charset=utf-8" },
     );
-  });
+  };
+  app.get(INSTALLER_PATH, (c) => installer(c, "install"));
+  app.get("/api/machine/docker.sh", (c) => installer(c, "docker"));
   app.get("/api/machine/releases/:file", async (c) => {
     const bundle = await release();
     if (!bundle || c.req.path !== bundlePath(bundle.version))

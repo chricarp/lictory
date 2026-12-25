@@ -230,7 +230,8 @@ void test("a session that has to wait says why and does not hold up the others",
     }),
   );
   const next = await start(db, world);
-  assert.match((await sessionOf(db, next.id)).waitingFor!.text, /machine/);
+  // Ready to start: nothing holds it.
+  assert.equal((await sessionOf(db, next.id)).waitingFor, null);
   const given = await claim(db, world.first);
   assert.equal(given?.job.id, next.id);
   const { waitingFor, status } = await sessionOf(db, waits.id);

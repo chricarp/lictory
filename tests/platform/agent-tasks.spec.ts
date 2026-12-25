@@ -125,61 +125,57 @@ test("owners opt in to starting tasks and only administrators can change task li
   }
 });
 
-for (const status of ["completed", "failed"] as const) {
-  test(`a ${status} lead can stop remaining tasks without replacing its result`, async ({
-    page,
-    browser,
-    request,
-  }) => {
-    test.slow();
-    const w = await taskStory(request);
-    await w.start();
-    await w.finish(status);
-    await page.setViewportSize({ width: 1440, height: 900 });
-    await signIn(page, w.owner.email);
-    const path = w.itemPath(1) + "?tab=activity";
-    await page.goto(path);
-    await expect(
-      page.getByText("2 tasks are still open on other machines."),
-    ).toBeVisible();
-    const rail = page.getByRole("complementary", { name: "Tasks" });
-    await expect(
-      rail.getByRole("link", { name: /Check the order/ }),
-    ).toContainText("Not merged");
-    await expect(rail.getByText("Not merged")).toHaveCount(1);
-    const stop = page.getByRole("button", { name: "Stop tasks" });
-    await stop.click();
-    await page.getByRole("button", { name: "Keep them running" }).click();
-    await expect(stop).toBeVisible();
-    await page.route("**/api/capabilities/cancelAgentSession", (route) =>
-      route.fulfill({
-        json: { session: { ...w.session, status, openTaskCount: 0 } },
-      }),
-    );
-    await stop.click();
-    const sent = page.waitForRequest("**/api/capabilities/cancelAgentSession");
-    await page
-      .getByRole("alert")
-      .getByRole("button", { name: "Stop tasks" })
-      .click();
-    expect((await sent).postDataJSON()).toEqual({
-      organizationId: w.organizationId,
-      sessionId: w.session.id,
-    });
-    if (status === "completed") {
-      const other = await newPerson(browser);
-      try {
-        await signIn(other.page, w.users[1]!.email);
-        await other.page.goto(path);
-        await expect(
-          other.page.getByText("2 tasks are still open on other machines."),
-        ).toBeVisible();
-        await expect(
-          other.page.getByRole("button", { name: "Stop tasks" }),
-        ).toHaveCount(0);
-      } finally {
-        await other.context.close();
-      }
-    }
+test("a failed lead can stop remaining tasks without replacing its result", async ({
+  page,
+  browser,
+  request,
+}) => {
+  test.slow();
+  const w = await taskStory(request);
+  await w.start();
+  await w.failLead();
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await signIn(page, w.owner.email);
+  const path = w.itemPath(1) + "?tab=activity";
+  await page.goto(path);
+  await expect(
+    page.getByText("2 tasks are still open on other machines."),
+  ).toBeVisible();
+  const rail = page.getByRole("complementary", { name: "Tasks" });
+  await expect(
+    rail.getByRole("link", { name: /Check the order/ }),
+  ).toContainText("Not merged");
+  await expect(rail.getByText("Not merged")).toHaveCount(1);
+  const stop = page.getByRole("button", { name: "Stop tasks" });
+  await stop.click();
+  await page.getByRole("button", { name: "Keep them running" }).click();
+  await expect(stop).toBeVisible();
+  await page.route("**/api/capabilities/cancelAgentSession", (route) =>
+    route.fulfill({
+      json: { session: { ...w.session, status: "failed", openTaskCount: 0 } },
+    }),
+  );
+  await stop.click();
+  const sent = page.waitForRequest("**/api/capabilities/cancelAgentSession");
+  await page
+    .getByRole("alert")
+    .getByRole("button", { name: "Stop tasks" })
+    .click();
+  expect((await sent).postDataJSON()).toEqual({
+    organizationId: w.organizationId,
+    sessionId: w.session.id,
   });
-}
+  const other = await newPerson(browser);
+  try {
+    await signIn(other.page, w.users[1]!.email);
+    await other.page.goto(path);
+    await expect(
+      other.page.getByText("2 tasks are still open on other machines."),
+    ).toBeVisible();
+    await expect(
+      other.page.getByRole("button", { name: "Stop tasks" }),
+    ).toHaveCount(0);
+  } finally {
+    await other.context.close();
+  }
+});

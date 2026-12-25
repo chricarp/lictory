@@ -1,4 +1,5 @@
 import { machineFor } from "../helpers/machine";
+import { seedModels } from "../helpers/model-settings";
 import { eq } from "drizzle-orm";
 import { expect, test, type Page } from "@playwright/test";
 import * as s from "@lictory/core/db/schema";
@@ -33,6 +34,7 @@ const patch = `@@ -1,3 +1,4 @@
 async function seedFactory(seeded: Seeded) {
   const repository = await seedRepository(seeded, "northwind/storefront");
   const forge = await seedAgent(seeded, "Forge");
+  await seedModels(seeded, "anthropic-messages");
   const take = await machineFor(seeded);
   const started = await withDb((db) =>
     startTask(
@@ -213,6 +215,7 @@ test("an item has tabs only where the Factory is on, and starts an agent from it
     users: ["Ada Lovelace"],
   });
   await seedAgent(seeded, "Forge");
+  await seedModels(seeded, "anthropic-messages");
   await seedMachine(seeded, "build-1");
   const workItemId = crypto.randomUUID();
   await seeded.command({
