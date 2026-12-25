@@ -115,6 +115,8 @@ function problem(
   return null;
 }
 
+const needsHelp = (way: Way) => way === "compare" || way === "review";
+
 export async function resolveCrew<C extends CrewChoice>(
   tx: Tx,
   lead: Lead,
@@ -142,18 +144,21 @@ export async function resolveCrew<C extends CrewChoice>(
     throw invalid("Choose a lead that runs on a machine.");
   if (projectId === undefined && crew.some((c) => typeof c !== "string"))
     throw invalid("Choose a guest model when starting a task.");
-  const omitted = new Set<string>();
+  const omitted = new Map<string, string>();
   for (const { choice, agent } of await roster(tx, lead, crew)) {
     if (typeof choice !== "string") continue;
     const why = problem(agent, lead, userId, projectId, readOnly);
     if (!why) continue;
     if (!inherited) throw invalid(why);
-    omitted.add(choice);
-    inherited.push(leftOut(agent, why));
+    omitted.set(choice, leftOut(agent, why));
   }
   const available = crew.filter(
     (choice) => typeof choice !== "string" || !omitted.has(choice),
   );
+  // Nobody is left for the work that was asked for. It keeps its crew, waits
+  // and says why (`grantCrew`), and goes on when one of them can help again.
+  if (omitted.size && !available.length && needsHelp(way)) return { crew, way };
+  inherited?.push(...omitted.values());
   return {
     crew: available,
     way: omitted.size && !available.length ? ("solo" as const) : way,
@@ -266,10 +271,7 @@ export async function grantCrew(
       disabled.push({ id, harness: harness ?? toolOf(lead.harness)! });
     }
   }
-  if (
-    !helpers.length &&
-    (session.way === "compare" || session.way === "review")
-  )
+  if (!helpers.length && needsHelp(session.way))
     throw new CrewWait(
       `${session.way === "compare" ? "Comparing solutions" : "Review"} needs another agent. ${missing.join(" ") || "Choose a crew member."}`,
     );

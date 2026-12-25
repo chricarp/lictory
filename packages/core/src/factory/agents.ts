@@ -23,6 +23,7 @@ import {
 } from "@lictory/core/factory/entities";
 import { resolveCrew } from "@lictory/core/factory/machines/crew";
 import { harnessIds, type HarnessId } from "@lictory/core/factory/protocol";
+import { inService } from "@lictory/core/factory/retired";
 import {
   factoryWrite,
   present,
@@ -224,6 +225,7 @@ async function validate(
           eq(s.runner.id, input.defaultRunnerId),
           eq(s.runner.hosted, false),
           isNull(s.runner.revokedAt),
+          inService,
         ),
       );
     if (!found)

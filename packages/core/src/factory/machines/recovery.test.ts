@@ -33,6 +33,8 @@ import {
   retrySession,
   sendSessionMessage,
 } from "@lictory/core/factory/sessions";
+import { leaveRetiredMachines } from "@lictory/core/factory/retired";
+import { listRunners } from "@lictory/core/factory/runners";
 import { openDatabase } from "@lictory/core/gateway/gateway.test-helper";
 import type { Cause } from "@lictory/machine-protocol/causes";
 
@@ -67,6 +69,39 @@ const answer = (
       note,
     },
   );
+
+void test("a computer of the program before machines is kept for a rollback, and nothing waits for it", async () => {
+  const w = await addWorld(db);
+  const { organizationId, owner, agent } = w;
+  const old = crypto.randomUUID();
+  // As the release before machines writes it.
+  await db.execute(
+    sql`insert into runner (id, organization_id, name, os, arch, version, labels, credential_hash, credential_prefix, created_by_id) values (${old}, ${organizationId}, 'old', 'linux', 'x64', '1', '{gpu}', ${old}, 'lrn_', ${owner})`,
+  );
+  const listed = await listRunners(db, owner, organizationId);
+  assert.deepEqual(
+    listed.map((r) => r.id).toSorted(),
+    [w.first.id, w.second.id].toSorted(),
+  );
+  await assert.rejects(start(db, w, { runnerId: old }));
+
+  const { id } = await start(db, w);
+  await db
+    .update(s.agentSession)
+    .set({ requestedRunnerId: old })
+    .where(eq(s.agentSession.id, id));
+  await db
+    .update(s.agent)
+    .set({ defaultRunnerId: old })
+    .where(eq(s.agent.id, agent.id));
+  assert.equal(await claim(db, w.first), null);
+  assert.deepEqual(await leaveRetiredMachines(db), { left: 2 });
+  assert.deepEqual(await leaveRetiredMachines(db), { left: 0 });
+  await skipWait(db, id);
+  assert.equal((await run(db, w.first)).given.job.id, id);
+  await start(db, w);
+});
+
 const say = (world: World, sessionId: string, text: string) =>
   sendSessionMessage(
     db,

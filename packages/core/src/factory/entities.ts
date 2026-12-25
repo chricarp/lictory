@@ -164,6 +164,8 @@ export function runnerEntity(row: RunnerRow) {
     version: row.version,
     hostname: row.hostname,
     harnesses: row.harnesses,
+    // Read by the browser of the release before machines after a rollback.
+    labels: row.labels,
     maxSessions: row.maxSessions,
     isolation: row.isolation as Isolation,
     lastSeenAt: iso(row.lastSeenAt),

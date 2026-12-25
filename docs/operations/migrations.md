@@ -129,6 +129,22 @@ and clients run queries and mutators compiled into the previous release.
   other schema change; zero-cache backfills newly published columns.
 - Keep Zero version upgrades and schema changes in separate releases.
 
+### Next contract
+
+Nothing uses these any more. They stay for a rollback to the release before
+machines (its schema ends at `0082`). Drop them in the release after the
+first stable one with `0093`, then empty this list.
+
+- `agent.fleet_agent_id`, `runner.labels` (also in `runnerEntity`),
+  `runner.fleet`, `agent_session.returns`, `agent_session.job_url` and
+  `agent_session.discarded_files`.
+- `agent_session.usage`. Installations run the `session-usage` backfill
+  first: it is the only copy of what earlier sessions used. Remove the
+  backfill with the column.
+- The computers of the program before machines: rows of `runner` with
+  `protocol = 1` that are not `hosted`, and their `factory_entity` rows. After
+  that `runner.protocol` with its check and `factory/retired.ts` can go.
+
 ### Recovery
 
 To re-run migrations without code changes, run

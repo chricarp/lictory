@@ -34,7 +34,6 @@ const patch = `@@ -1,3 +1,4 @@
 async function seedFactory(seeded: Seeded) {
   const repository = await seedRepository(seeded, "northwind/storefront");
   const forge = await seedAgent(seeded, "Forge");
-  await seedModels(seeded, "anthropic-messages");
   const take = await machineFor(seeded);
   const started = await withDb((db) =>
     startTask(

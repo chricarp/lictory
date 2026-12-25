@@ -14,7 +14,7 @@ import * as s from "@lictory/core/db/schema";
 import type { Database } from "@lictory/core/domain/service";
 import { stopFactoryListener } from "@lictory/core/factory/signals";
 import { factoryWrite } from "@lictory/core/factory/store";
-import { closeGateway } from "@lictory/core/gateway/calls";
+import { closeGateway, grantOf } from "@lictory/core/gateway/calls";
 import { refreshDueConnections } from "@lictory/core/gateway/checks";
 import {
   forgetFormerMembers,
@@ -837,6 +837,10 @@ void test("the installation model is private, requires machine consent and never
       ).total.calls,
       0,
     );
+    // A model of their own comes first, and leaves nothing to choose.
+    const company = await addConnection(db, shop, provider.url);
+    const own = keyOf((await claim(db, shop, agent)).access);
+    assert.equal((await grantOf(db, own))?.connection.id, company);
     await db.update(s.instanceAiSetting).set({ machines: false });
     assert.equal((await ask(key)).status, 401);
   } finally {

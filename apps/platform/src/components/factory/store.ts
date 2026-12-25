@@ -39,7 +39,9 @@ export function useFactoryDirectory() {
           agents.push(agent);
       } else if (row.type === "runner") {
         const runner = row.data as RunnerEntity;
-        if (work || !runner.hosted) runners.push(runner);
+        // One without a report ran the program before machines and never
+        // comes back.
+        if (runner.hosted ? work : runner.machine) runners.push(runner);
       } else if (row.type === "responsibility") {
         const task = row.data as ResponsibilityEntity;
         if (

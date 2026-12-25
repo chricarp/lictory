@@ -29,6 +29,7 @@ import {
   renewHolds,
 } from "@lictory/core/gateway/budgets";
 import type { ConnectionRow } from "@lictory/core/gateway/choice";
+import { sdkFailure } from "@lictory/core/gateway/failures";
 import { checkHosts } from "@lictory/core/gateway/hosts";
 import { mostOf, costOf } from "@lictory/core/gateway/meter";
 import { isInstallation, requireWorkModel } from "@lictory/core/gateway/models";
@@ -88,10 +89,12 @@ function gatewayFetch(row: ConnectionRow, wire: ModelWire) {
       Readable.toWeb(Readable.from(answer())) as ReadableStream<Uint8Array>,
       {
         status: response.statusCode,
-        headers: {
-          "content-type":
-            response.headers["content-type"] ?? "application/json",
-        },
+        headers: Object.fromEntries(
+          ["content-type", "retry-after", "retry-after-ms"].flatMap((name) => {
+            const value = response.headers[name];
+            return typeof value === "string" ? [[name, value]] : [];
+          }),
+        ),
       },
     );
   }) as typeof fetch;
@@ -203,7 +206,11 @@ function meter(
       );
     }, 30000);
     let done = false;
-    const finish = async (usage?: LanguageModelV4Usage, error?: unknown) => {
+    const finish = async (
+      usage?: LanguageModelV4Usage,
+      error?: unknown,
+      answering = false,
+    ) => {
       if (done) return;
       done = true;
       clearInterval(timer);
@@ -224,7 +231,10 @@ function meter(
       const refused =
         cause instanceof RequestProblem ||
         (cause instanceof UpstreamError && !cause.sent);
-      const failed = error !== undefined && !params.abortSignal?.aborted;
+      const failure =
+        error === undefined || params.abortSignal?.aborted
+          ? null
+          : sdkFailure(error, row, answering);
       const estimated =
         usage?.inputTokens.total === undefined ||
         usage.outputTokens.total === undefined;
@@ -255,15 +265,7 @@ function meter(
               atMostMicroUsd: most.microUsd ?? 0,
               estimated,
             });
-          if (
-            failed &&
-            (!status || status >= 500 || [401, 403, 429].includes(status))
-          )
-            await reportFailure(tx, service, {
-              cause: "provider",
-              text: "The model provider is unavailable. Check the connection in Models.",
-              sure: status === 401 || status === 403 || status === 429,
-            });
+          if (failure) await reportFailure(tx, service, failure);
           else if (usage) await closeBreaker(tx, service);
           else await endProbe(tx, organizationId, id);
         })
@@ -312,9 +314,9 @@ function meter(
                 if (next.value.type === "finish")
                   await finish(next.value.usage);
                 if (next.value.type === "error")
-                  await finish(undefined, next.value.error);
+                  await finish(undefined, next.value.error, true);
               } catch (error) {
-                await finish(undefined, error);
+                await finish(undefined, error, true);
                 controller.error(error);
               }
             },

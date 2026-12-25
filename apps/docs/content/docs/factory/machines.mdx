@@ -68,7 +68,7 @@ be lost. For work that needs to keep running, use a server.
 Docker starts the machine again when it starts. To update it, use your own
 Lictory address in this command. Updates are manual.
 
-```sh
+```sh title="Update the container"
 curl -fsSL https://lictory.example.com/api/machine/docker.sh | sh -s -- --update
 ```
 
@@ -76,7 +76,7 @@ To remove the container and its data, stop taking work, let tasks finish
 and run the following command. Then choose **Remove** in Machines to revoke
 its credential. Docker keeps shared images in its cache.
 
-```sh
+```sh title="Remove the container"
 curl -fsSL https://lictory.example.com/api/machine/docker.sh | sh -s -- --remove
 ```
 
