@@ -1,3 +1,4 @@
+import { allParts } from "@lictory/core/contracts/parts";
 import {
   and,
   eq,
@@ -147,6 +148,7 @@ export async function readStoredDirectory(
       icon: profile.logos.icon ?? null,
     },
     brandColor: profile.brandColor ?? null,
+    parts: profile.parts ?? allParts,
   };
   return { organization, directory };
 }

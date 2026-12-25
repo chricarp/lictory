@@ -1,0 +1,120 @@
+import { and, eq, inArray, sql } from "drizzle-orm";
+import {
+  allParts,
+  partIds,
+  type OrganizationParts,
+  type Part,
+} from "@lictory/core/contracts/parts";
+import * as s from "@lictory/core/db/schema";
+import { recordAuditEvent } from "@lictory/core/domain/audit";
+import { DomainError, partOffError } from "@lictory/core/domain/errors";
+import { writeDirectoryProjection } from "@lictory/core/domain/projections";
+import {
+  authorize,
+  isAdmin,
+  lock,
+  type Database,
+  type Tx,
+} from "@lictory/core/domain/service";
+
+// The parts of Lictory an organization uses (docs/internals/parts.md). No
+// row means everything: an organization exists before anyone chose.
+export async function organizationParts(
+  db: Database | Tx,
+  organizationId: string,
+): Promise<OrganizationParts> {
+  const [row] = await db
+    .select({
+      work: s.organizationParts.work,
+      factory: s.organizationParts.factory,
+    })
+    .from(s.organizationParts)
+    .where(eq(s.organizationParts.organizationId, organizationId));
+  return row ?? allParts;
+}
+
+export async function requirePart(
+  db: Database | Tx,
+  organizationId: string,
+  part: Part,
+) {
+  if (!(await organizationParts(db, organizationId))[part])
+    throw partOffError(part);
+}
+
+export async function setOrganizationParts(
+  db: Database,
+  userId: string,
+  organizationId: string,
+  parts: OrganizationParts,
+) {
+  if (!partIds.some((part) => parts[part]))
+    throw new DomainError("validation", "Keep at least one part on.");
+  return db.transaction(async (tx) => {
+    await lock(tx, organizationId);
+    if (!isAdmin(await authorize(tx, userId, organizationId)))
+      throw new DomainError(
+        "forbidden",
+        "Only organization administrators choose what the organization uses.",
+      );
+    const previous = await organizationParts(tx, organizationId);
+    const changed = partIds.some((part) => previous[part] !== parts[part]);
+    if (previous.factory && !parts.factory) {
+      const { sessions } = await sessionsInProgress(tx, organizationId);
+      if (sessions)
+        throw new DomainError(
+          "conflict",
+          sessions === 1
+            ? "One agent task is still queued, working or waiting. Let it finish or cancel it, then turn the Factory off."
+            : `${sessions} agent tasks are still queued, working or waiting. Let them finish or cancel them, then turn the Factory off.`,
+          undefined,
+          "factory_in_progress",
+        );
+    }
+    if (changed) {
+      const values = { ...parts, updatedBy: userId, updatedAt: sql`now()` };
+      await tx
+        .insert(s.organizationParts)
+        .values({ organizationId, ...values })
+        .onConflictDoUpdate({
+          target: s.organizationParts.organizationId,
+          set: values,
+        });
+      await recordAuditEvent(tx, {
+        organizationId,
+        actor: { id: userId },
+        action: "organization.parts_changed",
+        detail: { ...parts, previous },
+      });
+      await writeDirectoryProjection(tx, organizationId);
+    }
+    return { parts, changed };
+  });
+}
+
+async function sessionsInProgress(db: Database | Tx, organizationId: string) {
+  const [row] = await db
+    .select({ sessions: sql<number>`count(*)::int` })
+    .from(s.agentSession)
+    .where(
+      and(
+        eq(s.agentSession.organizationId, organizationId),
+        inArray(s.agentSession.status, [
+          "queued",
+          "assigned",
+          "running",
+          "waiting",
+        ]),
+      ),
+    );
+  return { sessions: row?.sessions ?? 0 };
+}
+
+export async function factoryWorkInProgress(
+  db: Database,
+  userId: string,
+  organizationId: string,
+) {
+  await authorize(db, userId, organizationId);
+  return sessionsInProgress(db, organizationId);
+}

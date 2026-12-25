@@ -112,10 +112,7 @@ function requireItemProperties(
   ctx: KnowledgeCommandContext,
   projectId: string,
 ) {
-  if (
-    !capabilitiesOf(ctx.roster.disciplines, ctx.userId, projectId)
-      .changeProperties
-  )
+  if (!capabilitiesOf(ctx.roster, ctx.userId, projectId).changeProperties)
     fail(
       "Your disciplines in this project cannot change item properties, which attaching and detaching pages needs.",
       "forbidden",

@@ -1047,7 +1047,7 @@ export async function releaseClaim(
       const holder = holds(actor, claim);
       if (!holder) {
         const capabilities = capabilitiesOf(
-          roster.disciplines,
+          roster,
           actor.userId,
           claim.projectId,
         );
@@ -1434,7 +1434,7 @@ export async function retryDispatch(
       if (!item)
         throw new DomainError("not_found", "This item is unavailable.");
       if (
-        !capabilitiesOf(roster.disciplines, actor.userId, item.projectId)
+        !capabilitiesOf(roster, actor.userId, item.projectId)
           .changeProperties &&
         !canManageProject(roster, actor.userId, admin, item.projectId)
       )
@@ -1532,10 +1532,7 @@ export async function setAutonomyPolicy(
             "validation",
             `${agent.name}'s scope does not include ${project.key}.`,
           );
-        if (
-          !capabilitiesOf(roster.disciplines, agent.ownerId, projectId)
-            .changeProperties
-        )
+        if (!capabilitiesOf(roster, agent.ownerId, projectId).changeProperties)
           throw new DomainError(
             "validation",
             `${agent.name} acts for ${roster.members.find((m) => m.id === agent.ownerId)?.name ?? "its owner"}, who cannot change properties in ${project.key}, so it cannot start work there.`,
@@ -2059,9 +2056,7 @@ async function recordDoneDecision(
               : `Only people holding a discipline in this project can sign off “${check.label}”.`,
           );
       } else if (
-        !canOverrideDoneCheck(
-          capabilitiesOf(roster.disciplines, actor.userId, projectId),
-        )
+        !canOverrideDoneCheck(capabilitiesOf(roster, actor.userId, projectId))
       )
         throw new DomainError(
           "forbidden",

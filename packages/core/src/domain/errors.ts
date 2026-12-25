@@ -1,3 +1,8 @@
+import {
+  PART_OFF,
+  partOffMessage,
+  type Part,
+} from "@lictory/core/contracts/parts";
 import type { StateMachine } from "@lictory/core/contracts/state-machines";
 
 export class DomainError extends Error {
@@ -26,3 +31,7 @@ export function requireStep<S extends string, A extends string>(
   if (message)
     throw new DomainError(category, message, undefined, "invalid_state");
 }
+
+// An operation of a part of Lictory the organization has off.
+export const partOffError = (part: Part) =>
+  new DomainError("forbidden", partOffMessage(part), undefined, PART_OFF);

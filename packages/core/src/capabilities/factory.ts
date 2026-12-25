@@ -55,6 +55,9 @@ import {
   listRunners,
   revokeRunner,
 } from "@lictory/core/factory/runners";
+import { startTask } from "@lictory/core/factory/tasks";
+import { trackCommitted } from "@lictory/core/capabilities/workspace";
+import type { MutationOutcome } from "@lictory/core/domain/service";
 import { askPersonInput } from "@lictory/core/factory/hosted/conversation";
 import {
   agentUsage,
@@ -799,6 +802,66 @@ const startSessionCapability = defineCapability({
   },
 });
 
+const startTaskCapability = defineCapability({
+  name: "startTask",
+  title: "Start task",
+  description:
+    "Give an agent a task: creates a plain work item, in progress and assigned to you, and starts an agent session on it, together. `prompt` says what to do and becomes the item's description. Use startAgentSession instead for an item that already exists. Without `projectId` the task goes to the only project the repository serves, or the only project; when there are more, it is refused with their names. Without `repositoryId` the project's default repository is used. Retrying with the same `mutationId` returns the same task.",
+  kind: "command",
+  surfaces: everywhere,
+  idempotent: true,
+  input: z.object({
+    organizationId,
+    agentId,
+    prompt: z.string().min(1).max(20_000).describe("What the agent should do."),
+    title: z
+      .string()
+      .max(240)
+      .optional()
+      .describe("The item's title; omitted: the prompt's first sentence."),
+    projectId: id.nullable().optional(),
+    repositoryId: id
+      .nullable()
+      .optional()
+      .describe("A connected repository (see listCodeRepositories)."),
+    baseBranch: z
+      .string()
+      .max(200)
+      .nullable()
+      .optional()
+      .describe("Branch to start from; omitted: the default branch."),
+    mutationId: z
+      .uuid()
+      .optional()
+      .describe("A UUID to retry safely: the same id returns the same task."),
+  }),
+  async run(ctx, input) {
+    let outcome: MutationOutcome | undefined;
+    const { principal } = ctx;
+    const task = await startTask(
+      ctx.db,
+      {
+        userId: principal.userId,
+        surface: principal.surface,
+        client: principal.client,
+        agentId: principal.agent?.id ?? principal.tokenId ?? null,
+        agentName: principal.agentName ?? null,
+        agentScope: principal.agent ?? null,
+        agentSessionId: principal.agent?.sessionId ?? null,
+      },
+      { ...input, mutationId: input.mutationId ?? crypto.randomUUID() },
+      {
+        applied: (committed) => {
+          outcome = committed;
+        },
+      },
+    );
+    if (outcome) trackCommitted(ctx.effects, outcome, principal.surface);
+    ctx.effects.track("agent_session_started", { with_work_item: true });
+    return task;
+  },
+});
+
 const sendMessageCapability = defineCapability({
   name: "sendAgentSessionMessage",
   title: "Send message to agent session",
@@ -1101,6 +1164,7 @@ export const factoryCapabilities = [
   sessionEventsCapability,
   waitingCapability,
   startSessionCapability,
+  startTaskCapability,
   sendMessageCapability,
   interruptCapability,
   cancelCapability,

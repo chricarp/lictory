@@ -77,8 +77,7 @@ export function dispatchPolicy(
         a!.runnable &&
         !a!.waits?.[project.id] &&
         (!a!.projectIds || a!.projectIds.includes(project.id)) &&
-        capabilitiesOf(roster.disciplines, a!.ownerId, project.id)
-          .changeProperties,
+        capabilitiesOf(roster, a!.ownerId, project.id).changeProperties,
     );
   if (!implementers.length) return null;
   const level = row.level === "autopilot" ? "autopilot" : "build";

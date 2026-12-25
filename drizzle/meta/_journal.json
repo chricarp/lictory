@@ -582,6 +582,20 @@
       "when": 1798008900193,
       "tag": "0082_session_steering",
       "breakpoints": true
+    },
+    {
+      "idx": 83,
+      "version": "7",
+      "when": 1798198872915,
+      "tag": "0083_organization_parts",
+      "breakpoints": true
+    },
+    {
+      "idx": 84,
+      "version": "7",
+      "when": 1798198982078,
+      "tag": "0084_session_work_items",
+      "breakpoints": true
     }
   ]
 }

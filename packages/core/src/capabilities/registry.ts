@@ -1,3 +1,4 @@
+import type { Part } from "@lictory/core/contracts/parts";
 import * as s from "@lictory/core/db/schema";
 import type { CapabilityInvocationDetail } from "@lictory/core/db/agent-schema";
 import { and, eq, or, sql } from "drizzle-orm";
@@ -29,6 +30,7 @@ import {
   deletionScheduledError,
   isOwnerRole,
 } from "@lictory/core/domain/organization-access";
+import { partOffError } from "@lictory/core/domain/errors";
 import {
   isTwoFactorHeld,
   twoFactorRequiredError,
@@ -36,6 +38,7 @@ import {
 import { intakeCapabilities } from "@lictory/core/capabilities/intake";
 import { intelligenceCapabilities } from "@lictory/core/capabilities/intelligence";
 import { notificationCapabilities } from "@lictory/core/capabilities/notifications";
+import { partCapabilities } from "@lictory/core/capabilities/parts";
 import { securityCapabilities } from "@lictory/core/capabilities/security";
 import { spaceCapabilities } from "@lictory/core/capabilities/spaces";
 import { knowledgeCapabilities } from "@lictory/core/capabilities/knowledge";
@@ -58,30 +61,34 @@ import {
   agentEventGlobalCapabilities,
 } from "@lictory/core/capabilities/agent-events";
 
+const inPart = (part: Part, list: readonly AnyCapability[]) =>
+  list.map((capability) => ({ ...capability, part }));
+
 // The catalog of everything a person can do in Lictory. Each surface (web
 // routes, the MCP server, the embedded agent) lists and invokes from here.
 export const capabilities: readonly AnyCapability[] = [
   ...workspaceCapabilities,
-  ...spaceCapabilities,
-  ...knowledgeCapabilities,
-  ...decisionCapabilities,
+  ...inPart("work", spaceCapabilities),
+  ...inPart("work", knowledgeCapabilities),
+  ...inPart("work", decisionCapabilities),
   ...notificationCapabilities,
   ...intelligenceCapabilities,
   ...attachmentCapabilities,
   ...brandingCapabilities,
   ...accessTokenCapabilities,
   ...securityCapabilities,
+  ...partCapabilities,
   ...auditCapabilities,
   ...exportCapabilities,
   ...organizationDeletionCapabilities,
   ...productKnowledgeCapabilities,
-  ...intakeCapabilities,
-  ...claimCapabilities,
-  ...factoryCapabilities,
-  ...connectorCapabilities,
-  ...channelCapabilities,
-  ...codeCapabilities,
-  ...slackCapabilities,
+  ...inPart("work", intakeCapabilities),
+  ...inPart("factory", claimCapabilities),
+  ...inPart("factory", factoryCapabilities),
+  ...inPart("factory", connectorCapabilities),
+  ...inPart("work", channelCapabilities),
+  ...inPart("factory", codeCapabilities),
+  ...inPart("work", slackCapabilities),
   ...agentEventCapabilities,
   humanOnlyCapability(() => capabilities),
 ];
@@ -182,6 +189,9 @@ type Membership = {
   requireTwoFactor: boolean | null;
   twoFactorEnabled: boolean | null;
   deleteAfter: Date | null;
+  // Null when the organization has not chosen: both parts are on.
+  work: boolean | null;
+  factory: boolean | null;
 };
 type Memberships = (
   reference: string,
@@ -202,6 +212,8 @@ function membershipsFor(ctx: CapabilityContext): Memberships {
           requireTwoFactor: s.organizationSecurityPolicy.requireTwoFactor,
           twoFactorEnabled: s.user.twoFactorEnabled,
           deleteAfter: s.organizationDeletion.deleteAfter,
+          work: s.organizationParts.work,
+          factory: s.organizationParts.factory,
         })
         .from(s.member)
         .innerJoin(
@@ -219,6 +231,10 @@ function membershipsFor(ctx: CapabilityContext): Memberships {
         .leftJoin(
           s.organizationDeletion,
           eq(s.organizationDeletion.organizationId, s.member.organizationId),
+        )
+        .leftJoin(
+          s.organizationParts,
+          eq(s.organizationParts.organizationId, s.member.organizationId),
         )
         .where(
           and(
@@ -654,6 +670,8 @@ export async function invoke(
       // What `authorize` admits: a member, not held by two-factor (checked
       // above) and in an organization not scheduled for deletion.
       const [row] = rows;
+      if (row && capability.part && row[capability.part] === false)
+        throw partOffError(capability.part);
       if (row && !row.deleteAfter)
         membership = {
           organizationId,

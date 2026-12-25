@@ -1,5 +1,6 @@
 import type { VerifiedMembership } from "@lictory/core/domain/agent-reads";
 import { z } from "zod";
+import type { Part } from "@lictory/core/contracts/parts";
 import type * as s from "@lictory/core/db/schema";
 import type { PostgresJsDatabase } from "drizzle-orm/postgres-js";
 import type { CodeHostProviders } from "@lictory/core/code/registry";
@@ -210,6 +211,9 @@ export type Capability<I extends z.ZodType = z.ZodType, O = unknown> = {
   // Required when an agent surface (mcp, agent) is excluded: why the operation
   // stays with the person and where they do it.
   humanOnly?: HumanOnly;
+  // The part of Lictory it belongs to (docs/internals/parts.md): refused in
+  // an organization that has the part off. Absent: both parts use it.
+  part?: Part;
   // An organization scheduled for deletion is locked; "owners" lets its
   // owners still call this (export the data, cancel the deletion).
   whileDeletionScheduled?: "owners";

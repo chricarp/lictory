@@ -590,6 +590,9 @@ export const factoryEntity = pgTable(
       .notNull()
       .references(() => organization.id, { onDelete: "cascade" }),
     type: text("type").notNull(),
+    // The work item a session works on, so an item's page reads all of its
+    // sessions rather than those among the organization's newest.
+    workItemId: text("work_item_id"),
     data: jsonb("data").$type<Record<string, unknown>>().notNull(),
     updatedAt: timestamp("updated_at", { withTimezone: true })
       .defaultNow()
@@ -597,6 +600,9 @@ export const factoryEntity = pgTable(
   },
   (t) => [
     index("factory_entity_scope_idx").on(t.organizationId, t.type, t.updatedAt),
+    index("factory_entity_work_item_idx")
+      .on(t.workItemId)
+      .where(sql`${t.workItemId} is not null`),
   ],
 );
 

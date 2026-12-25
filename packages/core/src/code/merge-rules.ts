@@ -79,7 +79,7 @@ export function mergeBlockers(pr: MergeCandidate): string[] {
 }
 
 export function canReviewCode(
-  roster: Pick<Directory, "members" | "disciplines" | "projects">,
+  roster: Pick<Directory, "members" | "disciplines" | "projects" | "parts">,
   userId: string,
   projectIds: string[],
 ) {
@@ -88,7 +88,7 @@ export function canReviewCode(
     projectIds.some(
       (id) =>
         roster.projects.some((p) => p.id === id && !p.archivedAt) &&
-        capabilitiesOf(roster.disciplines, userId, id).changeProperties,
+        capabilitiesOf(roster, userId, id).changeProperties,
     )
   );
 }

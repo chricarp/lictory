@@ -120,7 +120,7 @@ export function ViewPage({
     capabilitiesIn(project.id).editSpecifications && hasSpecificationTypes;
   // Without "New proposal", an empty queue says why, from the person's own
   // disciplines, instead of leaving them to wonder.
-  const place = placeInProject(directory.disciplines, userId, project.id);
+  const place = placeInProject(directory, userId, project.id);
   const noProposalNote =
     hasSpecificationTypes && !place.canPropose ? (
       <span className="mt-2 block">{place.whyNoProposal}</span>

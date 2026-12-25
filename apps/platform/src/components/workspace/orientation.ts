@@ -1,6 +1,6 @@
 import {
   capabilitiesOf,
-  type Discipline,
+  type Directory,
 } from "@lictory/core/contracts/protocol";
 
 const list = (words: string[], joiner: "and" | "or") =>
@@ -12,17 +12,17 @@ const list = (words: string[], joiner: "and" | "or") =>
 // there: the same capabilities the server checks, in words. A newly invited
 // teammate reads it where an empty list would otherwise say nothing.
 export function placeInProject(
-  disciplines: Discipline[],
+  directory: Pick<Directory, "parts" | "disciplines">,
   userId: string,
   projectId: string,
 ) {
-  const active = disciplines.filter(
+  const active = directory.disciplines.filter(
     (d) => d.projectId === projectId && !d.archivedAt,
   );
   const mine = active
     .filter((d) => d.userIds.includes(userId))
     .map((d) => d.name);
-  const can = capabilitiesOf(disciplines, userId, projectId);
+  const can = capabilitiesOf(directory, userId, projectId);
   const writers = active
     .filter((d) => d.capabilities.editSpecifications)
     .map((d) => d.name);

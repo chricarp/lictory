@@ -218,7 +218,7 @@ async function organizationProfile(
   tx: Tx,
   organizationId: string,
 ): Promise<OrganizationProfile | undefined> {
-  const [[organization], logos, [branding]] = await Promise.all([
+  const [[organization], logos] = await Promise.all([
     tx
       .select({
         id: s.organization.id,
@@ -226,8 +226,19 @@ async function organizationProfile(
         slug: s.organization.slug,
         deleteAfter: s.organizationDeletion.deleteAfter,
         requestedBy: s.organizationDeletion.requestedByName,
+        brandColor: s.organizationBranding.brandColor,
+        work: s.organizationParts.work,
+        factory: s.organizationParts.factory,
       })
       .from(s.organization)
+      .leftJoin(
+        s.organizationBranding,
+        eq(s.organizationBranding.organizationId, s.organization.id),
+      )
+      .leftJoin(
+        s.organizationParts,
+        eq(s.organizationParts.organizationId, s.organization.id),
+      )
       .leftJoin(
         s.organizationDeletion,
         eq(s.organizationDeletion.organizationId, s.organization.id),
@@ -240,10 +251,6 @@ async function organizationProfile(
       })
       .from(s.organizationLogo)
       .where(eq(s.organizationLogo.organizationId, organizationId)),
-    tx
-      .select({ brandColor: s.organizationBranding.brandColor })
-      .from(s.organizationBranding)
-      .where(eq(s.organizationBranding.organizationId, organizationId)),
   ]);
   if (!organization) return undefined;
   const url = (kind: LogoKind) => {
@@ -255,7 +262,12 @@ async function organizationProfile(
     name: organization.name,
     slug: organization.slug,
     logos: { mark: url("mark"), full: url("full"), icon: url("icon") },
-    brandColor: branding?.brandColor ?? null,
+    brandColor: organization.brandColor,
+    // No row: both parts.
+    parts: {
+      work: organization.work ?? true,
+      factory: organization.factory ?? true,
+    },
     deletion: organization.deleteAfter
       ? {
           deleteAfter: organization.deleteAfter.toISOString(),

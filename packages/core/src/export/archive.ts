@@ -145,6 +145,7 @@ const entities: { table: PgTable; omit?: string[] }[] = [
   { table: s.organizationOnboarding },
   { table: s.organizationLogo, omit: ["content"] },
   { table: s.organizationBranding },
+  { table: s.organizationParts },
   { table: s.aiRun },
   // Claims, autonomy policy and the Definition of Done
   // (docs/internals/claims.md). Dispatcher backoff is operational state.

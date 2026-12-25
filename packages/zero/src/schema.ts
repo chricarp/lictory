@@ -87,6 +87,7 @@ const factoryEntity = table("factoryEntity")
     key: string(),
     organizationId: string().from("organization_id"),
     type: string(),
+    workItemId: string().from("work_item_id").optional(),
     data: json<Readonly<Record<string, ReadonlyJSONValue>>>(),
     updatedAt: number().from("updated_at"),
   })

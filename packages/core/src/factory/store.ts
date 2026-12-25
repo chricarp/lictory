@@ -54,6 +54,7 @@ async function upsertEntity(
   type: string,
   id: string,
   data: Record<string, unknown>,
+  workItemId: string | null = null,
 ) {
   const now = new Date();
   await tx
@@ -62,12 +63,13 @@ async function upsertEntity(
       key: `${type}:${id}`,
       organizationId,
       type,
+      workItemId,
       data,
       updatedAt: now,
     })
     .onConflictDoUpdate({
       target: s.factoryEntity.key,
-      set: { data, updatedAt: now },
+      set: { data, workItemId, updatedAt: now },
       // A projection never moves to another organization.
       setWhere: eq(s.factoryEntity.organizationId, organizationId),
     });
@@ -108,6 +110,7 @@ export async function projectSession(tx: Tx, row: SessionRow) {
       approvals,
       await continuationOf(tx, row),
     ),
+    row.workItemId,
   );
   // A continuation that starts, fails, is canceled or is retried changes
   // whether the session it continues can be continued again.

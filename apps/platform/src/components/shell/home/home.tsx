@@ -197,7 +197,7 @@ function Home() {
         .filter((p) => !p.archivedAt)
         .map((p) => ({
           project: p,
-          place: placeInProject(directory.disciplines, userId, p.id),
+          place: placeInProject(directory, userId, p.id),
         }))
         .filter(({ place }) => place.disciplines.length > 0)
         .slice(0, 3)

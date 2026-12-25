@@ -99,9 +99,7 @@ const draftProposals = defineCapability({
     );
     if (!project)
       throw new CapabilityError("not_found", "This project is unavailable.");
-    if (
-      !capabilitiesOf(roster.disciplines, userId, project.id).editSpecifications
-    )
+    if (!capabilitiesOf(roster, userId, project.id).editSpecifications)
       throw new CapabilityError(
         "forbidden",
         `Your disciplines in ${project.key} cannot create proposals. Ask a project administrator for a discipline that edits specifications.`,

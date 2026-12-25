@@ -33,6 +33,7 @@ import {
   ScopeReads,
   type Entry,
 } from "@lictory/core/domain/scope-reads";
+import { allParts, isWorkCommand } from "@lictory/core/contracts/parts";
 import { typeLevels } from "@lictory/core/lib/work-items";
 import {
   PROTOCOL,
@@ -151,7 +152,11 @@ import {
 
 export type Database = PostgresJsDatabase<typeof s>;
 export type Tx = Parameters<Parameters<Database["transaction"]>[0]>[0];
-import { DomainError, requireStep } from "@lictory/core/domain/errors";
+import {
+  DomainError,
+  partOffError,
+  requireStep,
+} from "@lictory/core/domain/errors";
 import { applyChannelCommand } from "@lictory/core/channels/commands";
 import { applySavedViewCommand } from "@lictory/core/domain/saved-views";
 import {
@@ -321,14 +326,14 @@ export async function directory(
   // and deletion lock in the same transaction (`authorize`).
   options: { accessChecked?: boolean } = {},
 ) {
-  const [joined, logos, colors, ...shared] = await readAll(
+  const [joined, logos, colors, parts, ...shared] = await readAll(
     db,
     organizationId
       ? [...userOrganizationReads, ...directoryReads]
       : userOrganizationReads,
     { userId, organizationId: organizationId ?? null },
   );
-  const organizations = userOrganizations(joined, logos, colors);
+  const organizations = userOrganizations(joined, logos, colors, parts);
   if (!organizationId)
     return {
       organizations,
@@ -413,14 +418,34 @@ const userOrganizationReads = [
         ),
       ),
   ),
+  compiledRead("organizationParts", (q, p) =>
+    q
+      .select({
+        organizationId: s.organizationParts.organizationId,
+        work: s.organizationParts.work,
+        factory: s.organizationParts.factory,
+      })
+      .from(s.organizationParts)
+      .where(
+        inArray(
+          s.organizationParts.organizationId,
+          q
+            .select({ id: s.member.organizationId })
+            .from(s.member)
+            .where(eq(s.member.userId, p.userId!)),
+        ),
+      ),
+  ),
 ] as const;
 type UserOrganizationRows = RowsOf<typeof userOrganizationReads>;
 function userOrganizations(
   joined: UserOrganizationRows[0],
   logos: UserOrganizationRows[1],
   colors: UserOrganizationRows[2],
+  parts: UserOrganizationRows[3],
 ) {
   return joined.map((o) => {
+    const chosen = parts.find((p) => p.organizationId === o.id);
     const url = (kind: LogoKind) => {
       const logo = logos.find(
         (l) => l.organizationId === o.id && l.kind === kind,
@@ -432,6 +457,7 @@ function userOrganizations(
       logos: { mark: url("mark"), full: url("full"), icon: url("icon") },
       brandColor:
         colors.find((c) => c.organizationId === o.id)?.brandColor ?? null,
+      parts: chosen ? { work: chosen.work, factory: chosen.factory } : allParts,
     };
   });
 }
@@ -566,6 +592,15 @@ const directoryReads = [
       .where(eq(s.readinessRevision.organizationId, p.organizationId!))
       .orderBy(s.readinessRevision.projectId, desc(s.readinessRevision.number)),
   ),
+  compiledRead("directory.parts", (q, p) =>
+    q
+      .select({
+        work: s.organizationParts.work,
+        factory: s.organizationParts.factory,
+      })
+      .from(s.organizationParts)
+      .where(eq(s.organizationParts.organizationId, p.organizationId!)),
+  ),
 ] as const;
 type DirectoryRows = RowsOf<typeof directoryReads>;
 
@@ -594,6 +629,7 @@ function assembleDirectory([
   typeRows,
   iterationRows,
   readinessRows,
+  [parts],
 ]: DirectoryRows): DirectoryProjection {
   const projects = projectRows.map((row) =>
     serialize("project", row),
@@ -642,6 +678,7 @@ function assembleDirectory([
   );
   const latestReadiness = new Map(readinessRows.map((r) => [r.projectId, r]));
   return {
+    parts: parts ?? allParts,
     projects,
     members,
     formerMembers,
@@ -1115,6 +1152,7 @@ function knownDirectory(
       slug: own.slug,
       logos: own.logos,
       brandColor: own.brandColor,
+      parts: own.parts,
       deletion: null,
     },
   };
@@ -3316,6 +3354,7 @@ export async function applyMutation(
       joined,
       logos,
       colors,
+      parts,
       ...shared
     ] = await readAll(
       tx,
@@ -3344,9 +3383,18 @@ export async function applyMutation(
     stored = storedDirectory;
     const membership = admitted(memberships);
     const roster: Directory = {
-      organizations: userOrganizations(joined, logos, colors),
+      organizations: userOrganizations(joined, logos, colors, parts),
       ...assembleDirectory(shared),
     };
+    const uses = roster.parts ?? allParts;
+    if (
+      !uses.work &&
+      (isWorkCommand(c.type) ||
+        isSpaceCommand(c) ||
+        isChannelCommand(c) ||
+        isKnowledgeCommand(c))
+    )
+      throw partOffError("work");
     const previous = receipts[0];
     if (previous) {
       replayed = true;
@@ -3522,7 +3570,7 @@ export async function applyMutation(
           organizationId,
           userId,
           admin,
-          capabilities: capabilitiesOf(roster.disciplines, userId, c.projectId),
+          capabilities: capabilitiesOf(roster, userId, c.projectId),
           roster,
         },
         c,
@@ -3633,7 +3681,7 @@ export async function applyMutation(
     const capabilities =
       c.type === "createProject"
         ? noCapabilities
-        : capabilitiesOf(roster.disciplines, userId, projectId);
+        : capabilitiesOf(roster, userId, projectId);
     const projectManager =
       c.type !== "createProject" &&
       canManageProject(roster, userId, admin, projectId);
@@ -4487,6 +4535,8 @@ export async function applyMutation(
         // needs the right to shape the project's delivery.
         if (type.hasSpecification || !capabilities.changeProperties)
           requireCapability(capabilities, "editSpecifications");
+        // Specified work is written and reviewed in Work & Spaces.
+        if (type.hasSpecification && !uses.work) throw partOffError("work");
         if (type.archivedAt)
           throw new DomainError(
             "validation",

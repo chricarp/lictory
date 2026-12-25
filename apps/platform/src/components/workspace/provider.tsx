@@ -421,7 +421,7 @@ export function WorkspaceProvider({
       disciplineIds: myDisciplineIds(directory, userId),
       capabilitiesIn: (projectId: string | null | undefined) =>
         projectId
-          ? capabilitiesOf(directory.disciplines, userId, projectId)
+          ? capabilitiesOf(directory, userId, projectId)
           : noCapabilities,
       canManage: (projectId: string | null | undefined) =>
         !!projectId && canManageProject(directory, userId, admin, projectId),
@@ -492,6 +492,7 @@ export function WorkspaceProvider({
             slug: profile.slug,
             logos: { icon: null, ...profile.logos },
             brandColor: profile.brandColor ?? null,
+            parts: profile.parts ?? membership.parts,
           }
         : membership,
       view,
@@ -604,3 +605,7 @@ export function useItemView(itemId: string, enabled = true) {
   );
   return { view, entities, mutate, loaded };
 }
+
+// The parts of Lictory this organization uses (docs/internals/parts.md). A
+// part that is off is absent: no navigation, no page, no words about it.
+export const useParts = () => useWorkspace().organization.parts;

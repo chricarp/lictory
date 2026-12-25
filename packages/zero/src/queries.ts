@@ -215,6 +215,15 @@ export const queries = defineQueries({
         .orderBy("updatedAt", "desc")
         .limit(args.limit),
   ),
+  // Every session that worked on one item, newest first.
+  workItemSessions: defineQuery(workItemArgs, ({ args, ctx }) =>
+    zql.factoryEntity
+      .where("organizationId", args.organizationId)
+      .where("workItemId", args.workItemId)
+      .where("type", "session")
+      .whereExists("members", (m) => m.where("userId", ctx.userID))
+      .orderBy("updatedAt", "desc"),
+  ),
   // One session's summary.
   factorySession: defineQuery(
     z.object({

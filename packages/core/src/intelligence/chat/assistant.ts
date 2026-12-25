@@ -62,9 +62,7 @@ export function systemPrompt(input: {
   const projects = roster.projects
     .filter((p) => !p.archivedAt)
     .map((p) => {
-      const can = Object.entries(
-        capabilitiesOf(roster.disciplines, user.id, p.id),
-      )
+      const can = Object.entries(capabilitiesOf(roster, user.id, p.id))
         .filter(([, v]) => v)
         .map(([k]) => k);
       const disciplines = roster.disciplines

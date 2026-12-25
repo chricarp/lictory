@@ -100,6 +100,10 @@ export const auditActions = {
   },
   "runner.registered": { category: "access", label: "Registered a runner" },
   "runner.revoked": { category: "access", label: "Revoked a runner" },
+  "organization.parts_changed": {
+    category: "access",
+    label: "Changed what the organization uses",
+  },
   "two_factor.requirement_changed": {
     category: "access",
     label: "Changed the two-factor requirement",

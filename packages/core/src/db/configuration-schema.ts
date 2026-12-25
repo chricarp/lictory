@@ -51,6 +51,23 @@ export const organizationSecurityPolicy = pgTable(
   },
 );
 
+// The parts of Lictory the organization uses (docs/internals/parts.md). No row
+// means both. Changes are recorded in the audit log
+// (`organization.parts_changed`).
+export const organizationParts = pgTable(
+  "organization_parts",
+  {
+    organizationId: text("organization_id")
+      .primaryKey()
+      .references(() => organization.id, { onDelete: "cascade" }),
+    work: boolean("work").notNull(),
+    factory: boolean("factory").notNull(),
+    updatedBy: text("updated_by"),
+    updatedAt: timestamp("updated_at").defaultNow().notNull(),
+  },
+  (t) => [check("organization_parts_one_on", sql`${t.work} or ${t.factory}`)],
+);
+
 // Append-only record of security-relevant events in an organization:
 // membership, application roles, invitations, access tokens, exports.
 // Written by `recordAuditEvent` (domain/audit.ts), in the same transaction as

@@ -1,0 +1,76 @@
+import { z } from "zod";
+
+// The two parts of Lictory an organization uses (docs/internals/parts.md).
+// Each is complete alone, at least one is on, and both work on the same
+// projects and work items, so turning one on or off never moves data.
+//
+// - `work`: proposals, specifications, reviews, boards, Spaces, Channels,
+//   direct messages and Litto.
+// - `factory`: tasks for agents, agents, machines, code changes, automation.
+export const partIds = ["work", "factory"] as const;
+export type Part = (typeof partIds)[number];
+
+export const partNames: Record<Part, string> = {
+  work: "Work & Spaces",
+  factory: "Factory",
+};
+
+export const organizationPartsSchema = z
+  .object({ work: z.boolean(), factory: z.boolean() })
+  .refine((parts) => parts.work || parts.factory, {
+    message: "Keep at least one part on.",
+  });
+export type OrganizationParts = { work: boolean; factory: boolean };
+
+// An organization that has not chosen uses everything.
+export const allParts: OrganizationParts = { work: true, factory: true };
+
+export const partOffMessage = (part: Part) =>
+  `${partNames[part]} is off in this organization. An administrator can turn it on in Organization settings → General.`;
+
+// The error kind clients recognize, to show the switch instead of a failure.
+export const PART_OFF = "part_off";
+
+// Workspace commands that belong to Work & Spaces: writing and reviewing
+// specifications, and the conversations beside them. Work items themselves
+// (create, update, link, plan) belong to both parts: a Factory task is one.
+// Space, channel and page commands are Work & Spaces' as a family
+// (`isSpaceCommand`, `isChannelCommand`, `isKnowledgeCommand`).
+const workCommands: ReadonlySet<string> = new Set([
+  "publishReadinessChecks",
+  "acceptDeliveryScope",
+  "recordDecision",
+  "setDecisionArchived",
+  "createThread",
+  "replyToThread",
+  "setThreadState",
+  "createBranch",
+  "setBranchCollaborator",
+  "commitBranch",
+  "openSpecificationDraft",
+  "commitSpecificationDraft",
+  "syncBranch",
+  "deleteBranch",
+  "createPullRequest",
+  "setPullRequestDraft",
+  "deletePullRequest",
+  "requestPullRequestReview",
+  "decidePullRequest",
+  "mergePullRequest",
+  "revertSpecification",
+  "createSuggestion",
+  "updateSuggestion",
+  "setSuggestionState",
+  "setSuggestionReviewer",
+  "decideSuggestion",
+  "mergeSuggestion",
+  "requestReview",
+  "cancelReview",
+  "decideReview",
+  "signOffReadinessCheck",
+  "requestAiReview",
+  "rerunAiAction",
+  "createAiCorrectivePr",
+  "applyAiSuggestion",
+]);
+export const isWorkCommand = (type: string) => workCommands.has(type);

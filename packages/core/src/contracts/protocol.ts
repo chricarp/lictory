@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { allParts } from "@lictory/core/contracts/parts";
 import { aiProviderKinds } from "@lictory/core/contracts/ai-provider";
 import { branchNameProblem } from "@lictory/core/lib/branch-name";
 import { maxTypeLevel } from "@lictory/core/lib/work-items";
@@ -641,12 +642,21 @@ export const disciplineSchema = z.object({
 });
 export type Discipline = z.infer<typeof disciplineSchema>;
 // Union of capabilities over the active disciplines a user holds in a project.
+// An organization that uses only the Factory has no disciplines to hand out:
+// every member shapes and reviews its work (docs/internals/parts.md).
 export function capabilitiesOf(
-  disciplines: Discipline[],
+  directory: Pick<Directory, "parts" | "disciplines">,
   userId: string,
   projectId: string,
 ): Capabilities {
-  const mine = disciplines.filter(
+  if (directory.parts?.work === false)
+    return {
+      editSpecifications: true,
+      changeProperties: true,
+      requestReviews: true,
+      review: true,
+    };
+  const mine = directory.disciplines.filter(
     (d) =>
       d.projectId === projectId && !d.archivedAt && d.userIds.includes(userId),
   );
@@ -713,14 +723,17 @@ export function projectRoleOf(
 // changes item properties (the people who plan iterations and shape the
 // backlog).
 export function canCurateProjectLists(
-  directory: Pick<Directory, "projects" | "projectMembers" | "disciplines">,
+  directory: Pick<
+    Directory,
+    "parts" | "projects" | "projectMembers" | "disciplines"
+  >,
   userId: string,
   organizationAdmin: boolean,
   projectId: string,
 ) {
   return (
     canManageProject(directory, userId, organizationAdmin, projectId) ||
-    capabilitiesOf(directory.disciplines, userId, projectId).changeProperties
+    capabilitiesOf(directory, userId, projectId).changeProperties
   );
 }
 // Project configuration authority: organization administrators, or the
@@ -945,6 +958,10 @@ export const directorySchema = z.object({
         .default({ mark: null, full: null, icon: null }),
       // The organization's brand color (#rrggbb), or null for Lictory's.
       brandColor: z.string().nullable().default(null),
+      // The parts of Lictory the organization uses.
+      parts: z
+        .object({ work: z.boolean(), factory: z.boolean() })
+        .default(allParts),
       // Set while the organization is scheduled for deletion (locked).
       deletion: z
         .object({ deleteAfter: z.string(), requestedBy: z.string().nullable() })
@@ -952,6 +969,9 @@ export const directorySchema = z.object({
         .optional(),
     }),
   ),
+  // The parts of Lictory this directory's organization uses. Absent in rows
+  // written before parts, and before a directory loads: both.
+  parts: z.object({ work: z.boolean(), factory: z.boolean() }).optional(),
   projects: z.array(entitySchema.options[0]),
   members: z.array(directoryMemberSchema),
   // People who left (or deleted their account), by name only, so their

@@ -1,3 +1,4 @@
+import { partIds, partNames } from "@lictory/core/contracts/parts";
 import { sql, type SQL } from "drizzle-orm";
 import {
   auditActions,
@@ -400,6 +401,12 @@ function describeEvent(row: Row, detail: Record<string, unknown>) {
     }
     case "access_token.revoked":
       return `Revoked access token ${quoted(row.target_label)}`;
+    case "organization.parts_changed": {
+      const on = partIds.filter((part) => detail[part] === true);
+      return on.length
+        ? `Set the organization to use ${on.map((p) => partNames[p]).join(" and ")}`
+        : auditActions["organization.parts_changed"].label;
+    }
     case "two_factor.requirement_changed":
       return detail.requireTwoFactor === true
         ? "Required two-factor authentication for members"
