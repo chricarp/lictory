@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
+import { execFileSync } from "node:child_process";
 import { after, before, describe, test } from "node:test";
-import { gunzipSync } from "node:zlib";
 import { openBytes } from "@lictory/core/lib/credentials";
 import { and, eq } from "drizzle-orm";
 import * as s from "@lictory/core/db/schema";
@@ -290,16 +290,19 @@ void describe("A crew in one engine", { skip: !image }, () => {
           .from(s.sessionConversation)
           .where(own(s.sessionConversation));
         if (row?.id !== attempt) return false;
-        // Acknowledging a message can precede the member actually reading it.
+        // The engine has a message before the member reads it, so only what
+        // the agents themselves remember counts.
         const kept = openBytes(
           organizationId,
           "session.conversation",
           id,
           row.archive,
         );
-        return gunzipSync(kept.subarray(kept.indexOf("\n") + 1)).includes(
-          later,
-        );
+        return execFileSync(
+          "tar",
+          ["-xzO", "--wildcards", "home/.claude/projects/*"],
+          { input: kept.subarray(kept.indexOf("\n") + 1), maxBuffer: 1e9 },
+        ).includes(later);
       };
       await w.reach(
         id,

@@ -1,9 +1,11 @@
 import assert from "node:assert/strict";
 import { after, before, test } from "node:test";
-import { and, eq, sql } from "drizzle-orm";
+import { and, eq, inArray, sql } from "drizzle-orm";
+import { drizzle } from "drizzle-orm/postgres-js";
+import postgres from "postgres";
 import { invoke } from "@lictory/core/capabilities/registry";
 import * as s from "@lictory/core/db/schema";
-import { claim } from "@lictory/core/factory/machines/claim";
+import { claim, stoppedEarly } from "@lictory/core/factory/machines/claim";
 import {
   authenticateMachine,
   changeMachine,
@@ -28,6 +30,7 @@ import {
   silence,
   skipWait,
   start,
+  startMany,
   web,
 } from "@lictory/core/factory/machines/machines.test-helper";
 import { started, takeEvents } from "@lictory/core/factory/machines/progress";
@@ -35,6 +38,7 @@ import {
   answerApproval,
   sendSessionMessage,
 } from "@lictory/core/factory/sessions";
+import { defaults } from "@lictory/core/factory/task-limits";
 import {
   addConnection,
   openDatabase,
@@ -243,6 +247,86 @@ void test("a session that has to wait says why and does not hold up the others",
     .from(s.sessionAttempt)
     .where(eq(s.sessionAttempt.sessionId, waits.id));
   assert.deepEqual(attempts, []);
+});
+
+// The statements of what runs with this database.
+async function watched() {
+  const [row] = await db.execute<{ name: string }>(
+    sql`select current_database() as name`,
+  );
+  const url = new URL(
+    process.env.SCHEMA_TEST_DATABASE_URL ??
+      "postgresql://lictory:lictory@localhost:5432/postgres",
+  );
+  url.pathname = `/${row!.name}`;
+  const said: string[] = [];
+  const client = postgres(url.toString(), {
+    max: 1,
+    onnotice: () => undefined,
+    debug: (_, query) => void said.push(query),
+  });
+  const watching = drizzle(client, { schema: s });
+  await watching.execute(sql`select 1`);
+  return {
+    db: watching,
+    statements: () => said.splice(0),
+    close: () => client.end(),
+  };
+}
+void test("a claim asks no more of the database when more sessions wait for the same reasons", async () => {
+  const watch = await watched();
+  const ask = async (each: number) => {
+    const world = await addWorld(db);
+    await db
+      .update(s.agent)
+      .set({ projectIds: ["another"] })
+      .where(eq(s.agent.id, world.agent.id));
+    const ids = [
+      ...(await startMany(db, world, each, { projectId: world.projectId })),
+      // Nobody to compare with.
+      ...(await startMany(db, world, each, { way: "compare" })),
+    ];
+    // Of the same agent and person, and nothing holds it up.
+    const next = await start(db, world);
+    watch.statements();
+    assert.equal((await claim(watch.db, world.first))?.job.id, next.id);
+    const first = watch.statements().length;
+    assert.equal(await claim(watch.db, world.first), null);
+    const second = watch.statements().length;
+    const rows = await db
+      .select({ waitingFor: s.agentSession.waitingFor })
+      .from(s.agentSession)
+      .where(inArray(s.agentSession.id, ids));
+    for (const { waitingFor } of rows)
+      assert.match(waitingFor!.text, /its scope|needs another agent/);
+    return [first, second];
+  };
+  assert.deepEqual(await ask(100), await ask(3));
+  await watch.close();
+});
+
+void test("a claim tries a few sessions, each by itself, and the next one goes on behind them", async () => {
+  const watch = await watched();
+  const world = await addWorld(db);
+  // Each could wait for a reason of its own.
+  await startMany(db, world, 45, { way: "compare", taskLimits: defaults });
+  const next = await start(db, world);
+  let given = null;
+  let claims = 0;
+  while (!given && claims < 5) {
+    given = await claim(watch.db, world.first);
+    claims++;
+    assert.equal(stoppedEarly(world.first), !given);
+    // The machine is free between two tries, so its heartbeat never waits
+    // for a queue.
+    let tries = 0;
+    for (const statement of watch.statements())
+      if (/^begin/i.test(statement)) tries = 0;
+      else if (/^savepoint/i.test(statement)) assert.equal(++tries, 1);
+  }
+  assert.equal(given?.job.id, next.id);
+  assert.equal(claims, 3);
+  await watch.close();
 });
 
 void test("a plan that is not signed in on one machine leaves the session to another", async () => {

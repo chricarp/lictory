@@ -11,6 +11,7 @@ import {
   inputsResponse,
   NODE_API,
 } from "@lictory/machine-protocol/protocol";
+import { defaults } from "@lictory/core/factory/task-limits";
 import type * as Db from "@lictory/core/db";
 import type * as App from "@lictory/api/app";
 import type * as Registry from "@lictory/core/capabilities/registry";
@@ -225,6 +226,34 @@ void test("a machine enrolls, waits for a session, hears people, hands over byte
   );
   assert.equal(late.status, 409);
   assert.equal(await kindOf(late), "lease_lost");
+});
+
+void test("one long poll finds the session behind many that wait", async () => {
+  const { helper } = m;
+  const world = await helper.addWorld(m.db);
+  const { token } = (await m.invoke(
+    helper.web(m.db, world.owner),
+    "createRunnerRegistration",
+    { organizationId: world.organizationId, personal: false },
+  )) as { token: string };
+  const enrolled = await post("/enroll", {
+    token,
+    name: "node-4",
+    machine: helper.report(),
+  });
+  const { credential } = enrollResponse.parse(await enrolled.json());
+  // More than one claim looks at, each with a reason of its own.
+  await helper.startMany(m.db, world, 30, {
+    way: "compare",
+    taskLimits: defaults,
+  });
+  const next = await helper.start(m.db, world);
+  const began = Date.now();
+  const answer = await post("/claim", { wait: 25, freeSlots: 1 }, credential);
+  const { assignment } = claimResponse.parse(await answer.json());
+  assert.equal(assignment?.job.id, next.id);
+  // Not only when it looks again by itself.
+  assert.ok(Date.now() - began < 12_000);
 });
 
 void test("only a machine's own credential opens the protocol", async () => {

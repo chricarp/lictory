@@ -8,7 +8,11 @@ import {
   MachineError,
   type Machine,
 } from "@lictory/core/factory/machines/base";
-import { claim, machineProbe } from "@lictory/core/factory/machines/claim";
+import {
+  claim,
+  machineProbe,
+  stoppedEarly,
+} from "@lictory/core/factory/machines/claim";
 import { finished, released } from "@lictory/core/factory/machines/ending";
 import {
   authenticateMachine,
@@ -322,6 +326,7 @@ export function machineRoutes() {
             : {
                 found: null,
                 dueMs: Math.min(dueMs ?? Infinity, LOOK_AGAIN_MS),
+                more: stoppedEarly(machine),
               };
         },
         (signal) => signal.organizationId === machine.organizationId,

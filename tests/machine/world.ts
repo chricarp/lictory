@@ -306,7 +306,13 @@ export async function openWorld({ leaseSeconds = 12, parkSeconds = 300 } = {}) {
   const reach = (id: string, look: () => unknown, ms = 90_000) =>
     until(look, ms).catch(async (error: unknown) => {
       const { status, error: why, waitingFor } = await server.session(id);
-      const at = JSON.stringify({ status, why, waitingFor });
+      const at = JSON.stringify({
+        now: new Date(),
+        status,
+        why,
+        waitingFor,
+        machines: await server.machines(),
+      });
       throw new Error(`${at}\n${(await told(id)).slice(-4000)}`, {
         cause: error,
       });

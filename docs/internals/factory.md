@@ -366,8 +366,15 @@ credentialless row for each organization that uses hosted agents.
 - **Lock order**: organization (shared), work item and claim, session, agent,
   attempt, machine. Heartbeats, quarantine and revocation lock attempts in
   session order before locking the machine. Quarantine and revocation exclude
-  new assignments and readoptions while taking those locks. A claim that
-  has the machine already skips locked agents instead of waiting.
+  new assignments and readoptions while taking those locks.
+- **A claim looks without locks and tries each session by itself.** One
+  transaction over the whole queue would hold the machine's row, and its
+  heartbeat, as long as the queue is. Sessions which wait for the same
+  reason are asked about once and get it together. A claim looks at a few
+  places and sessions, and the machine's next one goes on behind them, so
+  blocked sessions never hide one that can run. Where it stopped is only in
+  the process's memory: another process starts at the top. Whatever a claim
+  read while it looked, it checks again under the session's lock.
 - **Lictory chooses the version of each coding agent.** A version no machine
   of the organization ran goes to one machine first. The others follow when a
   session there ended well, or after an hour. An agent that never begins with
