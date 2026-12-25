@@ -92,6 +92,17 @@ function unreachableApi(reason: string) {
   return `The sync service can’t reach the Lictory API, so the workspace can’t load or save changes. This is a server setup problem, not your connection: an administrator needs to make sure zero-cache can reach the API (ZERO_QUERY_URL for loading, ZERO_MUTATE_URL for saving). Details: ${reason}`;
 }
 
+// Zero drops the reason when each retry starts and reports it again when that
+// retry fails. Without the last one, an explanation someone opened would
+// close itself at every attempt.
+export function reasonWhileRetrying(
+  connection: ConnectionName,
+  reason: string | undefined,
+  last: string | undefined,
+): string | undefined {
+  return reason ?? (connection === "connecting" ? last : undefined);
+}
+
 export function connectionProblem(
   connection: ConnectionName,
   reason?: string,

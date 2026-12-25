@@ -51,6 +51,7 @@ import {
 import { queries } from "@lictory/zero/queries";
 import {
   canWrite,
+  reasonWhileRetrying,
   viewStatus,
   type ConnectionName,
   type ViewStatus,
@@ -224,10 +225,15 @@ export function WorkspaceProvider({
 
   const connectionState = useConnectionState();
   const connection: ConnectionName = connectionState.name;
-  const connectionReason =
+  const [lastReason, setLastReason] = useState<string>();
+  const connectionReason = reasonWhileRetrying(
+    connection,
     "reason" in connectionState && typeof connectionState.reason === "string"
       ? connectionState.reason
-      : undefined;
+      : undefined,
+    lastReason,
+  );
+  if (connectionReason !== lastReason) setLastReason(connectionReason);
   const [everConnected, setEverConnected] = useState(false);
   if (connection === "connected" && !everConnected) setEverConnected(true);
 

@@ -4,6 +4,7 @@ import {
   canWrite,
   connectionProblem,
   presentation,
+  reasonWhileRetrying,
   viewStatus,
   type ConnectionName,
 } from "@lictory/platform/data/connection";
@@ -70,6 +71,29 @@ void test("writes are only accepted while Zero can reach the server", () => {
     /interrupted: timeout/,
   );
   assert.match(connectionProblem("error", "push failed") ?? "", /push failed/);
+});
+
+void test("the reason of a failed attempt stays until the connection is back", () => {
+  assert.equal(
+    reasonWhileRetrying("connecting", "timeout", undefined),
+    "timeout",
+  );
+  assert.equal(
+    reasonWhileRetrying("connecting", undefined, "timeout"),
+    "timeout",
+  );
+  assert.equal(
+    reasonWhileRetrying("connecting", "refused", "timeout"),
+    "refused",
+  );
+  assert.equal(
+    reasonWhileRetrying("connected", undefined, "timeout"),
+    undefined,
+  );
+  assert.equal(
+    reasonWhileRetrying("needs-auth", undefined, "timeout"),
+    undefined,
+  );
 });
 
 void test("zero-cache unable to call the API reads as a server problem", () => {
