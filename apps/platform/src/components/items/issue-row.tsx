@@ -308,12 +308,21 @@ export const IssueRow = memo(function IssueRow({
         )}
       </Link>
       {planned && showWork && (
-        <span className="flex w-40 shrink-0 @min-[65rem]/frame:w-52">
+        // The title needs the room first: labels and milestone wait for a
+        // wider list while this column is there.
+        <span className="flex w-40 shrink-0 @min-[81rem]/frame:w-52">
           {work && <WorkLine work={work} />}
         </span>
       )}
       {labels.length > 0 && (
-        <span className="hidden items-center gap-1 lg:inline-flex">
+        <span
+          className={cn(
+            "hidden items-center gap-1",
+            planned && showWork
+              ? "@min-[81rem]/frame:inline-flex"
+              : "lg:inline-flex",
+          )}
+        >
           {labels.slice(0, 3).map((l) => (
             <LabelChip key={l.id} label={l} />
           ))}
@@ -325,7 +334,14 @@ export const IssueRow = memo(function IssueRow({
         </span>
       )}
       {planned && milestone && (
-        <span className="hidden @min-[65rem]/frame:inline-flex">
+        <span
+          className={cn(
+            "hidden",
+            showWork
+              ? "@min-[81rem]/frame:inline-flex"
+              : "@min-[65rem]/frame:inline-flex",
+          )}
+        >
           <MilestoneBadge milestone={milestone} />
         </span>
       )}
