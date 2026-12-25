@@ -267,6 +267,8 @@ function logged(event: NodeEvent, generation: number): Logged | null {
     }
     case "status": {
       const { phase: name, message } = event.data as Data<"status">;
+      if (name === "worktree")
+        return { type: "status", data: { phase: name, message, generation } };
       return phase(name === "idle" ? "awaiting_message" : name, message);
     }
     case "undelivered":
@@ -397,7 +399,8 @@ async function follow(on: Held, events: NodeEvent[]): Promise<void> {
       const { phase: name, failed } = event.data as Data<"status">;
       if (name === "idle") turn = failed ? "failed" : "idle";
       if (name === "working") turn = "working";
-      stands = ["publishing", "saving", "preparing", "setup"].includes(name);
+      if (name !== "worktree")
+        stands = ["publishing", "saving", "preparing", "setup"].includes(name);
     }
     if (event.type === "error") {
       const { signInRefused, message, agent } = event.data as Data<"error">;

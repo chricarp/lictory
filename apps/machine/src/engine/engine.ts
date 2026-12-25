@@ -119,8 +119,20 @@ export class Engine {
     return [...this.#threads.values()].flatMap(({ id, shell }) => {
       if (!shell?.worktreePath || !shell.branch || seen.has(shell.worktreePath))
         return [];
+      const parent = shell.lineage?.parentThreadId;
+      const owner = parent && this.#threads.get(parent)?.shell;
+      if (owner && owner.branch && owner.worktreePath === shell.worktreePath)
+        return [];
       seen.add(shell.worktreePath);
-      return [{ id, path: shell.worktreePath, branch: shell.branch }];
+      const name = this.#helpers.get(shell.providerInstanceId)?.name;
+      return [
+        {
+          id,
+          path: shell.worktreePath,
+          branch: shell.branch,
+          ...(name && { name }),
+        },
+      ];
     });
   }
   #helpers: Setup["helpers"] = new Map();

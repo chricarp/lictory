@@ -193,10 +193,10 @@ void describe(
         "http://127.0.0.1:9",
         "",
       );
-      await assert.rejects(
-        failed,
-        /^This machine does not reach http:\/\/127\.0\.0\.1:9: connect ECONNREFUSED 127\.0\.0\.1:9\. /,
-      );
+      await assert.rejects(failed, {
+        message:
+          /^This machine does not reach http:\/\/127\.0\.0\.1:9: connect ECONNREFUSED 127\.0\.0\.1:9\. /,
+      });
       await assert.rejects(failed, (e) => !(e instanceof Broken));
       const refused = agents.install(
         { id: "pi", ...release },
@@ -210,7 +210,7 @@ void describe(
         "rm",
         "/tmp/served/pi-coding-agent.json",
       );
-      await assert.rejects(refused, /^404 Not Found - GET http/);
+      await assert.rejects(refused, { message: /^404 Not Found - GET http/ });
       serve();
       // The machine's own settings win.
       await agents.install(

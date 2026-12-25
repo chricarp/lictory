@@ -135,7 +135,26 @@ export const keepWork = (
       const { generation } = held;
       if (ref !== null && ref !== memberRef(session.id, generation, memberId))
         throw invalid("The saved ref belongs to another member.");
+      if (member.removed) {
+        // Keep the candidate and its bundle available for inspection.
+        await tx
+          .update(t)
+          .set({ removed: true })
+          .where(
+            and(
+              eq(t.organizationId, session.organizationId),
+              eq(t.sessionId, session.id),
+              eq(t.memberId, memberId),
+              eq(t.path, path),
+              eq(t.branch, branch),
+              eq(t.head, head),
+            ),
+          );
+        return;
+      }
       const values = {
+        removed: false,
+        savedAt: sql`now()`,
         path,
         branch,
         ref,
@@ -157,7 +176,7 @@ export const keepWork = (
           set: { ...values, files: [], patch: null, truncated: true },
           setWhere: and(
             eq(t.organizationId, session.organizationId),
-            sql`${t.head} <> ${head}`,
+            sql`(${t.head} <> ${head} or ${t.path} <> ${path} or ${t.branch} <> ${branch} or ${t.removed})`,
           ),
         })
         .returning({ id: t.memberId });
@@ -202,10 +221,25 @@ export const readWork = (
 ) =>
   withLease(db, by, lease, async ({ tx, session }) => {
     if (member) {
-      const [tree] = await tx
-        .select({ bundle: s.memberWork.bundle })
-        .from(s.memberWork)
+      // A newer save may have put the same commit on a ref which is now gone.
+      const t = s.memberWork;
+      const recorded = tx
+        .select({ head: t.head })
+        .from(t)
         .where(treeOf(session, member.generation, member.id));
+      const [tree] = await tx
+        .select({ bundle: t.bundle })
+        .from(t)
+        .where(
+          and(
+            eq(t.organizationId, session.organizationId),
+            eq(t.sessionId, session.id),
+            inArray(t.head, recorded),
+            isNotNull(t.bundle),
+          ),
+        )
+        .orderBy(desc(t.generation))
+        .limit(1);
       if (!tree?.bundle) throw invalid("This member has no saved bundle.");
       return Buffer.from(tree.bundle);
     }
@@ -220,14 +254,23 @@ export const readWork = (
 // Where the next attempt finds what the last one saved.
 export async function savedTrees(tx: Tx, session: SessionRow) {
   const t = s.memberWork;
-  return tx
-    .selectDistinctOn([t.memberId], {
+  // A shared child may have saved the same checkout under its own ID.
+  // Rank before excluding removals so an older copy never comes back.
+  const newest = (key: typeof t.path | typeof t.branch | typeof t.memberId) =>
+    sql<number>`row_number() over (partition by ${key} order by ${t.generation} desc, ${t.savedAt} desc, ${t.memberId})`;
+  const ranked = tx
+    .select({
       id: t.memberId,
       generation: t.generation,
       path: t.path,
       branch: t.branch,
       head: t.head,
       ref: t.ref,
+      removed: t.removed,
+      savedAt: t.savedAt,
+      byMember: newest(t.memberId).as("by_member"),
+      byPath: newest(t.path).as("by_path"),
+      byBranch: newest(t.branch).as("by_branch"),
     })
     .from(t)
     .where(
@@ -236,7 +279,37 @@ export async function savedTrees(tx: Tx, session: SessionRow) {
         eq(t.sessionId, session.id),
       ),
     )
-    .orderBy(t.memberId, desc(t.generation));
+    .as("ranked");
+  const m = s.sessionMember;
+  return tx
+    .select({
+      id: ranked.id,
+      name: sql<string | null>`${m.data}->>'name'`,
+      generation: ranked.generation,
+      path: ranked.path,
+      branch: ranked.branch,
+      head: ranked.head,
+      ref: ranked.ref,
+    })
+    .from(ranked)
+    .leftJoin(
+      m,
+      and(
+        eq(m.organizationId, session.organizationId),
+        eq(m.sessionId, session.id),
+        eq(m.generation, ranked.generation),
+        eq(m.memberId, ranked.id),
+      ),
+    )
+    .where(
+      and(
+        eq(ranked.byMember, 1),
+        eq(ranked.byPath, 1),
+        eq(ranked.byBranch, 1),
+        eq(ranked.removed, false),
+      ),
+    )
+    .orderBy(desc(ranked.generation), desc(ranked.savedAt), ranked.id);
 }
 export async function savedWork(tx: Tx, session: SessionRow) {
   const [kept] = await tx

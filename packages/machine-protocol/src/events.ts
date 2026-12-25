@@ -177,6 +177,7 @@ export const nodeEventData = {
       "idle",
       "saving",
       "publishing",
+      "worktree",
     ]),
     message: z.string().max(1000).optional(),
     /** With `idle`: the turn ended in an error. */

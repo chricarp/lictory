@@ -182,6 +182,8 @@ export const memberWork = pgTable(
     sessionId: session(),
     generation: integer("generation").notNull(),
     memberId: text("member_id").notNull(),
+    removed: boolean("removed").notNull().default(false),
+    savedAt: at("saved_at").notNull().defaultNow(),
     path: text("path").notNull(),
     branch: text("branch").notNull(),
     base: text("base").notNull(),

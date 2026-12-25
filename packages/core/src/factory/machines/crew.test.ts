@@ -22,6 +22,7 @@ import {
   removeCodeHost,
   run,
   sessionOf,
+  skipWait,
   start,
   sha,
 } from "@lictory/core/factory/machines/machines.test-helper";
@@ -49,6 +50,7 @@ import {
   openProvider,
 } from "@lictory/core/gateway/provider.test-helper";
 import { serveModels } from "@lictory/core/gateway/serve";
+import { MAX_RECOVERIES } from "@lictory/core/factory/machines/recovery";
 import type { SessionAgent } from "@lictory/machine-protocol/events";
 
 const database = await openDatabase(process.env.SCHEMA_TEST_DATABASE_URL);
@@ -556,4 +558,86 @@ void test("a plan lead and a gateway member both count, and a second sign-in for
     (await sessionOf(db, session.id)).usage?.[held.id]?.inputTokens,
     22,
   );
+});
+
+void test("a shared checkout, renamed branch and removed member stay settled across attempts", async () => {
+  const w = await addWorld(db);
+  await start(db, w);
+  const a = await run(db, w.first);
+  const member = { id: "builder", path: "one", branch: "candidate", ref: null };
+  const save = (id: string, path: string, branch: string) =>
+    keepWork(
+      db,
+      w.first,
+      a.lease,
+      { base: sha(1), head: sha(2), member: { ...member, id, path, branch } },
+      Buffer.from("earlier"),
+    );
+  await save("builder", "one", "candidate");
+  await save("old", "two", "renamed");
+  await a.say("status", {
+    phase: "worktree",
+    message: "The builder draft is on machine A.",
+  });
+  await a.release({ cause: "node" });
+  const b = await run(db, w.second);
+  assert.match(b.given.job.prompt, /builder draft is on machine A/);
+  assert.match(b.given.job.continuation!, /builder draft is on machine A/);
+  await keepWork(
+    db,
+    w.second,
+    b.lease,
+    {
+      base: sha(1),
+      head: sha(3),
+      member: { ...member, id: "child", branch: "renamed" },
+    },
+    Buffer.from("latest"),
+  );
+  await b.release({ cause: "node" });
+  const c = await run(db, w.first);
+  assert.deepEqual(
+    c.given.repository.worktrees?.map((t) => t.id),
+    ["child"],
+  );
+  const removed = {
+    ...member,
+    id: "child",
+    branch: "renamed",
+    removed: true as const,
+  };
+  await keepWork(
+    db,
+    w.first,
+    c.lease,
+    { base: sha(1), head: sha(3), member: removed },
+    Buffer.alloc(0),
+  );
+  await c.release({ cause: "node" });
+  const d = await run(db, w.second);
+  assert.deepEqual(d.given.repository.worktrees, []);
+  assert.equal(
+    (
+      await readWork(db, w.second, d.lease, { id: "child", generation: 2 })
+    )?.toString(),
+    "latest",
+  );
+});
+
+void test("a repeatedly missing ref stops only its session with the Git reason", async () => {
+  const w = await addWorld(db);
+  const { id } = await start(db, w);
+  for (let n = 0; n <= MAX_RECOVERIES; n++) {
+    await skipWait(db, id);
+    const attempt = await run(db, w.first);
+    await attempt.release({
+      cause: "setup",
+      reason: "The code host no longer has the commit.",
+    });
+  }
+  const ended = await sessionOf(db, id);
+  assert.equal(ended.status, "failed");
+  assert.match(ended.error!, /no longer has the commit/);
+  const other = await start(db, w);
+  assert.equal((await run(db, w.second)).given.job.id, other.id);
 });
