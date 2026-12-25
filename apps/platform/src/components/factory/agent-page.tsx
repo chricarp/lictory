@@ -289,7 +289,7 @@ export function AgentPage() {
             className="min-w-0 space-y-6"
           >
             <About agent={agent} usageVersion={usageVersion} />
-            {agentUsesConnectors(agent.kind) && (
+            {organization.parts.work && agentUsesConnectors(agent.kind) && (
               <AgentConnectors agent={agent} />
             )}
           </aside>

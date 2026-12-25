@@ -1,5 +1,6 @@
 import { createHash } from "node:crypto";
 import { z } from "zod";
+import { partEntityTypes } from "@lictory/core/contracts/parts";
 import { readAdministratorHealth } from "@lictory/core/domain/administrator-health";
 import { committedEvents } from "@lictory/core/lib/analytics/events";
 import { deliveryIndex } from "@lictory/core/lib/work-items";
@@ -874,6 +875,16 @@ const getWorkspace = defineCapability({
     const me = scoped.members.find((m) => m.id === ctx.principal.userId);
     return {
       ...scoped,
+      ...(scoped.parts?.work === false && {
+        types: scoped.types.filter((t) => !t.hasSpecification),
+        projectTypes: scoped.projectTypes.filter((link) =>
+          scoped.types.some((t) => t.id === link.typeId && !t.hasSpecification),
+        ),
+        teams: [],
+        disciplines: [],
+        iterations: [],
+        readiness: [],
+      }),
       organizations: [
         { ...organization, role: applicationRoleOf(organization.role) },
       ],
@@ -913,6 +924,7 @@ const searchMembersCapability = defineCapability({
 
 const searchEpicsCapability = defineCapability({
   name: "searchEpics",
+  part: "work",
   title: "Search parent items",
   description:
     "Find parent work items in a project by title or key. Pass childTypeId to search every type strictly above the child's hierarchy level; without it, search top-level types.",
@@ -934,6 +946,7 @@ const searchEpicsCapability = defineCapability({
 
 const getIterationReport = defineCapability({
   name: "getIterationReport",
+  part: "work",
   title: "Get iteration report",
   description:
     "Burndown series, totals, frozen summary and recent velocity of an iteration.",
@@ -1160,6 +1173,8 @@ const getWorkItem = defineCapability({
     );
     const own = entities.filter(
       (e) =>
+        (roster.parts?.work !== false ||
+          !partEntityTypes.work.includes(e.type)) &&
         e.type !== "project" &&
         e.type !== "workItem" &&
         e.type !== "label" &&
@@ -1167,7 +1182,7 @@ const getWorkItem = defineCapability({
         e.type !== "relation",
     );
     const of = <T extends Entity["type"]>(type: T) =>
-      (own as Entity[]).filter((e) => e.type === type) as EntityOf<T>[];
+      own.filter((e) => e.type === type) as EntityOf<T>[];
     const revisions = of("revision").sort((a, b) => b.number - a.number);
     const current = revisions.find((r) => r.id === item.revisionId);
     const messages = of("message");
@@ -1188,7 +1203,12 @@ const getWorkItem = defineCapability({
         // What the ids above name, so an agent reads the item without
         // looking each one up in getWorkspace.
         names: {
-          type: roster.types.find((t) => t.id === item.typeId)?.name ?? null,
+          type:
+            roster.types.find(
+              (t) =>
+                t.id === item.typeId &&
+                (roster.parts?.work !== false || !t.hasSpecification),
+            )?.name ?? null,
           status: status
             ? { name: status.name, category: status.category }
             : null,
@@ -1259,6 +1279,7 @@ const getWorkItem = defineCapability({
 
 const getInsights = defineCapability({
   name: "getInsights",
+  part: "work",
   title: "Get insights",
   description:
     "Figures computed from the workspace, for questions about how work is going. topic `refinement`: specification refinement states, review progress, readiness checks and specifications that need attention. topic `delivery`: work by status, the active iteration's burndown and velocity, blocked or stalled work. topic `people`: workload per person and pending review requests. Narrow with projectId and teamId. The chat shows the result as cards; comment on it instead of repeating the numbers.",
@@ -1369,6 +1390,7 @@ const listLabels = defineCapability({
 
 const listMilestones = defineCapability({
   name: "listMilestones",
+  part: "work",
   title: "List milestones",
   description:
     "Milestones defined on a project. Archived milestones are omitted unless includeArchived is true.",

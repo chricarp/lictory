@@ -15,10 +15,12 @@ import {
   type FormEvent,
   type ReactNode,
 } from "react";
+import { useMemberships } from "@lictory/platform/data/memberships";
 import type { SubscriptionView } from "@lictory/core/agent-events/subscriptions";
 import {
   agentEventTypeList,
   agentEventTypes,
+  partOfNotice,
   type AgentEventType,
 } from "@lictory/core/agent-events/catalog";
 import { callCapability } from "@lictory/core/capabilities/client";
@@ -49,7 +51,22 @@ import {
 // personal access token. Creating one stays in the browser: it holds a
 // credential. The parts below serve both places.
 
-export type Organization = { id: string; name: string; slug: string };
+type Organization = ReturnType<typeof useMemberships>["organizations"][number];
+
+function offeredEvents(
+  organizations: readonly Organization[],
+  id?: string | null,
+) {
+  return agentEventTypeList.filter((type) =>
+    agentEventTypes[type].from.some((kind) => {
+      const part = partOfNotice(kind);
+      return (
+        !part ||
+        organizations.some((o) => (!id || o.id === id) && o.parts[part])
+      );
+    }),
+  );
+}
 type TestOutcome =
   | { ok: true; status: number }
   | { ok: false; status: number | null; reason: string; detail: string };
@@ -190,13 +207,15 @@ export function useEventSubscriptions() {
 // events come from; an agent's webhook takes its agent's organization.
 export function WebhookForm({
   organizations,
-  placeholder = "Grok routine",
+  agentOrganization,
+  placeholder = "Daily updates",
   pending,
   onSubmit,
   onCancel,
   onInvalid,
 }: {
-  organizations?: Organization[];
+  organizations?: readonly Organization[];
+  agentOrganization?: Organization;
   placeholder?: string;
   pending: boolean;
   onSubmit: (input: {
@@ -217,9 +236,14 @@ export function WebhookForm({
   const [allTypes, setAllTypes] = useState(true);
   const [types, setTypes] = useState<AgentEventType[]>([]);
 
+  const offered = offeredEvents(
+    organizations ?? (agentOrganization ? [agentOrganization] : []),
+    organizationId === ALL ? null : organizationId,
+  );
+  const selected = types.filter((type) => offered.includes(type));
   async function submit(event: FormEvent) {
     event.preventDefault();
-    if (!allTypes && !types.length) {
+    if (!allTypes && !selected.length) {
       onInvalid("Choose at least one event type, or send every type.");
       return;
     }
@@ -228,7 +252,7 @@ export function WebhookForm({
       url,
       secret,
       organizationId: organizationId === ALL ? null : organizationId,
-      eventTypes: allTypes ? [] : types,
+      eventTypes: allTypes ? [] : selected,
     });
     if (added) {
       setName("");
@@ -313,7 +337,7 @@ export function WebhookForm({
         {!allTypes && (
           <fieldset className="grid gap-x-4 gap-y-1.5 sm:grid-cols-2">
             <legend className="sr-only">Event types</legend>
-            {agentEventTypeList.map((type) => (
+            {offered.map((type) => (
               <label
                 key={type}
                 className="flex items-center gap-2 text-[13px]"
@@ -363,10 +387,15 @@ export function SubscriptionDetails({
   notice: string | null;
   onAct: (action: Action) => void;
 }) {
+  const offered = offeredEvents(
+    useMemberships().organizations,
+    subscription.organizationId,
+  );
   const typesText = subscription.eventTypes.length
     ? subscription.eventTypes
+        .filter((type) => offered.includes(type))
         .map((t) => agentEventTypes[t]?.label ?? t)
-        .join(", ")
+        .join(", ") || "No active event types"
     : "Every event type";
   return (
     <div data-testid="event-webhook" className="space-y-1.5">
@@ -510,15 +539,8 @@ export function SubscriptionDetails({
 export function EventWebhooksSection() {
   const { subscriptions, error, setError, notice, pending, create, act } =
     useEventSubscriptions();
-  const [organizations, setOrganizations] = useState<Organization[]>([]);
+  const { organizations } = useMemberships();
   const [creating, setCreating] = useState(false);
-  useEffect(() => {
-    callCapability<{ organizations: Organization[] }>("listOrganizations").then(
-      (result) => setOrganizations(result.organizations),
-      () => undefined,
-    );
-  }, []);
-
   const organizationName = (id: string | null) =>
     id
       ? (organizations.find((o) => o.id === id)?.name ?? "One organization")
@@ -528,7 +550,15 @@ export function EventWebhooksSection() {
   const agents = [
     ...new Map(
       (subscriptions ?? [])
-        .filter((s) => s.agentId)
+        .filter(
+          (s) =>
+            s.agentId &&
+            organizations.some(
+              (o) =>
+                o.id === (s.agent?.organizationId ?? s.organizationId) &&
+                o.parts.factory,
+            ),
+        )
         .map((s) => [
           s.agentId!,
           {

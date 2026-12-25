@@ -37,7 +37,7 @@ losing anything:
   written together in real time, team chat with agents as members, and Litto, an
   assistant on the cloud or self-hosted AI provider you connect.
 - **Factory: give agents tasks and approve what they change.** Write what you
-  want; Claude Code, Codex, OpenCode, Gemini CLI or the built-in agent does it on
+  want. Claude Code, Codex, GitHub Copilot, OpenCode or Pi does it on
   a machine you control and opens a pull request on GitHub, GitLab or Bitbucket.
   Follow it, answer it, send the change back or merge it. Agents have a role, an
   accountable owner, versioned steering, memory and standing responsibilities

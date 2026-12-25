@@ -7,4 +7,4 @@ export class StorageConfigurationError extends Error {}
 // so it names who acts, not the operator's command (the self-hosting
 // documentation has that).
 export const ATTACHMENTS_UNAVAILABLE =
-  "Attachments are off on this server: it has no file storage. The person who runs this installation can turn them on with an S3-compatible bucket. Until then, link to files instead.";
+  "Link to files until your server administrator sets up storage for attachments.";

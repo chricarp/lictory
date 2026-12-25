@@ -170,7 +170,8 @@ function PreviewContent({
   item: WorkItem;
   project: Project | undefined;
 }) {
-  const { items, delivery, labels, milestones, memberName } = useWorkspace();
+  const { items, delivery, labels, milestones, memberName, organization } =
+    useWorkspace();
   const type = typeOf(delivery, item);
   const status = delivery.statuses.get(item.statusId);
   const parent = item.parentId
@@ -180,11 +181,13 @@ function PreviewContent({
     ? delivery.iterations.get(item.iterationId)
     : undefined;
   const team = item.teamId ? delivery.teams.get(item.teamId) : undefined;
-  const milestone = item.milestoneId
-    ? milestones.find((m) => m.id === item.milestoneId)
-    : undefined;
+  const milestone =
+    organization.parts.work && item.milestoneId
+      ? milestones.find((m) => m.id === item.milestoneId)
+      : undefined;
   const itemLabels = labels.filter((l) => item.labelIds.includes(l.id));
-  const estimate = estimateLabel(project, item.estimate);
+  const estimate =
+    organization.parts.work && estimateLabel(project, item.estimate);
   const reviews = item.reviews.filter((r) => r.status !== "cancelled");
   const spec = type.hasSpecification && item.refinementState;
   const accepted = item.committedRevisionNumber;
@@ -382,7 +385,7 @@ function PreviewContent({
       {item.childCount > 0 && (
         <Meter
           label={`Child items done${
-            item.childReadyCount
+            organization.parts.work && item.childReadyCount
               ? ` · ${item.childReadyCount} specification${item.childReadyCount === 1 ? "" : "s"} ready`
               : ""
           }`}

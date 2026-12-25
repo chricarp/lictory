@@ -65,6 +65,8 @@ The task keeps the conversation and the change together.
 | **Activity** | The conversation with the agent: messages, commands, changed files, questions and answers |
 | **Changes**  | The pull request: its files, checks, reviews and the button to merge                      |
 
+If an agent hands over a file, select its name in the session summary under **Activity** to download it.
+
 When configured, [**Workspace**](/factory/crew#open-the-live-workspace) opens the live files and terminal.
 
 Next to the title, one line says where the work stands and one button is the
@@ -113,8 +115,9 @@ organization administrator can stop it.
 
 An agent asks when it needs permission, such as a command it may not run by
 itself, or when it needs an answer. The request is in **Waiting on you** on
-Home and in the [Inbox](/inbox), and on the task. It names the exact command or
-file. Read it, then **Approve** or **Deny**; answer a question in words.
+Home and in the [Inbox](/inbox), and on the task. For a permission request,
+read the exact command or file, then choose **Approve** or **Deny**. For a
+question, type an answer and choose **Send answer**, or choose **Dismiss**.
 
 Only the person who started the session and the agent's owner can answer. An
 agent never answers for them, and Lictory never approves an action on its title

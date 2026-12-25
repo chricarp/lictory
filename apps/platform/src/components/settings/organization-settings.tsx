@@ -71,7 +71,9 @@ export function OrganizationSettingsSection({ section }: { section: string }) {
   const found = sections.find((s) => s.id === section);
   const active: Section = found?.id ?? "general";
   if (found && "part" in found && !sectionInUse(found, organization.parts))
-    return <PartOff part={found.part} />;
+    return (
+      <PartOff part={organization.parts[found.part] ? "work" : found.part} />
+    );
   return (
     <>
       {active === "general" && <OrganizationGeneral />}

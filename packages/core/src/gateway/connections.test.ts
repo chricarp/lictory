@@ -487,6 +487,24 @@ const addPlan = async () => {
 };
 const adas = () => ({ requestedById: shop.ada });
 
+void test("members know when a shared plan is usable without seeing its account", async () => {
+  const {
+    connection: { id },
+  } = await run<One>("connectModel", {
+    ...plan,
+    personal: false,
+    codingTool: "codex",
+  });
+  assert.equal((await list(shop.bo))[0]!.signedIn, false);
+  await report([says(id)]);
+  const [shared] = await list(shop.bo);
+  assert.equal(shared!.signedIn, true);
+  assert.equal(shared!.signIns, null);
+  assert.ok(!JSON.stringify(shared).includes("ada@example.test"));
+  await run("signOutModelConnection", { connectionId: id });
+  assert.equal((await list(shop.bo))[0]!.signedIn, false);
+});
+
 void test("a person's own connection is a name to administrators, and nothing to colleagues", async () => {
   const { id } = await addPlan();
   await report([says(id)]);

@@ -92,6 +92,7 @@ export const ItemCard = memo(function ItemCard({
   item,
   project,
   teamName,
+  planned = true,
   delivery,
   orgSlug,
   showStatus,
@@ -113,6 +114,7 @@ export const ItemCard = memo(function ItemCard({
   project: Project | undefined;
   // Shown when the board is not narrowed to one team.
   teamName?: string;
+  planned?: boolean;
   delivery: Delivery;
   orgSlug: string;
   showStatus?: boolean;
@@ -215,7 +217,7 @@ export const ItemCard = memo(function ItemCard({
             {teamName}
           </span>
         )}
-        {estimate && (
+        {planned && estimate && (
           <span
             title={estimateSpoken(project, estimate)}
             className="rounded-full bg-muted px-2 text-[11px] font-medium tabular-nums"
@@ -228,7 +230,7 @@ export const ItemCard = memo(function ItemCard({
             <span className="sr-only">{estimateSpoken(project, estimate)}</span>
           </span>
         )}
-        {item.refinementState && (
+        {planned && item.refinementState && (
           <span
             className={cn(
               "inline-flex h-5 items-center gap-1 rounded-full px-1.5 ring-1 ring-inset",
@@ -250,7 +252,7 @@ export const ItemCard = memo(function ItemCard({
               ` · ${item.readinessPassed}/${item.readinessTotal} checks`}
           </span>
         )}
-        {item.blockingThreads > 0 && (
+        {planned && item.blockingThreads > 0 && (
           <span
             className="inline-flex h-5 items-center gap-1 rounded-full bg-destructive/8 px-1.5 text-destructive ring-1 ring-destructive/20 ring-inset"
             title="Open blocking discussions"

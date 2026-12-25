@@ -1,3 +1,4 @@
+import { requirePart } from "@lictory/core/domain/parts";
 import { lockAgentConnection } from "@lictory/core/gateway/connections";
 import { fitProblem, type ConnectionRow } from "@lictory/core/gateway/choice";
 import { wakeWaiting } from "@lictory/core/gateway/budgets";
@@ -147,6 +148,7 @@ async function validate(
 ) {
   const kind = input.kind ?? (current?.kind as AgentInput["kind"]);
   const { harness } = engineOf(kind, input, current);
+  if (kind === "hosted") await requirePart(tx, organizationId, "work");
   if (kind === "hosted" && input.defaultRunnerId)
     throw new DomainError(
       "validation",

@@ -13,6 +13,7 @@ import { Link } from "@lictory/platform/lib/navigation";
 import { factoryPaths } from "@lictory/platform/components/factory/paths";
 import { partDetails } from "@lictory/platform/components/workspace/part-choice";
 import { useWorkspace } from "@lictory/platform/components/workspace/provider";
+import { useCommand } from "./project-shared";
 import { InlineError } from "@lictory/platform/components/workspace/settings-section";
 
 const message = (error: unknown) =>
@@ -22,7 +23,8 @@ const message = (error: unknown) =>
 // Turning one on is instant; turning one off asks first, because it goes
 // away for everyone.
 export function OrganizationPartsSettings() {
-  const { organization, isAdmin } = useWorkspace();
+  const { organization, isAdmin, projects } = useWorkspace();
+  const { run, error: projectError } = useCommand();
   const { parts } = organization;
   const [turningOff, setTurningOff] = useState<Part>();
   const [error, setError] = useState<string>();
@@ -55,6 +57,7 @@ export function OrganizationPartsSettings() {
       </h3>
       <ul className="mt-3 divide-y divide-border/70 rounded-xl shadow-(--shadow-border)">
         {partIds.map((part) => {
+          if (!isAdmin && !shown[part]) return null;
           const last =
             shown[part] && partIds.every((p) => p === part || !shown[p]);
           return (
@@ -98,6 +101,44 @@ export function OrganizationPartsSettings() {
         })}
       </ul>
       <InlineError>{error}</InlineError>
+      {isAdmin &&
+        parts.work &&
+        projects
+          .filter(
+            (p) =>
+              !p.archivedAt &&
+              p.readinessPolicy === "off" &&
+              p.estimateScale === "none",
+          )
+          .map((p) => (
+            <div
+              key={p.id}
+              className="mt-4 flex flex-wrap items-center justify-between gap-3 rounded-xl bg-muted/50 p-4 text-[13px]"
+            >
+              <div className="min-w-0 flex-1 basis-52">
+                <p className="font-medium">Planning for {p.name}</p>
+                <p className="mt-1 text-muted-foreground">
+                  Estimates and readiness checks are off. Use story points and
+                  warn when work starts before a specification is ready?
+                </p>
+              </div>
+              <Button
+                size="sm"
+                variant="secondary"
+                onClick={() =>
+                  void run({
+                    type: "updateProject",
+                    projectId: p.id,
+                    readinessPolicy: "warn",
+                    estimateScale: "fibonacci",
+                  })
+                }
+              >
+                Use defaults
+              </Button>
+            </div>
+          ))}
+      <InlineError>{projectError}</InlineError>
       {turningOff && (
         <TurnOffDialog
           part={turningOff}
@@ -110,9 +151,9 @@ export function OrganizationPartsSettings() {
 }
 
 const goes: Record<Part, string> = {
-  work: "Proposals, boards, spaces, channels and Litto disappear for everyone.",
+  work: "Proposals, reviews, planning, spaces, messages and Litto disappear for everyone. Tasks and boards stay.",
   factory:
-    "Agents, machines and code changes disappear for everyone, and no agent starts by itself.",
+    "Agents, machines and code changes disappear for everyone. Automation pauses. Work items and boards stay.",
 };
 
 function TurnOffDialog({
@@ -203,8 +244,7 @@ function TurnOffDialog({
       }
     >
       <p className="text-[13px] leading-5 text-muted-foreground">
-        {goes[part]} Nothing is deleted: turn it on again and everything is
-        back.
+        {goes[part]} Nothing is deleted. Turn it back on to see the saved work.
       </p>
       <InlineError>{error}</InlineError>
     </Dialog>

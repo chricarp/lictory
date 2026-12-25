@@ -31,7 +31,7 @@ export function useSetup() {
   const project = projects.find((p) => !p.archivedAt) ?? null;
   const factory = useFactory();
   const code = useCodeHosts();
-  const needsModels = organization.parts.factory && isAdmin;
+  const needsModels = organization.parts.factory;
   const models = useSettingsQuery<{ connections: ModelConnectionView[] }>(
     "listModelConnections",
     {},
@@ -43,9 +43,9 @@ export function useSetup() {
         c.provider &&
         c.enabled &&
         !c.problem &&
-        (c.signIns
-          ? c.signIns.some((m) => m.state === "signed_in" && !m.leaving)
-          : c.models.length > 0),
+        (c.provider === "plan"
+          ? c.signedIn
+          : !!c.codingTool || c.models.length > 0),
     ) ?? false;
   const alone = directory.members.length <= 1;
   const invited = usePendingInvitations(organization.id, isAdmin && alone);
@@ -61,7 +61,9 @@ export function useSetup() {
       {
         project: project && { key: project.key },
         parts: organization.parts,
-        workItems: items.length,
+        workItems: items.filter(
+          (i) => delivery.types.get(i.typeId)?.hasSpecification,
+        ).length,
         reviewed: items.filter(
           (i) =>
             !!i.committedRevisionId ||

@@ -15,12 +15,11 @@ export const partDetails: Record<Part, { icon: ReactNode; sentence: string }> =
     work: {
       icon: <FileText />,
       sentence:
-        "Agree on what to build: proposals, reviews, boards, pages and channels.",
+        "Agree on proposals, review specifications and share pages and messages.",
     },
     factory: {
       icon: <Bot />,
-      sentence:
-        "Give agents tasks. They work on your machines and you approve every change.",
+      sentence: "Give agents tasks on your machines and review their changes.",
     },
   };
 

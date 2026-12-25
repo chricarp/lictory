@@ -108,8 +108,6 @@ import {
 } from "@lictory/core/factory/store";
 import { sessionCardId, stableId } from "@lictory/core/factory/thread-ids";
 import { readChannelAccess } from "@lictory/core/channels/access";
-import { platformUrl } from "@lictory/core/lib/auth-base-url";
-import { paths as appPaths } from "@lictory/core/lib/paths";
 import { limitsOf } from "@lictory/core/factory/task-limits";
 import {
   checkReopen,
@@ -578,6 +576,7 @@ export async function startSessionIn(
     } else if (actor.agent?.projectIds) assertAgentProject(actor.agent, null);
     const repositoryUrl = present(input.repositoryUrl);
     const hosted = agent.kind === "hosted";
+    if (hosted && !parts.work) throw partOffError("work");
     if (
       hosted &&
       (repositoryUrl ||
@@ -1620,7 +1619,7 @@ export async function answerApproval(
     const eventSequence = await appendEvents(tx, session, [
       {
         type: "approval_answer",
-        data,
+        data: permission ? data : { ...data, question: true },
         memberId:
           typeof approval.detail.memberId === "string"
             ? approval.detail.memberId
@@ -1750,7 +1749,7 @@ export async function readable(
   organizationId: string,
   sessionId: string,
 ) {
-  await authorize(db, actor.userId, organizationId);
+  await authorize(db, actor.userId, organizationId, "factory");
   const [session] = await db
     .select()
     .from(s.agentSession)

@@ -119,13 +119,17 @@ export function useWorkStateOf(projectId: string) {
                 tone: "neutral",
               }
             : null,
-        agreed: item.committedRevisionId !== null && type.hasSpecification,
+        agreed:
+          organization.parts.work &&
+          item.committedRevisionId !== null &&
+          type.hasSpecification,
         conversation,
         change,
         heldBy: claim && !claim.agentSessionId ? claim.agentName : null,
-        question: claim?.waitingThreadIds.length
-          ? { from: claim.agentName, on: questionOn }
-          : null,
+        question:
+          organization.parts.work && claim?.waitingThreadIds.length
+            ? { from: claim.agentName, on: questionOn }
+            : null,
         agentName: (session) => agentOf(session)?.name ?? "The agent",
         mine,
         decider: (session) => decider(session, agentOf(session)),

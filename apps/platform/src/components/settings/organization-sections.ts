@@ -15,7 +15,7 @@ export const organizationSettingsSections = [
     id: "members",
     label: "Members",
     group: "Organization",
-    keywords: "people invite invitations roles administrators agents",
+    keywords: "people invite invitations roles administrators",
   },
   {
     id: "projects",
@@ -77,7 +77,7 @@ export const organizationSettingsSections = [
     id: "security",
     label: "Security",
     group: "Safety",
-    keywords: "two-factor 2fa sso single sign-on webhooks agent events",
+    keywords: "two-factor 2fa sso single sign-on webhooks events",
   },
   {
     id: "audit",
@@ -111,4 +111,6 @@ export type OrganizationSettingsSectionId =
 export const sectionInUse = (
   section: { id: string; part?: Part },
   parts: OrganizationParts,
-) => !section.part || parts[section.part];
+) =>
+  (!section.part || parts[section.part]) &&
+  (section.id !== "connectors" || parts.work);

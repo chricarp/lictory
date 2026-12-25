@@ -1278,7 +1278,10 @@ const runResponsibilityCapability = defineCapability({
 
 const taskSettings = {
   surfaces: webOnly,
-  humanOnly: { reason: "autonomy", where: "Organization settings → Factory" },
+  humanOnly: {
+    reason: "autonomy",
+    where: "Web API for organization administrators",
+  },
 } as const;
 const taskTools = [
   defineCapability({

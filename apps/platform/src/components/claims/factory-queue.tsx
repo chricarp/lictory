@@ -329,15 +329,21 @@ function Queue({ project }: { project: Project }) {
                   variant="secondary"
                   render={
                     <Link
-                      href={paths.backlog(organization.slug, project.key)}
+                      href={
+                        organization.parts.work
+                          ? paths.backlog(organization.slug, project.key)
+                          : paths.items(organization.slug, project.key)
+                      }
                     />
                   }
                 >
-                  Open the backlog
+                  {organization.parts.work ? "Open the backlog" : "Open tasks"}
                 </Button>
               }
             >
-              Ready work with accepted scope appears here.
+              {organization.parts.work
+                ? "Ready work with accepted scope appears here."
+                : "Tasks ready for agents appear here."}
             </MissingState>
           )}
         </div>

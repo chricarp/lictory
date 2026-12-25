@@ -16,7 +16,7 @@ export type NewAction = {
   description: string;
   icon: ReactNode;
   // Its single-key shortcut (lib/shortcuts.ts).
-  shortcut: string;
+  shortcut?: string;
   run: () => void;
 };
 
@@ -53,7 +53,7 @@ function NewMenu({
                 {action.description}
               </span>
             </span>
-            {singleKey && (
+            {singleKey && action.shortcut && (
               <span aria-hidden className="[@media(pointer:coarse)]:hidden">
                 <Kbd>{action.shortcut}</Kbd>
               </span>
@@ -92,7 +92,11 @@ export function SidebarNew({
         type="button"
         onClick={only.run}
         title={
-          singleKey ? `${label}  ${only.shortcut}` : compact ? label : undefined
+          singleKey && only.shortcut
+            ? `${label}  ${only.shortcut}`
+            : compact
+              ? label
+              : undefined
         }
         aria-keyshortcuts={singleKey ? only.shortcut : undefined}
         className={className}

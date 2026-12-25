@@ -289,7 +289,7 @@ export function CommandPalette({
       });
     list.push({
       id: "new-task",
-      label: "New task",
+      label: parts.work ? "New task for an agent" : "New task",
       group: "Create",
       part: "factory",
       icon: <Bot className="size-4" />,
@@ -310,7 +310,7 @@ export function CommandPalette({
         keywords: "new item proposal task",
         run: () => {
           onClose();
-          openCreate({});
+          openCreate(parts.factory ? { intent: "work" } : {});
         },
       });
     for (const type of currentProject
@@ -383,7 +383,7 @@ export function CommandPalette({
         label: "Organization settings",
         group: "Navigate",
         icon: <Settings className="size-4" />,
-        keywords: "settings members projects types integrations",
+        keywords: "settings members projects",
         run: () => go(paths.settings(org)),
       },
       {
@@ -566,7 +566,9 @@ export function CommandPalette({
         label: `${p.name} · Project settings`,
         group: "Navigate",
         icon: <Settings2 className="size-4" />,
-        keywords: "settings workflow teams disciplines members delivery",
+        keywords: parts.work
+          ? "settings workflow teams disciplines members delivery"
+          : "settings workflow members",
         run: () => go(paths.projectSettings(org, p.key)),
       });
     }
@@ -632,6 +634,7 @@ export function CommandPalette({
       if (project && href)
         list.push({
           id: `saved-view-${v.id}`,
+          part: "work",
           label: `${project.name} · ${v.name}`,
           group: "Views",
           icon: <SavedViewIcon view={v} className="size-4" />,

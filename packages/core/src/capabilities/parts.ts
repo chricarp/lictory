@@ -43,6 +43,7 @@ const setOrganizationParts = defineCapability({
 
 const getFactoryWorkInProgress = defineCapability({
   name: "getFactoryWorkInProgress",
+  part: "factory",
   title: "Get the Factory's work in progress",
   description:
     "How many agent sessions are queued, working or waiting, which must end before the Factory is turned off.",

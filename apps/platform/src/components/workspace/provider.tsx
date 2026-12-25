@@ -419,7 +419,22 @@ export function WorkspaceProvider({
     };
   }, []);
 
-  const delivery = useMemo(() => deliveryIndex(directory), [directory]);
+  // Keep the full directory for permissions and mutations. Readers of
+  // older items get the plain item fallback for a hidden type.
+  const delivery = useMemo(
+    () =>
+      deliveryIndex(
+        work
+          ? directory
+          : {
+              ...directory,
+              types: directory.types.filter((t) => !t.hasSpecification),
+              teams: [],
+              iterations: [],
+            },
+      ),
+    [directory, work],
+  );
   // Directory-derived helpers keep their identity while only entities change,
   // so memoized rows receiving them do not re-render on every change.
   const roles = useMemo(() => {

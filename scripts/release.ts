@@ -241,7 +241,7 @@ async function publish(
   if ((await git(root, "rev-parse", "HEAD")) !== manifest.sha)
     throw new Error("Source checkout is not the selected release commit.");
   const licenses = optional("LICENSE_REPORT_DIRECTORY");
-  // The runner and desktop downloads, checked against the SHA256SUMS the
+  // The machine and desktop downloads, checked against the SHA256SUMS the
   // workflow signed and attested (`release clients`) before anything is
   // reserved. Local and fork runs publish without them.
   const clientsDirectory = optional("CLIENT_ASSETS_DIRECTORY");

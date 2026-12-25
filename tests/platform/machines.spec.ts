@@ -1,3 +1,5 @@
+import * as s from "@lictory/core/db/schema";
+import { and, eq } from "drizzle-orm";
 import { expect, test } from "@playwright/test";
 import { report } from "@lictory/core/factory/machines/machines.test-helper";
 import { createRunnerRegistration } from "@lictory/core/factory/runners";
@@ -78,4 +80,79 @@ test("connect exactly this machine, take it out of service, put it back and remo
     page.getByRole("link", { name: "Another machine" }),
   ).toBeVisible();
   await expect(page.getByRole("link", { name: "Atlas" })).toHaveCount(0);
+});
+
+test("an administrator can go back to a working coding tool and resume automatic updates", async ({
+  page,
+}) => {
+  const w = await seedWorkspace({
+    name: "Forge",
+    key: "FRG",
+    users: ["Ada"],
+    parts: { factory: true, work: false },
+  });
+  await withDb(async (db) => {
+    const registration = await createRunnerRegistration(
+      db,
+      w.owner.id,
+      w.organizationId,
+      { personal: false },
+    );
+    const { nodeId } = await enroll(db, {
+      token: registration.token,
+      name: "Atlas",
+      machine: report(),
+    });
+    const since = new Date().toISOString();
+    await db.insert(s.codingAgentVersion).values({
+      organizationId: w.organizationId,
+      tool: "claude",
+      stable: "2.1.0",
+      newest: "2.1.0",
+      releases: ["2.1.0", "2.0.0"].map((version) => ({
+        version,
+        publishedAt: since,
+        integrity: "sha512-" + Buffer.alloc(64).toString("base64"),
+        parts: [],
+      })),
+      nextCheckAt: new Date(Date.now() + 3600000),
+    });
+    await db
+      .update(s.runner)
+      .set({
+        agents: {
+          claude: {
+            use: "2.1.0",
+            previous: "2.0.0",
+            next: null,
+            since,
+            ran: ["2.0.0", "2.1.0"],
+          },
+        },
+      })
+      .where(
+        and(
+          eq(s.runner.organizationId, w.organizationId),
+          eq(s.runner.id, nodeId),
+        ),
+      );
+  });
+  await signIn(page, w.owner.email);
+  await page.goto(`/${w.slug}/factory/machines`);
+  await page.getByRole("link", { name: "Coding tools", exact: true }).click();
+  const tool = page.getByRole("region", { name: "Claude Code" });
+  await expect(tool.getByRole("link", { name: "Atlas" })).toBeVisible();
+  await expect(tool).toContainText("2.1.0");
+  const change = tool.getByRole("button", { name: "Change Claude Code" });
+  await change.click();
+  const dialog = page.getByRole("dialog");
+  await expect(dialog.getByText("Go back to 2.0.0").first()).toBeVisible();
+  await dialog.getByRole("button", { name: "Apply" }).click();
+  await expect(tool).toContainText("Updates paused");
+  await expect(tool).toContainText("2.0.0");
+  await change.click();
+  await dialog.getByRole("combobox").click();
+  await page.getByRole("option", { name: "Update automatically" }).click();
+  await dialog.getByRole("button", { name: "Apply" }).click();
+  await expect(tool).toContainText("Automatic");
 });

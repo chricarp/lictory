@@ -3,6 +3,7 @@ import { and, count, desc, eq, inArray, isNotNull, sql } from "drizzle-orm";
 import type { z } from "zod";
 import { agentSession } from "@lictory/core/contracts/state-machines";
 import * as s from "@lictory/core/db/schema";
+import { membersOf } from "@lictory/core/factory/machines/members";
 import { recordAuditEvent } from "@lictory/core/domain/audit";
 import { DomainError, requireStep } from "@lictory/core/domain/errors";
 import type { Database, Tx } from "@lictory/core/domain/service";
@@ -637,9 +638,16 @@ export const keepFile = (
       digest,
       content: sealBytes(organizationId, FILE, id, content),
     });
+    // A crew displays a separate transcript per member. Files belong to
+    // the whole session, so show the handover in the lead's conversation.
+    const lead =
+      session.agentCount > 1
+        ? (await membersOf(tx, session)).find((m) => m.data.kind === "lead")
+        : undefined;
     const eventSequence = await appendEvents(tx, session, [
       {
         type: "status",
+        memberId: lead?.memberId,
         data: {
           phase: "file",
           message: `The agent handed over ${name}.`,

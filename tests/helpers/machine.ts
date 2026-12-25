@@ -1,5 +1,5 @@
 import { installCodeLoop } from "@lictory/core/code/loop";
-import { saveChange } from "@lictory/core/factory/machines/work";
+import { keepFile, saveChange } from "@lictory/core/factory/machines/work";
 import { expect, type APIRequestContext } from "@playwright/test";
 import { installFactoryLoop } from "@lictory/core/factory/loop";
 import { connectMachine } from "@lictory/core/factory/machine.test-helper";
@@ -55,6 +55,8 @@ export async function machineFor(seeded: Seeded, codeHost = false) {
     return {
       given,
       sessionId: given.job.id,
+      handOver: (name: string, text: string) =>
+        step((db) => keepFile(db, machine, lease, name, Buffer.from(text))),
       addedFile: (path: string, patch: string) =>
         say("file_change", {
           files: [{ path, kind: "add", additions: 1, deletions: 0 }],

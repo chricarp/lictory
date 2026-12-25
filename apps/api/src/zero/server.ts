@@ -39,7 +39,7 @@ import {
   type MutationOutcome,
   type Tx,
 } from "@lictory/core/domain/service";
-import type { Part } from "@lictory/core/contracts/parts";
+import { partEntityTypes, type Part } from "@lictory/core/contracts/parts";
 import { organizationsWithPartOff } from "@lictory/core/domain/parts";
 import {
   heldOrganizations,
@@ -204,8 +204,8 @@ const queryParts: Record<QueryName, Part | null> = {
   memberships: null,
   organization: null,
   workItem: null,
-  workItemReadiness: null,
-  savedViews: null,
+  workItemReadiness: "work",
+  savedViews: "work",
   spaces: "work",
   page: "work",
   spacePullRequests: "work",
@@ -295,6 +295,12 @@ export function createZeroEndpoints(
             typeof organizationId === "string"
               ? access?.partial.get(organizationId)
               : undefined;
+          if (parts && (name === "organization" || name === "workItem"))
+            return result.where(
+              "type",
+              "NOT IN",
+              partEntityTypes[parts.work ? "factory" : "work"],
+            );
           // No rows, not an error: a page still asking when the part goes
           // off shows nothing. zero-cache asks again on reconnect and at its
           // retransform interval, so open pages follow a change by themselves.

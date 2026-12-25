@@ -45,7 +45,7 @@ function rpcError(
 // places are named the same way in both.
 const mcpChallenge = {
   "WWW-Authenticate":
-    'Bearer realm="lictory", error="invalid_token", error_description="Use an agent\'s token from Factory > Agents > the agent > Connection, or a personal access token from Account settings > Access tokens."',
+    'Bearer realm="lictory", error="invalid_token", error_description="Use an agent\'s token from Agents > the agent > Connection, or a personal access token from Account settings > Access tokens."',
 };
 
 // JSON-RPC messages per access token on /api/mcp.

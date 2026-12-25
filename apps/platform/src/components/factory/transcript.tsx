@@ -1,3 +1,4 @@
+import { filePath, type JobFile } from "@lictory/machine-protocol/files";
 import { Handoff } from "./crew-rail";
 import { memo, useMemo, type ReactNode } from "react";
 import {
@@ -7,10 +8,12 @@ import {
   ChevronRight,
   CircleSlash,
   Dot,
+  Download,
   FileMinus,
   FilePen,
   FilePlus,
   Info,
+  MessageCircleQuestion,
   MessageSquareReply,
   Pause,
   Play,
@@ -58,7 +61,7 @@ const str = (value: unknown) => (typeof value === "string" ? value : "");
 const num = (value: unknown) => (typeof value === "number" ? value : null);
 
 export type TranscriptItem =
-  | { kind: "event"; event: SessionEventRow }
+  | { kind: "event"; event: SessionEventRow; files?: JobFile[] }
   // A tool call with its result, paired by call id.
   | { kind: "tool"; call: SessionEventRow; result: SessionEventRow | null };
 
@@ -79,9 +82,25 @@ export function transcriptItems(
   const items: TranscriptItem[] = [];
   // A failed run reports its error, then the status that ends it with the
   // same words: the error is shown once.
+  let files: JobFile[] = [];
   const errors = new Set(outcome ? [outcome] : []);
   for (const event of events) {
-    const message = str((event.data as Data).message).trim();
+    const data = event.data as Data;
+    if (
+      event.type === "status" &&
+      data.phase === "file" &&
+      str(data.fileId) &&
+      str(data.name)
+    ) {
+      files.push({ id: str(data.fileId), name: str(data.name) });
+      continue;
+    }
+    if (event.type === "summary" && files.length) {
+      items.push({ kind: "event", event, files });
+      files = [];
+      continue;
+    }
+    const message = str(data.message).trim();
     if (event.type === "error" && message) errors.add(message);
     // A status without words shows nothing, so it takes no row.
     if (event.type === "status" && (!message || errors.has(message))) continue;
@@ -103,7 +122,39 @@ export function transcriptItems(
         items.push({ kind: "event", event });
     } else items.push({ kind: "event", event });
   }
+  if (files.length) {
+    const event = events.findLast(
+      (e) => e.type === "status" && (e.data as Data).phase === "file",
+    )!;
+    items.push({ kind: "event", event, files });
+  }
   return items;
+}
+
+function Downloads({
+  sessionId,
+  files,
+}: {
+  sessionId: string;
+  files?: JobFile[];
+}) {
+  if (!files?.length) return null;
+  return (
+    <ul aria-label="Files from the agent" className="mt-2 space-y-1">
+      {files.map((file) => (
+        <li key={file.id}>
+          <a
+            download={file.name}
+            href={filePath(sessionId, encodeURIComponent(file.id))}
+            className="inline-flex max-w-full items-center gap-2 rounded-md bg-muted px-3 py-2 text-[13px] font-medium wrap-anywhere underline-offset-2 focus-ring outline-none hover:underline"
+          >
+            <Download className="size-3.5 shrink-0" aria-hidden />
+            {file.name}
+          </a>
+        </li>
+      ))}
+    </ul>
+  );
 }
 
 export const TranscriptRow = memo(function TranscriptRow({
@@ -269,7 +320,15 @@ export const TranscriptRow = memo(function TranscriptRow({
           a.id === str(data.approvalId) || a.requestKey === str(data.requestId),
       );
       return (
-        <Line icon={<ShieldQuestion className="text-warning" />}>
+        <Line
+          icon={
+            str(data.tool) ? (
+              <ShieldQuestion className="text-warning" />
+            ) : (
+              <MessageCircleQuestion className="text-primary" />
+            )
+          }
+        >
           <span className="text-foreground">
             {author?.name ?? "The agent"}{" "}
             {str(data.tool) ? "asked to approve" : "asked"}{" "}
@@ -298,6 +357,8 @@ export const TranscriptRow = memo(function TranscriptRow({
               <Check className="text-success" />
             ) : data.decision === "answer" ? (
               <MessageSquareReply className="text-foreground" />
+            ) : data.question ? (
+              <X className="text-muted-foreground" />
             ) : (
               <X className="text-destructive" />
             )
@@ -310,11 +371,15 @@ export const TranscriptRow = memo(function TranscriptRow({
             ? "approved"
             : data.decision === "answer"
               ? "answered"
-              : "denied"}{" "}
+              : data.question
+                ? "dismissed"
+                : "denied"}{" "}
           “{str(data.title)}”{str(data.note) && `: ${str(data.note)}`}
         </Line>
       );
     case "status": {
+      if (item.files)
+        return <Downloads sessionId={session.id} files={item.files} />;
       if (!str(data.message)) return null;
       // A person's own act (started, interrupted, canceled, retried) is a
       // decision in the conversation, not log noise: it reads at message
@@ -357,6 +422,7 @@ export const TranscriptRow = memo(function TranscriptRow({
           <div className="text-[13px] leading-6">
             <Markdown source={str(data.text)} answer />
           </div>
+          <Downloads sessionId={session.id} files={item.files} />
         </div>
       );
     case "tool_result":

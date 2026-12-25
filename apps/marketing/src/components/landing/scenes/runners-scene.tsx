@@ -229,7 +229,7 @@ function Sessions({ s, layout }: { s: S; layout: Layout }) {
           <span>Item</span>
           <span>Agent</span>
           <span>Harness</span>
-          <span>Runner</span>
+          <span>Machine</span>
           <span>Status</span>
         </div>
       ) : null}

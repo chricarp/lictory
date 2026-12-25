@@ -1011,31 +1011,35 @@ function ResponsibilityForm({
             ))}
           </DropdownSelect>
         </div>
-        <div className="space-y-1.5">
-          <label htmlFor={ids.report} className={label}>
-            Report in{" "}
-            <span className="font-normal text-muted-foreground">
-              (optional)
-            </span>
-          </label>
-          <DropdownSelect
-            id={ids.report}
-            value={reportChannelId}
-            onValueChange={setReportChannelId}
-            className="w-full"
-          >
-            <DropdownSelectOption value={NONE}>No channel</DropdownSelectOption>
-            {postable.map((c) => (
-              <DropdownSelectOption
-                key={c.id}
-                value={c.id}
-                label={`#${c.name}`}
-              >
-                #{c.name}
+        {parts.work && (
+          <div className="space-y-1.5">
+            <label htmlFor={ids.report} className={label}>
+              Report in{" "}
+              <span className="font-normal text-muted-foreground">
+                (optional)
+              </span>
+            </label>
+            <DropdownSelect
+              id={ids.report}
+              value={reportChannelId}
+              onValueChange={setReportChannelId}
+              className="w-full"
+            >
+              <DropdownSelectOption value={NONE}>
+                No channel
               </DropdownSelectOption>
-            ))}
-          </DropdownSelect>
-        </div>
+              {postable.map((c) => (
+                <DropdownSelectOption
+                  key={c.id}
+                  value={c.id}
+                  label={`#${c.name}`}
+                >
+                  #{c.name}
+                </DropdownSelectOption>
+              ))}
+            </DropdownSelect>
+          </div>
+        )}
       </div>
       <div className="flex flex-wrap items-center gap-x-5 gap-y-2 text-[13px]">
         <label className="flex items-center gap-2">

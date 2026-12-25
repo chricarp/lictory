@@ -70,7 +70,7 @@ export function BulkActionBar({
   onRun: BulkRun;
   onClear: () => void;
 }) {
-  const { delivery, memberName } = useWorkspace();
+  const { delivery, memberName, organization } = useWorkspace();
   const online = useCanWrite();
 
   const statuses = useMemo(
@@ -115,7 +115,8 @@ export function BulkActionBar({
     (item) => item.iterationId ?? "none",
   );
 
-  const hasIterations = project.iterationMode !== "off";
+  const hasIterations =
+    organization.parts.work && project.iterationMode !== "off";
   const iterationTitle = iterationNoun(project.iterationMode);
   const noIteration = noIterationLabel(project.iterationMode);
 

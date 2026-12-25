@@ -397,7 +397,13 @@ export function AgentDialog({
   const [seed] = useState(() => {
     if (agent || !startRole) return undefined;
     const chosen = startRole === "scratch" ? null : roleTemplate(startRole);
-    return chosen === undefined ? undefined : chosen;
+    if (
+      chosen &&
+      ((chosen.part && !parts[chosen.part]) ||
+        (chosen.workplace === "hosted" && blank !== "hosted"))
+    )
+      return undefined;
+    return chosen;
   });
   // A new agent works in Lictory, the choice that needs no setup, unless
   // the person picks otherwise or only the Factory is used here.
