@@ -187,8 +187,7 @@ connection's identity.
 A merge is a `decision` capability. Lictory refuses it from the state machine
 (`codePullRequest`), for a draft, failing or running checks, requested changes
 (on the host, or a current review recorded in Lictory) or conflicts
-(`mergeBlockers` in `code/merge-rules.ts`, shared with the browser; for a
-[fleet](factory.md#fleets)'s work also what the fleet requires), and when the
+(`mergeBlockers` in `code/merge-rules.ts`, shared with the browser), and when the
 head moved since the person looked (`expectedHeadSha`). When a work item the
 pull request is linked to belongs to a project whose Definition of Done requires
 CI (`definitionRequiresCi`, the default), a head the host reported no checks for
@@ -239,7 +238,7 @@ workItemIds)`, the Claims `DeliveryEvidenceSource`, read with the claims
 repositoryId, branch })`): the clone URL, default branch and a credential
   for git over HTTPS (`username`, `token`, `expiresAt`, `longLived`). The
   session's accountable person must be able to work with the repository's
-  code. The credential goes to the runner through the runner protocol, never
+  code. The credential goes to the machine through the machine protocol, never
   into a transcript. `chooseSessionRepository` picks the repository (below).
 - **Links from sessions**: `createCodeService(db).linkCode(actor, { …,
 agentSessionId })` records `source: "agent_session"`.
@@ -251,7 +250,7 @@ after `installFactoryLoop`) installs Code's side of
 [the factory loop](software-factory.md#claims-and-the-factory-loop):
 
 ```text
-ready item ─dispatch─▶ session ─workspace─▶ runner clones the item's repository, pushes its branch
+ready item ─dispatch─▶ session ─workspace─▶ machine clones the item's repository, pushes its branch
    ▲                                                         │ complete (branch)
    │                                                         ▼
  Done ◀─Definition of Done─ mirror ◀─ingest── host ◀─outbox── pull request (linked to item + session)
@@ -262,7 +261,7 @@ ready item ─dispatch─▶ session ─workspace─▶ runner clones the item's
 
 | Port                                 | Where                     | Code's implementation                                                                                                       |
 | ------------------------------------ | ------------------------- | --------------------------------------------------------------------------------------------------------------------------- |
-| `SessionWorkspaceResolver`           | Factory, runner request   | Chooses the repository, mints the credential, records the repository on the session                                         |
+| `SessionWorkspaceResolver`           | Factory, machine request  | Chooses the repository, mints the credential, records the repository on the session                                         |
 | `SessionCompletionListener`          | Factory, after completion | Opens the pushed branch's pull request through the outbox                                                                   |
 | `DeliveryEvidenceSource`             | Claims, in transaction    | The mirror and reviews recorded in Lictory, as Definition of Done evidence and for follow-ups                               |
 | `CodeMergeExecutor`                  | Claims, in transaction    | Queues Autopilot's merge (and its comment) under the policy administrator's authority                                       |
@@ -288,7 +287,7 @@ the session), so key detection links it and two sessions never share one.
 
 ### Pull requests from agent sessions
 
-When a session completes and its runner reports a pushed branch, the Factory
+When a session completes and its machine reports a pushed branch, the Factory
 calls the completion listener after the completion committed. Code opens the
 pull request as the agent acting for its owner (`surface: runner`, the agent
 and session on the write), for the session's work item (titled with its key,

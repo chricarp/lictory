@@ -35,7 +35,6 @@ import {
   SHELL,
   WEB,
   type AddServerResult,
-  type RunnerState,
   type Screen,
   type ShellServer,
   type ShellState,
@@ -61,7 +60,6 @@ import {
   type Server,
   type ServersState,
 } from "../shared/servers";
-import { stoppedSnapshot } from "../shared/runner";
 import { patchSettings, type Settings } from "../shared/settings";
 import {
   inAppPathOf,
@@ -109,8 +107,6 @@ export type ShellHooks = {
   update(): UpdateState;
   checkForUpdates(): void;
   installUpdate(): void;
-  runner(): RunnerState;
-  serversChanged(state: ServersState): void;
 };
 
 const hueOf = (text: string) =>
@@ -377,12 +373,6 @@ export class Shell {
       trayAvailable: this.hooks?.trayAvailable() ?? false,
       launchAtLoginSupported: this.hooks?.launchAtLoginSupported ?? false,
       update: this.hooks?.update() ?? { status: "idle" },
-      runner: this.hooks?.runner() ?? {
-        enabled: false,
-        binary: null,
-        available: false,
-        snapshot: stoppedSnapshot,
-      },
     };
   }
 
@@ -416,7 +406,6 @@ export class Shell {
     else this.options.stores.servers.write(next);
     if (listChanged) {
       this.hooks?.menu();
-      this.hooks?.serversChanged(next);
     }
     this.layout();
     this.changed();
@@ -850,10 +839,7 @@ export class Shell {
 
   // Every message is checked against its sender: shell messages only from
   // the shell page, bridge messages only from a server's own top-level page.
-  registerIpc(handlers: {
-    runner(command: unknown): Promise<unknown>;
-    runnerLogs(): unknown;
-  }) {
+  registerIpc() {
     const fromShell = (event: IpcMainEvent | IpcMainInvokeEvent) =>
       !!this.chrome &&
       event.sender === this.chrome.webContents &&
@@ -895,8 +881,6 @@ export class Shell {
     handle(SHELL.updateSettings, (patch) => this.updateSettings(patch));
     on(SHELL.checkForUpdates, () => this.hooks?.checkForUpdates());
     on(SHELL.installUpdate, () => this.hooks?.installUpdate());
-    handle(SHELL.runner, (command) => handlers.runner(command));
-    handle(SHELL.runnerLogs, () => handlers.runnerLogs());
 
     const fromServer = (event: IpcMainEvent) => {
       const entry = this.viewFor(event.sender);

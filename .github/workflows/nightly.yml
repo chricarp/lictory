@@ -154,13 +154,13 @@ jobs:
           retention-days: 2
           overwrite: true
 
-  # The runner binaries with their installers and the desktop app for every
+  # The machine bundle and the desktop app for every
   # operating system, from the same source with the same version, in
   # parallel with the images. The publish job checks, signs and attaches
   # them; a release never ships without them, or installed desktop apps
   # would find no update metadata.
   clients:
-    name: Runner and desktop downloads
+    name: Machine and desktop downloads
     needs: plan
     if: needs.plan.outputs.due == 'true'
     permissions:
@@ -263,7 +263,7 @@ jobs:
             ../control/scripts/license-report.ts "$RUNNER_TEMP/licenses"
       # The control checkout's code reads the downloads; nothing they contain
       # runs here. Signed before the release is reserved, like the images.
-      - name: Check the runner and desktop downloads and write SHA256SUMS
+      - name: Check the machine and desktop downloads and write SHA256SUMS
         working-directory: control
         run: bun run release clients "$RUNNER_TEMP/plan/release-plan.json" "$RUNNER_TEMP/clients"
       - uses: ./control/.github/actions/sign-clients

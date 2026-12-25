@@ -75,7 +75,6 @@ export function dispatchPolicy(
         // move the item to started (or spend a follow-up round) while
         // nothing works on it.
         a!.runnable &&
-        !a!.waits?.[project.id] &&
         (!a!.projectIds || a!.projectIds.includes(project.id)) &&
         capabilitiesOf(roster, a!.ownerId, project.id).changeProperties,
     );
@@ -97,8 +96,7 @@ export function dispatchPolicy(
 // The agents a dispatcher run may start sessions for, and how many more
 // each can take before its limit of sessions at once (its queued and
 // working sessions count; docs/internals/factory.md#limits). A run's
-// follow-ups and new reservations draw on the same count, and so do agents
-// of one fleet.
+// follow-ups and new reservations draw on the same count.
 export type DispatchAgents = {
   agents: FactoryAgent[];
   spare: Map<string, { left: number }>;
@@ -109,27 +107,10 @@ export async function dispatchAgents(
   organizationId: string,
   now: Date,
 ): Promise<DispatchAgents> {
-  const automated = await tx
-    .select({ projectId: s.autonomyPolicy.projectId })
-    .from(s.autonomyPolicy)
-    .where(
-      and(
-        eq(s.autonomyPolicy.organizationId, organizationId),
-        ne(s.autonomyPolicy.level, "assist"),
-      ),
-    );
-  const agents = await claimPorts().agents.agents(
-    tx,
-    organizationId,
-    now,
-    automated.map((p) => p.projectId),
-  );
-  const counts = new Map(
-    agents.map((a) => [a.sharedBy ?? a.id, { left: a.spareSessions }]),
-  );
+  const agents = await claimPorts().agents.agents(tx, organizationId, now);
   return {
     agents,
-    spare: new Map(agents.map((a) => [a.id, counts.get(a.sharedBy ?? a.id)!])),
+    spare: new Map(agents.map((a) => [a.id, { left: a.spareSessions }])),
   };
 }
 

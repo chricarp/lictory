@@ -28,6 +28,8 @@ FROM --platform=$BUILDPLATFORM oven/bun:1.4.5-slim@sha256:b780593f3e10918cbdaec3
 FROM bun AS manifests
 COPY package.json /src/package.json
 COPY apps/platform/package.json /src/apps/platform/package.json
+COPY apps/machine/package.json /src/apps/machine/package.json
+COPY packages/machine-protocol/package.json /src/packages/machine-protocol/package.json
 COPY apps/api/package.json /src/apps/api/package.json
 COPY apps/marketing/package.json /src/apps/marketing/package.json
 COPY apps/worker/package.json /src/apps/worker/package.json
@@ -58,6 +60,11 @@ ENV VITE_APP_VERSION=$APP_VERSION
 RUN bun scripts/inject-release-version.ts "$APP_VERSION" \
  && bun run --filter @lictory/platform build \
  && test -f apps/platform/dist/index.html
+
+FROM source AS machine-build
+ARG APP_VERSION
+RUN bun scripts/inject-release-version.ts "$APP_VERSION" \
+ && bun run --cwd apps/machine build
 
 FROM source AS server-build
 RUN bun run --filter @lictory/api build \
@@ -169,6 +176,7 @@ COPY --from=server-dependencies /deps/node_modules ./node_modules
 # stage's node image), that each one loads.
 RUN --mount=type=bind,source=deploy/docker/src/native-packages.mjs,target=/tmp/native-packages.mjs \
     node --input-type=module -e "import { createRequire } from 'node:module'; import { nativePackages } from '/tmp/native-packages.mjs'; const load = createRequire('/app/index.js'); for (const name of nativePackages) load(name); console.log('Native packages load in the runtime image.')"
+COPY --from=machine-build /src/apps/machine/dist ./apps/machine/dist
 COPY --from=server-build /src/apps/api/dist ./apps/api/dist
 COPY --from=server-build /src/apps/worker/dist ./apps/worker/dist
 COPY --from=server-build /src/apps/collaboration/dist ./apps/collaboration/dist

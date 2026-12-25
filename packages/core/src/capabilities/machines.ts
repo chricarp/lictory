@@ -28,7 +28,7 @@ const actor = (ctx: CapabilityContext) => ({
   userId: ctx.principal.userId,
   agent: ctx.principal.agent ?? null,
 });
-const machinesWhere = "Factory → Machines";
+const machinesWhere = "Machines";
 const sessionId = id.describe("Agent session id (see listAgentSessions).");
 
 const setMachineStateCapability = defineCapability({

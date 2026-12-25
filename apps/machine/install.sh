@@ -175,7 +175,7 @@ main() {
   elif ! state_of; then
     # Asked for on the terminal, because standard input is this script.
     if ! (: </dev/tty) 2>/dev/null; then fail "Add a machine in Lictory and give its token: … | sudo sh -s -- <token>"; fi
-    printf 'Token of the new machine (Machines, Add): ' >/dev/tty
+    printf 'Token of the new machine (Machines, Connect a machine): ' >/dev/tty
     trap 'stty echo </dev/tty; echo >/dev/tty; exit 130' INT TERM
     stty -echo </dev/tty; IFS= read -r token </dev/tty; stty echo </dev/tty; echo >/dev/tty
     trap 'exit 130' INT TERM

@@ -31,12 +31,7 @@ import {
 } from "@lictory/core/factory/machines/machines.test-helper";
 import { started, takeEvents } from "@lictory/core/factory/machines/progress";
 import {
-  authenticateRunner,
-  registerRunner,
-} from "@lictory/core/factory/runners";
-import {
   answerApproval,
-  claimSession,
   sendSessionMessage,
 } from "@lictory/core/factory/sessions";
 import {
@@ -74,15 +69,14 @@ const at = () => new Date().toISOString();
 void test("a machine enrolls once, with a token made for machines", async () => {
   const world = await addWorld(db);
   const { organizationId } = world;
-  const registration = async (machine: boolean) =>
+  const registration = async () =>
     (
       (await invoke(web(db, world.owner), "createRunnerRegistration", {
         organizationId,
         personal: false,
-        ...(machine && { machine }),
       })) as { token: string }
     ).token;
-  const token = await registration(true);
+  const token = await registration();
   const { credential } = await enroll(db, {
     token,
     name: "node-3",
@@ -92,32 +86,11 @@ void test("a machine enrolls once, with a token made for machines", async () => 
   const machine = await authenticateMachine(db, credential);
   assert.equal(machine?.organizationId, organizationId);
   assert.equal(machine?.protocol, 2);
-  // Only a hash of it is kept, and neither program takes the other's.
+  // Only a hash of it is kept.
   assert.doesNotMatch(JSON.stringify(machine), new RegExp(credential));
-  assert.equal(await authenticateRunner(db, credential), null);
   await assert.rejects(
     enroll(db, { token, name: "again", machine: report() }),
     /already used/,
-  );
-  await assert.rejects(
-    enroll(db, {
-      token: await registration(false),
-      name: "wrong",
-      machine: report(),
-    }),
-  );
-  await assert.rejects(
-    registerRunner(db, {
-      token: await registration(true),
-      name: "wrong",
-      os: "linux",
-      arch: "x64",
-      version: "0.1.0",
-      hostname: "build-1",
-      harnesses: [{ id: "claude-code", version: "2.1.0" }],
-      maxSessions: 1,
-      isolation: "host",
-    }),
   );
 });
 
@@ -211,37 +184,6 @@ void test("a machine of another organization, one without the coding tool and so
   });
   assert.equal(await claim(db, own), null);
   assert.ok(await claim(db, world.first));
-});
-
-void test("runners of the first protocol and machines share the queue, never a session", async () => {
-  const world = await addWorld(db);
-  const { token } = (await invoke(
-    web(db, world.owner),
-    "createRunnerRegistration",
-    { organizationId: world.organizationId, personal: false },
-  )) as { token: string };
-  const { credential } = await registerRunner(db, {
-    token,
-    name: "runner",
-    os: "linux",
-    arch: "x64",
-    version: "0.1.0",
-    hostname: "build-1",
-    harnesses: [{ id: "claude-code", version: "2.1.0" }],
-    maxSessions: 4,
-    isolation: "host",
-  });
-  const runner = (await authenticateRunner(db, credential))!;
-  const { id } = await start(db, world);
-  const a = await run(db, world.first);
-  await a.release({ cause: "node", reason: "Restart." });
-  await skipWait(db, id);
-  // A machine began it: its saved work is where only machines look.
-  assert.equal(await claimSession(db, runner), null);
-  assert.equal((await claim(db, world.second))?.job.id, id);
-  const other = await start(db, world);
-  assert.equal((await claimSession(db, runner))?.sessionId, other.id);
-  assert.equal(await claim(db, world.first), null);
 });
 
 void test("answers go before older work, and what has begun before anything new", async () => {

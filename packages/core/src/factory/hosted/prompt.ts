@@ -1,11 +1,7 @@
 import type { OrganizationParts } from "@lictory/core/contracts/parts";
 import { ASK_PERSON, FINISH } from "@lictory/core/factory/hosted/conversation";
 
-// What a hosted agent is told besides its task: the same principles a
-// runner's harness hears (apps/runner/src/harness/shared.ts), for a
-// workplace with no shell and no files, then its owner's instructions, then
-// what Lictory adds to the session (`context`: where it was asked, the
-// briefing; docs/internals/agents-at-work.md#the-briefing).
+// Put the owner’s instructions before context supplied by Lictory.
 export function hostedSystemPrompt(input: {
   agent: {
     name: string;

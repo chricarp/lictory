@@ -1,3 +1,4 @@
+import { report } from "@lictory/core/factory/machines/machines.test-helper";
 import assert from "node:assert/strict";
 import { after, before, test } from "node:test";
 import { and, eq } from "drizzle-orm";
@@ -17,7 +18,7 @@ import { seedOrganization } from "@lictory/core/domain/organization";
 import { directory, executeMutation } from "@lictory/core/domain/service";
 import type { AgentEntity } from "@lictory/core/factory/entities";
 import { processResponsibilities } from "@lictory/core/factory/responsibilities";
-import { registerRunner } from "@lictory/core/factory/runners";
+import { enroll } from "@lictory/core/factory/machines/enroll";
 import { startSession } from "@lictory/core/factory/sessions";
 import { taskTitle } from "@lictory/core/factory/tasks";
 import { handleMcpHttp } from "@lictory/core/mcp/server";
@@ -264,15 +265,6 @@ const revisionOf = async (workItemId: string) => {
   return row!.id;
 };
 
-const machine = {
-  os: "linux",
-  arch: "x64",
-  version: "0.1.0",
-  harnesses: [{ id: "claude-code" as const, version: "2.1.0" }],
-  maxSessions: 1,
-  isolation: "host" as const,
-};
-
 void test("the writers behind the operations refuse an off part themselves", async () => {
   const f = await fixture();
   const agent = await f.agent();
@@ -302,7 +294,7 @@ void test("the writers behind the operations refuse an off part themselves", asy
   await f.call(f.ada, "setOrganizationParts", { work: true, factory: false });
   await assert.rejects(start(), domainPartOff);
   await assert.rejects(
-    registerRunner(db, { ...machine, token, name: "build-1" }),
+    enroll(db, { machine: report(), token, name: "build-1" }),
     domainPartOff,
   );
 
@@ -318,7 +310,7 @@ void test("the writers behind the operations refuse an off part themselves", asy
     domainPartOff,
   );
   // The token outlived the pause, and work starts without its channel.
-  await registerRunner(db, { ...machine, token, name: "build-1" });
+  await enroll(db, { machine: report(), token, name: "build-1" });
   const { id } = await start();
   const [session] = await db
     .select({ channelId: s.agentSession.channelId })
@@ -401,8 +393,8 @@ void test("responsibilities rest while the Factory is off and resume with it", a
   await processResponsibilities(db);
   assert.deepEqual(await firings(), []);
   await f.call(f.ada, "setOrganizationParts", { work: true, factory: true });
-  await registerRunner(db, {
-    ...machine,
+  await enroll(db, {
+    machine: report(),
     name: "build-1",
     token: (
       await f.call<{ token: string }>(f.ada, "createRunnerRegistration", {

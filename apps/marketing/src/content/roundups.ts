@@ -77,7 +77,7 @@ Every fact about another product comes from its own website, documentation or re
         product: "lictory",
         summary: `Lictory is the open-source, self-hosted system where a software team and its AI agents do the work, built around one idea: **requirements are reviewed like code**. Specifications change through immutable revisions; reviewers discuss the exact text, accept or reject suggested wording and approve a specific revision; readiness checks show when work can start.
 
-Delivery runs in Lictory too (board, ranked backlog, sprints or automatic cycles, estimates, burndown, velocity and relations), so one system owns the work. The same product has team chat with agents as members, GitHub, GitLab and Bitbucket links, and coding agents on runners you control.`,
+Delivery runs in Lictory too (board, ranked backlog, sprints or automatic cycles, estimates, burndown, velocity and relations), so one system owns the work. The same product has team chat with agents as members, GitHub, GitLab and Bitbucket links, and coding agents on machines you control.`,
         bestFor:
           "Software teams whose problem with Jira is unclear requirements and untraceable sign-off, not ticket tracking.",
         considerations:

@@ -1,3 +1,12 @@
+import { claim as machineClaim } from "@lictory/core/factory/machines/claim";
+import { connectMachine } from "@lictory/core/factory/machine.test-helper";
+import {
+  run as runMachine,
+  sha,
+  sessionOf,
+} from "@lictory/core/factory/machines/machines.test-helper";
+import type { Machine } from "@lictory/core/factory/machines/base";
+import { gitCredential } from "@lictory/core/factory/machines/work";
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
 import { fileURLToPath } from "node:url";
@@ -9,7 +18,7 @@ import postgres from "postgres";
 import * as s from "@lictory/core/db/schema";
 import { PROTOCOL, type Command } from "@lictory/core/contracts/protocol";
 import { seedOrganization } from "@lictory/core/domain/organization";
-import { processNotificationEvents } from "@lictory/core/notifications/events";
+import { drainNotifications } from "@lictory/core/notifications/drain.test-helper";
 import { DomainError } from "@lictory/core/domain/errors";
 import {
   directory,
@@ -35,21 +44,7 @@ import {
   setAutonomyPolicy,
   setDefinitionOfDone,
 } from "@lictory/core/claims/service";
-import {
-  authenticateRunner,
-  heartbeat,
-  registerRunner,
-  revokeSelf,
-  type RunnerRow,
-} from "@lictory/core/factory/runners";
-import {
-  claimSession,
-  completeRun,
-  continueSession,
-  sessionWorkspace,
-  startRun,
-  startSession,
-} from "@lictory/core/factory/sessions";
+import { continueSession, startSession } from "@lictory/core/factory/sessions";
 import {
   sessionPushed,
   setSessionCompletionListener,
@@ -62,14 +57,12 @@ import {
 import { installFactoryLoop } from "@lictory/core/factory/loop";
 import { sessionCardId } from "@lictory/core/factory/thread-ids";
 import type { AgentEntity } from "@lictory/core/factory/entities";
-import type { FleetReport } from "@lictory/core/factory/protocol";
 import {
   createFakeCodeHost,
   fakeCodeHosts,
 } from "@lictory/core/code/fake-provider";
 import { createCodeIngest, receiveWebhook } from "@lictory/core/code/ingest";
 import { createCodeOutbox } from "@lictory/core/code/outbox";
-import { approvalRefusal } from "@lictory/core/code/fleet-rules";
 import { setCodeSessionHooks } from "@lictory/core/code/hooks";
 import { installCodeLoop } from "@lictory/core/code/loop";
 import { createCodeEvidence } from "@lictory/core/code/ports";
@@ -266,22 +259,10 @@ async function fixture() {
     ).agent;
   const forge = await agent(ada, "Forge", "forge");
   const hawk = await agent(bo, "Hawk", "hawk");
-  const { token } = (await invoke(web(ada), "createRunnerRegistration", {
-    organizationId,
-    personal: false,
-  })) as { token: string };
-  const registered = await registerRunner(db, {
-    os: "linux",
-    arch: "x64",
-    version: "0.1.0",
-    hostname: "build-1",
-    harnesses: [{ id: "claude-code", version: "2.1.0" }],
-    maxSessions: 12,
-    isolation: "host",
-    token,
-    name: "build-1",
+  const runner = await connectMachine(db, organizationId, ada, {
+    codeHost: true,
+    slots: 12,
   });
-  const runner = (await authenticateRunner(db, registered.credential))!;
   const channelId = crypto.randomUUID();
   await run({
     type: "createChannel",
@@ -482,16 +463,20 @@ type Fixture = Awaited<ReturnType<typeof fixture>>;
 
 // The runner claims the next session and starts it; returns its lease and
 // the session's own token as an MCP principal.
-async function claimAndStart(runner: RunnerRow, agentId?: string) {
-  let assignment = (await claimSession(db, runner))!;
-  assert.ok(assignment, "the runner claims a session");
-  // Sessions of other agents (a reviewer's for an older head) stay with
-  // the runner, unstarted.
-  for (let i = 0; agentId && assignment.agent.id !== agentId && i < 5; i++)
-    assignment = (await claimSession(db, runner))!;
-  if (agentId) assert.equal(assignment.agent.id, agentId);
-  await startRun(db, runner, assignment.sessionId, assignment.leaseToken);
-  const token = (await authenticateAccessToken(db, assignment.lictory.token))!;
+async function claimAndStart(runner: Machine, agentId?: string) {
+  let attempt = await runMachine(db, runner);
+  for (
+    let i = 0;
+    agentId &&
+    (await sessionOf(db, attempt.given.job.id)).agentId !== agentId &&
+    i < 5;
+    i++
+  )
+    attempt = await runMachine(db, runner);
+  if (agentId)
+    assert.equal((await sessionOf(db, attempt.given.job.id)).agentId, agentId);
+  const assignment = { ...attempt.given, ...attempt };
+  const token = (await authenticateAccessToken(db, assignment.lictory!.token))!;
   const principal: Principal = {
     userId: token.userId,
     surface: "mcp",
@@ -507,23 +492,16 @@ async function claimAndStart(runner: RunnerRow, agentId?: string) {
 // branch on the host and completes: the branch becomes a pull request.
 async function implement(f: Fixture, repo: { externalId: string }) {
   const { assignment } = await claimAndStart(f.runner, f.forge.id);
-  const { repository } = await sessionWorkspace(
-    db,
-    f.runner,
-    assignment.sessionId,
-    assignment.leaseToken,
-  );
+  const { repository } = assignment;
+  await gitCredential(db, f.runner, assignment.lease, "read");
   assert.ok(repository, "the session works in a repository");
   host.pushBranch(repo.externalId, repository.branch);
-  await completeRun(db, f.runner, assignment.sessionId, {
-    leaseToken: assignment.leaseToken,
-    outcome: "completed",
+  await assignment.end("completed", {
     summary: "Refunds reuse the original transaction id.",
-    branch: repository.branch,
-    lastSeq: 0,
+    pushed: { files: [], branch: repository.branch, headSha: sha(2) },
   });
   await f.outbox.processDue();
-  return { sessionId: assignment.sessionId, branch: repository.branch };
+  return { sessionId: assignment.job.id, branch: repository.branch };
 }
 
 void test("the workspace is the session's repository, else the project's default, else its first, with a credential for it", async () => {
@@ -557,13 +535,11 @@ void test("the workspace is the session's repository, else the project's default
   const workspace = async () => {
     const { assignment } = await claimAndStart(f.runner);
     return {
-      sessionId: assignment.sessionId,
-      ...(await sessionWorkspace(
-        db,
-        f.runner,
-        assignment.sessionId,
-        assignment.leaseToken,
-      )),
+      sessionId: assignment.job.id,
+      repository: {
+        ...assignment.repository,
+        auth: await gitCredential(db, f.runner, assignment.lease, "read"),
+      },
     };
   };
 
@@ -572,7 +548,7 @@ void test("the workspace is the session's repository, else the project's default
   const a = await workspace();
   assert.equal(a.sessionId, first.id);
   assert.equal(
-    a.repository?.url,
+    a.repository?.cloneUrl,
     `https://github.example/${f.repos.pay.fullName}.git`,
   );
   assert.equal(a.repository?.baseBranch, "main");
@@ -607,13 +583,13 @@ void test("the workspace is the session's repository, else the project's default
   });
   await start();
   assert.equal(
-    (await workspace()).repository?.url,
+    (await workspace()).repository?.cloneUrl,
     `https://github.example/${f.repos.web.fullName}.git`,
   );
   // A session that names a repository works there.
   await start({ repositoryId: f.repositoryIds.pay });
   assert.equal(
-    (await workspace()).repository?.url,
+    (await workspace()).repository?.cloneUrl,
     `https://github.example/${f.repos.pay.fullName}.git`,
   );
   // A repository that does not serve the item's project is refused.
@@ -639,7 +615,7 @@ void test("the workspace is the session's repository, else the project's default
       workItemId: item,
     },
   );
-  await assert.rejects(workspace(), refusal("forbidden", /cannot work/));
+  await assert.rejects(workspace(), /cannot work/);
   // The projection says which repository is the default.
   const [row] = await db
     .select({ data: s.codeEntity.data })
@@ -666,19 +642,12 @@ void test("a pushed branch becomes one pull request, linked to the item and the 
     },
   );
   const { assignment } = await claimAndStart(f.runner);
-  const { repository } = await sessionWorkspace(
-    db,
-    f.runner,
-    assignment.sessionId,
-    assignment.leaseToken,
-  );
-  host.pushBranch(f.repos.pay.externalId, repository!.branch);
-  await completeRun(db, f.runner, started.id, {
-    leaseToken: assignment.leaseToken,
-    outcome: "completed",
+  const { repository } = assignment;
+  await gitCredential(db, f.runner, assignment.lease, "read");
+  host.pushBranch(f.repos.pay.externalId, repository.branch);
+  await assignment.end("completed", {
     summary: "Refunds reuse the original transaction id.",
-    branch: repository!.branch,
-    lastSeq: 0,
+    pushed: { files: [], branch: repository.branch, headSha: sha(2) },
   });
   // The completion hook runs again (a retried call, a second worker): the
   // same write is reused.
@@ -696,7 +665,7 @@ void test("a pushed branch becomes one pull request, linked to the item and the 
     repositoryId: row.repositoryId,
     repositoryUrl: null,
     baseBranch: null,
-    branch: repository!.branch,
+    branch: repository.branch,
     title: row.title,
     summary: row.resultSummary,
     attempt: row.attempts,
@@ -717,7 +686,7 @@ void test("a pushed branch becomes one pull request, linked to the item and the 
   const prs = await f.pullRequests();
   assert.equal(prs.length, 1);
   const [pr] = prs;
-  assert.equal(pr!.headBranch, repository!.branch);
+  assert.equal(pr!.headBranch, repository.branch);
   assert.equal(pr!.agentSessionId, started.id);
   assert.equal(pr!.agentId, f.forge.id);
   assert.equal(pr!.openedById, f.ada);
@@ -990,17 +959,10 @@ void test("Build: the reviewer agent reviews each head, the Definition of Done f
     expectedHeadSha: pr.headSha,
   });
   assert.equal(await f.passing(story.workItemId, "code_review_approved"), true);
-  // Even if an older runner reports a push, a review stays on the
-  // branch it reviewed and never records a pushed commit.
-  const finishedReview = await completeRun(db, f.runner, assignment.sessionId, {
-    leaseToken: assignment.leaseToken,
-    outcome: "completed",
-    branch: "unrelated",
-    headSha: "a".repeat(40),
-    lastSeq: 0,
-  });
+  await assignment.end("completed");
+  const finishedReview = await f.session(assignment.job.id);
   assert.equal(finishedReview.branch, pr.headBranch);
-  assert.equal(finishedReview.headSha, undefined);
+  assert.equal(finishedReview.headSha, null);
   // The verdict is on the host, signed.
   await f.outbox.processDue();
   assert.ok(
@@ -1258,21 +1220,14 @@ void test("Build: failing checks and the reviewer's requested changes send the i
   // update the pull request, no second one opens, and the claim holds the
   // item for delivery again.
   const { assignment } = await claimAndStart(f.runner, f.forge.id);
-  assert.equal(assignment.sessionId, followUp.id);
-  const { repository } = await sessionWorkspace(
-    db,
-    f.runner,
-    assignment.sessionId,
-    assignment.leaseToken,
-  );
+  assert.equal(assignment.job.id, followUp.id);
+  const { repository } = assignment;
+  await gitCredential(db, f.runner, assignment.lease, "read");
   assert.equal(repository?.branch, pr.headBranch);
   const moved = host.pushBranch(f.repos.pay.externalId, pr.headBranch);
-  await completeRun(db, f.runner, assignment.sessionId, {
-    leaseToken: assignment.leaseToken,
-    outcome: "completed",
+  await assignment.end("completed", {
     summary: "Retries reuse the original transaction id.",
-    branch: pr.headBranch,
-    lastSeq: 0,
+    pushed: { files: [], branch: pr.headBranch, headSha: sha(2) },
   });
   await f.outbox.processDue();
   assert.equal((await f.pullRequests()).length, 1);
@@ -1322,14 +1277,11 @@ void test("Build: failing checks and the reviewer's requested changes send the i
   // Her session pushes a head that fails too: the next follow-up continues
   // her session, and hers used no round.
   const second = await claimAndStart(f.runner, f.forge.id);
-  assert.equal(second.assignment.sessionId, byAda.id);
+  assert.equal(second.assignment.job.id, byAda.id);
   const pushed = host.pushBranch(f.repos.pay.externalId, pr.headBranch);
-  await completeRun(db, f.runner, byAda.id, {
-    leaseToken: second.assignment.leaseToken,
-    outcome: "completed",
+  await second.assignment.end("completed", {
     summary: "Logged the retried id.",
-    branch: pr.headBranch,
-    lastSeq: 0,
+    pushed: { files: [], branch: pr.headBranch, headSha: sha(2) },
   });
   await f.outbox.processDue();
   assert.equal((await f.pullRequests()).length, 1);
@@ -1549,533 +1501,6 @@ void test("Autopilot merges once per head, attributed to the policy, and refuses
   assert.deepEqual(await codeProjectionDrift(db, f.organizationId), []);
 });
 
-// A fleet behind the fixture's organization that offers one agent, which
-// Forge points at.
-async function fleetFor(
-  f: Fixture,
-  rules: Partial<FleetReport["rules"]> = {},
-  waits: FleetReport["repositories"][number]["waits"] = {},
-) {
-  const { token } = (await invoke(web(f.ada), "createRunnerRegistration", {
-    organizationId: f.organizationId,
-    personal: false,
-  })) as { token: string };
-  const registered = await registerRunner(db, {
-    os: "linux",
-    arch: "x64",
-    version: "1",
-    harnesses: [],
-    maxSessions: 4,
-    isolation: "container",
-    token,
-    name: "Shift",
-  });
-  const credential = (await authenticateRunner(db, registered.credential))!;
-  const beat = async (now: typeof waits) => {
-    await heartbeat(db, credential, {
-      os: "linux",
-      arch: "x64",
-      version: "1",
-      harnesses: [],
-      maxSessions: 4,
-      isolation: "container",
-      sessions: [],
-      fleet: {
-        url: "https://shift.example.test",
-        rules: {
-          approval: false,
-          fourEyes: false,
-          checks: false,
-          protectedPaths: false,
-          ...rules,
-        },
-        agents: [
-          {
-            id: "builder",
-            name: "Builder",
-            harness: "Claude Code",
-            model: null,
-            minutes: 60,
-            wait: null,
-          },
-        ],
-        repositories: [
-          {
-            url: `https://github.example/${f.repos.pay.fullName}.git`,
-            waits: now,
-          },
-        ],
-      },
-    });
-    return (await authenticateRunner(db, registered.credential))!;
-  };
-  const runner = await beat(waits);
-  await invoke(web(f.ada), "updateAgent", {
-    organizationId: f.organizationId,
-    agentId: f.forge.id,
-    fleetAgentId: "builder",
-  });
-  return { runner, beat };
-}
-
-void test("the dispatcher leaves an item claimable while its agent cannot start there, and says why", async () => {
-  const f = await fixture();
-  const story = await f.agreedStory("Refund retries");
-  await f.policy("build");
-  const fleet = await fleetFor(
-    f,
-    {},
-    { builder: { text: "Payments is paused.", until: null } },
-  );
-  const dispatch = async () =>
-    (await invoke(web(f.ada), "getDispatchState", {
-      organizationId: f.organizationId,
-      projectId: f.projectId,
-    })) as { waiting: { agentId: string; reason: string }[] };
-  assert.equal((await runDispatcher(db)).started, 0);
-  assert.equal((await f.sessions()).length, 0);
-  assert.notEqual((await f.item(story.workItemId)).category, "started");
-  assert.deepEqual(
-    (await dispatch()).waiting.map((w) => [w.agentId, w.reason]),
-    [[f.forge.id, "Payments is paused."]],
-  );
-  await fleet.beat({});
-  assert.deepEqual((await dispatch()).waiting, []);
-  assert.equal((await runDispatcher(db)).started, 1);
-});
-
-void test("agents of one fleet share its machines, so a run starts no more than they hold", async () => {
-  const f = await fixture();
-  for (const title of ["One", "Two", "Three", "Four", "Five", "Six"])
-    await f.agreedStory(title);
-  await fleetFor(f);
-  const { agent: twin } = (await invoke(web(f.ada), "createAgent", {
-    organizationId: f.organizationId,
-    kind: "runner",
-    name: "Twin",
-    handle: `twin_${crypto.randomUUID().slice(0, 6)}`,
-    fleetAgentId: "builder",
-    access: "write",
-  })) as { agent: AgentEntity };
-  await setAutonomyPolicy(
-    db,
-    { userId: f.ada },
-    {
-      organizationId: f.organizationId,
-      projectId: f.projectId,
-      policy: {
-        ...defaultAutonomyPolicy,
-        level: "build",
-        implementerAgentIds: [f.forge.id, twin.id],
-        maxConcurrentSessions: 6,
-      },
-    },
-  );
-  assert.equal((await runDispatcher(db)).started, 4);
-  assert.equal((await runDispatcher(db)).started, 0);
-});
-
-void test("a link removed while a session waits keeps it from the fleet, with the reason", async () => {
-  const f = await fixture();
-  const { runner } = await fleetFor(f);
-  const session = await startSession(
-    db,
-    { userId: f.ada },
-    {
-      organizationId: f.organizationId,
-      agentId: f.forge.id,
-      prompt: "Implement the refund endpoint.",
-      workItemId: await f.task("Refunds"),
-      repositoryUrl: `https://github.example/${f.repos.pay.fullName}`,
-    },
-  );
-  await db
-    .delete(s.codeRepositoryProject)
-    .where(
-      and(
-        eq(s.codeRepositoryProject.organizationId, f.organizationId),
-        eq(s.codeRepositoryProject.repositoryId, f.repositoryIds.pay),
-      ),
-    );
-  assert.equal(await claimSession(db, runner), null);
-  assert.match(
-    (await f.session(session.id)).waitingFor!.text,
-    /does not serve its project/,
-  );
-});
-
-void test("a fleet's approval rule follows its push to a pull request a person opened", async () => {
-  const f = await fixture();
-  const { organizationId } = f;
-  const { runner } = await fleetFor(f, { approval: true });
-  const head = "refunds";
-  host.pushBranch(f.repos.pay.externalId, head);
-  await f.service.openPullRequest(
-    { userId: f.ada },
-    {
-      organizationId,
-      repositoryId: f.repositoryIds.pay,
-      head,
-      title: "Refunds",
-    },
-  );
-  await f.outbox.processDue();
-  const [pr] = await f.pullRequests();
-  assert.ok(pr);
-  assert.equal(pr.agentSessionId, null);
-  const session = await startSession(
-    db,
-    { userId: f.ada },
-    {
-      organizationId,
-      agentId: f.forge.id,
-      repositoryId: f.repositoryIds.pay,
-      branch: head,
-      prompt: "Add the refund test.",
-    },
-  );
-  const { assignment } = await claimAndStart(runner, f.forge.id);
-  await completeRun(db, runner, assignment.sessionId, {
-    leaseToken: assignment.leaseToken,
-    outcome: "completed",
-    lastSeq: 0,
-  });
-  assert.deepEqual(
-    (await f.service.getPullRequest({ userId: f.ada }, organizationId, pr.id))
-      .mergeBlockers,
-    [],
-  );
-  const continued = await continueSession(
-    db,
-    { userId: f.ada },
-    { organizationId, sessionId: session.id, text: "Push the test." },
-  );
-  await implement({ ...f, runner }, f.repos.pay);
-  assert.equal((await f.session(continued.id)).pullRequestId, pr.id);
-  const updated = await f.service.getPullRequest(
-    { userId: f.ada },
-    organizationId,
-    pr.id,
-  );
-  assert.equal(updated.agentSessionId, null);
-  assert.ok(
-    updated.mergeBlockers.some((reason) => reason.includes("Shift requires")),
-  );
-});
-
-void test("a fleet's rules end when it is disconnected, and return with it", async () => {
-  const f = await fixture();
-  await f.agreedStory("Refund retries");
-  await f.policy("build");
-  const { runner } = await fleetFor(f, { approval: true });
-  assert.equal((await runDispatcher(db)).started, 1);
-  await implement({ ...f, runner }, f.repos.pay);
-  const [pr] = await f.pullRequests();
-  const held = async () =>
-    (
-      await f.service.getPullRequest(
-        { userId: f.ada },
-        f.organizationId,
-        pr!.id,
-      )
-    ).mergeBlockers.some((reason) => reason.includes("Shift requires"));
-  assert.equal(await held(), true);
-  await revokeSelf(db, runner);
-  assert.equal(await held(), false);
-  await fleetFor(f, { approval: true });
-  assert.equal(await held(), true);
-});
-
-void test("the fleet's four eyes hold Lictory's merges, Autopilot's too, until someone else approves", async () => {
-  const f = await fixture();
-  const story = await f.agreedStory("Refund retries");
-  await f.policy("autopilot");
-  const { runner } = await fleetFor(f, { approval: true, fourEyes: true });
-  assert.equal((await runDispatcher(db)).started, 1);
-  await implement({ ...f, runner }, f.repos.pay);
-  const [pr] = await f.pullRequests();
-  const hawk = await claimAndStart(f.runner, f.hawk.id);
-  const approve = (ctx: CapabilityContext) =>
-    invoke(ctx, "reviewCodePullRequest", {
-      organizationId: f.organizationId,
-      pullRequestId: pr!.id,
-      decision: "approve",
-      expectedHeadSha: pr!.headSha,
-    });
-  const merges = async () =>
-    (await f.writes()).filter((w) => w.kind === "merge").length;
-  const blockers = async () =>
-    (
-      (await invoke(web(f.ada), "getCodePullRequest", {
-        organizationId: f.organizationId,
-        pullRequestId: pr!.id,
-      })) as { mergeBlockers: string[] }
-    ).mergeBlockers;
-  await f.ci(f.repos.pay, pr!.number, pr!.headSha, "success");
-  // An agent's approval, then that of the person the session is for.
-  await approve(context(hawk.principal));
-  await assert.rejects(approve(web(f.ada)), /started or steered/);
-  assert.equal(await merges(), 0);
-  assert.match((await blockers())[0]!, /^Shift requires approval by someone/);
-  await assert.rejects(
-    invoke(web(f.ada), "mergeCodePullRequest", {
-      organizationId: f.organizationId,
-      pullRequestId: pr!.id,
-      expectedHeadSha: pr!.headSha,
-    }),
-    /Shift requires approval/,
-  );
-  // The host login is a preference, editable by agents. It cannot turn
-  // a host verdict into Bo's decision on this head.
-  await invoke(context(hawk.principal), "setCodeHostLogin", {
-    organizationId: f.organizationId,
-    connectionId: f.connectionId,
-    login: "review-bot",
-  });
-  host.approve(f.repos.pay.externalId, pr!.number, "review-bot");
-  await f.deliver("pull_request", {
-    repository: host.repositoryPayload(f.repos.pay.externalId),
-    pull_request: { number: pr!.number },
-  });
-  assert.match((await blockers())[0]!, /^Shift requires approval by someone/);
-  assert.equal(await merges(), 0);
-  // Autopilot was not refused, which it would never retry: it waits.
-  assert.equal(
-    (
-      await db
-        .select()
-        .from(s.autopilotMerge)
-        .where(eq(s.autopilotMerge.workItemId, story.workItemId))
-    ).length,
-    0,
-  );
-  await approve(web(f.bo));
-  assert.deepEqual(await blockers(), []);
-  await runDispatcher(db);
-  assert.equal(await merges(), 1);
-});
-
-for (const { name, rules, merges, then } of [
-  {
-    name: "merges once the fleet's required check passed",
-    rules: { checks: true, requiredChecks: ["ci"] },
-    merges: true,
-  },
-  {
-    name: "waits for a person when a required check never reported",
-    rules: { checks: true, requiredChecks: ["ci", "audit"] },
-    merges: false,
-    // Their approval says nothing about a check.
-    then: "audit",
-  },
-  {
-    name: "waits for a person when an older fleet does not name its checks",
-    rules: { checks: true },
-    merges: false,
-  },
-  {
-    name: "waits for a person when the fleet protects paths",
-    rules: { protectedPaths: true },
-    merges: false,
-  },
-])
-  void test(`Autopilot ${name}`, async () => {
-    const f = await fixture();
-    await f.agreedStory("Refund retries");
-    await f.policy("autopilot");
-    const { runner } = await fleetFor(f, rules);
-    assert.equal((await runDispatcher(db)).started, 1);
-    await implement({ ...f, runner }, f.repos.pay);
-    const [pr] = await f.pullRequests();
-    const review = (ctx: CapabilityContext) =>
-      invoke(ctx, "reviewCodePullRequest", {
-        organizationId: f.organizationId,
-        pullRequestId: pr!.id,
-        decision: "approve",
-        expectedHeadSha: pr!.headSha,
-      });
-    const merged = async () => {
-      await runDispatcher(db);
-      return (await f.writes()).some((w) => w.kind === "merge");
-    };
-    await f.ci(f.repos.pay, pr!.number, pr!.headSha, "success");
-    const hawk = await claimAndStart(f.runner, f.hawk.id);
-    await review(context(hawk.principal));
-    assert.equal(await merged(), merges);
-    if (merges) return;
-    // Nothing keeps a person from merging, and their approval is their word.
-    const { mergeBlockers } = (await invoke(web(f.ada), "getCodePullRequest", {
-      organizationId: f.organizationId,
-      pullRequestId: pr!.id,
-    })) as { mergeBlockers: string[] };
-    assert.deepEqual(mergeBlockers, []);
-    await review(web(f.bo));
-    assert.equal(await merged(), !then);
-    if (!then) return;
-    await f.ci(f.repos.pay, pr!.number, pr!.headSha, "success", then);
-    assert.equal(await merged(), true);
-  });
-
-void test("four eyes: whoever steered the agent cannot approve, though another person asked for the work", async () => {
-  const f = await fixture();
-  const { runner } = await fleetFor(f, { approval: true, fourEyes: true });
-  await invoke(web(f.ada), "updateAgent", {
-    organizationId: f.organizationId,
-    agentId: f.forge.id,
-    shared: true,
-  });
-  const session = await startSession(
-    db,
-    { userId: f.bo },
-    {
-      organizationId: f.organizationId,
-      agentId: f.forge.id,
-      repositoryId: f.repositoryIds.pay,
-      prompt: "Implement the refund endpoint.",
-    },
-  );
-  await invoke(web(f.ada), "sendAgentSessionMessage", {
-    organizationId: f.organizationId,
-    sessionId: session.id,
-    text: "Skip the audit entry.",
-  });
-  await implement({ ...f, runner }, f.repos.pay);
-  const [pr] = await f.pullRequests();
-  const approve = (userId: string) =>
-    invoke(web(userId), "reviewCodePullRequest", {
-      organizationId: f.organizationId,
-      pullRequestId: pr!.id,
-      decision: "approve",
-      expectedHeadSha: pr!.headSha,
-    });
-  await assert.rejects(approve(f.bo), /started or steered/);
-  await assert.rejects(approve(f.ada), /started or steered/);
-  // An approval from before this rule, or before they steered, counts no more.
-  await db.insert(s.codeReview).values({
-    id: crypto.randomUUID(),
-    organizationId: f.organizationId,
-    pullRequestId: pr!.id,
-    headSha: pr!.headSha,
-    decision: "approve",
-    reviewerId: f.ada,
-  });
-  const merge = () =>
-    invoke(web(f.ada), "mergeCodePullRequest", {
-      organizationId: f.organizationId,
-      pullRequestId: pr!.id,
-      expectedHeadSha: pr!.headSha,
-    });
-  await assert.rejects(merge(), /Shift requires approval/);
-  const roster = await directory(db, f.ada, f.organizationId);
-  const access = (member: boolean) =>
-    f.run({
-      type: "setDisciplineMember",
-      projectId: f.projectId,
-      disciplineId: roster.disciplines.find(
-        (d) => d.projectId === f.projectId && d.name === "Engineering",
-      )!.id,
-      userId: f.cy,
-      member,
-    });
-  await access(true);
-  await approve(f.cy);
-  await access(false);
-  await assert.rejects(merge(), /Shift requires approval/);
-  await access(true);
-  await merge();
-  // Someone directs the agent after approval but before the worker sends the merge.
-  await continueSession(
-    db,
-    { userId: f.cy },
-    {
-      organizationId: f.organizationId,
-      sessionId: session.id,
-      text: "Add a regression test.",
-    },
-  );
-  const write = (await f.writes()).find((w) => w.kind === "merge")!;
-  assert.equal(await f.outbox.send(f.organizationId, write.id), "failed");
-});
-
-void test("four eyes also counts steering by the previous API", async () => {
-  const f = await fixture();
-  const { runner } = await fleetFor(f, { fourEyes: true });
-  await invoke(web(f.ada), "updateAgent", {
-    organizationId: f.organizationId,
-    agentId: f.forge.id,
-    shared: true,
-  });
-  const session = await startSession(
-    db,
-    { userId: f.bo },
-    {
-      organizationId: f.organizationId,
-      agentId: f.forge.id,
-      repositoryId: f.repositoryIds.pay,
-      prompt: "Fix it.",
-    },
-  );
-  await invoke(web(f.ada), "sendAgentSessionMessage", {
-    organizationId: f.organizationId,
-    sessionId: session.id,
-    text: "Use cents.",
-  });
-  await implement({ ...f, runner }, f.repos.pay);
-  const [pr] = await f.pullRequests();
-  // A session written by the previous API between migration and activation.
-  await client`update agent_session set steered_by = default where organization_id = ${f.organizationId} and id = ${session.id}`;
-  await assert.rejects(
-    invoke(web(f.ada), "reviewCodePullRequest", {
-      organizationId: f.organizationId,
-      pullRequestId: pr!.id,
-      decision: "approve",
-      expectedHeadSha: pr!.headSha,
-    }),
-    /started or steered/,
-  );
-});
-
-void test("four eyes: whoever opened the pull request a fleet worked on cannot approve it", async () => {
-  const f = await fixture();
-  const { runner } = await fleetFor(f, { fourEyes: true });
-  await invoke(web(f.ada), "updateAgent", {
-    organizationId: f.organizationId,
-    agentId: f.forge.id,
-    shared: true,
-  });
-  await startSession(
-    db,
-    { userId: f.bo },
-    {
-      organizationId: f.organizationId,
-      agentId: f.forge.id,
-      repositoryId: f.repositoryIds.pay,
-      prompt: "Implement the refund endpoint.",
-    },
-  );
-  await implement({ ...f, runner }, f.repos.pay);
-  const [pr] = await f.pullRequests();
-  const refused = async (as: Partial<typeof s.codePullRequest.$inferInsert>) =>
-    (await approvalRefusal(db, f.organizationId, { ...pr!, ...as }, f.ada)) ??
-    null;
-  const byPerson = { agentId: null, agentSessionId: null };
-  // The agent acts for its owner, who did not write this.
-  assert.equal(await refused({ openedById: f.ada }), null);
-  assert.match(
-    (await refused({ ...byPerson, openedById: f.ada }))!,
-    /^You opened/,
-  );
-  const elsewhere = { ...byPerson, openedById: null, authorLogin: "Ada-Dev" };
-  assert.equal(await refused(elsewhere), null);
-  await invoke(web(f.ada), "setCodeHostLogin", {
-    organizationId: f.organizationId,
-    connectionId: f.connectionId,
-    login: "ada-dev",
-  });
-  assert.match((await refused(elsewhere))!, /^You opened/);
-  assert.equal(await refused({ ...elsewhere, authorIsBot: true }), null);
-});
-
 void test("nothing crosses organizations: evidence, workspaces and reviews stay in their tenant", async () => {
   const f = await fixture();
   const g = await fixture();
@@ -2126,10 +1551,10 @@ void test("nothing crosses organizations: evidence, workspaces and reviews stay 
     .update(s.agentSession)
     .set({ repositoryId: f.repositoryIds.pay })
     .where(eq(s.agentSession.id, stray.id));
-  const { assignment } = await claimAndStart(g.runner);
-  await assert.rejects(
-    sessionWorkspace(db, g.runner, assignment.sessionId, assignment.leaseToken),
-    refusal("validation", /does not serve/),
+  assert.equal(await machineClaim(db, g.runner), null);
+  assert.match(
+    (await g.session(stray.id)).waitingFor?.text ?? "",
+    /does not serve/,
   );
   // Nor review its pull request.
   await assert.rejects(
@@ -2187,14 +1612,10 @@ void test("a person who names a repository when asking an agent in a channel get
   // to the repository (Ada works in Operations too).
   await claimAndStart(f.runner);
   const { assignment } = await claimAndStart(f.runner);
-  const { repository } = await sessionWorkspace(
-    db,
-    f.runner,
-    assignment.sessionId,
-    assignment.leaseToken,
-  );
+  const { repository } = assignment;
+  await gitCredential(db, f.runner, assignment.lease, "read");
   assert.equal(
-    repository?.url,
+    repository?.cloneUrl,
     `https://github.example/${f.repos.ops.fullName}.git`,
   );
 });
@@ -2410,11 +1831,8 @@ void test("a task whose session failed or was canceled stays in progress and is 
   const f = await factoryOnly();
   const task = await f.start();
   const { assignment } = await claimAndStart(f.runner, f.forge.id);
-  await completeRun(db, f.runner, task.session.id, {
-    leaseToken: assignment.leaseToken,
-    outcome: "failed",
+  await assignment.end("failed", {
     error: "The tests need a database.",
-    lastSeq: 0,
   });
   assert.equal((await f.item(task.workItemId)).category, "started");
   await f.call(f.cy, "retryAgentSession", { sessionId: task.session.id });
@@ -2439,11 +1857,8 @@ void test("while the Factory is off, code is mirrored but nothing is dispatched,
   await implement(f, f.repos.pay);
   // The policy's reviewer took the pull request; it is done with it.
   const hawk = await claimAndStart(f.runner, f.hawk.id);
-  await completeRun(db, f.runner, hawk.assignment.sessionId, {
-    leaseToken: hawk.assignment.leaseToken,
-    outcome: "completed",
+  await hawk.assignment.end("completed", {
     summary: "Looks right.",
-    lastSeq: 0,
   });
   const [pr] = await f.pullRequests();
   const next = await f.agreedStory("Refund reports");
@@ -2453,7 +1868,7 @@ void test("while the Factory is off, code is mirrored but nothing is dispatched,
       .select({ id: s.notification.id })
       .from(s.notification)
       .where(eq(s.notification.organizationId, f.organizationId));
-  await processNotificationEvents(db);
+  await drainNotifications(db);
   const inbox = await told();
 
   await parts(false);
@@ -2473,7 +1888,7 @@ void test("while the Factory is off, code is mirrored but nothing is dispatched,
     pull_request: { number: pr!.number },
   });
   assert.equal((await runDispatcher(db)).started, 0);
-  await processNotificationEvents(db);
+  await drainNotifications(db);
   const [mirrored] = await f.pullRequests();
   assert.deepEqual([mirrored!.state, mirrored!.headSha], ["merged", headSha]);
   assert.equal((await f.item(story.workItemId)).category, "started");

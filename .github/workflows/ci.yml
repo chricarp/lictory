@@ -6,7 +6,7 @@ name: CI
 #   Domain tests    bun test against PostgreSQL         (unless prose only)
 #   Browser smoke   the @smoke critical journeys        (when apps change)
 #   Laptop trial    deploy/try.sh on the newest stable  (when it changes)
-#   Client packages runner and desktop app, every OS    (when they change)
+#   Client packages machine and desktop app, every OS    (when they change)
 #
 # Every tier is split across parallel jobs so the slowest job, not the sum,
 # sets the duration: lint runs as three jobs over disjoint paths, domain test
@@ -302,7 +302,7 @@ jobs:
   # and the whole set checked against the release contract. A nightly-shaped
   # version, because the version injection accepts only release versions.
   clients:
-    name: Runner and desktop packages
+    name: Machine and desktop packages
     needs: changes
     if: needs.changes.outputs.clients == 'true' && needs.changes.outputs.draft != 'true'
     permissions:
@@ -345,7 +345,7 @@ jobs:
             [ "$UNIT" != true ] || deferred+=("domain tests")
             [ "$E2E" != true ] || deferred+=("browser smoke workflows")
             [ "$TRIAL" != true ] || deferred+=("the laptop trial")
-            [ "$CLIENTS" != true ] || deferred+=("runner and desktop packages")
+            [ "$CLIENTS" != true ] || deferred+=("machine and desktop packages")
           fi
           if [ "${#deferred[@]}" -gt 0 ]; then
             tiers=$(printf '%s and ' "${deferred[@]}")

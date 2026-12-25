@@ -50,6 +50,10 @@ const steps = [
   { name: "install", command: ["bun", "install", "--frozen-lockfile"] },
   { name: "audit", command: ["bun", "audit", "--audit-level=high"] },
   { name: "check", command: ["bun", "run", "check"] },
+  {
+    name: "machine",
+    command: ["bun", "run", "--cwd", "apps/machine", "build"],
+  },
   { name: "db:check", command: ["bun", "run", "db:check"] },
   { name: "db:migrate", command: ["bun", "run", "db:migrate"] },
   { name: "test:domain", command: ["bun", "run", "test:domain"] },

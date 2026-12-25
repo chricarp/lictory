@@ -13,7 +13,6 @@ import {
   linkedProjectIds,
 } from "@lictory/core/code/access";
 import { createConnections } from "@lictory/core/code/connections";
-import { fleetRequirements } from "@lictory/core/code/fleet-rules";
 import { mergeBlockers } from "@lictory/core/code/merge-rules";
 import type {
   CodeMergeMethod,
@@ -81,8 +80,6 @@ export type PullRequestEvidence = {
   agentId: string | null;
   agentSessionId: string | null;
   mergeable: boolean | null;
-  // What the fleet that made it still requires before Autopilot merges.
-  fleetBlocker: string | null;
   connectionId: string;
   checks: CheckEvidence;
   // For a head with no reported check: whether its repository ever reported
@@ -172,7 +169,6 @@ function claimsEvidence(
         : pr.draft || pr.reviewDecision === "changes_requested"
           ? false
           : pr.mergeable,
-    fleetBlocker: pr.fleetBlocker,
     number: pr.number,
     openedByAgent: Boolean(pr.agentSessionId ?? pr.agentId),
     authorId:
@@ -288,13 +284,10 @@ export function createCodeEvidence(db: Database | Tx) {
       connectionId: string;
     })[],
   ): Promise<PullRequestEvidence[]> => {
-    const [checks, fleet] = await Promise.all([
-      checksFor(
-        organizationId,
-        prs.map((p) => ({ repositoryId: p.repositoryId, sha: p.headSha })),
-      ),
-      fleetRequirements(db, organizationId, prs),
-    ]);
+    const checks = await checksFor(
+      organizationId,
+      prs.map((p) => ({ repositoryId: p.repositoryId, sha: p.headSha })),
+    );
     // Rare, so read apart: a head the host reported no checks for.
     const unreported = prs.filter(
       (p) => !checks.get(`${p.repositoryId}:${p.headSha}`)?.runs.length,
@@ -329,7 +322,6 @@ export function createCodeEvidence(db: Database | Tx) {
       agentId: p.agentId,
       agentSessionId: p.agentSessionId,
       mergeable: p.mergeable,
-      fleetBlocker: fleet.get(p.id)?.autopilot ?? null,
       connectionId: p.connectionId,
       checks: checkEvidence(
         p.headSha,
@@ -617,7 +609,7 @@ export type SessionWorkspace = {
   credential: SessionCredential;
 };
 
-// For the runner protocol: the session's person must be able to work with
+// For the machine protocol: the session's person must be able to work with
 // the repository's code. The credential is minted per session (GitHub App
 // installation tokens, Bitbucket OAuth tokens) or is the stored token, which
 // `credential.longLived` flags so the UI can warn.
@@ -814,41 +806,6 @@ export async function sessionRepository(
     );
   return row ?? null;
 }
-
-// Every repository linked to a project of the organization: what a fleet may
-// be sent to work in.
-export const linkedRepositories = (db: Database | Tx, organizationId: string) =>
-  db
-    .selectDistinct({
-      url: s.codeRepository.cloneUrl,
-      baseBranch: s.codeRepository.defaultBranch,
-    })
-    .from(s.codeRepositoryProject)
-    .innerJoin(
-      s.codeRepository,
-      and(
-        eq(
-          s.codeRepository.organizationId,
-          s.codeRepositoryProject.organizationId,
-        ),
-        eq(s.codeRepository.id, s.codeRepositoryProject.repositoryId),
-      ),
-    )
-    .innerJoin(
-      s.codeConnection,
-      and(
-        eq(s.codeConnection.organizationId, s.codeRepository.organizationId),
-        eq(s.codeConnection.id, s.codeRepository.connectionId),
-      ),
-    )
-    .where(
-      and(
-        eq(s.codeRepositoryProject.organizationId, organizationId),
-        isNull(s.codeConnection.archivedAt),
-      ),
-    )
-    .orderBy(asc(s.codeRepository.cloneUrl))
-    .limit(500);
 
 // The repository a project works in when it has exactly one linked (on a
 // connection that is not archived); null for none or several.

@@ -1,16 +1,6 @@
 import { createHash, randomBytes } from "node:crypto";
-import {
-  and,
-  desc,
-  eq,
-  inArray,
-  isNotNull,
-  isNull,
-  or,
-  sql,
-} from "drizzle-orm";
+import { and, desc, eq, inArray, isNull, or, sql } from "drizzle-orm";
 import * as s from "@lictory/core/db/schema";
-import { requireMachine } from "@lictory/core/factory/runners";
 import { recordAuditEvent } from "@lictory/core/domain/audit";
 import { DomainError } from "@lictory/core/domain/errors";
 import {
@@ -21,7 +11,6 @@ import {
 } from "@lictory/core/domain/service";
 import {
   agentEntity,
-  fleetAgentOf,
   SESSION_LIMITS,
   type SteeringVersion,
 } from "@lictory/core/factory/entities";
@@ -53,13 +42,10 @@ export type AgentInput = {
   homeProjectId?: string | null;
   homeTeamId?: string | null;
   avatar?: string | null;
-  // `runner`: a harness on a runner; `hosted`: in Lictory itself (its
+  // `runner`: a harness on a machine; `hosted`: in Lictory itself (its
   // worker, with Lictory's capabilities as tools); `external`: an MCP client.
   kind: "runner" | "hosted" | "external";
   harness?: HarnessId | null;
-  // Instead of a harness and a model: the one agent of a fleet it points at
-  // (`FleetReport`), which has its own of both, its limits and its machines.
-  fleetAgentId?: string | null;
   model?: string | null;
   // The first steering (version 1). Later changes go through
   // setAgentSteering, which versions them.
@@ -75,9 +61,6 @@ function requireAgent<T>(row: T | undefined): T {
   return row;
 }
 
-// What runs an agent: a harness (with a model, on any runner that has it or
-// the one it names) or one agent of a fleet, never both. Choosing one drops
-// the other.
 function engineOf(
   kind: string,
   input: Partial<AgentInput>,
@@ -86,18 +69,10 @@ function engineOf(
   const model = input.model === undefined ? current?.model : input.model;
   const none = {
     harness: null,
-    fleetAgentId: null,
     model: kind === "external" ? null : present(model),
     defaultRunnerId: null,
   };
   if (kind !== "runner") return none;
-  const fleetAgentId =
-    input.fleetAgentId === undefined
-      ? input.harness
-        ? null
-        : (current?.fleetAgentId ?? null)
-      : input.fleetAgentId;
-  if (fleetAgentId) return { ...none, fleetAgentId, model: null };
   return {
     ...none,
     harness: (input.harness === undefined
@@ -118,42 +93,17 @@ async function validate(
   current?: AgentRow,
 ) {
   const kind = input.kind ?? (current?.kind as AgentInput["kind"]);
-  const { harness, fleetAgentId } = engineOf(kind, input, current);
+  const { harness } = engineOf(kind, input, current);
   if (kind === "hosted" && input.defaultRunnerId)
     throw new DomainError(
       "validation",
       "An agent that works in Lictory runs on no machine. Choose “On a machine” to pick one.",
     );
-  if (kind === "runner" && !harness && !fleetAgentId)
+  if (kind === "runner" && !harness)
     throw new DomainError(
       "validation",
       "Choose the harness that runs this agent on a machine.",
     );
-  if (fleetAgentId && fleetAgentId !== current?.fleetAgentId) {
-    // The owner may use what the organization's runners offer, and their own.
-    const ownerId = current?.ownerId ?? userId;
-    const fleets = await tx
-      .select({ fleet: s.runner.fleet, ownerId: s.runner.ownerId })
-      .from(s.runner)
-      .where(
-        and(
-          eq(s.runner.organizationId, organizationId),
-          isNull(s.runner.revokedAt),
-          isNotNull(s.runner.fleet),
-        ),
-      );
-    if (
-      !fleets.some(
-        (r) =>
-          (!r.ownerId || r.ownerId === ownerId) &&
-          fleetAgentOf(r, { fleetAgentId }),
-      )
-    )
-      throw new DomainError(
-        "validation",
-        "No machine offers that agent. Choose one of those the machine lists.",
-      );
-  }
   if (harness && !(harnessIds as readonly string[]).includes(harness))
     throw new DomainError("validation", "Unknown harness.");
   if (input.handle !== undefined) {
@@ -211,18 +161,18 @@ async function validate(
     throw new DomainError("validation", "Keep the role under 60 characters.");
   if (input.defaultRunnerId) {
     const [found] = await tx
-      .select({ fleet: s.runner.fleet })
+      .select({ id: s.runner.id })
       .from(s.runner)
       .where(
         and(
           eq(s.runner.organizationId, organizationId),
           eq(s.runner.id, input.defaultRunnerId),
+          eq(s.runner.hosted, false),
           isNull(s.runner.revokedAt),
         ),
       );
     if (!found)
       throw new DomainError("validation", "That machine is unavailable.");
-    requireMachine(found);
   }
   return resolveHome(tx, organizationId, input, current);
 }
@@ -384,7 +334,6 @@ export async function insertAgent(
     detail: {
       kind: row!.kind,
       harness: row!.harness,
-      ...(row!.fleetAgentId ? { fleetAgentId: row!.fleetAgentId } : {}),
       access: row!.access,
       projectIds: row!.projectIds,
       homeProjectId: row!.homeProjectId,
@@ -427,11 +376,7 @@ export async function updateAgent(
     const current = await lockAgent(tx, organizationId, agentId);
     const kind = changes.kind ?? current.kind;
     const engine = engineOf(kind, changes, current);
-    // To another kind of runner too: its sessions may name a runner that
-    // will not take them any more.
-    const moved =
-      kind !== current.kind ||
-      Boolean(engine.fleetAgentId) !== Boolean(current.fleetAgentId);
+    const moved = kind !== current.kind;
     if (current.ownerId !== userId)
       throw new DomainError(
         "forbidden",
@@ -556,15 +501,6 @@ export async function updateAgent(
       detail: {
         ...(kind !== current.kind
           ? { kind: { from: current.kind, to: row!.kind } }
-          : {}),
-        // It is another agent that works from now on.
-        ...(row!.fleetAgentId !== current.fleetAgentId
-          ? {
-              fleetAgentId: {
-                from: current.fleetAgentId,
-                to: row!.fleetAgentId,
-              },
-            }
           : {}),
         ...(scopeChanged
           ? {

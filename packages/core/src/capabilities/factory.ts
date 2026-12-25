@@ -91,9 +91,9 @@ const actor = (ctx: CapabilityContext) => ({
   agent: ctx.principal.agent ?? null,
 });
 
-const agentsWhere = "Factory → Agents";
-const connectionWhere = "Factory → Agents → the agent's Connection";
-const runnersWhere = "Factory → Machines";
+const agentsWhere = "Agents";
+const connectionWhere = "Agents → the agent's Connection";
+const runnersWhere = "Machines";
 const sessionId = id.describe("Agent session id (see listAgentSessions).");
 const agentId = id.describe("Agent id (see listAgents).");
 
@@ -124,14 +124,6 @@ const agentFields = {
     .describe("Its home team; the team's project comes with it."),
   avatar: z.string().max(40).nullable().optional(),
   harness: z.enum(harnessIds).nullable().optional(),
-  fleetAgentId: z
-    .string()
-    .max(160)
-    .nullable()
-    .optional()
-    .describe(
-      "Instead of a harness and model: the id of an agent a machine offers (see listRunners). Only that agent runs its sessions.",
-    ),
   model: z.string().trim().max(120).nullable().optional(),
   access: z.enum(["read", "write"]),
   projectIds: z.array(id).max(50).nullable().optional(),
@@ -139,7 +131,7 @@ const agentFields = {
   defaultRunnerId: id.nullable().optional(),
 };
 
-const responsibilitiesWhere = "Factory → Agents → the agent → Responsibilities";
+const responsibilitiesWhere = "Agents → the agent → Responsibilities";
 const responsibilityId = id.describe(
   "Responsibility id (see listResponsibilities).",
 );
@@ -186,7 +178,7 @@ const listAgentsCapability = defineCapability({
   name: "listAgents",
   title: "List agents",
   description:
-    "The organization's agents: name, @handle, role, home (organization, project or team), owner (the accountable person), current steering and its version, kind (`runner` agents run a harness on a machine; hosted agents work in Lictory itself, with Lictory's operations as their tools and nothing to install; external agents are MCP clients with their own token), harness and model, scope (read or write, optional project allowlist) and whether other members may start sessions with it.",
+    "The organization's agents: name, @handle, role, home (organization, project or team), owner (the accountable person), current steering and its version, where they work (on a machine, in Lictory or through an external MCP client), harness and model, scope (read or write, optional project allowlist) and whether other members may start sessions with it.",
   kind: "query",
   surfaces: everywhere,
   input: z.object({ organizationId, includeArchived: z.boolean().optional() }),
@@ -241,7 +233,7 @@ const createAgentCapability = defineCapability({
     );
     ctx.effects.track("agent_created", {
       kind: hired.agent.kind,
-      harness: hired.agent.fleetAgentId ? "fleet" : hired.agent.harness,
+      harness: hired.agent.harness,
       ...(input.roleTemplate ? { role: input.roleTemplate } : {}),
       responsibilities: hired.responsibilities.length,
     });
@@ -253,7 +245,7 @@ const updateAgentCapability = defineCapability({
   name: "updateAgent",
   title: "Update agent",
   description:
-    "Change an agent you own: its name, handle, role, home, where it works (`hosted` in Lictory or on a machine, `runner`, once it has no sessions in progress), harness, model, scope or the limits of its sessions on machines. Its steering changes with setAgentSteering.",
+    "Change an agent you own: its name, handle, role, home, where it works (in Lictory or on a machine once it has no sessions in progress), harness, model, scope or the limits of its sessions on machines. Its steering changes with setAgentSteering.",
   kind: "command",
   surfaces: webOnly,
   humanOnly: { reason: "membership", where: agentsWhere },
@@ -327,7 +319,7 @@ const listAgentActivityCapability = defineCapability({
   surfaces: webOnly,
   humanOnly: {
     reason: "audit",
-    where: "Factory → Agents → the agent → Recent activity",
+    where: "Agents → the agent → Recent activity",
   },
   input: z.object({
     organizationId,
@@ -355,7 +347,7 @@ const setAgentSteeringCapability = defineCapability({
   surfaces: webOnly,
   humanOnly: {
     reason: "steering",
-    where: "Factory → Agents → the agent → Steering",
+    where: "Agents → the agent → Steering",
   },
   input: z.object({
     organizationId,
@@ -590,17 +582,13 @@ const createRunnerRegistrationCapability = defineCapability({
   name: "createRunnerRegistration",
   title: "Create machine registration token",
   description:
-    "A one-time token, valid for an hour, that `lictory-runner register` exchanges for a machine credential. Organization machines need an administrator; personal machines only run your own agents.",
+    "A one-time token, valid for an hour, that `lictory-machine connect` exchanges for a machine credential. Organization machines need an administrator; personal machines only run your own agents.",
   kind: "command",
   surfaces: webOnly,
   humanOnly: { reason: "credentials", where: runnersWhere },
   input: z.object({
     organizationId,
     personal: z.boolean(),
-    machine: z
-      .boolean()
-      .optional()
-      .describe("For `lictory-machine enroll` instead."),
   }),
   async run(ctx, input) {
     assertPerson(ctx.principal.agent, "connecting a machine");
@@ -745,7 +733,7 @@ const startSessionCapability = defineCapability({
   name: "startAgentSession",
   title: "Start agent session",
   description:
-    "Ask an agent that works on machines to do a task. It is queued until a machine that may run the agent claims it. `prompt` says what to do; `workItemId` names the work item (its key becomes the default branch); `repositoryUrl` (https or ssh, no credentials) and `baseBranch` say where the code is. You need to own the agent or the agent must be shared. With `channelId` (and optionally `threadRootMessageId`) the session's live card, its approval requests and the agent's answers are posted in that thread, and replies there by you or the agent's owner steer it; you must be able to post in the channel. Retrying with the same `mutationId` returns the same session.",
+    "Ask an agent to do a task. Hosted agents work in Lictory. Coding agents wait for a repository and an available machine. `prompt` says what to do; `workItemId` names the work item (its key becomes the default branch); `repositoryUrl` (https or ssh, no credentials) and `baseBranch` say where the code is. You need to own the agent or the agent must be shared. With `channelId` (and optionally `threadRootMessageId`) the session's live card, its approval requests and the agent's answers are posted in that thread, and replies there by you or the agent's owner steer it; you must be able to post in the channel. Retrying with the same `mutationId` returns the same session.",
   kind: "command",
   surfaces: everywhere,
   idempotent: true,

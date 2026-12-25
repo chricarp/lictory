@@ -1,7 +1,6 @@
 import { and, asc, desc, eq, lt, or, sql } from "drizzle-orm";
 import * as s from "@lictory/core/db/schema";
 import { lock, type Database, type Tx } from "@lictory/core/domain/service";
-import { fleetRequirements } from "@lictory/core/code/fleet-rules";
 import { createConnections } from "@lictory/core/code/connections";
 import { apply } from "@lictory/core/code/ingest";
 import { writeCodeProjections } from "@lictory/core/code/projections";
@@ -92,7 +91,7 @@ export function createCodeOutbox(
     },
 
     async send(organizationId: string, writeId: string) {
-      const { claimed, blocker } = await db.transaction(async (tx) => {
+      const claimed = await db.transaction(async (tx) => {
         await lock(tx, organizationId);
         const [write] = await tx
           .update(s.codeWrite)
@@ -126,30 +125,9 @@ export function createCodeOutbox(
             writeIds: [write.id],
             ...(write.workItemId ? { workItemIds: [write.workItemId] } : {}),
           });
-        // Approval can go stale in the queue, including between retries.
-        let blocker = null;
-        if (write?.kind === "merge" && write.pullRequestId) {
-          const pulls = await tx
-            .select()
-            .from(s.codePullRequest)
-            .where(
-              and(
-                eq(s.codePullRequest.organizationId, organizationId),
-                eq(s.codePullRequest.id, write.pullRequestId),
-              ),
-            );
-          const required = (
-            await fleetRequirements(tx, organizationId, pulls)
-          ).get(write.pullRequestId);
-          blocker = write.idempotencyKey.startsWith("autopilot:")
-            ? required?.autopilot
-            : required?.merge;
-        }
-        return { claimed: write, blocker };
+        return write;
       });
       if (!claimed) return "skipped" as const;
-      if (blocker)
-        return settle(claimed, null, new CodeHostError("validation", blocker));
       const [context] = await db
         .select({ repository: s.codeRepository, connection: s.codeConnection })
         .from(s.codeRepository)

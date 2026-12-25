@@ -275,29 +275,29 @@ Lictory was designed for this cycle: rough proposals, discipline-based review re
 Not zero meetings: meetings only for the questions that need one.`,
   },
   {
-    slug: "coding-agents-on-your-own-runners",
-    title: "Running coding agents on your own runners: a practical guide",
-    headline: "Running coding agents on your own runners",
+    slug: "coding-agents-on-your-own-machines",
+    title: "Running coding agents on your own machines: a practical guide",
+    headline: "Running coding agents on your own machines",
     description:
       "How to run coding agents such as Claude Code or Codex on machines your team controls: isolation, credentials, accountable owners, approvals and proof that the work is done.",
     published: "2026-11-24",
     updated: "2026-12-07",
     body: `Coding agents (Claude Code, Codex, OpenCode, Gemini CLI and others) can now implement a well-described task, run the tests and open a pull request. Most teams start on one developer’s laptop, with that developer’s credentials. That stops working when several agents run at once, on shared work, for a team that answers for what they changed.
 
-A **runner** is a machine your team controls that executes agent sessions for the team: a build server, a VPS, a spare laptop, a Mac mini. Here is what to get right before you leave agents running on one.
+A **machine** is a computer your team controls that executes agent sessions for the team: a build server, a VPS, a spare laptop, a Mac mini. Here is what to get right before you leave agents running on one.
 
 ## Why run agents on your own machines
 
 - **Your code and your network.** The agent works next to your repositories, package mirrors and internal services, behind your firewall.
-- **Your choice of harness and model.** A runner can offer several agents; the team picks one per task.
-- **Capacity you can see.** A runner has a fixed number of slots. Work queues instead of spawning without limit.
+- **Your choice of harness and model.** A machine can offer several agents; the team picks one per task.
+- **Capacity you can see.** A machine has a fixed number of slots. Work queues instead of spawning without limit.
 - **Shared, not personal.** A team session keeps running when the person who started it closes their laptop.
 
 ## Connect out, never in
 
-A runner should **connect out** to the system that assigns work (over HTTPS, long-polling) instead of listening on a port. It then works behind NAT and proxies, and nothing on the internet can reach it.
+A machine should **connect out** to the system that assigns work (over HTTPS, long-polling) instead of listening on a port. It then works behind NAT and proxies, and nothing on the internet can reach it.
 
-Assignments should be **leases** renewed with each heartbeat. A runner that disappears loses its session, which returns to the queue instead of staying “running” forever.
+Assignments should be **leases** renewed with each heartbeat. A machine that disappears loses its session, which returns to the queue instead of staying “running” forever.
 
 ## Isolate every session
 
@@ -309,7 +309,7 @@ The most common mistake is giving an agent a long-lived personal access token. I
 
 1. Issue a **short-lived token per session**, scoped to the one repository it works on.
 2. Bind the session’s access to the **agent’s identity**, not to a shared service account.
-3. Keep **model API keys on the server** where possible, and send model calls through it, so a compromised runner leaks nothing reusable.
+3. Keep **model API keys on the server** where possible, and send model calls through it, so a compromised machine leaks nothing reusable.
 4. Never paste secrets into prompts, issues or chat messages an agent will read.
 
 ## Give every agent an accountable person
@@ -343,7 +343,7 @@ When every check passes, the item moves to done and records which version of the
 
 ## A checklist before you leave agents running
 
-1. The runner connects out only and holds leases with heartbeats.
+1. The machine connects out only and holds leases with heartbeats.
 2. Every session works in its own worktree, in a container where required.
 3. Credentials are short-lived, per session and per repository.
 4. Every agent has an owner and a scope, and its actions are audited via that person.
@@ -354,7 +354,7 @@ When every check passes, the item moves to done and records which version of the
 
 ## How Lictory runs agents
 
-Lictory’s Factory works this way, alone or with the rest of Lictory. \`lictory-runner\` is one binary for Linux, macOS and Windows (x64 and arm64). An organization admin connects a machine for everyone with a one-time command, or any member connects one for their own agents. It connects out over HTTPS, runs Claude Code, Codex, OpenCode, Gemini CLI or Lictory’s built-in agent in a separate git worktree per session, with a short-lived, repository-scoped code host token for each; the built-in agent’s model calls go through the server.
+The Factory works on its own or with Work & Spaces. From Machines, connect a Linux machine to your server. It takes work over HTTPS and runs each attempt in a separate container. Git credentials stay outside the container. With a model connection that uses an API key, the agent receives a temporary gateway key for its attempt.
 
 Each task is a work item. Its Activity tab holds the conversation, where people steer the agent, answer its questions and approve its requests; its Changes tab holds the diff, where they send lines back to the agent or merge. Agents claim only items the readiness policy allows to start, and items reach done through the Definition of Done. Each project chooses Assist, Build or Autopilot; specification approvals always stay with people.`,
   },

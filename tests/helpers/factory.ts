@@ -1,3 +1,4 @@
+import { addMachine } from "@lictory/core/factory/machines/machines.test-helper";
 import {
   addLink,
   Touched,
@@ -9,12 +10,6 @@ import * as s from "@lictory/core/db/schema";
 import { lock } from "@lictory/core/domain/service";
 import { recordSessionPullRequest } from "@lictory/core/factory/sessions";
 import { createAgent } from "@lictory/core/factory/agents";
-import {
-  authenticateRunner,
-  createRunnerRegistration,
-  heartbeat,
-  registerRunner,
-} from "@lictory/core/factory/runners";
 import { withDb, type Seeded } from "./seed";
 
 // What the Factory works with, without a machine or a code host: rows
@@ -40,35 +35,9 @@ export async function seedAgent(
 // A machine that said it is online once: enough to take sessions for the
 // next minute.
 export async function seedMachine(seeded: Seeded, name: string) {
-  return withDb(async (db) => {
-    const { token } = await createRunnerRegistration(
-      db,
-      seeded.owner.id,
-      seeded.organizationId,
-      { personal: false },
-    );
-    const { credential } = await registerRunner(db, {
-      token,
-      name,
-      os: "linux",
-      arch: "x64",
-      version: "1",
-      harnesses: [{ id: "claude-code", version: "2.1.0" }],
-      maxSessions: 4,
-      isolation: "host",
-    });
-    const machine = (await authenticateRunner(db, credential))!;
-    await heartbeat(db, machine, {
-      os: "linux",
-      arch: "x64",
-      version: "1",
-      harnesses: [{ id: "claude-code", version: "2.1.0" }],
-      maxSessions: 4,
-      isolation: "host",
-      sessions: [],
-    });
-    return machine;
-  });
+  return withDb((db) =>
+    addMachine(db, seeded.organizationId, seeded.owner.id, { name }),
+  );
 }
 
 // A repository of a connected host, used by the seeded project. Nothing

@@ -1,49 +1,19 @@
-import { spawn, spawnSync, type ChildProcess } from "node:child_process";
-import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { machineFor } from "../helpers/machine";
 import { test, expect } from "@playwright/test";
 import { eq } from "drizzle-orm";
 import * as s from "@lictory/core/db/schema";
 import { createAgent } from "@lictory/core/factory/agents";
 import { createResponsibility } from "@lictory/core/factory/responsibilities";
-import { createRunnerRegistration } from "@lictory/core/factory/runners";
-import type { FakeScript } from "@lictory/runner/harness/fake";
 import { newPerson, seedWorkspace, signIn, withDb } from "../helpers/seed";
 
 // An agent's responsibilities (docs/internals/agents-at-work.md): its owner
 // gives it a standing task on a schedule, in place on the agent's page, and
-// runs it by hand. The run is a session on the owner's runner, started by
+// runs it by hand. The run is a session on the owner's machine, started by
 // the responsibility (with who set it), and the agent's page and the
 // Factory overview say when it runs next.
 
-const cli = join(process.cwd(), "apps", "runner", "src", "cli.ts");
-let runner: ChildProcess | undefined;
-let home: string | undefined;
-let output = "";
-
-test.afterEach(async ({}, info) => {
-  if (info.status !== info.expectedStatus)
-    console.log(`[runner output]\n${output}`);
-  const child = runner;
-  if (child?.exitCode === null) {
-    child.kill("SIGTERM");
-    await new Promise((resolve) => child.once("exit", resolve));
-  }
-  runner = undefined;
-  if (home) rmSync(home, { recursive: true, force: true });
-  home = undefined;
-  output = "";
-});
-
-const script: FakeScript = [
-  { say: "Reading yesterday's merged pull requests." },
-  { summary: "Posted the digest." },
-];
-
 test("an owner gives an agent a scheduled responsibility and runs it now", async ({
   page,
-  baseURL,
 }) => {
   const seeded = await seedWorkspace({
     name: "Duties",
@@ -59,25 +29,7 @@ test("an owner gives an agent a scheduled responsibility and runs it now", async
       access: "write",
     }),
   );
-  const { token } = await withDb((db) =>
-    createRunnerRegistration(db, seeded.owner.id, seeded.organizationId, {
-      personal: false,
-    }),
-  );
-  home = mkdtempSync(join(tmpdir(), "lictory-runner-e2e-"));
-  const scriptPath = join(home, "script.json");
-  writeFileSync(scriptPath, JSON.stringify(script));
-  const env = { ...process.env, LICTORY_RUNNER_HOME: home };
-  const registered = spawnSync(
-    "bun",
-    [cli, "register", "--url", baseURL!, "--token", token, "--name", "duty"],
-    { env, encoding: "utf8" },
-  );
-  expect(registered.status, registered.stderr + registered.stdout).toBe(0);
-  runner = spawn("bun", [cli, "start", "--test-harness", scriptPath], { env });
-  runner.stdout?.on("data", (chunk: Buffer) => (output += chunk.toString()));
-  runner.stderr?.on("data", (chunk: Buffer) => (output += chunk.toString()));
-
+  const take = await machineFor(seeded);
   await signIn(page, seeded.owner.email);
   await page.goto(`/${seeded.slug}/factory/agents/${agent.id}`);
   const section = page.locator("#responsibilities");
@@ -113,24 +65,11 @@ test("an owner gives an agent a scheduled responsibility and runs it now", async
   await page.getByRole("link", { name: /Morning digest/ }).click();
   await expect(page).toHaveURL(/#responsibilities$/);
 
-  // Run it now (once the runner has said which harnesses it has): a session
-  // starts, started by the responsibility.
-  await expect
-    .poll(
-      () =>
-        withDb((db) =>
-          db
-            .select({ harnesses: s.runner.harnesses })
-            .from(s.runner)
-            .where(eq(s.runner.organizationId, seeded.organizationId))
-            .then((rows) => rows[0]?.harnesses?.length ?? 0),
-        ),
-      { timeout: 15_000 },
-    )
-    .toBeGreaterThan(0);
   await row.getByRole("button", { name: "Run now" }).click();
   const last = row.locator("[data-last-run]");
   await expect(last).toContainText("Ran", { timeout: 15_000 });
+  const attempt = await take();
+  await attempt.end("Posted the digest.");
   // Its runs list the same run, with its session.
   await row.getByRole("button", { name: "Runs of Morning digest" }).click();
   const runs = row.getByRole("list", { name: "Runs of Morning digest" });

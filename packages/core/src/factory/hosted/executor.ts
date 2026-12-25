@@ -56,17 +56,20 @@ import {
 } from "@lictory/core/factory/hosted/tools";
 import {
   limits,
-  runnerPhases,
+  hostedPhases,
   tokenCount,
   type SessionUsage,
 } from "@lictory/core/factory/protocol";
-import { heartbeat, type RunnerRow } from "@lictory/core/factory/runners";
 import {
-  appendRunnerEvents,
-  completeRun,
+  renewHostedLease,
+  type RunnerRow,
+} from "@lictory/core/factory/runners";
+import {
+  appendHostedEvents,
+  completeHostedRun,
   parkHostedSession,
   runUsage,
-  startRun,
+  startHostedRun,
 } from "@lictory/core/factory/sessions";
 import type { SessionRow } from "@lictory/core/factory/store";
 import { steeringText } from "@lictory/core/factory/agents";
@@ -76,8 +79,7 @@ import {
 } from "@lictory/core/connectors/tools";
 
 // Executes one hosted session for as long as it has work: Lictory's worker
-// acting as the organization's hosted runner, through the same functions a
-// runner's HTTP calls reach (start, events with their sequences, complete),
+// renews the lease and writes events in sequence,
 // so statuses, fencing, the log, approval requests, cards, threads and
 // notifications are the Factory's own (docs/internals/factory.md#hosted-sessions).
 //
@@ -165,20 +167,14 @@ export async function runHostedSession(
       if (done.signal.aborted) return;
       try {
         if (Date.now() - renewedAt > 30_000) {
-          const result = await heartbeat(db, runner, {
-            os: runner.os,
-            arch: runner.arch,
-            version: runner.version,
-            hostname: runner.hostname,
-            harnesses: [],
-            labels: runner.labels,
-            maxSessions: runner.maxSessions,
-            isolation: "host",
-            sessions: [{ sessionId, leaseToken }],
-          });
+          const held = await renewHostedLease(
+            db,
+            runner,
+            sessionId,
+            leaseToken,
+          );
           renewedAt = Date.now();
-          runner.lastSeenAt = new Date();
-          if (!result.leases[0]?.held) lost.abort(new Lost());
+          if (!held) lost.abort(new Lost());
         } else {
           const [row] = await db
             .select({
@@ -204,7 +200,7 @@ export async function runHostedSession(
     }
   })();
 
-  // Appends runner events with this attempt's sequences.
+  // Appends hosted events with this attempt's sequences.
   const write = async (
     events: { type: string; data: Record<string, unknown> }[],
   ) => {
@@ -217,7 +213,7 @@ export async function runHostedSession(
       data: event.data,
     }));
     try {
-      return await appendRunnerEvents(
+      return await appendHostedEvents(
         db,
         runner,
         sessionId,
@@ -237,7 +233,7 @@ export async function runHostedSession(
     text: { summary?: string; error?: string },
   ) => {
     try {
-      await completeRun(db, runner, sessionId, {
+      await completeHostedRun(db, runner, sessionId, {
         leaseToken,
         outcome,
         summary: text.summary?.slice(0, limits.text),
@@ -285,7 +281,7 @@ export async function runHostedSession(
   try {
     if (work.session.status === "assigned")
       try {
-        await startRun(db, runner, sessionId, leaseToken);
+        await startHostedRun(db, runner, sessionId, leaseToken);
       } catch (error) {
         if (isLeaseLost(error)) throw new Lost();
         throw error;
@@ -296,7 +292,7 @@ export async function runHostedSession(
       const run = state && rebuild(state);
       if (run && !run.pending.length && run.undelivered)
         await write([
-          { type: "status", data: { phase: runnerPhases.working } },
+          { type: "status", data: { phase: hostedPhases.working } },
         ]);
     }
     for (;;) {
@@ -334,7 +330,7 @@ export async function runHostedSession(
           {
             type: "status",
             data: {
-              phase: runnerPhases.awaitingMessage,
+              phase: hostedPhases.awaitingMessage,
               message: "Waiting for the next message.",
             },
           },

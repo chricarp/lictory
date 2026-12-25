@@ -652,7 +652,7 @@ export async function invoke(
       throw new CapabilityError(
         "forbidden",
         ctx.principal.agent
-          ? `${ctx.principal.agent.name} is read only. Its owner can give it read and write access in Factory → Agents → ${ctx.principal.agent.name} → Edit → Scope.`
+          ? `${ctx.principal.agent.name} is read only. Its owner can give it read and write access in Agents → ${ctx.principal.agent.name} → Edit → Scope.`
           : "This access token is read-only. Create a token with write access to make changes.",
       );
     let raw: unknown = rawInput ?? {};

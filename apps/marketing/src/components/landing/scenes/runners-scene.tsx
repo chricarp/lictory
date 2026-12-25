@@ -25,10 +25,10 @@ import {
 import "./runners-scene.css";
 
 /*
- * The Factory view: agent sessions on the team's own runners.
+ * The Factory view: agent sessions on the team's own machines.
  *
  * Story (what the system does, then one human answer): a queued session is
- * assigned to runner build-01 and starts. Atlas, Theo's agent, needs a
+ * assigned to machine build-01 and starts. Atlas, Theo's agent, needs a
  * permission it does not have and asks; the session waits, holding its
  * claim. Theo approves, the session resumes. Forge finishes and opens a
  * pull request. Plays once and rests on that result; Replay remounts it.
@@ -129,7 +129,7 @@ const SESSIONS: Session[] = [
     agent: "Forge",
     owner: "Priya",
     harness: "Claude Code",
-    runner: (beat) => (beat >= 1 ? "build-01" : "No runner yet"),
+    runner: (beat) => (beat >= 1 ? "build-01" : "No machine yet"),
     status: (beat) =>
       beat >= 2 ? "running" : beat >= 1 ? "assigned" : "queued",
     detail: (beat) =>
@@ -188,7 +188,7 @@ function StatusBadge({ status }: { status: Status }) {
 function Runners({ s }: { s: S }) {
   return (
     <aside className="rn-runners">
-      <div className="rn-section">Runners</div>
+      <div className="rn-section">Machines</div>
       {RUNNERS.map((runner) => (
         <div key={runner.name} className="rn-runner">
           <span className="rn-runner-icon">{runner.icon}</span>
@@ -213,7 +213,7 @@ function Runners({ s }: { s: S }) {
         </div>
       ))}
       <p className="rn-runners-note">
-        Outbound HTTPS only. Each session gets its own worktree and short-lived
+        Outbound HTTPS only. Each session gets its own container and short-lived
         credentials.
       </p>
     </aside>
@@ -261,7 +261,7 @@ function Sessions({ s, layout }: { s: S; layout: Layout }) {
                 <span className="rn-via">
                   {" "}
                   via {session.owner}
-                  {!wide && session.runner(s.beat) !== "No runner yet" ? (
+                  {!wide && session.runner(s.beat) !== "No machine yet" ? (
                     <>
                       {" "}
                       ·{" "}
@@ -279,7 +279,7 @@ function Sessions({ s, layout }: { s: S; layout: Layout }) {
                     align="start"
                     value={session.runner(s.beat)}
                     states={{
-                      "No runner yet": "—",
+                      "No machine yet": "—",
                       "build-01": "build-01",
                       "mac-mini": "mac-mini",
                     }}
@@ -352,7 +352,7 @@ function Scene({ s, layout }: { s: S; layout: Layout }) {
       {wide ? (
         <span className="rn-tabs">
           <span data-active>Sessions</span>
-          <span>Runners</span>
+          <span>Machines</span>
           <span>Agents</span>
         </span>
       ) : null}
@@ -374,7 +374,7 @@ export function RunnersScene() {
   return (
     <SceneFrame
       className="runners-scene"
-      label="The Factory view lists agent sessions on the team’s own runners. A queued session is assigned to runner build-01 and starts. Atlas, Theo’s agent, waits for approval to run a database migration; Theo approves and it resumes. Forge, Priya’s agent, completes and opens pull request 318 for review."
+      label="The Factory view lists agent sessions on the team’s own machines. A queued session is assigned to machine build-01 and starts. Atlas, Theo’s agent, waits for approval to run a database migration; Theo approves and it resumes. Forge, Priya’s agent, completes and opens pull request 318 for review."
     >
       {(run) => (
         <Stage<S>

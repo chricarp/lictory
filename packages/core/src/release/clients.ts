@@ -1,3 +1,4 @@
+import { releaseFile } from "@lictory/machine-protocol/releases";
 import { createHash } from "node:crypto";
 import { createReadStream } from "node:fs";
 import { readdir, readFile, writeFile } from "node:fs/promises";
@@ -6,21 +7,14 @@ import {
   checksumsName,
   checksumsSignatureName,
   latestDesktopInstallers,
-  runnerAsset,
-  runnerInstallers,
-  runnerTargets,
 } from "@lictory/core/release/downloads";
 
-// The client downloads of a release, next to its images: the lictory-runner
-// binaries with their installers, and the desktop app's installers with the
-// latest*.yml files electron-updater reads. The release workflows build them
+// Machine bundles and desktop installers with the latest*.yml files electron-updater reads. The release workflows build them
 // (.github/workflows/release-clients.yml), the publishing job writes
 // SHA256SUMS over them (`bun run release clients`), signs and attests it,
 // and `release publish` attaches them to the draft before publishing.
 //
-// Their names are a contract (downloads.ts): the add-runner dialog and the
-// installers download `releases/<tag>/download/<name>`, installed desktop
-// apps find their update through latest*.yml, and lictory.com/download links
+// Desktop apps find their update through latest*.yml, and lictory.com/download links
 // to `releases/latest/download/<name>` of the version-free installer copies.
 // See docs/operations/releases.md.
 
@@ -113,8 +107,7 @@ export function parseUpdateInfo(text: string): UpdateInfo {
 
 /**
  * Every client download of `version` in `directory`, checked before
- * anything is signed or attached: all six runner binaries and both
- * installers, every desktop installer under its contract name and its
+ * anything is signed or attached: the machine bundle, installer template and manifest, every desktop installer under its contract name and its
  * version-free copy, latest*.yml
  * files of this version whose files exist with the SHA-512 and size they
  * state, and nothing else (block maps only next to their installer). An
@@ -133,8 +126,9 @@ export async function clientAssets(
   const present = new Set(names);
   const installers = desktopInstallers(version);
   const expected = [
-    ...runnerTargets.map(runnerAsset),
-    ...Object.keys(runnerInstallers),
+    "machine.tar.gz",
+    "machine-release.json",
+    "machine-install.sh.in",
     ...Object.entries(installers).flatMap(([update, files]) => [
       update,
       ...files,
@@ -167,6 +161,18 @@ export async function clientAssets(
   // A version-free name serves the newest stable release's installer from
   // `releases/latest/download/`; it must be exactly this version's file.
   const sha256 = new Map(assets.map((asset) => [asset.name, asset.sha256]));
+  const machine = releaseFile.parse(
+    JSON.parse(await readFile(join(directory, "machine-release.json"), "utf8")),
+  );
+  if (
+    !machine.version.startsWith(version + "-") ||
+    !/^[a-f0-9]{12}$/.test(machine.version.slice(version.length + 1)) ||
+    !/@sha256:[a-f0-9]{64}$/.test(machine.image) ||
+    machine.sha256 !== sha256.get("machine.tar.gz")
+  )
+    throw new Error(
+      "Rebuild the machine bundle with this version and a pinned engine image.",
+    );
   for (const [name, versioned] of Object.entries(latestDesktopInstallers))
     if (sha256.get(name) !== sha256.get(versioned(version)))
       throw new Error(

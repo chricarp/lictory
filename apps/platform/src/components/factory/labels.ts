@@ -1,5 +1,4 @@
 import {
-  fleetAgentOf,
   type AgentEntity,
   type RunnerEntity,
 } from "@lictory/core/factory/entities";
@@ -14,21 +13,13 @@ export {
   statusTone,
 } from "@lictory/platform/lib/session-state";
 
-// What runs a runner agent: its harness, or the one agent of a fleet it
-// points at.
 export function engineLabel(
-  agent: Pick<AgentEntity, "harness" | "fleetAgentId">,
-  runners: readonly RunnerEntity[],
+  agent: Pick<AgentEntity, "harness">,
+  _runners?: readonly RunnerEntity[],
 ) {
-  if (!agent.fleetAgentId)
-    return agent.harness
-      ? (harnessLabels[agent.harness] ?? agent.harness)
-      : "External";
-  for (const runner of runners) {
-    const offered = !runner.revokedAt && fleetAgentOf(runner, agent);
-    if (offered) return `${offered.name} on ${runner.name}`;
-  }
-  return "On no connected machine";
+  return agent.harness
+    ? (harnessLabels[agent.harness] ?? agent.harness)
+    : "External";
 }
 
 export const osLabel = (os: string) =>

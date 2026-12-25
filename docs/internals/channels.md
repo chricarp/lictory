@@ -391,7 +391,7 @@ this is a data scope, off by default, not an AI switch. Otherwise
 embedded agent's surface withhold their text and files (`ai-access.ts`), so
 Slack content never reaches the AI provider. A person's own MCP client reads
 what the person reads. Any new feature that sends channel text to an AI
-provider (summaries, the Factory's built-in harness) must apply
+provider (summaries, hosted agents) must apply
 `intelligenceMayReadSlack` to Slack-written rows. The Factory does for the
 thread it quotes when a mention starts a session; the mention (and a
 steering reply) is the mapped person's own request to that agent and is

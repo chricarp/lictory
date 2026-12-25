@@ -1,3 +1,5 @@
+import { connectMachine } from "@lictory/core/factory/machine.test-helper";
+import { claim as machineClaim } from "@lictory/core/factory/machines/claim";
 import assert from "node:assert/strict";
 import { after, before, test } from "node:test";
 import { and, asc, eq } from "drizzle-orm";
@@ -26,15 +28,13 @@ import { resetClaimPorts } from "@lictory/core/claims/ports";
 import { registerAgentDirectory } from "@lictory/core/channels/agents";
 import { sessionCardId } from "@lictory/core/factory/thread-ids";
 import {
-  authenticateRunner,
   ensureHostedRunner,
-  registerRunner,
+  renewHostedLease,
 } from "@lictory/core/factory/runners";
 import {
-  appendRunnerEvents,
-  claimSession,
+  appendHostedEvents,
   recoverExpiredSessions,
-  startRun,
+  startHostedRun,
 } from "@lictory/core/factory/sessions";
 import type {
   AgentEntity,
@@ -659,7 +659,7 @@ void test("a stopped worker's session resumes from its log: safe calls run again
   // before recording their results.
   const first = (await nextHostedWork(db))!;
   assert.equal(first.session.id, session.id);
-  await startRun(db, first.runner, session.id, first.leaseToken);
+  await startHostedRun(db, first.runner, session.id, first.leaseToken);
   // The session's agent, as the executor acts.
   const principal: Principal = {
     userId: f.ada,
@@ -689,7 +689,7 @@ void test("a stopped worker's session resumes from its log: safe calls run again
     title: "Partial refunds",
     description: "",
   };
-  await appendRunnerEvents(db, first.runner, session.id, first.leaseToken, [
+  await appendHostedEvents(db, first.runner, session.id, first.leaseToken, [
     {
       seq: 1,
       type: "status",
@@ -726,6 +726,14 @@ void test("a stopped worker's session resumes from its log: safe calls run again
     .update(s.agentSession)
     .set({ leaseExpiresAt: new Date(Date.now() - 1000) })
     .where(eq(s.agentSession.id, session.id));
+  assert.equal(
+    await renewHostedLease(db, first.runner, session.id, first.leaseToken),
+    false,
+  );
+  await assert.rejects(
+    startHostedRun(db, first.runner, session.id, first.leaseToken),
+    /no longer holds/,
+  );
   await recoverExpiredSessions(db);
   assert.equal((await f.session(session.id)).status, "queued");
 
@@ -891,7 +899,7 @@ void test("without a usable model a hosted session fails before anything is sent
   }
 });
 
-void test("real runners never take hosted sessions, and Lictory never takes a runner's", async () => {
+void test("machines never take hosted sessions, and Lictory never takes a machine session", async () => {
   const f = await fixture();
   const { agent: forge } = (await invoke(web(f.ada), "createAgent", {
     organizationId: f.organizationId,
@@ -901,25 +909,10 @@ void test("real runners never take hosted sessions, and Lictory never takes a ru
     harness: "claude-code",
     access: "write",
   })) as { agent: AgentEntity };
-  const { token } = (await invoke(web(f.ada), "createRunnerRegistration", {
-    organizationId: f.organizationId,
-    personal: false,
-  })) as { token: string };
-  const registered = await registerRunner(db, {
-    os: "linux",
-    arch: "x64",
-    version: "0.1.0",
-    hostname: "build-1",
-    harnesses: [{ id: "claude-code", version: "2.1.0" }],
-    maxSessions: 4,
-    isolation: "host",
-    token,
-    name: "build-1",
-  });
-  const machine = (await authenticateRunner(db, registered.credential))!;
+  const machine = await connectMachine(db, f.organizationId, f.ada);
   const hostedSession = await f.start();
   // The machine has nothing it may take.
-  assert.equal(await claimSession(db, machine), null);
+  assert.equal(await machineClaim(db, machine), null);
   const { session: coding } = (await invoke(web(f.ada), "startAgentSession", {
     organizationId: f.organizationId,
     agentId: forge.id,
@@ -929,8 +922,8 @@ void test("real runners never take hosted sessions, and Lictory never takes a ru
   const taken = (await nextHostedWork(db))!;
   assert.equal(taken.session.id, hostedSession.id);
   assert.equal(await nextHostedWork(db), null);
-  const lease = (await claimSession(db, machine))!;
-  assert.equal(lease.sessionId, coding.id);
+  const lease = (await machineClaim(db, machine))!;
+  assert.equal(lease.job.id, coding.id);
   // Lictory's runner has no credential and cannot be revoked.
   const hosted = await ensureHostedRunner(db, f.organizationId);
   assert.equal(hosted.credentialHash, null);

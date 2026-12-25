@@ -228,12 +228,10 @@ After adding or changing one, run `bun run config:docs` to regenerate the
 [configuration reference](./configuration.md); a test fails when runtime code
 reads an undeclared variable.
 
-To work on the factory (agents, sessions, claims) against `bun run dev`, run a
-runner from the checkout: create a registration token in **Machines → Connect a
-machine**, then `bun apps/runner/src/cli.ts register --url http://localhost:3000
---token <token>` and `bun apps/runner/src/cli.ts start` (add `--test-harness
-default` to walk a scripted agent instead of a real one). Give it its own
-`LICTORY_RUNNER_HOME` so it does not reuse a runner installed on the machine.
+To work on the Factory against `bun run dev`, run
+`bun run --cwd apps/machine build` first. Use **Machines → Connect a machine**
+and follow the installer on a dedicated Linux host. The server address
+must be reachable from the host.
 Code and the code loop also need a code host: connect one in **Organization
 settings → Code hosts**.
 
@@ -442,14 +440,14 @@ The suite is layered so that a regression in what teams rely on fails fast,
 while the code stays cheap to change. Pick the lowest tier that proves a
 behavior.
 
-| Tier              | Proves                                                              | Command                                                                             | Runs on pull requests                         | Nightly                                                                                  |
-| ----------------- | ------------------------------------------------------------------- | ----------------------------------------------------------------------------------- | --------------------------------------------- | ---------------------------------------------------------------------------------------- |
-| Static            | Types, lint, formatting, unused code, committed migrations          | `bun run check`                                                                     | Always                                        | Yes                                                                                      |
-| Domain            | Invariants and contracts against real PostgreSQL                    | `bun run test:domain`                                                               | Ready, unless the change is prose             | Yes                                                                                      |
-| Smoke             | The critical journeys, tagged `@smoke`, against production builds   | `bun run test:smoke`                                                                | Ready, when applications or tests change      | Yes                                                                                      |
-| Browser workflows | Every workflow in `tests/`                                          | `bun run test:e2e`                                                                  | Manual (`CI` → Run workflow → full)           | Yes, before publishing                                                                   |
-| Laptop trial      | `deploy/try.sh` on published images: sign-in, sync, email           | (CI only)                                                                           | Ready, when the trial changes                 | Yes, after publishing                                                                    |
-| Client packages   | The runner for every target and the desktop app as a Linux AppImage | `bun apps/runner/scripts/build.ts`, `bun run --cwd apps/desktop package -- --linux` | Ready, when the runner or desktop app changes | Every release builds all of them ([Release clients](releases.md#runner-and-desktop-app)) |
+| Tier              | Proves                                                            | Command                                                                             | Runs on pull requests                          | Nightly                   |
+| ----------------- | ----------------------------------------------------------------- | ----------------------------------------------------------------------------------- | ---------------------------------------------- | ------------------------- |
+| Static            | Types, lint, formatting, unused code, committed migrations        | `bun run check`                                                                     | Always                                         | Yes                       |
+| Domain            | Invariants and contracts against real PostgreSQL                  | `bun run test:domain`                                                               | Ready, unless the change is prose              | Yes                       |
+| Smoke             | The critical journeys, tagged `@smoke`, against production builds | `bun run test:smoke`                                                                | Ready, when applications or tests change       | Yes                       |
+| Browser workflows | Every workflow in `tests/`                                        | `bun run test:e2e`                                                                  | Manual (`CI` → Run workflow → full)            | Yes, before publishing    |
+| Laptop trial      | `deploy/try.sh` on published images: sign-in, sync, email         | (CI only)                                                                           | Ready, when the trial changes                  | Yes, after publishing     |
+| Client packages   | Machine bundle and desktop app                                    | `bun run --cwd apps/machine build`, `bun run --cwd apps/desktop package -- --linux` | Ready, when the machine or desktop app changes | Every release builds both |
 
 `.github/scripts/ci-changes.sh` maps changed paths to tiers and runs everything
 for paths it does not recognise. Each tier is split across parallel jobs so that
@@ -596,6 +594,7 @@ export RESEND_API_KEY= SMTP_HOST=localhost SMTP_PORT=1025 NEXT_TELEMETRY_DISABLE
 bun install --frozen-lockfile
 bun audit --audit-level=high
 bun run check
+bun run --cwd apps/machine build
 bun run db:check
 bun run db:migrate
 bun run test:domain

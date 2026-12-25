@@ -349,7 +349,7 @@ export async function openLictory({
         db,
         owner,
         organizationId,
-        { personal: false, machine: true },
+        { personal: false },
       );
       return token;
     },

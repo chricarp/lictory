@@ -255,7 +255,7 @@ the delivery loop runs by itself.
 An agent runs in one of two workplaces:
 
 - **On a runner** (`runner` agents): a coding harness (Claude Code, Codex,
-  the built-in harness) on a machine the team controls, with a git worktree,
+  another supported harness) on a machine the team controls, with a git worktree,
   a shell and brokered repository credentials. For writing code and
   operating machines.
 - **In Lictory** (`hosted` agents): the built-in model loop executed by

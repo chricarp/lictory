@@ -23,7 +23,7 @@ const agent = (
   kind: "runner",
   harness: "claude-code",
   model: null,
-  fleetAgentId: null,
+  modelConnectionId: null,
   instructions: "",
   steeringVersion: 0,
   access: "write",
@@ -74,7 +74,7 @@ const machine: RunnerEntity = {
   isolation: "host",
   lastSeenAt: null,
   lastError: null,
-  fleet: null,
+  machine: null,
   registeredAt: at,
   revokedAt: null,
 };

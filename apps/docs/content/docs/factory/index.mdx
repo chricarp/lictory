@@ -4,7 +4,7 @@ description: Give agents tasks, follow and steer their work, answer what they as
 ---
 
 The **Factory** is the part of Lictory where agents work for you. You write
-what you want, an agent does it on [a machine you control](/factory/runners),
+what you want, an agent does it on [a machine you control](/factory/machines),
 in its own git branch, and you approve the change or send it back.
 
 It works alone or with Work & Spaces, where people agree on larger work first
@@ -39,10 +39,9 @@ menu on a list or the board. In **Start an agent session** you say what to do
 and choose the repository and base branch.
 
 To talk to an agent without a work item, choose the start button beside it on
-**Agents**, or [mention it in a channel](/channels#ask-an-agent). A session
-without a repository works in a scratch workspace that is discarded when it
-ends; the form says so first. If it changed files, it ends as **Work not kept**
-and offers **Start again with a repository…**.
+**Agents**, or [mention it in a channel](/channels#ask-an-agent). A coding
+agent needs a repository. Name it in your message or link it to the project.
+An agent that works in Lictory can answer without a machine or a repository.
 
 ## The page of a task
 
@@ -57,15 +56,15 @@ Every work item has three tabs:
 Next to the title, one line says where the work stands and one button is the
 next step:
 
-| It says                                                           | You can                                  |
-| ----------------------------------------------------------------- | ---------------------------------------- |
-| **Forge is working**                                              | **Stop**                                 |
-| **Forge asks for your approval**, **Forge asks you something**    | **Decide**, **Answer**                   |
-| **Forge waits for your reply**                                    | **Reply**                                |
-| **No machine is online for Forge**                                | Start or [connect one](/factory/runners) |
-| **Forge failed**, **Stopped**                                     | **Retry**                                |
-| **Checks failed**, **Changes requested**, **Conflicts with main** | **Send back**                            |
-| **Ready for your review**, **Approved, ready to merge**           | **Review changes**, **Merge**            |
+| It says                                                           | You can                                   |
+| ----------------------------------------------------------------- | ----------------------------------------- |
+| **Forge is working**                                              | **Stop**                                  |
+| **Forge asks for your approval**, **Forge asks you something**    | **Decide**, **Answer**                    |
+| **Forge waits for your reply**                                    | **Reply**                                 |
+| **No machine is online for Forge**                                | Start or [connect one](/factory/machines) |
+| **Forge failed**, **Stopped**                                     | **Retry**                                 |
+| **Checks failed**, **Changes requested**, **Conflicts with main** | **Send back**                             |
+| **Ready for your review**, **Approved, ready to merge**           | **Review changes**, **Merge**             |
 
 The page opens on the tab this is about.
 
@@ -140,8 +139,8 @@ opened ([code hosts](/integrations/code-hosts)).
 ## When something goes wrong
 
 - **It failed.** It is in **Waiting on you** until you retry it, or for a week.
-- **The machine stopped responding.** The work goes back to the queue for
-  another machine, up to three times.
+- **The machine stopped responding.** Another machine can continue from the
+  last checkpoint. [Check the machine and recover work](/factory/machines#when-work-stops).
 - **An agent took the item by itself** ([autonomy](/factory/autonomy)). If it
   fails, the item returns to the project's **Agent queue**; retry it there.
 

@@ -1,0 +1,117 @@
+---
+title: Machines
+description: Connect a Linux machine, limit what coding agents can reach and recover work when a machine goes offline.
+---
+
+A machine takes work from Lictory over outbound HTTPS. It needs no inbound
+port. Each attempt runs in a separate container. Agents that work
+[in Lictory](/factory/agents#in-lictory) need no machine.
+
+## What you need
+
+Use a dedicated Linux host with systemd, Docker, Git and curl. Start with
+two cores, 4 GB of memory and 20 GB of free disk for one session. Allow room
+for repository copies, images and tools. Keep this host separate from your
+[Lictory server](/self-hosting/install) in production.
+
+The machine needs access to your server, code host, container registry and
+the npm registry for coding tools. Use an HTTPS address that the machine can
+resolve and trust. On a private network, allow the machine to reach the
+server on port 443. Check separately that your code host can send webhooks.
+
+## Connect a machine
+
+1. Open **Machines** and choose **Connect a machine**. An organization
+   administrator can connect one for everyone. A personal machine takes
+   only its owner's agents.
+2. Run the command shown there on the Linux host. For example, with your
+   own server address, download the installer and run it.
+3. Enter the one-time token when asked. It expires in an hour. Check that
+   the machine appears online.
+
+```sh
+curl -fsSLo install.sh https://lictory.example.com/api/machine/install.sh
+sudo sh install.sh
+```
+
+The installer verifies the bundle against the checksum from your server.
+It installs the service `lictory-machine` and gets Node from the engine
+image. Run it again to repair the installation. Use `--rootless-user NAME`
+for that user's rootless Docker, `--image IMAGE` for your own engine image,
+or `--no-updates` to manage updates yourself.
+
+## Choose how the agent gets a model
+
+For a provider API key, add a model connection and choose the models it
+offers. Pick a model the coding tool supports when you set up the agent.
+Lictory keeps the key on the server. A personal connection is for its
+owner’s work. Use an organization connection for shared work.
+
+For a coding plan, sign in on the machine that will run the agent. A second
+machine needs its own sign-in before it can take over. When a session has to
+wait, its page tells you which connection, machine or budget it needs.
+
+## Inside the sandbox
+
+Treat repository contents and model output as untrusted. A session runs
+without root privileges or the Docker socket. Its system files are
+read-only. The machine checks out the code and pushes the branch from
+outside the container. With a provider API key, the agent receives a
+temporary key for the model gateway. The provider key stays on the server.
+
+- Anyone who controls the machine can read the code it runs. Docker access
+  can give control of the host. Containers share its kernel. Do not clone a
+  connected machine or share its credential.
+- A coding plan's login stays on the machine, but the tool can read it.
+  For repositories you do not trust, use a provider API key through the
+  gateway. Revoke a compromised login at the provider too.
+- Every agent in one container can read what you give it. Keep credentials
+  out of setup commands. Give setup only the secrets it needs. A scan for
+  secret values can miss an encoded or changed value.
+- CI can run a branch before a person reads it. Limit the credentials
+  available to those workflows. Require the checks you rely on at the code
+  host. Protect the server, its backups and the keys used to encrypt data.
+
+## What agents can reach
+
+By default, the container's proxy allows public internet addresses and
+refuses private networks, loopback and cloud metadata. What an agent can
+read, it may send to a host it can reach. To restrict outbound requests,
+edit `/etc/lictory-machine/machine.env` and restart the service.
+
+- Set `LICTORY_MACHINE_EGRESS=allowlist`.
+- List the allowed hosts, for example
+  `LICTORY_MACHINE_EGRESS_ALLOW=registries,git.example.com`.
+- Set `LICTORY_MACHINE_SLOTS=1` to run one session at a time.
+
+`registries` covers common package registries. Name a private host in full.
+Include hosts needed by your coding plan. The project can narrow the list.
+The machine always allows access to Lictory. Avoid `open`, which allows
+everything the machine can reach. The slot count limits concurrent
+sessions. By default the machine budgets two cores and 4 GB per slot.
+
+Run `sudo systemctl restart lictory-machine` to apply changes.
+Follow the log with `sudo journalctl -u lictory-machine -f`.
+
+## When work stops
+
+- **Connection failed.** Check the server address, certificate and Docker
+  service. If the token expired or was spent, get another in **Machines**.
+- **A task stays queued.** Read its reason. Check free disk, available
+  slots, the coding tool, model connection and budget. A plan must be signed
+  in on a machine that can run this agent.
+- **A download fails.** Check the refused host in the log against both the
+  machine and project settings. If a coding tool stops updating, check
+  access to the package registry from the machine and server.
+- **A machine goes offline.** Another eligible machine can continue from
+  the last saved checkpoint. Work since that checkpoint may need repeating.
+  If the code host cannot take a push, Lictory keeps the saved work for
+  another publication attempt.
+
+## Take a machine out of service
+
+Drain it to finish current work without taking more. Quarantine stops the
+attempts and lets another machine take over. Resume when it is safe to
+work again. To retire it, remove it in **Machines** to revoke access, then
+run `sudo sh install.sh --uninstall` on the host. Docker and the engine
+image remain installed.

@@ -22,7 +22,7 @@ const loopStages = [
   },
   {
     name: "Claim & build",
-    actor: "Agent on runner",
+    actor: "Agent on a machine",
     detail: "Claims agreed work, edits in a worktree, opens a PR",
   },
   {
@@ -107,10 +107,9 @@ const workplaces = [
     forJobs: "Issue triager, Planner, Analyst, On-call, Scribe",
   },
   {
-    name: "On a runner",
+    name: "On a machine",
     touches: "A git worktree, shell commands, code branches and pull requests",
-    needs:
-      "lictory-runner with Claude Code, Codex, OpenCode, Gemini CLI or the built-in agent",
+    needs: "A coding tool such as Claude Code or Codex in a container",
     forJobs: "Developer, Reviewer and repository automation",
   },
   {
@@ -187,7 +186,7 @@ export function AgentWorkplaces() {
         </div>
       </div>
       <figcaption className="text-fd-muted-foreground mt-2.5 text-xs">
-        An agent in Lictory can move to a runner (or back) whenever it has no
+        An agent in Lictory can move to a machine (or back) whenever it has no
         session running.
       </figcaption>
     </figure>
@@ -207,7 +206,7 @@ const deliveryStages = [
   },
   {
     name: "Session",
-    actor: "Agent on runner",
+    actor: "Agent on a machine",
     detail: "Works in a branch; Lictory opens the PR",
   },
   {

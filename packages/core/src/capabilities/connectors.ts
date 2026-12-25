@@ -25,7 +25,7 @@ import {
 // it can reach. The token is write-only: no capability returns it.
 
 const settingsWhere = "Organization settings → Connectors";
-const agentWhere = "Factory → Agents → the agent → Connectors";
+const agentWhere = "Agents → the agent → Connectors";
 const egress = { reason: "egress" as const, where: settingsWhere };
 
 const connectorId = id.describe("Connector id (see listConnectors).");

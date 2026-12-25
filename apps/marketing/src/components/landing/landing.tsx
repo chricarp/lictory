@@ -1,6 +1,6 @@
 import Link from "next/link";
 import type { ReactNode } from "react";
-import { ArrowRight, ArrowUpRight } from "lucide-react";
+import { ArrowUpRight } from "lucide-react";
 
 import {
   faqs,
@@ -38,8 +38,10 @@ import {
 } from "@lictory/marketing/components/landing/scenes/delivery-scenes";
 import { openSource } from "@lictory/marketing/lib/open-source";
 import { TrackedLink } from "@lictory/marketing/components/marketing/tracked-link";
-import { shift } from "@lictory/ui/shift";
-import { downloadPath, shiftPath } from "@lictory/marketing/lib/get-started";
+import {
+  machineDocsUrl,
+  downloadPath,
+} from "@lictory/marketing/lib/get-started";
 
 export function Landing() {
   return (
@@ -47,8 +49,8 @@ export function Landing() {
       <MarketingHeader page="home" />
       <main id="main-content">
         <Hero />
-        <Comparison />
         <Product />
+        <Comparison />
         <Loop />
         <Agents />
         <Specifications />
@@ -150,10 +152,11 @@ function Product() {
       <SectionHeading
         id="product"
         label="Product"
-        title="Four parts, one product"
+        title="Start with either part. Add the other anytime."
       >
-        People and agents work in all four; Channels and your code host connect
-        them. Use everything, only the Factory, or all but the Factory.
+        Work &amp; Spaces brings discussions, specifications and planning
+        together. The Factory runs coding agents. Turn on both and review the
+        diff beside the requirements, with the same projects and people.
       </SectionHeading>
       <ModuleGrid />
     </section>
@@ -180,7 +183,7 @@ function Loop() {
   );
 }
 
-/** Agents with a job, the runners coding agents work on, and autonomy. */
+/** Agents with a job, the machines coding agents work on, and autonomy. */
 function Agents() {
   return (
     <section
@@ -202,30 +205,15 @@ function Agents() {
       <div className="factory-detail-copy runners-copy">
         <h3>Coding agents on machines you control</h3>
         <p>
-          Install <code>lictory-runner</code> on a server, a laptop or a Mac
-          mini. It connects out, needs no open port, and runs{" "}
-          {harnesses.slice(0, -1).join(", ")} or {harnesses.at(-1)} in a
-          separate worktree per session. Other agents connect over MCP.{" "}
-          <Link href={`${downloadPath}#runner`} className="section-intro-link">
-            Download lictory-runner
-          </Link>
+          Connect a machine from Lictory. Each attempt runs in its own
+          container. Choose a tool such as {harnesses.join(" or ")}. If the
+          machine goes offline, another can pick up from the last checkpoint.{" "}
+          <a href={machineDocsUrl} className="section-intro-link">
+            Connect a machine
+          </a>
         </p>
       </div>
       <RunnersScene />
-
-      <div className="open-source shift-link">
-        <div>
-          <h3>Only need the coding agents?</h3>
-          <p>
-            {shift.name} runs them on machines you own and shows the checks and
-            reviews of each change. It works without Lictory, or as one of its
-            runners.
-          </p>
-        </div>
-        <Link href={shiftPath} className="source-link">
-          See {shift.name} <ArrowRight aria-hidden />
-        </Link>
-      </div>
 
       <div className="factory-detail">
         <div className="factory-detail-copy">
@@ -353,10 +341,7 @@ const hostingFacts = [
     "Organizations kept apart",
     "Every record belongs to one organization, authorized on the server.",
   ],
-  [
-    "Your runners",
-    "Shared or personal runners. Projects can require containers.",
-  ],
+  ["Your machines", "Each attempt runs in a separate container."],
 ] as const;
 
 function SelfHosted() {
@@ -369,7 +354,7 @@ function SelfHosted() {
       <SectionHeading
         id="self-hosted"
         label="Self-hosted"
-        title="Your server, your runners, your model"
+        title="Your server, your machines, your model"
       >
         Connect OpenAI, Anthropic, Google Gemini or Vertex AI, Azure OpenAI,
         Amazon Bedrock, Mistral, xAI, Groq, DeepSeek or OpenRouter, or run

@@ -109,7 +109,7 @@ void test("a machine enrolls, waits for a session, hears people, hands over byte
   const { token } = (await m.invoke(
     helper.web(m.db, world.owner),
     "createRunnerRegistration",
-    { organizationId: world.organizationId, personal: false, machine: true },
+    { organizationId: world.organizationId, personal: false },
   )) as { token: string };
   const enrolled = await post("/enroll", {
     token,
@@ -242,7 +242,7 @@ void test("only a machine's own credential opens the protocol", async () => {
   const { token } = (await m.invoke(
     m.helper.web(m.db, world.owner),
     "createRunnerRegistration",
-    { organizationId: world.organizationId, personal: false, machine: true },
+    { organizationId: world.organizationId, personal: false },
   )) as { token: string };
   const { credential } = enrollResponse.parse(
     await (
@@ -256,14 +256,4 @@ void test("only a machine's own credential opens the protocol", async () => {
   const odd = await post("/heartbeat", { machine: "?" }, credential);
   assert.equal(odd.status, 400);
   assert.equal(await kindOf(odd), "invalid");
-  // The first protocol does not know it.
-  const runner = await m.app.request("/api/runner/v1/claim", {
-    method: "POST",
-    headers: {
-      "Content-Type": "application/json",
-      Authorization: `Bearer ${credential}`,
-    },
-    body: JSON.stringify({ wait: 0 }),
-  });
-  assert.equal(runner.status, 401);
 });

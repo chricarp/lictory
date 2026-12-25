@@ -26,8 +26,6 @@ const api: ShellApi = {
   updateSettings: (patch) => ipcRenderer.invoke(SHELL.updateSettings, patch),
   checkForUpdates: () => ipcRenderer.send(SHELL.checkForUpdates),
   installUpdate: () => ipcRenderer.send(SHELL.installUpdate),
-  runner: (command) => ipcRenderer.invoke(SHELL.runner, command),
-  runnerLogs: () => ipcRenderer.invoke(SHELL.runnerLogs),
 };
 
 if (window.location.href.startsWith("lictory-app://shell/"))

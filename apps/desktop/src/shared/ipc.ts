@@ -1,4 +1,3 @@
-import type { RunnerSnapshot, LogLine } from "./runner";
 import type { Settings } from "./settings";
 
 // Messages between the main process and its two kinds of pages: a server's
@@ -29,8 +28,6 @@ export const SHELL = {
   updateSettings: "shell:update-settings",
   installUpdate: "shell:install-update",
   checkForUpdates: "shell:check-for-updates",
-  runner: "shell:runner",
-  runnerLogs: "shell:runner-logs",
 } as const;
 
 // A screen of the shell page shown instead of a server's view.
@@ -70,15 +67,6 @@ export type UpdateState =
   | { status: "ready"; version: string }
   | { status: "error"; message: string };
 
-export type RunnerState = {
-  // The feature flag is on (LICTORY_DESKTOP_RUNNER=1).
-  enabled: boolean;
-  // Where the binary was looked for, and whether it is there.
-  binary: string | null;
-  available: boolean;
-  snapshot: RunnerSnapshot;
-};
-
 export type ShellState = {
   platform: NodeJS.Platform;
   version: string;
@@ -96,19 +84,11 @@ export type ShellState = {
   trayAvailable: boolean;
   launchAtLoginSupported: boolean;
   update: UpdateState;
-  runner: RunnerState;
 };
 
 export type AddServerResult =
   | { ok: true; serverId: string }
   | { ok: false; error: string; detail?: string };
-
-export type RunnerCommand =
-  | { action: "start" }
-  | { action: "stop" }
-  | { action: "register"; serverId: string; token: string };
-
-export type RunnerCommandResult = { ok: true } | { ok: false; error: string };
 
 export type ShellApi = {
   state(): Promise<ShellState>;
@@ -124,8 +104,6 @@ export type ShellApi = {
   updateSettings(patch: unknown): Promise<ShellState>;
   checkForUpdates(): void;
   installUpdate(): void;
-  runner(command: RunnerCommand): Promise<RunnerCommandResult>;
-  runnerLogs(): Promise<readonly LogLine[]>;
 };
 
 declare global {

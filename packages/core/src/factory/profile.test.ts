@@ -1,3 +1,5 @@
+import { connectMachine } from "@lictory/core/factory/machine.test-helper";
+import { claim as machineClaim } from "@lictory/core/factory/machines/claim";
 import assert from "node:assert/strict";
 import { after, before, test } from "node:test";
 import { eq } from "drizzle-orm";
@@ -15,12 +17,6 @@ import {
 import { invoke } from "@lictory/core/capabilities/registry";
 import { PROTOCOL } from "@lictory/core/contracts/protocol";
 import { executeMutation } from "@lictory/core/domain/service";
-import {
-  authenticateRunner,
-  registerRunner,
-  type RunnerRow,
-} from "@lictory/core/factory/runners";
-import { claimSession } from "@lictory/core/factory/sessions";
 import { MAX_NOTE } from "@lictory/core/factory/memory";
 import {
   BRIEFING_CONTEXT_BUDGET,
@@ -188,25 +184,6 @@ async function principalOf(secret: string): Promise<Principal> {
     agent: token.agent,
     access: token.access,
   };
-}
-
-async function runner(userId: string, organizationId: string) {
-  const { token } = (await invoke(web(userId), "createRunnerRegistration", {
-    organizationId,
-    personal: false,
-  })) as { token: string };
-  const registered = await registerRunner(db, {
-    os: "linux",
-    arch: "x64",
-    version: "0.1.0",
-    hostname: "build-1",
-    harnesses: [{ id: "claude-code", version: "2.1.0" }],
-    maxSessions: 4,
-    isolation: "host",
-    token,
-    name: "build-1",
-  });
-  return (await authenticateRunner(db, registered.credential)) as RunnerRow;
 }
 
 async function start(
@@ -417,16 +394,14 @@ void test("steering is versioned, only its owner changes it, and a session recor
   const second = await start(ownerId, organizationId, forge.id);
   assert.equal(second.steeringVersion, 4);
   await set(ownerId, { text: "Work only on Fridays." });
-  const machine = await runner(ownerId, organizationId);
+  const machine = await connectMachine(db, organizationId, ownerId);
   const claims = [
-    await claimSession(db, machine),
-    await claimSession(db, machine),
+    await machineClaim(db, machine),
+    await machineClaim(db, machine),
   ];
-  const told = new Map(
-    claims.map((c) => [c!.sessionId, c!.agent.instructions]),
-  );
-  assert.equal(told.get(first.id), "Run the tests before you commit.");
-  assert.equal(told.get(second.id), "Keep pull requests small.");
+  const told = new Map(claims.map((c) => [c!.job.id, c!.job.prompt]));
+  assert.match(told.get(first.id)!, /Run the tests before you commit/);
+  assert.match(told.get(second.id)!, /Keep pull requests small/);
   // The steering is the harness's instructions; the briefing names its
   // version and does not repeat it.
   assert.ok((await sessionRow(second.id)).context?.includes("(version 4)"));

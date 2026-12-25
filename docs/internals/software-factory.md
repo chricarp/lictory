@@ -11,7 +11,7 @@ Conversation (channel, DM, Slack)        "Customers want refunds over the API"
    ↓ promote
 Proposal → Specification → Review → Approved revision        (people decide)
    ↓ breakdown pull request (agent-proposed, person-merged)
-Ready delivery items ──claim──▶ Agent sessions on runners    (agents work)
+Ready delivery items ──claim──▶ Agent sessions on machines    (agents work)
    ↓ branch + code pull request on GitHub / GitLab / Bitbucket
 Checks: CI, reviewer agent, Definition of Done               (evidence)
    ↓ merge (a person, or Autopilot when every check passes)
@@ -22,7 +22,7 @@ Every arrow is an existing or new domain operation with an actor, an audit
 entry and a reverse. Nothing in the factory moves because text said so.
 
 The loop runs end to end: the dispatcher claims a ready item and starts a
-session for an implementer agent; the runner checks out the item's project
+session for an implementer agent; the machine checks out the item's project
 repository on a branch named for the item, with a credential for that
 repository; the pushed branch becomes a pull request linked to the item and
 the session and shown in its thread; CI and the reviewer agent's review of
@@ -38,16 +38,16 @@ them; each module's internals document owns its details.
 
 ## Modules
 
-| Module       | What it is                                                               | Owns                                                   |
-| ------------ | ------------------------------------------------------------------------ | ------------------------------------------------------ |
-| **Home**     | What is waiting on me and what is being worked on                        | nothing (a view over the others)                       |
-| **Channels** | Team chat: channels, threads, direct messages, agents as members         | messages, membership, read state                       |
-| **Work**     | Specifications, review, readiness, delivery items, boards, iterations    | everything it owned before                             |
-| **Factory**  | Agents, agent sessions, runners, autonomy policy                         | agent identity, sessions, runner registrations, claims |
-| **Code**     | Repositories, branches, pull requests, issues and checks from code hosts | links between code and work; the mirror is read-only   |
-| **Spaces**   | Knowledge pages                                                          | unchanged                                              |
+| Module       | What it is                                                               | Owns                                                    |
+| ------------ | ------------------------------------------------------------------------ | ------------------------------------------------------- |
+| **Home**     | What is waiting on me and what is being worked on                        | nothing (a view over the others)                        |
+| **Channels** | Team chat: channels, threads, direct messages, agents as members         | messages, membership, read state                        |
+| **Work**     | Specifications, review, readiness, delivery items, boards, iterations    | everything it owned before                              |
+| **Factory**  | Agents, agent sessions, machines, autonomy policy                        | agent identity, sessions, machine registrations, claims |
+| **Code**     | Repositories, branches, pull requests, issues and checks from code hosts | links between code and work; the mirror is read-only    |
+| **Spaces**   | Knowledge pages                                                          | unchanged                                               |
 
-The web app, the desktop app and agents (MCP, runners) are surfaces over the
+The web app, the desktop app and agents (MCP, machines) are surfaces over the
 same capabilities. A module never reaches into another's tables: it calls its
 capabilities or reads its projections.
 
@@ -138,8 +138,7 @@ optional project allowlist). It is one of four kinds:
 - **hosted agent:** runs in Lictory's own worker on the instance's configured
   language model, using Lictory tools and enabled MCP connectors (no shell or
   repository);
-- **runner agent:** a coding harness (Claude Code, Codex or Lictory's built-in
-  agent) executed on a runner;
+- **coding agent:** works in a repository on a machine;
 - **external agent:** an MCP client using an access token bound to this
   agent identity, connected and woken from the agent's page;
 - **Lictory Intelligence:** the built-in, organization-level reviewer and
@@ -149,7 +148,7 @@ optional project allowlist). It is one of four kinds:
 
 An **agent session** is one run of an agent on one task: implement
 `PAY-142`, review a pull request, answer a question in a thread. It records
-who started it, the agent, the runner, the work item and repository, the
+who started it, the agent, the machine, the work item and repository, the
 branch, its status and an append-only, bounded **event log** (messages, tool
 calls, commands, file changes, approval requests, errors, summary).
 
@@ -164,32 +163,15 @@ Session statuses are a declared state machine:
 `queued → assigned → running ⇄ waiting → completed | failed | canceled`,
 with `retry` from failed or canceled back to queued. `waiting` means the
 agent asked a person something (an approval or a question) and holds its
-claim without consuming a runner slot.
+claim without consuming a machine slot.
 
-## Runners
+## Machines
 
-A **runner** is a machine that executes agent sessions: a server, a VPS, a
-laptop, a Mac mini under a desk, a CI machine. It runs `lictory-runner`, a
-single self-contained binary for Linux, macOS and Windows (x64 and arm64).
-
-- **Outbound only.** The runner connects to the Lictory server over HTTPS
-  (long-poll); it needs no open port and works behind NAT and proxies.
-- **Registration.** An organization admin (organization runner) or any member
-  (personal runner, only runs that person's agents) creates a one-time
-  registration token; `lictory-runner register` exchanges it for a runner
-  credential stored hashed on the server.
-- **Leases.** A runner claims an assignment on a lease, renews it with each
-  heartbeat and event batch, and every write is fenced by the lease. A
-  runner that disappears loses the session, which returns to the queue or
-  fails after its attempts, exactly like the worker's jobs.
-- **Credentials are brokered, never stored.** For each session the server
-  issues a short-lived, repository-scoped code host token and a
-  session-scoped Lictory token bound to the agent. Model calls of the
-  built-in harness go through the server's configured AI provider, so model
-  keys never reach the runner.
-- **Isolation.** Each session works in its own git worktree. A runner may run
-  harnesses directly on the host or inside a Docker container, and reports
-  which mode it uses.
+A team connects its own machines to Lictory over outbound HTTPS. An
+administrator can share a machine with the organization. A personal machine
+takes work only for its owner. The machine claims a leased attempt, reports
+progress and saves work so a different machine can resume the session.
+See [machines](factory.md#machines) for the trust boundary and recovery rules.
 
 ## Claims and the factory loop
 
@@ -253,15 +235,13 @@ review decision, checks), issues and the commits that mention work items.
 The desktop app (Electron) is a shell around the web app for one or more
 Lictory servers, with native notifications, a dock or taskbar badge for
 mentions and direct messages, `lictory://` deep links, a tray, keyboard
-shortcuts and auto-update. When enabled with `LICTORY_DESKTOP_RUNNER=1`, it
-can also run a **personal runner** on the same machine, so a person's agents
-can work on their own computer. The shell
+shortcuts and auto-update. The shell
 loads only its configured servers' origins with context isolation and no
 Node access in pages; everything else opens in the browser.
 
 ## Failure without agents or code hosts
 
-Channels, Work and Spaces work with no agent, runner or code host configured
+Channels, Work and Spaces work with no agent, machine or code host configured
 (they need a model: see [the instance-setup
 gate](ai.md#the-instance-setup-gate)). Agents and code work without Channels,
 Work and Spaces, and without a model of the instance. An organization uses

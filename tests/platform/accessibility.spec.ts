@@ -1,7 +1,4 @@
-import { spawn, spawnSync, type ChildProcess } from "node:child_process";
-import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { machineFor } from "../helpers/machine";
 import { test, expect, type Page } from "@playwright/test";
 import { appAlert } from "../helpers/live-regions";
 import { paths } from "@lictory/core/lib/paths";
@@ -15,7 +12,6 @@ import {
   type Seeded,
 } from "../helpers/seed";
 import { createAgent } from "@lictory/core/factory/agents";
-import { createRunnerRegistration } from "@lictory/core/factory/runners";
 import {
   FAKE_GITHUB_SITE,
   FAKE_GITHUB_TOKEN,
@@ -382,56 +378,8 @@ test("channels and the factory meet WCAG 2.2 AA automated checks", async ({
   }
 });
 
-// Registers and starts a runner whose scripted agent asks for approval, so
-// the conversation, the Factory and the person's queues all hold a live
-// request (see factory-channels.spec.ts for the loop itself).
-const cli = join(process.cwd(), "apps", "runner", "src", "cli.ts");
-let runner: ChildProcess | undefined;
-let runnerHome: string | undefined;
-
-test.afterEach(async () => {
-  const child = runner;
-  if (child?.exitCode === null) {
-    child.kill("SIGTERM");
-    await new Promise((resolve) => child.once("exit", resolve));
-  }
-  runner = undefined;
-  if (runnerHome) rmSync(runnerHome, { recursive: true, force: true });
-  runnerHome = undefined;
-});
-
-async function startRunner(seeded: Seeded, baseURL: string) {
-  const { token } = await withDb((db) =>
-    createRunnerRegistration(db, seeded.owner.id, seeded.organizationId, {
-      personal: false,
-    }),
-  );
-  runnerHome = mkdtempSync(join(tmpdir(), "lictory-runner-axe-"));
-  const script = join(runnerHome, "script.json");
-  writeFileSync(
-    script,
-    JSON.stringify([
-      { say: "Reading the refunds module." },
-      {
-        ask: "Write CHANGES.md",
-        action: { tool: "Write", input: { file_path: "CHANGES.md" } },
-      },
-      { summary: "Added CHANGES.md." },
-    ]),
-  );
-  const env = { ...process.env, LICTORY_RUNNER_HOME: runnerHome };
-  const registered = spawnSync(
-    "bun",
-    [cli, "register", "--url", baseURL, "--token", token, "--name", "axe"],
-    { env, encoding: "utf8" },
-  );
-  expect(registered.status, registered.stderr + registered.stdout).toBe(0);
-  runner = spawn("bun", [cli, "start", "--test-harness", script], { env });
-}
-
 test("the shell, a conversation with an agent session, the Factory and the person's queues meet WCAG 2.2 AA automated checks, light and dark", async ({
   page,
-  baseURL,
 }) => {
   test.slow();
   const { seeded } = await seed("AXA");
@@ -459,7 +407,7 @@ test("the shell, a conversation with an agent session, the Factory and the perso
   });
   for (const user of [ari, eve])
     await seeded.command({ type: "joinChannel", channelId }, user.id);
-  await startRunner(seeded, baseURL!);
+  const take = await machineFor(seeded);
   await signIn(page, seeded.owner.email);
 
   // A conversation: people talk, then ask the agent in a thread.
@@ -480,6 +428,13 @@ test("the shell, a conversation with an agent session, the Factory and the perso
   await asked.getByRole("button", { name: /repl(y|ies)/ }).click();
   const thread = page.getByRole("complementary", { name: /thread/i });
   const card = thread.getByRole("article", { name: /^Forge session/ });
+  await expect(card).toBeVisible();
+  const attempt = await take();
+  await attempt.message("Reading the refunds module.");
+  await attempt.ask("Write CHANGES.md", {
+    kind: "Write",
+    file_path: "CHANGES.md",
+  });
   // The request is answered on the session's card, beside its state.
   const request = card.locator("[data-approval-request]");
   await expect(request.getByRole("button", { name: "Approve" })).toBeVisible({

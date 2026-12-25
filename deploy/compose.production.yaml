@@ -411,7 +411,9 @@ services:
       migrate:
         condition: service_completed_successfully
 
+  # The API serves its own version of apps/machine/dist from the image.
   api:
+    working_dir: /app
     image: ${API_IMAGE:?}
     <<: *hardening
     restart: unless-stopped

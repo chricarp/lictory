@@ -64,8 +64,7 @@ type Repo = {
   issues: Map<number, Issue>;
   checks: Map<string, Check[]>;
   sequence: number;
-  // A real bare repository on this machine (`git: true`), cloned and pushed
-  // to over file:// by a real lictory-runner; its branches are the host's.
+  // The machine drills serve this bare repository over HTTP.
   gitDir: string | null;
 };
 type Hook = { url: string; secret: string };

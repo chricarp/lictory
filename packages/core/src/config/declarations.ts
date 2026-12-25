@@ -1121,7 +1121,7 @@ export const declarations: readonly Declaration[] = [
         "WORKER_FACTORY_INTERVAL_MS",
         "60000",
         1,
-        "How often the factory dispatcher expires claims and starts claimable work while there are live claims or a Build or Autopilot project with a runner online.",
+        "How often the factory dispatcher expires claims and starts claimable work while there are live claims or a Build or Autopilot project with a machine online.",
       ],
       [
         "WORKER_SHUTDOWN_TIMEOUT_MS",
