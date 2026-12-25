@@ -387,12 +387,20 @@ export async function archive(
   // A power cut can leave a repository that git does not read. Then it is all files, also those it ignores.
   const script = `cd "$1"; list=$(mktemp /tmp/files.XXXXXX); trap 'rm -f "$list"' EXIT
 git ls-files -co --exclude-standard -z > "$list" || find . -name .git -prune -o ! -type d -print0 > "$list"
-tar --ignore-failed-read --exclude=.git -czf - --null -T "$list"`;
+if [ -d "$2/worktrees" ]; then set -- -C "$2" worktrees; else set --; fi
+tar --ignore-failed-read --exclude=.git -czf - --null -T "$list" "$@"`;
   await mkdir(dir, { recursive: true, mode: 0o700 });
   try {
     await pipeline(
       output(
-        sandbox.command(["sh", "-ec", script, "sh", sandbox.paths.workspace]),
+        sandbox.command([
+          "sh",
+          "-ec",
+          script,
+          "sh",
+          sandbox.paths.workspace,
+          sandbox.paths.data,
+        ]),
         signal,
       ),
       limit,
@@ -405,6 +413,15 @@ tar --ignore-failed-read --exclude=.git -czf - --null -T "$list"`;
     throw error;
   }
 }
+
+type SavedTree = NonNullable<Assignment["repository"]["worktrees"]>[number];
+type Checkout = Pick<SavedTree, "id" | "path" | "branch" | "name">;
+const label = ({ name, id, branch }: Checkout) =>
+  `${(name ?? id).slice(0, 100)} on ${branch.slice(0, 200)}`;
+const validPath = (path: string) =>
+  path
+    .split("/")
+    .every((part) => part && part !== "." && part !== ".." && part !== ".git");
 
 /** One attempt's repository: the agent's folder in the sandbox and the supervisor's side of it. */
 export class Workspace {
@@ -444,8 +461,12 @@ export class Workspace {
   #checkpoints = 0;
   readonly #members = new Map<
     string,
-    { state: string; head: string; ref: string | null }
+    MemberTree & { state: string; head: string; name?: string | null }
   >();
+  readonly #ready: (SavedTree & { recovered: boolean })[] = [];
+  readonly #memberLeaks = new Map<string, string>();
+  readonly #failures = new Map<string, string>();
+  readonly #report: (message: string) => void;
   /** The host said no to a checkpoint. It is not asked again about every one. */
   #declined = false;
   #last = "";
@@ -478,8 +499,10 @@ export class Workspace {
     secrets?: Secret[];
     /** Tells people what they should know about this checkout. */
     say?: (message: string) => void;
+    report?: (message: string) => void;
   }) {
     this.#say = input.say ?? (() => undefined);
+    this.#report = input.report ?? this.#say;
     this.#marks = marksOf(input.secrets ?? []);
     this.#names = [...new Set(this.#marks.map(({ name }) => name))].map(
       (name) => ({
@@ -634,6 +657,23 @@ export class Workspace {
       if (!found.includes("resume")) found.push("resume");
       this.#say(`${why} Using the saved commit ${resumeSha.slice(0, 7)}.`);
     }
+    for (const tree of this.#work.repository.worktrees ?? []) {
+      if (!validPath(tree.path) || tree.branch === branch) {
+        this.#omit(tree, "The folder or branch is reserved.");
+        continue;
+      }
+      try {
+        const recovered = await this.#bringMember(tree, host, signal);
+        this.#ready.push({ ...tree, recovered });
+      } catch (error) {
+        signal.throwIfAborted();
+        if (isLictoryError(error, "lease_lost")) throw error;
+        await mirror
+          .forget(`${this.#ours}/${this.#memberName(tree.id)}`)
+          .catch(() => undefined);
+        this.#omit(tree, "Its saved commit could not be read.");
+      }
+    }
     // Fetching a missing prerequisite can rebuild the mirror, losing this attempt's other refs.
     if (mirror.version !== this.#version)
       throw new MirrorError(
@@ -668,24 +708,44 @@ export class Workspace {
     if (this.#guarded && start.start !== this.#own) this.#under = this.#own;
     this.#sent.push(start.base);
     if (start.branch) this.#sent.push(start.branch);
-    for (const tree of this.#work.repository.worktrees ?? []) {
-      const to = this.#memberName(tree.id);
-      if (!tree.ref) await this.#fromLictory(host, tree.head, signal, tree);
-      else {
-        const name = `${this.#ours}/${to}`;
-        await mirror.fetch(
-          host,
-          [{ from: tree.ref, to: name }],
-          tree.head,
-          signal,
-        );
-        if ((await mirror.resolve(name)) !== tree.head)
-          throw this.#lost("A crew member's checkpoint was changed.");
-      }
-    }
     if (this.#open) await this.#fill(await this.#open(), signal);
     else if (start.earlier) throw new MovedError(branch);
     return start;
+  }
+  async #bringMember(tree: SavedTree, host: Host, signal: AbortSignal) {
+    const { head, ref, id } = tree;
+    const mirror = this.#mirror;
+    const to = `${this.#ours}/${this.#memberName(id)}`;
+    if (ref && !mirror.silent) {
+      try {
+        await mirror.fetch(host, [{ from: ref, to }], head, signal);
+        if ((await mirror.resolve(to)) === head) return false;
+      } catch {
+        signal.throwIfAborted();
+      }
+      await mirror.forget(to);
+    }
+    // Never use a replacement ref. A local copy or an older bundle can still have this commit.
+    try {
+      await mirror.point(to, head);
+    } catch {
+      signal.throwIfAborted();
+      if (ref && !mirror.silent) {
+        try {
+          await mirror.fetch(host, [{ from: head, to }], head, signal);
+          return true;
+        } catch {
+          signal.throwIfAborted();
+        }
+      }
+      await this.#fromLictory(host, head, signal, tree);
+    }
+    return !!ref;
+  }
+  #omit(tree: SavedTree, why: string) {
+    this.#report(
+      `Could not restore ${label(tree)} (${tree.head.slice(0, 7)}). ${why} Check the earlier change before continuing.`,
+    );
   }
   /** What brings the work into the folder, as `CHECKOUT` and `WORK_ON_TOP` take it. */
   get #begin(): string[] {
@@ -1094,10 +1154,11 @@ export class Workspace {
    * the secret's name where its value was: neither the host nor Lictory gets the value, and nothing
    * else is lost.
    */
-  async #fit(sha: string, name: string, member = false): Promise<string> {
+  async #fit(sha: string, name: string, member?: Checkout): Promise<string> {
     const held = await this.#leaks(sha);
     if (!held.length) {
-      if (!member) this.#leaking = null;
+      if (member) this.#memberLeaks.delete(member.path);
+      else this.#leaking = null;
       return sha;
     }
     const mirror = this.#mirror;
@@ -1108,16 +1169,20 @@ export class Workspace {
     const lost = left.length ? `. Not saved: ${few(left)}` : "";
     const message = `${DRAFT}\n${REPLACED}${(where + lost).replaceAll("\n", " ")}`;
     const clean = await mirror.commitTree(tree, [from], message);
-    if (where !== this.#leaking?.where)
-      this.#say(
+    if (
+      where !==
+      (member ? this.#memberLeaks.get(member.path) : this.#leaking?.where)
+    )
+      (member ? this.#report : this.#say)(
         [
-          `The agent's work has ${where}. Lictory pushes nothing that holds a secret, and saves its name in place of its value.`,
+          `${member ? label(member) : "The agent's work"} has ${where}. Lictory pushes nothing that holds a secret, and saves its name in place of its value.`,
           left.length && `Not saved: ${few(left)}. ${await this.archive()}`,
         ]
           .filter(Boolean)
           .join(" "),
       );
-    if (!member) this.#leaking = { where, from };
+    if (member) this.#memberLeaks.set(member.path, where);
+    else this.#leaking = { where, from };
     if ((await this.#leaks(clean)).length)
       throw new JobError(
         `Could not take ${where} out of the saved work. ${await this.archive()}`,
@@ -1152,7 +1217,7 @@ export class Workspace {
     return describe(leaks);
   }
 
-  async #take(name: string): Promise<string> {
+  async #take(name: string, member = false): Promise<string> {
     const { base, branch, start, earlier } = this.#start!;
     const ref = `${this.#ours}/${name}`;
     const folder = `${this.#sandbox!.paths.workspace}/.git`;
@@ -1185,6 +1250,7 @@ export class Workspace {
     }
     // Both a checkpoint and a publication replace Lictory's only bundle.
     if (
+      !member &&
       earlier &&
       !this.#work.repository.resumeRef &&
       !(await this.#mirror.contains(taken, earlier))
@@ -1321,49 +1387,147 @@ export class Workspace {
   }
   async restoreMembers() {
     const root = this.#sandbox!.paths.data + "/worktrees";
-    for (const { id, path, head, branch } of this.#work.repository.worktrees ??
-      []) {
-      const folder = join(root, path);
+    for (const tree of this.#ready) {
+      const { id, path, head, branch } = tree;
       if (
-        !folder.startsWith(root + "/") ||
-        branch === this.#work.repository.branch
-      )
-        throw this.#lost("A crew worktree cannot be restored here.");
-      const { uncommitted, parents, tree } = await this.#mirror.commit(head);
-      await this.#inside(
-        'git check-ref-format --branch "$1" >/dev/null; git worktree add --quiet -b "$1" "$2" "$3"; if [ -n "$4" ]; then git -C "$2" reset --quiet --mixed HEAD~1; fi',
-        [branch, folder, head, uncommitted ? "1" : ""],
-      );
-      this.#members.set(id, {
-        state: `${tree} ${uncommitted ? parents[0] : head}`,
-        head,
-        ref: null,
-      });
+        path
+          .split("/")
+          .some(
+            (_, index, parts) =>
+              index > 0 && this.#members.has(parts.slice(0, index).join("/")),
+          )
+      ) {
+        this.#omit(tree, "Its folder belongs to another member.");
+        continue;
+      }
+      try {
+        const commit = await this.#mirror.commit(head);
+        const parent = commit.uncommitted ? commit.parents[0] : null;
+        await this.#inside(
+          `test "$(realpath -m -- "$2")" = "$2"
+          test ! -e "$2"
+          git check-ref-format --branch "$1" >/dev/null
+          git worktree add --quiet -b "$1" "$2" "$3"
+          if [ -n "$4" ]; then git -C "$2" reset --quiet --mixed "$4"; fi`,
+          [branch, join(root, path), head, parent ?? ""],
+        );
+        this.#members.set(path, {
+          id,
+          branch,
+          path,
+          name: tree.name,
+          // A recovered commit needs a new ref even without another edit.
+          state: tree.recovered ? "" : `${commit.tree} ${parent ?? head}`,
+          head,
+          ref: null,
+        });
+        if (tree.recovered)
+          this.#report(
+            `The saved ref for ${label(tree)} was unavailable. Restored commit ${head.slice(0, 7)}.`,
+          );
+      } catch {
+        this.#signal.throwIfAborted();
+        this.#omit(tree, "Check for a conflicting branch or folder.");
+      }
     }
   }
 
-  async checkpointMember(tree: { id: string; path: string; branch: string }) {
+  /** Restored folders still belong to the session if a thread was closed or renamed. */
+  async checkpointMembers(
+    trees: Checkout[],
+    show: (head: string, id: string) => Promise<void>,
+  ) {
+    const root = this.#sandbox!.paths.data + "/worktrees/";
+    const live = new Map(trees.map((tree) => [tree.path, tree]));
+    const ids = new Set(trees.map((t) => t.id));
+    for (const member of this.#members.values()) {
+      const path = root + member.path;
+      if (!live.has(path) && !ids.has(member.id))
+        live.set(path, { ...member, path });
+    }
+    const failed: { tree: Checkout; reason: string }[] = [];
+    for (const tree of live.values()) {
+      try {
+        const head = await this.checkpointMember(tree);
+        if (head) await show(head, tree.id);
+        this.#failures.delete(tree.path);
+      } catch (error) {
+        this.#signal.throwIfAborted();
+        if (isLictoryError(error, "lease_lost")) throw error;
+        failed.push({
+          tree,
+          reason:
+            error instanceof JobError
+              ? error.message
+              : "Check the folder and its Git files.",
+        });
+      }
+    }
+    if (!failed.length) return;
+    const where = await this.archive();
+    for (const { tree, reason } of failed) {
+      const message = `Could not save all of ${label(tree)}. ${reason} ${where}`;
+      if (this.#failures.get(tree.path) !== message) this.#report(message);
+      this.#failures.set(tree.path, message);
+    }
+  }
+
+  async checkpointMember(tree: Checkout) {
     if (!this.#sandbox || !this.#start || this.#work.job.readOnly) return null;
     const root = this.#sandbox.paths.data + "/worktrees/";
-    if (!tree.path.startsWith(root)) return null;
     const path = relative(root, tree.path);
-    if (!path || path.startsWith("..")) return null;
+    if (!validPath(path) || root + path !== tree.path)
+      throw new JobError("The folder is outside the crew worktrees.");
+    const last = this.#members.get(path);
+    // Only an absent, unregistered folder was removed. A broken .git file can still have work beside it.
+    const result = await this.#inside(
+      `test "$(realpath -m -- "$1")" = "$1"
+       if [ ! -e "$1" ]; then
+         list=$(mktemp); trap 'rm -f "$list"' EXIT
+         git worktree list --porcelain -z > "$list"
+         if grep -zFxq -- "worktree $1" "$list"; then exit 1; fi
+         exit 0
+       fi
+       test -f "$1/.git"
+       cd "$1"; shift
+       branch=$(git branch --show-current); printf 'branch %s\\n' "$branch"
+       ` + COMMIT,
+      [tree.path, DRAFT, "", this.#work.repository.baseBranch, ""],
+    );
+    if (!result) {
+      if (last) {
+        const { id, branch, head } = last;
+        await this.#keeper.put(
+          {
+            base: this.#start.base,
+            head,
+            member: { id, path, branch, ref: null, removed: true },
+          },
+          "",
+        );
+        this.#members.delete(path);
+        this.#memberLeaks.delete(path);
+        this.#report(
+          `Removed the worktree for ${label(last)}. It will stay removed.`,
+        );
+      }
+      return null;
+    }
+    const [line, ...lines] = result.split("\n");
+    const branch = line!.slice(7);
+    const said = lines.join("\n");
     const member: MemberTree = {
       id: tree.id,
-      branch: tree.branch,
+      branch: branch || tree.branch,
       path,
       ref: null,
     };
-    const said = await this.#inside(
-      'if [ ! -f "$1/.git" ]; then exit 0; fi; cd "$1"; shift; ' + COMMIT,
-      [tree.path, DRAFT, "", this.#work.repository.baseBranch, ""],
-    );
-    const last = this.#members.get(tree.id);
-    if (!said || last?.state === said) return null;
-    const missing = await this.#leftOut(said.split("\n"));
-    if (missing) this.#say(missing);
+    if (last?.state === said && last.branch === member.branch) return null;
+    const missing = await this.#leftOut(lines);
+    const checkout = { ...member, name: tree.name };
+    if (missing) this.#report(`${label(checkout)}. ${missing}`);
     const name = this.#memberName(tree.id);
-    const head = await this.#fit(await this.#take(name), name, true);
+    const head = await this.#fit(await this.#take(name, true), name, checkout);
     const ref = memberRef(this.#work.job.id, this.#work.generation, tree.id);
     if (
       ref.length <= 400 &&
@@ -1379,7 +1543,7 @@ export class Workspace {
             await this.#host("publish"),
             head,
             ref,
-            last?.ref ? last.head : null,
+            last?.ref && last.id === tree.id ? last.head : null,
             this.#patience,
             true,
           )
@@ -1393,7 +1557,7 @@ export class Workspace {
     if (member.ref)
       await this.#keeper.put({ base: this.#start.base, head, member }, "");
     else await this.#keep(head, name, member);
-    this.#members.set(tree.id, { state: said, head, ref: member.ref });
+    this.#members.set(path, { ...member, name: tree.name, state: said, head });
     return head;
   }
 
@@ -1462,7 +1626,7 @@ export class Workspace {
     const { base } = this.#start!;
     const file = join(
       await this.#folder(),
-      `${this.#work.job.id}.${this.#work.attemptId}.bundle`,
+      `${this.#work.job.id}.${this.#work.attemptId}${member ? "." + name : ""}.bundle`,
     );
     // Git cannot bundle an empty range. Supersede the old bundle with the exact ancestor instead.
     if (await this.#mirror.contains(base, sha))

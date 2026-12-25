@@ -1473,3 +1473,57 @@ void test("a container exit racing session issue reports one release and no foll
   assert.equal(a.running.unfit, false);
   assert.deepEqual(errors(a), []);
 });
+
+void test("one broken checkout leaves the next member and the conversation recoverable", async () => {
+  const keepSession = mock.fn<AttemptClient["keepSession"]>(async () => ({}));
+  const keepWork = mock.fn<AttemptClient["keepWork"]>(async () => ({}));
+  const a = attempt({ lictory: { inputs: silence, keepSession, keepWork } });
+  const trees = ["broken", "healthy"].map((id) => ({
+    id,
+    branch: id,
+    path: join(a.sandbox, "engine", "worktrees", id),
+  }));
+  const worktrees = mock.getter(Engine.prototype, "worktrees", () => trees);
+  onTestFinished(() => worktrees.mock.restore());
+  const start = quietAgent();
+  const over = a.running.run();
+  await until(() => start.mock.calls.length, 10000);
+  for (const tree of trees) {
+    git(
+      join(a.sandbox, "workspace"),
+      "worktree",
+      "add",
+      "-b",
+      tree.branch,
+      tree.path,
+    );
+    writeFileSync(join(tree.path, "draft"), tree.id);
+  }
+  writeFileSync(join(trees[0]!.path, ".git"), "damaged");
+  a.running.release("Restarting.");
+  await over;
+  assert.ok(
+    keepWork.mock.calls.some((c) => c.arguments[0].member?.id === "healthy"),
+  );
+  assert.ok(keepSession.mock.calls.length);
+  assert.match(JSON.stringify(a.said), /broken.*tar.gz/);
+  assert.equal(a.running.unfit, false);
+});
+
+void test("a ref deleted between listing and fetching counts against the job alone", async () => {
+  const release = mock.fn<AttemptClient["release"]>(async () => ({}));
+  const a = attempt({ lictory: { release } });
+  const during = mock.method(Mirror.prototype, "fetch");
+  during.mock.mockImplementationOnce(function (this: Mirror, ...args) {
+    git(a.repo.bare, "update-ref", "-d", "refs/heads/main");
+    during.mock.restore();
+    return this.fetch(...args);
+  });
+  onTestFinished(() => during.mock.restore());
+  await a.running.run();
+  const result = release.mock.calls[0]!.arguments[0];
+  assert.equal(result.cause, "setup");
+  assert.match(result.reason, /main/);
+  assert.equal(result.neverBegan, undefined);
+  assert.equal(a.running.unfit, false);
+});

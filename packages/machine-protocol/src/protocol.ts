@@ -172,7 +172,8 @@ const memberTree = z.object({
   path: z.string().min(1).max(1024),
   ref: z.string().max(400).nullable(),
 });
-export type MemberTree = z.infer<typeof memberTree>;
+const memberSave = memberTree.extend({ removed: z.literal(true).optional() });
+export type MemberTree = z.infer<typeof memberSave>;
 export const assignment = z.object({
   attemptId: z.string(),
   leaseToken: z.string(),
@@ -235,6 +236,7 @@ export const assignment = z.object({
     worktrees: z
       .array(
         memberTree.extend({
+          name: z.string().nullish(),
           generation: z.number().int().nonnegative(),
           head: z.string().regex(/^[0-9a-f]{40,64}$/),
         }),
@@ -433,7 +435,7 @@ export const diffRequest = leased.extend({
  * of everything after `base`.
  */
 export const workRequest = leased.extend({
-  member: memberTree.optional(),
+  member: memberSave.optional(),
   base: commit,
   head: commit,
 });

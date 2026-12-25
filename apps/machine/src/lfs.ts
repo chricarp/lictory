@@ -255,8 +255,12 @@ export class LfsHost {
       throw error;
     });
     await res.body?.cancel();
-    if (!res.ok)
-      throw new HostError(`The host's storage answered ${res.status}.`);
+    if (!res.ok) {
+      const why = `The host's storage answered ${res.status}.`;
+      if (res.status < 500 && ![408, 429].includes(res.status))
+        throw new NoLfs(why);
+      throw new HostError(why);
+    }
     if (!actions.verify) return;
     const checked = await fetch(await this.#storage(actions.verify.href), {
       method: "POST",

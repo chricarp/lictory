@@ -57,7 +57,10 @@ export async function act({ step, prompt, say, server, usage }) {
       task,
       title: "Build with " + target.model,
       target,
-      isolation: index === 0 && !step.review ? "worktree" : "shared",
+      isolation:
+        step.isolateAll || (index === 0 && !step.review)
+          ? "worktree"
+          : "shared",
       mode: "async",
     });
     say("Delegated to " + target.model + " " + result.slice(0, 600));

@@ -243,10 +243,11 @@ export class LictoryClient {
             bundle,
           ]),
           anything,
-          { signal, timeoutMs: 10 * 60_000 },
+          { signal, timeoutMs: 10 * 60_000, retry: !about.member },
         ),
       keptWork: (member?: { id: string; generation: number }) =>
         post("work/read", { member }, z.instanceof(Buffer), {
+          retry: !member,
           timeoutMs: 10 * 60_000,
         }),
       /** The secrets its agent could have in its work, for a machine that no longer knows them. */

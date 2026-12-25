@@ -240,6 +240,150 @@ void test("an isolated draft removes secrets without affecting the main draft", 
   lacks(text, value);
   contains(text, "API_KEY");
   assert.equal(a.workspace.leaking, null);
+  const tree = { id: "one", branch: "one", path };
+  writeFileSync(join(path, "other"), "changed");
+  await a.workspace.checkpointMember(tree);
+  assert.equal(a.said.length, 1);
+  writeFileSync(join(path, "elsewhere"), value);
+  await a.workspace.checkpointMember(tree);
+  assert.equal(a.said.length, 2);
+  lacks(a.said.join(" "), value);
+  contains(a.said[0], "one");
+});
+
+void test("only a proper removal retires a member, even if a shared child opened the same path", async () => {
+  const a = await attempt(repository());
+  await a.workspace.prepare(signal);
+  const path = join(a.sandbox.paths.data, "worktrees", "one");
+  const tree = { id: "builder", path, branch: "one" };
+  a.git("worktree", "add", "-b", "one", path);
+  writeFileSync(join(path, "draft"), "mine");
+  const head = await a.workspace.checkpointMember(tree);
+  assert.ok(head);
+  const sent = mock.method(a.keeper, "put");
+  git(path, "branch", "-m", "renamed");
+  await a.workspace.checkpointMember(tree);
+  assert.partialDeepStrictEqual(sent.mock.calls[0]!.arguments[0], {
+    member: { branch: "renamed" },
+  });
+  a.git("worktree", "remove", "--force", path);
+  await a.workspace.checkpointMember({ ...tree, id: "child" });
+  assert.partialDeepStrictEqual(sent.mock.calls[1]!.arguments[0], {
+    member: { id: "builder", branch: "renamed", removed: true },
+  });
+  contains(a.said.join(" "), "Removed");
+});
+
+void test("conflicting crew checkouts never displace the lead or another draft", async () => {
+  const repo = repository();
+  const head = repo.has("refs/heads/main");
+  const tree = (id: string, branch = id, path = id) => ({
+    id,
+    branch,
+    path,
+    head,
+    ref: "refs/heads/main",
+    generation: 1,
+  });
+  const a = await attempt(repo, {
+    worktrees: [
+      tree("lead", BRANCH),
+      tree("escape", "bad", "../outside"),
+      tree("absolute", "abs", "/elsewhere"),
+      tree("existing"),
+      tree("first", "a"),
+      tree("duplicate", "a"),
+      tree("nested", "a/b"),
+      tree("inside", "inside", "first/subfolder"),
+      tree("child", "different", "first"),
+      tree("healthy"),
+    ],
+  });
+  await a.workspace.prepare(signal);
+  a.git("branch", "existing");
+  await a.workspace.restoreMembers();
+  const root = join(a.sandbox.paths.data, "worktrees");
+  assert.deepEqual(readdirSync(root).sort(), ["first", "healthy"]);
+  assert.equal(a.git("branch", "--show-current"), BRANCH);
+  for (const id of [
+    "lead",
+    "escape",
+    "absolute",
+    "existing",
+    "duplicate",
+    "nested",
+    "inside",
+    "child",
+  ])
+    contains(a.said.join(" "), id);
+});
+
+void test("a deleted member ref recovers the recorded commit or leaves just that member out", async () => {
+  const repo = repository();
+  const a = await attempt(repo);
+  await a.workspace.prepare(signal);
+  const path = join(a.sandbox.paths.data, "worktrees", "one");
+  a.git("worktree", "add", "-b", "one", path);
+  writeFileSync(join(path, "draft"), "still here");
+  const head = await a.workspace.checkpointMember({
+    id: "one",
+    branch: "one",
+    path,
+  });
+  assert.ok(head);
+  const ref = memberRef("job1", 1, "one");
+  git(repo.bare, "update-ref", "-d", ref);
+  git(repo.bare, "prune", "--expire=now");
+  const worktrees = [
+    { id: "one", branch: "one", path: "one", ref, head, generation: 1 },
+  ];
+  const b = await attempt(repo, { worktrees }, a.mirror);
+  await b.workspace.prepare(signal);
+  await b.workspace.restoreMembers();
+  assert.equal(
+    readFileSync(join(b.sandbox.paths.data, "worktrees/one/draft"), "utf8"),
+    "still here",
+  );
+  const keeper = lictory();
+  const file = join(folder(), "candidate.bundle");
+  const kept = "refs/test/recorded";
+  git(a.mirror.dir, "update-ref", kept, head);
+  git(a.mirror.dir, "bundle", "create", file, kept);
+  await keeper.put({ head }, file);
+  const fromBundle = await attempt(repo, { worktrees, keeper });
+  await fromBundle.workspace.prepare(signal);
+  await fromBundle.workspace.restoreMembers();
+  assert.equal(
+    readFileSync(
+      join(fromBundle.sandbox.paths.data, "worktrees/one/draft"),
+      "utf8",
+    ),
+    "still here",
+  );
+  const c = await attempt(repo, { worktrees });
+  await c.workspace.prepare(signal);
+  await c.workspace.restoreMembers();
+  assert.equal(existsSync(join(c.sandbox.paths.data, "worktrees/one")), false);
+  contains(c.said.join(" "), head.slice(0, 7));
+});
+
+void test("a damaged member stays in the local archive alongside the lead", async () => {
+  const a = await attempt(repository());
+  await a.workspace.prepare(signal);
+  a.write("lead", "mine");
+  const path = join(a.sandbox.paths.data, "worktrees", "one");
+  a.git("worktree", "add", "-b", "one", path);
+  writeFileSync(join(path, "draft"), "theirs");
+  rmSync(join(path, ".git"));
+  await a.workspace.archive();
+  assert.equal(
+    execFileSync("tar", ["-xOzf", a.archive, "worktrees/one/draft"]).toString(),
+    "theirs",
+  );
+  assert.equal(
+    execFileSync("tar", ["-xOzf", a.archive, "lead"]).toString(),
+    "mine",
+  );
 });
 
 void test("image discovery and checkout see the same fetch even if the base moves", async () => {
@@ -1864,7 +2008,14 @@ void test("a second failed attempt cannot replace Lictory's only copy with a div
   assert.equal(keeper.head, sha);
   const retry = await attempt(repo, resume);
   await retry.workspace.prepare(signal);
+  const path = join(retry.sandbox.paths.data, "worktrees", "one");
+  retry.git("worktree", "add", "-b", "one", path);
+  const tree = { id: "one", branch: "one", path };
+  writeFileSync(join(path, "draft"), "before");
+  assert.ok(await retry.workspace.checkpointMember(tree));
   retry.git("merge", "--quiet", "--no-edit", "lictory-earlier-work");
+  writeFileSync(join(path, "draft"), "after");
+  assert.ok(await retry.workspace.checkpointMember(tree));
   assert.deepEqual((await retry.publish()).pushed!.files.toSorted(), [
     "new",
     "saved",
