@@ -315,7 +315,8 @@ test("a dispatched session's pull request goes green, the reviewer agent approve
   );
   await pullRequestInThread(page, seeded, channelId);
 
-  // Forge's session shows what it changed: counts per file, then the diff.
+  // Forge's session is its item's Activity, and shows what it changed:
+  // counts per file, then the diff.
   const [session] = await withDb((db) =>
     db
       .select({ id: s.agentSession.id })
@@ -325,6 +326,7 @@ test("a dispatched session's pull request goes green, the reviewer agent approve
       .limit(1),
   );
   await page.goto(`/${seeded.slug}/factory/sessions/${session!.id}`);
+  await expect(page).toHaveURL(/\/items\/RFD-1\?tab=activity&session=/i);
   const changed = page.getByRole("button", {
     name: /src\/refunds\.ts.*\+1 −0/,
   });
@@ -334,12 +336,16 @@ test("a dispatched session's pull request goes green, the reviewer agent approve
     page.getByRole("group", { name: "Diff of src/refunds.ts" }),
   ).toContainText("+export const refund = (original");
 
-  // The pull request is on the item, from Forge's branch.
-  await page.goto(seeded.itemPath(1));
-  const code = page.locator("[data-item-code]");
-  const link = code.getByRole("link", { name: "#1 RFD-1: Refund retries" });
-  await expect(link).toBeVisible({ timeout: 30_000 });
-  await expect(code.getByText(/^lictory\/rfd-1-refund-retries-/)).toBeVisible();
+  // The pull request is the item's Changes, from Forge's branch.
+  await page.goto(`${seeded.itemPath(1)}?tab=changes`);
+  await expect(
+    page.getByRole("heading", { name: "Pull request #1" }),
+  ).toBeVisible({ timeout: 30_000 });
+  await expect(
+    page
+      .locator("[data-pull-request-header]")
+      .getByText(/^lictory\/rfd-1-refund-retries-/),
+  ).toBeVisible();
   const pulls = (await github(`/__fake/repos/${repository}/pulls`)) as {
     head: string;
     author: string;
@@ -348,6 +354,7 @@ test("a dispatched session's pull request goes green, the reviewer agent approve
   expect(pulls[0]?.head).toMatch(/^lictory\/rfd-1-refund-retries-/);
 
   // Before CI reports, the CI check waits: no check is no evidence.
+  await page.getByRole("tab", { name: "Overview" }).click();
   const done = page.getByRole("region", { name: "Definition of Done" });
   await expect(
     done.getByText(/The code host has reported no checks for the head commit/),
@@ -366,18 +373,19 @@ test("a dispatched session's pull request goes green, the reviewer agent approve
   });
   await expect(done.getByText("1 required check passed.")).toBeVisible();
 
-  // Build: Bo merges, from the pull request's page, the head he sees.
+  // Build: Bo merges, from the item's Changes, the head he sees. An item
+  // with a change that waits for a person opens there.
   const second = await newPerson(browser);
   try {
     await signIn(second.page, bo.email);
     await second.page.goto(seeded.itemPath(1));
-    await second.page
-      .locator("[data-item-code]")
-      .getByRole("link", { name: "#1 RFD-1: Refund retries" })
-      .click();
+    await expect(
+      second.page.getByRole("tab", { name: "Changes" }),
+    ).toHaveAttribute("aria-selected", "true", { timeout: 30_000 });
     // The agent's review shows beside it, with the person it acts for.
     const reviews = second.page.getByRole("region", {
-      name: "Reviews in Lictory",
+      name: "Reviews",
+      exact: true,
     });
     await expect(reviews).toContainText("Hawk");
     await expect(reviews).toContainText("via Bo");
@@ -399,20 +407,24 @@ test("a dispatched session's pull request goes green, the reviewer agent approve
     await second.page
       .getByRole("button", { name: /^Merge [0-9a-f]{7}$/ })
       .click();
-    await expect(second.page.getByText("Merged", { exact: true })).toBeVisible({
-      timeout: 30_000,
-    });
-    // The header names Bo, who merged it, not the agent that opened it.
-    const header = second.page.locator("[data-pull-request-header]");
-    await expect(header).toContainText(/Bo\s*merged into/);
-    await expect(header).toContainText(/opened by.*Forge/);
+    await expect(second.page.locator("[data-work-state]")).toContainText(
+      "Merged",
+      { timeout: 30_000 },
+    );
+    // It names Bo, who merged it, and the agent that wrote it.
+    await expect(
+      second.page.getByRole("region", { name: "Merged" }),
+    ).toContainText(/by\s*Bo/);
+    await expect(
+      second.page.locator("[data-pull-request-header]"),
+    ).toContainText("Forge");
   } finally {
     await second.context.close();
   }
 
   // The item is Done by evidence, with the revision it delivered, and
   // keeps that evidence; its history names who merged and who reviewed.
-  await page.goto(seeded.itemPath(1));
+  await page.goto(`${seeded.itemPath(1)}?tab=overview`);
   await expect(page.getByText("Delivered revision 1")).toBeVisible({
     timeout: 30_000,
   });
@@ -437,9 +449,9 @@ test("on Autopilot Lictory merges the approved, green pull request itself under 
   );
   await pullRequestInThread(page, seeded, channelId);
 
-  // Hawk approves, but CI has not reported: Autopilot waits, and the pull
-  // request page says what for.
-  await page.goto(seeded.itemPath(1));
+  // Hawk approves, but CI has not reported: Autopilot waits, and the item's
+  // Changes say what for.
+  await page.goto(`${seeded.itemPath(1)}?tab=overview`);
   await expect(
     page.getByText(/Hawk via Bo .*approved pull request #1/).first(),
   ).toBeVisible({ timeout: 120_000 });
@@ -451,10 +463,7 @@ test("on Autopilot Lictory merges the approved, green pull request itself under 
     state: string;
   }[];
   expect(before[0]?.state).toBe("open");
-  await page
-    .locator("[data-item-code]")
-    .getByRole("link", { name: "#1 RFD-1: Refund retries" })
-    .click();
+  await page.getByRole("tab", { name: "Changes" }).click();
   await expect(page.locator("[data-autopilot-waits]")).toContainText(
     "the code host has reported no checks for this commit yet",
   );
@@ -465,7 +474,7 @@ test("on Autopilot Lictory merges the approved, green pull request itself under 
   });
 
   // Nobody merges: Autopilot does, once CI passed and Hawk approved.
-  await page.goto(seeded.itemPath(1));
+  await page.goto(`${seeded.itemPath(1)}?tab=overview`);
   await expect(page.getByText("Delivered revision 1")).toBeVisible({
     timeout: 180_000,
   });
@@ -477,18 +486,14 @@ test("on Autopilot Lictory merges the approved, green pull request itself under 
   expect(pulls[0]?.comments.map((c) => c.body).join("\n")).toContain(
     "Autopilot · policy set by Ada",
   );
-  await page
-    .locator("[data-item-code]")
-    .getByRole("link", { name: "#1 RFD-1: Refund retries" })
-    .click();
+  await page.getByRole("tab", { name: "Changes" }).click();
   const merged = page.getByRole("region", { name: "Merged" });
   await expect(
     merged.getByText(/by Autopilot · policy set by Ada/),
   ).toBeVisible();
   // What the merge rested on stays on the page.
   await expect(merged.getByText("Checks passed.")).toBeVisible();
-  // The header names Autopilot as the merger, and the agent as the opener.
-  const header = page.locator("[data-pull-request-header]");
-  await expect(header).toContainText(/Autopilot\s*merged into/);
-  await expect(header).toContainText(/opened by.*Forge/);
+  await expect(page.locator("[data-pull-request-header]")).toContainText(
+    "Forge",
+  );
 });

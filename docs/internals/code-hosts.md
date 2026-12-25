@@ -188,14 +188,16 @@ A merge is a `decision` capability. Lictory refuses it from the state machine
 (`codePullRequest`), for a draft, failing or running checks, requested changes
 (on the host, or a current review recorded in Lictory) or conflicts
 (`mergeBlockers` in `code/merge-rules.ts`, shared with the browser; for a
-[fleet](factory.md#fleets)'s work also what the fleet requires), and when
-the head moved since the person looked (`expectedHeadSha`). When a work item
-the pull request is linked to belongs to a project whose Definition of Done
-requires CI (`definitionRequiresCi`, the default), a head the host reported
-no checks for is refused too: no check is no evidence, for a person's merge
-as for Autopilot's. Pull requests that deliver no such item merge without
-reported checks, and the merge box says none were reported.
-A second merge request while one is in flight returns the first.
+[fleet](factory.md#fleets)'s work also what the fleet requires), and when the
+head moved since the person looked (`expectedHeadSha`). When a work item the
+pull request is linked to belongs to a project whose Definition of Done requires
+CI (`definitionRequiresCi`, the default), a head the host reported no checks for
+is refused too: no check is no evidence. A person, never Autopilot or an agent,
+may then merge that exact commit without checks (`withoutChecks`); the audit log
+records it (`code.merged_without_checks`), and it lifts no other blocker. Pull
+requests that deliver no such item merge without reported checks, and the merge
+box says none were reported. A second merge request while one is in flight
+returns the first.
 
 ## Projections
 

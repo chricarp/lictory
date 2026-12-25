@@ -1,6 +1,7 @@
 import { and, asc, desc, eq, inArray, isNull, lt, lte, sql } from "drizzle-orm";
 import { z } from "zod";
 import * as s from "@lictory/core/db/schema";
+import { allParts } from "@lictory/core/contracts/parts";
 import type { QueuedNotice } from "@lictory/core/db/notification-schema";
 import { signalWork } from "@lictory/core/jobs/signal";
 import type { Database, Tx } from "@lictory/core/domain/service";
@@ -12,6 +13,7 @@ import {
 } from "@lictory/core/notifications/catalog";
 import {
   isAgentOnlyKind,
+  partOfNotice,
   type AgentOnlyKind,
 } from "@lictory/core/agent-events/catalog";
 import { writeAgentEvents } from "@lictory/core/agent-events/feed";
@@ -155,11 +157,19 @@ const INSERT_CHUNK = 1000;
 // Writes one event's notifications. Recipients are current organization
 // members (and, for Spaces notifications, current readers of the space) whose
 // preferences keep the kind on; the actor is never notified of their own
-// action. Of several notices naming a person for the same item, the first
+// action, and nobody of a part of Lictory the organization has off. Of several notices naming a person for the same item, the first
 // one they can receive wins.
 async function fanOut(tx: Tx, event: typeof s.notificationEvent.$inferSelect) {
   const { organizationId } = event;
   const notices = noticesSchema.parse(event.notices);
+  const [chosen] = await tx
+    .select({
+      work: s.organizationParts.work,
+      factory: s.organizationParts.factory,
+    })
+    .from(s.organizationParts)
+    .where(eq(s.organizationParts.organizationId, organizationId));
+  const parts = chosen ?? allParts;
   const watchedItemIds = [
     ...new Set(
       notices.flatMap((n) =>
@@ -194,6 +204,8 @@ async function fanOut(tx: Tx, event: typeof s.notificationEvent.$inferSelect) {
     // kind delivers it; dropping the notice would lose it silently.
     if (!isNotificationKind(kind) && !isAgentOnlyKind(kind))
       throw new Error(`Unknown notification kind: ${kind}`);
+    const part = partOfNotice(kind);
+    if (part && !parts[part]) continue;
     const item = notice.workItemId;
     const unwatched = new Set(
       item && notice.skipUnwatched ? watch(item, false) : [],

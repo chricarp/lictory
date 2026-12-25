@@ -60,7 +60,7 @@ const overview = `# ${siteName}
 
 > ${siteSummary}
 
-Four parts (Lictory Work, Lictory Spaces, Lictory Intelligence and Lictory Factory) connected by Channels and Code, in one product. An approved specification is the contract agents and people work against.`;
+Four parts (Lictory Work, Lictory Spaces, Lictory Intelligence and Lictory Factory) connected by Channels and Code, in one product. An organization uses the Factory alone (give agents tasks and approve what they change), Work & Spaces alone (everything but the Factory), or both. With both, an approved specification is the contract agents and people work against.`;
 
 function moduleLines(group: "part" | "connects") {
   return modules

@@ -30,7 +30,6 @@ import { useItem } from "@lictory/platform/components/items/item-context";
 import { useWorkspace } from "@lictory/platform/components/workspace/provider";
 import { StatusIcon } from "@lictory/platform/components/items/status";
 import { useMyReview } from "@lictory/platform/components/review/review-panel";
-import { useLiveClaims } from "@lictory/platform/components/claims/claims";
 
 const labels: Record<LifecycleStage, string> = {
   proposal: "Shape the proposal",
@@ -82,13 +81,7 @@ export function ItemWorkflow({
   // A requested reviewer sees their own step first: the decision, and
   // whether an approval they gave earlier stopped applying.
   const mine = useMyReview();
-  const { organization, delivery, items, userId } = useWorkspace();
-  // An agent holding the item that waits on a person's answer or approval:
-  // when that person is me, it is my next step on this item.
-  const claim = useLiveClaims().get(item.id);
-  const agentWait =
-    claim?.sessionWaitingSince && claim.agentSessionId ? claim : null;
-  const agentWaitsOnMe = !mine.review && agentWait?.ownerId === userId;
+  const { organization, delivery, items } = useWorkspace();
   const stage = lifecycleStage(item, delivery);
   const delivering = [
     "committed",
@@ -271,25 +264,19 @@ export function ItemWorkflow({
   // delivery still uses.
   const statement = mine.review
     ? `Your ${mine.review.responsibility} review is requested`
-    : agentWaitsOnMe
-      ? `${agentWait.agentName} is waiting on you`
-      : amendment && current
-        ? `Revision ${current.number} is ${refinement ? refinementMeta[refinement].label.toLowerCase() : "in refinement"}`
-        : label;
+    : amendment && current
+      ? `Revision ${current.number} is ${refinement ? refinementMeta[refinement].label.toLowerCase() : "in refinement"}`
+      : label;
   // When a NEXT line names the step, the general guidance would repeat it.
   const subline = mine.review
     ? mine.staleRevision && current
       ? `You approved revision ${mine.staleRevision.number}. Revision ${current.number} needs your review again.`
       : null
-    : agentWaitsOnMe
-      ? "It needs your answer or approval to go on."
-      : agentWait
-        ? `${agentWait.agentName} is waiting on ${memberName(agentWait.ownerId).split(" ")[0]}.`
-        : amendment && agreed != null
-          ? `Delivery continues with revision ${agreed}${status ? ` · ${status.name}` : ""}.`
-          : next
-            ? null
-            : description;
+    : amendment && agreed != null
+      ? `Delivery continues with revision ${agreed}${status ? ` · ${status.name}` : ""}.`
+      : next
+        ? null
+        : description;
   // The reviews of the current revision, so approval state reads here
   // even while the review rail steps aside for discussions.
   const requested = reviews.filter(
@@ -476,7 +463,7 @@ export function ItemWorkflow({
                 aria-hidden
                 className={cn(
                   "size-2 shrink-0 rounded-full",
-                  amendment || mine.review || agentWaitsOnMe
+                  amendment || mine.review
                     ? "bg-warning"
                     : stage === "ready" || stage === "completed"
                       ? "bg-success"
@@ -508,27 +495,8 @@ export function ItemWorkflow({
               </button>
             )}
           </div>
-          {agentWaitsOnMe ? (
-            <div className="max-w-full shrink-0 max-sm:pl-4">
-              <Button
-                size="sm"
-                render={
-                  <Link
-                    href={paths.factorySession(
-                      organization.slug,
-                      agentWait.agentSessionId!,
-                    )}
-                  />
-                }
-              >
-                Open the session
-                <ArrowRight className="size-3.5" aria-hidden />
-              </Button>
-            </div>
-          ) : (
-            action && (
-              <div className="max-w-full shrink-0 max-sm:pl-4">{action}</div>
-            )
+          {action && (
+            <div className="max-w-full shrink-0 max-sm:pl-4">{action}</div>
           )}
         </div>
         <div className="mt-3 pl-4 max-sm:pl-0 sm:mt-3.5">{evidence}</div>

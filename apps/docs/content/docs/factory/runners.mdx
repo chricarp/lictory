@@ -1,36 +1,31 @@
 ---
-title: Runners
-description: Install lictory-runner on a server, VPS, laptop or Mac, register it with a one-time token and keep it running as a service.
+title: Machines
+description: Connect a server, VPS, laptop or Mac where agents work, and keep it running, updated and observed.
 ---
 
-A **runner** is a machine that runs agent sessions. It connects out to
-Lictory over HTTPS, so it needs no open port and works behind NAT, proxies
-and firewalls that allow outbound HTTPS. Each session works in its own git
-worktree, optionally inside a Docker container.
+Agents that change code work on a **machine** you control. A small program, the
+runner (`lictory-runner`), connects it to Lictory over HTTPS from the inside
+out, so it needs no open port and works behind NAT, proxies and firewalls that
+allow outbound HTTPS. Each session works in its own git worktree, optionally
+inside a Docker container.
 
-- An **organization runner** runs any agent of the organization. An
-  organization administrator adds it.
-- A **personal runner** runs only your own agents, for example on your
-  laptop. Any member can add one.
+- A machine **for everyone** runs any agent of the organization. An
+  organization administrator connects it.
+- A machine **only for you** runs only your own agents, for example on your
+  laptop. Any member can connect one.
 
-Agents that [work in Lictory](/factory/agents#in-lictory) need no
-runner: Lictory runs their sessions itself. The Runners page lists it as
-**Lictory (hosted)**, apart from your machines; there is nothing to install
-or revoke.
+Agents that [work in Lictory](/factory/agents#in-lictory) need no machine:
+Lictory runs their sessions itself. The page lists it apart, as **Lictory
+(hosted)**; there is nothing to install or remove.
 
-[Shift](/shift) is a separate product that can join as a runner. It adds
-sandboxes, pools of machines, model connections and budgets. See
-[Connect Lictory](/shift/lictory).
+## Connect a machine
 
-## Add a runner
-
-1. Open **Factory → Runners** and choose **Add runner**.
-2. Choose an organization or a personal runner and **Create registration
-   token**. The token works once and expires after an hour.
-3. Copy the command for your system and run it on the machine. It downloads
-   the installer, which downloads `lictory-runner` of your server's release,
-   checks it against the release's checksums, registers it and installs it
-   as a service:
+1. Open **Machines** and choose **Connect a machine**.
+2. Choose **For everyone** or **Only for me**, then **Show the commands**.
+3. Copy the command for your system and run it on the machine. It works once and
+   expires after an hour. It downloads the installer, which downloads
+   `lictory-runner` of your server's release, checks it against the release's
+   checksums, registers it and installs it as a service:
 
 ```sh title="Install on Linux or macOS"
 curl -fsSLO https://github.com/chricarp/lictory/releases/latest/download/lictory-runner-install.sh &&
@@ -85,35 +80,35 @@ lictory-runner register --url https://lictory.example.com --token lrt_…
 lictory-runner install-service --enable
 ```
 
-The runner appears in the list once it registers:
+The machine appears in the list once it registers:
 
 - **Online** while connected.
 - **Not started** if it registered but never connected: start it
   (`lictory-runner start`, or its service).
 - **Offline** with when it was last seen, if it connected before and stopped.
 - **Update** if it runs an older release than the server; after you upgrade
-  the server, the page says which runners lag.
+  the server, the page says which machines lag.
 
 Organization administrators also see, on Home under **Needs an
-administrator**, offline organization runners, sessions no runner can take,
+administrator**, offline machines, sessions no machine can take,
 broken code host or Slack connections and background work the server could
 not finish (stuck or failing jobs).
 
-Choose a runner's row for what it reported: machine, version, harnesses (with
+Choose a machine's row for what it reported: machine, version, harnesses (with
 versions), isolation, labels, capacity, registration time and latest
 sessions. **Last problem** is the last failure on the machine (server out of
 reach, request for work refused) and when, reported once the runner reached
-the server again; it tells a runner that lost its network from a machine that
-was turned off.
+the server again; it tells a machine that lost its network from one that was
+turned off.
 
 To install the newest stable release by hand, or download a binary for
 another machine, see [lictory.com/download](https://lictory.com/download#runner).
 
 Install the harnesses its agents use on the same machine: Claude Code
 (`claude`), Codex (`codex`), OpenCode 2 (`opencode`; OpenCode 1 is not
-supported) or Gemini CLI (`gemini`),
-signed in with your own subscription or API key. The built-in agent needs
-nothing on the machine: it uses the server's configured language model.
+supported) or Gemini CLI (`gemini`), signed in with your own subscription or API
+key. The built-in agent needs nothing on the machine: it uses the language model
+your installation connected.
 
 OpenCode and Gemini CLI never ask a person during a session: both edit files
 in the worktree and run any command. OpenCode still applies the machine's and
@@ -126,28 +121,31 @@ stays.
 
 ## Connect a Shift fleet
 
-Lictory Shift runs agents on many machines behind one organization runner.
-Connecting it needs an organization administrator, who may also manage
-connections in Shift. After updating Lictory to the first version with fleets,
-wait until every API and worker runs it before you connect one.
+[Shift](/shift) is a separate product that runs agents on many machines and
+joins Lictory as one of them. Connecting it needs an organization administrator,
+who may also manage connections in Shift. After updating Lictory to the first
+version with fleets, wait until every API and worker runs it before you connect
+one.
 
-1. Open **Factory → Runners**, choose **Add runner** and **A Shift fleet**,
-   and enter your Shift's address.
-2. **Open Shift** opens its settings with this server and a one-time token
-   filled in. It lists the repositories linked to your projects: remove those
+1. In Lictory, open **Machines**, choose **Connect a machine** and **For
+   everyone**, and **Show the commands**. Copy the token from the command
+   (`lrt_…`); do not run the command.
+2. In Shift, open **Settings → Lictory** and enter this server's address and the
+   token. Shift lists the repositories linked to your projects: remove those
    Lictory may not send work for, and connect.
-3. Back in Lictory, name your first agent and test it. The test calls one of
-   Lictory's tools and changes nothing.
+3. Back in Lictory, open **Agents** and create an agent **On a machine** that
+   runs one of the fleet's agents.
 
 Each agent that works there runs one of the fleet's agents, which you choose
 under **Runs** in its form. Shift decides that agent's harness, model, time
 limit and how many sessions work at once. If Shift stops offering it, its
 sessions wait until you choose another.
 
-The runner's entry lists the fleet's agents and repositories, and what keeps
-each from starting now. A fleet takes only sessions it can start. The others
-stay queued and show why: a budget, a pause, a repository it does not take.
-Ready work stays claimable in the Factory queue, with the same reason.
+The fleet's entry on **Machines** lists its agents and repositories, and what
+keeps each from starting now. A fleet takes only sessions it can start. The
+others stay queued and show why: a budget, a pause, a repository it does not
+take. Ready work stays claimable in the project's **Agent queue**, with the same
+reason.
 
 If Shift requires a person's approval, or approval by someone who did not open
 the pull request or start, message, answer or retry the agent, Lictory requires
@@ -165,15 +163,15 @@ access to the project there; Shift's owners and maintainers give it.
 
 ### When a fleet is worth it
 
-A fleet and ordinary runners work side by side: each agent runs either a
-harness on a runner or one of the fleet's agents. A fleet adds machines that
+A fleet and your own machines work side by side: each agent runs either a
+harness on a machine or one of the fleet's agents. A fleet adds machines that
 all its agents share, an isolated environment for each session, budgets, and
 one place for model access, and it continues a session on another machine when
 one is lost. It takes choices away: Shift decides an agent's harness, model,
 permissions and machine, nobody's own subscription works there, and it does not
 run Gemini CLI or Lictory's built-in agent. It is also a second application to
 run and update. For one or two machines, or agents that use personal
-subscriptions, runners are enough.
+subscriptions, connecting them directly is enough.
 
 ## Commands
 
@@ -224,8 +222,8 @@ Neither service restarts a revoked runner. On Linux, systemd restarts after
 failures except codes 2 and 64 (`RestartPreventExitStatus`). On macOS, launchd
 restarts only after a failure (`KeepAlive`, `SuccessfulExit: false`), so under
 the launchd agent a revoked `start` exits 0 instead of 2. After a revocation,
-create a new token in **Factory → Runners**, run `lictory-runner register
---url <server> --token <token> --force` and restart the service.
+create a new token with **Machines → Connect a machine**, run `lictory-runner
+register --url <server> --token <token> --force` and restart the service.
 
 `start` logs one line per lifecycle event (session start, worktree setup,
 waiting, answered/steered, completed/failed/canceled/returned) with the
@@ -251,28 +249,28 @@ register with `--container-image registry.example.com/runner-sandbox@sha256:…`
 Pin it by digest: a tag can be moved to other contents, a digest cannot.
 `lictory-runner doctor` warns about an unpinned image.
 
-## Operate many runners
+## Operate many machines
 
 - **Capacity:** `--max-sessions` sets how many sessions run at once (default
   2). Sessions waiting for a person keep their lease without taking a slot.
-  Add runners rather than raising the number on one machine.
-- **Which agents run where:** a session can name a runner, an agent can have
-  a default runner, and a personal runner runs only its owner's agents.
-  Labels describe the machine; they do not route sessions.
-- **Updates:** see [update a runner](#update-a-runner), then restart the
-  service. Keep runners on the server's release: the add-runner command pins
-  it.
+  Add machines rather than raising the number on one.
+- **Which agents run where:** an agent can have a default machine, and a machine
+  only for you runs only your agents. Labels describe the machine; they do not
+  route sessions.
+- **Updates:** see [update a machine](#update-a-machine), then restart the
+  service. Keep machines on the server's release: the command in
+  **Connect a machine** pins it.
 - **Maintenance:** stop the service (`systemctl stop lictory-runner`, or
-  Ctrl-C). The runner stops claiming, hands its running sessions back to the
-  queue for another runner and exits. Start it again afterwards. To retire a
-  machine for good, revoke it.
-- **Monitoring:** the server's monitor alerts when an organization runner has
+  Ctrl-C). It stops taking work, hands its running sessions back to the queue
+  for another machine and exits. Start it again afterwards. To retire a machine
+  for good, remove it.
+- **Monitoring:** the server's monitor alerts when a machine for everyone has
   been offline for ten minutes, when sessions wait 15 minutes with no online
-  runner that can take them, and when every capable runner is busy for an
-  hour ([monitoring](/self-hosting/monitoring)). Personal runners are not
+  machine that can take them, and when every capable machine is busy for an
+  hour ([monitoring](/self-hosting/monitoring)). Personal machines are not
   alerted on.
 
-## Update a runner
+## Update a machine
 
 Run the installer again with the new version (or without `--version` for the
 latest stable release) and without a token: it replaces the binary in place.
@@ -289,11 +287,11 @@ check. The release workflow also signs the files:
 `SHA256SUMS` against `SHA256SUMS.sigstore.json` (see the
 [release documentation](https://github.com/chricarp/lictory/blob/main/docs/operations/releases.md#runner-and-desktop-app)).
 
-## Revoke a runner
+## Remove a machine
 
-Choose the trash icon on the runner's row, or **Remove runner…** in its
-details; the audit log records who removed it. Its credential stops working
-at once and its running sessions return to the queue. A personal runner also
-stops working when its owner leaves the organization. A running runner
-notices within a heartbeat, says so and exits with code 2 (0 under launchd),
-so neither service restarts it. Register it again to bring it back.
+Choose the trash icon on the machine's row, or **Remove machine…** in its
+details; the audit log records who removed it. Its credential stops working at
+once and its running sessions return to the queue. A personal machine also stops
+working when its owner leaves the organization. A running one notices within a
+heartbeat, says so and exits with code 2 (0 under launchd), so neither service
+restarts it. Register it again to bring it back.

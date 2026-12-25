@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
+import { allParts } from "@lictory/core/contracts/parts";
 import {
   CHORD_TIMEOUT_MS,
   canListHandleKey,
@@ -122,13 +123,14 @@ void test("shortcuts declare every shell, navigation and list binding in one pla
     "command-palette",
     "search",
     "toggle-litto",
+    "new-task",
     "create-item",
     "toggle-sidebar",
     "shortcuts",
     "go-home",
     "go-inbox",
     "go-channels",
-    "go-factory",
+    "go-agents",
     "go-code",
     "go-spaces",
     "list-next",
@@ -149,14 +151,14 @@ void test("shortcuts declare every shell, navigation and list binding in one pla
 });
 
 void test("visibleShortcuts respects WCAG 2.1.4 single-key preference", () => {
-  const all = visibleShortcuts(true);
+  const all = visibleShortcuts(true, allParts);
   assert.ok(all.some((s) => s.id === "shortcuts"));
   assert.ok(all.some((s) => s.id === "create-item"));
   assert.ok(all.some((s) => s.id === "go-home"));
   const nextAll = all.find((s) => s.id === "list-next");
   assert.deepEqual(nextAll?.bindings, [["j"], ["ArrowDown"]]);
 
-  const modOnly = visibleShortcuts(false);
+  const modOnly = visibleShortcuts(false, allParts);
   assert.ok(modOnly.some((s) => s.id === "command-palette"));
   assert.ok(modOnly.some((s) => s.id === "toggle-litto"));
   assert.ok(!modOnly.some((s) => s.id === "shortcuts"));
@@ -179,6 +181,7 @@ void test("visibleShortcuts respects WCAG 2.1.4 single-key preference", () => {
 void test("matchShellShortcut handles Mod+K, ?, C, /, [, and G chords", () => {
   const base = {
     singleKey: true,
+    parts: allParts,
     prefix: null as ShortcutPrefix | null,
     now: 1000,
     hasOpenDialog: false,
@@ -275,6 +278,42 @@ void test("matchShellShortcut handles Mod+K, ?, C, /, [, and G chords", () => {
   );
 });
 
+void test("the shortcuts of a part that is off do not exist", () => {
+  const factory = { work: false, factory: true };
+  const ids = (parts: typeof factory) =>
+    new Set(visibleShortcuts(true, parts).map((s) => s.id));
+  assert.ok(ids(factory).has("new-task"));
+  for (const id of ["create-item", "go-spaces", "go-channels", "toggle-litto"])
+    assert.ok(!ids(factory).has(id), id);
+  const work = { work: true, factory: false };
+  for (const id of ["new-task", "go-agents", "go-code"])
+    assert.ok(!ids(work).has(id), id);
+
+  const state = {
+    singleKey: true,
+    prefix: null,
+    now: 1000,
+    hasOpenDialog: false,
+    shortcutsOpen: false,
+  };
+  assert.equal(
+    matchShellShortcut(keyEvent("c"), { ...state, parts: factory }).kind,
+    "none",
+  );
+  assert.equal(
+    matchShellShortcut(keyEvent("n"), { ...state, parts: work }).kind,
+    "none",
+  );
+  assert.equal(
+    matchShellShortcut(keyEvent("f"), {
+      ...state,
+      parts: work,
+      prefix: { key: "g", at: 900 },
+    }).kind,
+    "none",
+  );
+});
+
 void test("shell single-key shortcuts skip text fields, menus, listboxes and comboboxes", () => {
   const menu = makeElement("div", { roles: ["menu"] });
   const menuItem = makeElement("div", { roles: ["menuitem"], parent: menu });
@@ -298,6 +337,7 @@ void test("shell single-key shortcuts skip text fields, menus, listboxes and com
   assert.deepEqual(
     matchShellShortcut(keyEvent("c", { target: menuItem }), {
       singleKey: true,
+      parts: allParts,
       prefix: null,
       now: 1000,
       hasOpenDialog: false,

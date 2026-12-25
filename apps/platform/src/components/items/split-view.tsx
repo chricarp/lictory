@@ -169,6 +169,7 @@ export function SplitView({ children }: { children: ReactNode }) {
     project.key,
     origin,
     searchParams,
+    organization.parts,
   );
   return (
     <ListPanelContext.Provider
@@ -210,10 +211,18 @@ export function SplitView({ children }: { children: ReactNode }) {
               createLabel={
                 origin === "proposals" || origin === "refinement"
                   ? "New proposal"
-                  : "New item"
+                  : organization.parts.work
+                    ? "New item"
+                    : "New task"
               }
               emptyTitle="Nothing else here"
-              groupBy={origin ? "refinement" : "status"}
+              groupBy={
+                origin
+                  ? "refinement"
+                  : organization.parts.work
+                    ? "status"
+                    : "turn"
+              }
             />
           )}
         </div>

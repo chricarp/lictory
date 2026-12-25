@@ -1,12 +1,15 @@
+import type { OrganizationParts, Part } from "@lictory/core/contracts/parts";
+
 // The sections of organization settings, in their navigation order. Shared
 // by the settings layout and the command palette, which offers each one as a
 // destination ("Audit log", "Code hosts") with the words people search for.
+// A section with a `part` exists only where that part of Lictory is used.
 export const organizationSettingsSections = [
   {
     id: "general",
     label: "General",
     group: "Organization",
-    keywords: "name handle logo organization",
+    keywords: "name handle logo organization parts work spaces factory",
   },
   {
     id: "members",
@@ -23,18 +26,21 @@ export const organizationSettingsSections = [
   {
     id: "types",
     label: "Work item types",
+    part: "work",
     group: "Organization",
     keywords: "types epic story task bug subtask",
   },
   {
     id: "intelligence",
     label: "Lictory Intelligence",
+    part: "work",
     group: "Organization",
     keywords: "ai model provider litto intelligence context",
   },
   {
     id: "code",
     label: "Code hosts",
+    part: "factory",
     group: "Connections",
     keywords: "github gitlab bitbucket repositories webhook token",
   },
@@ -42,12 +48,14 @@ export const organizationSettingsSections = [
     // Slack is its only content; the address keeps its older name.
     id: "integrations",
     label: "Slack",
+    part: "work",
     group: "Connections",
     keywords: "slack chat integrations connect",
   },
   {
     id: "connectors",
     label: "Connectors",
+    part: "factory",
     group: "Connections",
     keywords: "mcp connectors tools agents analytics error tracking metrics",
   },
@@ -75,6 +83,18 @@ export const organizationSettingsSections = [
     group: "Safety",
     keywords: "delete remove organization",
   },
-] as const;
+] as const satisfies readonly {
+  id: string;
+  label: string;
+  group: string;
+  part?: Part;
+  keywords: string;
+}[];
 export type OrganizationSettingsSectionId =
   (typeof organizationSettingsSections)[number]["id"];
+
+// Whether a settings section exists where these parts are used.
+export const sectionInUse = (
+  section: { id: string; part?: Part },
+  parts: OrganizationParts,
+) => !section.part || parts[section.part];

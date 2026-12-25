@@ -152,8 +152,8 @@ function Product() {
         label="Product"
         title="Four parts, one product"
       >
-        People and agents work in all four. Channels and your code host connect
-        them.
+        People and agents work in all four; Channels and your code host connect
+        them. Use everything, only the Factory, or all but the Factory.
       </SectionHeading>
       <ModuleGrid />
     </section>

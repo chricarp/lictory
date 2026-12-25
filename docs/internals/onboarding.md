@@ -10,16 +10,16 @@ accounts need an invitation and only instance administrators create
 organizations. When a person may not create one, the entry point goes straight
 to joining.
 
-The workspace entry point explains the refinement workflow and asks whether the
-person is creating an organization or joining one. Choosing to join never
-creates an organization or alters an existing organization's configuration.
-Invitations are discovered using the authenticated account's email through Better
-Auth, rather than an organization search or a client-supplied identity. Only
-pending, unexpired invitations are shown. The waiting screen checks every 30
-seconds while visible, on window focus, and on explicit refresh. Its intent is
-kept in the URL, so reloading preserves the choice. The person can return to
-creating an organization or use account settings to sign out and change accounts.
-Invitation links preserve the existing authentication and handle flow.
+The workspace entry point asks whether the person is creating an organization or
+joining one. Choosing to join never creates an organization or alters an
+existing organization's configuration. Invitations are discovered using the
+authenticated account's email through Better Auth, rather than an organization
+search or a client-supplied identity. Only pending, unexpired invitations are
+shown. The waiting screen checks every 30 seconds while visible, on window
+focus, and on explicit refresh. Its intent is kept in the URL, so reloading
+preserves the choice. The person can return to creating an organization or use
+account settings to sign out and change accounts. Invitation links preserve the
+existing authentication and handle flow.
 
 ## Sign-in methods and account linking
 
@@ -68,22 +68,29 @@ fills everything else with defaults that can be changed in settings. Each screen
 holds one decision; dependent controls appear in place when they become relevant.
 
 The organization creator names the organization and the first project (with its
-lasting key) on one screen. The organization is created immediately through Better
-Auth; the project is carried as a browser draft into guided setup and created
-there, together with its delivery configuration, in one command. An invited member of
-an unfinished organization waits for an administrator instead of being asked to
-make administrator decisions.
+lasting key) on one screen. The organization is created immediately through
+Better Auth; the project is carried as a browser draft into guided setup and
+created there, together with its delivery configuration, in one command. In
+between, setup asks what the organization will use Lictory for: Work & Spaces,
+the Factory or both ([parts](parts.md)). The choice is saved
+(`setOrganizationParts`) before the project is created, and it decides what the
+rest of setup asks. An invited member of an unfinished organization waits for an
+administrator instead of being asked to make administrator decisions.
 
-| Decision                            | Why it is needed                                | Default / later changes                                |
-| ----------------------------------- | ----------------------------------------------- | ------------------------------------------------------ |
-| Organization name                   | Names the shared workspace                      | Organization settings                                  |
-| Project name and key                | Gives work a home and stable identifiers        | The name can change; the key is lasting identity       |
-| People to invite, with a discipline | Refinement needs engineering and QA in the loop | Optional; Engineering. Organization settings → Members |
+| Decision                            | Why it is needed                                                   | Default / later changes                                |
+| ----------------------------------- | ------------------------------------------------------------------ | ------------------------------------------------------ |
+| Organization name                   | Names the shared workspace                                         | Organization settings                                  |
+| Project name and key                | Gives work a home and stable identifiers                           | The name can change; the key is lasting identity       |
+| What Lictory is used for            | Decides what everyone sees, and whether a language model is needed | Both. Organization settings → General                  |
+| People to invite, with a discipline | Refinement needs engineering and QA in the loop                    | Optional; Engineering. Organization settings → Members |
+
+An organization that uses only the Factory is asked for no disciplines: every
+member shapes and reviews its work.
 
 Planning starts from defaults that are not asked during setup: readiness policy
 Warn, continuous flow (no iterations), Fibonacci estimates, and a two-week
-cadence starting Monday for when the project turns on cycles. Project settings
-change them.
+cadence starting Monday for when the project turns on cycles. With the Factory
+alone readiness checks and estimates start off. Project settings change them.
 
 Starter types are seeded by Better Auth's organization creation hook; the
 project's workflow, enabled types and Product, Engineering and QA disciplines are
@@ -98,17 +105,17 @@ first project in the discipline chosen for each of them (Engineering unless the
 inviter changes it, or none): an invitation records its placement before the
 person accepts, and setup resolves the default discipline names to the new
 project's disciplines once they have synchronized (if they have not within ten
-seconds, the invitation carries the project only). Without a discipline a
-member can read and discuss but cannot be asked to review; Home tells them so
-until a project administrator gives them one.
-Reviewers are chosen for individual specifications when requesting review;
-onboarding does not grant approvals or preassign every discipline to every item.
-Setup asks nothing about Lictory Intelligence: every organization uses the
-instance's model, and before an instance administrator connects one the
-instance-setup screen comes before organization setup (see
-[the instance-setup gate](ai.md#the-instance-setup-gate)). SSO administration and providers that are not implemented are not
-presented as available configuration. Collaboration does not require a code
-host.
+seconds, the invitation carries the project only). Without a discipline a member
+can read and discuss but cannot be asked to review; Home tells them so until a
+project administrator gives them one. Reviewers are chosen for individual
+specifications when requesting review; onboarding does not grant approvals or
+preassign every discipline to every item. Setup asks nothing about Lictory
+Intelligence. An organization that uses Work & Spaces uses the instance's model;
+until an instance administrator connects one, the instance-setup screen follows
+the question, with a way back to it (see [the instance-setup
+gate](ai.md#the-instance-setup-gate)). SSO administration and providers that are
+not implemented are not presented as available configuration. Collaboration does
+not require a code host.
 
 ## Completion and recovery
 
@@ -132,12 +139,11 @@ organization. It survives reloads in the same tab; it is not cross-device state
 and is not required for server correctness. When browser storage is unavailable,
 the current tab can still complete setup and retry with its in-memory mutation.
 Invitations chosen during setup are sent after the setup command commits, one
-Better Auth invitation per recipient. The decision snapshot records how many were
-requested. If any delivery fails, the workspace is already usable: the creator sees
-which recipients failed and why, and can retry them (pending invitations are
-reused) or continue without them. The empty first project points to creating a
-proposal, adding people and disciplines, and reviewing the project's delivery
-choices.
+Better Auth invitation per recipient. The decision snapshot records how many
+were requested. If any delivery fails, the workspace is already usable: the
+creator sees which recipients failed and why, and can retry them (pending
+invitations are reused) or continue without them. Setup ends on Home, whose
+checklist names the first steps for the parts in use.
 
 Motion uses `motion/react` with `MotionConfig reducedMotion="user"`: steps slide in
 the direction of travel, selection indicators glide between options and dependent

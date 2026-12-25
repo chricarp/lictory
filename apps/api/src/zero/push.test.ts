@@ -416,6 +416,51 @@ void test("an organization requiring two-factor refuses a held member's synced q
   assert.ok(enrolled.queries.every((q) => q.error === undefined));
 });
 
+void test("queries of a part the organization has off select no rows, without an error", async () => {
+  const f = await fixture();
+  // A `where` that no row satisfies compiles to a disjunction of nothing.
+  const empty = async (parts?: { work: boolean; factory: boolean }) => {
+    if (parts)
+      await db
+        .insert(s.organizationParts)
+        .values({ organizationId: f.organizationId, ...parts })
+        .onConflictDoUpdate({
+          target: s.organizationParts.organizationId,
+          set: parts,
+        });
+    const args = [{ organizationId: f.organizationId }];
+    const response = (await zero.query(
+      new Request("http://api.test/api/zero/query?schema=zero_0&appID=zero", {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify([
+          "transform",
+          ["organization", "channels", "spaces", "factory", "codeHosts"].map(
+            (name) => ({ id: name, name, args }),
+          ),
+        ]),
+      }),
+      f.memberId,
+    )) as { queries: { id: string; error?: string; ast: object }[] };
+    assert.ok(response.queries.every((q) => q.error === undefined));
+    return response.queries
+      .filter((q) =>
+        JSON.stringify(q.ast).includes('{"type":"or","conditions":[]}'),
+      )
+      .map((q) => q.id);
+  };
+  assert.deepEqual(await empty(), []);
+  assert.deepEqual(await empty({ work: false, factory: true }), [
+    "channels",
+    "spaces",
+  ]);
+  assert.deepEqual(await empty({ work: true, factory: false }), [
+    "factory",
+    "codeHosts",
+  ]);
+  assert.deepEqual(await empty({ work: true, factory: true }), []);
+});
+
 void test("zero-cache's auth revalidation, a transform request without queries, is answered for the verified user", async () => {
   const f = await fixture();
   const response = (await zero.query(

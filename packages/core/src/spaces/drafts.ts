@@ -136,7 +136,7 @@ export async function recoverDraftEpoch(
 ) {
   return db.transaction(
     async (tx) => {
-      await authorize(tx, actor.userId, actor.organizationId);
+      await authorize(tx, actor.userId, actor.organizationId, "work");
       const rows = await tx.execute<{
         branch_id: string;
         epoch: number;
@@ -227,6 +227,7 @@ async function authorMayWrite(
     tx,
     author.userId,
     ref.organizationId,
+    "work",
   ).then(
     () => true,
     () => false,

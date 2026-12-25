@@ -29,7 +29,8 @@ export function ProjectMembers({
   project: Project;
   canEdit: boolean;
 }) {
-  const { directory, userId } = useWorkspace();
+  const { directory, userId, organization } = useWorkspace();
+  const { work } = organization.parts;
   const { run, error } = useCommand();
   const roles = new Map(
     directory.projectMembers
@@ -81,7 +82,10 @@ export function ProjectMembers({
           </span>
         )
       }
-      footer="Removing someone also removes their disciplines and teams here."
+      footer={
+        work &&
+        "Removing someone also removes their disciplines and teams here."
+      }
     >
       <SettingsList isEmpty={people.length === 0} empty="No members">
         {people.map((m) => {
@@ -113,45 +117,47 @@ export function ProjectMembers({
               </div>
               {role ? (
                 <>
-                  <div
-                    role="group"
-                    className="flex flex-wrap gap-1"
-                    aria-label={`Disciplines of ${m.name}`}
-                  >
-                    {disciplines.map((d) => {
-                      const held = d.userIds.includes(m.id);
-                      return (
-                        <Toggle
-                          key={d.id}
-                          pressed={held}
-                          disabled={!canEdit}
-                          title={
-                            canEdit
-                              ? `${held ? "Remove from" : "Add to"} ${d.name}`
-                              : undefined
-                          }
-                          onPressedChange={(member) =>
-                            void run({
-                              type: "setDisciplineMember",
-                              projectId: project.id,
-                              disciplineId: d.id,
-                              userId: m.id,
-                              member,
-                            })
-                          }
-                          className="h-6 rounded-full px-2 text-xs text-muted-foreground shadow-(--shadow-border) transition-colors enabled:not-data-pressed:hover:bg-muted disabled:cursor-default disabled:not-data-pressed:hidden data-pressed:bg-primary/10 data-pressed:font-medium data-pressed:text-primary data-pressed:shadow-none"
-                        >
-                          {d.name}
-                        </Toggle>
-                      );
-                    })}
-                    {!canEdit &&
-                      !disciplines.some((d) => d.userIds.includes(m.id)) && (
-                        <span className="text-xs text-muted-foreground">
-                          No discipline
-                        </span>
-                      )}
-                  </div>
+                  {work && (
+                    <div
+                      role="group"
+                      className="flex flex-wrap gap-1"
+                      aria-label={`Disciplines of ${m.name}`}
+                    >
+                      {disciplines.map((d) => {
+                        const held = d.userIds.includes(m.id);
+                        return (
+                          <Toggle
+                            key={d.id}
+                            pressed={held}
+                            disabled={!canEdit}
+                            title={
+                              canEdit
+                                ? `${held ? "Remove from" : "Add to"} ${d.name}`
+                                : undefined
+                            }
+                            onPressedChange={(member) =>
+                              void run({
+                                type: "setDisciplineMember",
+                                projectId: project.id,
+                                disciplineId: d.id,
+                                userId: m.id,
+                                member,
+                              })
+                            }
+                            className="h-6 rounded-full px-2 text-xs text-muted-foreground shadow-(--shadow-border) transition-colors enabled:not-data-pressed:hover:bg-muted disabled:cursor-default disabled:not-data-pressed:hidden data-pressed:bg-primary/10 data-pressed:font-medium data-pressed:text-primary data-pressed:shadow-none"
+                          >
+                            {d.name}
+                          </Toggle>
+                        );
+                      })}
+                      {!canEdit &&
+                        !disciplines.some((d) => d.userIds.includes(m.id)) && (
+                          <span className="text-xs text-muted-foreground">
+                            No discipline
+                          </span>
+                        )}
+                    </div>
+                  )}
                   <DropdownSelect
                     size="sm"
                     className="w-28"

@@ -10,12 +10,13 @@ choice:
   Litto and conversation titles;
 - optionally, a **speech-to-text model** for dictation in the Litto composer.
 
-Either can be a cloud service or an open-weight model on your own hardware. A
-language model is required for every installation: until an instance
-administrator connects one, members see **Lictory is being set up**. Dictation
-is optional and shows **No dictation** until a speech-to-text provider is
-configured. How Lictory uses the model and its guarantees:
-[Lictory Intelligence internals](https://github.com/chricarp/lictory/blob/main/docs/internals/ai.md#providers).
+Either can be a cloud service or an open-weight model on your own hardware. An
+organization that uses Work & Spaces needs a language model: until an instance
+administrator connects one, its members see **Lictory is being set up**. One
+that uses only the [Factory](/factory) works without. Dictation is optional and
+shows **No dictation** until a speech-to-text provider is configured. How
+Lictory uses the model and its guarantees: [Lictory Intelligence
+internals](https://github.com/chricarp/lictory/blob/main/docs/internals/ai.md#providers).
 
 ## Supported providers
 
@@ -92,8 +93,8 @@ Configure providers in **Admin console → AI providers** (`<your
 address>/admin/ai`), from the terminal with `sudo lictory ai setup`, or via
 `LICTORY_AI_*` environment variables.
 
-- **Admin console (recommended):** choose a language model provider (required)
-  and optional dictation (**Automatic**, **No dictation**, or a provider), run
+- **Admin console (recommended):** choose a language model provider and
+  optional dictation (**Automatic**, **No dictation**, or a provider), run
   **Test before saving**, then **Save**. Keys are stored encrypted and never
   shown again; changes take effect across API and worker within ten seconds
   without a restart. Leave a key blank to keep the stored one, and use
@@ -250,7 +251,7 @@ most every ten seconds.
   any in production), never logged, never sent to browsers and never shown
   again in the console.
 - Only instance administrators change providers; every organization on the
-  installation uses the configured language model.
+  installation uses the same language model.
 - A provider change applies to queued reviews and later turns of existing
   conversations. Tell organization administrators before you switch.
 

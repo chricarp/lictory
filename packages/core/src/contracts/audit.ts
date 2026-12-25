@@ -96,10 +96,10 @@ export const auditActions = {
   },
   "runner.registration_created": {
     category: "access",
-    label: "Created a runner registration token",
+    label: "Created a machine registration token",
   },
-  "runner.registered": { category: "access", label: "Registered a runner" },
-  "runner.revoked": { category: "access", label: "Revoked a runner" },
+  "runner.registered": { category: "access", label: "Connected a machine" },
+  "runner.revoked": { category: "access", label: "Removed a machine" },
   "organization.parts_changed": {
     category: "access",
     label: "Changed what the organization uses",
@@ -178,6 +178,11 @@ export const auditActions = {
   "autopilot.merged": {
     category: "agent",
     label: "Autopilot merged a pull request",
+  },
+  // A person merged a commit the code host reported no checks for.
+  "code.merged_without_checks": {
+    category: "agent",
+    label: "Merged a pull request without checks",
   },
   // The Definition of Done (docs/internals/claims.md): a person passed a
   // check without its evidence, or withdrew that. Sign-offs are evidence

@@ -9,12 +9,23 @@ import {
   noEffects,
   type CapabilityError,
 } from "@lictory/core/capabilities/core";
-import { invoke } from "@lictory/core/capabilities/registry";
+import { authenticateAccessToken } from "@lictory/core/capabilities/access-tokens";
+import { capabilitiesFor, invoke } from "@lictory/core/capabilities/registry";
+import { postMessage } from "@lictory/core/channels/writer";
 import { PROTOCOL, type Command } from "@lictory/core/contracts/protocol";
 import { seedOrganization } from "@lictory/core/domain/organization";
 import { directory, executeMutation } from "@lictory/core/domain/service";
 import type { AgentEntity } from "@lictory/core/factory/entities";
+import { processResponsibilities } from "@lictory/core/factory/responsibilities";
+import { registerRunner } from "@lictory/core/factory/runners";
+import { startSession } from "@lictory/core/factory/sessions";
 import { taskTitle } from "@lictory/core/factory/tasks";
+import { handleMcpHttp } from "@lictory/core/mcp/server";
+import {
+  processNotificationEvents,
+  queueNotifications,
+} from "@lictory/core/notifications/events";
+import { createNotificationService } from "@lictory/core/notifications/service";
 
 // The parts of Lictory an organization uses (docs/internals/parts.md): what
 // each configuration refuses, who may change it, and the task that is one
@@ -41,7 +52,7 @@ after(async () => {
   await admin.end();
 });
 
-async function fixture() {
+async function fixture({ project = true } = {}) {
   const organizationId = crypto.randomUUID();
   const [ada, bo] = [crypto.randomUUID(), crypto.randomUUID()];
   await db.insert(s.user).values(
@@ -80,12 +91,13 @@ async function fixture() {
       { protocol: PROTOCOL, id: crypto.randomUUID(), organizationId, command },
     );
   const projectId = crypto.randomUUID();
-  await run(ada, {
-    type: "createProject",
-    projectId,
-    name: "Payments",
-    key: "PAY",
-  });
+  if (project)
+    await run(ada, {
+      type: "createProject",
+      projectId,
+      name: "Payments",
+      key: "PAY",
+    });
   const agent = async () =>
     (
       await call<{ agent: AgentEntity }>(ada, "createAgent", {
@@ -242,6 +254,311 @@ void test("a refused session leaves no work item behind", async () => {
     .from(s.workItem)
     .where(eq(s.workItem.organizationId, f.organizationId));
   assert.equal(items.length, 0);
+});
+
+const revisionOf = async (workItemId: string) => {
+  const [row] = await db
+    .select({ id: s.specificationRevision.id })
+    .from(s.specificationRevision)
+    .where(eq(s.specificationRevision.workItemId, workItemId));
+  return row!.id;
+};
+
+const machine = {
+  os: "linux",
+  arch: "x64",
+  version: "0.1.0",
+  harnesses: [{ id: "claude-code" as const, version: "2.1.0" }],
+  maxSessions: 1,
+  isolation: "host" as const,
+};
+
+void test("the writers behind the operations refuse an off part themselves", async () => {
+  const f = await fixture();
+  const agent = await f.agent();
+  const { token } = await f.call<{ token: string }>(
+    f.ada,
+    "createRunnerRegistration",
+    { personal: false },
+  );
+  const channelId = crypto.randomUUID();
+  await f.run(f.ada, {
+    type: "createChannel",
+    channelId,
+    kind: "public",
+    name: "builds",
+  });
+  const start = () =>
+    startSession(
+      db,
+      { userId: f.ada },
+      {
+        organizationId: f.organizationId,
+        agentId: agent.id,
+        prompt: "Fix it",
+        channelId,
+      },
+    );
+  await f.call(f.ada, "setOrganizationParts", { work: true, factory: false });
+  await assert.rejects(start(), domainPartOff);
+  await assert.rejects(
+    registerRunner(db, { ...machine, token, name: "build-1" }),
+    domainPartOff,
+  );
+
+  await f.call(f.ada, "setOrganizationParts", { work: false, factory: true });
+  await assert.rejects(
+    db.transaction((tx) =>
+      postMessage(
+        tx,
+        { userId: f.ada },
+        { organizationId: f.organizationId, channelId, body: "Hello" },
+      ),
+    ),
+    domainPartOff,
+  );
+  // The token outlived the pause, and work starts without its channel.
+  await registerRunner(db, { ...machine, token, name: "build-1" });
+  const { id } = await start();
+  const [session] = await db
+    .select({ channelId: s.agentSession.channelId })
+    .from(s.agentSession)
+    .where(eq(s.agentSession.id, id));
+  assert.equal(session!.channelId, null);
+});
+
+void test("nobody is told about an off part, and what was there waits for it", async () => {
+  const f = await fixture();
+  const inbox = createNotificationService(db);
+  const notify = async () => {
+    await db.transaction((tx) =>
+      queueNotifications(
+        tx,
+        f.organizationId,
+        (["review_decided", "agent_session_finished", "assigned"] as const).map(
+          (kind) => ({ userIds: [f.bo], kind, actorId: f.ada }),
+        ),
+      ),
+    );
+    await processNotificationEvents(db);
+  };
+  const seen = async () => {
+    const { items, unread } = await inbox.list(f.bo, {
+      limit: 50,
+      status: "all",
+    });
+    assert.equal(unread[f.organizationId] ?? 0, items.length);
+    return items.map((n) => n.kind).sort();
+  };
+  await notify();
+  assert.equal((await seen()).length, 3);
+  await f.call(f.ada, "setOrganizationParts", { work: false, factory: true });
+  assert.deepEqual(await seen(), ["agent_session_finished", "assigned"]);
+  await f.call(f.ada, "setOrganizationParts", { work: true, factory: false });
+  assert.deepEqual(await seen(), ["assigned", "review_decided"]);
+  await notify();
+  await f.call(f.ada, "setOrganizationParts", { work: true, factory: true });
+  // The second round had no agent session to tell about.
+  assert.deepEqual(await seen(), [
+    "agent_session_finished",
+    "assigned",
+    "assigned",
+    "review_decided",
+    "review_decided",
+  ]);
+});
+
+void test("responsibilities rest while the Factory is off and resume with it", async () => {
+  const f = await fixture();
+  const agent = await f.agent();
+  const { responsibility } = await f.call<{ responsibility: { id: string } }>(
+    f.ada,
+    "createResponsibility",
+    {
+      agentId: agent.id,
+      title: "Tidy up",
+      task: "Remove dead code.",
+      trigger: {
+        kind: "schedule",
+        cadence: "daily",
+        at: "09:00",
+        timezone: "UTC",
+      },
+    },
+  );
+  await db
+    .update(s.agentResponsibility)
+    .set({ nextRunAt: new Date(Date.now() - 60_000) })
+    .where(eq(s.agentResponsibility.id, responsibility.id));
+  const firings = () =>
+    db
+      .select({ status: s.agentResponsibilityFiring.status })
+      .from(s.agentResponsibilityFiring)
+      .where(
+        eq(s.agentResponsibilityFiring.responsibilityId, responsibility.id),
+      );
+  await f.call(f.ada, "setOrganizationParts", { work: true, factory: false });
+  await processResponsibilities(db);
+  assert.deepEqual(await firings(), []);
+  await f.call(f.ada, "setOrganizationParts", { work: true, factory: true });
+  await registerRunner(db, {
+    ...machine,
+    name: "build-1",
+    token: (
+      await f.call<{ token: string }>(f.ada, "createRunnerRegistration", {
+        personal: false,
+      })
+    ).token,
+  });
+  await processResponsibilities(db);
+  assert.deepEqual(await firings(), [{ status: "started" }]);
+});
+
+void test("an agent is offered and told about the parts its organization uses; a person's token keeps everything", async () => {
+  const f = await fixture();
+  const { agent } = await f.call<{ agent: AgentEntity }>(f.ada, "createAgent", {
+    kind: "external",
+    name: "Scout",
+    handle: "scout",
+    access: "write",
+  });
+  const { secret } = await f.call<{ secret: string }>(
+    f.ada,
+    "createAgentToken",
+    { agentId: agent.id, name: "Scout", expiresInDays: null },
+  );
+  const connect = async () => {
+    const token = (await authenticateAccessToken(db, secret))!;
+    const ctx = {
+      db,
+      principal: { ...token, surface: "mcp" as const },
+      effects: noEffects,
+    };
+    const ask = async (method: string, params: object = {}) =>
+      (
+        (await handleMcpHttp(
+          ctx,
+          { jsonrpc: "2.0", id: 1, method, params },
+          { headers: new Headers() },
+        )) as {
+          body: {
+            result: { tools: { name: string }[]; instructions: string };
+          };
+        }
+      ).body.result;
+    return {
+      tools: (await ask("tools/list")).tools.map((t) => t.name),
+      instructions: (await ask("initialize", { protocolVersion: "2025-06-18" }))
+        .instructions,
+    };
+  };
+  const both = await connect();
+  for (const name of ["askQuestion", "createThread", "claimItem", "getPage"])
+    assert.ok(both.tools.includes(name), name);
+
+  await f.call(f.ada, "setOrganizationParts", { work: false, factory: true });
+  const factory = await connect();
+  for (const name of ["askPerson", "claimItem", "createWorkItem"])
+    assert.ok(factory.tools.includes(name), name);
+  for (const name of ["askQuestion", "createThread", "getPage", "listChannels"])
+    assert.ok(!factory.tools.includes(name), name);
+  assert.match(both.instructions, /askQuestion/);
+  assert.match(factory.instructions, /askPerson/);
+  assert.doesNotMatch(
+    factory.instructions,
+    /askQuestion|specification|channel|Spaces/i,
+  );
+
+  const person = capabilitiesFor({ userId: f.ada, surface: "mcp" });
+  assert.ok(person.some((c) => c.name === "listChannels"));
+  await assert.rejects(
+    invoke(
+      { db, principal: { userId: f.ada, surface: "mcp" }, effects: noEffects },
+      "listChannels",
+      { organizationId: f.organizationId },
+    ),
+    partOff,
+  );
+});
+
+void test("specifications written before Work & Spaces was turned off hold nothing back", async () => {
+  const f = await fixture();
+  const roster = await directory(db, f.ada, f.organizationId);
+  const workItemId = crypto.randomUUID();
+  await f.run(f.ada, {
+    type: "updateProject",
+    projectId: f.projectId,
+    readinessPolicy: "block",
+  });
+  await f.run(f.ada, {
+    type: "createWorkItem",
+    projectId: f.projectId,
+    workItemId,
+    typeId: roster.types.find((t) => t.hasSpecification)!.id,
+    parentId: null,
+    title: "Refunds",
+  });
+  const started = roster.statuses.find((x) => x.category === "started")!.id;
+  const move = () =>
+    f.run(f.bo, { type: "updateWorkItem", workItemId, statusId: started });
+  await assert.rejects(
+    f.run(f.ada, { type: "updateWorkItem", workItemId, statusId: started }),
+    /not ready/,
+  );
+  await f.call(f.ada, "setOrganizationParts", { work: false, factory: true });
+  await move();
+  await assert.rejects(
+    f.run(f.ada, {
+      type: "updateSpecification",
+      workItemId,
+      baseRevisionId: await revisionOf(workItemId),
+      title: "Refunds",
+      content: "New text",
+      summary: "Edit",
+    }),
+    domainPartOff,
+  );
+});
+
+void test("a new organization can choose the Factory before its first project, and its setup needs nothing of Work & Spaces", async () => {
+  const f = await fixture({ project: false });
+  await f.call(f.ada, "setOrganizationParts", { work: false, factory: true });
+  await f.run(f.ada, {
+    type: "createProject",
+    projectId: f.projectId,
+    name: "Payments",
+    key: "PAY",
+    setup: {
+      readinessPolicy: "off",
+      estimateScale: "none",
+      iterationMode: "off",
+      iterationWeeks: 2,
+      iterationStartDay: 1,
+      invitations: 0,
+    },
+  });
+  const agent = await f.agent();
+  // A member with no role in the project gives the first task.
+  const task = await f.call<{ key: string; workItemId: string }>(
+    f.bo,
+    "startTask",
+    { agentId: agent.id, prompt: "Add a health check" },
+  );
+  assert.equal(task.key, "PAY-1");
+  const roster = await directory(db, f.bo, f.organizationId);
+  const [item] = await db
+    .select()
+    .from(s.workItem)
+    .where(eq(s.workItem.id, task.workItemId));
+  const type = roster.types.find((t) => t.id === item!.typeId)!;
+  assert.deepEqual([type.name, type.hasSpecification], ["Task", false]);
+  assert.ok(
+    roster.projectTypes.some(
+      (t) => t.projectId === f.projectId && t.typeId === type.id,
+    ),
+  );
+  const status = roster.statuses.find((x) => x.id === item!.statusId)!;
+  assert.equal(status.category, "started");
 });
 
 void test("a task's title is the first sentence of what was asked", () => {

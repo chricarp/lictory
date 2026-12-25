@@ -122,12 +122,12 @@ async function validate(
   if (kind === "hosted" && input.defaultRunnerId)
     throw new DomainError(
       "validation",
-      "An agent that works in Lictory runs on no runner. Choose “On a runner” to pick one.",
+      "An agent that works in Lictory runs on no machine. Choose “On a machine” to pick one.",
     );
   if (kind === "runner" && !harness && !fleetAgentId)
     throw new DomainError(
       "validation",
-      "Choose the harness that runs this agent on a runner.",
+      "Choose the harness that runs this agent on a machine.",
     );
   if (fleetAgentId && fleetAgentId !== current?.fleetAgentId) {
     // The owner may use what the organization's runners offer, and their own.
@@ -151,7 +151,7 @@ async function validate(
     )
       throw new DomainError(
         "validation",
-        "No runner offers that agent. Choose one of those the runner lists.",
+        "No machine offers that agent. Choose one of those the machine lists.",
       );
   }
   if (harness && !(harnessIds as readonly string[]).includes(harness))
@@ -221,7 +221,7 @@ async function validate(
         ),
       );
     if (!found)
-      throw new DomainError("validation", "That runner is unavailable.");
+      throw new DomainError("validation", "That machine is unavailable.");
     requireMachine(found);
   }
   return resolveHome(tx, organizationId, input, current);
@@ -446,7 +446,7 @@ export async function updateAgent(
       if (current.kind !== "runner" && current.kind !== "hosted")
         throw new DomainError(
           "validation",
-          `${current.name} is an external agent; only agents that run sessions move between a runner and Lictory.`,
+          `${current.name} is an external agent; only agents that run sessions move between a machine and Lictory.`,
         );
       // Its queued and working sessions were started for where it works now.
       const [active] = await tx

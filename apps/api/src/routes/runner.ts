@@ -62,7 +62,7 @@ const REGISTER = tokenBuckets({ capacity: 10, refillPerSecond: 10 / 60 });
 const rateLimited = () =>
   new CapabilityError(
     "validation",
-    "Too many requests from this runner. Slow down and retry.",
+    "Too many requests from this machine. Slow down and retry.",
     { status: 429, kind: "rate_limited", retryable: true },
   );
 
@@ -99,7 +99,7 @@ function failure(error: unknown) {
 const unauthorized = () =>
   new CapabilityError(
     "unauthorized",
-    "This runner credential is invalid or revoked. Register the runner again.",
+    "This machine credential is invalid or revoked. Connect the machine again.",
     { kind: "revoked" },
   );
 

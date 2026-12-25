@@ -57,7 +57,12 @@ import {
 } from "@lictory/core/factory/runners";
 import { startTask } from "@lictory/core/factory/tasks";
 import { trackCommitted } from "@lictory/core/capabilities/workspace";
-import type { MutationOutcome } from "@lictory/core/domain/service";
+import type { Actor, MutationOutcome } from "@lictory/core/domain/service";
+import {
+  sendBackLimits,
+  sendBackTask,
+  sentBackLineSchema,
+} from "@lictory/core/factory/send-back";
 import { askPersonInput } from "@lictory/core/factory/hosted/conversation";
 import {
   agentUsage,
@@ -88,7 +93,7 @@ const actor = (ctx: CapabilityContext) => ({
 
 const agentsWhere = "Factory → Agents";
 const connectionWhere = "Factory → Agents → the agent's Connection";
-const runnersWhere = "Factory → Runners";
+const runnersWhere = "Factory → Machines";
 const sessionId = id.describe("Agent session id (see listAgentSessions).");
 const agentId = id.describe("Agent id (see listAgents).");
 
@@ -125,7 +130,7 @@ const agentFields = {
     .nullable()
     .optional()
     .describe(
-      "Instead of a harness and model: the id of an agent a runner with a fleet offers (see listRunners). Only that agent runs its sessions.",
+      "Instead of a harness and model: the id of an agent a machine offers (see listRunners). Only that agent runs its sessions.",
     ),
   model: z.string().trim().max(120).nullable().optional(),
   access: z.enum(["read", "write"]),
@@ -181,7 +186,7 @@ const listAgentsCapability = defineCapability({
   name: "listAgents",
   title: "List agents",
   description:
-    "The organization's agents: name, @handle, role, home (organization, project or team), owner (the accountable person), current steering and its version, kind (runner agents run a harness on a runner; hosted agents work in Lictory itself, with Lictory's operations as their tools and nothing to install; external agents are MCP clients with their own token), harness and model, scope (read or write, optional project allowlist) and whether other members may start sessions with it.",
+    "The organization's agents: name, @handle, role, home (organization, project or team), owner (the accountable person), current steering and its version, kind (`runner` agents run a harness on a machine; hosted agents work in Lictory itself, with Lictory's operations as their tools and nothing to install; external agents are MCP clients with their own token), harness and model, scope (read or write, optional project allowlist) and whether other members may start sessions with it.",
   kind: "query",
   surfaces: everywhere,
   input: z.object({ organizationId, includeArchived: z.boolean().optional() }),
@@ -200,7 +205,7 @@ const listAgentsCapability = defineCapability({
 const createAgentCapability = defineCapability({
   name: "createAgent",
   title: "Create agent",
-  description: `Create (hire) an agent you own, with its first steering and the responsibilities you choose, in one step: if any part is refused, nothing is created. It acts with your permissions narrowed by its scope and is shown as acting via you. Where it works: \`hosted\` (in Lictory, with Lictory Intelligence; no setup), \`runner\` (a harness on a runner) or \`external\` (an MCP client). \`roleTemplate\` names the role the form started from (${roleTemplateIds.join(", ")}); it is recorded, never linked.`,
+  description: `Create (hire) an agent you own, with its first steering and the responsibilities you choose, in one step: if any part is refused, nothing is created. It acts with your permissions narrowed by its scope and is shown as acting via you. Where it works: \`hosted\` (in Lictory, with Lictory Intelligence; no setup), \`runner\` (a harness on a machine) or \`external\` (an MCP client). \`roleTemplate\` names the role the form started from (${roleTemplateIds.join(", ")}); it is recorded, never linked.`,
   kind: "command",
   surfaces: webOnly,
   humanOnly: { reason: "membership", where: agentsWhere },
@@ -248,7 +253,7 @@ const updateAgentCapability = defineCapability({
   name: "updateAgent",
   title: "Update agent",
   description:
-    "Change an agent you own: its name, handle, role, home, where it works (`hosted` in Lictory or on a `runner`, once it has no sessions in progress), harness, model, scope or the limits of its runner sessions. Its steering changes with setAgentSteering.",
+    "Change an agent you own: its name, handle, role, home, where it works (`hosted` in Lictory or on a machine, `runner`, once it has no sessions in progress), harness, model, scope or the limits of its sessions on machines. Its steering changes with setAgentSteering.",
   kind: "command",
   surfaces: webOnly,
   humanOnly: { reason: "membership", where: agentsWhere },
@@ -265,7 +270,7 @@ const updateAgentCapability = defineCapability({
       .max(SESSION_LIMITS.workMinutes.max)
       .optional()
       .describe(
-        "Minutes one runner session may work before it fails; time waiting on a person does not count.",
+        "Minutes one session may work on a machine before it fails; time waiting on a person does not count.",
       ),
     maxConcurrentSessions: z
       .number()
@@ -274,7 +279,7 @@ const updateAgentCapability = defineCapability({
       .max(SESSION_LIMITS.concurrent.max)
       .optional()
       .describe(
-        "Runner sessions it works at once on every runner together; more wait in the queue.",
+        "Sessions it works at once on every machine together; more wait in the queue.",
       ),
   }),
   async run(ctx, { organizationId, agentId, ...changes }) {
@@ -564,9 +569,9 @@ const revokeAgentTokenCapability = defineCapability({
 
 const listRunnersCapability = defineCapability({
   name: "listRunners",
-  title: "List runners",
+  title: "List machines",
   description:
-    "Machines that execute agent sessions: name, organization or personal (personal runners only run their owner's agents), operating system, detected harnesses, isolation (host or container), session capacity and last heartbeat. `hosted` marks Lictory itself, which runs hosted agents' sessions and has no machine.",
+    "Machines that execute agent sessions: name, organization or personal (personal machines only run their owner's agents), operating system, detected harnesses, isolation (host or container), session capacity and last heartbeat. `hosted` marks Lictory itself, which runs hosted agents' sessions and has no machine.",
   kind: "query",
   surfaces: everywhere,
   input: z.object({ organizationId }),
@@ -583,15 +588,15 @@ const listRunnersCapability = defineCapability({
 
 const createRunnerRegistrationCapability = defineCapability({
   name: "createRunnerRegistration",
-  title: "Create runner registration token",
+  title: "Create machine registration token",
   description:
-    "A one-time token, valid for an hour, that `lictory-runner register` exchanges for a runner credential. Organization runners need an administrator; personal runners only run your own agents.",
+    "A one-time token, valid for an hour, that `lictory-runner register` exchanges for a machine credential. Organization machines need an administrator; personal machines only run your own agents.",
   kind: "command",
   surfaces: webOnly,
   humanOnly: { reason: "credentials", where: runnersWhere },
   input: z.object({ organizationId, personal: z.boolean() }),
   async run(ctx, input) {
-    assertPerson(ctx.principal.agent, "adding a runner");
+    assertPerson(ctx.principal.agent, "connecting a machine");
     return createRunnerRegistration(
       ctx.db,
       ctx.principal.userId,
@@ -603,9 +608,9 @@ const createRunnerRegistrationCapability = defineCapability({
 
 const revokeRunnerCapability = defineCapability({
   name: "revokeRunner",
-  title: "Revoke runner",
+  title: "Revoke machine",
   description:
-    "Revoke a runner's credential at once. Sessions it holds return to the queue.",
+    "Revoke a machine's credential at once. Sessions it holds return to the queue.",
   kind: "command",
   surfaces: webOnly,
   humanOnly: { reason: "credentials", where: runnersWhere },
@@ -733,7 +738,7 @@ const startSessionCapability = defineCapability({
   name: "startAgentSession",
   title: "Start agent session",
   description:
-    "Ask a runner agent to work on a task. It is queued until a runner that may run the agent claims it. `prompt` says what to do; `workItemId` names the work item (its key becomes the default branch); `repositoryUrl` (https or ssh, no credentials) and `baseBranch` say where the code is. You need to own the agent or the agent must be shared. With `channelId` (and optionally `threadRootMessageId`) the session's live card, its approval requests and the agent's answers are posted in that thread, and replies there by you or the agent's owner steer it; you must be able to post in the channel. Retrying with the same `mutationId` returns the same session.",
+    "Ask an agent that works on machines to do a task. It is queued until a machine that may run the agent claims it. `prompt` says what to do; `workItemId` names the work item (its key becomes the default branch); `repositoryUrl` (https or ssh, no credentials) and `baseBranch` say where the code is. You need to own the agent or the agent must be shared. With `channelId` (and optionally `threadRootMessageId`) the session's live card, its approval requests and the agent's answers are posted in that thread, and replies there by you or the agent's owner steer it; you must be able to post in the channel. Retrying with the same `mutationId` returns the same session.",
   kind: "command",
   surfaces: everywhere,
   idempotent: true,
@@ -777,7 +782,7 @@ const startSessionCapability = defineCapability({
       .nullable()
       .optional()
       .describe(
-        "Runner to run on (listRunners); omitted: the agent's default runner, or any runner that may run it.",
+        "Machine to run on (listRunners); omitted: the agent's default machine, or any machine that may run it.",
       ),
     channelId: id.nullable().optional(),
     threadRootMessageId: id
@@ -800,6 +805,17 @@ const startSessionCapability = defineCapability({
     });
     return { session };
   },
+});
+
+// The caller as workspace commands know it.
+const commandActor = ({ principal }: CapabilityContext): Actor => ({
+  userId: principal.userId,
+  surface: principal.surface,
+  client: principal.client,
+  agentId: principal.agent?.id ?? principal.tokenId ?? null,
+  agentName: principal.agentName ?? null,
+  agentScope: principal.agent ?? null,
+  agentSessionId: principal.agent?.sessionId ?? null,
 });
 
 const startTaskCapability = defineCapability({
@@ -837,18 +853,9 @@ const startTaskCapability = defineCapability({
   }),
   async run(ctx, input) {
     let outcome: MutationOutcome | undefined;
-    const { principal } = ctx;
     const task = await startTask(
       ctx.db,
-      {
-        userId: principal.userId,
-        surface: principal.surface,
-        client: principal.client,
-        agentId: principal.agent?.id ?? principal.tokenId ?? null,
-        agentName: principal.agentName ?? null,
-        agentScope: principal.agent ?? null,
-        agentSessionId: principal.agent?.sessionId ?? null,
-      },
+      commandActor(ctx),
       { ...input, mutationId: input.mutationId ?? crypto.randomUUID() },
       {
         applied: (committed) => {
@@ -856,7 +863,7 @@ const startTaskCapability = defineCapability({
         },
       },
     );
-    if (outcome) trackCommitted(ctx.effects, outcome, principal.surface);
+    if (outcome) trackCommitted(ctx.effects, outcome, ctx.principal.surface);
     ctx.effects.track("agent_session_started", { with_work_item: true });
     return task;
   },
@@ -938,6 +945,53 @@ const continueCapability = defineCapability({
   }),
   async run(ctx, input) {
     return { session: await continueSession(ctx.db, actor(ctx), input) };
+  },
+});
+
+const sendBackCapability = defineCapability({
+  name: "sendBackTask",
+  title: "Send back a task",
+  description: `Send an agent's work back with what should change. Name the pull request, the work item or a session of it: Lictory finds the agent's latest session on it, messages the agent while it works, or continues it in a new session once it completed, on the same branch and pull request. \`lines\` are the lines of the diff it is about; they are quoted to the agent. A closed or canceled item returns to in progress. Returns the session that took it. Retrying with the same \`mutationId\` sends it once.`,
+  kind: "command",
+  surfaces: everywhere,
+  idempotent: true,
+  input: z.object({
+    organizationId,
+    pullRequestId: id
+      .optional()
+      .describe("The code pull request sent back (listCodePullRequests)."),
+    workItemId: id.optional(),
+    sessionId: sessionId.optional(),
+    text: z
+      .string()
+      .trim()
+      .min(1)
+      .max(sendBackLimits.text)
+      .describe("What should change, in your words."),
+    lines: z
+      .array(sentBackLineSchema)
+      .max(sendBackLimits.lines)
+      .optional()
+      .describe("The lines of the diff it is about."),
+    mutationId: z
+      .uuid()
+      .optional()
+      .describe("A UUID to retry safely: the same id sends it once."),
+  }),
+  async run(ctx, input) {
+    let outcome: MutationOutcome | undefined;
+    const result = await sendBackTask(
+      ctx.db,
+      commandActor(ctx),
+      { ...input, mutationId: input.mutationId ?? crypto.randomUUID() },
+      {
+        applied: (committed) => {
+          outcome = committed;
+        },
+      },
+    );
+    if (outcome) trackCommitted(ctx.effects, outcome, ctx.principal.surface);
+    return result;
   },
 });
 
@@ -1170,6 +1224,7 @@ export const factoryCapabilities = [
   cancelCapability,
   retryCapability,
   continueCapability,
+  sendBackCapability,
   answerCapability,
   askPersonCapability,
   listResponsibilitiesCapability,

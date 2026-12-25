@@ -335,7 +335,7 @@ export function repositoryProblem(url: string) {
   if (parsed.search || parsed.hash)
     return "Remove the query or fragment from the repository address before sharing it.";
   if (parsed.password || (parsed.protocol !== "ssh:" && parsed.username))
-    return "Remove the credentials from the address. Runners get repository access from the code host integration or their own git credentials.";
+    return "Remove the credentials from the address. Machines get repository access from the code host integration or their own git credentials.";
   return null;
 }
 
@@ -362,7 +362,7 @@ export const fleetReport = z.object({
     .max(500)
     .refine(
       (url) => !repositoryProblem(url),
-      "Use a fleet address without credentials, query or fragment.",
+      "Use an address without credentials, query or fragment.",
     ),
   // What its organization requires before a merge. Lictory merges what the
   // fleet's sessions make, so it applies the first two to every merge and

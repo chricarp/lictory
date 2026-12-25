@@ -23,6 +23,7 @@ import {
 } from "@lictory/platform/components/workspace/organization-handle-field";
 import { organizationHandleError } from "@lictory/core/lib/organization-handles";
 import { paths } from "@lictory/core/lib/paths";
+import { OrganizationPartsSettings } from "@lictory/platform/components/settings/org-parts";
 import { APP_VERSION } from "@lictory/core/lib/app-version";
 import { useWorkspace } from "@lictory/platform/components/workspace/provider";
 import {
@@ -64,6 +65,7 @@ export function OrganizationGeneral() {
             <dd className="font-mono">{organization.slug}</dd>
           </dl>
         )}
+        <OrganizationPartsSettings />
         <Branding />
         {/* Support and upgrades ask which release this is; the web app and
             the server ship together in one release. */}
@@ -214,7 +216,7 @@ function Branding() {
     }
   };
   return (
-    <div className="mt-5 space-y-4 border-t border-border pt-5">
+    <div className="mt-6 space-y-4 border-t border-border pt-5">
       {logoFields.map((field) => {
         const src = organization.logos[field.kind];
         const inputId = `organization-logo-${field.kind}`;

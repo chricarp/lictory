@@ -12,7 +12,7 @@ import {
   pullRequestsWaitingLabel,
 } from "@lictory/platform/components/code/attention";
 import {
-  inFlight,
+  inProgress,
   readyToStart,
   recentOutcomes,
   recentPages,
@@ -66,7 +66,16 @@ const context = (items: WorkItem[]) => ({
   userId: me,
 });
 
-void test("in flight is my started work, newest first", () => {
+const session = (overrides: Partial<Record<string, string | null>>) => ({
+  id: "s",
+  workItemId: null as string | null,
+  status: "running",
+  updatedAt: "2026-11-02T00:00:00Z",
+  ...(overrides as object),
+});
+const nothing = { sessions: new Set<string>(), items: new Set<string>() };
+
+void test("in progress is my started work and agents' work, one row each, newest first", () => {
   const older = item({
     statusId: "started",
     assigneeId: me,
@@ -78,21 +87,61 @@ void test("in flight is my started work, newest first", () => {
     updatedAt: "2026-11-03T00:00:00Z",
   });
   const theirs = item({ statusId: "started", assigneeId: "grace" });
-  const notStarted = item({ statusId: "unstarted", assigneeId: me });
-  const archived = item({
-    statusId: "started",
-    assigneeId: me,
-    archivedAt: "2026-11-04T00:00:00Z",
-  });
-  const result = inFlight(
-    context([older, newer, theirs, notStarted, archived]),
+  const all = [
+    older,
+    newer,
+    theirs,
+    item({ statusId: "unstarted", assigneeId: me }),
+    item({
+      statusId: "started",
+      assigneeId: me,
+      archivedAt: "2026-11-04T00:00:00Z",
+    }),
+  ];
+  const sessions = [
+    // An agent on my item: that item's row, moved up by its session.
+    session({
+      id: "on-older",
+      workItemId: older.id,
+      updatedAt: "2026-11-05T00:00:00Z",
+    }),
+    session({ id: "alone", status: "queued" }),
+    session({ id: "over", status: "completed" }),
+  ];
+  const result = inProgress(
+    { ...context(all), sessions, waiting: nothing },
     10,
   );
   assert.deepEqual(
-    result.rows.map((r) => r.id),
-    [newer.id, older.id],
+    result.rows.map((r) => [r.item?.id, r.session?.id]),
+    [
+      [older.id, "on-older"],
+      [newer.id, undefined],
+      [undefined, "alone"],
+    ],
   );
-  assert.equal(result.total, 2);
+  assert.equal(result.total, 3);
+});
+
+void test("in progress leaves out what waits on me, and people's work without Work & Spaces", () => {
+  const mine = item({ statusId: "started", assigneeId: me });
+  const asked = item({ statusId: "started", assigneeId: me });
+  const base = {
+    ...context([mine, asked]),
+    sessions: [
+      session({ id: "asks", workItemId: asked.id, status: "waiting" }),
+      session({ id: "works" }),
+    ],
+    waiting: { sessions: new Set(["asks"]), items: new Set([asked.id]) },
+  };
+  assert.deepEqual(
+    new Set(inProgress(base, 10).rows.map((r) => r.key)),
+    new Set([`item:${mine.id}`, "session:works"]),
+  );
+  assert.deepEqual(
+    inProgress({ ...base, people: false }, 10).rows.map((r) => r.key),
+    ["session:works"],
+  );
 });
 
 void test("ready to start lists startable work that is mine or unassigned, mine first", () => {
@@ -161,7 +210,10 @@ void test("lists keep their total beyond the rows shown", () => {
   const all = Array.from({ length: 7 }, () =>
     item({ statusId: "started", assigneeId: me }),
   );
-  const result = inFlight(context(all), 3);
+  const result = inProgress(
+    { ...context(all), sessions: [], waiting: nothing },
+    3,
+  );
   assert.equal(result.rows.length, 3);
   assert.equal(result.total, 7);
 });
@@ -362,7 +414,7 @@ void test("recent outcomes are my delivered work and my agents' finished session
       sessions: [failed, finished],
       agentOwner: () => me,
       now,
-      listed: new Set(["failed"]),
+      waiting: { sessions: new Set(["failed"]), items: new Set() },
     },
     10,
   );

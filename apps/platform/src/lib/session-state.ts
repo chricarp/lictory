@@ -7,8 +7,8 @@ import type {
 import type { StatusTone } from "@lictory/ui/status-chip";
 
 // One vocabulary for where an agent's work stands, shared by every surface
-// that shows a session or a claim: the Factory, Home, channel session cards,
-// the project's Factory queue, the item's claim panel and the board's claim
+// that shows a session or a claim: Home, Agents, channel session cards, the
+// project's agent queue, the item's claim panel and the board's claim
 // badge. A session and the claim it works for are one state, never two:
 // a claim whose session waits on a person waits on that person.
 
@@ -109,7 +109,7 @@ const claimMeanings: Record<ClaimEntity["state"], string> = {
 
 // Why a queued session does not start, and what starts it.
 export const noRunnerMeaning =
-  "No online runner can run this agent. Start or add one with its harness.";
+  "No machine that can run this agent is online. It starts when one is.";
 
 export const firstName = (name: string) => {
   return name.trim().split(/\s+/)[0] ?? name;
@@ -144,7 +144,7 @@ export function sessionState(
   const waitingOn = decider ? `Waiting on ${firstName(decider)}` : null;
   if (session?.status === "queued" && noRunner)
     return {
-      label: "No runner",
+      label: "No machine",
       tone: "attention",
       glyph: "queued",
       meaning: noRunnerMeaning,

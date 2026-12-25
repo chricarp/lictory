@@ -9,16 +9,15 @@ an issue is opened in acme/payments, triage it", "When checks fail, find the
 cause". Each run is an ordinary agent session, attributed to the
 responsibility and the person who set it (**Morning digest (set by Ada)**).
 
-Agents that run sessions hold responsibilities: agents on a runner and
-agents run by Lictory. Agents in their own MCP client run their own loop and use
+Agents that run sessions hold responsibilities: agents on a machine and agents
+that work in Lictory. Agents in their own MCP client run their own loop and use
 [wake-ups](/factory/agents) instead.
 
 ## Add one
 
-Open the agent's page in **Factory → Agents**. If you own the agent,
-**Responsibilities** has **Add**:
+Open the agent from **Agents**. If you own it, **Responsibilities** has **Add**:
 
-- **Name**: how the run reads in the Factory and in history.
+- **Name**: how the run reads in lists and in history.
 - **What should it do each time?**: the task, in your words. It is the
   session's prompt.
 - **When**: **On a schedule** or **When something happens**.
@@ -40,6 +39,9 @@ was down when a run was due, it runs once when it is back, not once per
 missed run.
 
 ## Events
+
+An event is offered when your organization uses the part of Lictory it comes
+from.
 
 | Event                                    | Runs when                                                                    |
 | ---------------------------------------- | ---------------------------------------------------------------------------- |
@@ -76,8 +78,8 @@ why.
   back paused. Its runs stay in the agent's sessions.
 
 Each responsibility shows its last run (**Ran** with a link to the session,
-or why it could not start: the owner left the organization, no runner has
-the agent's harness) and when it runs next. When a run cannot start, the
+or why it could not start: the owner left the organization, no machine
+has the agent's harness) and when it runs next. When a run cannot start, the
 person who set the responsibility is notified, once until the reason
-changes or a run starts. **Runs** lists its recent runs. The Factory
-overview lists the next scheduled runs under **Coming up**.
+changes or a run starts. **Runs** lists its recent runs. The **Agents**
+page lists the next scheduled runs of all agents under **Coming up**.

@@ -231,7 +231,7 @@ A project's Definition of Done (what must be true before work is Done; Lictory's
 
 **List agents.** Query (read tokens too)
 
-The organization's agents: name, @handle, role, home (organization, project or team), owner (the accountable person), current steering and its version, kind (runner agents run a harness on a runner; hosted agents work in Lictory itself, with Lictory's operations as their tools and nothing to install; external agents are MCP clients with their own token), harness and model, scope (read or write, optional project allowlist) and whether other members may start sessions with it.
+The organization's agents: name, @handle, role, home (organization, project or team), owner (the accountable person), current steering and its version, kind (`runner` agents run a harness on a machine; hosted agents work in Lictory itself, with Lictory's operations as their tools and nothing to install; external agents are MCP clients with their own token), harness and model, scope (read or write, optional project allowlist) and whether other members may start sessions with it.
 
 | Field             | Type    | Required | Description                                           |
 | ----------------- | ------- | -------- | ----------------------------------------------------- |
@@ -343,9 +343,9 @@ Add a note to the memory of an agent you own (or, as an administrator, any agent
 
 ### `listRunners`
 
-**List runners.** Query (read tokens too)
+**List machines.** Query (read tokens too)
 
-Machines that execute agent sessions: name, organization or personal (personal runners only run their owner's agents), operating system, detected harnesses, isolation (host or container), session capacity and last heartbeat. `hosted` marks Lictory itself, which runs hosted agents' sessions and has no machine.
+Machines that execute agent sessions: name, organization or personal (personal machines only run their owner's agents), operating system, detected harnesses, isolation (host or container), session capacity and last heartbeat. `hosted` marks Lictory itself, which runs hosted agents' sessions and has no machine.
 
 | Field            | Type   | Required | Description                                           |
 | ---------------- | ------ | -------- | ----------------------------------------------------- |
@@ -361,7 +361,7 @@ Machines that execute agent sessions: name, organization or personal (personal r
 
 **List agent sessions.** Query (read tokens too)
 
-Agent sessions, most recently updated first. Each has a status: queued (Waiting for a runner that may run its agent.); assigned (Claimed by a runner, which is preparing the workspace.); running (The agent is working.); waiting (The agent waits on a person: a decision it asked for, or the next message.); completed (The agent finished; its result is a claim, not proof.); failed (Stopped by an error, after its runner was lost too often, or after working longer than its agent allows.); canceled (Stopped by a person.)
+Agent sessions, most recently updated first. Each has a status: queued (Waiting for a machine that may run its agent.); assigned (Claimed by a machine, which is preparing the workspace.); running (The agent is working.); waiting (The agent waits on a person: a decision it asked for, or the next message.); completed (The agent finished; its result is a claim, not proof.); failed (Stopped by an error, after its machine was lost too often, or after working longer than its agent allows.); canceled (Stopped by a person.)
 
 | Field            | Type                                                                                                | Required | Description                                                          |
 | ---------------- | --------------------------------------------------------------------------------------------------- | -------- | -------------------------------------------------------------------- |
@@ -454,24 +454,50 @@ Agent sessions waiting on you (you started the session or own the agent): one en
 
 **Start agent session.** Command · retry key `mutationId`
 
-Ask a runner agent to work on a task. It is queued until a runner that may run the agent claims it. `prompt` says what to do; `workItemId` names the work item (its key becomes the default branch); `repositoryUrl` (https or ssh, no credentials) and `baseBranch` say where the code is. You need to own the agent or the agent must be shared. With `channelId` (and optionally `threadRootMessageId`) the session's live card, its approval requests and the agent's answers are posted in that thread, and replies there by you or the agent's owner steer it; you must be able to post in the channel. Retrying with the same `mutationId` returns the same session.
+Ask an agent that works on machines to do a task. It is queued until a machine that may run the agent claims it. `prompt` says what to do; `workItemId` names the work item (its key becomes the default branch); `repositoryUrl` (https or ssh, no credentials) and `baseBranch` say where the code is. You need to own the agent or the agent must be shared. With `channelId` (and optionally `threadRootMessageId`) the session's live card, its approval requests and the agent's answers are posted in that thread, and replies there by you or the agent's owner steer it; you must be able to post in the channel. Retrying with the same `mutationId` returns the same session.
 
-| Field                 | Type           | Required | Description                                                                                         |
-| --------------------- | -------------- | -------- | --------------------------------------------------------------------------------------------------- |
-| `organizationId`      | string         | Yes      | Exact organization id or slug from listOrganizations.                                               |
-| `agentId`             | string         | Yes      | Agent id (see listAgents).                                                                          |
-| `prompt`              | string         | Yes      | What the agent should do.                                                                           |
-| `title`               | string         |          | Session title; omitted: the work item's title or the prompt's first line.                           |
-| `workItemId`          | string or null |          | Work item id, or its key such as PAY-142 (listWorkItems shows both).                                |
-| `repositoryUrl`       | string or null |          | Repository to work in (https or ssh, no credentials in the URL).                                    |
-| `baseBranch`          | string or null |          | Branch to start from; omitted: the repository's default branch.                                     |
-| `branch`              | string or null |          | Branch the agent works on; omitted: derived from the work item key, or the agent's handle.          |
-| `runnerId`            | string or null |          | Runner to run on (listRunners); omitted: the agent's default runner, or any runner that may run it. |
-| `channelId`           | string or null |          | Channel id (from listChannels).                                                                     |
-| `threadRootMessageId` | string or null |          | Message whose thread in channelId the session posts in; omitted: a new thread.                      |
-| `mutationId`          | id             |          | Idempotency key. Retrying with the same value returns the same session.                             |
+| Field                 | Type           | Required | Description                                                                                            |
+| --------------------- | -------------- | -------- | ------------------------------------------------------------------------------------------------------ |
+| `organizationId`      | string         | Yes      | Exact organization id or slug from listOrganizations.                                                  |
+| `agentId`             | string         | Yes      | Agent id (see listAgents).                                                                             |
+| `prompt`              | string         | Yes      | What the agent should do.                                                                              |
+| `title`               | string         |          | Session title; omitted: the work item's title or the prompt's first line.                              |
+| `workItemId`          | string or null |          | Work item id, or its key such as PAY-142 (listWorkItems shows both).                                   |
+| `repositoryUrl`       | string or null |          | Repository to work in (https or ssh, no credentials in the URL).                                       |
+| `baseBranch`          | string or null |          | Branch to start from; omitted: the repository's default branch.                                        |
+| `branch`              | string or null |          | Branch the agent works on; omitted: derived from the work item key, or the agent's handle.             |
+| `runnerId`            | string or null |          | Machine to run on (listRunners); omitted: the agent's default machine, or any machine that may run it. |
+| `channelId`           | string or null |          | Channel id (from listChannels).                                                                        |
+| `threadRootMessageId` | string or null |          | Message whose thread in channelId the session posts in; omitted: a new thread.                         |
+| `mutationId`          | id             |          | Idempotency key. Retrying with the same value returns the same session.                                |
 
 ```json title="startAgentSession arguments"
+{
+  "organizationId": "acme",
+  "agentId": "c62cefd9-9018-4d1b-aa0f-9381d6549ff6",
+  "prompt": "Implement PAY-142 and open a pull request.",
+  "mutationId": "6f1d2c3b-8a9e-4f70-b1c2-d3e4f5a6b7c8"
+}
+```
+
+### `startTask`
+
+**Start task.** Command · retry key `mutationId`
+
+Give an agent a task: creates a plain work item, in progress and assigned to you, and starts an agent session on it, together. `prompt` says what to do and becomes the item's description. Use [startAgentSession](/reference/mcp/factory#startagentsession) instead for an item that already exists. Without `projectId` the task goes to the only project the repository serves, or the only project; when there are more, it is refused with their names. Without `repositoryId` the project's default repository is used. Retrying with the same `mutationId` returns the same task.
+
+| Field            | Type           | Required | Description                                                |
+| ---------------- | -------------- | -------- | ---------------------------------------------------------- |
+| `organizationId` | string         | Yes      | Exact organization id or slug from listOrganizations.      |
+| `agentId`        | string         | Yes      | Agent id (see listAgents).                                 |
+| `prompt`         | string         | Yes      | What the agent should do.                                  |
+| `title`          | string         |          | The item's title; omitted: the prompt's first sentence.    |
+| `projectId`      | string or null |          | Project id (from getWorkspace).                            |
+| `repositoryId`   | string or null |          | A connected repository (see listCodeRepositories).         |
+| `baseBranch`     | string or null |          | Branch to start from; omitted: the default branch.         |
+| `mutationId`     | id             |          | A UUID to retry safely: the same id returns the same task. |
+
+```json title="startTask arguments"
 {
   "organizationId": "acme",
   "agentId": "c62cefd9-9018-4d1b-aa0f-9381d6549ff6",
@@ -571,6 +597,30 @@ Ask for more work after a session completed: a new session for the same agent, w
 {
   "organizationId": "acme",
   "sessionId": "09724085-1664-4183-a554-bacab2816579",
+  "text": "text",
+  "mutationId": "6f1d2c3b-8a9e-4f70-b1c2-d3e4f5a6b7c8"
+}
+```
+
+### `sendBackTask`
+
+**Send back a task.** Command · retry key `mutationId`
+
+Send an agent's work back with what should change. Name the pull request, the work item or a session of it: Lictory finds the agent's latest session on it, messages the agent while it works, or continues it in a new session once it completed, on the same branch and pull request. `lines` are the lines of the diff it is about; they are quoted to the agent. A closed or canceled item returns to in progress. Returns the session that took it. Retrying with the same `mutationId` sends it once.
+
+| Field            | Type           | Required | Description                                                          |
+| ---------------- | -------------- | -------- | -------------------------------------------------------------------- |
+| `organizationId` | string         | Yes      | Exact organization id or slug from listOrganizations.                |
+| `pullRequestId`  | string         |          | The code pull request sent back (listCodePullRequests).              |
+| `workItemId`     | string         |          | Work item id, or its key such as PAY-142 (listWorkItems shows both). |
+| `sessionId`      | string         |          | Agent session id (see listAgentSessions).                            |
+| `text`           | string         | Yes      | What should change, in your words.                                   |
+| `lines`          | list of object |          | The lines of the diff it is about.                                   |
+| `mutationId`     | id             |          | A UUID to retry safely: the same id sends it once.                   |
+
+```json title="sendBackTask arguments"
+{
+  "organizationId": "acme",
   "text": "text",
   "mutationId": "6f1d2c3b-8a9e-4f70-b1c2-d3e4f5a6b7c8"
 }

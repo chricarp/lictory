@@ -6,129 +6,122 @@ import {
 } from "@lictory/platform/components/shell/home/setup";
 
 const empty: SetupFacts = {
+  parts: { work: true, factory: true },
   project: { key: "PAY" },
   workItems: 0,
+  reviewed: 0,
+  finished: 0,
+  built: 0,
   codeConnections: [],
+  repositories: 0,
   runners: [],
   agents: [],
-  channels: [],
   members: 1,
   invited: 0,
 };
+const factoryOnly = { ...empty, parts: { work: false, factory: true } };
+const workOnly = { ...empty, parts: { work: true, factory: false } };
+const machine = { lastSeenAt: "2026-11-24T10:00:00Z", revokedAt: null };
+const ready = {
+  codeConnections: [{ status: "active" }],
+  repositories: 1,
+  runners: [machine],
+  agents: [{ archivedAt: null, kind: "runner" }],
+};
 
-const done = (facts: SetupFacts, admin = true) =>
-  Object.fromEntries(
-    setupSteps(facts, "acme", admin).steps.map((s) => [s.id, s.done]),
-  );
+const step = (facts: SetupFacts, id: string, admin = true) =>
+  setupSteps(facts, "acme", admin).steps.find((s) => s.id === id)!;
+const ids = (facts: SetupFacts) =>
+  setupSteps(facts, "acme", true).steps.map((s) => s.id);
 
-void test("a new organization has every step to do, in order", () => {
-  const result = setupSteps(empty, "acme", true);
-  assert.deepEqual(
-    result.steps.map((s) => s.id),
-    ["agent", "proposal", "team", "code", "channel"],
-  );
-  assert.equal(result.done, 0);
-  assert.equal(result.complete, false);
+void test("the steps are those of the parts the organization uses", () => {
+  assert.deepEqual(ids(factoryOnly), ["machine", "code", "agent", "value"]);
+  assert.deepEqual(ids(workOnly), ["proposal", "team", "value"]);
+  assert.deepEqual(ids(empty), [
+    "proposal",
+    "team",
+    "machine",
+    "code",
+    "agent",
+    "value",
+  ]);
+  assert.equal(setupSteps(empty, "acme", true).done, 0);
 });
 
 void test("each step is done by the data it sets up", () => {
-  assert.equal(
-    done({ ...empty, codeConnections: [{ status: "active" }] }).code,
-    true,
-  );
+  const code = { codeConnections: [{ status: "active" }] };
+  // A host without a repository in a project gives agents nothing to do.
+  assert.equal(step({ ...empty, ...code }, "code").done, false);
+  assert.equal(step({ ...empty, ...code, repositories: 1 }, "code").done, true);
   // A connection whose credentials stopped working is not set up.
   assert.equal(
-    done({ ...empty, codeConnections: [{ status: "invalid" }] }).code,
+    step(
+      { ...empty, codeConnections: [{ status: "invalid" }], repositories: 1 },
+      "code",
+    ).done,
     false,
   );
-  assert.equal(
-    done({ ...empty, agents: [{ archivedAt: "2026-11-24" }] }).agent,
-    false,
-  );
-  assert.equal(done({ ...empty, agents: [{ archivedAt: null }] }).agent, true);
-  // A direct conversation is not a channel.
-  assert.equal(
-    done({ ...empty, channels: [{ kind: "direct", archivedAt: null }] })
-      .channel,
-    false,
-  );
-  assert.equal(
-    done({ ...empty, channels: [{ kind: "public", archivedAt: null }] })
-      .channel,
-    true,
-  );
-  assert.equal(done({ ...empty, members: 2 }).team, true);
-  assert.equal(done({ ...empty, workItems: 1 }).proposal, true);
+  const agent = (archivedAt: string | null, kind = "runner") =>
+    step({ ...empty, agents: [{ archivedAt, kind }] }, "agent").done;
+  assert.equal(agent(null), true);
+  assert.equal(agent("2026-11-24"), false);
+  // An agent that works inside Lictory writes no code.
+  assert.equal(agent(null, "hosted"), false);
+  assert.equal(step({ ...empty, members: 2 }, "team").done, true);
+  assert.equal(step({ ...empty, workItems: 1 }, "proposal").done, true);
 });
 
-void test("the checklist completes without a runner: agents in Lictory need none", () => {
-  const result = setupSteps(
-    {
-      codeConnections: [{ status: "active" }],
-      runners: [],
-      agents: [{ archivedAt: null }],
-      channels: [{ kind: "private", archivedAt: null }],
-      members: 4,
-      invited: 0,
-      project: { key: "PAY" },
-      workItems: 3,
-    },
-    "acme",
-    false,
+void test("a machine counts once it has connected, and Lictory's own never does", () => {
+  const done = (runners: SetupFacts["runners"]) =>
+    step({ ...empty, runners }, "machine").done;
+  assert.equal(done([machine]), true);
+  assert.equal(done([{ ...machine, hosted: true }]), false);
+  assert.equal(done([{ ...machine, lastSeenAt: null }]), false);
+  assert.equal(done([{ ...machine, revokedAt: "2026-11-24" }]), false);
+});
+
+void test("the last step is the first result, offered once the way is clear", () => {
+  // A Factory's first task is written on Home, right above the checklist.
+  const prepared = { ...factoryOnly, ...ready };
+  assert.equal(step(prepared, "value").action, undefined);
+  assert.notEqual(
+    step(prepared, "value").detail,
+    step(factoryOnly, "value").detail,
   );
-  assert.equal(result.complete, true);
-  assert.equal(result.done, 5);
+  assert.equal(setupSteps(prepared, "acme", true).complete, false);
+  assert.equal(
+    setupSteps({ ...prepared, finished: 1 }, "acme", true).complete,
+    true,
+  );
+  // Finished work without an agreed specification is not what both parts
+  // together are for.
+  assert.equal(step({ ...empty, finished: 1 }, "value").done, false);
+  assert.equal(step({ ...empty, finished: 1, built: 1 }, "value").done, true);
+  assert.equal(step({ ...workOnly, reviewed: 1 }, "value").done, true);
+  // The team does not hold the first result back.
+  assert.deepEqual(step({ ...workOnly, workItems: 1 }, "value").action, {
+    label: "Open proposals",
+    href: "/acme/pay/proposals",
+  });
 });
 
 void test("steps only administrators can take offer no action to others", () => {
-  const steps = setupSteps(empty, "acme", false).steps;
-  const action = Object.fromEntries(steps.map((s) => [s.id, s.action]));
-  assert.equal(action.code, null);
-  assert.equal(action.team, null);
-  assert.equal(action.agent?.href, "/acme/factory/agents?new=1");
-  assert.equal(action.channel?.href, "/acme/channels");
-  // Anyone may write a proposal in the project.
-  assert.equal(action.proposal?.href, "/acme/pay/proposals");
-  // Without an active project there is nowhere to write it yet.
-  const none = setupSteps({ ...empty, project: null }, "acme", true).steps;
-  assert.equal(none.find((s) => s.id === "proposal")!.action, null);
+  assert.equal(step(empty, "code", false).action, null);
+  assert.equal(step(empty, "team", false).action, null);
+  assert.deepEqual(step(empty, "machine", false).action, {
+    label: "Connect",
+    href: "/acme/factory/machines?add=1",
+  });
+  // Without an active project there is nowhere to write a proposal yet.
+  assert.equal(step({ ...empty, project: null }, "proposal").action, null);
 });
 
 void test("inviting someone completes the team step before they join", () => {
-  const result = setupSteps({ ...empty, invited: 2 }, "acme", true);
-  const team = result.steps.find((s) => s.id === "team")!;
+  const team = step({ ...empty, invited: 2 }, "team");
   assert.equal(team.done, true);
   assert.equal(team.note, "2 invited, not joined yet");
-  const joined = setupSteps({ ...empty, members: 3, invited: 1 }, "acme", true);
-  assert.equal(joined.steps.find((s) => s.id === "team")!.note, undefined);
-});
-
-void test("once code is connected, the code host step points to a runner", () => {
-  const connected = { ...empty, codeConnections: [{ status: "active" }] };
-  const code = (facts: SetupFacts) =>
-    setupSteps(facts, "acme", true).steps.find((s) => s.id === "code")!;
-  assert.equal(code(connected).note, "Add a runner so agents can change code");
-  assert.equal(code(connected).action?.href, "/acme/factory/runners");
-  // Lictory's own runner for hosted agents, one never connected, or a
-  // revoked one is no machine.
   assert.equal(
-    code({
-      ...connected,
-      runners: [
-        { lastSeenAt: "2026-11-24T10:00:00Z", revokedAt: null, hosted: true },
-        { lastSeenAt: null, revokedAt: null },
-        {
-          lastSeenAt: "2026-11-24T10:00:00Z",
-          revokedAt: "2026-11-24T11:00:00Z",
-        },
-      ],
-    }).note,
-    "Add a runner so agents can change code",
+    step({ ...empty, members: 3, invited: 1 }, "team").note,
+    undefined,
   );
-  const withRunner = code({
-    ...connected,
-    runners: [{ lastSeenAt: "2026-11-24T10:00:00Z", revokedAt: null }],
-  });
-  assert.equal(withRunner.note, undefined);
-  assert.equal(withRunner.action, null);
 });

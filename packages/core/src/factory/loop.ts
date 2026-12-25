@@ -27,6 +27,7 @@ import { appendSystemMessage } from "@lictory/core/channels/writer";
 import { intelligenceMayReadSlack } from "@lictory/core/channels/slack/ai-access";
 import { parseReferenceTarget } from "@lictory/core/contracts/references";
 import { DomainError, requireStep } from "@lictory/core/domain/errors";
+import { organizationParts } from "@lictory/core/domain/parts";
 import type { Actor, Database, Tx } from "@lictory/core/domain/service";
 import { SLOT_STATUSES } from "@lictory/core/factory/entities";
 import {
@@ -221,7 +222,7 @@ const claimAgents: ClaimAgentDirectory = {
         const reasons = able.map((runner) => runnerWait(runner, agent, url));
         if (reasons.every(Boolean))
           waits[projectId] =
-            reasons[0]?.text ?? `No online runner offers what runs ${a.name}.`;
+            reasons[0]?.text ?? `No online machine offers what runs ${a.name}.`;
       }
       return {
         spareSessions: Math.max(0, roomiest?.spare ?? 0),
@@ -255,14 +256,22 @@ const claimAgents: ClaimAgentDirectory = {
 // What a dispatched session is told. The item's own text is read with
 // Lictory's tools, where its authority (approved revision, accepted scope)
 // is visible; the prompt only says what to do and how the loop works.
-function dispatchPrompt(request: SessionLaunch, title: string) {
+//
+// `work`: the organization uses Work & Spaces, so items can have a
+// specification and questions a discussion on it. Without it the agent asks
+// the people behind its session.
+function dispatchPrompt(request: SessionLaunch, title: string, work: boolean) {
   return [
     `Work on ${request.itemKey}: ${title}.`,
     "",
     `The project's autonomy policy dispatched this item to you. You hold claim ${request.claimId} on it (organization ${request.organizationId}).`,
-    `- Read the item and the specification it is agreed against with Lictory's tools before changing code.`,
-    `- Your runner keeps the claim while this session runs; reportProgress (claimId ${request.claimId}) tells people where you are.`,
-    `- When the specification leaves a question open, ask it with askQuestion (the claimId, the section and the exact quote) and wait for the answer, which arrives as a message. Do not guess.`,
+    work
+      ? `- Read the item and the specification it is agreed against with Lictory's tools before changing code.`
+      : `- Read the item with Lictory's tools before changing code.`,
+    `- Your machine keeps the claim while this session runs; reportProgress (claimId ${request.claimId}) tells people where you are.`,
+    work
+      ? `- When the specification leaves a question open, ask it with askQuestion (the claimId, the section and the exact quote) and wait for the answer, which arrives as a message. Do not guess.`
+      : `- When the item leaves a question open, ask it with askPerson and end your turn: the answer arrives as your next message. Do not guess.`,
     `- Put ${request.itemKey} in your commit messages and the pull request title. The item reaches Done through its Definition of Done (merged pull request, checks, sign-offs), not through your report.`,
   ].join("\n");
 }
@@ -270,7 +279,11 @@ function dispatchPrompt(request: SessionLaunch, title: string) {
 // What a follow-up session is told: the pull request it returns to and
 // what to do. Why it was sent back (check names, review text) is quoted in
 // its context as information, apart from the task.
-function followUpPrompt(request: SessionLaunch, followUp: FollowUpLaunch) {
+function followUpPrompt(
+  request: SessionLaunch,
+  followUp: FollowUpLaunch,
+  work: boolean,
+) {
   const pr = followUp.number
     ? `pull request #${followUp.number}`
     : "your pull request";
@@ -279,7 +292,9 @@ function followUpPrompt(request: SessionLaunch, followUp: FollowUpLaunch) {
     "",
     `The project's autonomy policy sent you back: the head commit has failing required checks or requested changes. This is follow-up ${followUp.round} of at most ${followUp.rounds}; you still hold claim ${request.claimId} (organization ${request.organizationId}).`,
     `- Your worktree is the pull request's branch ${followUp.branch}. Fix what fails, commit and finish: your commits update this pull request; do not open another.`,
-    `- Change only what the failures and reviews call for, within ${request.itemKey}'s specification. When a review asks for something the specification does not cover, ask with askQuestion instead of guessing.`,
+    work
+      ? `- Change only what the failures and reviews call for, within ${request.itemKey}'s specification. When a review asks for something the specification does not cover, ask with askQuestion instead of guessing.`
+      : `- Change only what the failures and reviews call for. When a review asks for something ${request.itemKey} does not cover, ask with askPerson instead of guessing.`,
     `- Put ${request.itemKey} in your commit messages.`,
   ].join("\n");
 }
@@ -363,7 +378,8 @@ const launcher = (db: Database): AgentSessionLauncher => ({
           "The project is on Assist now, so agents start only when a person asks.",
         retryable: false,
       };
-    let channelId = policy.channelId;
+    const { work } = await organizationParts(db, request.organizationId);
+    let channelId = work ? policy.channelId : null;
     if (channelId) {
       const [channel] = await db
         .select({ archivedAt: s.channel.archivedAt })
@@ -396,7 +412,7 @@ const launcher = (db: Database): AgentSessionLauncher => ({
             {
               organizationId: request.organizationId,
               sessionId: followUp.continues,
-              text: followUpPrompt(request, followUp),
+              text: followUpPrompt(request, followUp, work),
             },
             {
               sessionId,
@@ -416,7 +432,11 @@ const launcher = (db: Database): AgentSessionLauncher => ({
             {
               organizationId: request.organizationId,
               agentId: request.agentId,
-              prompt: dispatchPrompt(request, item?.title ?? request.itemKey),
+              prompt: dispatchPrompt(
+                request,
+                item?.title ?? request.itemKey,
+                work,
+              ),
               title: `${request.itemKey}: ${item?.title ?? "dispatched work"}`,
               workItemId: request.workItemId,
               sessionId,
@@ -835,7 +855,7 @@ const resumer = (): SessionResumer => ({
           data: {
             phase: "canceled",
             status: "canceled",
-            message: `Its claim ended before a runner started it (${why}).`,
+            message: `Its claim ended before a machine started it (${why}).`,
           },
         },
       ]);

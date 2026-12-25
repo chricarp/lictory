@@ -1,0 +1,84 @@
+---
+title: Only the Factory
+description: Connect a machine, a repository and an agent, give it a task, and approve or send back what it changed.
+---
+
+Use this path when you have work for coding agents and want to stay in charge
+of what they change. In setup, choose **Factory** and leave **Work & Spaces**
+off.
+
+You need a computer or server where agents may work, with your coding agent
+signed in (Claude Code, Codex, OpenCode or Gemini CLI), and a repository on
+GitHub, GitLab or Bitbucket.
+
+<Steps>
+<Step>
+
+### Connect a machine
+
+Open **Machines** and choose **Connect a machine**, for everyone or only for
+you. Run the command it shows on that machine. The machine appears as
+**Online** ([machines](/factory/runners)).
+
+</Step>
+<Step>
+
+### Connect a repository
+
+In **Organization settings → Code hosts**, connect your code host, add the
+webhook it shows and link your repository to the project
+([code hosts](/integrations/code-hosts)).
+
+</Step>
+<Step>
+
+### Add an agent
+
+Open **Agents**, choose **New agent** and pick the **Developer** role. Name it
+(`Forge`) and choose what it runs. You own it: it acts with your permissions,
+and its work reads **Forge via Ada** ([agents](/factory/agents)).
+
+</Step>
+<Step>
+
+### Give it a task
+
+On **Home**, answer **What should we build?** in your own words, as you would
+ask a colleague:
+
+> Let customers download their invoices as PDF. Use the layout of the email.
+
+Check the agent and the repository below the text and choose **Start**. The
+task opens on **Activity**, where you see what the agent does. Write to it at
+any time.
+
+</Step>
+<Step>
+
+### Approve the change, or send it back
+
+When the agent finishes, Lictory opens a pull request and the task says so. Open
+**Changes** and read it next to what you asked for.
+
+- **Not right yet?** Select the lines, say what to change and send it back. The
+  same agent continues on the same pull request.
+- **Right?** Merge it. The task moves to **Done**.
+
+See [review and send back](/factory#review-the-change).
+
+</Step>
+</Steps>
+
+## What you see
+
+**Home**, **Inbox**, the project's **Tasks**, **Board** and **Code changes**,
+**Agents** and **Machines**. Nothing else is in the way: no specifications, no
+readiness checks, no disciplines. Every member can give tasks and review.
+
+## Next
+
+- Let agents take work by themselves: [autonomy](/factory/autonomy).
+- Have an agent review each pull request, or run a task every morning:
+  [responsibilities](/factory/responsibilities).
+- Agree on larger work before anyone builds it: turn on **Work & Spaces** and
+  continue with [both](/getting-started/both).

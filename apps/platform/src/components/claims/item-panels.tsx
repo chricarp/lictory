@@ -146,16 +146,16 @@ function StartingSession({ sessionId }: { sessionId: string }) {
   const agent = session ? agentById.get(session.agentId) : undefined;
   if (!session || !waitsForRunner(session, agent, runners))
     return session?.status === "queued"
-      ? "Queued for a runner"
+      ? "Queued for a machine"
       : "Session starting";
   return (
     <>
-      Queued: no online runner can run {agent?.name}.{" "}
+      Queued: no online machine can run {agent?.name}.{" "}
       <Link
-        href={factoryPaths.runners(organization.slug)}
+        href={factoryPaths.machines(organization.slug)}
         className="rounded-sm text-foreground underline underline-offset-2 focus-ring outline-none"
       >
-        Runners
+        Machines
       </Link>
     </>
   );
@@ -234,7 +234,7 @@ export function ClaimPanel() {
       className="scroll-mt-4"
     >
       <div className="mb-2 flex items-center gap-2">
-        <SectionLabel>Factory</SectionLabel>
+        <SectionLabel>Agents</SectionLabel>
         <span className="text-xs text-muted-foreground">
           {autonomyLevelMeta[policy.level].label}
         </span>

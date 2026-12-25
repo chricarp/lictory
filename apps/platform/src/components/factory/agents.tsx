@@ -25,7 +25,10 @@ import { Input, inputClass } from "@lictory/ui/input";
 import { Segmented, SegmentedItem } from "@lictory/ui/segmented";
 import { Switch } from "@lictory/ui/switch";
 import { toast } from "@lictory/ui/toast";
-import { useWorkspace } from "@lictory/platform/components/workspace/provider";
+import {
+  useParts,
+  useWorkspace,
+} from "@lictory/platform/components/workspace/provider";
 import { fleetAgentDetail } from "@lictory/platform/components/factory/fleet";
 import { engineLabel } from "@lictory/platform/components/factory/labels";
 import {
@@ -33,8 +36,9 @@ import {
   WorkplaceChoice,
   type Workplace,
 } from "@lictory/platform/components/factory/agent-workplace";
-import { FactoryPage } from "@lictory/platform/components/factory/parts";
+import { AgentsPage } from "@lictory/platform/components/factory/parts";
 import { agentActivity } from "@lictory/platform/components/factory/overview-blocks";
+import { ComingUp } from "@lictory/platform/components/factory/agent-responsibilities";
 import { AgentStateChip } from "@lictory/platform/components/factory/agent-directory";
 import { factoryPaths } from "@lictory/platform/components/factory/paths";
 import { absoluteTime, relativeTime } from "@lictory/core/lib/work-items";
@@ -77,8 +81,7 @@ export function FactoryAgents() {
   const [editing, setEditing] = useState<AgentEntity | "new" | null>(() =>
     search.get("new") === "1" ? "new" : null,
   );
-  // `&role=<template>` comes from the Factory's first run, a role already
-  // picked.
+  // `&role=<template>` arrives with a role already picked.
   const [startRole, setStartRole] = useState(search.get("role"));
   const [starting, setStarting] = useState<AgentEntity | null>(null);
   const [showArchived, setShowArchived] = useState(false);
@@ -108,7 +111,7 @@ export function FactoryAgents() {
     </Button>
   );
   return (
-    <FactoryPage
+    <AgentsPage
       meta={
         agents.length > 0 && (
           <span>
@@ -153,6 +156,7 @@ export function FactoryAgents() {
               {showArchived && archived.map(row)}
             </Panel>
           )}
+          <ComingUp />
         </>
       )}
       {editing && (
@@ -173,7 +177,7 @@ export function FactoryAgents() {
           onClose={() => setStarting(null)}
         />
       )}
-    </FactoryPage>
+    </AgentsPage>
   );
 }
 
@@ -228,7 +232,7 @@ export function agentKindLabel(
   runners: readonly RunnerEntity[],
 ) {
   return agent.kind === "runner"
-    ? `On a runner · ${engineLabel(agent, runners)}`
+    ? `On a machine · ${engineLabel(agent, runners)}`
     : agent.kind === "hosted"
       ? WORKS_IN_LICTORY
       : agent.kind === "intelligence"
@@ -374,12 +378,14 @@ export function AgentDialog({
   onClose,
 }: {
   agent: AgentEntity | null;
-  // A role picked before the dialog opened (the Factory's first run):
+  // A role picked before the dialog opened (the first agent):
   // a template id, or "scratch" for a blank form.
   role?: string | null;
   onClose: (submitted?: boolean) => void;
 }) {
   const { organization, directory, userId } = useWorkspace();
+  const parts = useParts();
+  const blank: Workplace = parts.work ? "hosted" : "runner";
   const { runners } = useFactory();
   const router = useRouter();
   const machines = runners.filter((r) => !r.hosted && !r.revokedAt);
@@ -391,13 +397,13 @@ export function AgentDialog({
     return chosen === undefined ? undefined : chosen;
   });
   // A new agent works in Lictory, the choice that needs no setup, unless
-  // the person picks otherwise.
+  // the person picks otherwise or only the Factory is used here.
   const [kind, setKind] = useState<Workplace>(
     agent?.kind === "external" || agent?.kind === "hosted"
       ? agent.kind
       : agent
         ? "runner"
-        : (seed?.workplace ?? "hosted"),
+        : (seed?.workplace ?? blank),
   );
   const [name, setName] = useState(agent?.name ?? seed?.name ?? "");
   const [handle, setHandle] = useState(
@@ -466,7 +472,7 @@ export function AgentDialog({
     setTemplate(chosen);
     setStep("form");
     setError(null);
-    setKind(chosen?.workplace ?? "hosted");
+    setKind(chosen?.workplace ?? blank);
     setName(chosen?.name ?? "");
     setHandle(chosen ? freeHandle(chosen.handle) : "");
     setHandleEdited(false);
@@ -648,6 +654,7 @@ export function AgentDialog({
             value={kind}
             onValueChange={setKind}
             external={!agent}
+            hosted={directory.ai.connected || agent?.kind === "hosted"}
           />
         )}
         <div className="grid grid-cols-[4rem_1fr] gap-3">
@@ -775,7 +782,7 @@ export function AgentDialog({
                     ))}
                     {fleetAgentId && !fleetAgent && (
                       <DropdownSelectOption value={engine} disabled>
-                        Offered by no runner
+                        On no connected machine
                       </DropdownSelectOption>
                     )}
                     {harnessIds.map((id) => (
@@ -818,7 +825,7 @@ export function AgentDialog({
             {kind === "runner" && !fleetAgentId && (
               <div className="space-y-1.5">
                 <label htmlFor={ids.runner} className={label}>
-                  Runner
+                  Machine
                 </label>
                 <DropdownSelect
                   id={ids.runner}
@@ -826,10 +833,10 @@ export function AgentDialog({
                   onValueChange={setDefaultRunnerId}
                   size="lg"
                   className="w-full"
-                  placeholder="Any runner that can run it"
+                  placeholder="Any that can run it"
                 >
                   <DropdownSelectOption value="">
-                    Any runner that can run it
+                    Any that can run it
                   </DropdownSelectOption>
                   {own
                     .filter((runner) => !isFleet(runner))

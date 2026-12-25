@@ -216,6 +216,7 @@ export function draftCollaboration(options: Options) {
                 tx,
                 author.userId,
                 ref.organizationId,
+                "work",
               ).then(
                 () => true,
                 () => false,

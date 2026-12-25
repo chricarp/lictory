@@ -9,6 +9,7 @@ import postgres from "postgres";
 import * as s from "@lictory/core/db/schema";
 import { PROTOCOL, type Command } from "@lictory/core/contracts/protocol";
 import { seedOrganization } from "@lictory/core/domain/organization";
+import { processNotificationEvents } from "@lictory/core/notifications/events";
 import { DomainError } from "@lictory/core/domain/errors";
 import {
   directory,
@@ -2237,4 +2238,250 @@ void test("an agent asked in a project's channel works in that project's only re
     started.map((x) => x.repositoryId),
     [f.repositoryIds.ops, f.repositoryIds.web, null],
   );
+});
+
+// ---- the Factory without Work & Spaces (docs/internals/parts.md)
+
+// An organization that uses only the Factory, and Cy, a member who holds no
+// discipline, whose tasks a shared agent runs.
+async function factoryOnly() {
+  const f = await fixture();
+  await invoke(web(f.ada), "setOrganizationParts", {
+    organizationId: f.organizationId,
+    work: false,
+    factory: true,
+  });
+  await invoke(web(f.ada), "updateAgent", {
+    organizationId: f.organizationId,
+    agentId: f.forge.id,
+    shared: true,
+  });
+  const call = <T>(userId: string, name: string, input: object) =>
+    invoke(web(userId), name, {
+      organizationId: f.organizationId,
+      ...input,
+    }) as Promise<T>;
+  const start = () =>
+    call<{ workItemId: string; session: { id: string } }>(f.cy, "startTask", {
+      agentId: f.forge.id,
+      prompt: "Retry failed refunds once.",
+      repositoryId: f.repositoryIds.pay,
+    });
+  return { ...f, call, start };
+}
+type SentBack = { session: { id: string; parentSessionId: string | null } };
+
+void test("Factory only: a member's task runs, is sent back from its diff onto the same pull request, and their merge without checks completes it", async () => {
+  const f = await factoryOnly();
+  const task = await f.start();
+  const first = await implement(f, f.repos.pay);
+  assert.equal(first.sessionId, task.session.id);
+  const [pr] = await f.pullRequests();
+  assert.ok(pr);
+
+  // Cy points at a line: the agent continues, told what and where.
+  const sendBack = {
+    pullRequestId: pr.id,
+    text: "Do not retry a declined card.",
+    lines: [
+      {
+        path: "src/refunds.ts",
+        line: 12,
+        side: "new",
+        quote: "  return retry(charge)",
+      },
+    ],
+    mutationId: crypto.randomUUID(),
+  };
+  const sent = await f.call<SentBack>(f.cy, "sendBackTask", sendBack);
+  assert.equal(sent.session.parentSessionId, first.sessionId);
+  const { prompt, workItemId } = await f.session(sent.session.id);
+  assert.match(prompt, /^Do not retry a declined card\./);
+  assert.match(prompt, /src\/refunds\.ts, line 12: `return retry\(charge\)`/);
+  assert.equal(workItemId, task.workItemId);
+
+  // Said again while that run is queued, it is a message to it, once.
+  const message = {
+    workItemId: task.workItemId,
+    text: "And add a test.",
+    mutationId: crypto.randomUUID(),
+  };
+  for (const input of [message, message, sendBack])
+    assert.equal(
+      (await f.call<SentBack>(f.cy, "sendBackTask", input)).session.id,
+      sent.session.id,
+    );
+  const messages = await db
+    .select({ data: s.agentSessionInput.data })
+    .from(s.agentSessionInput)
+    .where(eq(s.agentSessionInput.sessionId, sent.session.id));
+  assert.deepEqual(
+    messages.map((m) => m.data.text),
+    ["And add a test."],
+  );
+
+  const second = await implement(f, f.repos.pay);
+  assert.equal(second.sessionId, sent.session.id);
+  const prs = await f.pullRequests();
+  assert.deepEqual(
+    prs.map((p) => p.id),
+    [pr.id],
+  );
+
+  // The repository has no CI. Nothing says it passed, and only a person
+  // decides that none is needed.
+  const ci = (await f.doneChecks(task.workItemId)).find(
+    (c) => c.kind === "checks_passed",
+  )!;
+  assert.equal(ci.passed, false);
+  assert.match(ci.detail, /a person can merge without checks/);
+  const merge = {
+    pullRequestId: pr.id,
+    expectedHeadSha: prs[0]!.headSha,
+  };
+  await assert.rejects(
+    f.call(f.cy, "mergeCodePullRequest", merge),
+    /reported no checks/,
+  );
+  await assert.rejects(
+    f.service.merge(
+      { userId: f.cy, surface: "mcp" },
+      { organizationId: f.organizationId, ...merge, withoutChecks: true },
+    ),
+    refusal("forbidden", /Only a person merges without checks/),
+  );
+  await f.call(f.cy, "mergeCodePullRequest", { ...merge, withoutChecks: true });
+  await f.outbox.processDue();
+  assert.equal((await f.item(task.workItemId)).category, "done");
+  const [audited] = await db
+    .select()
+    .from(s.auditEvent)
+    .where(
+      and(
+        eq(s.auditEvent.organizationId, f.organizationId),
+        eq(s.auditEvent.action, "code.merged_without_checks"),
+      ),
+    );
+  assert.equal(audited?.actorId, f.cy);
+  // Merged work is not sent back.
+  await assert.rejects(
+    f.call(f.cy, "sendBackTask", { ...sendBack, mutationId: undefined }),
+    /already merged/,
+  );
+});
+
+void test("a repository with CI keeps the check: a merge without it is passed by hand, never green", async () => {
+  const f = await factoryOnly();
+  // CI reported on an earlier pull request of the repository.
+  const earlier = await f.start();
+  await implement(f, f.repos.pay);
+  const [first] = await f.pullRequests();
+  await f.ci(f.repos.pay, first!.number, first!.headSha, "success");
+  assert.equal(await f.passing(earlier.workItemId, "checks_passed"), true);
+
+  const task = await f.start();
+  await implement(f, f.repos.pay);
+  const pr = (await f.pullRequests()).find((p) => p.id !== first!.id)!;
+  assert.equal(await f.passing(task.workItemId, "checks_passed"), false);
+  await f.call(f.cy, "mergeCodePullRequest", {
+    pullRequestId: pr.id,
+    expectedHeadSha: pr.headSha,
+    withoutChecks: true,
+  });
+  await f.outbox.processDue();
+  assert.equal((await f.item(task.workItemId)).category, "done");
+  const [passed] = await db
+    .select({ detail: s.activity.detail })
+    .from(s.activity)
+    .where(
+      and(
+        eq(s.activity.workItemId, task.workItemId),
+        eq(s.activity.action, "definition_of_done_passed"),
+      ),
+    );
+  const checks = passed!.detail!.checks as {
+    key: string;
+    overridden: boolean;
+  }[];
+  assert.equal(checks.find((c) => c.key === "checks_passed")?.overridden, true);
+});
+
+void test("a task whose session failed or was canceled stays in progress and is retried", async () => {
+  const f = await factoryOnly();
+  const task = await f.start();
+  const { assignment } = await claimAndStart(f.runner, f.forge.id);
+  await completeRun(db, f.runner, task.session.id, {
+    leaseToken: assignment.leaseToken,
+    outcome: "failed",
+    error: "The tests need a database.",
+    lastSeq: 0,
+  });
+  assert.equal((await f.item(task.workItemId)).category, "started");
+  await f.call(f.cy, "retryAgentSession", { sessionId: task.session.id });
+  await f.call(f.cy, "cancelAgentSession", { sessionId: task.session.id });
+  assert.equal((await f.item(task.workItemId)).category, "started");
+  await f.call(f.cy, "retryAgentSession", { sessionId: task.session.id });
+  await implement(f, f.repos.pay);
+  assert.equal((await f.pullRequests()).length, 1);
+});
+
+void test("while the Factory is off, code is mirrored but nothing is dispatched, reviewed, completed or told; turning it on goes on from there", async () => {
+  const f = await fixture();
+  const parts = (factory: boolean) =>
+    invoke(web(f.ada), "setOrganizationParts", {
+      organizationId: f.organizationId,
+      work: true,
+      factory,
+    });
+  const story = await f.agreedStory("Refund retries");
+  await f.policy("build");
+  await runDispatcher(db);
+  await implement(f, f.repos.pay);
+  // The policy's reviewer took the pull request; it is done with it.
+  const hawk = await claimAndStart(f.runner, f.hawk.id);
+  await completeRun(db, f.runner, hawk.assignment.sessionId, {
+    leaseToken: hawk.assignment.leaseToken,
+    outcome: "completed",
+    summary: "Looks right.",
+    lastSeq: 0,
+  });
+  const [pr] = await f.pullRequests();
+  const next = await f.agreedStory("Refund reports");
+  const before = await f.sessions();
+  const told = () =>
+    db
+      .select({ id: s.notification.id })
+      .from(s.notification)
+      .where(eq(s.notification.organizationId, f.organizationId));
+  await processNotificationEvents(db);
+  const inbox = await told();
+
+  await parts(false);
+  // A new head, which would ask for a review, then green and merged by hand.
+  const headSha = host.pushBranch(f.repos.pay.externalId, pr!.headBranch);
+  host.updatePullRequest(f.repos.pay.externalId, pr!.number, { headSha });
+  await f.deliver("pull_request", {
+    action: "synchronize",
+    repository: host.repositoryPayload(f.repos.pay.externalId),
+    pull_request: { number: pr!.number },
+  });
+  await f.ci(f.repos.pay, pr!.number, headSha, "success");
+  host.mergeOnHost(f.repos.pay.externalId, pr!.number);
+  await f.deliver("pull_request", {
+    action: "closed",
+    repository: host.repositoryPayload(f.repos.pay.externalId),
+    pull_request: { number: pr!.number },
+  });
+  assert.equal((await runDispatcher(db)).started, 0);
+  await processNotificationEvents(db);
+  const [mirrored] = await f.pullRequests();
+  assert.deepEqual([mirrored!.state, mirrored!.headSha], ["merged", headSha]);
+  assert.equal((await f.item(story.workItemId)).category, "started");
+  assert.equal((await f.sessions()).length, before.length);
+  assert.deepEqual(await told(), inbox);
+
+  await parts(true);
+  assert.equal((await runDispatcher(db)).started, 1);
+  assert.equal((await f.item(story.workItemId)).category, "done");
+  assert.equal((await f.item(next.workItemId)).category, "started");
 });

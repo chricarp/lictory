@@ -645,6 +645,7 @@ function ResponsibilityForm({
   onDone: () => void;
 }) {
   const { organization, projects } = useWorkspace();
+  const { parts } = organization;
   const { repositories } = useCodeHosts();
   const { list: channels } = useChannels();
   const ids = {
@@ -704,6 +705,11 @@ function ResponsibilityForm({
   const [error, setError] = useState<string | null>(null);
   const allZones = useMemo(() => zones(), []);
   const filter = responsibilityEventMeta[event].filter;
+  // One already chosen stays readable after its part is turned off.
+  const offeredEvents = responsibilityEvents.filter((e) => {
+    const { part } = responsibilityEventMeta[e];
+    return !part || parts[part] || e === event;
+  });
   // Channels the owner can read (to listen) and post in (to report).
   const readable = channels.filter(
     (c) =>
@@ -917,7 +923,7 @@ function ResponsibilityForm({
                 onValueChange={(v) => setEvent(v as ResponsibilityEvent)}
                 className="w-full"
               >
-                {responsibilityEvents.map((e) => (
+                {offeredEvents.map((e) => (
                   <DropdownSelectOption key={e} value={e}>
                     {responsibilityEventMeta[e].label}
                   </DropdownSelectOption>
@@ -1073,7 +1079,7 @@ function ResponsibilityForm({
   );
 }
 
-// The factory overview's "Coming up": the next scheduled runs across the
+// The Agents page's "Coming up": the next scheduled runs across the
 // organization, soonest first. Hidden while nothing is scheduled.
 const COMING_UP = 5;
 export function ComingUp() {

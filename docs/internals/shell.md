@@ -1,28 +1,34 @@
 # The workspace shell
 
-Lictory is one product with several modules (Home, Channels, Work, Factory,
-Code, Spaces). The shell is what makes them read as one: the same rail,
-sidebar, header, palette and empty states around every page, and a single
-place where modules plug in. It owns no data; everything it shows comes from
-the modules' synchronized state.
+Lictory is one product. An organization uses one or both of its
+[parts](parts.md), Work & Spaces and the Factory, and the shell makes them
+read as one app: the same rail, sidebar, header, palette and empty states
+around every page, and a single place where a module plugs in. It owns no
+data; everything it shows comes from the modules' synchronized state.
 
 ## Information architecture
 
 ```text
-┌──────┬──────────────────┬───────────────────────────────┬────────┐
-│ orgs │ sidebar          │ page (PageHeader + content)   │ Litto  │
-│ rail │ Home             │                               │ sheet  │
-│      │ Inbox · Litto    │                               │        │
-│  +   │ Channels         │                               │        │
-│      │ Direct messages  │                               │        │
-│      │ Factory          │                               │        │
-│      │ Code             │                               │        │
-│      │ Projects (Work)  │                               │        │
-│      │ Spaces           │                               │        │
-│      │ Org settings     │                               │        │
-│      │ account · sync   │                               │        │
-└──────┴──────────────────┴───────────────────────────────┴────────┘
+┌──────┬──────────────────────┬──────────────────────────────┬────────┐
+│ orgs │ New · Search         │ page (PageHeader + content)  │ Litto  │
+│ rail │ Home                 │                              │ sheet  │
+│      │ Inbox                │                              │ (work) │
+│  +   │ Litto         (work) │                              │        │
+│      │ Projects             │                              │        │
+│      │ Agents     (factory) │                              │        │
+│      │ Machines   (factory) │                              │        │
+│      │ Spaces        (work) │                              │        │
+│      │ Channels      (work) │                              │        │
+│      │ Direct messages (w.) │                              │        │
+│      │ Org settings         │                              │        │
+│      │ account · sync       │                              │        │
+└──────┴──────────────────────┴──────────────────────────────┴────────┘
 ```
+
+A row marked with a part is there only when the organization uses it. The
+Factory is not a destination: its work is on the project and the work item,
+and only what belongs to the whole organization (Agents, Machines) has a
+row.
 
 - **The organization rail** lists every organization the person belongs to,
   with a dot when another organization has unread notifications, and a way to
@@ -40,27 +46,29 @@ the modules' synchronized state.
   icons and the rail gives way to the organization menu.
 - **Phones** get the rail and sidebar in a drawer, opened from the top bar,
   which also carries a dot when something addressed to the person waits.
-- **Projects** is the Work module: the project in context (named by the
-  route, or the last one visited) with its queues, delivery surfaces, teams
-  and saved views. Its spaces are listed once, first in the Spaces section.
+- **New** starts what the organization makes: a task for an agent, a proposal
+  (a backlog item for someone who may not propose), or both in a menu. With
+  one thing to start, the button names it and starts it.
+- **Projects** holds the project in context (named by the route, or the last
+  one visited) with its queues, delivery surfaces, code changes, teams and
+  saved views. With the Factory alone it is Tasks, Board and Code changes,
+  never folded. Its spaces are listed once, first in the Spaces section.
   Organization-level pages keep the last project in context rather than
   dropping the person out of it.
 
 ## Home
 
-Home is the organization's index (`/{org}`). It used to redirect to Litto or
-to the last project; a factory needs one page that answers "what waits on me
-and what is the factory doing?" before any module.
+Home is the organization's index (`/{org}`). It answers "what waits on me and
+what is being worked on?" before any module. With the Factory alone it leads
+with the task composer instead: "What should we build?".
 
-- **Set up {organization}** leads Home while the factory is incomplete: a
-  checklist derived from data (an agent, a first work item, a second member
-  or an invitation, a code host connected, a channel), hiring first because
-  agents in Lictory need no setup, each step done when its data exists and
-  the next one the single primary action. A code host connected while no
-  runner has ever connected carries the note "Add a runner so agents can
-  change code"; an organization with only agents in Lictory still finishes. It leaves Home by
-  itself once everything exists, and while it shows, Home shows no empty
-  sections beside it (`components/shell/home/setup.ts`).
+- **Set up {organization}** is a checklist for administrators, derived from
+  data: each step is done when its data exists, so it cannot lie, and the next
+  step is the single primary action. The parts decide the steps. The last one
+  is never a setting but the first thing Lictory is good for: an approved
+  change, a reviewed proposal, or an agent that built an approved
+  specification. It leaves Home by itself, and sits below Waiting on you when
+  something waits (`components/shell/home/setup.ts`).
 - **Waiting on you** is the Inbox's queue (questions agents ask
   me, reviews requested, pull requests to approve, page changes to review or
   merge, changes requested, blocked items): the same entries, the first few,
@@ -73,48 +81,44 @@ and what is the factory doing?" before any module.
   An agent's question is a compact `ApprovalRequest`, reviewed in place
   before it can be approved; agents come first, because a waiting agent is
   stopped.
-- **In flight** is work assigned to me whose delivery status is started.
-- **Ready to start** is work that is mine or unassigned and may start now:
-  the claimability rule
-  ([claims](claims.md#claimability)) the item page and the Factory queue
-  show: agreed scope, readiness, no blocker, no live claim. A ready
-  specification whose scope nobody accepted waits on a person under
-  Waiting on you instead, never in both. Work assigned to someone else is
+- **In progress** (**Running now** with the Factory alone) is one list of what
+  people and agents work on. A session that already waits on me is not in it,
+  so nothing is listed twice.
+- **Ready to start** is work that is mine or unassigned and may start now: the
+  claimability rule ([claims](claims.md#claimability)) the item page and the
+  project's Agent queue show: agreed scope, readiness, no blocker, no live
+  claim. A ready specification whose scope nobody accepted waits on a person
+  under Waiting on you instead, never in both. Work assigned to someone else is
   theirs to start.
+- **Recent outcomes** is what finished in the last seven days.
 - **Recently edited pages** are pages whose published version changed last.
-- **Needs an administrator** (organization administrators only, nothing
-  while all is well): offline or never-started organization runners, queued
-  sessions no runner can take, code host or Slack connections that
-  stopped working (`components/shell/home/admin-health.tsx`), and the
-  monitor's database checks narrowed to the organization
-  (`domain/administrator-health.ts`): background work the worker has not
-  reached, email and Lictory Intelligence runs that failed, and, for instance
-  administrators, the
-  replication slot. The instance's monitor alerts the operator about the same
-  things; the organization administrator who can fix them, or tell the
-  operator, is told where they look. Backups and disk are checked only by the
-  monitor: they live on the server, not in the database.
-- **Registered cards** sit beside them: **Agents at work** (sessions
-  running that do not already wait on me, so a session is listed once;
-  those waiting on a teammate come last, and the heading names them when
-  they are all it lists). A
-  card renders nothing until it has something to show, so an organization
-  without agents sees no empty box, and a failing card never takes Home
-  down. In flight, Ready to start and Recently edited
-  pages are hidden while empty; Waiting on you says so in one line.
+- **Needs an administrator** (organization administrators only, nothing while
+  all is well): offline or never-started machines of the organization, queued
+  sessions no machine can take, code host or Slack connections that stopped
+  working (`components/shell/home/admin-health.tsx`), and the monitor's database
+  checks narrowed to the organization (`domain/administrator-health.ts`):
+  background work the worker has not reached, email and Lictory Intelligence
+  runs that failed, and, for instance administrators, the replication slot. The
+  instance's monitor alerts the operator about the same things; the organization
+  administrator who can fix them, or tell the operator, is told where they look.
+  Backups and disk are checked only by the monitor: they live on the server, not
+  in the database.
+
+Lists other than Waiting on you are hidden while empty; Waiting on you says
+so in one line. Queues that need Work & Spaces are left out without it.
 
 Every list is derived from synchronized state in the browser
 (`components/shell/home/derive.ts`); nothing polls.
 
 ## How modules plug in
 
-The registry (`apps/platform/src/components/shell/nav-registry.tsx`) is three
+The registry (`apps/platform/src/components/shell/nav-registry.tsx`) is two
 static lists. Static on purpose: their order is the order people see, and the
 hooks the shell calls for each entry run in a stable order.
 
-- **Sections** (`navSections`) name a module, its icon and its page, and
-  render its rows with the shared sidebar parts, which draw both the full and
-  the compact sidebar.
+- **Sections** (`navSections`) name a module, its icon, its page and the part it
+  belongs to, and render its rows with the shared sidebar parts, which draw both
+  the full and the compact sidebar.
 - **Badges** (`useBadge` on a section) are a count, what it counts, a tone
   and whether it counts toward the desktop dock. `strong` is addressed to the
   person (mentions, direct messages, requests); `quiet` is activity worth a
@@ -122,28 +126,21 @@ hooks the shell calls for each entry run in a stable order.
   (the Inbox's Waiting on you, mentions, direct messages), so the dock shows the
   sidebar's numbers: the shell sums them into one source of the desktop
   bridge (see [Desktop app](#desktop-app)). A count another badge already
-  holds never docks and is shown as a dot (the Factory's agents, which are
-  in Waiting on you).
+  holds never docks and is shown as a dot (the agents that wait on me, which
+  are in Waiting on you).
 - **Palette providers** (`paletteProviders`) return candidates for the typed
   query; the palette matches, ranks, caps and groups them, and every section
   automatically gets a "Go to" command.
-- **Home cards** (`homeCards`) are components that render nothing until they
-  have something to show.
 
-Registered today:
+Each module keeps its section and palette in its own folder
+(`components/channels/nav.tsx`, `components/factory/nav.tsx`,
+`components/code/code-nav.tsx`); the registry only lists them. Code has no
+section: pull requests are found on their work item, in the project's Code
+changes and in the palette.
 
-| Module          | Section, badge                                                                 | Palette                                    | Home             |
-| --------------- | ------------------------------------------------------------------------------ | ------------------------------------------ | ---------------- |
-| Channels        | joined channels, unread bold; mentions in channels (strong, dock)              | conversations, unread first                | none             |
-| Direct messages | recent conversations; everything unread in them (strong, dock)                 | (with conversations)                       | none             |
-| Factory         | overview, agents, runners; a dot while sessions wait on me (in Waiting on you) | sessions (active first), agents            | Agents at work   |
-| Work            | the project in context with its queues (and its Factory queue in native mode)  | projects, items, views (the palette's own) | Home's own lists |
-| Code            | pull requests; open ones requesting my review (strong, not dock)               | none                                       | none             |
-
-The modules live in their own folders (`components/channels/nav.tsx`, `components/code/code-nav.tsx`,
-`components/factory/nav.tsx`); the registry only lists them. Code's
-placeholder keeps its link working until its module ships, which replaces
-it by changing one import in the registry and one in the router.
+A page says which part it belongs to with `staticData.part` on its route. An
+old link to a part that is off opens a page that says so, and an
+administrator can turn it on there (`components/workspace/part-gate.tsx`).
 
 ## Routes and reserved project keys
 
@@ -151,7 +148,10 @@ Module pages live at fixed organization-level segments (`/{org}/channels`,
 `/{org}/factory`, `/{org}/code`, `/{org}/spaces`, `/{org}/inbox`,
 `/{org}/search`). They rank above the project segment (`/{org}/{project}`),
 so those words are reserved project keys: the server refuses a project whose
-key would be shadowed by a module page.
+key would be shadowed by a module page. The addresses did not change when the
+sidebar did: Agents is `/{org}/factory/agents`, Code changes is `/{org}/code`,
+and `/{org}/factory` and `/{org}/factory/runners` forward to where their
+content is now, so links in messages and scripts keep working.
 
 ## Desktop app
 

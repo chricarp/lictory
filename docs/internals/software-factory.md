@@ -40,7 +40,7 @@ them; each module's internals document owns its details.
 
 | Module       | What it is                                                               | Owns                                                   |
 | ------------ | ------------------------------------------------------------------------ | ------------------------------------------------------ |
-| **Home**     | What is waiting on me and what the factory is doing                      | nothing (a view over the others)                       |
+| **Home**     | What is waiting on me and what is being worked on                        | nothing (a view over the others)                       |
 | **Channels** | Team chat: channels, threads, direct messages, agents as members         | messages, membership, read state                       |
 | **Work**     | Specifications, review, readiness, delivery items, boards, iterations    | everything it owned before                             |
 | **Factory**  | Agents, agent sessions, runners, autonomy policy                         | agent identity, sessions, runner registrations, claims |
@@ -156,9 +156,9 @@ calls, commands, file changes, approval requests, errors, summary).
 Every session has a **thread** in a channel: the item's project channel or
 the conversation it was started from. That thread is the steering surface:
 replying in it sends a message to the agent; approval requests appear in it
-as cards with Approve and Deny for the person who may decide. The Factory
-view shows the same session with its full log, diff and controls (send,
-interrupt, cancel, retry).
+as cards with Approve and Deny for the person who may decide. The work item
+shows the same session: Activity holds its full log and controls (send,
+interrupt, cancel, retry), Changes its diff.
 
 Session statuses are a declared state machine:
 `queued → assigned → running ⇄ waiting → completed | failed | canceled`,
@@ -262,10 +262,13 @@ Node access in pages; everything else opens in the browser.
 ## Failure without agents or code hosts
 
 Channels, Work and Spaces work with no agent, runner or code host configured
-(a model is part of instance setup: see
-[the instance-setup gate](ai.md#the-instance-setup-gate)). The Factory and Code modules explain what to connect instead of
-failing. Turning a level of autonomy down never strands work and releases
-nothing: the dispatcher stops starting sessions (and, below Autopilot,
-Lictory stops merging), while sessions in flight finish or can be canceled
-and their claims continue until the work is done or a person releases them
-from the Factory queue or the item, which returns it to the ready queue.
+(they need a model: see [the instance-setup
+gate](ai.md#the-instance-setup-gate)). Agents and code work without Channels,
+Work and Spaces, and without a model of the instance. An organization uses
+either [part](parts.md) or both. Where agents or code changes are offered and
+something is missing, the page says what to connect instead of failing. Turning
+a level of autonomy down never strands work and releases nothing: the dispatcher
+stops starting sessions (and, below Autopilot, Lictory stops merging), while
+sessions in flight finish or can be canceled and their claims continue until the
+work is done or a person releases them from the project's Agent queue or the
+item, which returns it to the ready queue.

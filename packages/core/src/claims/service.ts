@@ -180,7 +180,7 @@ function agentOf(actor: Actor) {
   if (actor.surface === "agent")
     throw new DomainError(
       "forbidden",
-      "Litto does not claim delivery work. Start a runner agent's session, or claim it from an external agent with its own access token.",
+      "Litto does not claim delivery work. Start an agent's session, or claim it from an external agent with its own access token.",
       undefined,
       "agent_required",
     );
@@ -373,7 +373,11 @@ export async function projectFacts(
     key,
     category: (id) => statuses.get(id)?.category,
     statusName: (id) => statuses.get(id)?.name,
-    hasSpecification: (id) => types.get(id)?.hasSpecification ?? false,
+    // Without Work & Spaces nobody accepts a specification, so an item that
+    // has one is claimed as plain work.
+    hasSpecification: (id) =>
+      roster.parts?.work !== false &&
+      (types.get(id)?.hasSpecification ?? false),
     container: (id) => {
       const type = types.get(id);
       return type ? isTopLevel(type) : false;
@@ -1520,12 +1524,12 @@ export async function setAutonomyPolicy(
         if (!agent)
           throw new DomainError(
             "validation",
-            `Agent ${agentId} is not available in this organization. Choose a runner agent under Factory.`,
+            `Agent ${agentId} is not available in this organization. Choose an agent that works on machines under Factory.`,
           );
         if (!agent.dispatchable)
           throw new DomainError(
             "validation",
-            `${agent.name} is not a runner agent; the dispatcher can only start sessions of runner agents.`,
+            `${agent.name} does not work on a machine; the dispatcher can only start sessions of agents that do.`,
           );
         if (agent.projectIds && !agent.projectIds.includes(projectId))
           throw new DomainError(
@@ -2235,7 +2239,11 @@ export async function followDefinitionOfDone(
   const now = new Date();
   for (const evaluation of evaluations.values()) {
     const { entity } = evaluation;
-    if (entity.passed && evaluation.accountableId) {
+    if (entity.passed ? !evaluation.accountableId : !evaluation.claimId)
+      continue;
+    // Evidence is still recorded while the Factory is off; nothing acts on it.
+    if ((await rosterOf()).parts?.factory === false) break;
+    if (entity.passed) {
       const done = firstStatus(await rosterOf(), entity.projectId, "done");
       if (!done) continue;
       try {
@@ -2295,14 +2303,13 @@ export async function followDefinitionOfDone(
       }
       continue;
     }
-    if (evaluation.claimId && !entity.passed)
-      merges += await requestAutopilotMerge(
-        tx,
-        organizationId,
-        evaluation,
-        await rosterOf(),
-        now,
-      );
+    merges += await requestAutopilotMerge(
+      tx,
+      organizationId,
+      evaluation,
+      await rosterOf(),
+      now,
+    );
   }
   return { evaluated: evaluations.size, completed, merges };
 }

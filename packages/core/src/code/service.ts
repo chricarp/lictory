@@ -1527,10 +1527,25 @@ export function createCodeService(
         pullRequestId: string;
         expectedHeadSha: string;
         method?: CodeMergeMethod;
+        withoutChecks?: boolean;
         mutationId?: string;
       },
       policy?: { performedVia: string },
     ) {
+      // No checks is no evidence: only a person, looking at the pull
+      // request, may decide it needs none.
+      if (
+        input.withoutChecks &&
+        (policy ??
+          actor.agentScope ??
+          (actor.automation || (actor.surface && actor.surface !== "web")))
+      )
+        throw new DomainError(
+          "forbidden",
+          "Only a person merges without checks, on the pull request's page in Lictory.",
+          undefined,
+          "human_only",
+        );
       return pullRequestWrite(
         actor,
         input,
@@ -2360,6 +2375,8 @@ function mergeBuild(input: {
   organizationId: string;
   expectedHeadSha: string;
   method?: CodeMergeMethod;
+  // A person's word that this commit needs no checks.
+  withoutChecks?: boolean;
   // Set for a merge nobody decided on: a policy's.
   policy?: unknown;
 }): PullRequestWriteBuild {
@@ -2377,6 +2394,7 @@ function mergeBuild(input: {
     const blockers = mergeBlockers({
       ...pr,
       checks: checks ?? { state: "none" },
+      withoutChecks: input.withoutChecks && !input.policy,
       ...(await mergeContext(
         tx,
         input.organizationId,
@@ -2404,6 +2422,11 @@ function mergeBuild(input: {
         number: pr.number,
         method: input.method ?? "merge",
         expectedHeadSha: pr.headSha,
+        // Kept with the merge: the audit log and the Definition of Done say
+        // that a person merged it without checks.
+        ...(input.withoutChecks && (checks?.state ?? "none") === "none"
+          ? { withoutChecks: true }
+          : {}),
       },
       reuseInFlight: true,
     };

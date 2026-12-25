@@ -28,33 +28,32 @@ Conversation → Specification → Agents → Code → Shipped
                 (people only)    when unsure   every check passes) (evidence)
 ```
 
-- **Factory:** agents with a role, versioned steering, memory and standing
-  responsibilities ("every weekday at 09:00, summarize yesterday in #product",
-  "when an issue is opened, triage it"). Each has an accountable owner, running
-  hosted in Lictory or as a coding harness (Claude Code, Codex, OpenCode, Gemini
-  CLI, built-in) on `lictory-runner` machines under a per-project autonomy
-  policy: Assist, Build or Autopilot.
-- **Work:** specifications reviewed like code (revisions, diffs, anchored
-  discussions, approvals tied to revisions, readiness checks), then delivery on
-  native boards, backlogs and sprints or cycles.
-- **Intelligence:** always-on models, organization/project/team context, agents'
-  memory, and Litto — backed by any cloud or self-hosted AI provider you
-  configure.
-- **Spaces:** nested knowledge pages written together in real time and changed
-  through reviewed commit history.
-- **Channels and Code:** team chat with agents as members (promoting conclusions
-  into proposals, decisions or anchored discussions) and branches, pull
-  requests, issues and checks from GitHub, GitLab or Bitbucket linked to the
-  work they deliver.
-- **Desktop:** native app for macOS, Windows and Linux with notifications and
-  deep links.
+An organization uses one or both parts, and can change its mind later without
+losing anything:
+
+- **Work & Spaces: agree on what to build.** Specifications reviewed like code
+  (revisions, diffs, anchored discussions, approvals tied to revisions, readiness
+  checks), native boards, backlogs, sprints and cycles, nested knowledge pages
+  written together in real time, team chat with agents as members, and Litto, an
+  assistant on the cloud or self-hosted AI provider you connect.
+- **Factory: give agents tasks and approve what they change.** Write what you
+  want; Claude Code, Codex, OpenCode, Gemini CLI or the built-in agent does it on
+  a machine you control and opens a pull request on GitHub, GitLab or Bitbucket.
+  Follow it, answer it, send the change back or merge it. Agents have a role, an
+  accountable owner, versioned steering, memory and standing responsibilities
+  ("when an issue is opened, triage it"), and take ready work by themselves under
+  a per-project autonomy policy: Assist, Build or Autopilot.
+
+With both, agents build what people agreed on. It runs in the browser, on a
+phone and as a desktop app for macOS, Windows and Linux.
 
 Text is never permission: a message, issue or model output cannot authorize an
 action, specification approvals always stay human, and an item is done when the
 evidence says so, not when an agent reports it.
 
-Self-hosted. MIT licensed. Connect any cloud or self-hosted AI provider during
-setup; add runners and code hosts when you want agents to write code.
+Self-hosted. MIT licensed. The [three ways to
+start](https://docs.lictory.com/getting-started) are the Factory alone, Work &
+Spaces alone, or both.
 
 ## See how it works
 
@@ -93,12 +92,15 @@ or automatic cycles, estimates, burndown, velocity and relations.
 
 ### Hand ready work to agents
 
-![The Factory overview: Forge asks Maria to approve running a migration on staging, three agents with their roles, owners and states, and one session running](apps/docs/public/screenshots/factory-agents.webp)
+Give an agent a task in your own words, or hand it an approved specification.
+Its work item shows everything: **Activity** is the conversation with the agent,
+**Changes** its pull request beside the acceptance criteria. Select a line, say
+what should be different and send it back; the same agent continues on the same
+pull request.
 
-Each agent has a role, an owner and a scope. Agents claim work the readiness
-policy allows to start, run in Lictory or on your runners, and stop to ask when
-an action needs a person. **Waiting on you** collects those requests in the
-Factory, the Inbox and Home.
+Each agent has a role, an owner and a scope, and stops to ask when an action
+needs a person. **Waiting on you** collects those requests on Home and in the
+Inbox.
 
 ### Turn a conversation into a proposal
 
@@ -115,8 +117,8 @@ edited together in real time, published directly or through reviewed pull
 requests. Pages reference work items with their live status, and agents propose
 page changes for people to review.
 
-Screenshots show the application with fictional data. See the
-[team guide](https://docs.lictory.com/getting-started) for the complete workflow.
+Screenshots show the application with fictional data. See [getting
+started](https://docs.lictory.com/getting-started) for the complete workflow.
 
 ## Try it on your computer
 
@@ -146,11 +148,11 @@ The installer guides you through server checks, the address and certificates,
 email, attachments, SSO, backups, access policy and the first administrator;
 re-running it preserves settings you do not change.
 
-During initial setup, connect a language model provider in the admin console
-(`/admin/ai`), with `sudo lictory ai setup`, or via environment variables:
-OpenAI, Anthropic, Google Gemini, or a self-hosted model through Ollama, vLLM or
-any OpenAI-compatible server. See
-[AI providers](https://docs.lictory.com/self-hosting/ai-providers).
+Work & Spaces needs a language model; the Factory alone does not. Connect a
+provider in the admin console (`/admin/ai`), with `sudo lictory ai setup`, or
+via environment variables: OpenAI, Anthropic, Google Gemini, or a self-hosted
+model through Ollama, vLLM or any OpenAI-compatible server. See [AI
+providers](https://docs.lictory.com/self-hosting/ai-providers).
 
 SMTP or Resend enables invitations and password recovery. Attachments use an
 optional S3-compatible bucket. Single sign-on supports OpenID Connect. See
@@ -175,20 +177,19 @@ unattended installs, `--json`, backups, rollbacks and recovery drills.
 ## Run agents on your own machines
 
 Agents that write code (Claude Code, Codex, OpenCode, Gemini CLI or the built-in
-agent) run on **runners**: `lictory-runner` on a server, VPS or laptop you
-control, which connects out to Lictory and runs each session in its own
-worktree. **Factory → Runners → Add runner** shows the install and register
-commands with a one-time token. See
-[runners](https://docs.lictory.com/factory/runners).
+agent) run on a **machine** you control: a server, VPS or laptop with
+`lictory-runner`, which connects out to Lictory and runs each session in its own
+worktree. **Machines → Connect a machine** shows the install command with a
+one-time token. See [machines](https://docs.lictory.com/factory/runners).
 
 ## Work with your coding agent
 
-Create an agent in **Factory → Agents** with **Where it works** set to **Own
-client (MCP)**: it gets a name, a scope and,
-on its page, a token for your MCP client (`https://<host>/api/mcp`) and webhooks
-that wake it. The agent works with your current permissions, narrowed to its
-scope, and its actions read as the agent via you. For a script acting as you,
-use a personal access token from **Account settings**.
+Create an agent in **Agents** with **Where it works** set to **Own client
+(MCP)**: it gets a name, a scope and, on its page, a token for your MCP client
+(`https://<host>/api/mcp`) and webhooks that wake it. The agent works with your
+current permissions, narrowed to its scope, and its actions read as the agent
+via you. For a script acting as you, use a personal access token from **Account
+settings**.
 
 For example, ask your terminal's coding agent:
 

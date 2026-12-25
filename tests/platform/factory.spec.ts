@@ -2,7 +2,9 @@ import { spawn, spawnSync, type ChildProcess } from "node:child_process";
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { eq } from "drizzle-orm";
 import { test, expect } from "@playwright/test";
+import * as s from "@lictory/core/db/schema";
 import { createAgent } from "@lictory/core/factory/agents";
 import {
   authenticateRunner,
@@ -41,7 +43,7 @@ test.afterEach(async () => {
   home = undefined;
 });
 
-test("a person runs an agent on their own runner, steers it and approves what it asks @smoke", async ({
+test("a person runs an agent on their own machine, steers it and approves what it asks @smoke", async ({
   page,
   baseURL,
 }) => {
@@ -76,26 +78,28 @@ test("a person runs an agent on their own runner, steers it and approves what it
     );
   await signIn(page, seeded.owner.email);
 
-  // Add a runner: the dialog shows a one-time token in the commands.
+  // Connect a machine, from an earlier address: the dialog shows commands
+  // with a one-time token.
   await page.goto(`/${seeded.slug}/factory/runners`);
-  // The Factory's own tabs (the sidebar has the same destinations).
-  const tabs = page.getByRole("navigation", { name: "Factory" });
+  await expect(page).toHaveURL(/\/factory\/machines$/);
+  const sidebar = page.getByRole("navigation", {
+    name: "Workspace",
+    exact: true,
+  });
   await expect(
-    tabs.getByRole("link", { name: "Runners", exact: true }),
+    sidebar.getByRole("link", { name: "Machines", exact: true }),
   ).toHaveAttribute("aria-current", "page");
-  await page.getByRole("button", { name: "Add runner" }).first().click();
-  const dialog = page.getByRole("dialog", { name: "Add a runner" });
-  await dialog.getByRole("button", { name: /Organization runner/ }).click();
-  await dialog
-    .getByRole("button", { name: "Create registration token" })
-    .click();
+  await page.getByRole("button", { name: "Connect a machine" }).first().click();
+  const dialog = page.getByRole("dialog", { name: "Connect a machine" });
+  await dialog.getByRole("button", { name: /For everyone/ }).click();
+  await dialog.getByRole("button", { name: "Show the commands" }).click();
   const commands = await dialog
     .getByLabel("Install and register commands")
     .textContent();
   const token = /lrt_[\w-]+/.exec(commands ?? "")?.[0];
   expect(token, commands ?? "").toBeTruthy();
   // The one-time token is valid for an hour, and says so.
-  await expect(dialog.getByText(/expires in 60 minutes/)).toBeVisible();
+  await expect(dialog.getByText(/They work once and expire/)).toBeVisible();
   await dialog.getByRole("button", { name: "Done" }).click();
 
   // Register and start the real runner with the scripted harness.
@@ -136,12 +140,12 @@ test("a person runs an agent on their own runner, steers it and approves what it
   await expect(detail).toBeHidden();
 
   // Create an agent the person owns.
-  await tabs.getByRole("link", { name: "Agents", exact: true }).click();
+  await sidebar.getByRole("link", { name: "Agents", exact: true }).click();
   await page.getByRole("button", { name: "New agent" }).first().click();
   const agentDialog = page.getByRole("dialog", { name: "New agent" });
   await agentDialog.getByRole("button", { name: "Start from scratch" }).click();
-  // A new agent works in Lictory unless the person picks a runner.
-  await agentDialog.getByText("On a runner", { exact: true }).click();
+  // A new agent works in Lictory unless the person picks a machine.
+  await agentDialog.getByText("On a machine", { exact: true }).click();
   await agentDialog.getByLabel("Name", { exact: true }).fill("Forge");
   await expect(agentDialog.getByLabel("Handle", { exact: true })).toHaveValue(
     "forge",
@@ -154,22 +158,24 @@ test("a person runs an agent on their own runner, steers it and approves what it
   const agentPage = page.url();
   await page.getByRole("link", { name: "Back to agents" }).click();
 
-  // Start a session from the overview.
-  await tabs.getByRole("link", { name: "Overview", exact: true }).click();
-  await page.getByRole("button", { name: "Start session" }).click();
-  const start = page.getByRole("dialog", { name: "Start an agent session" });
-  await start
-    .getByLabel("What should it do?")
-    .fill("Add a changelog for refunds.");
-  // No code host is connected: the dialog says, before it starts, that
-  // what the agent changes will not be kept.
-  await expect(
-    start.getByText(
-      "No repository: changed files are discarded when the session ends.",
-    ),
-  ).toBeVisible();
-  await start.getByRole("button", { name: "Start session" }).click();
-  await expect(page).toHaveURL(/\/factory\/sessions\//);
+  // A session that belongs to no work item, as an MCP client starts it.
+  const session = await withDb(async (db) => {
+    const [agent] = await db
+      .select({ id: s.agent.id })
+      .from(s.agent)
+      .where(eq(s.agent.organizationId, seeded.organizationId));
+    return startSession(
+      db,
+      { userId: seeded.owner.id },
+      {
+        organizationId: seeded.organizationId,
+        agentId: agent!.id,
+        prompt: "Add a changelog for refunds.",
+      },
+    );
+  });
+  const sessionPath = `/${seeded.slug}/factory/sessions/${session.id}`;
+  await page.goto(sessionPath);
 
   // The transcript fills in live: the runner claims it and the agent works.
   const transcript = page.getByRole("list", { name: "Session transcript" });
@@ -202,22 +208,19 @@ test("a person runs an agent on their own runner, steers it and approves what it
   await expect(
     page.locator("[data-page-header]").getByText("Waiting on you"),
   ).toBeVisible();
-  const session = page.url();
   // The sidebar counts it, and Home lists the question with everything else
   // waiting on me; it opens the session, where it is answered.
   await expect(
     page
       .getByRole("navigation", { name: "Workspace", exact: true })
-      .getByRole("link", { name: "Factory", exact: true }),
+      .getByRole("link", { name: "Agents", exact: true }),
   ).toHaveAccessibleDescription(/1 waiting on you, from an agent/);
   await expect.poll(badge).toBe(1);
   await page.goto(`/${seeded.slug}`);
   const asks = page.getByRole("region", { name: "Waiting on you" });
   await expect(asks).toBeVisible();
-  // The session is listed once: it waits on me, so it is not also "at work".
-  await expect(
-    page.getByRole("region", { name: /^Agents (at work|waiting)/ }),
-  ).toBeHidden();
+  // The session is listed once: it waits on me, so it is not also in progress.
+  await expect(page.getByRole("region", { name: "In progress" })).toBeHidden();
   // A request is reviewed with its context before it can be approved.
   await expect(asks.getByText(/Run the database migration/)).toBeVisible();
   // The row names the exact action, not only the agent's title for it.
@@ -233,7 +236,7 @@ test("a person runs an agent on their own runner, steers it and approves what it
   await asks
     .getByRole("link", { name: "Add a changelog for refunds." })
     .click();
-  await expect(page).toHaveURL(session);
+  await expect(page).toHaveURL(new RegExp(`${sessionPath}$`));
   // The request waits above the composer, with its context.
   await page
     .getByRole("region", { name: "Waiting on you" })
@@ -281,14 +284,10 @@ test("a person runs an agent on their own runner, steers it and approves what it
   await again.getByRole("button", { name: "Cancel" }).click();
   await expect(again).toBeHidden();
 
-  // The overview shows it among recent sessions, and so does the Sessions
-  // list, narrowed by where sessions stand. (The workspace announcer's live
-  // region also says "Forge finished …", so the session is found as a link.)
-  await page.getByRole("link", { name: "Back to the Factory" }).click();
-  await expect(
-    page.getByRole("link", { name: "Add a changelog for refunds." }),
-  ).toBeVisible();
-  await tabs.getByRole("link", { name: "Sessions", exact: true }).click();
+  // Agents' activity lists it, narrowed by where sessions stand. (The
+  // workspace announcer's live region also says "Forge finished …", so the
+  // session is found as a link.)
+  await page.getByRole("link", { name: "Back to agent activity" }).click();
   await expect(page).toHaveURL(/\/factory\/sessions$/);
   await page.getByRole("radio", { name: "Completed" }).click();
   await expect(
@@ -312,7 +311,7 @@ test("a person runs an agent on their own runner, steers it and approves what it
     page.getByRole("link", { name: "Add a changelog for refunds." }),
   ).toBeVisible();
   await page.getByRole("radio", { name: "Failed" }).click();
-  await expect(page.getByText("No failed sessions")).toBeVisible();
+  await expect(page.getByText("Nothing matches")).toBeVisible();
   // The runner's log says how the session ended, not only that it did.
   await expect
     .poll(() => output)
@@ -328,7 +327,7 @@ test("a person runs an agent on their own runner, steers it and approves what it
   ).toBeVisible();
 });
 
-test("a person continues a completed session in a new one on its branch, linked both ways", async ({
+test("a person asks a completed session for more, in the same conversation and on its branch", async ({
   page,
 }) => {
   const seeded = await seedWorkspace({
@@ -339,7 +338,6 @@ test("a person continues a completed session in a new one on its branch, linked 
   const ownerId = seeded.owner.id;
   const organizationId = seeded.organizationId;
   // A session that completed on a runner, recorded as the runner would.
-  const jobUrl = "https://shift.example.test/jobs/job_123";
   const parent = await withDb(async (db) => {
     const agent = await createAgent(db, ownerId, organizationId, {
       name: "Forge",
@@ -378,16 +376,9 @@ test("a person continues a completed session in a new one on its branch, linked 
     );
     const lease = (await claimSession(db, machine))!;
     await startRun(db, machine, session.id, lease.leaseToken);
-    await appendRunnerEvents(
-      db,
-      machine,
-      session.id,
-      lease.leaseToken,
-      [{ seq: 1, type: "message", data: { text: "Preparing the changelog." } }],
-      undefined,
-      undefined,
-      jobUrl,
-    );
+    await appendRunnerEvents(db, machine, session.id, lease.leaseToken, [
+      { seq: 1, type: "message", data: { text: "Preparing the changelog." } },
+    ]);
     await completeRun(db, machine, session.id, {
       leaseToken: lease.leaseToken,
       outcome: "completed",
@@ -400,51 +391,31 @@ test("a person continues a completed session in a new one on its branch, linked 
   await signIn(page, seeded.owner.email);
   await page.goto(`/${seeded.slug}/factory/sessions/${parent.id}`);
   const header = page.locator("[data-page-header]");
-  const job = page.getByRole("link", { name: "Open in build-1" });
-  await expect(job).toHaveAttribute("href", jobUrl);
-  await job.focus();
-  await expect(job).toHaveAccessibleDescription(/build-1/);
-  await page
-    .context()
-    .route(jobUrl, (route) => route.fulfill({ body: "Shift job" }));
-  const opened = page.waitForEvent("popup");
-  await job.press("Enter");
-  const shift = await opened;
-  await expect(shift).toHaveURL(jobUrl);
-  await shift.close();
-  // A completed session is not messaged; it is continued.
-  await expect(page.getByLabel("Message the agent")).toBeHidden();
-  await header.getByRole("button", { name: "Continue…" }).click();
-  const dialog = page.getByRole("dialog", { name: "Continue the session" });
-  await expect(dialog.getByText(parent.branch!)).toBeVisible();
-  const next = dialog.getByLabel("What should Forge do next?");
-  await expect(next).toBeFocused();
-  await next.fill("Also mention partial refunds.");
-  await next.press("Control+Enter");
-  await expect(dialog).toBeHidden();
-  await expect(page).not.toHaveURL(new RegExp(parent.id));
-  const continued = page.url();
-  const transcript = page.getByRole("list", { name: "Session transcript" });
+  // Asking for more continues it: one conversation, on the same branch.
+  const more = await fillMarkdown(
+    page,
+    "Message the agent",
+    "Also mention partial refunds.",
+  );
+  await more.press("Enter");
   await expect(
-    transcript.getByText("Also mention partial refunds."),
+    page
+      .getByRole("list", { name: "Session transcript", exact: true })
+      .getByText("Also mention partial refunds."),
   ).toBeVisible();
-  const meta = page.locator("[data-session-meta]");
-  await expect(meta).toContainText(parent.branch!);
-  await expect(job).toHaveCount(0);
+  await expect(
+    page
+      .getByRole("list", { name: "Earlier session transcript" })
+      .getByText("Preparing the changelog."),
+  ).toBeVisible();
+  await expect(page.getByText(/^Continued/)).toBeVisible();
+  await expect(page.locator("[data-session-meta]")).toContainText(
+    parent.branch!,
+  );
 
-  // Both pages link to each other; the earlier one is continued once.
-  await meta.getByRole("link", { name: "Continues earlier session" }).click();
-  await expect(page).toHaveURL(new RegExp(parent.id));
-  await expect(header.getByRole("button", { name: "Continue…" })).toBeHidden();
-  await meta.getByRole("link", { name: "Continued in newer session" }).click();
-  await expect(page).toHaveURL(continued);
-
-  // The reverse: the new session is canceled like any other.
-  await header.getByRole("button", { name: "Cancel…" }).click();
-  await page
-    .getByRole("alert")
-    .getByRole("button", { name: "Cancel session" })
-    .click();
+  // The reverse: the new session is stopped like any other.
+  await header.getByRole("button", { name: "Stop" }).click();
+  await page.getByRole("alert").getByRole("button", { name: "Stop" }).click();
   await expect(header.getByText("Canceled", { exact: true })).toBeVisible();
 });
 
@@ -461,7 +432,7 @@ test("a fleet offers its agents but cannot be chosen as a harness machine", asyn
   await page.getByRole("button", { name: "New agent" }).first().click();
   const dialog = page.getByRole("dialog", { name: "New agent" });
   await dialog.getByRole("button", { name: "Start from scratch" }).click();
-  await dialog.getByText("On a runner", { exact: true }).click();
+  await dialog.getByText("On a machine", { exact: true }).click();
   await expect(dialog.getByLabel("Harness", { exact: true })).toContainText(
     "Claude Code",
   );
@@ -515,9 +486,9 @@ test("a fleet offers its agents but cannot be chosen as a harness machine", asyn
   await expect(runs).toContainText("Builder");
   await runs.click();
   await page.getByRole("option", { name: "Claude Code", exact: true }).click();
-  await dialog.getByLabel("Runner", { exact: true }).click();
+  await dialog.getByLabel("Machine", { exact: true }).click();
   await expect(
-    page.getByRole("option", { name: "Any runner that can run it" }),
+    page.getByRole("option", { name: "Any that can run it" }),
   ).toBeVisible();
   await expect(page.getByRole("option", { name: "Shift" })).toHaveCount(0);
   await page.keyboard.press("Escape");

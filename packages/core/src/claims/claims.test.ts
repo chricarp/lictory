@@ -778,7 +778,7 @@ void test("autonomy policy: project administrators only, validated, audited and 
   );
   await assert.rejects(
     set({ level: "build", implementerAgentIds: ["lens"] }),
-    /not a runner agent/,
+    /does not work on a machine/,
   );
   await assert.rejects(
     set({ level: "build", implementerAgentIds: ["bo-bot"] }),

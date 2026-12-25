@@ -1,6 +1,8 @@
 import { and, asc, eq, isNull, lte, or, sql } from "drizzle-orm";
 import * as s from "@lictory/core/db/schema";
 import type { ChannelExternalFile } from "@lictory/core/db/channel-schema";
+import { partOn } from "@lictory/core/domain/part-filter";
+import { organizationParts } from "@lictory/core/domain/parts";
 import { lock, type Database, type Tx } from "@lictory/core/domain/service";
 import { signalWork } from "@lictory/core/jobs/signal";
 import { addressableAgent } from "@lictory/core/channels/agents";
@@ -53,6 +55,12 @@ const MAX_ATTEMPTS = 6;
 const UNKNOWN_RETRIES = 4;
 const BACKFILL_THREADS = 20;
 const BACKFILL_REPLIES = 50;
+
+// About the installation itself, whatever channels do.
+const lifecycleEvents: ReadonlySet<string> = new Set([
+  "app_uninstalled",
+  "tokens_revoked",
+]);
 
 export type SlackHttpAnswer = {
   status: number;
@@ -123,13 +131,16 @@ export async function receiveSlackRequest(
   const eventType = text(event.type);
   const eventId = text(payload.event_id);
   if (!eventId) return answer(400, "Event without id.");
-  const lifecycle =
-    eventType === "app_uninstalled" || eventType === "tokens_revoked";
+  const lifecycle = lifecycleEvents.has(eventType);
   // Only the installed workspace writes into this organization.
   if (
     (installation.status !== "connected" && !lifecycle) ||
     (installation.teamId && payload.team_id !== installation.teamId)
   )
+    return answer(200);
+  // Channels are off: acknowledged, so Slack keeps the subscription, and
+  // not kept.
+  if (!lifecycle && !(await organizationParts(db, input.organizationId)).work)
     return answer(200);
   await db.transaction(async (tx) => {
     const inserted = await tx
@@ -199,19 +210,29 @@ export async function processSlackEvents(
     .where(sql`${s.slackEvent.id} in ${claimed.map((r) => r.id)}`)
     .orderBy(asc(s.slackEvent.receivedAt));
   const installations = new Map<string, InstallationRow | undefined>();
+  const channelsOn = new Map<string, boolean>();
   for (const row of rows) {
     if (options.signal?.aborted) break;
-    if (!installations.has(row.organizationId))
+    if (!installations.has(row.organizationId)) {
       installations.set(
         row.organizationId,
         await installationOf(db, row.organizationId),
       );
+      channelsOn.set(
+        row.organizationId,
+        (await organizationParts(db, row.organizationId)).work,
+      );
+    }
     const installation = installations.get(row.organizationId);
     let result: Outcome;
     try {
-      result = installation
-        ? await handleEvent(db, client, installation, row)
-        : { outcome: "ignored: no installation" };
+      if (!installation) result = { outcome: "ignored: no installation" };
+      else if (
+        !channelsOn.get(row.organizationId) &&
+        !lifecycleEvents.has(row.eventType)
+      )
+        result = { outcome: "ignored: channels are off" };
+      else result = await handleEvent(db, client, installation, row);
     } catch (error) {
       result = await failure(db, installation, error, row);
     }
@@ -726,6 +747,7 @@ export async function processSlackBackfills(
         isNull(s.channelExternalLink.unlinkedAt),
         isNull(s.channelExternalLink.backfilledAt),
         sql`${s.channelExternalLink.backfillLimit} > 0`,
+        partOn(s.channelExternalLink.organizationId, "work"),
       ),
     )
     .limit(5);

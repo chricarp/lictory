@@ -558,8 +558,21 @@ export function createCodeOutbox(
       write.kind === "merge" &&
       write.pullRequestId &&
       performed.info.state === "merged"
-    )
+    ) {
       await auditAutopilotMerge(tx, write, repository, performed.info);
+      if (write.payload.withoutChecks === true)
+        await recordAuditEvent(tx, {
+          organizationId: write.organizationId,
+          actor: { id: write.requestedById },
+          action: "code.merged_without_checks",
+          target: {
+            type: "code_pull_request",
+            id: write.pullRequestId,
+            label: `${repository.fullName}#${performed.info.number}`,
+          },
+          detail: { headSha: write.payload.expectedHeadSha },
+        });
+    }
     return opened;
   }
 }

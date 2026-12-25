@@ -3002,7 +3002,7 @@ void test("a heartbeat without a fleet report cannot erase its merge rules", asy
   });
   await assert.rejects(
     heartbeat(db, row, { ...machine, sessions: [] }),
-    /fleet report/,
+    /must list the agents it offers/,
   );
   const [runner] = await db
     .select()
@@ -3032,7 +3032,7 @@ void test("a claim uses the latest offer and cannot outlive revocation", async (
   assert.equal(await waits(session.id), "Paused.");
   await fleet.beat(open);
   await revokeSelf(db, fleet.row);
-  await assert.rejects(claimSession(db, fleet.row), /revoked/);
+  await assert.rejects(claimSession(db, fleet.row), /This machine was removed/);
   assert.equal((await sessionRow(session.id)).attempts, 0);
 });
 

@@ -24,10 +24,12 @@ assistant name does not change stored identifiers, routes or authorization.
 - Lictory Intelligence is a non-human actor (`lictory-ai`) with no credentials
   and no organization membership. It authors the commits, pull requests and
   discussions it creates. Every run records who requested it.
-- Every organization uses the instance's model; nothing turns Lictory
-  Intelligence off. Before an instance administrator connects a model, the
-  instance shows its setup screen instead of any workspace (see
-  [the instance-setup gate](#the-instance-setup-gate)).
+- Every organization that uses Work & Spaces uses the instance's model;
+  nothing turns Lictory Intelligence off for it. Before an instance
+  administrator connects a model it sees the setup screen instead of its
+  workspace (see [the instance-setup gate](#the-instance-setup-gate)). An
+  organization that uses only the Factory needs no model: its agents bring
+  their own.
 
 ## What an AI approval means
 
@@ -388,17 +390,21 @@ that provider (or their own policy, for a self-hosted endpoint).
 
 ## The instance-setup gate
 
-Lictory needs a language model. A fresh installation has none until an
+Work & Spaces needs a language model. A fresh installation has none until an
 instance administrator connects one (admin console at `/admin/ai`,
-`lictory ai setup`, or the environment). That is a setup step, not a mode the
-product handles:
+`lictory ai setup`, or the environment). That is a setup step, not a mode
+Work & Spaces handles:
 
 - **One screen.** Each organization's directory records whether a model is
   connected (`ai.connected`: the text provider resolves to anything but
-  _disabled_). Until it is, the organization route shows one screen instead
-  of setup and the workspace: "Connect an AI model" with a link to the
+  _disabled_). Until it is, an organization that uses Work & Spaces sees one
+  screen instead of the workspace: "Connect an AI model" with a link to the
   console for instance administrators, "Lictory is being set up" for everyone
-  else. No component below it checks for a model.
+  else. During setup it comes right after the question what to use Lictory for,
+  and leads back to it.
+- **The Factory alone opens without one.** What needs the model there is left
+  out where it is offered: agents that work in Lictory and the roles that do.
+  Everything else under the gate may assume a model.
 - **It lifts live.** Saving settings refreshes every directory
   (`refreshAiAvailability`), and synchronization opens every waiting page
   without a reload.

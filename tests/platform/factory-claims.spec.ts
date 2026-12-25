@@ -165,8 +165,7 @@ test("an agreed specification's work is claimed by an MCP agent and shows on the
   // The claim shows on the board card (all work: no sprint is active).
   await page.goto(seeded.projectPath("/board?iteration=all"));
   const card = page.locator(`[data-card="${taskIds[0]}"]`);
-  await expect(card.locator('[data-claim="active"]')).toContainText("Running");
-  await expect(card.locator("[data-claim-owner]")).toContainText("Forge");
+  await expect(card.locator("[data-work-line]")).toHaveText("Forge is working");
 
   // The item says who holds it and what Done needs.
   await page.goto(seeded.itemPath(2));
@@ -225,8 +224,10 @@ test("a person starts an agent from an item, told what it works from and that th
   });
   await signIn(page, seeded.owner.email);
   await page.goto(seeded.itemPath(1));
-  await page.getByRole("button", { name: "More actions" }).click();
-  await page.getByRole("button", { name: "Start agent…" }).click();
+  // The header leads to the specification's own next step; its Activity
+  // offers the agents all the same.
+  await page.getByRole("tab", { name: "Activity" }).click();
+  await page.getByRole("button", { name: /Forge.*Start/ }).click();
 
   // The dialog has the item filled in, prefills an editable task and says what
   // the agent reads: a draft, which agents would not take on their own.
@@ -245,7 +246,8 @@ test("a person starts an agent from an item, told what it works from and that th
   ).toBeEnabled();
   await taskField.fill("Sketch the endpoint.");
   await start.getByRole("button", { name: "Start session" }).click();
-  await expect(page).toHaveURL(/\/factory\/sessions\//);
+  // The session opens in the item's Activity.
+  await expect(page).toHaveURL(/\/stw\/items\/STW-1\?tab=activity&session=/i);
   await expect(page.getByText("Sketch the endpoint.").first()).toBeVisible();
 });
 
@@ -366,10 +368,12 @@ test("an item opened right after the dispatcher claims it shows the claim and it
     )
     .toBe(1);
   await page.goto(seeded.itemPath(1));
-  const claim = page.getByRole("region", { name: "Agent claim" });
-  await expect(claim.locator("[data-claim-owner]")).toHaveText(
-    /Forge via Ada$/,
+  // The item opens on the session the claim started.
+  await expect(page.locator("[data-work-state]")).toContainText("Forge");
+  await expect(page.locator("[data-session-meta]")).toContainText(
+    /Forge\s*via Ada/,
   );
+  await page.getByRole("tab", { name: "Overview" }).click();
   const done = page.getByRole("region", { name: "Definition of Done" });
   await expect(
     done.getByText(
@@ -447,14 +451,14 @@ test("a person starts an agent in place from the claim panel, palette, queue and
   await expect(dialog).toHaveCount(0);
   await expect(claimStart).toBeFocused();
 
-  // 1b. Overflow menu "Start agent…" returns focus to "More actions" on close.
-  const moreActions = page.getByRole("button", { name: "More actions" });
-  await moreActions.click();
-  await page.getByRole("button", { name: "Start agent…" }).click();
+  // 1b. The header's one next action opens the same dialog, and gets the
+  // focus back on close.
+  const give = page.getByRole("button", { name: "Give to an agent" });
+  await give.click();
   await expect(dialog).toBeVisible();
   await dialog.getByRole("button", { name: "Cancel" }).click();
   await expect(dialog).toHaveCount(0);
-  await expect(moreActions).toBeFocused();
+  await expect(give).toBeFocused();
 
   // 2. Command palette: "Start agent on INP-1" opens the dialog in place
   // without navigating away from the item.
@@ -477,7 +481,7 @@ test("a person starts an agent in place from the claim panel, palette, queue and
     new RegExp(`/${seeded.slug}/factory/agents/${forge.id}$`),
   );
 
-  // 4. Factory queue "Claimable now" row starts an agent in place.
+  // 4. The agent queue's "Claimable now" row starts an agent in place.
   const queueUrl = seeded.projectPath("/queue");
   await page.goto(queueUrl);
   const claimable = page.getByRole("region", { name: "Claimable now" });
@@ -518,6 +522,6 @@ test("a person starts an agent in place from the claim panel, palette, queue and
   await dialog.getByLabel("What should it do?").click();
   await expect(peek).toBeVisible();
   await dialog.getByRole("button", { name: "Start session" }).click();
-  await expect(page).toHaveURL(/\/factory\/sessions\//);
+  await expect(page).toHaveURL(/\/items\/INP-1\?tab=activity&session=/i);
   await expect(page.getByText(expectedTask).first()).toBeVisible();
 });

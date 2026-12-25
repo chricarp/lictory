@@ -1,6 +1,5 @@
 import { DropdownItem } from "@lictory/ui/dropdown";
 import { replaceQuote } from "@lictory/core/editor/markdown-text";
-import { ItemCode } from "@lictory/platform/components/code/item-code";
 import { Link } from "@lictory/platform/lib/navigation";
 import {
   usePathname,
@@ -11,7 +10,6 @@ import {
   useCallback,
   useContext,
   useEffect,
-  useId,
   useLayoutEffect,
   useMemo,
   useRef,
@@ -39,7 +37,6 @@ import {
   Link2,
   MoreHorizontal,
   PanelRight,
-  Bot,
   X,
 } from "lucide-react";
 import { paths } from "@lictory/core/lib/paths";
@@ -64,15 +61,13 @@ import {
 import { Badge, SectionLabel } from "@lictory/ui/primitives";
 import {
   useItemView,
+  useParts,
   useWorkspace,
 } from "@lictory/platform/components/workspace/provider";
-import { useShell } from "@lictory/platform/components/workspace/shell";
 import { IssueIdentifier } from "@lictory/platform/components/items/identifier";
 import { TypeIcon } from "@lictory/platform/components/items/icons";
 import { Presence } from "@lictory/platform/components/items/presence";
 import { WatchButton } from "@lictory/platform/components/notifications/watch-button";
-import { useAgents } from "@lictory/platform/components/claims/claims";
-import { startableAgents } from "@lictory/platform/components/factory/start-session-defaults";
 import {
   IssueStatus,
   RefinementStatus,
@@ -108,6 +103,12 @@ import {
 } from "@lictory/platform/components/knowledge/item-knowledge";
 import { EpicStories } from "@lictory/platform/components/items/epic-stories";
 import { InlineTitle } from "@lictory/platform/components/items/inline-title";
+import { WhatWasAsked } from "@lictory/platform/components/items/asked";
+import {
+  ItemWorkPage,
+  useItemWork,
+  useWorkTab,
+} from "@lictory/platform/components/items/item-work";
 import { ItemScreenTitle } from "@lictory/platform/components/items/screen-title";
 import { ReviewAnnouncer } from "@lictory/platform/components/review/announce";
 import {
@@ -239,7 +240,15 @@ export function ItemDetail({
   const router = useRouter();
   const pathname = usePathname();
   const itemView = useItemView(item.id, !pendingCreate);
-  const type = typeOf(workspace.delivery, item);
+  const parts = useParts();
+  const configured = typeOf(workspace.delivery, item);
+  // Without Work & Spaces nothing is specified, reviewed or accepted: every
+  // type is plain work with a description.
+  const type = useMemo(
+    () =>
+      parts.work ? configured : { ...configured, hasSpecification: false },
+    [parts.work, configured],
+  );
   const { capabilitiesIn } = workspace;
   // Stable inputs keep the item context (and every consumer) from being
   // rebuilt on renders that changed nothing about this item.
@@ -293,6 +302,11 @@ export function ItemDetail({
       params.delete("history");
       params.delete("compare");
       params.delete("thread");
+      if (next.kind !== "read" && next.kind !== "edit") {
+        params.delete("tab");
+        params.delete("session");
+        params.delete("change");
+      }
       if (next.kind === "history") {
         params.set("history", next.revision ?? "");
         if (next.compare) params.set("compare", next.compare);
@@ -339,6 +353,9 @@ export function ItemDetail({
     mode.kind === "history";
   // Full-width surfaces that replace the specification.
   const focusScreen = branchScreen || mode.kind === "ai";
+  const work = useItemWork(ctx, parts.factory && !pendingCreate);
+  const tabs = useWorkTab(work, focusScreen);
+  const inOverview = tabs.tab === "overview";
   const showHistory = useCallback(
     (screen: Omit<HistoryScreen, "kind">) =>
       setMode({ kind: "history", ...screen }),
@@ -380,6 +397,7 @@ export function ItemDetail({
   });
   const discussionsShown =
     ctx.reviewable &&
+    inOverview &&
     !pendingCreate &&
     (mode.kind === "read" || mode.kind === "edit");
   const discussionsColumn = discussionsShown && discussions.panelOpen && wide;
@@ -419,9 +437,11 @@ export function ItemDetail({
           Math.min(chosenDiscussionsWidth, discussionsRoom),
         );
   const setListAside = list?.setAside;
+  // A diff needs the width too.
+  const reading = tabs.tab === "changes" && work.changes.length > 0;
   useEffect(() => {
-    setListAside?.(listAside);
-  }, [setListAside, listAside]);
+    setListAside?.(listAside || reading);
+  }, [setListAside, listAside, reading]);
   useEffect(() => () => setListAside?.(false), [setListAside]);
   const [discussionsSlot, setDiscussionsSlot] = useState<HTMLElement | null>(
     null,
@@ -477,16 +497,6 @@ export function ItemDetail({
     },
     [attachRail],
   );
-  // Start an agent on this item, for people with an agent
-  // they may start. The dialog says what the agent works from and whether
-  // the readiness policy would let agents take it on their own.
-  const { openStartSession } = useShell();
-  const moreActionsId = useId();
-  const agents = useAgents();
-  const canStartAgent =
-    !pendingCreate &&
-    !item.archivedAt &&
-    startableAgents(agents.values(), workspace.userId).length > 0;
   // A comment being written on plain work (specifications use the panel).
   const [draft, setDraft] = useState<{
     quote?: string;
@@ -541,6 +551,7 @@ export function ItemDetail({
     project.key,
     itemOrigin(searchParams),
     searchParams,
+    parts,
   );
   const parentHref = parent
     ? paths.item(
@@ -551,7 +562,7 @@ export function ItemDetail({
       )
     : undefined;
   const compareRevisions =
-    ctx.revisions.length > 1 && !branchScreen
+    ctx.reviewable && inOverview && ctx.revisions.length > 1 && !branchScreen
       ? () =>
           showHistory({
             revision: current!.id,
@@ -603,7 +614,7 @@ export function ItemDetail({
           hint={startHint}
         />
       </Property>
-      {item.refinementState && (
+      {type.hasSpecification && item.refinementState && (
         <Property label="Refinement">
           <RefinementStatus
             state={item.refinementState}
@@ -628,14 +639,16 @@ export function ItemDetail({
           onChange={canChange ? (typeId) => update({ typeId }) : undefined}
         />
       </Property>
-      <Property label="Team">
-        <TeamPicker
-          projectId={item.projectId}
-          teamId={item.teamId}
-          onChange={canChange ? (teamId) => update({ teamId }) : undefined}
-        />
-      </Property>
-      {project.iterationMode !== "off" && (
+      {parts.work && (
+        <Property label="Team">
+          <TeamPicker
+            projectId={item.projectId}
+            teamId={item.teamId}
+            onChange={canChange ? (teamId) => update({ teamId }) : undefined}
+          />
+        </Property>
+      )}
+      {parts.work && project.iterationMode !== "off" && (
         <Property
           label={project.iterationMode === "automatic" ? "Cycle" : "Sprint"}
         >
@@ -647,7 +660,7 @@ export function ItemDetail({
           />
         </Property>
       )}
-      {project.estimateScale !== "none" && (
+      {parts.work && project.estimateScale !== "none" && (
         <Property label="Estimate">
           <EstimatePicker
             item={item}
@@ -673,9 +686,10 @@ export function ItemDetail({
         />
       </Property>
       {(Boolean(parent) ||
-        enabledTypes(workspace.delivery, item.projectId).some(
-          (candidate) => candidate.level > type.level,
-        )) && (
+        (parts.work &&
+          enabledTypes(workspace.delivery, item.projectId).some(
+            (candidate) => candidate.level > type.level,
+          ))) && (
         <Property label="Parent">
           {canChange ? (
             <ParentPicker
@@ -694,19 +708,23 @@ export function ItemDetail({
           )}
         </Property>
       )}
-      <Property label="Milestone">
-        {canChange ? (
-          <MilestonePicker
-            projectId={item.projectId}
-            milestoneId={item.milestoneId}
-            onChange={(milestoneId) => update({ milestoneId })}
-          />
-        ) : milestone ? (
-          <MilestoneBadge milestone={milestone} />
-        ) : (
-          <span className="px-1.5 text-[13px] text-muted-foreground">None</span>
-        )}
-      </Property>
+      {parts.work && (
+        <Property label="Milestone">
+          {canChange ? (
+            <MilestonePicker
+              projectId={item.projectId}
+              milestoneId={item.milestoneId}
+              onChange={(milestoneId) => update({ milestoneId })}
+            />
+          ) : milestone ? (
+            <MilestoneBadge milestone={milestone} />
+          ) : (
+            <span className="px-1.5 text-[13px] text-muted-foreground">
+              None
+            </span>
+          )}
+        </Property>
+      )}
       <Property label="Labels">
         {canChange ? (
           <LabelPicker
@@ -729,9 +747,22 @@ export function ItemDetail({
   // The workflow card names accepted and delivered revisions; the scope
   // panel appears when there is a decision to make: accepting a ready
   // revision, or an amendment of the accepted one.
-  const scopeInDocument = item.committedRevisionId
-    ? item.committedRevisionId !== item.revisionId
-    : item.refinementState === "ready";
+  const scopeInDocument =
+    parts.work &&
+    (item.committedRevisionId
+      ? item.committedRevisionId !== item.revisionId
+      : item.refinementState === "ready");
+  // For a specification the workflow card holds its next step; for plain
+  // work with the Factory on, the page's header says where it stands, and
+  // the card only which of its revisions was accepted and delivered.
+  const workflow =
+    parts.work &&
+    (type.hasSpecification ||
+      !work.enabled ||
+      (item.committedRevisionId !== null && (ctx.current?.number ?? 1) > 1));
+  // Who works on it, once an agent of ours does, is the header's to say.
+  const claimHere = work.enabled && parts.work && !work.conversation;
+  const details = ctx.reviewable ? "Review & details" : "Details";
   // Properties lead, readiness follows, then the review and the rest.
   const panel = (
     <div className="space-y-6 p-4">
@@ -739,27 +770,18 @@ export function ItemDetail({
         <SectionLabel className="mb-2">Properties</SectionLabel>
         {properties}
       </section>
-      {/* Who works on it (an agent's claim) and the evidence that it is
-          done sit beside readiness (docs/internals/claims.md). */}
-      <ClaimPanel />
+      {/* Who may take it and the evidence that it is done sit beside
+          readiness (docs/internals/claims.md). */}
+      {claimHere && <ClaimPanel />}
       {ctx.reviewable ? (
         <div data-review-panel className="scroll-mt-4 space-y-6">
           <Readiness />
-          <DefinitionOfDonePanel />
+          {parts.factory && <DefinitionOfDonePanel />}
           <ReviewPanel />
+          <RevisionPanel onHistory={showHistory} />
         </div>
       ) : (
-        <DefinitionOfDonePanel />
-      )}
-      {!pendingCreate && (
-        <ItemCode item={item} project={project} canChange={canChange} />
-      )}
-      {ctx.reviewable ? (
-        <RevisionPanel onHistory={showHistory} />
-      ) : (
-        <p className="text-xs text-muted-foreground">
-          {type.name} items have no reviews or readiness checks.
-        </p>
+        parts.factory && <DefinitionOfDonePanel />
       )}
     </div>
   );
@@ -767,7 +789,7 @@ export function ItemDetail({
     <ItemContext.Provider value={ctx}>
       <SpecDiscussionsContext.Provider value={discussions}>
         {!pendingCreate && ctx.reviewable && <ReviewAnnouncer />}
-        {!pendingCreate && (
+        {!pendingCreate && parts.work && (
           <DockItemSource
             viewing={mode.kind === "ai" ? mode.id : null}
             onOpen={openAiReview}
@@ -821,10 +843,13 @@ export function ItemDetail({
                 className="shrink-0 text-foreground"
               />
             </nav>
-            {item.archivedAt && <Badge tone="warning">Archived</Badge>}
+            {/* The header below says it too, where there is one. */}
+            {item.archivedAt && (!work.enabled || focusScreen) && (
+              <Badge tone="warning">Archived</Badge>
+            )}
             {!pendingCreate && <Presence itemId={item.id} />}
             <div className="ml-auto flex items-center gap-1">
-              {!pendingCreate && (
+              {!pendingCreate && parts.work && inOverview && (
                 <KnowledgeJump
                   item={item}
                   project={project}
@@ -834,9 +859,11 @@ export function ItemDetail({
               {discussionsShown && (
                 <DiscussionsToggle controls="item-discussions" />
               )}
-              {!ctx.reviewable && !pendingCreate && !focusScreen && (
-                <CommentsJump />
-              )}
+              {parts.work &&
+                !ctx.reviewable &&
+                !pendingCreate &&
+                !focusScreen &&
+                inOverview && <CommentsJump />}
               {mode.kind === "history" ? (
                 <Button
                   variant="secondary"
@@ -858,7 +885,7 @@ export function ItemDetail({
                   >
                     <GitCompareArrows className="size-3.5" />
                     <span className="max-sm:sr-only @max-[62rem]/frame:sr-only">
-                      Changes
+                      Compare revisions
                     </span>
                   </Button>
                 )
@@ -877,7 +904,6 @@ export function ItemDetail({
                 trigger={(props) => (
                   <Button
                     {...props}
-                    id={moreActionsId}
                     variant="ghost"
                     size="icon"
                     aria-label="More actions"
@@ -942,23 +968,6 @@ export function ItemDetail({
                       <Link2 className="size-3.5 text-muted-foreground" /> Copy
                       link
                     </DropdownItem>
-                    {canStartAgent && (
-                      <DropdownItem
-                        onClick={() => {
-                          close();
-                          document
-                            .getElementById(moreActionsId)
-                            ?.focus({ preventScroll: true });
-                          openStartSession(item.id);
-                        }}
-                      >
-                        <Bot
-                          className="size-3.5 text-muted-foreground"
-                          aria-hidden
-                        />
-                        Start agent…
-                      </DropdownItem>
-                    )}
                     <DropdownItem
                       disabled={!ctx.capabilities.changeProperties}
                       title={
@@ -986,20 +995,22 @@ export function ItemDetail({
                 )}
               </Popover>
               {/* The review rail folded away: say what it holds. */}
-              <Button
-                variant="ghost"
-                size="sm"
-                className={cn(
-                  "max-sm:size-8 max-sm:px-0",
-                  !railHidden && "@min-[53rem]/frame:hidden",
-                )}
-                aria-label="Review & details"
-                onClick={() => setPanelOpen(true)}
-              >
-                <PanelRight className="size-4" />
-                <span className="max-sm:hidden">Review & details</span>
-              </Button>
-              {!pendingCreate && (
+              {inOverview && (
+                <Button
+                  variant="ghost"
+                  size="sm"
+                  className={cn(
+                    "max-sm:size-8 max-sm:px-0",
+                    !railHidden && "@min-[53rem]/frame:hidden",
+                  )}
+                  aria-label={details}
+                  onClick={() => setPanelOpen(true)}
+                >
+                  <PanelRight className="size-4" />
+                  <span className="max-sm:hidden">{details}</span>
+                </Button>
+              )}
+              {!pendingCreate && parts.work && (
                 <>
                   <span
                     aria-hidden
@@ -1019,346 +1030,376 @@ export function ItemDetail({
               )}
             </div>
           </header>
-          <div ref={setRow} className="flex min-h-0 flex-1">
-            <div data-pane-document className="min-w-0 flex-1 overflow-y-auto">
-              <div
-                className={
-                  branchScreen
-                    ? "mx-auto max-w-6xl px-4 py-6 lg:px-8"
-                    : discussionsColumn
-                      ? // Beside discussions the text keeps its measure:
-                        // the gutters give way first.
-                        "mx-auto max-w-3xl px-5 py-7"
-                      : "mx-auto max-w-3xl px-5 py-7 lg:px-8 @min-[81rem]/frame:px-10"
-                }
-              >
-                {changedSinceSeen && !focusScreen && (
-                  <ChangedSince
-                    changed={changedSinceSeen}
-                    onShow={() =>
-                      showHistory({
-                        revision: changedSinceSeen.to.id,
-                        compare: changedSinceSeen.from.id,
-                      })
-                    }
-                  />
-                )}
-                {!focusScreen && <InlineTitle />}
-                {!focusScreen && (
-                  <ItemWorkflow
-                    onStartRefinement={
-                      canChange
-                        ? () => update({ refinementState: "refinement" })
-                        : undefined
-                    }
-                    onReview={() => openRailAt("[data-review-panel]")}
-                    onOpen={(place) =>
-                      place === "discussions"
-                        ? discussions.setPanelOpen(true)
-                        : openRailAt(`[data-rail-section="${place}"]`)
-                    }
-                    onChanges={() => setMode({ kind: "branches" })}
-                    onCompare={(from, to) =>
-                      showHistory({ revision: to, compare: from })
-                    }
-                    onBreakdown={() =>
-                      document
-                        .querySelector("[data-item-breakdown]")
-                        ?.scrollIntoView({ block: "start" })
+          <ItemWorkPage
+            work={work}
+            view={tabs}
+            focusScreen={focusScreen}
+            about={<WhatWasAsked />}
+            overview={
+              <div ref={setRow} className="flex min-h-0 flex-1">
+                <div
+                  data-pane-document
+                  className="min-w-0 flex-1 overflow-y-auto"
+                >
+                  <div
+                    className={
+                      branchScreen
+                        ? "mx-auto max-w-6xl px-4 py-6 lg:px-8"
+                        : discussionsColumn
+                          ? // Beside discussions the text keeps its measure:
+                            // the gutters give way first.
+                            "mx-auto max-w-3xl px-5 py-7"
+                          : cn(
+                              "mx-auto max-w-3xl px-5 py-7 lg:px-8 @min-[81rem]/frame:px-10",
+                              work.enabled && "py-5",
+                            )
                     }
                   >
-                    {scopeInDocument && (
-                      <DeliveryScope
-                        embedded
+                    {changedSinceSeen && !focusScreen && (
+                      <ChangedSince
+                        changed={changedSinceSeen}
+                        onShow={() =>
+                          showHistory({
+                            revision: changedSinceSeen.to.id,
+                            compare: changedSinceSeen.from.id,
+                          })
+                        }
+                      />
+                    )}
+                    {!focusScreen && !work.enabled && <InlineTitle />}
+                    {!focusScreen && workflow && (
+                      <ItemWorkflow
+                        onStartRefinement={
+                          canChange
+                            ? () => update({ refinementState: "refinement" })
+                            : undefined
+                        }
+                        onReview={() => openRailAt("[data-review-panel]")}
+                        onOpen={(place) =>
+                          place === "discussions"
+                            ? discussions.setPanelOpen(true)
+                            : openRailAt(`[data-rail-section="${place}"]`)
+                        }
+                        onChanges={() => setMode({ kind: "branches" })}
                         onCompare={(from, to) =>
                           showHistory({ revision: to, compare: from })
                         }
+                        onBreakdown={() =>
+                          document
+                            .querySelector("[data-item-breakdown]")
+                            ?.scrollIntoView({ block: "start" })
+                        }
+                      >
+                        {scopeInDocument && (
+                          <DeliveryScope
+                            embedded
+                            onCompare={(from, to) =>
+                              showHistory({ revision: to, compare: from })
+                            }
+                          />
+                        )}
+                      </ItemWorkflow>
+                    )}
+                    {!focusScreen && work.enabled && (
+                      <ItemStatusStrip
+                        onOpen={(section) =>
+                          openRailAt(railSectionSelector[section])
+                        }
+                        className={cn(
+                          "mt-3",
+                          !railHidden && "@min-[53rem]/frame:hidden",
+                        )}
                       />
                     )}
-                  </ItemWorkflow>
-                )}
-                {!focusScreen && !pendingCreate && (
-                  <ItemStatusStrip
-                    onOpen={(section) =>
-                      openRailAt(railSectionSelector[section])
-                    }
-                    className={cn(
-                      "mt-3",
-                      !railHidden && "@min-[53rem]/frame:hidden",
-                    )}
-                  />
-                )}
-                {!focusScreen && (
-                  <>
-                    <div className="mt-3 flex flex-wrap items-center gap-x-1 gap-y-1 @min-[53rem]/frame:hidden">
-                      {/* Once a revision is accepted the workflow card shows the
+                    {!focusScreen && (
+                      <>
+                        <div className="mt-3 flex flex-wrap items-center gap-x-1 gap-y-1 @min-[53rem]/frame:hidden">
+                          {/* Once a revision is accepted the workflow card shows the
                         delivery status; the panel still changes it. */}
-                      {item.committedRevisionNumber == null && (
-                        <IssueStatus
-                          projectId={item.projectId}
-                          statusId={item.statusId}
-                          onChange={
-                            canChange
-                              ? (statusId) => update({ statusId })
-                              : undefined
-                          }
-                          hint={startHint}
-                        />
-                      )}
-                      <IssuePriority
-                        priority={item.priority}
-                        onChange={
-                          canChange
-                            ? (priority) => update({ priority })
-                            : undefined
-                        }
-                      />
-                      {/* Shares the row with priority instead of taking a line. */}
-                      <div className="min-w-40 flex-1">
-                        <OwnerField
-                          itemId={item.id}
-                          assigneeId={item.assigneeId}
-                          onChange={
-                            canChange
-                              ? (assigneeId) => update({ assigneeId })
-                              : undefined
-                          }
-                        />
-                      </div>
-                    </div>
-                  </>
-                )}
-                <div className="mt-6">
-                  {mode.kind === "history" ? (
-                    <div className="space-y-6">
-                      {/* Named like the item's other screens (branches, a
+                          {(!workflow ||
+                            item.committedRevisionNumber == null) && (
+                            <IssueStatus
+                              projectId={item.projectId}
+                              statusId={item.statusId}
+                              onChange={
+                                canChange
+                                  ? (statusId) => update({ statusId })
+                                  : undefined
+                              }
+                              hint={startHint}
+                            />
+                          )}
+                          <IssuePriority
+                            priority={item.priority}
+                            onChange={
+                              canChange
+                                ? (priority) => update({ priority })
+                                : undefined
+                            }
+                          />
+                          {/* Shares the row with priority instead of taking a line. */}
+                          <div className="min-w-40 flex-1">
+                            <OwnerField
+                              itemId={item.id}
+                              assigneeId={item.assigneeId}
+                              onChange={
+                                canChange
+                                  ? (assigneeId) => update({ assigneeId })
+                                  : undefined
+                              }
+                            />
+                          </div>
+                        </div>
+                      </>
+                    )}
+                    <div className="mt-6">
+                      {mode.kind === "history" ? (
+                        <div className="space-y-6">
+                          {/* Named like the item's other screens (branches, a
                           pull request); the tabs below say it visibly. */}
-                      <ItemScreenTitle className="sr-only">
-                        Version history of {identifier(project, item.number)}
-                      </ItemScreenTitle>
-                      <HistoryNav
-                        current="versions"
-                        onVersions={() =>
-                          showHistory({ revision: null, compare: null })
-                        }
-                        onBranches={() => setMode({ kind: "branches" })}
-                      />
-                      <SpecVersions screen={mode} onChange={setMode} />
-                    </div>
-                  ) : mode.kind === "ai" ? (
-                    <AiReviewView
-                      runId={mode.id}
-                      onClose={() => setMode({ kind: "read" })}
-                      onOpenRun={(id) => setMode({ kind: "ai", id })}
-                    />
-                  ) : mode.kind === "branch" ||
-                    mode.kind === "pr" ||
-                    mode.kind === "branches" ? (
-                    <BranchWorkspace
-                      screen={mode}
-                      onNavigate={setMode}
-                      onMain={() => setMode({ kind: "read" })}
-                      nav={
-                        ctx.reviewable ? (
+                          <ItemScreenTitle className="sr-only">
+                            Version history of{" "}
+                            {identifier(project, item.number)}
+                          </ItemScreenTitle>
                           <HistoryNav
-                            current="branches"
+                            current="versions"
                             onVersions={() =>
                               showHistory({ revision: null, compare: null })
                             }
                             onBranches={() => setMode({ kind: "branches" })}
                           />
-                        ) : undefined
-                      }
-                    />
-                  ) : (
-                    <SuggestingSpecification
-                      mode={mode.kind}
-                      setMode={(kind) => setMode({ kind })}
-                      onQuote={discussions.startDiscussion}
-                      onNavigate={setMode}
-                    />
-                  )}
-                </div>
-                {!focusScreen && ctx.reviewable && (
-                  <BranchEntry onNavigate={setMode} />
-                )}
-                {!focusScreen && (
-                  <DecisionComposerScope>
-                    {/* Plain work talks right under its description, before
+                          <SpecVersions screen={mode} onChange={setMode} />
+                        </div>
+                      ) : mode.kind === "ai" ? (
+                        <AiReviewView
+                          runId={mode.id}
+                          onClose={() => setMode({ kind: "read" })}
+                          onOpenRun={(id) => setMode({ kind: "ai", id })}
+                        />
+                      ) : mode.kind === "branch" ||
+                        mode.kind === "pr" ||
+                        mode.kind === "branches" ? (
+                        <BranchWorkspace
+                          screen={mode}
+                          onNavigate={setMode}
+                          onMain={() => setMode({ kind: "read" })}
+                          nav={
+                            ctx.reviewable ? (
+                              <HistoryNav
+                                current="branches"
+                                onVersions={() =>
+                                  showHistory({ revision: null, compare: null })
+                                }
+                                onBranches={() => setMode({ kind: "branches" })}
+                              />
+                            ) : undefined
+                          }
+                        />
+                      ) : (
+                        <SuggestingSpecification
+                          mode={mode.kind}
+                          setMode={(kind) => setMode({ kind })}
+                          onQuote={discussions.startDiscussion}
+                          onNavigate={setMode}
+                        />
+                      )}
+                    </div>
+                    {!focusScreen && ctx.reviewable && (
+                      <BranchEntry onNavigate={setMode} />
+                    )}
+                    {!focusScreen && (
+                      <DecisionComposerScope>
+                        {/* Plain work talks right under its description, before
                       the item's links; specifications discuss in the panel
                       beside the text. */}
-                    {!ctx.reviewable && (
-                      <section
-                        id="item-comments"
-                        aria-label="Discussions"
-                        className="mt-10 scroll-mt-4"
-                      >
-                        <Discussions draft={draft} onDraftChange={setDraft} />
-                      </section>
-                    )}
-                    <section
-                      data-item-breakdown
-                      aria-label="Breakdown"
-                      className="mt-10 scroll-mt-4"
-                    >
-                      <Breakdown onNavigate={setMode} />
-                    </section>
-                    {/* Reading context for the specification, beside the
-                      item's other links (Relations). */}
-                    {!pendingCreate && (
-                      <div className="mt-10">
-                        <ItemKnowledge
-                          item={item}
-                          project={project}
-                          canChange={canChange}
-                        />
-                      </div>
-                    )}
-                    <section className="mt-10">
-                      <Relations item={item} canChange={canChange} />
-                    </section>
-                    {/* Where it was promoted from (Lictory Channels). */}
-                    {!pendingCreate && (
-                      <ItemConversations workItemId={item.id} />
-                    )}
-                    <>
-                      {ctx.reviewable &&
-                        discussionsShown &&
-                        discussions.panelOpen &&
-                        (wide ? (
-                          discussionsSlot &&
-                          createPortal(
-                            <SpecDiscussionPanel
-                              onClose={() => discussions.setPanelOpen(false)}
-                            />,
-                            discussionsSlot,
-                          )
-                        ) : (
-                          <DiscussionSheet
-                            label="Discussions"
-                            onClose={() => discussions.setPanelOpen(false)}
+                        {parts.work && !ctx.reviewable && (
+                          <section
+                            id="item-comments"
+                            aria-label="Discussions"
+                            className="mt-10 scroll-mt-4"
                           >
-                            <div id="item-discussions" data-discussions>
-                              <SpecDiscussionPanel
+                            <Discussions
+                              draft={draft}
+                              onDraftChange={setDraft}
+                            />
+                          </section>
+                        )}
+                        <section
+                          data-item-breakdown
+                          aria-label="Breakdown"
+                          className="mt-10 scroll-mt-4"
+                        >
+                          <Breakdown onNavigate={setMode} />
+                        </section>
+                        {/* Reading context for the specification, beside the
+                      item's other links (Relations). */}
+                        {!pendingCreate && parts.work && (
+                          <div className="mt-10">
+                            <ItemKnowledge
+                              item={item}
+                              project={project}
+                              canChange={canChange}
+                            />
+                          </div>
+                        )}
+                        <section className="mt-10">
+                          <Relations item={item} canChange={canChange} />
+                        </section>
+                        {/* Where it was promoted from (Lictory Channels). */}
+                        {!pendingCreate && parts.work && (
+                          <ItemConversations workItemId={item.id} />
+                        )}
+                        <>
+                          {ctx.reviewable &&
+                            discussionsShown &&
+                            discussions.panelOpen &&
+                            (wide ? (
+                              discussionsSlot &&
+                              createPortal(
+                                <SpecDiscussionPanel
+                                  onClose={() =>
+                                    discussions.setPanelOpen(false)
+                                  }
+                                />,
+                                discussionsSlot,
+                              )
+                            ) : (
+                              <DiscussionSheet
+                                label="Discussions"
                                 onClose={() => discussions.setPanelOpen(false)}
-                                onLeave={() => discussions.setPanelOpen(false)}
-                              />
-                            </div>
-                          </DiscussionSheet>
-                        ))}
-                      <section className="mt-10">
-                        <Decisions />
-                      </section>
-                    </>
-                  </DecisionComposerScope>
-                )}
-                {/* The item's files belong beside its specification, not
+                              >
+                                <div id="item-discussions" data-discussions>
+                                  <SpecDiscussionPanel
+                                    onClose={() =>
+                                      discussions.setPanelOpen(false)
+                                    }
+                                    onLeave={() =>
+                                      discussions.setPanelOpen(false)
+                                    }
+                                  />
+                                </div>
+                              </DiscussionSheet>
+                            ))}
+                          {parts.work && (
+                            <section className="mt-10">
+                              <Decisions />
+                            </section>
+                          )}
+                        </>
+                      </DecisionComposerScope>
+                    )}
+                    {/* The item's files belong beside its specification, not
                     under a proposed change or its review. */}
-                {!pendingCreate && !focusScreen && (
-                  <Attachments
-                    context={{
-                      organizationId: item.organizationId,
-                      workItemId: item.id,
-                    }}
-                    userId={workspace.userId}
-                  />
+                    {!pendingCreate && !focusScreen && (
+                      <Attachments
+                        context={{
+                          organizationId: item.organizationId,
+                          workItemId: item.id,
+                        }}
+                        userId={workspace.userId}
+                      />
+                    )}
+                    {/* Room for the Intelligence dock at the bottom. */}
+                    <section className="mt-10 mb-24">
+                      <Activity title={work.enabled ? "History" : undefined} />
+                    </section>
+                  </div>
+                </div>
+                {discussionsColumn && (
+                  <>
+                    <PaneResizer
+                      resize={{
+                        ...discussionsPane.handle,
+                        id: "item-discussions",
+                      }}
+                    />
+                    <aside
+                      ref={discussionsRef}
+                      id="item-discussions"
+                      data-discussions
+                      aria-label="Discussions"
+                      // While dragging, the resizer writes --pane-w itself; this
+                      // value is where the drag starts and what it settles to.
+                      style={
+                        discussionsPane.pane.sized
+                          ? ({
+                              "--pane-w": `${shownDiscussionsWidth}px`,
+                            } as CSSProperties)
+                          : { width: discussionsWidth }
+                      }
+                      className={cn(
+                        "flex shrink-0 flex-col overflow-y-auto overscroll-contain border-l px-4 pb-6",
+                        discussionsPane.pane.sized && "w-(--pane-w)",
+                      )}
+                    />
+                  </>
                 )}
-                {/* Room for the Intelligence dock at the bottom. */}
-                <section className="mt-10 mb-24">
-                  <Activity />
-                </section>
-              </div>
-            </div>
-            {discussionsColumn && (
-              <>
-                <PaneResizer
-                  resize={{ ...discussionsPane.handle, id: "item-discussions" }}
-                />
-                <aside
-                  ref={discussionsRef}
-                  id="item-discussions"
-                  data-discussions
-                  aria-label="Discussions"
-                  // While dragging, the resizer writes --pane-w itself; this
-                  // value is where the drag starts and what it settles to.
-                  style={
-                    discussionsPane.pane.sized
-                      ? ({
-                          "--pane-w": `${shownDiscussionsWidth}px`,
-                        } as CSSProperties)
-                      : { width: discussionsWidth }
-                  }
-                  className={cn(
-                    "flex shrink-0 flex-col overflow-y-auto overscroll-contain border-l px-4 pb-6",
-                    discussionsPane.pane.sized && "w-(--pane-w)",
-                  )}
-                />
-              </>
-            )}
-            {!branchScreen && !railHidden && (
-              <>
-                <PaneResizer
-                  resize={rail.handle}
-                  className="hidden @min-[53rem]/frame:block"
-                />
-                <aside
-                  id={rail.pane.id}
-                  ref={attachMeasuredRail}
-                  aria-label="Details"
-                  style={rail.pane.style}
-                  data-desktop-item-panel
-                  className={cn(
-                    "hidden shrink-0 overflow-y-auto border-l bg-shell/60 @min-[53rem]/frame:block",
-                    rail.pane.sized
-                      ? "w-(--pane-w)"
-                      : "w-72 @min-[100rem]/frame:w-80",
-                  )}
-                >
-                  {panel}
-                </aside>
-              </>
-            )}
-            {/* Review & details as a sheet where the rail has no room:
+                {!branchScreen && !railHidden && (
+                  <>
+                    <PaneResizer
+                      resize={rail.handle}
+                      className="hidden @min-[53rem]/frame:block"
+                    />
+                    <aside
+                      id={rail.pane.id}
+                      ref={attachMeasuredRail}
+                      aria-label="Details"
+                      style={rail.pane.style}
+                      data-desktop-item-panel
+                      className={cn(
+                        "hidden shrink-0 overflow-y-auto border-l bg-shell/60 @min-[53rem]/frame:block",
+                        rail.pane.sized
+                          ? "w-(--pane-w)"
+                          : "w-72 @min-[100rem]/frame:w-80",
+                      )}
+                    >
+                      {panel}
+                    </aside>
+                  </>
+                )}
+                {/* Review & details as a sheet where the rail has no room:
                 Escape and a press outside close it, focus stays inside,
                 and its header stays put while the body scrolls to the
                 section asked for. */}
-            <Drawer
-              open={panelOpen}
-              onOpenChange={setPanelOpen}
-              side="right"
-              container={popupContainer()}
-            >
-              <DrawerBackdrop
-                className={cn(
-                  "fixed inset-0 z-40",
-                  scrimClass,
-                  !railHidden && "@min-[53rem]/frame:hidden",
-                )}
-              />
-              <DrawerContent
-                data-item-panel-drawer
-                className="z-50 flex h-dvh max-h-none w-[min(360px,90vw)] flex-col gap-0 overflow-hidden border-0 border-l bg-background p-0 text-foreground shadow-xl"
-              >
-                <div className="flex h-12 shrink-0 items-center justify-between border-b pr-2 pl-4">
-                  <DrawerTitle className="m-0 text-sm font-medium">
-                    Review & details
-                  </DrawerTitle>
-                  <DrawerClose
-                    aria-label="Close details"
-                    className="grid size-8 place-items-center rounded-md bg-transparent text-muted-foreground focus-ring outline-none hover:bg-muted hover:text-foreground"
-                  >
-                    <X className="size-4" aria-hidden />
-                  </DrawerClose>
-                </div>
-                <div
-                  data-item-panel-scroll
-                  className="min-h-0 flex-1 overflow-y-auto overscroll-contain"
+                <Drawer
+                  open={panelOpen}
+                  onOpenChange={setPanelOpen}
+                  side="right"
+                  container={popupContainer()}
                 >
-                  {panel}
-                </div>
-              </DrawerContent>
-            </Drawer>
-          </div>
+                  <DrawerBackdrop
+                    className={cn(
+                      "fixed inset-0 z-40",
+                      scrimClass,
+                      !railHidden && "@min-[53rem]/frame:hidden",
+                    )}
+                  />
+                  <DrawerContent
+                    data-item-panel-drawer
+                    className="z-50 flex h-dvh max-h-none w-[min(360px,90vw)] flex-col gap-0 overflow-hidden border-0 border-l bg-background p-0 text-foreground shadow-xl"
+                  >
+                    <div className="flex h-12 shrink-0 items-center justify-between border-b pr-2 pl-4">
+                      <DrawerTitle className="m-0 text-sm font-medium">
+                        {details}
+                      </DrawerTitle>
+                      <DrawerClose
+                        aria-label="Close details"
+                        className="grid size-8 place-items-center rounded-md bg-transparent text-muted-foreground focus-ring outline-none hover:bg-muted hover:text-foreground"
+                      >
+                        <X className="size-4" aria-hidden />
+                      </DrawerClose>
+                    </div>
+                    <div
+                      data-item-panel-scroll
+                      className="min-h-0 flex-1 overflow-y-auto overscroll-contain"
+                    >
+                      {panel}
+                    </div>
+                  </DrawerContent>
+                </Drawer>
+              </div>
+            }
+          />
         </div>
       </SpecDiscussionsContext.Provider>
     </ItemContext.Provider>
@@ -1414,7 +1455,8 @@ function Breakdown({
   onNavigate: (screen: BranchScreen) => void;
 }) {
   const propose = useProposeBreakdown(onNavigate);
-  return <EpicStories onPropose={() => void propose()} />;
+  const { work } = useParts();
+  return <EpicStories onPropose={work ? () => void propose() : undefined} />;
 }
 
 // "Changed since you last looked", unless the status card already tells a

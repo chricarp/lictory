@@ -47,10 +47,10 @@ rendered state with seeded data:
 - settings: account settings, every organization settings section and every
   project settings section
 - the shell and the factory loop, in light **and dark**: Home and the Inbox
-  holding an agent's request, the channels index, a channel whose thread
-  holds a live session card with its request, the Factory overview (with the
-  request opened), its agents and the session transcript; a real runner with
-  the scripted harness drives the session
+  holding an agent's request, the channels index, a channel whose thread holds a
+  live session card with its request, the Agents and Machines pages and a work
+  item with its session; a real runner with the scripted harness drives the
+  session
 - Code: the code host settings, the pull request list, a pull request with
   failing checks (conversation and files) and the item it delivers
 - the design-system gallery (its dark copy of every example is `inert`,

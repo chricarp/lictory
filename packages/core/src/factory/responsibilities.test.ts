@@ -582,7 +582,10 @@ void test("firings that cannot start are recorded with the reason, and paused on
   await processResponsibilities(db);
   const reason = async (id: string) => (await f.firings(id))[0];
   assert.equal((await reason(noRunner.id))?.status, "refused");
-  assert.match((await reason(noRunner.id))!.reason!, /No runner can run Codex/);
+  assert.match(
+    (await reason(noRunner.id))!.reason!,
+    /No machine can run Codex/,
+  );
   assert.match(
     (await reason(leaver.id))!.reason!,
     /owner is no longer a member/,
@@ -636,7 +639,7 @@ void test("a responsibility that does not run tells the person who set it once p
   const [first] = await told();
   assert.equal(first?.userId, f.ada);
   assert.equal(first?.detail.responsibilityId, duty.id);
-  assert.match(String(first?.detail.reason), /No runner can run Codex/);
+  assert.match(String(first?.detail.reason), /No machine can run Codex/);
   const view = { kind: first.kind, detail: first.detail };
   assert.equal(
     describeNotification(view, "Lictory").headline,

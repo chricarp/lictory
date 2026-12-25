@@ -20,11 +20,13 @@ Connected, your Lictory agents run on Shift's machines.
 
 ## Connect
 
-1. In Lictory, open **Factory → Runners → Add runner**, choose **A Shift fleet**
-   and enter the address of your Shift.
-2. The link opens Shift with Lictory's address and a one-use token filled in.
-   Remove the repositories these machines should not work on, and connect.
-3. In Lictory, choose one of Shift's agents for an agent there, and start it.
+1. In Lictory, open **Machines → Connect a machine**, choose **For everyone** and
+   **Show the commands**. Copy the token from the command (`lrt_…`); do not run
+   the command.
+2. In Shift, open **Settings → Lictory** and enter Lictory's address and the
+   token. Remove the repositories these machines should not work on, and connect.
+3. In Lictory, open **Agents**, choose one of Shift's agents for an agent there,
+   and start it.
 
 Shift only calls out: Lictory needs no way to reach it.
 
@@ -68,5 +70,5 @@ stops, and continues from its last save when Lictory answers.
 
 ## Disconnect
 
-**Disconnect** in Shift stops the running jobs and ends the runner in Lictory.
+**Disconnect** in Shift stops the running jobs and ends the connection in Lictory.
 Reconnecting takes a new token of the same organization.

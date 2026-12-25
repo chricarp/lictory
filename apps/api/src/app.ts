@@ -149,6 +149,7 @@ export function createApp(options: { draining?: () => boolean } = {}) {
         tokenId: token.tokenId,
         agentName: token.name,
         agent: token.agent,
+        parts: token.parts,
         access: token.access,
         client: request.headers.get("user-agent"),
       },

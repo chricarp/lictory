@@ -361,6 +361,12 @@ function describeEvent(row: Row, detail: Record<string, unknown>) {
           ? ` (version ${detail.policyVersion})`
           : ""
       } this person set`;
+    case "code.merged_without_checks":
+      return `Merged ${row.target_label ?? "a pull request"}${
+        typeof detail.headSha === "string"
+          ? ` at ${detail.headSha.slice(0, 7)}`
+          : ""
+      } without checks: the code host reported none`;
     case "done_check.overridden":
     case "done_check.override_withdrawn": {
       const check =

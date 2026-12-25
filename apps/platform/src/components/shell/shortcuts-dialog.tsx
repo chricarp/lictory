@@ -1,6 +1,7 @@
 import { Fragment, useId, useSyncExternalStore } from "react";
 import { Dialog } from "@lictory/ui/dialog";
 import { Kbd } from "@lictory/ui/primitives";
+import { useParts } from "@lictory/platform/components/workspace/provider";
 import { useSingleKeyShortcuts } from "@lictory/platform/lib/session";
 import {
   formatKeyLabel,
@@ -58,7 +59,7 @@ export function ShortcutsDialog({ onClose }: { onClose: () => void }) {
   const singleKey = useSingleKeyShortcuts();
   const mac = useSyncExternalStore(noSubscribe, isMac, () => false);
   const headingPrefix = useId();
-  const active = visibleShortcuts(singleKey);
+  const active = visibleShortcuts(singleKey, useParts());
 
   return (
     <Dialog

@@ -20,8 +20,8 @@ bun scripts/drive.ts spaces --out <dir>
 - ID: `home`
 - Route: `/$org`
 - Addresses: `/$org`
-- Browser specs: [accessibility.spec.ts](../../tests/platform/accessibility.spec.ts), [channels.spec.ts](../../tests/platform/channels.spec.ts), [factory.spec.ts](../../tests/platform/factory.spec.ts), [instance-setup.setup.spec.ts](../../tests/platform/instance-setup.setup.spec.ts), [organization-deletion.spec.ts](../../tests/platform/organization-deletion.spec.ts), [two-factor.spec.ts](../../tests/platform/two-factor.spec.ts)
-- Seed helpers: `seedItem`, `seedWorkspace` ([seed.ts](../../tests/helpers/seed.ts)); `createPage`, `createSpace` ([knowledge.ts](../../tests/helpers/knowledge.ts))
+- Browser specs: [accessibility.spec.ts](../../tests/platform/accessibility.spec.ts), [channels.spec.ts](../../tests/platform/channels.spec.ts), [factory.spec.ts](../../tests/platform/factory.spec.ts), [instance-setup.setup.spec.ts](../../tests/platform/instance-setup.setup.spec.ts), [organization-deletion.spec.ts](../../tests/platform/organization-deletion.spec.ts), [parts.spec.ts](../../tests/platform/parts.spec.ts), [two-factor.spec.ts](../../tests/platform/two-factor.spec.ts)
+- Seed helpers: `seedItem`, `seedWorkspace` ([seed.ts](../../tests/helpers/seed.ts)); `createPage`, `createSpace` ([knowledge.ts](../../tests/helpers/knowledge.ts)); `seedAgent`, `seedMachine`, `seedRepository` ([factory.ts](../../tests/helpers/factory.ts))
 
 ## Inbox
 
@@ -31,20 +31,12 @@ bun scripts/drive.ts spaces --out <dir>
 - Browser specs: [accessibility.spec.ts](../../tests/platform/accessibility.spec.ts), [channels.spec.ts](../../tests/platform/channels.spec.ts), [desktop-bridge.spec.ts](../../tests/platform/desktop-bridge.spec.ts), [knowledge-loop.spec.ts](../../tests/platform/knowledge-loop.spec.ts), [knowledge-work.spec.ts](../../tests/platform/knowledge-work.spec.ts)
 - Seed helpers: `seedItem`, `seedWorkspace` ([seed.ts](../../tests/helpers/seed.ts)); `createPage`, `createSpace` ([knowledge.ts](../../tests/helpers/knowledge.ts))
 
-## Factory
+## Litto
 
-- ID: `factory`
-- Route: `/$org/factory`
-- Addresses: `/$org/factory`, `/$org/factory/agents`, `/$org/factory/agents/$agent`, `/$org/factory/runners`, `/$org/factory/sessions`, `/$org/factory/sessions/$session`
-- Browser specs: [agent-hire.spec.ts](../../tests/platform/agent-hire.spec.ts), [agent-profile.spec.ts](../../tests/platform/agent-profile.spec.ts), [agents.spec.ts](../../tests/platform/agents.spec.ts), [app-shell.spec.ts](../../tests/platform/app-shell.spec.ts), [connectors.spec.ts](../../tests/platform/connectors.spec.ts), [factory-claims.spec.ts](../../tests/platform/factory-claims.spec.ts), [factory-code.spec.ts](../../tests/platform/factory-code.spec.ts), [factory-hosted.spec.ts](../../tests/platform/factory-hosted.spec.ts), [factory-mention.spec.ts](../../tests/platform/factory-mention.spec.ts), [factory-responsibilities.spec.ts](../../tests/platform/factory-responsibilities.spec.ts), [factory.spec.ts](../../tests/platform/factory.spec.ts)
-- Seed helpers: `seedItem`, `seedWorkspace` ([seed.ts](../../tests/helpers/seed.ts)); `createWorkspace` ([onboarding-helpers.ts](../../tests/helpers/onboarding-helpers.ts))
-
-## Code
-
-- ID: `code`
-- Route: `/$org/code`
-- Addresses: `/$org/code`, `/$org/code/pull-requests/$pr`
-- Browser specs: [accessibility.spec.ts](../../tests/platform/accessibility.spec.ts)
+- ID: `litto`
+- Route: `/$org/intelligence`
+- Addresses: `/$org/intelligence`, `/$org/intelligence/$chat`
+- Browser specs: [ai-provider.spec.ts](../../tests/platform/ai-provider.spec.ts), [instance-setup.setup.spec.ts](../../tests/platform/instance-setup.setup.spec.ts), [intelligence-background.spec.ts](../../tests/platform/intelligence-background.spec.ts), [intelligence-status.spec.ts](../../tests/platform/intelligence-status.spec.ts), [litto-pages.spec.ts](../../tests/platform/litto-pages.spec.ts)
 - Seed helpers: `seedItem`, `seedWorkspace` ([seed.ts](../../tests/helpers/seed.ts)); `createPage`, `createSpace` ([knowledge.ts](../../tests/helpers/knowledge.ts))
 
 ## Projects
@@ -55,13 +47,29 @@ bun scripts/drive.ts spaces --out <dir>
 - Browser specs: none
 - Seed helpers: none
 
+## Agents
+
+- ID: `agents`
+- Route: `/$org/factory/agents`
+- Addresses: `/$org/factory/agents`, `/$org/factory/agents/$agent`
+- Browser specs: [agent-hire.spec.ts](../../tests/platform/agent-hire.spec.ts), [agent-profile.spec.ts](../../tests/platform/agent-profile.spec.ts), [agents.spec.ts](../../tests/platform/agents.spec.ts), [app-shell.spec.ts](../../tests/platform/app-shell.spec.ts), [connectors.spec.ts](../../tests/platform/connectors.spec.ts), [factory-claims.spec.ts](../../tests/platform/factory-claims.spec.ts), [factory-hosted.spec.ts](../../tests/platform/factory-hosted.spec.ts), [factory-responsibilities.spec.ts](../../tests/platform/factory-responsibilities.spec.ts), [factory.spec.ts](../../tests/platform/factory.spec.ts), [parts.spec.ts](../../tests/platform/parts.spec.ts)
+- Seed helpers: `seedItem`, `seedWorkspace` ([seed.ts](../../tests/helpers/seed.ts)); `createWorkspace` ([onboarding-helpers.ts](../../tests/helpers/onboarding-helpers.ts)); `seedAgent`, `seedMachine`, `seedRepository` ([factory.ts](../../tests/helpers/factory.ts)); `createSpace` ([knowledge.ts](../../tests/helpers/knowledge.ts))
+
+## Machines
+
+- ID: `machines`
+- Route: `/$org/factory/machines`
+- Addresses: `/$org/factory/machines`
+- Browser specs: [app-shell.spec.ts](../../tests/platform/app-shell.spec.ts), [factory-hosted.spec.ts](../../tests/platform/factory-hosted.spec.ts)
+- Seed helpers: `seedItem`, `seedWorkspace` ([seed.ts](../../tests/helpers/seed.ts))
+
 ## Spaces
 
 - ID: `spaces`
 - Route: `/$org/spaces`
 - Addresses: `/$org/spaces`, `/$org/spaces/$space`, `/$org/spaces/$space/pages/$page`, `/$org/spaces/$space/pages/$page/history`, `/$org/spaces/$space/pull-requests`, `/$org/spaces/$space/settings`
-- Browser specs: [dropdowns.spec.ts](../../tests/platform/dropdowns.spec.ts), [knowledge-search.spec.ts](../../tests/platform/knowledge-search.spec.ts), [spaces-editor.spec.ts](../../tests/platform/spaces-editor.spec.ts), [spaces-history.spec.ts](../../tests/platform/spaces-history.spec.ts), [spaces-work.spec.ts](../../tests/platform/spaces-work.spec.ts), [spaces.spec.ts](../../tests/platform/spaces.spec.ts)
-- Seed helpers: `seedItem`, `seedWorkspace` ([seed.ts](../../tests/helpers/seed.ts))
+- Browser specs: [dropdowns.spec.ts](../../tests/platform/dropdowns.spec.ts), [knowledge-search.spec.ts](../../tests/platform/knowledge-search.spec.ts), [parts.spec.ts](../../tests/platform/parts.spec.ts), [spaces-editor.spec.ts](../../tests/platform/spaces-editor.spec.ts), [spaces-history.spec.ts](../../tests/platform/spaces-history.spec.ts), [spaces-work.spec.ts](../../tests/platform/spaces-work.spec.ts), [spaces.spec.ts](../../tests/platform/spaces.spec.ts)
+- Seed helpers: `seedItem`, `seedWorkspace` ([seed.ts](../../tests/helpers/seed.ts)); `seedAgent`, `seedMachine`, `seedRepository` ([factory.ts](../../tests/helpers/factory.ts)); `createSpace` ([knowledge.ts](../../tests/helpers/knowledge.ts))
 
 ## Channels
 

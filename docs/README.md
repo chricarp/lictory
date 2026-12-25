@@ -43,7 +43,7 @@ Read these three first:
 ### Software factory
 
 - [The software factory](./internals/software-factory.md): channels, agents,
-  agent sessions, runners, claims, autonomy policy, code hosts and the
+  agent sessions, machines, claims, autonomy policy, code hosts and the
   desktop app, and what text and agents can never do
 - [The Factory](./internals/factory.md): agents (owner ∩ scope), runners,
   agent sessions, the runner protocol, leases, credential brokering and
@@ -70,6 +70,8 @@ Read these three first:
 
 ### Core architecture, Work, Spaces and Intelligence
 
+- [Parts](./internals/parts.md): Work & Spaces and the Factory, one or both
+  per organization, where the server asks, and what turning one off does
 - [The workspace shell](./internals/shell.md): the organization rail,
   sidebar sections, Home, the command palette and how modules register into
   them, reserved module routes, and the desktop app's title bar
@@ -100,14 +102,14 @@ Read these three first:
 - [Organization data export](./internals/data-export.md): the export job,
   what an archive contains, and the archive format and its versioning
 - [Database model](./internals/database-model.md)
-- [Lictory Intelligence](./internals/ai.md): always-on AI model wiring,
+- [Lictory Intelligence](./internals/ai.md): AI model wiring, the
   instance-setup gate, reviews, Litto, Context and provider error handling
 - [Notifications](./internals/notifications.md)
 - [Organization branding](./internals/branding.md): logos, browser icon and
   brand color, how one color becomes readable tones, what email carries and
   what stays Lictory's
-- [Account and workspace onboarding](./internals/onboarding.md): including
-  sign-in methods and account linking
+- [Account and workspace onboarding](./internals/onboarding.md): the setup
+  questions, sign-in methods and account linking
 - [Account deletion](./internals/account-deletion.md): anonymization, what is
   removed and kept, former members
 - [Organization deletion](./internals/organization-deletion.md): scheduling by

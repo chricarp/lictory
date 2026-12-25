@@ -51,6 +51,7 @@ import {
   providerLabels,
   webhookRefusal,
 } from "@lictory/platform/components/code/parts";
+import { useChangePlace } from "@lictory/platform/components/code/change-href";
 import { WriteStatus } from "@lictory/platform/components/code/write-status";
 import { readChoice, useListParams } from "@lictory/platform/lib/list-params";
 import {
@@ -68,7 +69,7 @@ import { useFactory } from "@lictory/platform/components/factory/store";
 type Tab = "pull-requests" | "issues" | "repositories";
 
 // Phones (under Tailwind's `sm`): the header keeps the title and the tabs
-// take a row of their own, as on the Factory. One tab list, placed by width.
+// take a row of their own, as in the Inbox. One tab list, placed by width.
 const phoneQuery = "(max-width: 639px)";
 function usePhone() {
   return useSyncExternalStore(
@@ -100,7 +101,7 @@ export function CodePage() {
   const phone = usePhone();
   const header = (tabs?: React.ReactNode) => (
     <PageHeader
-      title="Code"
+      title="Code changes"
       icon={<GitPullRequest />}
       tabs={tabs}
       actions={
@@ -145,7 +146,7 @@ export function CodePage() {
     );
   const tabs = (
     <PageTabs
-      label="Code view"
+      label="Code changes view"
       tabs={[
         { value: "pull-requests", label: "Pull requests" },
         { value: "issues", label: "Issues" },
@@ -230,7 +231,7 @@ function ItemChips({ links }: { links: CodeLinkRef[] }) {
 }
 
 // The lists sit in the same centred column as every other index (Home,
-// Factory), so a row's state is not a screen's width from its title.
+// Inbox), so a row's state is not a screen's width from its title.
 const column = "mx-auto w-full max-w-5xl";
 
 function Toolbar({ children }: { children: React.ReactNode }) {
@@ -380,13 +381,13 @@ function PullRequestRow({
   // Members by their code host login (lowercase).
   owners: ReadonlyMap<string, string>;
 }) {
-  const { organization } = useWorkspace();
+  const place = useChangePlace()(p);
   const { agentById } = useFactory();
   const agent = p.agentId ? agentById.get(p.agentId) : undefined;
   const author = owners.get(p.authorLogin?.toLowerCase() ?? "") ?? p.openedById;
   return (
     <ListRow
-      href={codePaths.pullRequest(organization.slug, p.id)}
+      href={place.href}
       className="[contain-intrinsic-size:auto_52px] [content-visibility:auto]"
       leading={<PullRequestIcon state={p.state} draft={p.draft} />}
       title={p.title}

@@ -1,10 +1,13 @@
+import type { OrganizationParts, Part } from "@lictory/core/contracts/parts";
 import { paths } from "@lictory/core/lib/paths";
+import { factoryPaths } from "@lictory/platform/components/factory/paths";
 
 export type ShortcutScope = "global" | "navigation" | "list";
 
 export type ShellShortcutAction =
   | { type: "toggle-palette" }
   | { type: "open-palette" }
+  | { type: "new-task" }
   | { type: "create-item" }
   | { type: "toggle-sidebar" }
   | { type: "toggle-shortcuts" }
@@ -20,6 +23,8 @@ export type Shortcut = {
   label: string;
   scope: ShortcutScope;
   singleKey: boolean;
+  // Exists only where the organization uses this part of Lictory.
+  part?: Part;
   action?: ShellShortcutAction;
 };
 
@@ -54,6 +59,16 @@ export const shortcuts: readonly Shortcut[] = [
     label: "Toggle Litto",
     scope: "global",
     singleKey: false,
+    part: "work",
+  },
+  {
+    id: "new-task",
+    keys: ["n"],
+    label: "New task",
+    scope: "global",
+    singleKey: true,
+    part: "factory",
+    action: { type: "new-task" },
   },
   {
     id: "create-item",
@@ -61,6 +76,7 @@ export const shortcuts: readonly Shortcut[] = [
     label: "Create work item",
     scope: "global",
     singleKey: true,
+    part: "work",
     action: { type: "create-item" },
   },
   {
@@ -101,22 +117,25 @@ export const shortcuts: readonly Shortcut[] = [
     label: "Go to Channels",
     scope: "navigation",
     singleKey: true,
+    part: "work",
     action: { type: "navigate", href: paths.channels },
   },
   {
-    id: "go-factory",
+    id: "go-agents",
     keys: ["g", "f"],
-    label: "Go to Factory",
+    label: "Go to Agents",
     scope: "navigation",
     singleKey: true,
-    action: { type: "navigate", href: paths.factory },
+    part: "factory",
+    action: { type: "navigate", href: factoryPaths.agents },
   },
   {
     id: "go-code",
     keys: ["g", "d"],
-    label: "Go to Code",
+    label: "Go to Code changes",
     scope: "navigation",
     singleKey: true,
+    part: "factory",
     action: { type: "navigate", href: paths.code },
   },
   {
@@ -125,6 +144,7 @@ export const shortcuts: readonly Shortcut[] = [
     label: "Go to Spaces",
     scope: "navigation",
     singleKey: true,
+    part: "work",
     action: { type: "navigate", href: paths.spaces },
   },
   {
@@ -194,9 +214,15 @@ export type DisplayedShortcut = {
   bindings: readonly (readonly string[])[];
 };
 
-export function visibleShortcuts(singleKey: boolean): DisplayedShortcut[] {
+const usedIn = (parts: OrganizationParts) => (shortcut: Shortcut) =>
+  !shortcut.part || parts[shortcut.part];
+
+export function visibleShortcuts(
+  singleKey: boolean,
+  parts: OrganizationParts,
+): DisplayedShortcut[] {
   const result: DisplayedShortcut[] = [];
-  for (const shortcut of shortcuts) {
+  for (const shortcut of shortcuts.filter(usedIn(parts))) {
     const bindings: (readonly string[])[] = [];
     if (!shortcut.singleKey || singleKey) bindings.push(shortcut.keys);
     if (shortcut.fallbackKeys) bindings.push(shortcut.fallbackKeys);
@@ -296,6 +322,7 @@ export function matchShellShortcut(
   event: KeyEventLike,
   state: {
     singleKey: boolean;
+    parts: OrganizationParts;
     prefix: ShortcutPrefix | null;
     now: number;
     hasOpenDialog: boolean;
@@ -303,6 +330,7 @@ export function matchShellShortcut(
   },
 ): ShellShortcutMatch {
   if (event.isComposing) return { kind: "none", clearPrefix: false };
+  const used = usedIn(state.parts);
 
   // Modifier shortcuts always work, even when single-key shortcuts are off.
   if ((event.metaKey || event.ctrlKey) && !event.altKey) {
@@ -346,7 +374,7 @@ export function matchShellShortcut(
   if (activePrefix) {
     const second = event.key.toLowerCase();
     const chord = chordShellShortcuts.find(
-      (s) => s.keys[0] === activePrefix && s.keys[1] === second,
+      (s) => used(s) && s.keys[0] === activePrefix && s.keys[1] === second,
     );
     if (chord) {
       return { kind: "action", action: chord.action, clearPrefix: true };
@@ -357,7 +385,9 @@ export function matchShellShortcut(
     return { kind: "prefix", key: event.key };
   }
 
-  const single = singleShellShortcuts.find((s) => s.keys[0] === event.key);
+  const single = singleShellShortcuts.find(
+    (s) => used(s) && s.keys[0] === event.key,
+  );
   if (single) {
     return { kind: "action", action: single.action, clearPrefix: true };
   }

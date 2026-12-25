@@ -22,9 +22,9 @@ in one folder; no root, DNS or server needed.
   Compose plugin, usable by your user (the `docker` group, or rootless Docker).
 - Docker Compose 2.24 or newer, about 2 GB of memory for Docker and 5 GB of
   free disk: the images take about 3 GB.
-- **A language model**: an API key for a cloud provider (OpenAI, Anthropic,
-  Google, Azure, Bedrock…) or a local model server (Ollama, LM Studio, vLLM)
-  to connect after sign-in.
+- **A language model**, for Work & Spaces: an API key for a cloud provider
+  (OpenAI, Anthropic, Google, Azure, Bedrock…) or a local model server (Ollama,
+  LM Studio, vLLM) to connect after sign-in.
 
 ## Start
 
@@ -67,14 +67,14 @@ prints it.
 
 Sign in with the printed email and password.
 
-1. **Connect a language model:** until a model is connected, Lictory shows the
-   instance setup screen. Open **Admin console → AI providers**
-   (`http://localhost/admin/ai`), choose a cloud provider or a local model such
-   as Ollama, run **Test before saving**, then **Save**
-   ([AI providers](/self-hosting/ai-providers)).
-2. **Create your first project:** choose your handle and let guided setup
-   create your first project. [Getting started](/getting-started) walks from a
-   first proposal and agent to a merged pull request and Done.
+1. **Create your organization and first project:** choose your handle and answer
+   what you will use Lictory for. [Getting started](/getting-started) has a path
+   for each answer.
+2. **Connect a language model** (for Work & Spaces): when Lictory asks, open
+   **Admin console → AI providers** (`http://localhost/admin/ai`), choose a cloud
+   provider or a local model such as Ollama, run **Test before saving**, then
+   **Save** ([AI providers](/self-hosting/ai-providers)). The Factory alone needs
+   none.
 3. **Invite people:** invitations land in the Mailpit inbox; open the link in
    another browser (or a private window) to join as that person.
 

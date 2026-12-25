@@ -39,6 +39,7 @@ import {
   briefingLine,
   isBriefing,
 } from "@lictory/platform/components/factory/briefing-summary";
+import { sentBackParts } from "@lictory/platform/components/factory/sent-back";
 import {
   AgentAvatar,
   PersonAvatar,
@@ -60,7 +61,11 @@ export type TranscriptItem =
   | { kind: "tool"; call: SessionEventRow; result: SessionEventRow | null };
 
 // Pairs tool calls with their results; everything else stays in order.
-export function transcriptItems(events: readonly SessionEventRow[]) {
+export function transcriptItems(
+  events: readonly SessionEventRow[],
+  // The error shown under the transcript as its outcome.
+  outcome?: string,
+) {
   const results = new Map<string, SessionEventRow>();
   for (const event of events)
     if (event.type === "tool_result") {
@@ -72,7 +77,7 @@ export function transcriptItems(events: readonly SessionEventRow[]) {
   const items: TranscriptItem[] = [];
   // A failed run reports its error, then the status that ends it with the
   // same words: the error is shown once.
-  const errors = new Set<string>();
+  const errors = new Set(outcome ? [outcome] : []);
   for (const event of events) {
     const message = str((event.data as Data).message).trim();
     if (event.type === "error" && message) errors.add(message);
@@ -117,6 +122,7 @@ export const TranscriptRow = memo(function TranscriptRow({
   switch (event.type) {
     case "user_message": {
       const name = str(data.authorName) || memberName(str(data.authorId));
+      const { words, lines } = sentBackParts(str(data.text));
       return (
         <div className="flex justify-end gap-2 py-1">
           <div className="max-w-[85%] rounded-2xl rounded-tr-md bg-muted px-3.5 py-2">
@@ -125,8 +131,27 @@ export const TranscriptRow = memo(function TranscriptRow({
               {str(data.viaAgent) && ` via ${str(data.viaAgent)}`}
             </div>
             <div className="text-[13px] leading-6 whitespace-pre-wrap">
-              {str(data.text)}
+              {words}
             </div>
+            {lines.length > 0 && (
+              <ul
+                aria-label="The lines this is about"
+                className="mt-2 space-y-1.5 border-t pt-2 text-xs leading-5"
+              >
+                {lines.map(({ where, quote }, index) => (
+                  <li key={index}>
+                    <span className="block wrap-anywhere text-muted-foreground">
+                      {where}
+                    </span>
+                    {quote && (
+                      <code className="block font-mono wrap-anywhere">
+                        {quote}
+                      </code>
+                    )}
+                  </li>
+                ))}
+              </ul>
+            )}
           </div>
           <PersonAvatar
             person={{ id: str(data.authorId) || name, name }}

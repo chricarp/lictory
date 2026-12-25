@@ -1,8 +1,7 @@
 import { useMemo } from "react";
-import { Bot, Factory, Play, Plus, Server } from "lucide-react";
+import { Bot, Plus, Server } from "lucide-react";
 import { sessionTitle } from "@lictory/core/factory/entities";
 import { useWorkspace } from "@lictory/platform/components/workspace/provider";
-import { useShell } from "@lictory/platform/components/workspace/shell";
 import {
   SidebarLink,
   useNavActive,
@@ -15,47 +14,48 @@ import type {
 } from "@lictory/platform/components/shell/nav-registry";
 import { factoryPaths } from "@lictory/platform/components/factory/paths";
 import { activeStatuses } from "@lictory/platform/components/factory/labels";
-import { useSessionStateOf } from "@lictory/platform/components/factory/parts";
+import {
+  useSessionHref,
+  useSessionStateOf,
+} from "@lictory/platform/components/factory/parts";
 import { SessionStateChip } from "@lictory/platform/components/shell/session-chip";
 import { useFactory } from "@lictory/platform/components/factory/store";
 import { agentsWaitingLabel } from "@lictory/platform/components/factory/overview-blocks";
 import { useWaitingOnYou } from "@lictory/platform/components/workspace/inbox";
 import { waitingGroup } from "@lictory/platform/components/shell/home/derive";
 
-// The Factory in the shell (components/shell/nav-registry.tsx): its sidebar
-// section, badge and palette entries (its Home cards are Home's own,
-// components/shell/home/agent-cards.tsx). The shell owns their
-// placement; these own what they show. Everything reads the Factory's
-// synchronized queries (one subscription, shared by Zero).
+// The Factory in the shell (components/shell/nav-registry.tsx): who does the
+// work and where, and its palette entries. What the agents are doing is on
+// Home and on each work item. Everything reads the Factory's synchronized
+// queries (one subscription, shared by Zero).
 
-// One row: the Factory page's own tabs lead to its agents and runners, so
-// the sidebar does not repeat them.
-function FactorySection({ badge }: NavSectionProps) {
+function AgentsSection({ badge }: NavSectionProps) {
   const { organization } = useWorkspace();
   const active = useNavActive();
-  const overview = factoryPaths.overview(organization.slug);
+  const org = organization.slug;
   return (
     <SidebarLink
-      href={overview}
-      active={active(overview)}
-      icon={<Factory />}
+      href={factoryPaths.agents(org)}
+      active={
+        active(factoryPaths.agents(org)) || active(factoryPaths.sessions(org))
+      }
+      icon={<Bot />}
       badge={badge}
     >
-      Factory
+      Agents
     </SidebarLink>
   );
 }
 
-export const factorySection: NavSection = {
-  id: "factory",
-  label: "Factory",
-  icon: Factory,
-  href: factoryPaths.overview,
+export const agentsSection: NavSection = {
+  id: "agents",
+  label: "Agents",
+  icon: Bot,
+  href: factoryPaths.agents,
+  part: "factory",
   // What agents ask me (a decision or my next message), as a dot: the
   // Inbox's count already holds it (one number for what waits on me,
-  // everywhere), so the Factory only says which part of that number is
-  // here, counted as the Inbox's "Agents waiting on you" and the overview's
-  // "Waiting on you" count it, one row per request.
+  // everywhere), so this only says which part of that number is here.
   useBadge: () => {
     const waiting = useWaitingOnYou();
     const agents = waiting.filter(
@@ -64,19 +64,41 @@ export const factorySection: NavSection = {
     const dot = agentsWaitingLabel(agents, waiting.length);
     return dot ? { count: 0, label: "", dot, tone: "quiet" } : null;
   },
-  Section: FactorySection,
+  Section: AgentsSection,
 };
 
-// Jump to a session (active ones first) or to the agents, or start the
-// factory's own actions: a session, a runner, an agent.
+function MachinesSection() {
+  const { organization } = useWorkspace();
+  const active = useNavActive();
+  const href = factoryPaths.machines(organization.slug);
+  return (
+    <SidebarLink href={href} active={active(href)} icon={<Server />}>
+      Machines
+    </SidebarLink>
+  );
+}
+
+export const machinesSection: NavSection = {
+  id: "machines",
+  label: "Machines",
+  icon: Server,
+  href: factoryPaths.machines,
+  part: "factory",
+  follows: true,
+  Section: MachinesSection,
+};
+
+// Jump to what an agent works on (active first) or to an agent, or set up
+// another agent or machine.
 export const factoryPalette: PaletteProvider = {
   id: "factory",
-  group: "Factory",
+  part: "factory",
+  group: "Agents",
   useEntries: () => {
     const { organization } = useWorkspace();
-    const { openStartSession } = useShell();
     const { sessions, agents, agentById } = useFactory();
     const stateOf = useSessionStateOf();
+    const sessionHref = useSessionHref();
     return useMemo(() => {
       const org = organization.slug;
       const active = new Set(activeStatuses);
@@ -91,8 +113,8 @@ export const factoryPalette: PaletteProvider = {
         hint: agentById.get(s.agentId)?.name ?? "Agent",
         chip: <SessionStateChip state={stateOf(s, agentById.get(s.agentId))} />,
         icon: <Bot className="size-4" />,
-        keywords: `agent session ${agentById.get(s.agentId)?.name ?? ""}`,
-        href: factoryPaths.session(org, s.id),
+        keywords: `agent task ${agentById.get(s.agentId)?.name ?? ""}`,
+        href: sessionHref(s),
       }));
       for (const agent of agents)
         if (!agent.archivedAt)
@@ -101,40 +123,26 @@ export const factoryPalette: PaletteProvider = {
             label: agent.name,
             hint: "Agent",
             icon: <Bot className="size-4" />,
-            keywords: "agent factory",
+            keywords: "agent",
             href: factoryPaths.agent(org, agent.id),
           });
       entries.push(
         {
-          id: "factory-start-session",
-          label: "Start agent session",
-          icon: <Play className="size-4" />,
-          keywords: "new run agent session factory implement",
-          run: () => openStartSession(),
-        },
-        {
-          id: "factory-add-runner",
-          label: "Add runner",
+          id: "add-machine",
+          label: "Connect a machine",
           icon: <Server className="size-4" />,
-          keywords: "new runner machine connect install factory",
-          href: `${factoryPaths.runners(org)}?add=1`,
+          keywords: "add new machine computer server install",
+          href: factoryPaths.addMachine(org),
         },
         {
-          id: "factory-new-agent",
+          id: "new-agent",
           label: "New agent",
           icon: <Plus className="size-4" />,
-          keywords: "create agent factory",
-          href: `${factoryPaths.agents(org)}?new=1`,
+          keywords: "create add agent",
+          href: factoryPaths.newAgent(org),
         },
       );
       return entries;
-    }, [
-      sessions,
-      agents,
-      agentById,
-      organization.slug,
-      stateOf,
-      openStartSession,
-    ]);
+    }, [sessions, agents, agentById, organization.slug, stateOf, sessionHref]);
   },
 };

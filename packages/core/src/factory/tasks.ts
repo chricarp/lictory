@@ -173,7 +173,8 @@ async function taskPlace(tx: Tx, organizationId: string, projectId: string) {
         eq(s.projectWorkItemType.organizationId, organizationId),
         eq(s.projectWorkItemType.projectId, projectId),
       ),
-    );
+    )
+    .orderBy(s.workItemType.position);
   const plain = types
     .filter((t) => !t.hasSpecification && !t.archivedAt)
     .sort(

@@ -92,6 +92,7 @@ import {
   StatusIcon,
 } from "@lictory/platform/components/items/status";
 import { TypeIcon } from "@lictory/platform/components/items/icons";
+import { useWorkStates } from "@lictory/platform/components/items/work-states";
 import { PriorityIcon } from "@lictory/platform/components/items/properties";
 import { ColorDot } from "@lictory/platform/components/items/labels";
 import { PageHeader } from "@lictory/platform/components/shell/page-header";
@@ -156,7 +157,7 @@ export function IssueList({
   allowEpicFilter?: boolean;
   header?: ReactNode;
   summary?: ReactNode;
-  groupBy?: "status" | "refinement" | "lifecycle" | "review";
+  groupBy?: "status" | "turn" | "refinement" | "lifecycle" | "review";
   // Review grouping: which open reviews count. A personal queue groups by the
   // reviews asked of the viewer, not every review the item is waiting on.
   reviewFilter?: (review: WorkItem["reviews"][number]) => boolean;
@@ -193,7 +194,7 @@ export function IssueList({
   // Filters, sort, grouping and the archived toggle are URL state.
   const searchParams = useSearchParams();
   const pathname = usePathname();
-  const defaultGroup = !compact;
+  const defaultGroup = !compact || groupBy === "turn";
   const state = useMemo(
     () => readListState(searchParams, defaultGroup),
     [searchParams, defaultGroup],
@@ -286,6 +287,13 @@ export function IssueList({
     ? items.find((i) => i.id === previewed.itemId)
     : undefined;
   const pageCounts = useItemPageCounts();
+  const planned = organization.parts.work;
+  const one = planned ? "item" : "task";
+  const states = useWorkStates(
+    project?.id,
+    items,
+    capabilities.changeProperties,
+  );
   const projectById = useMemo(
     () => new Map(projects.map((p) => [p.id, p])),
     [projects],
@@ -347,7 +355,16 @@ export function IssueList({
       items: WorkItem[];
     }[]
   >(() => {
-    if (!group) return [{ key: "all", items: visible }];
+    if (!group || (groupBy === "turn" && !states.ready))
+      return [{ key: "all", items: visible }];
+    if (groupBy === "turn")
+      return turnGroups
+        .map(({ turn, label }) => ({
+          key: turn,
+          label,
+          items: visible.filter((item) => states.turns.get(item.id) === turn),
+        }))
+        .filter((g) => g.items.length);
     if (groupBy === "lifecycle" && project)
       return lifecycleStages
         .map((stage) => ({
@@ -425,7 +442,16 @@ export function IssueList({
           ]
         : []),
     ];
-  }, [group, groupBy, reviewFilter, visible, delivery, project, categoryFor]);
+  }, [
+    group,
+    groupBy,
+    reviewFilter,
+    visible,
+    delivery,
+    project,
+    categoryFor,
+    states,
+  ]);
   const order = useMemo(() => groups.flatMap((g) => g.items), [groups]);
   const orderedIds = useMemo(
     () => uniqueOrder(order.map((item) => item.id)),
@@ -752,8 +778,8 @@ export function IssueList({
           ref={searchButtonRef}
           type="button"
           className="inline-flex size-7 shrink-0 items-center justify-center rounded-md text-muted-foreground focus-ring transition-[background-color,color] duration-100 ease-out outline-none hover:bg-muted hover:text-foreground"
-          aria-label={searchOpen ? "Close item search" : "Search items"}
-          title={searchOpen ? "Close search (Esc)" : "Search items"}
+          aria-label={searchOpen ? `Close ${one} search` : `Search ${one}s`}
+          title={searchOpen ? "Close search (Esc)" : `Search ${one}s`}
           aria-expanded={searchOpen}
           aria-controls={searchInputId}
           onClick={() => {
@@ -808,6 +834,7 @@ export function IssueList({
         )}
       >
         <FilterPanel
+          planned={planned}
           filters={filters}
           setFilters={setFilters}
           epics={allowEpicFilter ? epics : []}
@@ -890,7 +917,9 @@ export function IssueList({
                 ? "refinement"
                 : groupBy === "review"
                   ? "review"
-                  : "status"}
+                  : groupBy === "turn"
+                    ? "who acts next"
+                    : "status"}
           </label>
           {showArchivedToggle && (
             <label className="flex items-center gap-2 px-2 py-1.5 text-[13px]">
@@ -976,7 +1005,7 @@ export function IssueList({
                     e.stopPropagation();
                     closeSearch();
                   }}
-                  placeholder="Search items…"
+                  placeholder={`Search ${one}s…`}
                   aria-label="Filter by title or identifier"
                   className="h-7 w-full min-w-0 rounded-md bg-muted/70 pr-2 pl-7 text-xs focus-ring-inset outline-none placeholder:text-placeholder focus:bg-muted touch:text-base"
                 />
@@ -995,7 +1024,8 @@ export function IssueList({
           meta={
             <>
               <span className="tabular-nums">
-                {visible.length} {visible.length === 1 ? "item" : "items"}
+                {visible.length} {one}
+                {visible.length === 1 ? "" : "s"}
               </span>
               {header}
             </>
@@ -1195,7 +1225,7 @@ export function IssueList({
             }
             title={
               activeFilterCount || filters.search
-                ? "No matching items"
+                ? `No matching ${one}s`
                 : emptyTitle
             }
             action={
@@ -1215,7 +1245,7 @@ export function IssueList({
                   }
                 >
                   <Plus className="size-3.5" />{" "}
-                  {createIntent === "proposal" ? "New proposal" : "New item"}{" "}
+                  {createIntent === "proposal" ? "New proposal" : `New ${one}`}{" "}
                   {singleKey && <Kbd>C</Kbd>}
                 </Button>
               ) : undefined
@@ -1251,18 +1281,22 @@ export function IssueList({
                             Est.
                           </span>
                         )}
-                        <span
-                          className="mr-3 w-36 @min-[65rem]/frame:w-52"
-                          title="Reviews and discussions of the current revision"
-                        >
-                          Review
-                        </span>
-                        <span
-                          className="w-16 @min-[65rem]/frame:w-24"
-                          title="Readiness checks that pass"
-                        >
-                          Checks
-                        </span>
+                        {planned && (
+                          <>
+                            <span
+                              className="mr-3 w-36 @min-[65rem]/frame:w-52"
+                              title="Reviews and discussions of the current revision"
+                            >
+                              Review
+                            </span>
+                            <span
+                              className="w-16 @min-[65rem]/frame:w-24"
+                              title="Readiness checks that pass"
+                            >
+                              Checks
+                            </span>
+                          </>
+                        )}
                         <span className="sr-only">Assignee</span>
                         <span className="w-7" />
                         <span className="hidden w-14 text-right sm:block">
@@ -1310,6 +1344,9 @@ export function IssueList({
                       preview={compact ? previewTarget : undefined}
                       pages={pageCounts.get(item.id)}
                       showEstimate={showEstimate}
+                      planned={planned}
+                      showWork={states.rows.size > 0}
+                      work={states.rows.get(item.id)}
                       menu={itemMenu}
                       menuTarget={menuTargets.has(item.id)}
                       measure={measure}
@@ -1359,6 +1396,7 @@ function Chip({
 }
 
 function FilterPanel({
+  planned,
   filters,
   setFilters,
   epics,
@@ -1368,6 +1406,8 @@ function FilterPanel({
   labels,
   milestones,
 }: {
+  // Off for a Factory's tasks: nothing about them is refined or reviewed.
+  planned: boolean;
   filters: Filters;
   setFilters: (fn: (f: Filters) => Filters) => void;
   epics: WorkItem[];
@@ -1543,8 +1583,8 @@ function FilterPanel({
       {(
         [
           "status",
-          "refinement",
-          ...(types.length > 1 ? (["type"] as const) : []),
+          ...(planned ? (["refinement"] as const) : []),
+          ...(planned && types.length > 1 ? (["type"] as const) : []),
           ...(teams.length || filters.team?.length ? (["team"] as const) : []),
           "priority",
           "assignee",
@@ -1562,6 +1602,20 @@ function FilterPanel({
           )}
         </DropdownItem>
       ))}
+      {planned && <ReviewFilters filters={filters} setFilters={setFilters} />}
+    </div>
+  );
+}
+
+function ReviewFilters({
+  filters,
+  setFilters,
+}: {
+  filters: Filters;
+  setFilters: (fn: (f: Filters) => Filters) => void;
+}) {
+  return (
+    <>
       <div className="my-1 border-t" />
       <label className="flex items-center gap-2 px-2 py-1.5 text-[13px]">
         <Checkbox
@@ -1581,9 +1635,18 @@ function FilterPanel({
         />{" "}
         Review outstanding
       </label>
-    </div>
+    </>
   );
 }
+
+// A Factory's tasks, by who has to act for them to go on.
+const turnGroups = [
+  { turn: "you", label: "Needs you" },
+  { turn: "agent", label: "Working" },
+  { turn: "others", label: "Waiting for someone else" },
+  { turn: "over", label: "Done" },
+  { turn: "nobody", label: "Nobody is on it" },
+] as const;
 
 const phoneQuery = "(max-width: 39.99rem)";
 function subscribePhone(onChange: () => void) {

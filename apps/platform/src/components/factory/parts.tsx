@@ -1,11 +1,12 @@
 import { useCallback, useEffect, useState, type ReactNode } from "react";
-import { Factory, GitPullRequest, Repeat } from "lucide-react";
+import { Bot, GitPullRequest, Repeat } from "lucide-react";
 import {
   sessionTitle,
   waitsForRunner,
   type AgentEntity,
   type SessionEntity,
 } from "@lictory/core/factory/entities";
+import { paths } from "@lictory/core/lib/paths";
 import { identifier, relativeTime } from "@lictory/core/lib/work-items";
 import { cn } from "@lictory/core/lib/utils";
 import { Tooltip } from "@lictory/ui/tooltip";
@@ -32,8 +33,8 @@ import {
   sessionDuration,
 } from "@lictory/platform/components/factory/overview-blocks";
 
-// Pieces shared by the Factory's pages: the page frame (one header with the
-// Factory's tabs), who started a session, its state and its row.
+// Pieces shared by the pages about agents: the page frame, who started a
+// session, its state and its row.
 
 // How long a session has run, kept current while it runs: the timer counts
 // up each second instead of showing the time the page was first drawn.
@@ -50,59 +51,75 @@ export function useSessionDuration(
   return session ? sessionDuration(session, moving ? now : undefined) : null;
 }
 
+// The frame of the pages about agents and machines: one header and a
+// centred column.
 export function FactoryPage({
+  title,
+  icon,
   meta,
   description,
+  tabs,
   actions,
   children,
 }: {
-  // One quiet line of counts in the header: "2 running · 1 queued".
+  title: string;
+  icon: ReactNode;
+  // One quiet line of counts in the header: "2 of 3 online".
   meta?: ReactNode;
   // What the page is for, behind the header's info button.
   description?: string;
+  tabs?: ReactNode;
   actions?: ReactNode;
   children: ReactNode;
 }) {
-  const { organization } = useWorkspace();
-  const org = organization.slug;
-  const tabs = (
-    <PageLinkTabs
-      label="Factory"
-      tabs={[
-        {
-          href: factoryPaths.overview(org),
-          label: "Overview",
-          exact: true,
-        },
-        { href: factoryPaths.sessions(org), label: "Sessions", exact: true },
-        { href: factoryPaths.agents(org), label: "Agents" },
-        { href: factoryPaths.runners(org), label: "Runners" },
-      ]}
-    />
-  );
   return (
     <div className="flex h-full min-h-0 flex-col">
       <PageHeader
-        title="Factory"
-        icon={<Factory />}
+        title={title}
+        icon={icon}
         description={description}
         meta={meta}
-        tabs={<div className="max-sm:hidden">{tabs}</div>}
+        tabs={tabs && <div className="max-sm:hidden">{tabs}</div>}
         actions={actions}
-        // New agent, Add runner: on phones the page's create replaces the
-        // shell's "+".
+        // On phones the page's own create replaces the shell's "+".
         ownCreate={!!actions}
       />
       {/* Phones: the header keeps the title; the tabs get their own row. */}
-      <div className="flex h-10 shrink-0 items-center border-b px-2 sm:hidden">
-        {tabs}
-      </div>
+      {tabs && (
+        <div className="flex h-10 shrink-0 items-center border-b px-2 sm:hidden">
+          {tabs}
+        </div>
+      )}
       <div className="min-h-0 flex-1 overflow-y-auto">
         <div className="mx-auto w-full max-w-5xl space-y-6 px-4 pt-6 pb-16 sm:px-8">
           {children}
         </div>
       </div>
     </div>
+  );
+}
+
+// Agents: who they are, and everything they worked on.
+export function AgentsPage(
+  props: Omit<Parameters<typeof FactoryPage>[0], "title" | "icon" | "tabs">,
+) {
+  const { organization } = useWorkspace();
+  const org = organization.slug;
+  return (
+    <FactoryPage
+      title="Agents"
+      icon={<Bot />}
+      tabs={
+        <PageLinkTabs
+          label="Agents"
+          tabs={[
+            { href: factoryPaths.agents(org), label: "Team", exact: true },
+            { href: factoryPaths.sessions(org), label: "Activity" },
+          ]}
+        />
+      }
+      {...props}
+    />
   );
 }
 
@@ -221,6 +238,28 @@ export function useItemKey() {
   );
 }
 
+// Where a session is read: on its work item's page, or on its own when it
+// works on none (a question in a conversation, a responsibility's run).
+export function useSessionHref() {
+  const { items, projects, organization } = useWorkspace();
+  return useCallback(
+    (session: Pick<SessionEntity, "id" | "workItemId">) => {
+      const item =
+        session.workItemId && items.find((i) => i.id === session.workItemId);
+      const project = item && projects.find((p) => p.id === item.projectId);
+      return project
+        ? paths.item(
+            organization.slug,
+            project.key,
+            identifier(project, item.number),
+            new URLSearchParams({ tab: "activity", session: session.id }),
+          )
+        : factoryPaths.session(organization.slug, session.id);
+    },
+    [items, projects, organization.slug],
+  );
+}
+
 // A session's title without the item key its row already shows
 // ("PAY-6: Refund retries" beside PAY-6 reads "Refund retries").
 export function titleBeside(title: string, key: string | undefined) {
@@ -274,7 +313,7 @@ export function SessionRow({
   showOutcome?: boolean;
   log?: boolean;
 }) {
-  const { organization } = useWorkspace();
+  const href = useSessionHref()(session);
   const stateOf = useSessionStateOf();
   const itemKey = useItemKey();
   const pullRequest = Boolean(session.pullRequestId ?? session.pullRequestUrl);
@@ -285,7 +324,7 @@ export function SessionRow({
     return (
       <ListRow
         className="max-sm:[&>time]:hidden"
-        href={factoryPaths.session(organization.slug, session.id)}
+        href={href}
         leading={agent ? <AgentAvatar agent={agent} size={20} /> : undefined}
         identifier={key}
         title={titleBeside(session.title, key)}
@@ -336,7 +375,7 @@ export function SessionRow({
     <ListRow
       // Phones keep the title: the time gives way.
       className="max-sm:[&>time]:hidden"
-      href={factoryPaths.session(organization.slug, session.id)}
+      href={href}
       leading={agent ? <AgentAvatar agent={agent} size={20} /> : undefined}
       identifier={key}
       title={titleBeside(session.title, key)}

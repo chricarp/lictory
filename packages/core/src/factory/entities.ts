@@ -209,7 +209,7 @@ export function runnerWait(
   const offered = fleetAgentOf(runner, agent);
   if (!offered)
     return {
-      text: "No fleet offers this session's agent any more. Choose another on the agent's page.",
+      text: "No machine offers this session's agent any more. Choose another on the agent's page.",
       until: null,
     };
   if (offered.wait) return offered.wait;

@@ -31,6 +31,10 @@ export type MergeCandidate = {
   // its Definition of Done: no reported check is then no evidence, and the
   // merge waits for CI as Autopilot does.
   ciRequired?: boolean;
+  // A person decided to merge a commit the host reported no checks for
+  // (`mergeCodePullRequest`'s `withoutChecks`). Lifts that blocker only:
+  // failing and running checks still hold the merge.
+  withoutChecks?: boolean;
   // What the fleet that made it still requires of a person (`fleetRequires`).
   fleetBlocker?: string | null;
 };
@@ -66,7 +70,7 @@ export function mergeBlockers(pr: MergeCandidate): string[] {
     );
   if (pr.checks.state === "failure") blockers.push("Checks are failing.");
   if (pr.checks.state === "pending") blockers.push("Checks are still running.");
-  if (pr.checks.state === "none" && pr.ciRequired)
+  if (pr.checks.state === "none" && pr.ciRequired && !pr.withoutChecks)
     blockers.push(
       "The Definition of Done requires CI to pass, and the code host has reported no checks for this commit yet.",
     );

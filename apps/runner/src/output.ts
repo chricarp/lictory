@@ -16,7 +16,7 @@ export const EXIT = {
 
 // What a runner whose credential the server refused says before it exits.
 export const REVOKED_MESSAGE = (config: { name: string; url: string }) =>
-  `The server refused this runner's credential: ${config.name} was removed or revoked in Factory → Runners. ` +
+  `The server refused this runner's credential: ${config.name} was removed or revoked in Machines. ` +
   `Create a token there, run \`lictory-runner register --url ${config.url} --token <token> --force\`, then start again. ` +
   `It exits so its service does not restart it (code ${EXIT.needsPerson}; 0 under launchd).`;
 

@@ -369,18 +369,10 @@ test("channels and the factory meet WCAG 2.2 AA automated checks", async ({
   await settled(page);
   await expectNoAccessibilityViolations(page, "channel");
 
-  // No runner yet: the Factory lists its agents and says which one waits
-  // for a runner; then its agents and runners.
-  await page.goto(paths.factory(seeded.slug));
-  await expect(
-    page.getByRole("region", { name: "Agents" }).getByText("No runner online"),
-  ).toBeVisible();
-  await expect(page.getByRole("heading", { level: 1 })).toHaveCount(1);
-  await settled(page);
-  await expectNoAccessibilityViolations(page, "factory without a runner");
+  // The agents, and no machine for them yet.
   for (const [tab, text] of [
     ["agents", "Forge"],
-    ["runners", "No runners yet"],
+    ["machines", "No machine connected"],
   ] as const) {
     await page.goto(`${paths.factory(seeded.slug)}/${tab}`);
     await expect(page.getByText(text, { exact: true })).toBeVisible();
@@ -630,25 +622,18 @@ test("a code pull request and a space page meet WCAG 2.2 AA automated checks", a
   await settled(page);
   await expectNoAccessibilityViolations(page, "code index");
   await pull.first().click();
+  // It opens in the Changes of the item it is about.
   await expect(
-    page.getByRole("heading", { name: "AXC-1: partial refunds" }),
+    page.getByRole("heading", { name: "Pull request #1" }),
   ).toBeVisible();
-  await settled(page);
-  await expectNoAccessibilityViolations(page, "code pull request");
-  await page.getByRole("tab", { name: "Files changed" }).click();
   await expect(page.getByText("src/refunds.ts").first()).toBeVisible();
   await settled(page);
-  await expectNoAccessibilityViolations(page, "code pull request files");
-
-  // The item the pull request delivers, with its Code panel.
-  await page.goto(seeded.itemPath(1));
-  await expect(
-    page.locator("[data-item-code]").getByRole("link", {
-      name: /AXC-1: partial refunds/,
-    }),
-  ).toBeVisible({ timeout: 30_000 });
-  await settled(page);
-  await expectNoAccessibilityViolations(page, "item with a pull request");
+  await expectNoAccessibilityViolations(page, "item changes");
+  for (const tab of ["Activity", "Overview"]) {
+    await page.getByRole("tab", { name: tab }).click();
+    await settled(page);
+    await expectNoAccessibilityViolations(page, `item ${tab.toLowerCase()}`);
+  }
 
   const space = await createSpace(seeded, "Payments handbook");
   const runbook = await createPage(seeded, space, "Refund runbook", [

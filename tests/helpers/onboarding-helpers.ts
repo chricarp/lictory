@@ -49,13 +49,17 @@ export async function createWorkspace(
       page.getByRole("heading", { name: "Proposals", exact: true }),
     ).toBeVisible();
     await expect(
-      page.getByRole("button", { name: "Create work item", exact: true }),
+      page.getByRole("button", { name: "New", exact: true }).first(),
     ).toBeVisible();
   }
 }
 
-/** Setup continues with the people step. */
+/** Setup asks what Lictory is used for (both parts), then who joins. */
 export async function configureFirstProject(page: Page) {
+  await expect(
+    page.getByRole("heading", { name: "What will you use Lictory for?" }),
+  ).toBeVisible();
+  await page.getByRole("button", { name: "Continue", exact: true }).click();
   await expect(
     page.getByRole("heading", { name: /^Invite people to / }),
   ).toBeVisible();

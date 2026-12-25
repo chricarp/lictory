@@ -365,7 +365,7 @@ computer. It is behind `LICTORY_DESKTOP_RUNNER=1` until the runner ships
 inside the package; with the flag, **Settings › Personal runner (preview)**
 shows it. No package includes the binary yet, and the section says so: to
 run agents on the computer today, the person installs the runner from
-**Factory › Runners › Add runner**, which runs on its own; to drive that
+**Machines › Connect a machine**, which runs on its own; to drive that
 binary from the app, they start it with `LICTORY_RUNNER_PATH`.
 
 Implemented here, without depending on the runner:

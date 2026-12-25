@@ -6,6 +6,8 @@
 // notify in the app and by email; informational events notify in the app only;
 // noisy events (every revision) are off until someone opts in.
 
+import type { Part } from "@lictory/core/contracts/parts";
+
 export const notificationCategories = [
   "review",
   "discussion",
@@ -31,6 +33,20 @@ export const categoryLabels: Record<NotificationCategory, string> = {
   organization: "Organization",
 };
 
+// The part of Lictory a category belongs to; null for what both parts share.
+// An organization with the part off is not told about it.
+export const categoryParts: Record<NotificationCategory, Part | null> = {
+  review: "work",
+  discussion: "work",
+  suggestions: "work",
+  delivery: null,
+  iterations: null,
+  pages: "work",
+  agents: "factory",
+  channels: "work",
+  organization: null,
+};
+
 type Definition = {
   category: NotificationCategory;
   label: string;
@@ -40,6 +56,8 @@ type Definition = {
   // Service notices every member receives in the app and by email, whatever
   // their preferences; not listed in notification settings.
   required?: true;
+  // Where the kind belongs to a part its category does not.
+  part?: Part;
 };
 
 export const notificationKinds = {
@@ -362,6 +380,7 @@ export const notificationKinds = {
       "The code host refused or never received a branch, pull request, comment or merge you asked for.",
     inApp: true,
     email: true,
+    part: "factory",
   },
 } as const satisfies Record<string, Definition>;
 
@@ -369,6 +388,10 @@ export type NotificationKind = keyof typeof notificationKinds;
 export const notificationKindList = Object.keys(
   notificationKinds,
 ) as NotificationKind[];
+export function partOfKind(kind: NotificationKind): Part | null {
+  const definition: Definition = notificationKinds[kind];
+  return definition.part ?? categoryParts[definition.category];
+}
 export function isNotificationKind(kind: string): kind is NotificationKind {
   return kind in notificationKinds;
 }

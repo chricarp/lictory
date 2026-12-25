@@ -15,7 +15,13 @@ import {
   DrawerContent,
   DrawerTitle,
 } from "@ui-sdk/react/drawer";
-import { Menu as MenuIcon, Plus, Search } from "lucide-react";
+import {
+  Bot,
+  Lightbulb,
+  Menu as MenuIcon,
+  Search,
+  SquarePen,
+} from "lucide-react";
 import { toast as toastManager } from "@lictory/ui/toast";
 import { popupContainer } from "@lictory/ui/popup";
 import { Button } from "@lictory/ui/button";
@@ -69,6 +75,10 @@ import {
   Sidebar,
   type SidebarUser,
 } from "@lictory/platform/components/shell/sidebar";
+import {
+  PhoneNew,
+  type NewAction,
+} from "@lictory/platform/components/shell/new-menu";
 import { UnreadProvider } from "@lictory/platform/components/shell/unread";
 import { AnnouncerProvider } from "@lictory/platform/components/shell/announcer";
 import {
@@ -98,6 +108,10 @@ const loadStartSession = () =>
   import("@lictory/platform/components/factory/start-session").then(
     (m) => m.StartSessionDialog,
   );
+const loadNewTask = () =>
+  import("@lictory/platform/components/factory/new-task").then(
+    (m) => m.NewTaskDialog,
+  );
 const loadIntelligenceDock = () =>
   import("@lictory/platform/components/intelligence/dock/dock").then(
     (m) => m.IntelligenceDock,
@@ -112,6 +126,7 @@ const ShortcutsDialog = lazy(() =>
 const StartSessionDialog = lazy(() =>
   loadStartSession().then((m) => ({ default: m })),
 );
+const NewTaskDialog = lazy(() => loadNewTask().then((m) => ({ default: m })));
 // Always present, but never needed for the first paint.
 const IntelligenceDock = lazy(() =>
   loadIntelligenceDock().then((m) => ({ default: m })),
@@ -184,6 +199,7 @@ function ShellFrame({
     directory,
     capabilitiesIn,
   } = useWorkspace();
+  const parts = organization.parts;
   const pathname = usePathname();
   const router = useRouter();
   const [palette, setPalette] = useState<{ open: boolean; query: string }>({
@@ -195,10 +211,15 @@ function ShellFrame({
   const [startSession, setStartSession] = useState<{
     workItemId?: string;
   } | null>(null);
+  const [newTask, setNewTask] = useState(false);
   // The overlays unmount to close, before their dialog can hand focus back.
   const overlayOpener = useRef<Element | null>(null);
   const overlayOpen =
-    palette.open || create !== null || shortcutsOpen || startSession !== null;
+    palette.open ||
+    create !== null ||
+    shortcutsOpen ||
+    startSession !== null ||
+    newTask;
   useEffect(() => {
     if (overlayOpen) return;
     const opener = overlayOpener.current;
@@ -227,7 +248,10 @@ function ShellFrame({
       void loadCommandPalette();
       void loadQuickCreate();
       void loadShortcutsDialog();
-      void loadStartSession();
+      if (parts.factory) {
+        void loadStartSession();
+        void loadNewTask();
+      }
       setDockReady(true);
     };
     if (typeof requestIdleCallback === "function") {
@@ -236,7 +260,7 @@ function ShellFrame({
     }
     const timer = setTimeout(preload, 1500);
     return () => clearTimeout(timer);
-  }, []);
+  }, [parts.factory]);
   const toggleSidebar = useCallback(() => {
     restoreSidebarFocus.current = true;
     toggleSidebarPreference();
@@ -315,7 +339,6 @@ function ShellFrame({
     },
     [capabilitiesIn],
   );
-  const canCreate = canCreateIn(project?.id);
   const creatableProject = useMemo(
     () =>
       (project && canCreateIn(project.id) ? project : undefined) ??
@@ -336,8 +359,20 @@ function ShellFrame({
   });
   // Creation is authoring: every entry point (button, shortcut, palette)
   // funnels here so a person without the capability gets one clear message.
+  const openNewTask = useCallback(() => {
+    // On Home the field is already on the page.
+    const field = document.querySelector<HTMLElement>(
+      "[data-task-composer] textarea",
+    );
+    if (field) return field.focus();
+    overlayOpener.current ??= document.activeElement;
+    setShortcutsOpen(false);
+    setNewTask(true);
+  }, []);
   const openCreate = useCallback(
     (options?: QuickCreateOptions) => {
+      // Without Work, everything new is a task an agent starts on.
+      if (!parts.work) return openNewTask();
       const projectId = options?.projectId ?? project?.id;
       if (!canCreateIn(projectId))
         return toast(
@@ -374,6 +409,8 @@ function ShellFrame({
       });
     },
     [
+      parts.work,
+      openNewTask,
       project?.id,
       routeProject?.id,
       canCreateIn,
@@ -383,6 +420,7 @@ function ShellFrame({
       organization.id,
     ],
   );
+  const closeNewTask = useCallback(() => setNewTask(false), []);
   const openStartSession = useCallback((workItemId?: string) => {
     overlayOpener.current ??= document.activeElement;
     setStartSession({ workItemId });
@@ -425,13 +463,16 @@ function ShellFrame({
     singleKeyShortcuts,
     creatableProjectId: creatableProject?.id,
     organizationSlug: organization.slug,
+    parts,
     router,
+    openNewTask,
     openCreate,
     openPalette,
     closePalette,
     openShortcuts,
     closeShortcuts,
     toggleSidebar,
+    overlayOpen: false,
   });
   useEffect(() => {
     shortcutContext.current = {
@@ -440,13 +481,16 @@ function ShellFrame({
       singleKeyShortcuts,
       creatableProjectId: creatableProject?.id,
       organizationSlug: organization.slug,
+      parts,
       router,
+      openNewTask,
       openCreate,
       openPalette,
       closePalette,
       openShortcuts,
       closeShortcuts,
       toggleSidebar,
+      overlayOpen,
     };
   });
   useEffect(() => {
@@ -454,11 +498,13 @@ function ShellFrame({
       const ctx = shortcutContext.current;
       const match = matchShellShortcut(event, {
         singleKey: ctx.singleKeyShortcuts,
+        parts: ctx.parts,
         prefix: chordPrefix.current,
         now: Date.now(),
-        hasOpenDialog: Boolean(
-          document.querySelector('[role="dialog"], [role="alertdialog"]'),
-        ),
+        // A dialog still on its way already owns what is typed.
+        hasOpenDialog:
+          ctx.overlayOpen ||
+          !!document.querySelector('[role="dialog"], [role="alertdialog"]'),
         shortcutsOpen: ctx.shortcutsOpen,
       });
       if (match.kind === "prefix") {
@@ -476,6 +522,10 @@ function ShellFrame({
         case "open-palette":
           event.preventDefault();
           ctx.openPalette("");
+          return;
+        case "new-task":
+          event.preventDefault();
+          ctx.openNewTask();
           return;
         case "create-item":
           if (!ctx.creatableProjectId) return;
@@ -506,15 +556,78 @@ function ShellFrame({
       toast,
       openPalette,
       openCreate,
+      openNewTask,
       openStartSession,
       setCurrentItem,
       currentItem,
       project,
     }),
-    [toast, openPalette, openCreate, openStartSession, currentItem, project],
+    [
+      toast,
+      openPalette,
+      openCreate,
+      openNewTask,
+      openStartSession,
+      currentItem,
+      project,
+    ],
   );
-  const createHere = !!project && canCreate;
-  const onCreatePhone = createHere ? () => openCreate() : undefined;
+  // What New makes here: a task for an agent, a work item, or a choice of
+  // the two. In a Factory alone everything new is a task.
+  const canPropose =
+    parts.work &&
+    !!creatableProject &&
+    capabilitiesIn(creatableProject.id).editSpecifications &&
+    enabledTypes(delivery, creatableProject.id).some(
+      (type) => type.hasSpecification,
+    );
+  const creatableId = creatableProject?.id;
+  const newActions = useMemo<NewAction[]>(
+    () => [
+      ...(parts.factory
+        ? [
+            {
+              id: "task",
+              label: "New task",
+              description: "An agent starts on it now",
+              icon: <Bot />,
+              shortcut: "N",
+              run: openNewTask,
+            },
+          ]
+        : []),
+      ...(parts.work && creatableId
+        ? [
+            parts.factory && canPropose
+              ? {
+                  id: "proposal",
+                  label: "New proposal",
+                  description: "People agree on it first",
+                  icon: <Lightbulb />,
+                  shortcut: "C",
+                  run: () =>
+                    openCreate({ projectId: creatableId, intent: "proposal" }),
+                }
+              : {
+                  id: "item",
+                  label: "New item",
+                  description: "Goes to the backlog",
+                  icon: <SquarePen />,
+                  shortcut: "C",
+                  run: () => openCreate({ projectId: creatableId }),
+                },
+          ]
+        : []),
+    ],
+    [
+      parts.factory,
+      parts.work,
+      creatableId,
+      canPropose,
+      openNewTask,
+      openCreate,
+    ],
+  );
   const phoneChrome = useMemo<PhoneChrome>(
     () => ({
       claim: () => {
@@ -523,11 +636,9 @@ function ShellFrame({
       },
       leading: <PhoneMenuButton onMenu={() => setDrawer(true)} />,
       search: <PhoneSearch onSearch={() => openPalette()} />,
-      trailing: createHere ? (
-        <PhoneCreate onCreate={() => openCreate()} />
-      ) : null,
+      trailing: <PhoneNew actions={newActions} />,
     }),
-    [openPalette, openCreate, createHere],
+    [openPalette, newActions],
   );
   const me = directory.members.find((m) => m.id === userId);
   const sidebarUser = { ...user, image: me ? me.image : user.image };
@@ -535,7 +646,7 @@ function ShellFrame({
     <Sidebar
       compact={compact}
       user={sidebarUser}
-      onCreate={canCreate ? () => openCreate() : undefined}
+      newActions={newActions}
       onSearch={() => openPalette()}
       onCollapse={inDrawer ? undefined : toggleSidebar}
       sidebarId={sidebarId}
@@ -546,7 +657,7 @@ function ShellFrame({
   );
   return (
     <ShellContext value={shell}>
-      <DockProvider>
+      <DockProvider enabled={parts.work}>
         <title>{title}</title>
         <OrganizationBrand organization={organization} />
         <div className="flex h-dvh overflow-clip bg-sidebar text-foreground">
@@ -632,7 +743,7 @@ function ShellFrame({
                 <PhoneBar
                   onMenu={() => setDrawer(true)}
                   onSearch={() => openPalette()}
-                  onCreate={onCreatePhone}
+                  newActions={newActions}
                   place={
                     // Name where the person is: a space's pages belong to the
                     // space, not to the project the sidebar remembers.
@@ -666,7 +777,7 @@ function ShellFrame({
                 </PhoneChromeContext>
               </main>
             </div>
-            {dockReady && (
+            {dockReady && parts.work && (
               <Suspense fallback={null}>
                 <IntelligenceDock />
               </Suspense>
@@ -691,6 +802,7 @@ function ShellFrame({
             <QuickCreate options={create} onClose={() => setCreate(null)} />
           )}
           {shortcutsOpen && <ShortcutsDialog onClose={closeShortcuts} />}
+          {newTask && <NewTaskDialog onClose={closeNewTask} />}
           {startSession && (
             <StartSessionDialog
               key={startSession.workItemId ?? "none"}
@@ -720,9 +832,9 @@ function phonePlace(pathname: string, routeProject: string | undefined) {
     case "channels":
       return "Channels";
     case "factory":
-      return "Factory";
+      return pathname.split("/")[3] === "machines" ? "Machines" : "Agents";
     case "code":
-      return "Code";
+      return "Code changes";
     case "intelligence":
       return "Litto";
     case "search":
@@ -739,12 +851,12 @@ function phonePlace(pathname: string, routeProject: string | undefined) {
 function PhoneBar({
   onMenu,
   onSearch,
-  onCreate,
+  newActions,
   place,
 }: {
   onMenu: () => void;
   onSearch: () => void;
-  onCreate?: () => void;
+  newActions: readonly NewAction[];
   place: ReactNode;
 }) {
   return (
@@ -753,7 +865,7 @@ function PhoneBar({
       {place}
       <div className="ml-auto flex items-center gap-1">
         <PhoneSearch onSearch={onSearch} />
-        {onCreate && <PhoneCreate onCreate={onCreate} />}
+        <PhoneNew actions={newActions} />
         <LittoLauncher compact />
       </div>
     </div>
@@ -802,20 +914,6 @@ function PhoneSearch({ onSearch }: { onSearch: () => void }) {
       onClick={onSearch}
     >
       <Search className="size-4" />
-    </Button>
-  );
-}
-
-function PhoneCreate({ onCreate }: { onCreate: () => void }) {
-  return (
-    <Button
-      variant="ghost"
-      size="icon"
-      aria-label="Create"
-      className="size-8"
-      onClick={onCreate}
-    >
-      <Plus className="size-4" />
     </Button>
   );
 }

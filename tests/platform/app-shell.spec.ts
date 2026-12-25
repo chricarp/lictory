@@ -52,7 +52,7 @@ test.beforeAll(async () => {
     userId: owner.id,
     required: true,
   });
-  // In flight: Ada's started work.
+  // In progress: Ada's started work.
   const started = await seedItem(seeded, { type: "Task", title: startedTitle });
   await seeded.command({
     type: "updateWorkItem",
@@ -121,24 +121,27 @@ test("Home, the rail, the sections and the palette form one shell @smoke", async
     waiting.getByRole("link", { name: new RegExp(reviewTitle) }),
   ).toBeVisible();
   await expect(waiting).toContainText("Review requested");
-  const flight = page.getByRole("region", { name: "In flight" });
+  const moving = page.getByRole("region", { name: "In progress" });
   await expect(
-    flight.getByRole("link", { name: new RegExp(startedTitle) }),
+    moving.getByRole("link", { name: new RegExp(startedTitle) }),
   ).toBeVisible();
   // An empty section is not shown: nothing is ready to start here.
   await expect(
     page.getByRole("region", { name: "Ready to start" }),
   ).toBeHidden();
-  // A factory without code, runners, agents or channels starts with its
-  // setup, derived from its data: two people already belong to it and its
-  // work has started.
+  // An organization without a machine, a repository or an agent starts with
+  // its setup, derived from its data: two people already belong to it and
+  // its work has started. Ada has a review to give, so it only says what is
+  // left.
   const setup = page.getByRole("region", { name: "Set up Factory floor" });
-  await expect(setup).toContainText("2 of 5 done");
-  // The first step is an agent: one in Lictory needs no runner.
-  await expect(setup.getByRole("link", { name: "New agent" })).toHaveAttribute(
-    "href",
-    `/${seeded.slug}/factory/agents?new=1`,
-  );
+  await expect(setup).toContainText("2 of 6 done");
+  await expect(setup.getByText("Invite your team")).toHaveCount(0);
+  await expect(
+    setup
+      .getByRole("listitem")
+      .filter({ hasText: "Connect a machine" })
+      .getByRole("link", { name: "Connect" }),
+  ).toHaveAttribute("href", `/${seeded.slug}/factory/machines?add=1`);
   await expect(
     page
       .getByRole("region", { name: "Recently edited pages" })
@@ -149,9 +152,9 @@ test("Home, the rail, the sections and the palette form one shell @smoke", async
     sidebar(page).getByRole("link", { name: "Home" }),
   ).toHaveAttribute("aria-current", "page");
 
-  // The sections keep their order: the single-row destinations (Home,
-  // Inbox, Factory, Code), the project's work, Spaces, then the
-  // conversations, whose lists grow.
+  // The sections keep their order: Home, Inbox and Litto, the project's
+  // work, who does it and where, Spaces, then the conversations, whose lists
+  // grow.
   expect(
     await sidebar(page)
       .locator("[data-nav-section]")
@@ -161,9 +164,10 @@ test("Home, the rail, the sections and the palette form one shell @smoke", async
   ).toEqual([
     "home",
     "inbox",
-    "factory",
-    "code",
+    "litto",
     "projects",
+    "agents",
+    "machines",
     "spaces",
     "channels",
     "direct-messages",
@@ -198,35 +202,38 @@ test("Home, the rail, the sections and the palette form one shell @smoke", async
     rail.getByRole("link", { name: "Second floor", exact: true }),
   ).toBeVisible();
 
-  // Module sections link to their pages. Code, with no host connected yet,
-  // explains how to connect one.
+  // Sections link to their pages.
   await sidebar(page).getByRole("link", { name: "All channels" }).click();
   await expect(page).toHaveURL(paths.channels(seeded.slug));
   await expect(
     page.getByRole("heading", { name: "Channels", level: 1 }),
   ).toBeVisible();
   await sidebar(page)
-    .getByRole("link", { name: "Factory", exact: true })
+    .getByRole("link", { name: "Machines", exact: true })
     .click();
-  await expect(page).toHaveURL(paths.factory(seeded.slug));
-  await expect(
-    page.getByRole("heading", { name: "Factory", level: 1, exact: true }),
-  ).toBeVisible();
-  // Agents and runners are the Factory page's tabs; the sidebar row stays
-  // current on them.
+  await expect(page).toHaveURL(`/${seeded.slug}/factory/machines`);
+  await expect(page.getByText("No machine connected")).toBeVisible();
+  // What agents worked on is a tab of Agents; its row stays current on it.
+  await sidebar(page)
+    .getByRole("link", { name: "Agents", exact: true })
+    .click();
+  await expect(page).toHaveURL(`/${seeded.slug}/factory/agents`);
   await page
     .getByRole("main")
-    .getByRole("link", { name: "Agents", exact: true })
-    .first()
+    .getByRole("link", { name: "Activity", exact: true })
     .click();
-  await expect(page).toHaveURL(`${paths.factory(seeded.slug)}/agents`);
+  await expect(page).toHaveURL(`/${seeded.slug}/factory/sessions`);
   await expect(
-    sidebar(page).getByRole("link", { name: "Factory", exact: true }),
+    sidebar(page).getByRole("link", { name: "Agents", exact: true }),
   ).toHaveAttribute("aria-current", "page");
-  await sidebar(page).getByRole("link", { name: "Code", exact: true }).click();
-  await expect(page).toHaveURL(paths.code(seeded.slug));
+  // Code changes belong to the project; with no host connected yet, the page
+  // explains how to connect one.
+  await projectPages.click();
+  await sidebar(page)
+    .getByRole("link", { name: "Code changes", exact: true })
+    .click();
   await expect(
-    page.getByRole("heading", { name: "Code", level: 1 }),
+    page.getByRole("heading", { name: "Code changes", level: 1 }),
   ).toBeVisible();
   await expect(page.getByText("Connect a code host")).toBeVisible();
 
@@ -247,7 +254,7 @@ test("Home, the rail, the sections and the palette form one shell @smoke", async
   await expect(palette).toBeHidden();
   await expect(page).toHaveURL(paths.org(seeded.slug));
 
-  // Settings and Factory pages are destinations of their own.
+  // Settings and machines are destinations of their own.
   await page.keyboard.press("ControlOrMeta+k");
   await search.fill("audit");
   await palette
@@ -255,9 +262,9 @@ test("Home, the rail, the sections and the palette form one shell @smoke", async
     .click();
   await expect(page).toHaveURL(paths.settings(seeded.slug, "audit"));
   await page.keyboard.press("ControlOrMeta+k");
-  await search.fill("runners");
-  await palette.getByRole("option", { name: "Factory · Runners" }).click();
-  await expect(page).toHaveURL(`/${seeded.slug}/factory/runners`);
+  await search.fill("machines");
+  await palette.getByRole("option", { name: "Go to Machines" }).click();
+  await expect(page).toHaveURL(`/${seeded.slug}/factory/machines`);
 
   // Jump to a project by name.
   await page.keyboard.press("ControlOrMeta+k");
@@ -355,7 +362,7 @@ test("the sidebar resizes, folds to icons and returns", async ({ page }) => {
   await expect(
     page.getByRole("navigation", { name: "Organizations" }),
   ).toHaveCount(0);
-  for (const name of ["Home", "Inbox", "All channels", "Factory", "Code"])
+  for (const name of ["Home", "Inbox", "All channels", "Agents", "Machines"])
     await expect(
       sidebar(page).getByRole("link", { name, exact: true }),
     ).toBeVisible();

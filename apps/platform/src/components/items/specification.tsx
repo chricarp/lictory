@@ -20,6 +20,7 @@ import { MarkdownEditor } from "@lictory/platform/components/editor/markdown-edi
 import { Kbd, SectionLabel } from "@lictory/ui/primitives";
 import { Markdown } from "@lictory/platform/components/items/markdown";
 import { RevisionDiff } from "@lictory/ui/diff";
+import { useParts } from "@lictory/platform/components/workspace/provider";
 import { useItem } from "@lictory/platform/components/items/item-context";
 import { PageSkipLink } from "@lictory/platform/components/shell/skip-links";
 import {
@@ -60,6 +61,7 @@ export function Specification({
 }) {
   const { current, readOnly, canEdit, memberName, reviewable, entities } =
     useItem();
+  const { work } = useParts();
   const mainDraft = useSpecificationDraft();
   const sectionRef = useRef<HTMLElement>(null);
   if (!current) return null;
@@ -101,7 +103,7 @@ export function Specification({
           {reviewable ? "Specification" : "Description"}
         </SectionLabel>
         <span className="min-w-0 truncate text-xs text-muted-foreground">
-          Revision {current.number} ·{" "}
+          {work && <>Revision {current.number} · </>}
           {mergedFrom && mergedFrom.authorId !== current.authorId
             ? `${memberName(mergedFrom.authorId)}'s proposed change, applied by ${memberName(current.authorId)}`
             : memberName(current.authorId)}{" "}
@@ -776,6 +778,8 @@ function SaveRevision({
 // typing the user sees a diff, never a merge.
 function Editor({ mode, onDone }: { mode: "edit"; onDone: () => void }) {
   const { current, mutate, base, revisions, item } = useItem();
+  // Without Work & Spaces there are no revisions to name or approve.
+  const { work } = useParts();
   const [baseRevision] = useState(current!);
   const [content, setContent] = useState(current?.content ?? "");
   const [summary, setSummary] = useState("");
@@ -807,8 +811,10 @@ function Editor({ mode, onDone }: { mode: "edit"; onDone: () => void }) {
       {conflicted && (
         <div className="space-y-2 rounded-md border border-warning/40 bg-warning/10 p-3 text-[13px]">
           <p>
-            Revision {current.number} was saved while you edited revision{" "}
-            {baseRevision.number}. Your text is kept.
+            {work
+              ? `Revision ${current.number} was saved while you edited revision ${baseRevision.number}.`
+              : "Someone else saved this while you were writing."}{" "}
+            Your text is kept.
           </p>
           <RevisionDiff before={content} after={current.content} />
           <Button
@@ -819,7 +825,9 @@ function Editor({ mode, onDone }: { mode: "edit"; onDone: () => void }) {
               onDone();
             }}
           >
-            Discard my edits and load revision {current.number}
+            {work
+              ? `Discard my edits and load revision ${current.number}`
+              : "Discard my edits and load theirs"}
           </Button>
         </div>
       )}
@@ -833,11 +841,15 @@ function Editor({ mode, onDone }: { mode: "edit"; onDone: () => void }) {
         onValueChange={setContent}
         onSubmit={() => void submit()}
         onEscape={onDone}
-        aria-label="Specification"
-        placeholder="Intent, expected behavior, failure behavior, acceptance criteria. Type / for blocks"
+        aria-label={work ? "Specification" : "Description"}
+        placeholder={
+          work
+            ? "Intent, expected behavior, failure behavior, acceptance criteria. Type / for blocks"
+            : "What should happen, and how to tell that it does. Type / for blocks"
+        }
         minHeight="20rem"
       />
-      {mode === "edit" && (
+      {work && mode === "edit" && (
         <Input
           value={summary}
           onValueChange={setSummary}
@@ -855,7 +867,7 @@ function Editor({ mode, onDone }: { mode: "edit"; onDone: () => void }) {
           onClick={() => void submit()}
           disabled={pending || conflicted}
         >
-          {`Save revision ${(revisions[0]?.number ?? 0) + 1}`}
+          {work ? `Save revision ${(revisions[0]?.number ?? 0) + 1}` : "Save"}
           <Kbd>⌘↵</Kbd>
         </Button>
       </div>
@@ -864,11 +876,13 @@ function Editor({ mode, onDone }: { mode: "edit"; onDone: () => void }) {
           {error}
         </p>
       )}
-      <p className="text-xs text-muted-foreground">
-        {mode === "edit"
-          ? "Saving marks existing approvals outdated and re-requests reviews."
-          : "An assigned reviewer merges it as the next revision."}
-      </p>
+      {work && (
+        <p className="text-xs text-muted-foreground">
+          {mode === "edit"
+            ? "Saving marks existing approvals outdated and re-requests reviews."
+            : "An assigned reviewer merges it as the next revision."}
+        </p>
+      )}
     </div>
   );
 }

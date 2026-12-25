@@ -25,6 +25,8 @@ import {
   ReviewSignal,
   hasReviewSignal,
 } from "@lictory/platform/components/items/signals";
+import { WorkLine } from "@lictory/platform/components/items/work-line";
+import type { RowWork } from "@lictory/platform/components/items/work-states";
 import { TypeIcon, epicGlyph } from "@lictory/platform/components/items/icons";
 import {
   LabelChip,
@@ -64,6 +66,9 @@ export const IssueRow = memo(function IssueRow({
   preview,
   pages,
   showEstimate = true,
+  planned = true,
+  showWork = false,
+  work,
   menu,
   menuTarget = false,
   measure,
@@ -95,6 +100,12 @@ export const IssueRow = memo(function IssueRow({
   pages?: number;
   // The list shows an estimate column (some item in it is estimated).
   showEstimate?: boolean;
+  // Off for a Factory's tasks: they have no reviews or readiness checks.
+  planned?: boolean;
+  // An agent works on something in the list: every row keeps the place.
+  showWork?: boolean;
+  // Where the work an agent does on it stands.
+  work?: RowWork;
   // The list's item menu (right-click, Shift+F10).
   menu?: ItemMenu;
   // The open item menu acts on this row (it, or the selection it is in).
@@ -201,29 +212,36 @@ export const IssueRow = memo(function IssueRow({
         </Link>
         <div className="mt-0.5 flex h-6 items-center gap-1.5">
           {checkbox}
-          {/* Above the row link's hit area, so the status stays a control. */}
-          <span
-            className={cn("relative inline-flex", !onToggleSelect && "-ml-1.5")}
-          >
-            <IssueStatus
-              projectId={item.projectId}
-              statusId={item.statusId}
-              compact
-              onChange={update && ((statusId) => update({ statusId }))}
-            />
-          </span>
-          <TypeIcon type={type} />
+          {/* Above the row link's hit area, so the status stays a control.
+              What an agent does on a task says more, and needs the room. */}
+          {(planned || !work) && (
+            <span
+              className={cn(
+                "relative inline-flex",
+                !onToggleSelect && "-ml-1.5",
+              )}
+            >
+              <IssueStatus
+                projectId={item.projectId}
+                statusId={item.statusId}
+                compact
+                onChange={update && ((statusId) => update({ statusId }))}
+              />
+            </span>
+          )}
+          {planned && <TypeIcon type={type} />}
           <IssueIdentifier project={project} number={item.number} />
           {/* A phone's row (no preview card) says the next step here. */}
-          {hint && !preview && (
+          {work && <WorkLine work={work} className="ml-1" />}
+          {hint && !preview && !work && (
             <span className="min-w-0 truncate text-xs text-muted-foreground">
               {hint}
             </span>
           )}
           <ReviewSignal item={item} compact className="ml-auto shrink-0" />
-          {item.assigneeId && (
+          {item.assigneeId && !(work && preview && planned) && (
             // Initials, not a bare dot: the owner is told apart by more
-            // than color.
+            // than color. Beside an item there is room for one: the agent.
             <Actor userId={item.assigneeId} label="none" size={20} />
           )}
         </div>
@@ -269,7 +287,7 @@ export const IssueRow = memo(function IssueRow({
         compact
         onChange={update && ((statusId) => update({ statusId }))}
       />
-      <TypeIcon type={type} />
+      {planned && <TypeIcon type={type} />}
       <IssueIdentifier
         project={project}
         number={item.number}
@@ -287,6 +305,11 @@ export const IssueRow = memo(function IssueRow({
           </span>
         )}
       </Link>
+      {planned && showWork && (
+        <span className="flex w-40 shrink-0 @min-[65rem]/frame:w-52">
+          {work && <WorkLine work={work} />}
+        </span>
+      )}
       {labels.length > 0 && (
         <span className="hidden items-center gap-1 lg:inline-flex">
           {labels.slice(0, 3).map((l) => (
@@ -342,7 +365,11 @@ export const IssueRow = memo(function IssueRow({
           )}
         </span>
       )}
-      {hasReviewSignal(item) ? (
+      {!planned ? (
+        <span className="mr-3 flex w-40 shrink-0 @min-[65rem]/frame:w-60">
+          {work && <WorkLine work={work} />}
+        </span>
+      ) : hasReviewSignal(item) ? (
         <ReviewSignal
           item={item}
           className="md:mr-3 md:w-36 md:shrink-0 md:justify-start md:whitespace-nowrap @min-[65rem]/frame:w-52"
@@ -355,9 +382,11 @@ export const IssueRow = memo(function IssueRow({
         />
       )}
       {/* A fixed slot keeps assignee and time aligned on rows without checks. */}
-      <span className="hidden w-16 shrink-0 md:inline-flex @min-[65rem]/frame:w-24">
-        <ReadinessBar item={item} labelled />
-      </span>
+      {planned && (
+        <span className="hidden w-16 shrink-0 md:inline-flex @min-[65rem]/frame:w-24">
+          <ReadinessBar item={item} labelled />
+        </span>
+      )}
       {/* Nobody assigned: no placeholder face on every row; the picker
           shows on hover and focus for people who assign. */}
       <span

@@ -25,6 +25,7 @@ import {
   commandSchema,
   epicSearchSchema,
   iterationReportQuerySchema,
+  commandPart,
   memberSearchSchema,
   mutationSchema,
   readinessHistoryQuerySchema,
@@ -754,6 +755,7 @@ function commandCapability(option: (typeof commandSchema.options)[number]) {
     destructive: doc.destructive,
     decision: doc.decision,
     idempotent: true,
+    part: commandPart(type) ?? undefined,
     input,
     async run(ctx, raw) {
       const { organizationId, mutationId, ...fields } = raw as {
@@ -954,6 +956,7 @@ const getReadinessHistory = defineCapability({
     "Every version of a project's Definition of Ready (readiness checks per work item type), newest first. Version 0 stands for Lictory's defaults; types missing from `rules` use the defaults. Items that were ready or done when a version was published keep the checks they met; getWorkItem shows which version an item is evaluated under.",
   kind: "query",
   surfaces: everywhere,
+  part: "work",
   input: readinessHistoryQuerySchema,
   run: (ctx, q) =>
     readinessHistory(
@@ -971,6 +974,7 @@ const previewReadinessChecks = defineCapability({
     "What publishing these readiness rules would do to the project's items, without changing anything: how many ready or done items keep their version, which items would become ready, and which would need more work and why.",
   kind: "query",
   surfaces: everywhere,
+  part: "work",
   input: readinessPreviewQuerySchema,
   run: (ctx, q) =>
     readinessPreview(

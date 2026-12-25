@@ -76,6 +76,7 @@ import {
 } from "@lictory/platform/data/rows";
 import {
   reconnectWorkspace,
+  refreshQueries,
   useApplyMutation,
   usePendingTracker,
 } from "@lictory/platform/data/zero";
@@ -222,6 +223,19 @@ export function WorkspaceProvider({
     }
     return () => clearAnalyticsOrganization();
   }, [membership.id, membership.role, userId]);
+
+  // Whoever turned a part on or off, here or elsewhere: open pages follow.
+  const { work, factory } = membership.parts;
+  const lastParts = useRef({ id: membership.id, work, factory });
+  useEffect(() => {
+    const last = lastParts.current;
+    lastParts.current = { id: membership.id, work, factory };
+    if (
+      last.id === membership.id &&
+      (last.work !== work || last.factory !== factory)
+    )
+      refreshQueries();
+  }, [membership.id, work, factory]);
 
   const connectionState = useConnectionState();
   const connection: ConnectionName = connectionState.name;

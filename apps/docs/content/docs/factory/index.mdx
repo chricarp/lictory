@@ -1,129 +1,149 @@
 ---
 title: The Factory
-description: Start agent sessions in Lictory or on runners you control, follow and steer their work, and answer what they ask.
+description: Give agents tasks, follow and steer their work, answer what they ask, review the change and send back what is not right yet.
 ---
 
-The **Factory** is where your team's agents work. An agent works **in Lictory**,
-with nothing to install, or **on a runner**, a machine you control, where
-Claude Code, Codex, OpenCode, Gemini CLI or Lictory's built-in agent works in
-its own git branch.
-People start, steer and decide; agents do the work in between. See
-[Agents](/factory/agents) for roles, steering, memory and standing jobs.
+The **Factory** is the part of Lictory where agents work for you. You write
+what you want, an agent does it on [a machine you control](/factory/runners),
+in its own git branch, and you approve the change or send it back.
 
-For a fleet of machines with a sandbox per job, connect
-[Shift](/shift/lictory): it joins as a runner.
+It works alone or with Work & Spaces, where people agree on larger work first
+([getting started](/getting-started)). It has no page of its own: a task is a
+work item in your project, and **Agents** and **Machines** are in the sidebar.
 
 <FactoryLoop />
 
-Open **Factory** from the sidebar. Until the organization has an agent, the
-overview shows **Hire your first agent**: pick a role (Issue triager,
-Planner, Developer…) and the new agent dialog opens prefilled. Agents in Lictory need
-no setup; coding agents need a [runner](/factory/runners). After that, the
-overview shows:
+## Give an agent a task
 
-- **Waiting on you**: agent requests answered in place (the same rows as your
-  [Inbox](/inbox)'s **Waiting on you** and Home)
-- **Agents**: each agent with its role, owner and what it is doing now
-- sessions waiting on a teammate, and on whom
-- what agents are working on, what is queued, upcoming scheduled runs and what
-  finished recently
+Choose **New task** in the sidebar (or press `N`). With the Factory alone, the
+same field is on **Home** under **What should we build?**.
 
-![The Factory overview of Northwind: Waiting on you with Forge asking to run the dashboard migration on staging for PAY-8, the agents Forge, Lens and Sift with their roles, owners and states, and one running session](/screenshots/factory-agents.webp)
+1. Say what you want, as you would tell a colleague. The first sentence becomes
+   the title.
+2. Check the agent, the repository and, if you have several, the project.
+   Lictory remembers your last choice.
+3. Choose **Start** (`Ctrl Enter` / `⌘ Enter`).
 
-Its tabs lead to **Sessions**, **Agents** and **Runners**. **Sessions** lists
-recent sessions, newest first, with who ran and started each, duration and
-outcome. Filter by state, agent or who started it.
+The task gets a key (`PAY-12`), is in progress and assigned to you, and opens on
+**Activity**. If something is missing (a machine, a repository, an agent), the
+form says so and takes you there. If no machine that runs the agent is online,
+the task waits and starts when one is.
 
-## Start a session
+You can use your own agents and those shared with the organization. A shared
+agent still acts as its owner.
 
-Choose **Start session**, pick the agent and say what it should do. Optionally
-name a work item (its key goes into the branch name and commit message so the
-code links back to it) and a repository with its base branch.
+### Work that already exists
 
-An agent that works in Lictory runs its session on Lictory's worker. For an
-agent on a runner, the session is **queued** until a capable online runner
-claims it. When no online runner can (none is online, none has the agent's
-harness, or only other people's personal runners exist), the session, its card
-and its item say **No runner** and the overview points to **Runners**.
+Open the work item and choose **Give to an agent**, or **Start agent…** in its
+menu on a list or the board. In **Start an agent session** you say what to do
+and choose the repository and base branch.
 
-The repository defaults to the work item's project default. With no work item
-and one repository linked in the organization, it defaults to that one; you can
-still choose **None**.
+To talk to an agent without a work item, choose the start button beside it on
+**Agents**, or [mention it in a channel](/channels#ask-an-agent). A session
+without a repository works in a scratch workspace that is discarded when it
+ends; the form says so first. If it changed files, it ends as **Work not kept**
+and offers **Start again with a repository…**.
 
-Without a repository, a runner agent works in a scratch workspace discarded
-when the session ends. The dialog says so before you start, and so does any
-request to write a file or run a command. External side effects of a command
-(such as a database migration) are not undone. A session that changed files in
-a scratch workspace ends as **Work not kept** with the discarded file count;
-**Start again with a repository…** reopens Start session with the same agent,
-task and work item.
+## The page of a task
 
-You can start sessions with agents you own and with agents shared with the
-organization. A shared agent still acts as its owner.
+Every work item has three tabs:
 
-You can also mention an agent in a channel or direct message: the message's
-thread becomes the session's thread, with a live card, the agent's answers and
-its approval requests. See [ask an agent](/channels#ask-an-agent).
+| Tab          | What you find there                                                                       |
+| ------------ | ----------------------------------------------------------------------------------------- |
+| **Overview** | What was asked, or the specification, and the item's properties and checks                |
+| **Activity** | The conversation with the agent: messages, commands, changed files, questions and answers |
+| **Changes**  | The pull request: its files, checks, reviews and the button to merge                      |
+
+Next to the title, one line says where the work stands and one button is the
+next step:
+
+| It says                                                           | You can                                  |
+| ----------------------------------------------------------------- | ---------------------------------------- |
+| **Forge is working**                                              | **Stop**                                 |
+| **Forge asks for your approval**, **Forge asks you something**    | **Decide**, **Answer**                   |
+| **Forge waits for your reply**                                    | **Reply**                                |
+| **No machine is online for Forge**                                | Start or [connect one](/factory/runners) |
+| **Forge failed**, **Stopped**                                     | **Retry**                                |
+| **Checks failed**, **Changes requested**, **Conflicts with main** | **Send back**                            |
+| **Ready for your review**, **Approved, ready to merge**           | **Review changes**, **Merge**            |
+
+The page opens on the tab this is about.
 
 ## Follow and steer
 
-The session page shows the transcript live: messages, tool calls and commands
-(folded to one line), changed files and status changes. Below it:
+**Activity** is live. Write below it at any time:
 
-- **Message the agent** to steer it. A message sent while it works arrives
-  when its current step ends.
-- **Interrupt** stops the current turn; the agent keeps its work and waits for
-  your next message (**Waiting on you**). Offered only while the agent works.
-- **Cancel…** stops the session for good, after you confirm.
-- **Retry** reruns a failed or canceled session from its original instructions
-  with the messages you sent before; its history stays.
-- **Continue…** asks a completed session's agent for more: a new session on
-  the same branch, so its commits update the same pull request. The agent gets
-  your instruction, the earlier task, its summary and the last messages. Each
-  page links to the other; a session is continued once, then the newer one is.
-  Whoever may start the agent can continue it.
+- **While the agent works**, your message reaches it when its current step ends.
+- **After it finished**, **Ask Forge for more…** continues on the same branch and
+  the same pull request.
 
-Only the person who started the session and the agent's owner can steer it. An
-organization administrator can also cancel it. In a session's channel thread,
-their replies reach the agent, and **Interrupt** and **Cancel…** sit on the
-session's card.
+More is in the menu above the conversation:
+
+- **Interrupt, and let me say something** stops the current step. The agent
+  keeps its work and waits for you.
+- **Stop** (next to the title) ends the session for good, after you confirm.
+- **Retry** runs a failed or stopped session again, with the messages you sent.
+  **Change the task…** lets you say it differently first.
+
+Only the person who started a session and the agent's owner can steer it. An
+organization administrator can stop it.
 
 ## Answer what the agent asks
 
-When an agent needs permission (such as a command its harness may not run
-without approval), the session becomes **Waiting on you**. The approval request
-appears in the session, on the Factory overview, on Home and in your Inbox's
-**Waiting on you**. It names the item, the agent and the exact command or file. Open
-**Review** to inspect the evidence, then choose **Approve** or **Deny**.
+An agent asks when it needs permission, such as a command it may not run by
+itself, or when it needs an answer. The request is in **Waiting on you** on
+Home and in the [Inbox](/inbox), and on the task. It names the exact command or
+file. Read it, then **Approve** or **Deny**; answer a question in words.
 
-A request that names no command or file is a **Question**: answer it in words
-(**Answer**, then **Send answer**) or deny it. Lictory never approves an action
-on its title alone. Only the person who started the session and the agent's
-owner can answer; an agent never answers for them.
+Only the person who started the session and the agent's owner can answer. An
+agent never answers for them, and Lictory never approves an action on its title
+alone.
 
-Agents ask their questions this way too; messages you send meanwhile reach the
-agent after the answer. After you interrupt an agent, it waits for your next
-message: reply in the session or its thread. The person who started the session
-is notified once per wait. On a runner, a question or interrupt nobody answers
-within 30 minutes fails the session: nothing is pushed and no pull request
-opens. Retry runs the task again.
+A session waits at most 30 minutes for an answer. Then it fails: nothing is
+pushed, and **Retry** runs it again.
 
-A failed session you started stays in **Waiting on you** and on Home until you
-retry it (or for a week). Retry runs the same task; to change the task, update
-its work item or reply in its thread and start a new session.
+## Review the change
 
-## When it finishes
+When the agent finishes, Lictory commits what is left, pushes the branch and
+opens a pull request on your code host. Open **Changes**. What was asked, or the
+acceptance criteria, stands beside the files.
 
-A runner agent's uncommitted work is committed and pushed to the session's
-branch, and Lictory opens or updates its pull request; an agent working in
-Lictory posts its summary. **Completed** is the agent's claim, not proof: work
-items reach Done through merged pull requests, passing checks and your
-[Definition of Done](/factory/autonomy#definition-of-done).
+### Send it back
 
-If a runner stops responding, the session returns to the queue for another
-runner (up to three attempts).
+1. Select a line number, or drag over several (`Shift` with the arrow keys on
+   the keyboard).
+2. Write what should be different, and choose **Send back**. To collect several
+   comments, add them and send them together.
+3. Or write one message for the whole change in the bar below the files.
 
-On a claimed item, the claim follows the session: the session keeps it while
-running, a failed or canceled session returns the item to the queue, and a
-completed session keeps it until the Definition of Done moves the item to Done
-(up to seven days; release it sooner if the work is abandoned).
+The same agent continues on the same branch and updates the same pull request.
+Your unsent comments survive a reload. Once the change is merged or closed,
+start a new task for what is left.
+
+### Merge it
+
+**Approve** or **Merge** beside the files. **Merge** works once the required
+checks passed, nobody asks for changes and there are no conflicts; until then it
+says what is missing. It merges exactly the commit you saw.
+
+If your code host reports no checks for the commit, Lictory does not guess: you
+can choose **Merge without checks**. The [audit log](/organization/audit) keeps
+who did it. Agents and Autopilot cannot.
+
+Merging moves the item to **Done** when its [Definition of
+Done](/factory/autonomy#definition-of-done) passes. An agent that says it is
+finished never moves it.
+
+All pull requests of a project are under **Code changes**, also those people
+opened ([code hosts](/integrations/code-hosts)).
+
+## When something goes wrong
+
+- **It failed.** It is in **Waiting on you** until you retry it, or for a week.
+- **The machine stopped responding.** The work goes back to the queue for
+  another machine, up to three times.
+- **An agent took the item by itself** ([autonomy](/factory/autonomy)). If it
+  fails, the item returns to the project's **Agent queue**; retry it there.
+
+To see what every agent is doing or did, open **Agents → Activity** and filter by
+state, agent or who started it.

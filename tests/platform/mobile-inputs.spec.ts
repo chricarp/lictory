@@ -79,7 +79,7 @@ test.describe("touch devices", () => {
         .tap();
       const title = page.getByRole("textbox", { name: "Title", exact: true });
       await expect(title).toBeFocused();
-      await expect(title).toHaveCSS("font-size", "28px");
+      await expect(title).toHaveCSS("font-size", "20px");
       await title.press("Escape");
 
       await page.getByRole("button", { name: "Edit", exact: true }).tap();
@@ -115,7 +115,7 @@ test.describe("touch devices", () => {
       await page.getByRole("button", { name: "Open navigation" }).tap();
       await page
         .getByRole("dialog", { name: "Navigation" })
-        .getByRole("button", { name: /^Search…/ })
+        .getByRole("button", { name: "Search Lictory" })
         .tap();
       const search = page
         .getByRole("dialog", { name: "Command palette" })

@@ -298,11 +298,13 @@ test("native delivery preserves accepted scope through an amendment, completion 
     .locator("..");
   await properties.getByRole("button", { name: /^Status:/ }).click();
   await page.getByRole("option", { name: /^In Progress/ }).click();
+  // With one revision the header says where the work stands; the workflow
+  // card comes with the second.
   const workflow = page.getByRole("region", {
     name: "Item workflow",
     exact: true,
   });
-  await expect(workflow).toContainText("Accepted revision 1");
+  await expect(workflow).toHaveCount(0);
   await page.getByRole("button", { name: "Edit", exact: true }).click();
   await fillMarkdown(
     page,

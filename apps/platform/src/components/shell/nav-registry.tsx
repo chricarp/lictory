@@ -1,6 +1,10 @@
 import type { ComponentType, ReactNode } from "react";
+import type { Part } from "@lictory/core/contracts/parts";
 import { homeSection } from "@lictory/platform/components/shell/sections/home";
-import { inboxSection } from "@lictory/platform/components/shell/sections/inbox";
+import {
+  inboxSection,
+  littoSection,
+} from "@lictory/platform/components/shell/sections/inbox";
 import { projectsSection } from "@lictory/platform/components/shell/sections/projects";
 import { spacesSection } from "@lictory/platform/components/shell/sections/spaces";
 import {
@@ -9,14 +13,11 @@ import {
   directMessagesSection,
 } from "@lictory/platform/components/channels/nav";
 import {
+  agentsSection,
   factoryPalette,
-  factorySection,
+  machinesSection,
 } from "@lictory/platform/components/factory/nav";
-import { agentHomeCards } from "@lictory/platform/components/shell/home/agent-cards";
-import {
-  codePalette,
-  codeSection,
-} from "@lictory/platform/components/code/code-nav";
+import { codePalette } from "@lictory/platform/components/code/code-nav";
 
 // The navigation registry: what each module contributes to the shell. A
 // module adds itself by exporting a definition and listing it here; replacing
@@ -38,7 +39,7 @@ export type NavBadge = {
   // the person (the Inbox's Waiting on you, mentions, direct messages), so the dock
   // shows the sidebar's numbers. The shell adds them to the desktop bridge
   // as one source (lib/desktop-bridge.ts). A count another one already
-  // contains (the Factory's agents are in Waiting on you) never docks.
+  // contains (the agents are in Waiting on you) never docks.
   dock?: boolean;
   // A quiet dot after the count for lesser news, named for assistive
   // technology: the Inbox counts what waits on me and dots unread updates.
@@ -55,6 +56,11 @@ export type NavSection = {
   // The module's name, as in "Go to Channels" in the command palette.
   label: string;
   icon: ComponentType<{ className?: string }>;
+  // Shown only where the organization uses this part of Lictory. Its hooks
+  // still run everywhere, so the list stays static.
+  part?: Part;
+  // A single row that sits directly under the previous section's.
+  follows?: boolean;
   // The module's own page.
   href: (org: string) => string;
   // Read on every render of the shell; must be cheap (a Zero query, a
@@ -65,23 +71,21 @@ export type NavSection = {
   Section: ComponentType<NavSectionProps>;
 };
 
-// Sidebar order: the organization-wide destinations as single rows (Home,
-// Inbox, Factory, Code), then the project in context with its work, its
-// knowledge (Spaces), and last the conversations, whose lists grow with the
-// organization (Channels, Direct messages). Account and settings sit below.
+// Sidebar order, the same for everyone: what is mine (Home, Inbox, Litto),
+// the project in context with its work, who and what does the work (Agents,
+// Machines), its knowledge (Spaces), and last the conversations, whose lists
+// grow with the organization. Account and settings sit below.
 export const navSections: readonly NavSection[] = [
   homeSection,
   inboxSection,
-  factorySection,
-  codeSection,
+  littoSection,
   projectsSection,
+  agentsSection,
+  machinesSection,
   spacesSection,
   channelsSection,
   directMessagesSection,
 ];
-
-// The leading sections drawn as one block of single rows.
-export const topSections = 4;
 
 // One result in the command palette.
 export type PaletteEntry = {
@@ -98,6 +102,8 @@ export type PaletteEntry = {
 
 export type PaletteProvider = {
   id: string;
+  // Offered only where the organization uses this part of Lictory.
+  part?: Part;
   // The group heading the entries appear under.
   group: string;
   // Called while the palette is open, with the trimmed query ("" before
@@ -115,17 +121,3 @@ export const paletteProviders: readonly PaletteProvider[] = [
   factoryPalette,
   codePalette,
 ];
-
-export type HomeCard = {
-  id: string;
-  // Names the card when it fails to render.
-  label: string;
-  // A card on Home. It renders nothing until it has something to show, so a
-  // module without data (no agents yet) leaves no empty box. Use `Panel`
-  // and `ListRow` (`components/shell/panel`, `components/shell/list-row`);
-  // a `Panel` without rows and without `empty` renders nothing by itself.
-  Card: ComponentType;
-};
-
-// The factory floor: what agents ask me, then the sessions at work.
-export const homeCards: readonly HomeCard[] = [...agentHomeCards];

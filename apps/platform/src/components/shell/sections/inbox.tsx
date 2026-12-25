@@ -34,29 +34,36 @@ function useInboxBadge(): NavBadge | null {
   };
 }
 
-// What is addressed to me, and my assistant.
+// What is addressed to me.
 function InboxSection({ badge }: NavSectionProps) {
   const { organization } = useWorkspace();
   const active = useNavActive();
   const org = organization.slug;
   return (
-    <>
-      <SidebarLink
-        href={paths.inbox(org)}
-        active={active(paths.inbox(org))}
-        icon={<Inbox />}
-        badge={badge}
-      >
-        Inbox
-      </SidebarLink>
-      <SidebarLink
-        href={paths.intelligence(org)}
-        active={active(paths.intelligence(org))}
-        icon={<IntelligenceMark className="size-4" />}
-      >
-        Litto
-      </SidebarLink>
-    </>
+    <SidebarLink
+      href={paths.inbox(org)}
+      active={active(paths.inbox(org))}
+      icon={<Inbox />}
+      badge={badge}
+    >
+      Inbox
+    </SidebarLink>
+  );
+}
+
+// My assistant.
+function LittoSection() {
+  const { organization } = useWorkspace();
+  const active = useNavActive();
+  const href = paths.intelligence(organization.slug);
+  return (
+    <SidebarLink
+      href={href}
+      active={active(href)}
+      icon={<IntelligenceMark className="size-4" />}
+    >
+      Litto
+    </SidebarLink>
   );
 }
 
@@ -66,5 +73,16 @@ export const inboxSection: NavSection = {
   icon: Inbox,
   href: paths.inbox,
   useBadge: useInboxBadge,
+  follows: true,
   Section: InboxSection,
+};
+
+export const littoSection: NavSection = {
+  id: "litto",
+  label: "Litto",
+  icon: IntelligenceMark,
+  href: paths.intelligence,
+  part: "work",
+  follows: true,
+  Section: LittoSection,
 };

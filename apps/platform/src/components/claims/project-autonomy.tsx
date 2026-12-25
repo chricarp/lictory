@@ -11,6 +11,7 @@ import {
   type AutopilotRequirement,
 } from "@lictory/core/claims/contracts";
 import { relativeTime, type Project } from "@lictory/core/lib/work-items";
+import { factoryPaths } from "@lictory/platform/components/factory/paths";
 import { paths } from "@lictory/core/lib/paths";
 import { Button } from "@lictory/ui/button";
 import { Checkbox } from "@lictory/ui/checkbox";
@@ -183,12 +184,12 @@ export function ProjectAutonomy({
           <Field label="Implementer agents" hint="Dispatched in this order">
             {runners.length === 0 ? (
               <p className="text-[13px] text-muted-foreground">
-                No runner agents for this project.{" "}
+                No coding agent works on this project.{" "}
                 <Link
-                  href={`/${organization.slug}/factory`}
+                  href={factoryPaths.newAgent(organization.slug)}
                   className="underline underline-offset-2 hover:text-foreground"
                 >
-                  Add one under Factory
+                  Add an agent
                 </Link>
               </p>
             ) : (
@@ -356,7 +357,7 @@ export function ProjectAutonomy({
                 href={paths.factoryQueue(organization.slug, project.key)}
                 className="underline underline-offset-2 hover:text-foreground"
               >
-                the Factory queue
+                the agent queue
               </Link>
               .
             </p>

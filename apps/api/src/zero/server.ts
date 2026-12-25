@@ -2,6 +2,7 @@ import { jsonLog } from "@lictory/api/log";
 import { timingSafeEqual } from "node:crypto";
 import {
   ApplicationError,
+  type AnyQuery,
   defineMutator,
   defineMutators,
   mustGetMutator,
@@ -38,6 +39,8 @@ import {
   type MutationOutcome,
   type Tx,
 } from "@lictory/core/domain/service";
+import type { Part } from "@lictory/core/contracts/parts";
+import { organizationsWithPartOff } from "@lictory/core/domain/parts";
 import {
   heldOrganizations,
   twoFactorRequiredError,
@@ -181,15 +184,62 @@ function asksForQueries(text: string) {
 }
 
 async function readOrganizationAccess(db: Database, userID: string) {
-  const [held, locked] = await Promise.all([
+  const [held, locked, partial] = await Promise.all([
     heldOrganizations(db, userID),
     organizationsScheduledForDeletion(db, userID),
+    organizationsWithPartOff(db, userID),
   ]);
   return {
     held: new Set(held.map((o) => o.id)),
     locked: new Map(locked.map((o) => [o.id, o])),
+    partial: new Map(partial.map((o) => [o.id, o])),
   };
 }
+
+type QueryName = Exclude<keyof typeof queries, "~">;
+
+// The part of Lictory each query's rows belong to (docs/internals/parts.md);
+// null: both parts use them. A new query does not compile until it says.
+const queryParts: Record<QueryName, Part | null> = {
+  memberships: null,
+  organization: null,
+  workItem: null,
+  workItemReadiness: null,
+  savedViews: null,
+  spaces: "work",
+  page: "work",
+  spacePullRequests: "work",
+  workItemKnowledge: "work",
+  pageWork: "work",
+  spaceWork: "work",
+  projectContext: "work",
+  itemPageLinks: "work",
+  myPagePullRequests: "work",
+  pagePullRequestReviews: "work",
+  mySpaceAccess: "work",
+  channels: "work",
+  myChannelMemberships: "work",
+  directConversationMembers: "work",
+  channelMembers: "work",
+  channelMessages: "work",
+  channelThread: "work",
+  myChannelThreads: "work",
+  channelMessagesById: "work",
+  channelExternalLink: "work",
+  channelMirrorFailures: "work",
+  workItemConversations: "work",
+  factory: "factory",
+  factorySessions: "factory",
+  workItemSessions: "factory",
+  factorySession: "factory",
+  factorySessionEvents: "factory",
+  codeHosts: "factory",
+  codeList: "factory",
+  codePullRequest: "factory",
+  codePullRequests: "factory",
+  codeWrites: "factory",
+  workItemCode: "factory",
+};
 
 export function createZeroEndpoints(
   db: Database,
@@ -238,7 +288,18 @@ export function createZeroEndpoints(
           }
           const query = mustGetQuery(queries, name);
           const ctx: ZeroContext = { userID };
-          return query.fn({ args, ctx });
+          const result: AnyQuery = query.fn({ args, ctx });
+          const part = queryParts[name as QueryName];
+          const parts =
+            typeof organizationId === "string"
+              ? access?.partial.get(organizationId)
+              : undefined;
+          // No rows, not an error: a page still asking when the part goes
+          // off shows nothing. zero-cache asks again on reconnect and at its
+          // retransform interval, so open pages follow a change by themselves.
+          return part && parts && !parts[part]
+            ? result.where(({ or }) => or())
+            : result;
         },
         schema,
         // The body was read above; Zero parses (and validates) it again.

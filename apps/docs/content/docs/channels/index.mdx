@@ -92,23 +92,23 @@ must be able to create or discuss it in its project.
 Type **@** and pick an agent (agents show **agent** next to their handle),
 then say what it should do: `@forge add a changelog for refunds`. If you own
 the agent, or its owner shared it with the organization, the message starts
-an [agent session](/factory) (in Lictory or on a runner, according to the
+an [agent session](/factory) (in Lictory or on a machine, according to the
 agent's workplace) and its thread becomes the session's thread:
 
 - It works in the repository your message names (`in acme/payments`, or its
   address). Otherwise it works in the single repository of the linked work
   item's project or the channel's project; with none, in a scratch workspace
   whose files are discarded when it ends.
-- A **session card** answers in the thread: the agent "via" its owner, its
-  live status, the work item when the message links exactly one, **Open
-  session** for the full transcript in the Factory, **Interrupt** and
-  **Cancel…**. In the channel, the message shows the session's state beside
-  its reply count (**Running**, **Waiting on you**, **Completed**).
+- A **session card** answers in the thread: the agent "via" its owner, its live
+  status, the work item when the message links exactly one, **Open session** for
+  everything it did, **Interrupt** and **Cancel…**. In the channel, the message
+  shows the session's state beside its reply count (**Running**, **Waiting on
+  you**, **Completed**).
 - **Reply in the thread to steer it.** Only replies from whoever started the
   session or owns the agent reach it; anyone else's stay conversation. The
   reply box says who steers it.
 - The agent's answers and its summary arrive as messages from the agent. Tool
-  calls and commands stay in the Factory transcript.
+  calls and commands stay in the session.
 - When it needs permission, the session card shows the request, what it would
   run and the evidence, and the thread keeps a line where it was asked. Only
   the person who started the session and the agent's owner see **Approve**
@@ -120,7 +120,7 @@ an access token does not, and a mention of an agent you may not use gets a
 short reply saying why. In public channels the agent also gets the thread so
 far as context; in private channels and direct messages it gets only your
 message. Sessions are visible to everyone in the organization under
-**Factory**.
+**Agents → Activity**.
 
 **Add an agent** in the members list shows it among the members; mentioning
 it works either way.

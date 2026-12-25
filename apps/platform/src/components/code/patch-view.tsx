@@ -1,10 +1,17 @@
 import { Fragment } from "react";
 import { cn } from "@lictory/core/lib/utils";
-import { numberPatch } from "@lictory/platform/lib/patch";
+import { numberPatch, type PatchLine } from "@lictory/platform/lib/patch";
+
+export const patchTone = (kind: PatchLine["kind"]) =>
+  cn(
+    kind === "add" && "bg-success/10",
+    kind === "delete" && "bg-destructive/10",
+    kind === "hunk" && "bg-muted text-muted-foreground",
+    kind === "note" && "text-muted-foreground",
+  );
 
 // A unified diff's hunks as a review shows them: old and new line numbers in
-// a gutter, then the line. Used by the pull request page and the session
-// transcript.
+// a gutter, then the line. Used by a change's files and the transcript.
 export function PatchView({
   patch,
   label,
@@ -26,12 +33,7 @@ export function PatchView({
       )}
     >
       {numberPatch(patch).map((line, i) => {
-        const tone = cn(
-          line.kind === "add" && "bg-success/10",
-          line.kind === "delete" && "bg-destructive/10",
-          line.kind === "hunk" && "bg-muted text-muted-foreground",
-          line.kind === "note" && "text-muted-foreground",
-        );
+        const tone = patchTone(line.kind);
         return (
           <Fragment key={i}>
             <span

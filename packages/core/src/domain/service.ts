@@ -33,7 +33,7 @@ import {
   ScopeReads,
   type Entry,
 } from "@lictory/core/domain/scope-reads";
-import { allParts, isWorkCommand } from "@lictory/core/contracts/parts";
+import { allParts, type Part } from "@lictory/core/contracts/parts";
 import { typeLevels } from "@lictory/core/lib/work-items";
 import {
   PROTOCOL,
@@ -44,6 +44,7 @@ import {
   entityKey,
   entitySchema,
   estimateOptions,
+  commandPart,
   isKnowledgeCommand,
   isChannelCommand,
   isProjectConfigurationCommand,
@@ -231,7 +232,8 @@ function serializeSuggestion(row: SuggestionRow): Entity {
 }
 // Membership counts only while the organization's two-factor requirement is
 // met (see two-factor-policy.ts) and the organization is not scheduled for
-// deletion (organization-access.ts); one query answers all three.
+// deletion (organization-access.ts); one query answers all three, and which
+// parts the organization uses (docs/internals/parts.md).
 const membershipRead = compiledRead("membership", (q, p) =>
   q
     .select({
@@ -240,6 +242,8 @@ const membershipRead = compiledRead("membership", (q, p) =>
       twoFactorEnabled: s.user.twoFactorEnabled,
       deleteAfter: s.organizationDeletion.deleteAfter,
       organizationName: s.organization.name,
+      work: s.organizationParts.work,
+      factory: s.organizationParts.factory,
     })
     .from(s.member)
     .innerJoin(s.user, eq(s.user.id, s.member.userId))
@@ -252,6 +256,10 @@ const membershipRead = compiledRead("membership", (q, p) =>
       s.organizationDeletion,
       eq(s.organizationDeletion.organizationId, s.member.organizationId),
     )
+    .leftJoin(
+      s.organizationParts,
+      eq(s.organizationParts.organizationId, s.member.organizationId),
+    )
     .where(
       and(
         eq(s.member.organizationId, p.organizationId!),
@@ -263,10 +271,14 @@ export async function authorize(
   tx: Database | Tx,
   userId: string,
   organizationId: string,
+  // Refuses when the organization has this part of Lictory off.
+  part?: Part,
 ) {
-  return admitted(
+  const membership = admitted(
     await readOne(tx, membershipRead, { organizationId, userId }),
   );
+  if (part && !membership.parts[part]) throw partOffError(part);
+  return membership;
 }
 // The start of a writer that keeps receipts of its own outside
 // `applyMutation` (claims), after it took the lock: membership, the receipt
@@ -303,7 +315,13 @@ function admitted(rows: (typeof membershipRead)["row"][]) {
       row.deleteAfter,
       isOwnerRole(row.member.role),
     );
-  return row.member;
+  return {
+    ...row.member,
+    parts: {
+      work: row.work ?? allParts.work,
+      factory: row.factory ?? allParts.factory,
+    },
+  };
 }
 export async function lock(tx: Tx, organizationId: string) {
   // A writer that runs commands through `applyMutation` in its own
@@ -3387,14 +3405,8 @@ export async function applyMutation(
       ...assembleDirectory(shared),
     };
     const uses = roster.parts ?? allParts;
-    if (
-      !uses.work &&
-      (isWorkCommand(c.type) ||
-        isSpaceCommand(c) ||
-        isChannelCommand(c) ||
-        isKnowledgeCommand(c))
-    )
-      throw partOffError("work");
+    const part = commandPart(c.type);
+    if (part && !uses[part]) throw partOffError(part);
     const previous = receipts[0];
     if (previous) {
       replayed = true;
@@ -4109,8 +4121,11 @@ export async function applyMutation(
     // Starting or completing a specification without an agreed revision
     // records that agreement implicitly. People may do that in one step;
     // agents ask for the explicit, confirmable acceptDeliveryScope decision.
+    // While Work & Spaces is off nobody can review or accept a specification,
+    // so one that is already there holds nothing back.
     const agentCannotCommit = (typeId: string) => {
       if (
+        uses.work &&
         typeOf(typeId).hasSpecification &&
         actor.surface &&
         actor.surface !== "web"
@@ -4126,7 +4141,7 @@ export async function applyMutation(
       parentId = item?.parentId ?? null,
     ) => {
       const spec = typeOf(typeId).hasSpecification;
-      if (spec && state === "ready") return [];
+      if (!uses.work || (spec && state === "ready")) return [];
       let ancestor: EntityOf<"workItem"> | undefined;
       if (!spec) {
         // Plain implementation work inherits the nearest specification's
@@ -4716,6 +4731,7 @@ export async function applyMutation(
               "validation",
               `${projectRow!.name} does not use ${to.name} items.`,
             );
+          if (to.hasSpecification && !uses.work) throw partOffError("work");
           await validateParent(item!.parentId, to.id);
           const children = await tx
             .select({ typeId: s.workItem.typeId })
@@ -4781,6 +4797,7 @@ export async function applyMutation(
           if (
             to.category === "started" &&
             from?.category !== "started" &&
+            uses.work &&
             typeOf(typeId).hasSpecification &&
             item!.refinementState !== "ready" &&
             // Accepting the scope applied the policy to the agreed revision;
@@ -5485,6 +5502,9 @@ export async function applyMutation(
         break;
       }
       case "updateSpecification":
+        // Plain work's text is everyone's; a specification is Work & Spaces'.
+        if (!uses.work && typeOf(item!.typeId).hasSpecification)
+          throw partOffError("work");
         requireCapability(capabilities, "editSpecifications");
         if (item!.mainProtected)
           throw new DomainError(

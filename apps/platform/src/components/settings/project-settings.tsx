@@ -1,5 +1,11 @@
 import type { ReactNode } from "react";
-import { useWorkspace } from "@lictory/platform/components/workspace/provider";
+import type { Part } from "@lictory/core/contracts/parts";
+import {
+  useParts,
+  useWorkspace,
+} from "@lictory/platform/components/workspace/provider";
+import { PartOff } from "@lictory/platform/components/workspace/part-gate";
+import { sectionInUse } from "@lictory/platform/components/settings/organization-sections";
 import { useProject } from "@lictory/platform/components/workspace/project-gate";
 import {
   ReadOnlyNotice,
@@ -21,25 +27,54 @@ import { plural } from "@lictory/platform/components/settings/project-shared";
 import { ProjectAutonomy } from "@lictory/platform/components/claims/project-autonomy";
 import { ProjectDefinitionOfDone } from "@lictory/platform/components/claims/project-done";
 
-const sections = [
+type SectionId =
+  | "general"
+  | "members"
+  | "disciplines"
+  | "teams"
+  | "workflow"
+  | "readiness"
+  | "done"
+  | "planning"
+  | "pull-requests"
+  | "labels"
+  | "autonomy"
+  | "context";
+
+const sections: readonly {
+  id: SectionId;
+  label: string;
+  group: string;
+  part?: Part;
+}[] = [
   { id: "general", label: "General", group: "Project" },
   { id: "members", label: "Members", group: "People" },
-  { id: "disciplines", label: "Disciplines", group: "People" },
-  { id: "teams", label: "Teams", group: "People" },
+  { id: "disciplines", label: "Disciplines", group: "People", part: "work" },
+  { id: "teams", label: "Teams", group: "People", part: "work" },
   { id: "workflow", label: "Workflow & types", group: "Work" },
-  { id: "readiness", label: "Definition of Ready", group: "Work" },
-  { id: "done", label: "Definition of Done", group: "Work" },
-  { id: "planning", label: "Planning", group: "Work" },
-  { id: "pull-requests", label: "Pull requests", group: "Work" },
+  {
+    id: "readiness",
+    label: "Definition of Ready",
+    group: "Work",
+    part: "work",
+  },
+  { id: "done", label: "Definition of Done", group: "Work", part: "factory" },
+  { id: "planning", label: "Planning", group: "Work", part: "work" },
+  {
+    id: "pull-requests",
+    label: "Pull requests",
+    group: "Work",
+    part: "factory",
+  },
   { id: "labels", label: "Labels & milestones", group: "Work" },
-  { id: "autonomy", label: "Autonomy", group: "Factory" },
+  { id: "autonomy", label: "Autonomy", group: "Agents", part: "factory" },
   {
     id: "context",
     label: "Intelligence context",
     group: "Lictory Intelligence",
+    part: "work",
   },
-] as const;
-type SectionId = (typeof sections)[number]["id"];
+];
 
 // The header and section navigation live in the settings layout so they stay
 // mounted while people move between sections; only the section re-renders.
@@ -49,12 +84,14 @@ export function ProjectSettingsLayout({ children }: { children: ReactNode }) {
   const members = directory.projectMembers.filter(
     (m) => m.projectId === project.id,
   ).length;
-  const nav: SettingsNavItem[] = sections.map((s) => ({
-    id: s.id,
-    label: s.label,
-    group: s.group,
-    href: paths.projectSettings(organization.slug, project.key, s.id),
-  }));
+  const nav: SettingsNavItem[] = sections
+    .filter((s) => sectionInUse(s, organization.parts))
+    .map((s) => ({
+      id: s.id,
+      label: s.label,
+      group: s.group,
+      href: paths.projectSettings(organization.slug, project.key, s.id),
+    }));
   return (
     <SettingsLayout
       title={project.name}
@@ -69,15 +106,16 @@ export function ProjectSettingsLayout({ children }: { children: ReactNode }) {
 export function ProjectSettingsSection({ section }: { section: string }) {
   const project = useProject();
   const { canManage, capabilitiesIn } = useWorkspace();
-  const active: SectionId = sections.some((s) => s.id === section)
-    ? (section as SectionId)
-    : "general";
+  const parts = useParts();
+  const found = sections.find((s) => s.id === section);
+  const active: SectionId = found?.id ?? "general";
   const canEdit = canManage(project.id);
   const canEditLabels =
     canEdit ||
     (!project.archivedAt && capabilitiesIn(project.id).changeProperties);
   const readOnly =
     active === "labels" ? !canEditLabels : active !== "context" && !canEdit;
+  if (found?.part && !parts[found.part]) return <PartOff part={found.part} />;
   return (
     <>
       {readOnly && (

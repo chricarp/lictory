@@ -1,14 +1,14 @@
-import { and, asc, eq, inArray, isNull, sql } from "drizzle-orm";
+import { and, asc, eq, inArray, isNull, or, sql } from "drizzle-orm";
 import * as s from "@lictory/core/db/schema";
 import type { Entity, StatusCategory } from "@lictory/core/contracts/protocol";
 import {
   effectiveAutonomy,
-  effectiveDoneChecks,
   liveClaimStates,
   type DoneEvaluationEntity,
 } from "@lictory/core/claims/contracts";
 import {
   definitionPasses,
+  applicableDoneChecks,
   evaluateDefinitionOfDone,
   type DoneSignOffRecord,
 } from "@lictory/core/claims/definition-of-done";
@@ -346,6 +346,52 @@ const doneEntries = {
     ),
     [s.disciplineMember, s.discipline, s.projectMember, s.member],
   ),
+  // Without Work & Spaces no one holds a discipline and every member may
+  // (`capabilitiesOf`): the members these items could be attributed to.
+  factoryOnly: entry(
+    compiledRead("done.factoryOnly", (q, p) =>
+      q
+        .select({ userId: s.member.userId })
+        .from(s.organizationParts)
+        .innerJoin(
+          s.member,
+          eq(s.member.organizationId, s.organizationParts.organizationId),
+        )
+        .where(
+          and(
+            eq(s.organizationParts.organizationId, p.organizationId!),
+            eq(s.organizationParts.work, false),
+            or(
+              inArray(
+                s.member.userId,
+                q
+                  .select({ id: s.workItem.assigneeId })
+                  .from(s.workItem)
+                  .where(
+                    and(
+                      eq(s.workItem.organizationId, p.organizationId!),
+                      anyOf(s.workItem.id, p.itemIds!),
+                    ),
+                  ),
+              ),
+              inArray(
+                s.member.userId,
+                q
+                  .select({ id: s.workItemClaim.ownerId })
+                  .from(s.workItemClaim)
+                  .where(
+                    and(
+                      eq(s.workItemClaim.organizationId, p.organizationId!),
+                      anyOf(s.workItemClaim.workItemId, p.itemIds!),
+                    ),
+                  ),
+              ),
+            ),
+          ),
+        ),
+    ),
+    [s.organizationParts, s.member, s.workItem, s.workItemClaim],
+  ),
 };
 
 export type DoneEvaluation = {
@@ -424,6 +470,7 @@ export async function evaluateDone(
   const changers = new Set(
     rows.changers.map((r) => `${r.projectId}:${r.userId}`),
   );
+  const anyone = new Set(rows.factoryOnly.map((r) => r.userId));
   const definitionOf = new Map(definitions.map((d) => [d.projectId, d]));
   const policyOf = new Map(policies.map((p) => [p.projectId, p]));
   const itemOf = new Map(items.map((i) => [i.id, i]));
@@ -453,7 +500,7 @@ export async function evaluateDone(
       explanation: "No code evidence is available for this item.",
     };
     const checks = evaluateDefinitionOfDone({
-      checks: effectiveDoneChecks(definitionOf.get(subject.projectId)),
+      checks: applicableDoneChecks(definitionOf.get(subject.projectId), code),
       code,
       reviewerAgent: reviewer,
       signOffs: records,
@@ -463,7 +510,9 @@ export async function evaluateDone(
     const item = itemOf.get(subject.id);
     const candidate = claim?.ownerId ?? item?.assigneeId ?? null;
     const accountableId =
-      candidate && changers.has(`${subject.projectId}:${candidate}`)
+      candidate &&
+      (anyone.has(candidate) ||
+        changers.has(`${subject.projectId}:${candidate}`))
         ? candidate
         : null;
     const held = !passed

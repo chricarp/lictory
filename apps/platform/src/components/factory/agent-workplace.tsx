@@ -10,7 +10,7 @@ import { RadioCards } from "@lictory/platform/components/spaces/dialog";
 
 // Where an agent works (docs/internals/agents-at-work.md#workplaces): in
 // Lictory itself, run by Lictory's worker with the organization's model and
-// nothing to install, or on a runner the team connects, where a coding
+// nothing to install, or on a machine the team connects, where a coding
 // harness can change code. A hosted agent has no repository.
 
 export type Workplace = "hosted" | "runner" | "external";
@@ -25,7 +25,7 @@ const workplaces: { value: Workplace; label: string; description: string }[] = [
   },
   {
     value: "runner",
-    label: "On a runner",
+    label: "On a machine",
     description: "Changes code and opens pull requests.",
   },
   {
@@ -41,27 +41,33 @@ export function WorkplaceChoice({
   value,
   onValueChange,
   external = true,
+  hosted = true,
 }: {
   value: Workplace;
   onValueChange: (value: Workplace) => void;
   external?: boolean;
+  // Agents that work inside Lictory need something there to work on
+  // (specifications, pages, channels).
+  hosted?: boolean;
 }) {
-  const options = external
-    ? workplaces
-    : workplaces.filter((w) => w.value !== "external");
+  const options = workplaces.filter(
+    (w) =>
+      (external || w.value !== "external") && (hosted || w.value !== "hosted"),
+  );
+  if (options.length < 2) return null;
   return (
     <RadioCards
       legend="Where it works"
       name="agent-workplace"
       value={value}
       onChange={onValueChange}
-      columns={external ? 3 : 2}
+      columns={options.length === 3 ? 3 : 2}
       options={options}
     />
   );
 }
 
-// Lictory itself on the Runners page: the built-in runner that runs hosted
+// Lictory itself on the Machines page: the built-in runner that runs hosted
 // agents' sessions, created with the organization's first hosted agent. It
 // is no machine: no address, harness or version to show, nothing to revoke,
 // and never counted where the page counts machines.

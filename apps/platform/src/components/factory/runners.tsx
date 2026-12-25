@@ -46,7 +46,6 @@ import { ListRow } from "@lictory/platform/components/shell/list-row";
 import { MetaPart } from "@lictory/platform/components/shell/meta-line";
 import { useFactory } from "@lictory/platform/components/factory/store";
 import {
-  ConnectFleet,
   fleetOf,
   FleetOffer,
   FleetTest,
@@ -57,12 +56,12 @@ import {
   type RunnerSystem,
 } from "@lictory/platform/components/factory/runner-install";
 
-// Runners: machines the team controls that execute agent sessions. They
-// connect out to Lictory, so they need no open port.
-export function FactoryRunners() {
+// Machines: the computers agents work on, each running the Lictory runner.
+// They connect out to Lictory, so they need no open port.
+export function FactoryMachines() {
   const { userId, isAdmin, memberName } = useWorkspace();
   const { runners, sessions } = useFactory();
-  // `?add=1` (the command palette's "Add runner") opens the dialog.
+  // `?add=1` (a link from elsewhere) opens the dialog.
   const search = useSearchParams();
   const [adding, setAdding] = useState(() => search.get("add") === "1");
   // Machines: the built-in hosted runner is listed apart and never counted.
@@ -100,6 +99,8 @@ export function FactoryRunners() {
   );
   return (
     <FactoryPage
+      title="Machines"
+      icon={<Server />}
       meta={
         active.length > 0 && (
           <span>
@@ -110,7 +111,7 @@ export function FactoryRunners() {
       actions={
         <Button onClick={() => setAdding(true)}>
           <Plus className="size-3.5" aria-hidden />
-          Add runner
+          Connect a machine
         </Button>
       }
     >
@@ -119,15 +120,16 @@ export function FactoryRunners() {
         <MissingState
           headingLevel={2}
           icon={Server}
-          // The Factory's empty tabs share the Overview's art.
           illustration="planning"
-          title="No runners yet"
+          title="No machine connected"
           action={
             <Button onClick={() => setAdding(true)}>
-              <Plus className="size-3.5" aria-hidden /> Add runner
+              <Plus className="size-3.5" aria-hidden /> Connect a machine
             </Button>
           }
-        />
+        >
+          Agents write code on a computer or server of yours.
+        </MissingState>
       ) : (
         <>
           {behind.length > 0 && (
@@ -143,16 +145,16 @@ export function FactoryRunners() {
               <span>
                 {behind.length === 1
                   ? `${behind[0]!.name} runs`
-                  : `${behind.length} runners run`}{" "}
+                  : `${behind.length} machines run`}{" "}
                 an older release than this server (v{APP_VERSION}). Rerun the
                 installer, then restart the service.
               </span>
             </div>
           )}
-          <Panel title="Organization runners" count={organization.length}>
+          <Panel title="For everyone" count={organization.length}>
             {organization.map(row)}
           </Panel>
-          <Panel title="Personal runners" count={personal.length}>
+          <Panel title="Personal" count={personal.length}>
             {personal.map(row)}
           </Panel>
         </>
@@ -167,7 +169,7 @@ function Capacity({ used, max }: { used: number; max: number }) {
   const share = max > 0 ? Math.min(1, used / max) : 0;
   return (
     // A fixed width, so every row's meter and state line up.
-    <span className="flex items-center gap-2 text-xs text-muted-foreground tabular-nums sm:w-36">
+    <span className="flex items-center gap-2 text-xs whitespace-nowrap text-muted-foreground tabular-nums sm:w-40">
       <span
         role="meter"
         aria-label="Sessions running"
@@ -230,7 +232,7 @@ function RunnerRow({
     } catch (error) {
       toast({
         type: "error",
-        title: "The runner was not removed",
+        title: "The machine was not removed",
         description: (error as Error).message,
       });
     }
@@ -347,7 +349,7 @@ function RunnerRow({
         }
         actions={
           canRevoke && !confirming ? (
-            <Tooltip label="Remove runner…">
+            <Tooltip label="Remove machine…">
               <Button
                 variant="ghost"
                 size="icon"
@@ -370,7 +372,7 @@ function RunnerRow({
                 : !started
                   ? "Never connected. Run lictory-runner start on the machine."
                   : runner.lastSeenAt
-                    ? `Offline since ${absoluteTime(runner.lastSeenAt)} (${relativeTime(runner.lastSeenAt)}). ${fleet ? "Check that Shift runs and reaches this server." : "Run lictory-runner doctor on the machine."}`
+                    ? `Offline since ${absoluteTime(runner.lastSeenAt)} (${relativeTime(runner.lastSeenAt)}). ${fleet ? "Check that it runs and reaches this server." : "Run lictory-runner doctor on the machine."}`
                     : "Never connected"}
             </Fact>
             {/* What the runner last reported failing (the server out of
@@ -394,7 +396,7 @@ function RunnerRow({
                 <FleetOffer fleet={fleet.fleet} />
               </Fact>
             )}
-            <Fact label={fleet ? "Shift" : "Machine"}>
+            <Fact label={fleet ? "Address" : "Machine"}>
               {fleet ? (
                 <a
                   href={fleet.fleet.url}
@@ -429,13 +431,13 @@ function RunnerRow({
                           `${harnessLabels[h.id as HarnessId] ?? h.id}${h.version ? ` ${h.version}` : ""}`,
                       )
                       .join(", ")
-                  : "None found. Install Claude Code, Codex, OpenCode or Gemini CLI, then restart the runner."}
+                  : "None found. Install Claude Code, Codex, OpenCode or Gemini CLI, then restart lictory-runner."}
               </Fact>
             )}
             <Fact label="Isolation">
               {runner.isolation === "container"
                 ? "Container; each session in its own git worktree"
-                : "The runner’s account; each session in its own git worktree"}
+                : "The account it runs as; each session in its own git worktree"}
             </Fact>
             <Fact label="Labels">
               {runner.labels.length ? (
@@ -466,7 +468,7 @@ function RunnerRow({
               >
                 {relativeTime(runner.registeredAt)}
               </time>
-              {owner ? ` · personal runner of ${owner}` : ""}
+              {owner ? ` · personal, ${owner}’s` : ""}
             </Fact>
           </dl>
           <p className="mt-3 mb-1 text-xs font-semibold text-muted-foreground">
@@ -496,7 +498,7 @@ function RunnerRow({
               className="mt-3"
               onClick={() => setConfirming(true)}
             >
-              <Trash2 className="size-3.5" aria-hidden /> Remove runner…
+              <Trash2 className="size-3.5" aria-hidden /> Remove machine…
             </Button>
           )}
         </li>
@@ -514,7 +516,7 @@ function RunnerRow({
             Keep
           </Button>
           <Button variant="danger" onClick={revoke}>
-            Remove runner
+            Remove machine
           </Button>
         </li>
       )}
@@ -533,7 +535,7 @@ function Fact({ label, children }: { label: string; children: ReactNode }) {
 
 function AddRunnerDialog({ onClose }: { onClose: () => void }) {
   const { organization, isAdmin } = useWorkspace();
-  const [kind, setKind] = useState<"organization" | "personal" | "fleet">(
+  const [kind, setKind] = useState<"organization" | "personal">(
     isAdmin ? "organization" : "personal",
   );
   const [token, setToken] = useState<{
@@ -578,53 +580,42 @@ function AddRunnerDialog({ onClose }: { onClose: () => void }) {
     : "";
   return (
     <Dialog
-      title="Add a runner"
+      title="Connect a machine"
       onClose={onClose}
       width="max-w-2xl"
       footer={
         <Button variant={token ? "primary" : "ghost"} onClick={onClose}>
-          {token ? "Done" : kind === "fleet" ? "Close" : "Cancel"}
+          {token ? "Done" : "Cancel"}
         </Button>
       }
     >
       {!token ? (
         <div className="space-y-4">
-          <div className="grid gap-2 sm:grid-cols-3">
+          <div className="grid gap-2 sm:grid-cols-2">
             <Choice
               selected={kind === "organization"}
               disabled={!isAdmin}
               onSelect={() => setKind("organization")}
               icon={<Server className="size-4" aria-hidden />}
-              title="Organization runner"
+              title="For everyone"
               detail={isAdmin ? "Runs anyone’s agents" : "Administrators only"}
             />
             <Choice
               selected={kind === "personal"}
               onSelect={() => setKind("personal")}
               icon={<Laptop className="size-4" aria-hidden />}
-              title="Personal runner"
-              detail="Runs only your agents"
-            />
-            <Choice
-              selected={kind === "fleet"}
-              disabled={!isAdmin}
-              onSelect={() => setKind("fleet")}
-              icon={<Network className="size-4" aria-hidden />}
-              title="A Shift fleet"
-              detail={isAdmin ? "Many machines" : "Administrators only"}
+              title="Only for me"
+              detail="Runs only my agents"
             />
           </div>
-          {kind === "fleet" && <ConnectFleet />}
           {error && (
             <p role="alert" className="text-[13px] text-destructive">
               {error}
             </p>
           )}
-          {kind !== "fleet" && (
-            <Button onClick={create} disabled={pending}>
-              {pending ? "Creating…" : "Create registration token"}
-            </Button>
-          )}
+          <Button onClick={create} disabled={pending}>
+            {pending ? "Creating…" : "Show the commands"}
+          </Button>
         </div>
       ) : (
         <div className="space-y-3">
@@ -644,7 +635,7 @@ function AddRunnerDialog({ onClose }: { onClose: () => void }) {
             {commands}
           </CommandBlock>
           <p className="text-xs text-muted-foreground">
-            The token works once and expires{" "}
+            Run them on the machine. They work once and expire{" "}
             <time dateTime={token.expiresAt}>{expiresIn(token.expiresAt)}</time>
             . Agents also need Claude Code, Codex, OpenCode or Gemini CLI on the
             machine.

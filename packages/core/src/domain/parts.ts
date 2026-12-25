@@ -1,4 +1,4 @@
-import { and, eq, inArray, sql } from "drizzle-orm";
+import { and, eq, inArray, or, sql } from "drizzle-orm";
 import {
   allParts,
   partIds,
@@ -31,6 +31,34 @@ export async function organizationParts(
     .from(s.organizationParts)
     .where(eq(s.organizationParts.organizationId, organizationId));
   return row ?? allParts;
+}
+
+// Organizations of this person that have a part off. Only memberships are
+// considered, so nothing is disclosed about others.
+export async function organizationsWithPartOff(
+  db: Database | Tx,
+  userId: string,
+) {
+  return db
+    .select({
+      id: s.organizationParts.organizationId,
+      work: s.organizationParts.work,
+      factory: s.organizationParts.factory,
+    })
+    .from(s.member)
+    .innerJoin(
+      s.organizationParts,
+      eq(s.organizationParts.organizationId, s.member.organizationId),
+    )
+    .where(
+      and(
+        eq(s.member.userId, userId),
+        or(
+          eq(s.organizationParts.work, false),
+          eq(s.organizationParts.factory, false),
+        ),
+      ),
+    );
 }
 
 export async function requirePart(

@@ -10,6 +10,7 @@ import {
 } from "@lictory/core/contracts/ai";
 import { aiRunEntity } from "@lictory/core/domain/ai";
 import { DomainError } from "@lictory/core/domain/errors";
+import { partOn } from "@lictory/core/domain/part-filter";
 import { resultHash } from "@lictory/core/domain/branches";
 import { becameMergeable } from "@lictory/core/contracts/merge-readiness";
 import { notifyItemActivity } from "@lictory/core/notifications/server";
@@ -184,7 +185,8 @@ async function claim(db: Database, now: Date): Promise<Run | undefined> {
   const candidates = await db
     .select({ id: s.aiRun.id, organizationId: s.aiRun.organizationId })
     .from(s.aiRun)
-    .where(pending)
+    // Runs asked for before Work & Spaces was turned off wait for it.
+    .where(and(pending, partOn(s.aiRun.organizationId, "work")))
     .orderBy(asc(s.aiRun.createdAt))
     .limit(5);
   for (const candidate of candidates) {

@@ -20,7 +20,10 @@ import {
   RefinementIcon,
   StatusIcon,
 } from "@lictory/platform/components/items/status";
-import { useDelivery } from "@lictory/platform/components/workspace/provider";
+import {
+  useDelivery,
+  useParts,
+} from "@lictory/platform/components/workspace/provider";
 import { useItem } from "@lictory/platform/components/items/item-context";
 import { cn } from "@lictory/core/lib/utils";
 import { claimActivity } from "@lictory/platform/components/claims/activity";
@@ -37,7 +40,7 @@ const str = (v: unknown) => (typeof v === "string" ? v : undefined);
 function agentLabel(d: Record<string, unknown>) {
   if (d.performedVia === "agent") return "Litto";
   // A runner agent's session the factory dispatcher started.
-  if (d.performedVia === "runner") return str(d.agentName) ?? "a runner agent";
+  if (d.performedVia === "runner") return str(d.agentName) ?? "an agent";
   const name = str(d.agentName);
   if (name) return `${name} (MCP)`;
   const client = str(d.agentClient);
@@ -45,16 +48,26 @@ function agentLabel(d: Record<string, unknown>) {
 }
 const num = (v: unknown) => (typeof v === "number" ? v : undefined);
 
+// What planning recorded, unsaid while Work & Spaces is off.
+const aboutPlanning = ({ action }: EntityOf<"activity">) =>
+  ["delivery_scope_", "refinement_", "readiness_"].some((kind) =>
+    action.startsWith(kind),
+  );
+
 // The story of how the requirement evolved: meaningful domain events only.
-export function Activity() {
+export function Activity({ title = "Activity" }: { title?: string }) {
   const { activity: all } = useItem();
-  const activity = useMemo(() => foldActivity(all), [all]);
+  const { work } = useParts();
+  const activity = useMemo(
+    () => foldActivity(work ? all : all.filter((a) => !aboutPlanning(a))),
+    [all, work],
+  );
   const [expanded, setExpanded] = useState(false);
   const shown = expanded ? activity : activity.slice(0, 12);
   return (
     <div>
       <div className="mb-2 flex items-center gap-2">
-        <SectionLabel>Activity</SectionLabel>
+        <SectionLabel>{title}</SectionLabel>
         <span className="text-xs text-muted-foreground tabular-nums">
           {activity.length}
         </span>
@@ -99,6 +112,7 @@ function IconLabel({
 export function ActivityEntry({ entry }: { entry: EntityOf<"activity"> }) {
   const { memberName, disciplineName, project } = useItem();
   const delivery = useDelivery();
+  const { work } = useParts();
   const iterationName = (id: string | undefined) => {
     const it = id ? delivery.iterations.get(id) : undefined;
     return it
@@ -124,7 +138,9 @@ export function ActivityEntry({ entry }: { entry: EntityOf<"activity"> }) {
         ? (d.outdatedApprovals as Record<string, unknown>[])
         : [];
       const carried = num(d.carriedApprovals) ?? 0;
-      body = (
+      body = !work ? (
+        <>changed the description</>
+      ) : (
         <>
           saved <b>revision {num(d.number)}</b>
           {str(d.summary) ? <> — {str(d.summary)}</> : null}

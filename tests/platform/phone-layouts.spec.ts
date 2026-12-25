@@ -215,7 +215,7 @@ test("on a phone a row's key and title wrap as one line, the Inbox filters fold 
   // it.
   await page.goto(paths.org(seeded.slug));
   const row = page
-    .getByRole("region", { name: "In flight" })
+    .getByRole("region", { name: "In progress" })
     .locator("[data-list-row]")
     .filter({ hasText: "Run the database migration" });
   const key = row.getByText("PHK-1", { exact: true });

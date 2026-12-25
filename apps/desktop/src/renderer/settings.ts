@@ -214,7 +214,7 @@ export function renderSettings(initial: ShellState, api: ShellApi) {
     h(
       "p",
       { class: "hint", id: "runner-token-hint" },
-      "From Factory › Runners. Not stored by the app.",
+      "From Machines. Not stored by the app.",
     ),
     h(
       "div",
@@ -371,7 +371,7 @@ export function renderSettings(initial: ShellState, api: ShellApi) {
       const snap = runner.snapshot;
       runnerStatus.textContent = runner.available
         ? `${runnerStatusText[snap.status]}${snap.pid ? ` · pid ${snap.pid}` : ""}${snap.message ? ` · ${snap.message}` : ""}`
-        : `lictory-runner is not bundled. Install it from Factory › Runners › Add runner, or start Lictory with LICTORY_RUNNER_PATH set to its location.${runner.binary ? ` Nothing found at ${runner.binary}.` : ""}`;
+        : `lictory-runner is not bundled. Install it from Machines › Connect a machine, or start Lictory with LICTORY_RUNNER_PATH set to its location.${runner.binary ? ` Nothing found at ${runner.binary}.` : ""}`;
       const running = ["starting", "running", "backoff"].includes(snap.status);
       runnerStart.disabled = !runner.available || running || !s.runner.serverId;
       runnerStop.disabled = !running;

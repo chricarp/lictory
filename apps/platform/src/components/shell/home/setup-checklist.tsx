@@ -1,61 +1,71 @@
 import { useEffect, useId, useMemo, useState } from "react";
 import { ArrowRight, Check } from "lucide-react";
 import { cn } from "@lictory/core/lib/utils";
+import { categoryOf } from "@lictory/core/lib/work-items";
 import { Button } from "@lictory/ui/button";
 import { Link } from "@lictory/platform/lib/navigation";
 import { useWorkspace } from "@lictory/platform/components/workspace/provider";
 import { useFactory } from "@lictory/platform/components/factory/store";
 import { useCodeHosts } from "@lictory/platform/components/code/store";
-import { useChannels } from "@lictory/platform/components/channels/store";
-import { setupSteps } from "@lictory/platform/components/shell/home/setup";
+import {
+  setupSteps,
+  type SetupStep,
+} from "@lictory/platform/components/shell/home/setup";
 
-// Where the factory stands on its first run, from the organization's own
-// data. `ready` is false until every source has loaded, so a set-up
+// Where the organization stands on its first run, from its own data. `ready` is false until every source has loaded, so a set-up
 // organization never sees the checklist flash.
 export function useSetup() {
-  const { organization, directory, isAdmin, projects, items, view } =
+  const { organization, directory, isAdmin, projects, items, delivery, view } =
     useWorkspace();
   const project = projects.find((p) => !p.archivedAt) ?? null;
   const factory = useFactory();
   const code = useCodeHosts();
-  const channels = useChannels();
   const alone = directory.members.length <= 1;
   const invited = usePendingInvitations(organization.id, isAdmin && alone);
   const ready =
     view.status !== "hydrating" &&
     factory.complete &&
     code.complete &&
-    channels.loaded &&
     (!isAdmin || !alone || invited !== undefined);
-  const result = useMemo(
-    () =>
-      setupSteps(
-        {
-          project: project && { key: project.key },
-          workItems: items.length,
-          codeConnections: code.connections,
-          runners: factory.runners,
-          agents: factory.agents,
-          channels: channels.list,
-          members: directory.members.length,
-          invited: invited ?? 0,
-        },
-        organization.slug,
-        isAdmin,
-      ),
-    [
-      code.connections,
-      factory.runners,
-      factory.agents,
-      channels.list,
-      directory.members.length,
-      invited,
+  const result = useMemo(() => {
+    const finished = items.filter((i) => categoryOf(delivery, i) === "done");
+    return setupSteps(
+      {
+        project: project && { key: project.key },
+        parts: organization.parts,
+        workItems: items.length,
+        reviewed: items.filter(
+          (i) =>
+            !!i.committedRevisionId ||
+            i.reviews.some((r) => r.status === "completed"),
+        ).length,
+        finished: finished.length,
+        built: finished.filter((i) => !!i.committedRevisionId).length,
+        codeConnections: code.connections,
+        repositories: code.repositories.filter((r) => r.projectIds.length > 0)
+          .length,
+        runners: factory.runners,
+        agents: factory.agents,
+        members: directory.members.length,
+        invited: invited ?? 0,
+      },
       organization.slug,
       isAdmin,
-      project,
-      items.length,
-    ],
-  );
+    );
+  }, [
+    code.connections,
+    code.repositories,
+    factory.runners,
+    factory.agents,
+    directory.members.length,
+    invited,
+    organization.slug,
+    organization.parts,
+    isAdmin,
+    project,
+    items,
+    delivery,
+  ]);
   return { ...result, ready };
 }
 
@@ -83,16 +93,21 @@ function usePendingInvitations(organizationId: string, enabled: boolean) {
   return count;
 }
 
-// "Set up Northwind": the steps that make the factory work, each done when
-// its data exists. The next step is the one primary action.
+// "Set up Northwind": the steps to its first result, each done when
+// its data exists. The next step is the one primary action, unless people
+// or agents already wait on this person (`brief`): then only what is left
+// shows, quietly, below them.
 export function SetupChecklist({
   setup,
+  brief = false,
 }: {
   setup: ReturnType<typeof setupSteps>;
+  brief?: boolean;
 }) {
   const { organization } = useWorkspace();
   const id = useId();
   const next = setup.steps.find((s) => !s.done && s.action);
+  const steps = brief ? setup.steps.filter((s) => !s.done) : setup.steps;
   return (
     <section
       aria-labelledby={id}
@@ -123,7 +138,7 @@ export function SetupChecklist({
         </div>
       </div>
       <ol className="divide-y divide-border/70">
-        {setup.steps.map((step) => (
+        {steps.map((step) => (
           <li
             key={step.id}
             data-setup-step={step.id}
@@ -168,32 +183,44 @@ export function SetupChecklist({
                     {step.note}
                   </span>
                 ))}
-              {!step.done && (step.detail !== undefined || !step.action) && (
-                <span className="block text-xs leading-4 text-muted-foreground">
-                  {[
-                    step.detail,
-                    !step.action && "An administrator sets this up",
-                  ]
-                    .filter(Boolean)
-                    .join(" · ")}
-                </span>
-              )}
+              {!step.done &&
+                (step.detail !== undefined || step.action === null) && (
+                  <span className="block text-xs leading-4 text-muted-foreground">
+                    {[
+                      step.detail,
+                      step.action === null && "An administrator sets this up",
+                    ]
+                      .filter(Boolean)
+                      .join(" · ")}
+                  </span>
+                )}
             </span>
             {!step.done && step.action && (
-              <Button
-                size="sm"
-                variant={step === next ? "primary" : "ghost"}
-                render={<Link href={step.action.href} />}
-              >
-                {step.action.label}
-                {step === next && (
-                  <ArrowRight aria-hidden className="size-3.5" />
-                )}
-              </Button>
+              <StepAction
+                action={step.action}
+                variant={
+                  step !== next ? "ghost" : brief ? "secondary" : "primary"
+                }
+              />
             )}
           </li>
         ))}
       </ol>
     </section>
+  );
+}
+
+function StepAction({
+  action,
+  variant,
+}: {
+  action: NonNullable<SetupStep["action"]>;
+  variant: "primary" | "secondary" | "ghost";
+}) {
+  return (
+    <Button size="sm" variant={variant} render={<Link href={action.href} />}>
+      {action.label}
+      {variant === "primary" && <ArrowRight aria-hidden className="size-3.5" />}
+    </Button>
   );
 }

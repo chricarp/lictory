@@ -170,7 +170,12 @@ export type CodePullRequestEvidence = {
     failing: string[];
     pending: string[];
     reported?: number;
+    // False when the host never reported a check for any commit of the
+    // repository: it has no CI. Read only for a head with no check.
+    expected?: boolean;
   };
+  // A person merged it although the host reported no checks.
+  mergedWithoutChecks?: { by: string; at: string } | null;
   // Approving reviews of the head commit: an agent (by agent id) or a
   // person (by user id), recorded in Lictory; or an approval on the host
   // (its `login`, with the person who set it as their login, if any).
@@ -265,7 +270,7 @@ export const defaultClaimPorts: ClaimPorts = {
       Promise.resolve({
         started: false,
         reason:
-          "No runner agents are configured. Add a runner and an agent under Factory before choosing Build or Autopilot.",
+          "No agents that work on machines are configured. Connect a machine and add an agent under Factory before choosing Build or Autopilot.",
         retryable: true,
       }),
   },

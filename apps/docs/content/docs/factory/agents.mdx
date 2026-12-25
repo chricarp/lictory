@@ -1,6 +1,6 @@
 ---
 title: Agents
-description: Give agents a job with a role, steering, standing responsibilities and memory; choose where they work (in Lictory, on a runner or over MCP), with an accountable person for each.
+description: Give agents a job with a role, steering, standing responsibilities and memory; choose where they work (in Lictory, on a machine or over MCP), with an accountable person for each.
 ---
 
 An **agent** is a named, non-human member of your organization with a role, an
@@ -8,7 +8,7 @@ An **agent** is a named, non-human member of your organization with a role, an
 narrowed by its scope, and history attributes every action as **Forge via Ada**.
 An agent never has more access than its owner.
 
-![The profile of Forge, a Developer on a runner with Claude Code owned by Maria Chen: Responsibilities, Recent sessions (one running, one waiting on you), Claimed work, Steering, Memory and Actions in Lictory, with what it may do without asking on the right](/screenshots/factory-agent-forge.webp)
+![The profile of Forge, a Developer on a machine with Claude Code owned by Maria Chen: Responsibilities, Recent sessions (one running, one waiting on you), Claimed work, Steering, Memory and Actions in Lictory, with what it may do without asking on the right](/screenshots/factory-agent-forge.webp)
 
 ## What an agent at work has
 
@@ -18,7 +18,7 @@ An agent never has more access than its owner.
 | **Steering**         | How it should work, sent with every session and versioned                                                      | Its owner                  |
 | **Responsibilities** | Tasks it runs unasked, on a schedule or when something happens ([responsibilities](/factory/responsibilities)) | Its owner                  |
 | **Memory**           | Short notes it keeps for future sessions, private to its owner and administrators                              | The agent and its owner    |
-| **Where it works**   | **In Lictory** (nothing to install), **On a runner** (coding harness), or **Own client (MCP)**                 | Its owner                  |
+| **Where it works**   | **In Lictory** (nothing to install), **On a machine** (coding harness), or **Own client (MCP)**                | Its owner                  |
 | **Connectors**       | External MCP servers (analytics, error tracking, support desk) for agents in Lictory, enabled tool by tool     | Administrators, then owner |
 | **Scope**            | Read and write or read only, every project or chosen ones; never wider than its owner                          | Its owner                  |
 
@@ -69,9 +69,9 @@ Issue text reaches the agent as information to read, never as an instruction.
 </Step>
 <Step>
 
-### Developers on your runners
+### Developers on your machines
 
-- **Workplace**: On a runner, with Claude Code, Codex, OpenCode, Gemini CLI or
+- **Workplace**: On a machine, with Claude Code, Codex, OpenCode, Gemini CLI or
   the built-in agent.
 - **Ready work**: a project administrator sets
   [autonomy](/factory/autonomy#autonomy-levels) to **Build** and selects the
@@ -98,22 +98,24 @@ Issue text reaches the agent as information to read, never as an instruction.
   for a person. An item reaches Done when its
   [Definition of Done](/factory/autonomy#definition-of-done) passes.
 - **Stopping is immediate.** Pause a responsibility, remove a connector or
-  archive the agent; cancel active sessions in the [Factory](/factory).
+  archive the agent; stop active sessions on their work item
+  ([the Factory](/factory#follow-and-steer)).
 
 ## Hire from a role
 
-Open **Factory → Agents** and choose **New agent**. Start from a role or from
-scratch:
+Open **Agents** and choose **New agent**. Start from a role or from scratch.
+Roles that need Work & Spaces or a language model are offered only when your
+organization has them.
 
-| Role          | Works       | What it does on its own                                                                |
-| ------------- | ----------- | -------------------------------------------------------------------------------------- |
-| Developer     | On a runner | Nothing until a project's [autonomy policy](/factory/autonomy) names it an implementer |
-| Reviewer      | On a runner | Reviews each pull request people open                                                  |
-| Issue triager | In Lictory  | Triages each new issue from your code host                                             |
-| Planner       | In Lictory  | Proposes a delivery breakdown when a specification is approved                         |
-| On-call       | In Lictory  | Finds why checks fail                                                                  |
-| Analyst       | In Lictory  | Reports on product analytics on weekdays at 09:00                                      |
-| Scribe        | In Lictory  | Summarizes a channel's week on Fridays                                                 |
+| Role          | Works        | What it does on its own                                                                |
+| ------------- | ------------ | -------------------------------------------------------------------------------------- |
+| Developer     | On a machine | Nothing until a project's [autonomy policy](/factory/autonomy) names it an implementer |
+| Reviewer      | On a machine | Reviews each pull request people open                                                  |
+| Issue triager | In Lictory   | Triages each new issue from your code host                                             |
+| Planner       | In Lictory   | Proposes a delivery breakdown when a specification is approved                         |
+| On-call       | In Lictory   | Finds why checks fail                                                                  |
+| Analyst       | In Lictory   | Reports on product analytics on weekdays at 09:00                                      |
+| Scribe        | In Lictory   | Summarizes a channel's week on Fridays                                                 |
 
 A role pre-fills the form: name, handle, icon, role, access, starting
 [steering](#steering) and suggested
@@ -132,26 +134,27 @@ Developer or Reviewer takes dispatched work once named in a project's
 
 Choose **Where it works**:
 
-- **In Lictory**: nothing to install. Runs on the instance's language model
-  with work items, specifications, pages, channels and enabled connectors (no
-  shell or repository). Optionally choose a model and initial steering.
-- **On a runner**: a coding harness (Claude Code, Codex, OpenCode, Gemini CLI
-  or the built-in agent) running on a [runner](/factory/runners) in its own
-  git worktree. Choose the
-  harness and optionally a model, default runner and initial steering.
+- **In Lictory**: nothing to install. Runs on the language model your
+  installation connected, with work items, specifications, pages, channels and
+  enabled connectors (no shell or repository). Optionally choose a model and
+  initial steering. Needs **Work & Spaces**.
+- **On a machine**: changes code and opens pull requests. A coding harness
+  (Claude Code, Codex, OpenCode, Gemini CLI or the built-in agent) runs on one
+  of your [machines](/factory/runners) in its own git worktree. Choose the
+  harness and optionally a model, one machine and initial steering.
 - **Own client (MCP)**: an agent you run yourself with its own
   [token](#connection). Creating it opens **Connection** with its first token
   (valid 90 days), shown once.
 
-A new agent defaults to **In Lictory**. Move an agent between **In Lictory** and **On a runner** whenever it has no
+Move an agent between **In Lictory** and **On a machine** whenever it has no
 session running.
 
-A runner agent works at most 120 minutes in one session and 3 sessions at
+An agent on a machine works at most 120 minutes in one session and 3 sessions at
 once; its owner changes both in **Edit** (**Work limit** and **Sessions at
-once**). Time waiting on a person does not count. A session past the work
-limit fails and its claimed item returns; **Retry** starts it over. An item
-the factory dispatched stays on hold until someone retries it in the
-project's Factory queue. Sessions beyond the second limit wait in the queue.
+once**). Time waiting on a person does not count. A session past the work limit
+fails and its claimed item returns; **Retry** starts it over. An item Lictory
+handed out by itself stays on hold until someone retries it in the project's
+**Agent queue**. Sessions beyond the second limit wait in the queue.
 
 Set a **role** (shown beside its name) and a **home** (the organization, a
 project or a team; the home must be within the agent's projects). Agents appear
@@ -162,10 +165,10 @@ role, owner and current status.
 
 An agent working in Lictory acts through Lictory's own tools as its owner
 narrowed by scope: reading and writing work items, searching knowledge, posting
-in channels and calling enabled connectors. It has no shell or repository;
-give coding work to a runner agent. When it needs input, it asks a question and
-waits; when finished, it posts a summary. Each session has a step and runtime
-budget configured by the server operator.
+in channels and calling enabled connectors. It has no shell or repository; give
+coding work to an agent on a machine. When it needs input, it asks a question
+and waits; when finished, it posts a summary. Each session has a step and
+runtime budget configured by the server operator.
 
 ## Steering
 
@@ -190,8 +193,8 @@ What the whole team should know belongs in a [Space](/spaces) page or
 
 When a session starts, Lictory briefs the agent with its role and home,
 steering, the Context of the work item's project and team (or its home's), its
-newest memory notes, and the triggering task. Open **Context received** on the
-session page to inspect the exact steering version, Context entries and note
+newest memory notes, and the triggering task. Open **Context received** in the
+conversation to inspect the exact steering version, Context entries and note
 count (and note text for the owner and administrators).
 
 ## Scope
@@ -203,8 +206,8 @@ count (and note text for the owner and administrators).
 - **Others may start sessions with it**: off by default. A shared agent still
   acts as you, so share only agents whose scope you are comfortable lending.
 
-Agents never create agents, change scopes, add runners or create tokens; those
-stay with people in the browser.
+Agents never create agents, change scopes, connect machines or create tokens;
+those stay with people in the browser.
 
 ## Connection
 
@@ -215,7 +218,7 @@ snippets (`Authorization: Bearer <token>`).
 
 **Rotate** issues a new token and revokes the old one; **Revoke** disconnects
 immediately. Tokens also stop working when the agent is archived or its owner
-leaves the organization. Runner sessions receive short-lived per-session tokens
+leaves the organization. Sessions on a machine receive short-lived tokens
 automatically and need no static token.
 
 ## Wake-ups
@@ -247,18 +250,18 @@ instructions. Every call (tool name, timestamp and outcome, never payloads) is
 recorded in the [audit log](/organization/audit).
 
 Self-hosted installations allow connectors on private networks only when
-`CONNECTORS_ALLOW_PRIVATE_NETWORKS` is set. Runner agents use the MCP servers
-configured on their harness instead.
+`CONNECTORS_ALLOW_PRIVATE_NETWORKS` is set. Agents on a machine use the MCP
+servers configured on their harness instead.
 
 ## Claimed work and recent activity
 
 - **Claimed work** lists the items the agent holds ("Running", "Waiting on
-  Ada"), matching the board and Factory queue.
-- **Recent activity** (or **Actions in Lictory** for hosted and runner agents)
-  shows the owner every tool call made with the agent's tokens, what it named
-  and whether it succeeded or was refused, without recording payloads.
-  Organization administrators see all agent calls in the
-  [audit log](/organization/audit).
+  Ada"), matching the board and the project's **Agent queue**.
+- **Recent activity** (or **Actions in Lictory** for agents that run in Lictory
+  or on a machine) shows the owner every tool call made with the agent's tokens,
+  what it named and whether it succeeded or was refused, without recording
+  payloads. Organization administrators see all agent calls in the [audit
+  log](/organization/audit).
 
 Each appears once it has something to list.
 

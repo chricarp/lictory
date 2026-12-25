@@ -1,5 +1,5 @@
 import type { ReactNode } from "react";
-import { ArrowRight, Clock, Sparkles } from "lucide-react";
+import { ArrowLeft, ArrowRight, Clock, Sparkles } from "lucide-react";
 import { paths } from "@lictory/core/lib/paths";
 import { Button } from "@lictory/ui/button";
 import { LogoMark } from "@lictory/ui/logo";
@@ -23,14 +23,26 @@ const adminSteps = [
   "Test and save",
 ] as const;
 
-// Lictory needs a language model. Until an instance administrator connects
-// one, every organization shows this screen instead of its workspace; it
-// lifts by itself when the directory says a model is connected. Nothing
-// below it handles a missing model.
-export function InstanceSetupGate({ children }: { children: ReactNode }) {
+// Work & Spaces needs a language model. Until an instance administrator
+// connects one, an organization that uses it shows this screen instead of
+// its workspace; it lifts by itself when the directory says a model is
+// connected. Nothing below it handles a missing model. The Factory's agents
+// bring their own, so an organization that uses only the Factory opens.
+export function InstanceSetupGate({
+  children,
+  needed,
+  onBack,
+}: {
+  children: ReactNode;
+  // Whether Work & Spaces is used; setup knows it before the organization.
+  needed?: boolean;
+  // Setup's way back to the question what Lictory is used for.
+  onBack?: () => void;
+}) {
   const { directory, organization } = useWorkspace();
   const user = useSessionUser();
-  if (directory.ai.connected) return children;
+  if (directory.ai.connected || !(needed ?? organization.parts.work))
+    return children;
   const admin = user.instanceAdmin;
   const title = admin ? "Connect an AI model" : "Lictory is being set up";
   return (
@@ -51,7 +63,7 @@ export function InstanceSetupGate({ children }: { children: ReactNode }) {
             title={title}
             description={
               admin
-                ? "Lictory needs a language model before anyone can use it."
+                ? "Work & Spaces needs a language model before anyone can use it."
                 : "An instance administrator needs to connect a language model before this workspace can open."
             }
           />
@@ -97,6 +109,17 @@ export function InstanceSetupGate({ children }: { children: ReactNode }) {
                 opens by itself once a model is saved.
               </p>
             </div>
+          )}
+          {onBack && (
+            <Button
+              variant="ghost"
+              size="lg"
+              className="mt-2 w-full"
+              onClick={onBack}
+            >
+              <ArrowLeft aria-hidden className="size-4" />
+              Back
+            </Button>
           )}
           <div className="mt-6 flex items-center justify-between gap-3 border-t border-border pt-5">
             <div className="flex min-w-0 items-center gap-2.5">

@@ -16,7 +16,7 @@ type Context = {
   delivery: Delivery;
   userId: string;
   // Whether work may start now, by the one rule the
-  // server enforces and the item and the Factory queue show
+  // server enforces and the item and the agent queue show
   // (`claimability`: agreed scope, readiness, blockers, no live claim).
   startable?: (item: WorkItem) => boolean;
 };
@@ -28,18 +28,73 @@ function first<T>(all: T[], limit: number): Listed<T> {
   return { rows: all.slice(0, limit), total: all.length };
 }
 
-// Work assigned to me that has started, most recently changed first.
-export function inFlight(
-  { items, projects, delivery, userId }: Context,
+type LiveSession = {
+  id: string;
+  workItemId: string | null;
+  status: string;
+  updatedAt: string;
+};
+
+// A session that is on its way or at work; one that waits on somebody else
+// is held up, not over.
+const live = new Set(["queued", "assigned", "running", "waiting"]);
+
+export type Progress<S> = {
+  key: string;
+  at: string;
+  item?: WorkItem;
+  session?: S;
+};
+
+// What moves now, one row for each piece of work whoever does it: agents at
+// work, and work assigned to me that has started. An agent working on my
+// item is that item's row. What already waits on me is not here.
+export function inProgress<S extends LiveSession>(
+  {
+    items,
+    projects,
+    delivery,
+    userId,
+    sessions,
+    waiting,
+    people = true,
+  }: Context & {
+    sessions: readonly S[];
+    waiting: {
+      sessions: ReadonlySet<string>;
+      items: ReadonlySet<string>;
+    };
+    // Whether people's own work is followed here too.
+    people?: boolean;
+  },
   limit: number,
-): Listed<WorkItem> {
+): Listed<Progress<S>> {
   const byId = new Map(projects.map((p) => [p.id, p]));
-  const started = items.filter((item) => {
-    if (item.archivedAt || item.assigneeId !== userId) return false;
-    const project = byId.get(item.projectId);
-    return !!project && categoryOf(delivery, item) === "started";
-  });
-  return first(started.sort(newest), limit);
+  const itemById = new Map(items.map((i) => [i.id, i]));
+  const rows = new Map<string, Progress<S>>();
+  for (const session of sessions) {
+    if (!live.has(session.status) || waiting.sessions.has(session.id)) continue;
+    const item = session.workItemId
+      ? itemById.get(session.workItemId)
+      : undefined;
+    if (item && waiting.items.has(item.id)) continue;
+    const key = item ? `item:${item.id}` : `session:${session.id}`;
+    const known = rows.get(key);
+    if (known && known.at >= session.updatedAt) continue;
+    rows.set(key, { key, at: session.updatedAt, item, session });
+  }
+  if (people)
+    for (const item of items) {
+      const key = `item:${item.id}`;
+      if (item.archivedAt || item.assigneeId !== userId) continue;
+      if (waiting.items.has(item.id) || rows.has(key)) continue;
+      if (byId.has(item.projectId) && categoryOf(delivery, item) === "started")
+        rows.set(key, { key, at: item.updatedAt, item });
+    }
+  return first(
+    [...rows.values()].sort((a, b) => b.at.localeCompare(a.at)),
+    limit,
+  );
 }
 
 // Work that can start now, by the rule agents claim by (`startable`:
@@ -117,14 +172,14 @@ export function recentOutcomes<S extends OutcomeSession>(
     sessions,
     agentOwner,
     now,
-    listed,
+    waiting,
   }: Context & {
     sessions: readonly S[];
     agentOwner: (agentId: string) => string | null | undefined;
     now: number;
-    // Sessions already in "Waiting on you" (a failure to retry): listed
-    // once, where there is something to do about them.
-    listed?: ReadonlySet<string>;
+    // Already in "Waiting on you" (a failure to retry, a change to merge):
+    // listed once, where there is something to do about it.
+    waiting?: { sessions: ReadonlySet<string>; items: ReadonlySet<string> };
   },
   limit: number,
 ): Listed<Outcome<S>> {
@@ -151,7 +206,8 @@ export function recentOutcomes<S extends OutcomeSession>(
   );
   for (const session of sessions) {
     if (session.status !== "completed" && session.status !== "failed") continue;
-    if (listed?.has(session.id)) continue;
+    if (waiting?.sessions.has(session.id)) continue;
+    if (session.workItemId && waiting?.items.has(session.workItemId)) continue;
     if (
       session.status === "completed" &&
       session.workItemId &&

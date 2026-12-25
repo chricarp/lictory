@@ -1,5 +1,9 @@
 import { z } from "zod";
-import { allParts } from "@lictory/core/contracts/parts";
+import {
+  allParts,
+  isWorkCommand,
+  type Part,
+} from "@lictory/core/contracts/parts";
 import { aiProviderKinds } from "@lictory/core/contracts/ai-provider";
 import { branchNameProblem } from "@lictory/core/lib/branch-name";
 import { maxTypeLevel } from "@lictory/core/lib/work-items";
@@ -3456,6 +3460,14 @@ export function isChannelCommand(c: Command): c is ChannelCommand {
   return channelCommandTypes.has(c.type);
 }
 export type Command = z.infer<typeof commandSchema>;
+// The part of Lictory a command belongs to; null for what both parts use.
+export const commandPart = (type: Command["type"]): Part | null =>
+  isWorkCommand(type) ||
+  spaceCommandTypes.has(type) ||
+  knowledgeCommandTypes.has(type) ||
+  channelCommandTypes.has(type)
+    ? "work"
+    : null;
 export const mutationSchema = z.object({
   protocol: z.literal(PROTOCOL),
   id: z.uuid(),

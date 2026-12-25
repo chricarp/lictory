@@ -26,7 +26,7 @@ type AgentRow = typeof s.agent.$inferSelect;
 type ApprovalRow = typeof s.agentApproval.$inferSelect;
 
 const sessionStatusLabels: Record<SessionRow["status"], string> = {
-  queued: "Queued for a runner",
+  queued: "Queued for a machine",
   assigned: "Starting",
   running: "Working",
   waiting: "Waiting on a person",
@@ -103,14 +103,25 @@ async function organizationSlug(tx: Tx, organizationId: string) {
   return org?.slug ?? "";
 }
 
+// A channel cards can be posted in: not archived, and Work & Spaces is on.
 async function activeChannel(tx: Tx, organizationId: string, id: string) {
   const [channel] = await tx
-    .select({ id: s.channel.id, archivedAt: s.channel.archivedAt })
+    .select({
+      id: s.channel.id,
+      archivedAt: s.channel.archivedAt,
+      work: s.organizationParts.work,
+    })
     .from(s.channel)
+    .leftJoin(
+      s.organizationParts,
+      eq(s.organizationParts.organizationId, s.channel.organizationId),
+    )
     .where(
       and(eq(s.channel.organizationId, organizationId), eq(s.channel.id, id)),
     );
-  return channel && !channel.archivedAt ? channel : undefined;
+  return channel && !channel.archivedAt && channel.work !== false
+    ? channel
+    : undefined;
 }
 
 async function itemKeyOf(tx: Tx, workItemId: string | null) {

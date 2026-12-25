@@ -115,32 +115,36 @@ test("@smoke a pull request naming an item shows on it, goes green and is merged
     });
 
     // The engineer sees it on the item, live, with its checks running.
-    await ben.page.goto(seeded.itemPath(1));
-    const code = ben.page.locator("[data-item-code]");
+    await ben.page.goto(`${seeded.itemPath(1)}?tab=changes`);
+    const change = ben.page.locator("[data-pull-request-header]");
     await expect(
-      code.getByRole("link", { name: "#1 PAY-1: refunds over the API" }),
+      change.getByRole("heading", { name: "Pull request #1" }),
     ).toBeVisible({ timeout: 30_000 });
-    await expect(
-      code.getByRole("img", { name: "Checks running" }),
-    ).toBeVisible();
-    await expect(code.getByText("pay-1-refunds")).toBeVisible();
+    await expect(change.getByText("pay-1-refunds")).toBeVisible();
+    const box = ben.page.locator("[data-merge-box]");
+    await expect(box.getByText(/^Checks are (still )?running/)).toBeVisible();
 
     // CI finishes on the host; the item follows without a reload.
     await github(`/__fake/repos/${repository}/pulls/1/checks`, {
       name: "ci",
       state: "success",
     });
-    await expect(code.getByRole("img", { name: "Checks passed" })).toBeVisible({
+    await expect(box.getByText("Checks passed.")).toBeVisible({
       timeout: 30_000,
     });
-
-    // The engineer merges it from its page, for the head they see.
-    await code
-      .getByRole("link", { name: "#1 PAY-1: refunds over the API" })
-      .click();
+    // Its files are read from the host.
     await expect(
-      ben.page.getByRole("heading", { name: "PAY-1: refunds over the API" }),
+      ben.page.getByRole("button", { name: /src\/refunds\.ts \+3 −1/ }).first(),
     ).toBeVisible();
+
+    // The pull request's address leads to the item it is about, where the
+    // engineer merges it for the head they see.
+    await ben.page.goto(`/${seeded.slug}/code`);
+    await ben.page
+      .getByRole("link", { name: /PAY-1: refunds over the API/ })
+      .first()
+      .click();
+    await expect(ben.page).toHaveURL(/\/items\/PAY-1\?tab=changes&change=/i);
     await expect(ben.page.getByText("Ready to merge")).toBeVisible();
     // Nothing blocks it, but nobody reviewed it: the summary says so.
     await expect(
@@ -156,17 +160,13 @@ test("@smoke a pull request naming an item shows on it, goes green and is merged
     ).toBeVisible();
     // The engineer reviews the head in Lictory: recorded for that commit,
     // counted by the merge box, and shown on GitHub signed.
-    await ben.page
-      .getByRole("textbox", { name: "Comment" })
-      .fill("Read the refund path; the transaction id is reused.");
-    await ben.page.getByRole("button", { name: "Approve" }).click();
-    const box = ben.page.locator("[data-merge-box]");
+    await box.getByRole("button", { name: "Approve" }).click();
     await expect(box.getByText(/^Approved at [0-9a-f]{7}\.$/)).toBeVisible({
       timeout: 30_000,
     });
     await expect(box.getByText("By Ben Engineer.")).toBeVisible();
     await expect(
-      ben.page.getByRole("region", { name: "Reviews in Lictory" }),
+      ben.page.getByRole("region", { name: "Reviews", exact: true }),
     ).toContainText("Ben Engineer");
     // The backlog row shows the pull request waiting to merge (board cards
     // carry the same chip).
@@ -177,32 +177,44 @@ test("@smoke a pull request naming an item shows on it, goes green and is merged
         .filter({ hasText: "#1" })
         .first(),
     ).toHaveAttribute("title", "Pull request #1, checks passed, approved");
-    // Opening the files view reads them from the host.
-    await ben.page.getByRole("tab", { name: "Files changed" }).click();
-    await expect(ben.page.getByText("src/refunds.ts")).toBeVisible();
-    await ben.page.getByRole("tab", { name: "Conversation" }).click();
     await ben.page.getByRole("button", { name: "Merge", exact: true }).click();
     await ben.page.getByRole("button", { name: /^Merge [0-9a-f]{7}$/ }).click();
-    await expect(ben.page.getByText("Merged", { exact: true })).toBeVisible({
-      timeout: 30_000,
-    });
-    // The header names who merged it, and who opened it after.
-    await expect(ben.page.locator("[data-pull-request-header]")).toContainText(
-      /Ben Engineer\s*merged into/,
+    await expect(ben.page.locator("[data-work-state]")).toContainText(
+      "Merged",
+      { timeout: 30_000 },
     );
-    await expect(ben.page.locator("[data-pull-request-header]")).toContainText(
-      "opened by",
-    );
+    // It names who merged it.
+    await expect(
+      ben.page.getByRole("region", { name: "Merged" }),
+    ).toContainText(/by\s*Ben Engineer/);
     const pulls = (await github(`/__fake/repos/${repository}/pulls`)) as {
       state: string;
     }[];
     expect(pulls[0]?.state).toBe("merged");
 
-    // Back on the item, the pull request shows as merged.
+    // Back on the item, it reads as merged.
     await ben.page.goto(seeded.itemPath(1));
-    await expect(
-      ben.page.locator("[data-item-code]").getByRole("img", { name: "Merged" }),
-    ).toBeVisible();
+    await expect(ben.page.locator("[data-work-state]")).toContainText("Merged");
+
+    // A repository without checks: nothing says it works, and a person may
+    // still merge, saying so.
+    await github(`/__fake/repos/${repository}/pulls`, {
+      head: "pay-1-docs",
+      title: "PAY-1: document refunds",
+      body: "",
+    });
+    await expect(ben.page.locator("[data-work-state]")).toContainText(
+      "Ready for your review",
+      { timeout: 30_000 },
+    );
+    await ben.page.getByRole("button", { name: "Review changes" }).click();
+    await expect(box.getByText("No checks ran.")).toBeVisible();
+    await expect(box).toHaveAttribute("data-merge-box", "unproven");
+    await box.getByRole("button", { name: "Merge without checks" }).click();
+    await box.getByRole("button", { name: /^Merge [0-9a-f]{7}$/ }).click();
+    await expect(ben.page.getByRole("region", { name: "Merged" })).toBeVisible({
+      timeout: 30_000,
+    });
   } finally {
     await ada.context.close();
     await ben.context.close();

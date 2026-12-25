@@ -3,6 +3,8 @@ import * as s from "@lictory/core/db/schema";
 import { configureClaimPorts } from "@lictory/core/claims/ports";
 import { codeReviewPolicy } from "@lictory/core/claims/service";
 import { DomainError } from "@lictory/core/domain/errors";
+import { partOn } from "@lictory/core/domain/part-filter";
+import { organizationParts } from "@lictory/core/domain/parts";
 import {
   lock,
   type Actor,
@@ -307,12 +309,14 @@ function reviewPrompt(pr: {
   headSha: string;
   fullName: string;
   itemKey: string;
+  // Whether the organization agrees on specifications (Work & Spaces).
+  work: boolean;
 }) {
   return [
     `Review pull request ${pr.id} (${pr.fullName}#${pr.number} “${pr.title}”) for ${pr.itemKey} at head ${pr.headSha}.`,
     "",
     "The project's autonomy policy names you its reviewer agent. Your worktree is the pull request's branch.",
-    `- Read ${pr.itemKey} and the specification it is agreed against with Lictory's tools, then the change (git diff against the base branch).`,
+    `- Read ${pr.itemKey}${pr.work ? " and the specification it is agreed against" : ""} with Lictory's tools, then the change (git diff against the base branch).`,
     `- Record your verdict with reviewCodePullRequest: pullRequestId ${pr.id}, expectedHeadSha ${pr.headSha}, decision "approve" or "request_changes", and a body that says what you checked and what must change.`,
     "- Your approval counts for this head commit only; new commits need a new review. Do not commit to this branch.",
   ].join("\n");
@@ -341,8 +345,11 @@ async function dispatchReviews(
         eq(s.codePullRequest.draft, false),
         // Only agents' pull requests get an agent's review.
         isNotNull(s.codePullRequest.agentSessionId),
+        partOn(s.codePullRequest.organizationId, "factory"),
       ),
     );
+  if (!prs.length) return;
+  const { work } = await organizationParts(db, organizationId);
   for (const { pr, fullName } of prs) {
     if (!pr.headSha) continue;
     const [link] = await db
@@ -408,7 +415,7 @@ async function dispatchReviews(
           agentId: policy.reviewer.id,
           sessionId: stableId("code-review", pr.id, pr.headSha),
           title: `Review #${pr.number}: ${pr.title}`.slice(0, 200),
-          prompt: reviewPrompt({ ...pr, fullName, itemKey }),
+          prompt: reviewPrompt({ ...pr, fullName, itemKey, work }),
           workItemId: link.workItemId,
           repositoryId: pr.repositoryId,
           branch: pr.headBranch,

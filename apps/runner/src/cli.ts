@@ -47,7 +47,7 @@ const commands = {
     usage:
       "lictory-runner register --url <server> (--token <token> | --token-stdin) [options]",
     about: [
-      "Exchanges a one-time token (Factory → Runners → Add runner, valid for an hour)",
+      "Exchanges a one-time token (Machines → Connect a machine, valid for an hour)",
       "for a credential, kept in the configuration file below, readable only by you.",
     ],
     options: {
@@ -300,7 +300,7 @@ async function register(args: string[]) {
     : (tokenArg ?? process.env.LICTORY_RUNNER_TOKEN?.trim() ?? "");
   if (!url || !token)
     throw new CliError(
-      "Usage: lictory-runner register --url <server> --token <token> (or --token-stdin, or LICTORY_RUNNER_TOKEN). Create the token in Factory → Runners → Add runner.",
+      "Usage: lictory-runner register --url <server> --token <token> (or --token-stdin, or LICTORY_RUNNER_TOKEN). Create the token in Machines → Connect a machine.",
       EXIT.usage,
     );
   const maxSessions = text(values["max-sessions"]);

@@ -3,10 +3,10 @@ title: Lictory Intelligence
 description: What Lictory Intelligence does and never does, how instance setup connects a model, project policies, and how provider errors are handled.
 ---
 
-**Lictory Intelligence** is built into every Lictory organization. It finds
-missing information, contradictions and ambiguity in specifications, powers
-[Litto](/ai/litto) and hosted agents in the [Factory](/factory), and briefs
-every session with your [Context](/ai/context).
+**Lictory Intelligence** is part of Work & Spaces. It finds missing information,
+contradictions and ambiguity in specifications, powers [Litto](/ai/litto) and
+[agents that work in Lictory](/factory/agents#in-lictory), and briefs every
+session with your [Context](/ai/context).
 
 It proposes; people decide. Everything it produces is marked as a proposal, and
 nothing becomes part of a specification, a page or delivery until a person
@@ -45,12 +45,15 @@ accepts it.
 
 ## Instance setup and organization settings
 
-Lictory Intelligence is part of every organization. Instance administrators
-connect a language model once during installation, in **Admin console → AI
-providers**, with `sudo lictory ai setup`, or through environment variables
-([AI providers](/self-hosting/ai-providers)). Until a model is connected,
-members see **Lictory is being set up** and instance administrators see a link
-to connect one.
+Every organization that uses Work & Spaces has Lictory Intelligence. One that
+uses only the [Factory](/factory) needs no language model: its agents bring their
+own.
+
+Instance administrators connect a language model once during installation, in
+**Admin console → AI providers**, with `sudo lictory ai setup`, or through
+environment variables ([AI providers](/self-hosting/ai-providers)). Until a
+model is connected, members of an organization with Work & Spaces see **Lictory
+is being set up** and instance administrators see a link to connect one.
 
 **Organization settings → Lictory Intelligence** shows everyone where content
 goes (the provider and model) and whether voice input is offered (**Not
@@ -78,8 +81,8 @@ Retry in a few minutes.** or **The AI provider rejected the configured
 credentials. Ask an administrator to check LICTORY_AI_API_KEY.** — and a
 **Retry** action.
 
-Proposals, specifications, reviews, delivery, Spaces and runner agents using
-external harnesses keep working; human decisions never wait on a model call.
+Proposals, specifications, reviews, delivery, Spaces and agents on machines that
+use external harnesses keep working; human decisions never wait on a model call.
 
 ## What to watch for
 

@@ -59,7 +59,7 @@ const runnerSource = (
         Bun
       </a>{" "}
       and git. The binary lands in <code>apps/runner/dist</code>; register it
-      with the token from <strong>Factory → Runners</strong>:{" "}
+      with the token from <strong>Machines</strong>:{" "}
       <code>
         lictory-runner register --url &lt;server&gt; --token &lt;token&gt;
       </code>
@@ -135,9 +135,8 @@ export default function DownloadPage() {
 
       <Section id="runner" title="lictory-runner">
         <Lead>
-          Runs your agents’ sessions. The command in{" "}
-          <strong>Factory → Runners</strong> installs your server’s version and
-          registers the runner in one step.
+          Runs your agents’ sessions. The command in <strong>Machines</strong>{" "}
+          installs your server’s version and registers the runner in one step.
           {runnerInstallersAvailable
             ? " Or install the newest stable release by hand:"
             : null}

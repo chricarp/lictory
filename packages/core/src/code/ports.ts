@@ -1,4 +1,4 @@
-import { and, asc, desc, eq, inArray, isNull } from "drizzle-orm";
+import { and, asc, desc, eq, inArray, isNull, sql } from "drizzle-orm";
 import * as s from "@lictory/core/db/schema";
 import type {
   CodeEvidence as ClaimsCodeEvidence,
@@ -85,6 +85,10 @@ export type PullRequestEvidence = {
   fleetBlocker: string | null;
   connectionId: string;
   checks: CheckEvidence;
+  // For a head with no reported check: whether its repository ever reported
+  // one, and who merged it without.
+  checksExpected?: boolean;
+  mergedWithoutChecks: { by: string; at: string } | null;
 };
 
 function checkEvidence(
@@ -156,7 +160,9 @@ function claimsEvidence(
       failing: counted.failing,
       pending: counted.pending,
       reported: counted.reported,
+      expected: pr.checksExpected,
     },
+    mergedWithoutChecks: pr.mergedWithoutChecks,
     approvals: [...lictory, ...host],
     // What the host would refuse besides checks: a draft, requested
     // changes, conflicts (null while the host has not computed it).
@@ -222,6 +228,59 @@ export function createCodeEvidence(db: Database | Tx) {
       );
     return new Map(rows.map((r) => [`${r.repositoryId}:${r.sha}`, r]));
   };
+  const withoutChecks = async (
+    organizationId: string,
+    prs: (typeof s.codePullRequest.$inferSelect)[],
+  ) => {
+    const merged = prs.filter((p) => p.state === "merged").map((p) => p.id);
+    const [repositories, merges] = await Promise.all([
+      prs.length
+        ? db
+            .select({ id: s.codeRepository.id })
+            .from(s.codeRepository)
+            .where(
+              and(
+                eq(s.codeRepository.organizationId, organizationId),
+                inArray(s.codeRepository.id, [
+                  ...new Set(prs.map((p) => p.repositoryId)),
+                ]),
+                sql`exists (select 1 from ${s.codeCommitChecks} c
+                  where c.organization_id = ${s.codeRepository.organizationId}
+                    and c.repository_id = ${s.codeRepository.id}
+                    and c.state <> 'none')`,
+              ),
+            )
+        : [],
+      merged.length
+        ? db
+            .select({
+              pullRequestId: s.codeWrite.pullRequestId,
+              by: s.codeWrite.requestedById,
+              at: s.codeWrite.createdAt,
+            })
+            .from(s.codeWrite)
+            .where(
+              and(
+                eq(s.codeWrite.organizationId, organizationId),
+                inArray(s.codeWrite.pullRequestId, merged),
+                eq(s.codeWrite.kind, "merge"),
+                // The host may report the merge before its answer is kept.
+                inArray(s.codeWrite.status, ["sending", "succeeded"]),
+                sql`${s.codeWrite.payload}->>'withoutChecks' = 'true'`,
+              ),
+            )
+        : [],
+    ]);
+    return {
+      reporting: new Set(repositories.map((r) => r.id)),
+      waived: new Map(
+        merges.map((m) => [
+          m.pullRequestId,
+          { by: m.by, at: m.at.toISOString() },
+        ]),
+      ),
+    };
+  };
   const evidenceOf = async (
     organizationId: string,
     prs: (typeof s.codePullRequest.$inferSelect & {
@@ -236,7 +295,19 @@ export function createCodeEvidence(db: Database | Tx) {
       ),
       fleetRequirements(db, organizationId, prs),
     ]);
+    // Rare, so read apart: a head the host reported no checks for.
+    const unreported = prs.filter(
+      (p) => !checks.get(`${p.repositoryId}:${p.headSha}`)?.runs.length,
+    );
+    const { reporting, waived } = await withoutChecks(
+      organizationId,
+      unreported,
+    );
     return prs.map((p) => ({
+      ...(unreported.includes(p)
+        ? { checksExpected: reporting.has(p.repositoryId) }
+        : {}),
+      mergedWithoutChecks: waived.get(p.id) ?? null,
       pullRequestId: p.id,
       repositoryId: p.repositoryId,
       repositoryFullName: p.repositoryFullName,

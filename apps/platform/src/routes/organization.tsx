@@ -6,7 +6,7 @@ import {
   useState,
   type ReactNode,
 } from "react";
-import { Outlet } from "@tanstack/react-router";
+import { Outlet, useMatches } from "@tanstack/react-router";
 import { FileQuestion, Search, ShieldCheck } from "lucide-react";
 import { applicationRoleOf } from "@lictory/core/contracts/protocol";
 import { paths } from "@lictory/core/lib/paths";
@@ -45,6 +45,7 @@ import {
   useConnectionBlocked,
 } from "@lictory/platform/components/workspace/connection-notice";
 import { RecoveryWatcher } from "@lictory/platform/components/workspace/recovery";
+import { PartGate } from "@lictory/platform/components/workspace/part-gate";
 import { SetupContext } from "@lictory/platform/components/workspace/finish-setup";
 import { InstanceSetupGate } from "@lictory/platform/components/workspace/instance-setup-gate";
 import { SpacesProvider } from "@lictory/platform/components/spaces/store";
@@ -220,7 +221,7 @@ function OrganizationWorkspace({
   else
     content = (
       <Shell user={user}>
-        <Outlet />
+        <OrganizationPage />
       </Shell>
     );
   return (
@@ -234,9 +235,10 @@ function OrganizationWorkspace({
     >
       <SpacesProvider>
         <ReferencesProvider>
-          {/* Before an instance administrator connects a model, neither
-              setup nor the workspace opens. */}
-          {hasDirectory ? (
+          {/* Work & Spaces opens once an instance administrator connects a
+              model. Setup asks what Lictory is used for first, and gates
+              the steps after it. */}
+          {hasDirectory && !(needsSetup || inSetup) ? (
             <InstanceSetupGate>{content}</InstanceSetupGate>
           ) : (
             content
@@ -246,6 +248,21 @@ function OrganizationWorkspace({
         </ReferencesProvider>
       </SpacesProvider>
     </WorkspaceProvider>
+  );
+}
+
+// The page of an address, or that its part of Lictory is off here.
+function OrganizationPage() {
+  const part = useMatches({
+    select: (matches) =>
+      matches.map((m) => m.staticData.part).find((p) => p !== undefined),
+  });
+  return part ? (
+    <PartGate part={part}>
+      <Outlet />
+    </PartGate>
+  ) : (
+    <Outlet />
   );
 }
 
@@ -259,12 +276,15 @@ export function NotificationsRedirect() {
 }
 
 // Refinement is home when the project reviews specifications; projects of
-// plain delivery work open where that work happens.
+// plain delivery work open where that work happens, and a project of agents'
+// tasks opens on them.
 function projectHome(
   org: string,
+  work: boolean,
   project: Project,
   delivery: Parameters<typeof enabledTypes>[0],
 ) {
+  if (!work) return paths.items(org, project.key);
   if (enabledTypes(delivery, project.id).some((t) => t.hasSpecification))
     return paths.refinement(org, project.key);
   return paths.board(org, project.key);
@@ -274,7 +294,12 @@ export function ProjectIndexRedirect() {
   const { organization, delivery } = useWorkspace();
   const project = useProject();
   const router = useRouter();
-  const home = projectHome(organization.slug, project, delivery);
+  const home = projectHome(
+    organization.slug,
+    organization.parts.work,
+    project,
+    delivery,
+  );
   useEffect(() => {
     router.replace(home);
   }, [router, home]);

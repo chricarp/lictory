@@ -54,10 +54,13 @@ export function ItemCode({
   item,
   project,
   canChange,
+  changes = true,
 }: {
   item: WorkItem;
   project: Project | undefined;
   canChange: boolean;
+  // Also its pull requests; not where they are shown in full.
+  changes?: boolean;
 }) {
   const { organization, userId } = useWorkspace();
   const { links, writes } = useWorkItemCode(item.id);
@@ -74,7 +77,10 @@ export function ItemCode({
   const key = identifier(project, item.number);
   const branchName = suggestBranchName(key, item.title);
   const repository = serving.find((r) => r.id === repositoryId) ?? serving[0];
-  const sorted = [...links].sort(
+  const listed = changes
+    ? links
+    : links.filter((l) => l.target !== "pull_request");
+  const sorted = [...listed].sort(
     (a, b) =>
       order[a.target] - order[b.target] ||
       b.createdAt.localeCompare(a.createdAt),
@@ -86,8 +92,9 @@ export function ItemCode({
         : [],
     ),
   );
-  const pending = writes.filter((w) => w.status !== "failed");
-  const failed = writes.filter((w) => w.status === "failed");
+  const sending = writes.filter((w) => changes || !w.pullRequestId);
+  const pending = sending.filter((w) => w.status !== "failed");
+  const failed = sending.filter((w) => w.status === "failed");
   const call = async (name: string, input: Record<string, unknown>) => {
     setError(undefined);
     try {
@@ -100,7 +107,9 @@ export function ItemCode({
     <section aria-labelledby={`code-${item.id}`} data-item-code>
       <div className="mb-2 flex items-center gap-2">
         <SectionLabel>
-          <span id={`code-${item.id}`}>Code</span>
+          <span id={`code-${item.id}`}>
+            {changes ? "Code" : "Branches and links"}
+          </span>
         </SectionLabel>
         {canChange && serving.length > 0 && (
           <Button
@@ -143,7 +152,7 @@ export function ItemCode({
       {[...pending, ...failed].map((w) => (
         <WriteStatus key={w.id} write={w} className="mt-1.5" />
       ))}
-      {sorted.length === 0 && pending.length === 0 && (
+      {links.length === 0 && pending.length === 0 && (
         <p className="text-[13px] leading-5 text-muted-foreground">
           {serving.length
             ? `No code mentions ${key} yet.`

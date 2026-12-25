@@ -1,4 +1,4 @@
-import type { Part } from "@lictory/core/contracts/parts";
+import { partIds, type Part } from "@lictory/core/contracts/parts";
 import * as s from "@lictory/core/db/schema";
 import type { CapabilityInvocationDetail } from "@lictory/core/db/agent-schema";
 import { and, eq, or, sql } from "drizzle-orm";
@@ -63,6 +63,8 @@ import {
 
 const inPart = (part: Part, list: readonly AnyCapability[]) =>
   list.map((capability) => ({ ...capability, part }));
+const partsOf = ({ part, alsoPart }: AnyCapability) =>
+  [part, alsoPart].filter((p) => p !== undefined);
 
 // The catalog of everything a person can do in Lictory. Each surface (web
 // routes, the MCP server, the embedded agent) lists and invokes from here.
@@ -113,13 +115,15 @@ export function getCapability(name: string, surface: Surface) {
 // What this principal may call, which is what MCP lists: read tokens only
 // reach queries; a Factory agent never reaches a person's decision, and an
 // agent limited to some projects never reaches an operation that cannot name
-// one of them (it would always be refused, see assertAgentScope).
+// one of them (it would always be refused, see assertAgentScope), and an
+// agent of an organization with a part off never reaches that part.
 export function capabilitiesFor(principal: Principal) {
   return listCapabilities(principal.surface).filter(
     (c) =>
       (principal.access !== "read" || c.kind === "query" || c.readTokens) &&
       !(principal.agent && c.decision) &&
-      !(principal.agent?.projectIds && alwaysOutsideProjects(c)),
+      !(principal.agent?.projectIds && alwaysOutsideProjects(c)) &&
+      partsOf(c).every((part) => principal.parts?.[part] !== false),
   );
 }
 
@@ -133,7 +137,7 @@ export function capabilitySetKey(principal: Principal) {
         ? "projects"
         : "agent"
       : "person"
-  }`;
+  }:${principal.parts ? partIds.filter((p) => principal.parts?.[p]).join("+") : "all"}`;
 }
 
 // Agents calling an operation that deliberately stays in the browser get the
@@ -670,8 +674,8 @@ export async function invoke(
       // What `authorize` admits: a member, not held by two-factor (checked
       // above) and in an organization not scheduled for deletion.
       const [row] = rows;
-      if (row && capability.part && row[capability.part] === false)
-        throw partOffError(capability.part);
+      for (const part of partsOf(capability))
+        if (row?.[part] === false) throw partOffError(part);
       if (row && !row.deleteAfter)
         membership = {
           organizationId,

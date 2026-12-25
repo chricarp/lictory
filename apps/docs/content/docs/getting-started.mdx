@@ -1,155 +1,62 @@
 ---
 title: Getting started
-description: Install Lictory, connect a language model, hire your first agent, agree on a specification and take a feature all the way to a merged pull request and Done.
+description: Install Lictory, choose what your organization uses it for, and follow the path for the Factory, for Work & Spaces or for both.
 ---
 
-This guide takes a team from an empty server to its first feature agreed,
-built by an agent and shipped to Done: **Add CSV export to Payments**.
+From an empty server to your first result: a change an agent made, a
+specification your team agreed on, or both.
 
-**Joining a team that already uses Lictory?** [Sign in](#sign-in-create-a-project-and-invite-your-team),
-then skip to [Write and approve a specification](#write-and-approve-a-specification).
+**Joining a team that already uses Lictory?** Sign in, choose a handle and open
+**Home**. It shows what waits on you.
 
-## From an empty server to a merged pull request
-
-<Steps>
-<Step>
-
-### Install Lictory and connect a language model
+## Install Lictory
 
 Follow [Install](/self-hosting/install) to set up a server with `lictory`, or
-[try Lictory on your computer](/self-hosting/try) with one Docker command.
+[try Lictory on your computer](/self-hosting/try) with one Docker command. Then
+sign in as the administrator the installer created.
 
-Until an instance administrator connects a language model, members see
-**Lictory is being set up**. Sign in as the administrator the installer
-created, open **Admin console → AI providers**, choose a cloud or self-hosted
-model, run **Test before saving** and choose **Save** (or on the server run
-`sudo lictory ai setup`). See [AI providers](/self-hosting/ai-providers).
+## Sign in, create a project and invite your team
 
-</Step>
-<Step>
+Choose a handle (`@ada`). Setup then asks three things:
 
-### Sign in, create a project and invite your team
+1. **Your first project**, and your company if it has no name yet. Name the
+   project (`Payments`) and choose its lasting key (`PAY`). Every piece of work
+   gets an identifier from this key (`PAY-1`).
+2. **What will you use Lictory for?** **Work & Spaces**, the **Factory** or
+   both. Everyone sees only what you choose.
+3. **People to invite** (optional). With Work & Spaces you also choose the
+   discipline of each person (Engineering unless you change it), so you can ask
+   them for a review on day one.
 
-Open your organization and choose a handle (`@ada`). Guided setup asks for two
-things:
+Work & Spaces needs a language model. If your installation has none yet,
+**Connect an AI model** opens next: choose a cloud or self-hosted model in the
+admin console and **Save** ([AI providers](/self-hosting/ai-providers)). The
+Factory alone needs none: its agents use the subscription or API key on your
+machine.
 
-- **Your first project**: name it (`Payments`) and choose its lasting key
-  (`PAY`). Every work item gets an identifier from this key (`PAY-1`).
-- **People to invite** (optional): invitees join the project in the discipline
-  you choose for each (Engineering by default), so you can ask them for review
-  on day one.
+Setup ends on **Home**, where a short checklist names the next step.
 
-Work item types, the workflow, and Product, Engineering and QA disciplines are
-created for you, and you start as a project administrator in Product. Add more
-people later in **Organization settings → Members**, and assign disciplines in
-**Project settings → Disciplines**.
-
-</Step>
-<Step>
-
-### Connect your code host
-
-In **Organization settings → Code hosts**, connect GitHub, GitLab or Bitbucket,
-add the webhook shown and link your `acme/payments` repository to **Payments**
-as its default repository ([code hosts](/integrations/code-hosts)).
-
-</Step>
-<Step>
-
-### Hire a Developer agent
-
-Open **Factory → Agents** and choose **New agent**. Pick the **Developer**
-role, name it `Forge`, set **Where it works** to **On a runner**, choose
-Claude Code, Codex, OpenCode, Gemini CLI or Lictory's built-in agent, and
-create it.
-
-You own Forge: it acts with your permissions, narrowed to its scope, and every
-action shows as **Forge via Ada** ([agents](/factory/agents)).
-
-</Step>
-<Step>
-
-### Add a runner
-
-Open **Factory → Runners**, choose **Add runner**, create a registration token
-and run the command shown on a Linux, macOS or Windows machine that has your
-chosen coding harness signed in (the built-in agent needs nothing installed):
-
-```sh
-curl -fsSLO https://github.com/chricarp/lictory/releases/latest/download/lictory-runner-install.sh &&
-  sh lictory-runner-install.sh --version <server release> --url https://lictory.example.com --token lrt_… --service
-```
-
-Wait until the runner shows **Online** in **Factory → Runners**
-([runners](/factory/runners)).
-
-</Step>
-<Step>
-
-### Write and approve a specification
-
-Open **Payments → Proposals** (or promote a message from a [channel](/channels))
-and choose **New proposal**: `Add CSV export to Payments`. Write the problem,
-expected behavior, _Acceptance criteria_ and _Failure behavior_. Teammates edit
-the [live draft](/specifications/live-drafts) with you; choose **Save revision
-1** when it is ready to review.
-
-1. In the review rail, **Request review** from **Engineering** and **QA**.
-2. Reviewers discuss exact passages, mark blockers as **blocking**, and choose
-   **Approve** or **Request changes**. Each material revision makes earlier
-   approvals stale so approvals always match the text reviewed
-   ([approvals](/review/approvals)).
-3. Record settled conclusions as [decisions](/specifications/decisions).
-
-When every [readiness check](/review/readiness) passes, `PAY-1` becomes
-**Ready** and its main text is protected.
-
-</Step>
-<Step>
-
-### Let Forge build it and ship to Done
-
-1. In **Project settings → Autonomy**, set the level to **Build**, choose
-   **Forge** under **Implementer agents**, and optionally pick a channel under
-   **Report to channel** ([autonomy and Done](/factory/autonomy)).
-2. On `PAY-1`, choose **Accept revision 1 for delivery**.
-3. The dispatcher claims `PAY-1` for Forge. Forge works in a fresh git worktree
-   on a branch named for `PAY-1`, asks in a blocking discussion if anything in
-   the specification is unclear, and opens a pull request on your code host.
-4. Review and merge the pull request (or switch the project to **Autopilot**
-   later so Lictory merges once every required check passes).
-5. When the pull request merges and required checks pass, the project's
-   [Definition of Done](/factory/autonomy#definition-of-done) moves `PAY-1` to
-   **Done** and records revision 1 as delivered.
-
-</Step>
-<Step>
-
-### Optional: give a hosted agent a standing job
-
-Create a second agent from the **Analyst** or **Issue triager** role with
-**Where it works** set to **In Lictory**. It needs no runner: Lictory runs its
-sessions on the server's language model. On its page, enable a
-[responsibility](/factory/responsibilities) such as _"When an issue is opened
-in acme/payments, triage it"_ or _"Every weekday at 09:00, summarize yesterday
-in #product"_.
-
-</Step>
-</Steps>
-
-## Where to go next
+## Choose your path
 
 <Cards>
-  <Card title="Agents" href="/factory/agents">
-    Roles, workplaces, steering, memory, connectors and what stays with people.
+  <Card title="Only the Factory" href="/getting-started/factory">
+    Give agents tasks and approve what they change.
   </Card>
-  <Card title="Roll out to a team" href="/organization/rollout">
-    A step-by-step adoption path from first project to Autonomy and Spaces.
+  <Card title="Only Work & Spaces" href="/getting-started/work">
+    Agree on what to build, plan it and write down what you know.
   </Card>
-  <Card title="Spaces" href="/spaces">
-    Write runbooks and architecture notes together, linked directly to work.
-  </Card>
-  <Card title="Find your way around" href="/basics/navigation">
-    The sidebar, work item pages, keyboard shortcuts and Lictory terms.
+  <Card title="Both" href="/getting-started/both">
+    Agree on a specification and let agents build it.
   </Card>
 </Cards>
+
+## Change it later
+
+An organization administrator turns either part on or off in **Organization
+settings → General**, under **What this organization uses**. At least one stays
+on.
+
+Turning a part off hides it for everyone and deletes nothing: turn it on again
+and everything is back. Tasks from the Factory are ordinary work items, so they
+are already on the board the day you turn Work & Spaces on. The Factory cannot
+be turned off while agents are working.

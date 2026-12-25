@@ -11,14 +11,16 @@ import { useEmailAvailable } from "@lictory/platform/lib/session";
 import { paths } from "@lictory/core/lib/paths";
 import {
   categoryLabels,
-  notificationCategories,
-  configurableKinds,
   notificationKinds,
   resolveChannels,
   type NotificationKind,
   type PreferenceRule,
   type PreferenceScope,
 } from "@lictory/core/notifications/catalog";
+import {
+  categoriesInUse,
+  kindsInUse,
+} from "@lictory/platform/components/notifications/in-use";
 import {
   notificationRequest,
   type PreferencesResponse,
@@ -37,6 +39,7 @@ type Rule =
 export function NotificationSettings() {
   const { organization, projects, delivery } = useWorkspace();
   const emailAvailable = useEmailAvailable();
+  const kinds = kindsInUse(organization.parts);
   const [rules, setRules] = useState<PreferenceRule[] | null>(null);
   const [scope, setScope] = useState<Scope>({
     scope: "organization",
@@ -71,7 +74,7 @@ export function NotificationSettings() {
       label: p.name,
       hint: `Project ${p.key}`,
     })),
-    ...teams.map((t) => {
+    ...(organization.parts.work ? teams : []).map((t) => {
       const key = projects.find((p) => p.id === t.projectId)?.key;
       return {
         value: `team:${t.id}`,
@@ -164,7 +167,7 @@ export function NotificationSettings() {
     },
   ) =>
     void save(
-      configurableKinds.map((kind) => ({
+      kinds.map((kind) => ({
         kind,
         ...patch(resolveChannels(rules ?? [], kind, context)),
       })),
@@ -246,7 +249,9 @@ export function NotificationSettings() {
             </div>
             <p className="text-[13px] leading-5 text-muted-foreground">
               {scope.scope === "organization"
-                ? "Projects and teams can override these."
+                ? organization.parts.work
+                  ? "Projects and teams can override these."
+                  : "Projects can override these."
                 : scope.scope === "project"
                   ? `Overrides your ${organization.name} settings for this project.`
                   : `Overrides your project and ${organization.name} settings for this team.`}
@@ -265,92 +270,86 @@ export function NotificationSettings() {
           {!rules ? (
             <LoadingState label="Loading notification settings" />
           ) : (
-            notificationCategories
-              .filter((category) =>
-                configurableKinds.some(
-                  (k) => notificationKinds[k].category === category,
-                ),
-              )
-              .map((category) => (
-                <section
-                  key={category}
-                  aria-labelledby={`category-${category}`}
-                  className="rounded-xl bg-card shadow-(--shadow-border)"
-                >
-                  <div className="flex items-center gap-3 border-b px-4 py-2.5">
-                    <h2
-                      id={`category-${category}`}
-                      className="flex-1 text-[13px] font-semibold"
-                    >
-                      {categoryLabels[category]}
-                    </h2>
-                  </div>
-                  <ul className="divide-y">
-                    {configurableKinds
-                      .filter((k) => notificationKinds[k].category === category)
-                      .map((kind) => {
-                        const def = notificationKinds[kind];
-                        const mine = own(kind);
-                        const effective = mine ?? inherited(kind);
-                        const origin = mine
-                          ? null
-                          : inherited(kind).source === "organization"
-                            ? "From organization settings"
-                            : "Default";
-                        const set = (inApp: boolean, email: boolean) =>
-                          void save([{ kind, inApp, email }]);
-                        return (
-                          <li
-                            key={kind}
-                            className="flex items-center gap-3 px-4 py-2.5"
-                          >
-                            <div className="min-w-0 flex-1">
-                              <p className="flex items-center gap-2 text-[13px] font-medium">
-                                {def.label}
-                                {origin ? (
-                                  <span className="text-[11px] font-normal text-muted-foreground">
-                                    {origin}
-                                  </span>
-                                ) : (
-                                  <button
-                                    onClick={() =>
-                                      void save([{ kind, reset: true }])
-                                    }
-                                    className="text-[11px] font-normal text-primary hover:underline"
-                                  >
-                                    Reset
-                                  </button>
-                                )}
-                              </p>
-                              <p className="text-xs leading-5 text-muted-foreground">
-                                {def.description}
-                              </p>
-                              {effective.inApp && (
-                                <label className="mt-1 flex min-h-5.5 w-fit items-start gap-1.5 text-xs text-muted-foreground">
-                                  <Checkbox
-                                    className="mt-px size-3.5"
-                                    checked={effective.email}
-                                    onCheckedChange={(checked) =>
-                                      set(true, checked === true)
-                                    }
-                                  />
-                                  Also send an email
-                                </label>
+            categoriesInUse(organization.parts).map((category) => (
+              <section
+                key={category}
+                aria-labelledby={`category-${category}`}
+                className="rounded-xl bg-card shadow-(--shadow-border)"
+              >
+                <div className="flex items-center gap-3 border-b px-4 py-2.5">
+                  <h2
+                    id={`category-${category}`}
+                    className="flex-1 text-[13px] font-semibold"
+                  >
+                    {categoryLabels[category]}
+                  </h2>
+                </div>
+                <ul className="divide-y">
+                  {kinds
+                    .filter((k) => notificationKinds[k].category === category)
+                    .map((kind) => {
+                      const def = notificationKinds[kind];
+                      const mine = own(kind);
+                      const effective = mine ?? inherited(kind);
+                      const origin = mine
+                        ? null
+                        : inherited(kind).source === "organization"
+                          ? "From organization settings"
+                          : "Default";
+                      const set = (inApp: boolean, email: boolean) =>
+                        void save([{ kind, inApp, email }]);
+                      return (
+                        <li
+                          key={kind}
+                          className="flex items-center gap-3 px-4 py-2.5"
+                        >
+                          <div className="min-w-0 flex-1">
+                            <p className="flex items-center gap-2 text-[13px] font-medium">
+                              {def.label}
+                              {origin ? (
+                                <span className="text-[11px] font-normal text-muted-foreground">
+                                  {origin}
+                                </span>
+                              ) : (
+                                <button
+                                  onClick={() =>
+                                    void save([{ kind, reset: true }])
+                                  }
+                                  className="text-[11px] font-normal text-primary hover:underline"
+                                >
+                                  Reset
+                                </button>
                               )}
-                            </div>
-                            <Switch
-                              aria-label={def.label}
-                              checked={effective.inApp}
-                              onCheckedChange={(on) =>
-                                set(on, on && effective.email)
-                              }
-                            />
-                          </li>
-                        );
-                      })}
-                  </ul>
-                </section>
-              ))
+                            </p>
+                            <p className="text-xs leading-5 text-muted-foreground">
+                              {def.description}
+                            </p>
+                            {effective.inApp && (
+                              <label className="mt-1 flex min-h-5.5 w-fit items-start gap-1.5 text-xs text-muted-foreground">
+                                <Checkbox
+                                  className="mt-px size-3.5"
+                                  checked={effective.email}
+                                  onCheckedChange={(checked) =>
+                                    set(true, checked === true)
+                                  }
+                                />
+                                Also send an email
+                              </label>
+                            )}
+                          </div>
+                          <Switch
+                            aria-label={def.label}
+                            checked={effective.inApp}
+                            onCheckedChange={(on) =>
+                              set(on, on && effective.email)
+                            }
+                          />
+                        </li>
+                      );
+                    })}
+                </ul>
+              </section>
+            ))
           )}
         </div>
       </div>

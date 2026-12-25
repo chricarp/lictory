@@ -28,7 +28,7 @@ export function engineLabel(
     const offered = !runner.revokedAt && fleetAgentOf(runner, agent);
     if (offered) return `${offered.name} on ${runner.name}`;
   }
-  return "Offered by no runner";
+  return "On no connected machine";
 }
 
 export const osLabel = (os: string) =>

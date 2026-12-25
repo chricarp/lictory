@@ -5,7 +5,7 @@ import type { z } from "zod";
 import { organization } from "@lictory/core/db/auth-schema";
 import * as s from "@lictory/core/db/schema";
 import { recordAuditEvent } from "@lictory/core/domain/audit";
-import { DomainError } from "@lictory/core/domain/errors";
+import { DomainError, partOffError } from "@lictory/core/domain/errors";
 import {
   authorize,
   isAdmin,
@@ -61,7 +61,7 @@ export async function createRunnerRegistration(
     if (!input.personal && !isAdmin(membership))
       throw new DomainError(
         "forbidden",
-        "Only an organization administrator can add an organization runner. Add a personal runner to run your own agents.",
+        "Only an organization administrator can connect an organization machine. Connect a personal machine to run your own agents.",
       );
     const token = secretFor(REGISTRATION_TOKEN_PREFIX);
     const [row] = await tx
@@ -101,12 +101,12 @@ export async function createRunnerRegistration(
 // create a new token.
 const refusals = {
   unknown:
-    "This server issued no such registration token. Check that you copied all of it, or create a new one in Factory → Runners.",
+    "This server issued no such registration token. Check that you copied all of it, or create a new one in Factory → Machines.",
   expired:
-    "This registration token expired. Create a new one in Factory → Runners.",
-  used: "This registration token was already used to register a runner. Create a new one in Factory → Runners.",
+    "This registration token expired. Create a new one in Factory → Machines.",
+  used: "This registration token was already used to connect a machine. Create a new one in Factory → Machines.",
   creator:
-    "The person who created this registration token can no longer add this runner. Create a new one in Factory → Runners.",
+    "The person who created this registration token can no longer connect this machine. Create a new one in Factory → Machines.",
 };
 const refused = (why: keyof typeof refusals) =>
   new DomainError("forbidden", refusals[why], undefined, "revoked");
@@ -147,6 +147,7 @@ async function requireCreator(
   );
   if (!membership || (!ownerId && !isAdmin(membership)))
     throw refused("creator");
+  if (!membership.parts.factory) throw partOffError("factory");
 }
 
 const organizationName = async (tx: Database | Tx, organizationId: string) =>
@@ -296,7 +297,7 @@ export async function heartbeat(
   if (isFleet(runner) && !report.fleet)
     throw new DomainError(
       "validation",
-      "Include the fleet report with every heartbeat from this runner.",
+      "Every heartbeat from this machine must list the agents it offers. Update its lictory-runner.",
     );
   // An older runner sends no lastError: what it reported before stays.
   const lastError =
@@ -447,7 +448,7 @@ export async function revokeRunner(
       )
       .for("update");
     if (!current)
-      throw new DomainError("not_found", "This runner does not exist.");
+      throw new DomainError("not_found", "This machine does not exist.");
     if (current.hosted)
       throw new DomainError(
         "validation",
@@ -460,8 +461,8 @@ export async function revokeRunner(
       throw new DomainError(
         "forbidden",
         current.ownerId
-          ? "Only the runner's owner or an organization administrator can revoke it."
-          : "Only an organization administrator can revoke an organization runner.",
+          ? "Only the machine's owner or an organization administrator can revoke it."
+          : "Only an organization administrator can revoke an organization machine.",
       );
     return runnerEntity(await endRunner(tx, current, userId, now));
   });
@@ -630,7 +631,7 @@ export function requireMachine(runner: Pick<RunnerRow, "fleet">) {
   if (isFleet(runner))
     throw new DomainError(
       "validation",
-      "Choose a single machine for this harness or choose a fleet agent instead.",
+      "Choose a single machine for this harness or choose an agent its machines offer instead.",
     );
 }
 

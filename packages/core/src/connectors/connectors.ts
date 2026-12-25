@@ -1178,7 +1178,7 @@ export async function setAgentConnectors(
     if (!agentUsesConnectors(agent.kind))
       throw new DomainError(
         "validation",
-        "Only agents that work in Lictory use connectors. Runner and external agents configure their own MCP servers.",
+        "Only agents that work in Lictory use connectors. Agents on machines and external agents configure their own MCP servers.",
       );
     const rows = wanted.length
       ? await tx

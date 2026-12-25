@@ -10,7 +10,7 @@ import {
   House,
   Inbox,
 } from "lucide-react";
-import { sessionTitle } from "@lictory/core/factory/entities";
+import type { SessionEntity } from "@lictory/core/factory/entities";
 import { paths } from "@lictory/core/lib/paths";
 import {
   identifier,
@@ -37,7 +37,7 @@ import {
   isSyncBlocked,
 } from "@lictory/platform/components/workspace/sync-issue";
 import { PageHeader } from "@lictory/platform/components/shell/page-header";
-import { homeCards } from "@lictory/platform/components/shell/nav-registry";
+import { SessionStateChip } from "@lictory/platform/components/shell/session-chip";
 import { HomeCardBoundary } from "@lictory/platform/components/shell/home/panel";
 import { AdminHealthCard } from "@lictory/platform/components/shell/home/admin-health";
 import { Panel } from "@lictory/platform/components/shell/panel";
@@ -48,7 +48,7 @@ import {
   useSetup,
 } from "@lictory/platform/components/shell/home/setup-checklist";
 import {
-  inFlight,
+  inProgress,
   OUTCOME_DAYS,
   readyToStart,
   recentOutcomes,
@@ -56,11 +56,15 @@ import {
   waitingKinds,
 } from "@lictory/platform/components/shell/home/derive";
 import { useFactory } from "@lictory/platform/components/factory/store";
-import { factoryPaths } from "@lictory/platform/components/factory/paths";
+import { TaskComposer } from "@lictory/platform/components/factory/task-composer";
 import { AgentAvatar } from "@lictory/platform/components/identity/actor";
 import {
   asSentence,
   sessionOutcome,
+  titleBeside,
+  useItemKey,
+  useSessionHref,
+  useSessionStateOf,
 } from "@lictory/platform/components/factory/parts";
 
 const SHOWN = 6;
@@ -76,7 +80,7 @@ const Onboarding = lazy(() =>
 );
 
 // The organization's index. A brand-new organization without projects first
-// creates its first project; afterwards Home is the person's factory floor.
+// creates its first project; afterwards Home is the person's own page.
 export function HomeRoute() {
   const { projects, view, isAdmin } = useWorkspace();
   if (projects.length > 0) return <Home />;
@@ -90,9 +94,10 @@ export function HomeRoute() {
   );
 }
 
-// What waits on me, what I have in flight, what is ready to start, what
-// changed in the spaces, and what the factory registers (agent sessions,
-// questions). Everything comes from synchronized state: no polling.
+// What waits on me, what moves now, what can start and what came of it, in
+// that order, people's work and agents' work together. With the Factory
+// alone the page is a question: what should we build? Everything comes from
+// synchronized state: no polling.
 function Home() {
   const user = useSessionUser();
   const {
@@ -105,29 +110,66 @@ function Home() {
     isAdmin,
     canManage,
   } = useWorkspace();
+  const { work, factory } = organization.parts;
   const { project } = useShell();
   const waiting = useWaitingOnYou();
   const unread = useUnread()[organization.id] ?? 0;
   const claimability = useClaimability();
-  const { sessions, agentById } = useFactory();
+  const { sessions: known, agentById } = useFactory();
+  const sessions = factory ? known : noSessions;
   const { index } = useSpaces();
-  const flight = useMemo(
-    () => inFlight({ items, projects, delivery, userId }, SHOWN),
-    [items, projects, delivery, userId],
+  const listed = useMemo(
+    () => ({
+      sessions: new Set(
+        waiting.flatMap((row) =>
+          row.kind === "agent" ? [row.request.session.id] : [],
+        ),
+      ),
+      items: new Set(
+        waiting.flatMap((row) =>
+          row.kind === "agent"
+            ? (row.request.session.workItemId ?? [])
+            : row.kind === "item"
+              ? row.entry.item.id
+              : row.kind === "pullRequest"
+                ? row.entry.pullRequest.links.map((l) => l.workItemId)
+                : [],
+        ),
+      ),
+    }),
+    [waiting],
   );
-  const ready = useMemo(
+  const moving = useMemo(
     () =>
-      readyToStart(
+      inProgress(
         {
           items,
           projects,
           delivery,
           userId,
-          startable: (item) => claimability(item).claimable,
+          sessions,
+          waiting: listed,
+          people: work,
         },
         SHOWN,
       ),
-    [items, projects, delivery, userId, claimability],
+    [items, projects, delivery, userId, sessions, listed, work],
+  );
+  const ready = useMemo(
+    () =>
+      work
+        ? readyToStart(
+            {
+              items,
+              projects,
+              delivery,
+              userId,
+              startable: (item) => claimability(item).claimable,
+            },
+            SHOWN,
+          )
+        : { rows: [], total: 0 },
+    [items, projects, delivery, userId, claimability, work],
   );
   // The window is days, so the current hour is precise enough: a stable
   // snapshot of the clock, recomputed with synchronized changes.
@@ -143,15 +185,11 @@ function Home() {
           sessions,
           agentOwner: (id) => agentById.get(id)?.ownerId,
           now: hour * HOUR,
-          listed: new Set(
-            waiting.flatMap((row) =>
-              row.kind === "agent" ? [row.request.session.id] : [],
-            ),
-          ),
+          waiting: listed,
         },
         SHOWN,
       ),
-    [items, projects, delivery, userId, sessions, agentById, hour, waiting],
+    [items, projects, delivery, userId, sessions, agentById, hour, listed],
   );
   const recent = useMemo(() => {
     const active = new Set(
@@ -165,8 +203,8 @@ function Home() {
   );
   const org = organization.slug;
   const setup = useSetup();
-  // Setting the factory up is an administrator's job; a member's Home is
-  // their work.
+  // Setting Lictory up is an administrator's job; a member's Home is their
+  // work.
   const showSetup = isAdmin && setup.ready && !setup.complete;
   const outsideProjects =
     !isAdmin && !directory.projectMembers.some((m) => m.userId === userId);
@@ -174,6 +212,7 @@ function Home() {
   // discuss there, but nobody can ask me for a review until I have one.
   const withoutDiscipline = projects.filter(
     (p) =>
+      work &&
       !p.archivedAt &&
       directory.projectMembers.some(
         (m) => m.userId === userId && m.projectId === p.id,
@@ -183,13 +222,14 @@ function Home() {
           d.projectId === p.id && !d.archivedAt && d.userIds.includes(userId),
       ),
   );
-  // A teammate who just joined has nothing waiting, in flight or ready:
+  // A teammate who just joined has nothing waiting, moving or ready:
   // Home says where they are and what they do there (from the disciplines
   // they hold), instead of an empty card.
   const quiet =
+    work &&
     !showSetup &&
     waiting.length === 0 &&
-    flight.total === 0 &&
+    moving.total === 0 &&
     ready.total === 0 &&
     outcomes.total === 0;
   const places = quiet
@@ -203,279 +243,274 @@ function Home() {
         .slice(0, 3)
     : [];
   const firstName = (user.name || "").split(" ")[0];
+  const checklist = showSetup && (
+    <SetupChecklist setup={setup} brief={waiting.length > 0} />
+  );
+  const waitingPanel = (
+    <Panel
+      title="Waiting on you"
+      icon={<Inbox />}
+      count={waiting.length}
+      more={{ label: "Open Inbox", href: paths.inbox(org, "waiting") }}
+    >
+      {waiting.slice(0, WAITING_SHOWN).map((row) => (
+        <WaitingRowView key={row.key} row={row} />
+      ))}
+      {waiting.length > WAITING_SHOWN && (
+        <ListRow
+          href={paths.inbox(org, "waiting")}
+          leading={<Inbox aria-hidden className="text-muted-foreground" />}
+          title={`${waiting.length - WAITING_SHOWN} more in your Inbox`}
+          meta={waitingKinds(waiting.slice(WAITING_SHOWN))}
+        />
+      )}
+    </Panel>
+  );
+  const movingPanel = (
+    <Panel
+      title={work ? "In progress" : "Running now"}
+      icon={<CircleDot />}
+      count={moving.total}
+    >
+      {moving.rows.map(({ key, item, session }) =>
+        session ? (
+          <SessionRow key={key} session={session} />
+        ) : (
+          <ItemRow
+            key={key}
+            item={item!}
+            project={projectById.get(item!.projectId)}
+          />
+        ),
+      )}
+    </Panel>
+  );
+  const outcomesPanel = (
+    <Panel
+      title="Recent outcomes"
+      icon={<History />}
+      count={outcomes.total}
+      actions={
+        <span className="text-xs text-muted-foreground">
+          Last {OUTCOME_DAYS} days
+        </span>
+      }
+    >
+      {outcomes.rows.map((outcome) =>
+        outcome.kind === "item" ? (
+          <ItemRow
+            key={outcome.key}
+            item={outcome.item}
+            project={projectById.get(outcome.item.projectId)}
+          />
+        ) : (
+          <OutcomeRow
+            key={outcome.key}
+            session={outcome.session}
+            at={outcome.at}
+          />
+        ),
+      )}
+    </Panel>
+  );
+  const health = (
+    <HomeCardBoundary name="Needs an administrator">
+      <AdminHealthCard />
+    </HomeCardBoundary>
+  );
+  const outside = outsideProjects && (
+    <Panel
+      title="You’re not in a project yet"
+      icon={<FolderKanban />}
+      empty={
+        work
+          ? "An administrator adds you to one. Channels and spaces are open meanwhile."
+          : "An administrator adds you to one."
+      }
+    />
+  );
+
+  if (!work)
+    return (
+      <HomePage>
+        <div className="mx-auto flex w-full max-w-3xl flex-col gap-4 px-4 pt-8 pb-12 sm:px-6 lg:pt-14">
+          {outside || (
+            <div className="mb-4">
+              <h2
+                id={TASK_HEADING}
+                className="mb-4 text-center text-xl font-semibold tracking-[-0.015em]"
+              >
+                What should we build?
+              </h2>
+              <TaskComposer
+                labelledBy={TASK_HEADING}
+                placeholder="Describe the change in your own words"
+                // The checklist below already holds the next thing to do.
+                quiet={showSetup}
+              />
+            </div>
+          )}
+          {waiting.length === 0 && checklist}
+          {waitingPanel}
+          {waiting.length > 0 && checklist}
+          {movingPanel}
+          {outcomesPanel}
+          {health}
+        </div>
+      </HomePage>
+    );
+
   return (
-    <div className="flex h-full flex-col">
-      <PageHeader
-        title="Home"
-        icon={<House />}
-        // Creating work is the sidebar's (and C, anywhere); Home repeats
-        // no second entry point.
-      />
-      <div className="min-h-0 flex-1 overflow-y-auto">
-        <div className="mx-auto w-full max-w-[1120px] px-4 pt-6 pb-12 sm:px-6 lg:px-8 lg:pt-8">
-          <div className="mb-6">
-            <p className="text-lg font-semibold tracking-[-0.01em]">
-              <Greeting />
-              {firstName ? `, ${firstName}` : ""}
-            </p>
-            <p className="mt-1 text-[13px] text-muted-foreground">
-              {summary(waiting.length, flight.total, ready.total, unread)}
-            </p>
-          </div>
-          {/* Setup leads a quiet Home; once people wait on me, they do. */}
-          {showSetup && waiting.length === 0 && (
-            <div className="mb-4">
-              <SetupChecklist setup={setup} />
-            </div>
-          )}
-          {outsideProjects && (
-            <div className="mb-4">
-              <Panel
-                title="You’re not in a project yet"
-                icon={<FolderKanban />}
-                empty="An administrator adds you to one. Channels and spaces are open meanwhile."
-              />
-            </div>
-          )}
-          {withoutDiscipline.length > 0 && (
-            <div className="mb-4">
-              <Panel
-                title={
-                  withoutDiscipline.length === 1
-                    ? `You have no discipline in ${withoutDiscipline[0]!.name} yet`
-                    : `You have no discipline in ${withoutDiscipline.length} projects yet`
-                }
-                icon={<FolderKanban />}
-                empty={
-                  canManage(withoutDiscipline[0]!.id) ? (
-                    <>
-                      Reviews can’t be requested from you without one.{" "}
-                      <Link
-                        href={paths.projectSettings(
-                          org,
-                          withoutDiscipline[0]!.key,
-                          "members",
-                        )}
-                        className="font-medium text-foreground underline underline-offset-2"
-                      >
-                        Choose yours in Members
-                      </Link>
-                    </>
-                  ) : (
-                    `Reviews can’t be requested from you without one. A project administrator sets it in Settings → Members.`
-                  )
-                }
-              />
-            </div>
-          )}
-          <div className="grid gap-4 lg:grid-cols-[minmax(0,1fr)_minmax(0,360px)]">
-            <div className="flex min-w-0 flex-col gap-4">
-              {places.length > 0 && (
-                <Panel
-                  title={`Your place in ${organization.name}`}
-                  icon={<Compass />}
-                >
-                  {places.map(({ project: p, place }) => (
-                    <li
-                      key={p.id}
-                      className="px-3.5 py-3 text-[13px] leading-5"
-                    >
-                      <Link
-                        href={paths.project(org, p.key)}
-                        className="font-medium text-foreground hover:underline"
-                      >
-                        {p.name}
-                      </Link>
-                      <p className="mt-0.5 text-muted-foreground">
-                        {place.sentence} {place.whyNoProposal}
-                      </p>
-                    </li>
-                  ))}
-                  <li className="px-3.5 py-3 text-[13px] leading-5 text-muted-foreground">
-                    Meanwhile, join a conversation in{" "}
+    <HomePage>
+      <div className="mx-auto w-full max-w-[1120px] px-4 pt-6 pb-12 sm:px-6 lg:px-8 lg:pt-8">
+        <div className="mb-6">
+          <p className="text-lg font-semibold tracking-[-0.01em]">
+            <Greeting />
+            {firstName ? `, ${firstName}` : ""}
+          </p>
+          <p className="mt-1 text-[13px] text-muted-foreground">
+            {summary(waiting.length, moving.total, ready.total, unread)}
+          </p>
+        </div>
+        {/* Setup leads a quiet Home; once people wait on me, they do. */}
+        {waiting.length === 0 && checklist && (
+          <div className="mb-4">{checklist}</div>
+        )}
+        {outside && <div className="mb-4">{outside}</div>}
+        {withoutDiscipline.length > 0 && (
+          <div className="mb-4">
+            <Panel
+              title={
+                withoutDiscipline.length === 1
+                  ? `You have no discipline in ${withoutDiscipline[0]!.name} yet`
+                  : `You have no discipline in ${withoutDiscipline.length} projects yet`
+              }
+              icon={<FolderKanban />}
+              empty={
+                canManage(withoutDiscipline[0]!.id) ? (
+                  <>
+                    Reviews can’t be requested from you without one.{" "}
                     <Link
-                      href={paths.channels(org)}
+                      href={paths.projectSettings(
+                        org,
+                        withoutDiscipline[0]!.key,
+                        "members",
+                      )}
                       className="font-medium text-foreground underline underline-offset-2"
                     >
-                      Channels
+                      Choose yours in Members
                     </Link>
-                    .
+                  </>
+                ) : (
+                  `Reviews can’t be requested from you without one. A project administrator sets it in Settings → Members.`
+                )
+              }
+            />
+          </div>
+        )}
+        <div className="grid gap-4 lg:grid-cols-[minmax(0,1fr)_minmax(0,320px)]">
+          <div className="flex min-w-0 flex-col gap-4">
+            {places.length > 0 && (
+              <Panel
+                title={`Your place in ${organization.name}`}
+                icon={<Compass />}
+              >
+                {places.map(({ project: p, place }) => (
+                  <li key={p.id} className="px-3.5 py-3 text-[13px] leading-5">
+                    <Link
+                      href={paths.project(org, p.key)}
+                      className="font-medium text-foreground hover:underline"
+                    >
+                      {p.name}
+                    </Link>
+                    <p className="mt-0.5 text-muted-foreground">
+                      {place.sentence} {place.whyNoProposal}
+                    </p>
                   </li>
-                </Panel>
-              )}
-              <Panel
-                title="Waiting on you"
-                icon={<Inbox />}
-                count={waiting.length}
-                more={{
-                  label: "Open Inbox",
-                  href: paths.inbox(org, "waiting"),
-                }}
-                // Nothing waiting, no box: the line under the greeting
-                // already says so.
-              >
-                {waiting.slice(0, WAITING_SHOWN).map((row) => (
-                  <WaitingRowView key={row.key} row={row} />
                 ))}
-                {waiting.length > WAITING_SHOWN && (
-                  <ListRow
-                    href={paths.inbox(org, "waiting")}
-                    leading={
-                      <Inbox aria-hidden className="text-muted-foreground" />
+                <li className="px-3.5 py-3 text-[13px] leading-5 text-muted-foreground">
+                  Meanwhile, join a conversation in{" "}
+                  <Link
+                    href={paths.channels(org)}
+                    className="font-medium text-foreground underline underline-offset-2"
+                  >
+                    Channels
+                  </Link>
+                  .
+                </li>
+              </Panel>
+            )}
+            {waitingPanel}
+            {waiting.length > 0 && checklist}
+            {movingPanel}
+            <Panel
+              title="Ready to start"
+              icon={<CircleCheckBig />}
+              count={ready.total}
+              more={
+                project
+                  ? {
+                      label: "Open board",
+                      href: paths.board(org, project.key),
                     }
-                    title={`${waiting.length - WAITING_SHOWN} more in your Inbox`}
-                    meta={waitingKinds(waiting.slice(WAITING_SHOWN))}
-                  />
-                )}
-              </Panel>
-              {showSetup && waiting.length > 0 && (
-                <SetupChecklist setup={setup} />
-              )}
-              <Panel
-                title="In flight"
-                icon={<CircleDot />}
-                count={flight.total}
-              >
-                {flight.rows.map((item) => (
-                  <ItemRow
-                    key={item.id}
-                    item={item}
-                    project={projectById.get(item.projectId)}
-                  />
-                ))}
-              </Panel>
-              <Panel
-                title="Ready to start"
-                icon={<CircleCheckBig />}
-                count={ready.total}
-                // The same rule as the project's Factory queue.
-                more={
-                  project
-                    ? {
-                        label: "Factory queue",
-                        href: paths.factoryQueue(org, project.key),
-                      }
-                    : undefined
-                }
-              >
-                {ready.rows.map((item) => (
-                  <ItemRow
-                    key={item.id}
-                    item={item}
-                    project={projectById.get(item.projectId)}
-                    reason={
-                      item.assigneeId === userId
-                        ? "Assigned to you"
-                        : "Unassigned"
-                    }
-                  />
-                ))}
-              </Panel>
-              <Panel
-                title="Recent outcomes"
-                icon={<History />}
-                count={outcomes.total}
-                actions={
-                  <span className="text-xs text-muted-foreground">
-                    Last {OUTCOME_DAYS} days
-                  </span>
-                }
-              >
-                {outcomes.rows.map((outcome) => {
-                  if (outcome.kind === "item")
-                    return (
-                      <ItemRow
-                        key={outcome.key}
-                        item={outcome.item}
-                        project={projectById.get(outcome.item.projectId)}
-                      />
-                    );
-                  const { session, failed } = outcome;
-                  const agent = agentById.get(session.agentId);
-                  return (
-                    <ListRow
-                      key={outcome.key}
-                      href={factoryPaths.session(org, session.id)}
-                      leading={
-                        failed ? (
-                          <CircleX
-                            aria-hidden
-                            className="size-4 text-destructive"
-                          />
-                        ) : agent ? (
-                          <AgentAvatar agent={agent} size={20} />
-                        ) : undefined
-                      }
-                      title={
-                        <>
-                          <span className="sr-only">
-                            {failed ? "Failed" : "Finished"} ·{" "}
-                          </span>
-                          {sessionTitle(session.title)}
-                        </>
-                      }
-                      meta={
-                        <>
-                          <span
-                            className={
-                              failed
-                                ? "shrink-0 font-medium text-destructive"
-                                : "shrink-0 font-medium text-foreground/80"
-                            }
-                          >
-                            {failed ? "Failed" : "Finished"}
-                          </span>
-                          <span className="truncate">
-                            {failed
-                              ? `${agent?.name ?? "The agent"} stopped${session.error ? `: ${asSentence(sessionOutcome(session))}` : "."} Open it to retry.`
-                              : session.pullRequestId
-                                ? `${agent?.name ?? "The agent"} opened a pull request`
-                                : `${agent?.name ?? "The agent"} reported its result`}
-                          </span>
-                        </>
-                      }
-                      time={outcome.at}
-                    />
-                  );
-                })}
-              </Panel>
-            </div>
-            <div className="flex min-w-0 flex-col gap-4">
-              <HomeCardBoundary name="Needs an administrator">
-                <AdminHealthCard />
-              </HomeCardBoundary>
-              {homeCards.map(({ id, label, Card }) => (
-                <HomeCardBoundary key={id} name={label}>
-                  <Card />
-                </HomeCardBoundary>
+                  : undefined
+              }
+            >
+              {ready.rows.map((item) => (
+                <ItemRow
+                  key={item.id}
+                  item={item}
+                  project={projectById.get(item.projectId)}
+                  reason={
+                    item.assigneeId === userId
+                      ? "Assigned to you"
+                      : "Unassigned"
+                  }
+                />
               ))}
-              <Panel
-                title="Recently edited pages"
-                icon={<FileText />}
-                count={recent.total}
-                more={{ label: "All spaces", href: paths.spaces(org) }}
-              >
-                {recent.rows.map((page) => {
-                  const space = index.spaceById.get(page.spaceId);
-                  if (!space) return null;
-                  return (
-                    <ListRow
-                      key={page.id}
-                      href={paths.spacePage(org, space.slug, page.id)}
-                      leading={
-                        <FileText className="size-4 text-muted-foreground" />
-                      }
-                      title={page.title || "Untitled"}
-                      meta={space.name}
-                      time={page.updatedAt}
-                    />
-                  );
-                })}
-              </Panel>
-            </div>
+            </Panel>
+            {outcomesPanel}
+          </div>
+          <div className="flex min-w-0 flex-col gap-4">
+            {health}
+            <Panel
+              title="Recently edited pages"
+              icon={<FileText />}
+              count={recent.total}
+              more={{ label: "All spaces", href: paths.spaces(org) }}
+            >
+              {recent.rows.map((page) => {
+                const space = index.spaceById.get(page.spaceId);
+                if (!space) return null;
+                return (
+                  <ListRow
+                    key={page.id}
+                    href={paths.spacePage(org, space.slug, page.id)}
+                    leading={
+                      <FileText className="size-4 text-muted-foreground" />
+                    }
+                    title={page.title || "Untitled"}
+                    meta={space.name}
+                    time={page.updatedAt}
+                  />
+                );
+              })}
+            </Panel>
           </div>
         </div>
       </div>
+    </HomePage>
+  );
+}
+
+const TASK_HEADING = "home-new-task";
+const noSessions: readonly SessionEntity[] = [];
+
+function HomePage({ children }: { children: React.ReactNode }) {
+  return (
+    <div className="flex h-full flex-col">
+      <PageHeader title="Home" icon={<House />} />
+      <div className="min-h-0 flex-1 overflow-y-auto">{children}</div>
     </div>
   );
 }
@@ -484,29 +519,103 @@ function Home() {
 // while the Inbox holds unread updates: those are news, said as such.
 function summary(
   waiting: number,
-  flight: number,
+  moving: number,
   ready: number,
   unread: number,
 ) {
   const parts = [
     waiting ? `${waiting} waiting on you` : "Nothing waits on you",
-    flight && `${flight} in flight`,
+    moving && `${moving} in progress`,
     ready && `${ready} ready to start`,
     unread && `${unread} unread ${unread === 1 ? "update" : "updates"}`,
   ].filter(Boolean);
   return parts.join(" · ");
 }
 
+// An agent at work: on what, who it is, and how far it is.
+function SessionRow({ session }: { session: SessionEntity }) {
+  const { agentById } = useFactory();
+  const agent = agentById.get(session.agentId);
+  const key = useItemKey()(session.workItemId);
+  const href = useSessionHref()(session);
+  const state = useSessionStateOf()(session, agent);
+  return (
+    <ListRow
+      href={href}
+      leading={agent ? <AgentAvatar agent={agent} size={20} /> : undefined}
+      identifier={key}
+      title={titleBeside(session.title, key)}
+      meta={
+        <>
+          <span className="shrink-0">{agent?.name ?? "An agent"}</span>
+          {session.waitingFor && (
+            <span className="min-w-0 truncate">{session.waitingFor.text}</span>
+          )}
+        </>
+      }
+      chips={<SessionStateChip state={state} />}
+    />
+  );
+}
+
+// What an agent's run came to.
+function OutcomeRow({ session, at }: { session: SessionEntity; at: string }) {
+  const { agentById } = useFactory();
+  const agent = agentById.get(session.agentId);
+  const name = agent?.name ?? "The agent";
+  const key = useItemKey()(session.workItemId);
+  const href = useSessionHref()(session);
+  const failed = session.status === "failed";
+  return (
+    <ListRow
+      href={href}
+      leading={
+        failed ? (
+          <CircleX aria-hidden className="size-4 text-destructive" />
+        ) : agent ? (
+          <AgentAvatar agent={agent} size={20} />
+        ) : undefined
+      }
+      identifier={key}
+      title={
+        <>
+          <span className="sr-only">{failed ? "Failed" : "Finished"} · </span>
+          {titleBeside(session.title, key)}
+        </>
+      }
+      meta={
+        <>
+          <span
+            className={
+              failed
+                ? "shrink-0 font-medium text-destructive"
+                : "shrink-0 font-medium text-foreground/80"
+            }
+          >
+            {failed ? "Failed" : "Finished"}
+          </span>
+          <span className="truncate">
+            {failed
+              ? `${name} stopped${session.error ? `: ${asSentence(sessionOutcome(session))}` : "."} Open it to retry.`
+              : session.pullRequestId
+                ? `${name} opened a pull request`
+                : `${name} reported its result`}
+          </span>
+        </>
+      }
+      time={at}
+    />
+  );
+}
+
 function ItemRow({
   item,
   project,
   reason,
-  reasonIcon,
 }: {
   item: WorkItem;
   project: Project | undefined;
   reason?: string;
-  reasonIcon?: React.ReactNode;
 }) {
   const { organization, delivery } = useWorkspace();
   const id = identifier(project, item.number);
@@ -514,7 +623,7 @@ function ItemRow({
   return (
     <ListRow
       href={paths.item(organization.slug, project?.key ?? "", id)}
-      leading={reasonIcon ?? <TypeIcon type={typeOf(delivery, item)} />}
+      leading={<TypeIcon type={typeOf(delivery, item)} />}
       identifier={id}
       title={item.title}
       meta={

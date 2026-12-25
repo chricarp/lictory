@@ -64,7 +64,7 @@ for (const mode of ["phone", "laptop"] as const)
       .getByRole("button", { name: "Create an organization", exact: false })
       .click();
     // Creating the workspace is the first counted step of setup.
-    await expect(page.getByText("1 of 2")).toBeVisible();
+    await expect(page.getByText("1 of 3")).toBeVisible();
     await expectNoAccessibilityViolations(page, `organization step (${mode})`);
     await page
       .getByLabel("Organization", { exact: true })
@@ -73,11 +73,25 @@ for (const mode of ["phone", "laptop"] as const)
     await expect(page.getByLabel("Key", { exact: true })).toHaveValue("PAYM");
     await page.getByLabel("Key", { exact: true }).fill("PAY");
     await page.getByRole("button", { name: "Continue", exact: true }).click();
+    // What the organization uses is asked once, at least one part stays
+    // chosen, and only then who joins.
+    const factory = page.getByRole("checkbox", { name: "Factory" });
+    const work = page.getByRole("checkbox", { name: "Work & Spaces" });
+    await expect(work).toBeChecked();
+    await expect(factory).toBeChecked();
+    await expectNoAccessibilityViolations(page, `uses step (${mode})`);
+    await work.click();
+    await expect(work).not.toBeChecked();
+    await factory.click();
+    await expect(factory).toBeChecked();
+    await work.click();
+    await expect(work).toBeChecked();
     // The project chosen with the organization carries into setup and survives reload.
     await configureFirstProject(page);
     await expectNoAccessibilityViolations(page, `people step (${mode})`);
     const zero = await controlZeroConnection(page);
     await page.reload();
+    await page.getByRole("button", { name: "Back", exact: true }).click();
     await page.getByRole("button", { name: "Back", exact: true }).click();
     await expect(page.getByLabel("Project", { exact: true })).toHaveValue(
       "Payments",

@@ -1,5 +1,6 @@
 import type { ReactNode } from "react";
 import { useWorkspace } from "@lictory/platform/components/workspace/provider";
+import { PartOff } from "@lictory/platform/components/workspace/part-gate";
 import { People } from "@lictory/platform/components/workspace/roles-settings";
 import {
   ReadOnlyNotice,
@@ -21,6 +22,7 @@ import { SlackConnection } from "@lictory/platform/components/settings/org-slack
 import { OrganizationConnectors } from "@lictory/platform/components/settings/org-connectors";
 import {
   organizationSettingsSections,
+  sectionInUse,
   type OrganizationSettingsSectionId,
 } from "@lictory/platform/components/settings/organization-sections";
 
@@ -37,12 +39,14 @@ export function OrganizationSettingsLayout({
   children: ReactNode;
 }) {
   const { organization, directory, isAdmin } = useWorkspace();
-  const nav: SettingsNavItem[] = sections.map(({ id, label, group }) => ({
-    id,
-    label,
-    group,
-    href: paths.settings(organization.slug, id),
-  }));
+  const nav: SettingsNavItem[] = sections
+    .filter((section) => sectionInUse(section, organization.parts))
+    .map(({ id, label, group }) => ({
+      id,
+      label,
+      group,
+      href: paths.settings(organization.slug, id),
+    }));
   return (
     <SettingsLayout
       title="Organization settings"
@@ -61,9 +65,11 @@ export function OrganizationSettingsLayout({
 }
 
 export function OrganizationSettingsSection({ section }: { section: string }) {
-  const { isAdmin } = useWorkspace();
-  const active: Section =
-    sections.find((s) => s.id === section)?.id ?? "general";
+  const { isAdmin, organization } = useWorkspace();
+  const found = sections.find((s) => s.id === section);
+  const active: Section = found?.id ?? "general";
+  if (found && "part" in found && !sectionInUse(found, organization.parts))
+    return <PartOff part={found.part} />;
   return (
     <>
       {active === "general" && <OrganizationGeneral />}

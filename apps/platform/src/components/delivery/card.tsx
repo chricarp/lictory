@@ -29,6 +29,8 @@ import {
   PriorityIcon,
   TypeIcon,
 } from "@lictory/platform/components/items/icons";
+import { WorkLine } from "@lictory/platform/components/items/work-line";
+import type { RowWork } from "@lictory/platform/components/items/work-states";
 import {
   RefinementIcon,
   StatusIcon,
@@ -101,6 +103,7 @@ export const ItemCard = memo(function ItemCard({
   onDragEnd,
   claim,
   claimAgent,
+  work,
   pullRequests,
   move,
   menu,
@@ -124,6 +127,9 @@ export const ItemCard = memo(function ItemCard({
   // The agent claim holding the item, and the agent's identity.
   claim?: ClaimEntity;
   claimAgent?: AgentIdentity;
+  // Where the work an agent does on it stands; it names the agent, so the
+  // claim is not said beside it.
+  work?: RowWork;
   // Its open pull requests, newest first.
   pullRequests?: readonly CodePullRequestEntity[];
   // "Move" without dragging, where the person may move it.
@@ -183,7 +189,9 @@ export const ItemCard = memo(function ItemCard({
           {item.title}
         </Link>
       )}
-      {claim && (
+      {work ? (
+        <WorkLine work={work} className="mt-1.5 max-w-full" />
+      ) : claim ? (
         // Who holds it and its state on one line that wraps, so the state
         // ("Waiting on Amara") is never cut beside a long key.
         <div className="mt-1.5 flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1">
@@ -199,7 +207,7 @@ export const ItemCard = memo(function ItemCard({
             withAgent={false}
           />
         </div>
-      )}
+      ) : null}
       <div className="mt-2 flex flex-wrap items-center gap-1.5 text-xs text-muted-foreground">
         {item.priority !== "none" && <PriorityIcon priority={item.priority} />}
         {teamName && (

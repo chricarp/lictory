@@ -81,6 +81,10 @@ import {
   useItemPeek,
 } from "@lictory/platform/components/delivery/item-peek";
 import {
+  useWorkStates,
+  type RowWork,
+} from "@lictory/platform/components/items/work-states";
+import {
   useAgents,
   useLiveClaims,
 } from "@lictory/platform/components/claims/claims";
@@ -225,7 +229,10 @@ function ProjectBoard({ project }: { project: Project }) {
   const itemMenu = useItemMenu();
   const iterations = openIterations(delivery, project.id);
   const active = activeIteration(delivery, project.id);
-  const usesIterations = project.iterationMode !== "off";
+  // A Factory's tasks have no sprints to plan, types to tell apart or
+  // context to review: its board shows all of them.
+  const planned = organization.parts.work;
+  const usesIterations = planned && project.iterationMode !== "off";
   const iterationParam = params.get("iteration");
   const iterationId =
     iterationParam === "all"
@@ -323,6 +330,11 @@ function ProjectBoard({ project }: { project: Project }) {
       items: scoped.filter((i) => keyOf(i) === key),
     }));
   }, [lane, scoped, items, memberName]);
+  const states = useWorkStates(
+    project.id,
+    scoped,
+    capabilities.changeProperties,
+  );
   // The card being dragged and where it would land: read by the columns it
   // concerns, so a drag re-renders those columns and not the whole board.
   const [dragStore] = useState(createDragStore);
@@ -505,6 +517,7 @@ function ProjectBoard({ project }: { project: Project }) {
         claim,
         pullRequests: pullRequests.get(item.id),
         claimAgent: agentById.get(claim?.agentId ?? ""),
+        work: states.rows.get(item.id),
       };
     },
     [
@@ -516,6 +529,7 @@ function ProjectBoard({ project }: { project: Project }) {
       claims,
       pullRequests,
       agentById,
+      states,
     ],
   );
   // Board work without a team, for the hint when a team's board is empty
@@ -639,8 +653,10 @@ function ProjectBoard({ project }: { project: Project }) {
         meta={
           // Counts per column sit in the column headers; this is the total.
           <span className="tabular-nums">
-            {scoped.length} {scoped.length === 1 ? "item" : "items"}
-            {project.estimateScale !== "none" &&
+            {scoped.length} {planned ? "item" : "task"}
+            {scoped.length === 1 ? "" : "s"}
+            {planned &&
+              project.estimateScale !== "none" &&
               points > 0 &&
               ` · ${points} pts`}
           </span>
@@ -721,11 +737,13 @@ function ProjectBoard({ project }: { project: Project }) {
                     value: assigneeSummary,
                     content: assigneePicker,
                   },
-                  type: {
-                    label: "Types",
-                    value: typeSummary,
-                    content: typePicker,
-                  },
+                  ...(planned && {
+                    type: {
+                      label: "Types",
+                      value: typeSummary,
+                      content: typePicker,
+                    },
+                  }),
                   options: {
                     label: "Swimlanes",
                     value: laneLabel[lane],
@@ -736,33 +754,35 @@ function ProjectBoard({ project }: { project: Project }) {
             </div>
             <div className="flex items-center gap-1 max-sm:hidden">
               <TeamFilterPicker filter={teamFilter} />
-              <ContextControl
-                project={project}
-                lists={[
-                  { label: project.name },
-                  ...(createTeamId
-                    ? [
-                        {
-                          label:
-                            delivery.teams.get(createTeamId)?.name ?? "Team",
-                          teamId: createTeamId,
-                        },
-                      ]
-                    : []),
-                  ...(iteration
-                    ? [
-                        {
-                          label: iterationLabel(
+              {planned && (
+                <ContextControl
+                  project={project}
+                  lists={[
+                    { label: project.name },
+                    ...(createTeamId
+                      ? [
+                          {
+                            label:
+                              delivery.teams.get(createTeamId)?.name ?? "Team",
+                            teamId: createTeamId,
+                          },
+                        ]
+                      : []),
+                    ...(iteration
+                      ? [
+                          {
+                            label: iterationLabel(
+                              iteration,
+                              project.iterationMode,
+                            ),
+                            iterationId: iteration.id,
                             iteration,
-                            project.iterationMode,
-                          ),
-                          iterationId: iteration.id,
-                          iteration,
-                        },
-                      ]
-                    : []),
-                ]}
-              />
+                          },
+                        ]
+                      : []),
+                  ]}
+                />
+              )}
               <Popover
                 width={260}
                 align="end"
@@ -775,17 +795,19 @@ function ProjectBoard({ project }: { project: Project }) {
               >
                 {assigneePicker}
               </Popover>
-              <Popover
-                width={220}
-                align="end"
-                trigger={(props) => (
-                  <Button {...props} variant="ghost" size="sm">
-                    {typeSummary}
-                  </Button>
-                )}
-              >
-                {typePicker}
-              </Popover>
+              {planned && (
+                <Popover
+                  width={220}
+                  align="end"
+                  trigger={(props) => (
+                    <Button {...props} variant="ghost" size="sm">
+                      {typeSummary}
+                    </Button>
+                  )}
+                >
+                  {typePicker}
+                </Popover>
+              )}
               <Popover
                 width={220}
                 align="end"
@@ -880,7 +902,7 @@ function ProjectBoard({ project }: { project: Project }) {
                       status={status}
                       columns={columns}
                       header={l.key === lanes[0]!.key}
-                      showPoints={project.estimateScale !== "none"}
+                      showPoints={planned && project.estimateScale !== "none"}
                       canCreate={canCreate}
                       dragStore={dragStore}
                       canMove={canMove}
@@ -1413,6 +1435,7 @@ type CardData = {
   claim: ReturnType<ReturnType<typeof useLiveClaims>["get"]>;
   pullRequests: ReturnType<ReturnType<typeof useOpenPullRequestsByItem>["get"]>;
   claimAgent: ReturnType<ReturnType<typeof useAgents>["get"]>;
+  work: RowWork | undefined;
 };
 type Column = ReturnType<typeof activeStatuses>[number];
 
@@ -1558,6 +1581,7 @@ const BoardCard = memo(function BoardCard({
   claim,
   pullRequests,
   claimAgent,
+  work,
 }: {
   item: WorkItem;
   index: number;
@@ -1587,6 +1611,7 @@ const BoardCard = memo(function BoardCard({
       claim={claim}
       pullRequests={pullRequests}
       claimAgent={claimAgent}
+      work={work}
       cardIndex={index}
       onDragStart={(e) => actions.dragStart(item.id, e)}
       onDragEnd={actions.dragEnd}

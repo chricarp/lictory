@@ -472,7 +472,7 @@ test("a knowledge row opens each version the item relies on, never the latest in
   });
   await jump.click();
   await expect(knowledge(page)).toBeFocused();
-  await page.getByRole("button", { name: "Changes", exact: true }).click();
+  await page.getByRole("button", { name: "Compare revisions" }).click();
   await expect(knowledge(page)).toHaveCount(0);
   await jump.click();
   await expect(page.getByRole("dialog")).toContainText("Batch settlement");

@@ -460,7 +460,7 @@ void test("a hosted agent is refused a repository or a runner", async () => {
   const f = await fixture();
   await assert.rejects(
     f.start({ repositoryUrl: "https://github.com/acme/payments.git" }),
-    /works in Lictory and has no repository; use a runner agent to change code/,
+    /works in Lictory and has no repository; use an agent that works on a machine to change code/,
   );
   await assert.rejects(
     f.start({ baseBranch: "main" }),

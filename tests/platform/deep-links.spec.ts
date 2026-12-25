@@ -101,6 +101,20 @@ test("nested routes render directly on load and reload", async ({ page }) => {
   expect(await response.text()).toContain('<div id="root">');
 });
 
+test("earlier addresses open what replaced them", async ({ page }) => {
+  await signIn(page, seeded.owner.email);
+  await page.goto(`/${seeded.slug}/factory`);
+  await expect(page).toHaveURL(new RegExp(`/${seeded.slug}$`));
+  await expect(
+    page.getByRole("heading", { name: "Home", level: 1 }),
+  ).toBeVisible();
+  await page.goto(`/${seeded.slug}/factory/runners?add=1`);
+  await expect(page).toHaveURL(/\/factory\/machines/);
+  await expect(
+    page.getByRole("dialog", { name: "Connect a machine" }),
+  ).toBeVisible();
+});
+
 test("unknown addresses explain that they do not exist", async ({ page }) => {
   await signIn(page, seeded.owner.email);
   await page.goto(seeded.projectPath("/no-such-page"));

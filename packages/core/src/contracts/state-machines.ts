@@ -529,23 +529,23 @@ export const pagePullRequest = stateMachine({
 export const agentSession = stateMachine({
   name: "agent session",
   states: {
-    queued: "Waiting for a runner that may run its agent.",
-    assigned: "Claimed by a runner, which is preparing the workspace.",
+    queued: "Waiting for a machine that may run its agent.",
+    assigned: "Claimed by a machine, which is preparing the workspace.",
     running: "The agent is working.",
     waiting:
       "The agent waits on a person: a decision it asked for, or the next message.",
     completed: "The agent finished; its result is a claim, not proof.",
     failed:
-      "Stopped by an error, after its runner was lost too often, or after working longer than its agent allows.",
+      "Stopped by an error, after its machine was lost too often, or after working longer than its agent allows.",
     canceled: "Stopped by a person.",
   },
   steps: {
     assign: {
-      does: "Be claimed by a runner",
+      does: "Be claimed by a machine",
       from: ["queued"],
       to: "assigned",
       automatic: true,
-      refused: "This session is not waiting for a runner.",
+      refused: "This session is not waiting for a machine.",
     },
     start: {
       does: "Start working",
@@ -553,7 +553,7 @@ export const agentSession = stateMachine({
       to: "running",
       idempotent: true,
       automatic: true,
-      refused: "This session is not assigned to a runner.",
+      refused: "This session is not assigned to a machine.",
     },
     wait: {
       does: "Wait for a person's decision or next message",
@@ -579,11 +579,11 @@ export const agentSession = stateMachine({
       refused: "This session is no longer active.",
     },
     requeue: {
-      does: "Return to the queue when its runner is lost",
+      does: "Return to the queue when its machine is lost",
       from: ["assigned", "running", "waiting"],
       to: ["queued", "failed"],
       automatic: true,
-      refused: "This session is not held by a runner.",
+      refused: "This session is not held by a machine.",
     },
     overrun: {
       does: "Fail after working longer than its agent allows",
@@ -656,7 +656,7 @@ export const agentApproval = stateMachine({
     approved: "Approved by a person.",
     denied: "Denied by a person.",
     answered: "Answered in words by a person (a question, not a permission).",
-    expired: "The session ended or the runner closed the request.",
+    expired: "The session ended or the machine closed the request.",
   },
   steps: {
     answer: {
@@ -666,7 +666,7 @@ export const agentApproval = stateMachine({
       refused: (state) => `This request was already ${state}.`,
     },
     expire: {
-      does: "Expire when its session ends or the runner closes the request",
+      does: "Expire when its session ends or the machine closes the request",
       from: ["pending"],
       to: "expired",
       automatic: true,

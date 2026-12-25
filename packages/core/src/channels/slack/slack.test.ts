@@ -8,6 +8,7 @@ import * as s from "@lictory/core/db/schema";
 import { PROTOCOL, type Command } from "@lictory/core/contracts/protocol";
 import { seedOrganization } from "@lictory/core/domain/organization";
 import { executeMutation } from "@lictory/core/domain/service";
+import { setOrganizationParts } from "@lictory/core/domain/parts";
 import { DomainError } from "@lictory/core/domain/errors";
 import { invoke } from "@lictory/core/capabilities/registry";
 import { noEffects } from "@lictory/core/capabilities/core";
@@ -1350,6 +1351,50 @@ void test("a link can import a bounded number of earlier Slack messages once", a
   // Imported messages never echo back.
   await drain(f.fake, f.slack);
   assert.equal(f.fake.messages(slackChannel).length, 4);
+});
+
+void test("while channels are off nothing is stored from Slack or sent to it, and the sync goes on when they are back", async () => {
+  const f = await connected();
+  const work = (on: boolean) =>
+    setOrganizationParts(db, f.owner.id, f.organizationId, {
+      work: on,
+      factory: true,
+    });
+  const say = async (text: string) => {
+    await f.fake.say({ channel: f.slackChannel, user: "UADA", text });
+    await f.fake.settled();
+  };
+  await db.transaction((tx) =>
+    postMessage(
+      tx,
+      { userId: f.ada.id },
+      {
+        organizationId: f.organizationId,
+        channelId: f.channelId,
+        body: "From Lictory",
+      },
+    ),
+  );
+  await say("already on its way");
+  await work(false);
+  await say("said while off");
+  await drain(f.fake, f.slack);
+  const events = () =>
+    db
+      .select({ outcome: s.slackEvent.outcome })
+      .from(s.slackEvent)
+      .where(eq(s.slackEvent.organizationId, f.organizationId));
+  assert.deepEqual(await events(), [{ outcome: "ignored: channels are off" }]);
+  assert.equal(f.fake.messages(f.slackChannel).length, 2);
+
+  await work(true);
+  await say("back again");
+  await drain(f.fake, f.slack);
+  assert.deepEqual(
+    (await messagesOf(f.channelId)).map((m) => m.body),
+    ["From Lictory", "back again"],
+  );
+  assert.equal(f.fake.messages(f.slackChannel).length, 4);
 });
 
 void test("mrkdwn and Markdown convert both ways without carrying tokens", () => {

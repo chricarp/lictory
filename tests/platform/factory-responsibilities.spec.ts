@@ -105,8 +105,8 @@ test("an owner gives an agent a scheduled responsibility and runs it now", async
   await expect(row).toContainText("Not run yet");
   await expect(row.locator("[data-next-run]")).toBeVisible();
 
-  // The overview lists it under "Coming up".
-  await page.goto(`/${seeded.slug}/factory`);
+  // The page of agents lists it under "Coming up".
+  await page.goto(`/${seeded.slug}/factory/agents`);
   await expect(
     page.getByRole("link", { name: /Morning digest/ }),
   ).toBeVisible();
@@ -175,7 +175,7 @@ test("an owner sees a responsibility's runs, removes it and restores it", async 
     key: "RST",
     users: ["Ada", "Bo"],
   });
-  // No runner has Codex, so each run is refused with the reason.
+  // No machine has Codex, so each run is refused with the reason.
   const agent = await withDb((db) =>
     createAgent(db, seeded.owner.id, seeded.organizationId, {
       name: "Sweeper",
@@ -228,7 +228,7 @@ test("an owner sees a responsibility's runs, removes it and restores it", async 
   await expect(toggle).toHaveAttribute("aria-expanded", "true");
   const runs = row.getByRole("list", { name: "Runs of Nightly sweep" });
   await expect(runs.getByRole("listitem")).toHaveCount(1);
-  await expect(runs).toContainText("No runner can run Codex");
+  await expect(runs).toContainText("No machine can run Codex");
   await runNow();
   await expect(runs.getByRole("listitem")).toHaveCount(2);
 

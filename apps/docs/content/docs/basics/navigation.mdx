@@ -7,36 +7,38 @@ Lictory has one window: the organization rail and the sidebar on the left,
 the work beside them. This page names the parts the rest of the guide refers
 to.
 
+What you see depends on what your organization uses: **Work & Spaces**, the
+**Factory** or both ([getting started](/getting-started#change-it-later)). Lists
+below say which rows need which.
+
 ## Home
 
 Opening an organization lands on **Home**: what needs you, and what is
 moving.
 
-- **Waiting on you**: the first few of everything that waits on you:
-  questions and approvals from agents, reviews requested of you, pull
-  requests and page changes waiting for your approval or a merge, and your
-  items with changes requested or blocking discussions. The Inbox's **To
-  do** is the whole list ([Inbox](/inbox)).
-- **In flight**: work assigned to you that has started.
+- **Waiting on you**: the first few of everything that waits on you: questions
+  and approvals from agents, reviews requested of you, pull requests and page
+  changes waiting for your approval or a merge, and your items with changes
+  requested or blocking discussions. The [Inbox](/inbox) has the whole list.
+- **In progress**: everything being worked on, by you and by agents, in one
+  list.
 - **Ready to start**: work that can start now and is yours or nobody's,
   by the rule agents claim by: scope accepted, nothing blocking it. A ready
   specification nobody accepted yet waits on its owner under **Waiting on
   you** instead.
 - **Recent outcomes**: the last seven days: your delivered work, and agent
-  sessions you started (or whose agent you own) that finished or failed. A
-  session that delivered a listed item is that item's row. Open a failed one
-  to retry it.
+  work you started (or whose agent you own) that finished or failed.
 - **Recently edited pages** in your [spaces](/spaces).
-- **Agents at work**, once your organization has agents: sessions running
-  now ([the Factory](/factory)), then those waiting on a teammate (the
-  heading then reads **Agents waiting on teammates**).
 
-Administrators of a new organization also see its setup checklist: hire
-your first agent, write a first proposal, invite your team, connect a code
-host and start a channel. A member
-in no project yet is told who adds them; a project member without a
-discipline is told that reviews can't be asked of them until an
-administrator gives them one.
+With the Factory alone, Home starts with **What should we build?**: write a
+task and an agent starts on it ([the Factory](/factory)). Below it are **Waiting
+on you**, **Running now** and **Recent outcomes**.
+
+Administrators of a new organization also see **Set up** with the next steps,
+such as connecting a machine or inviting the team. It leaves once everything is
+done. A member in no project yet is told who adds them; a project member without
+a discipline is told that reviews can't be asked of them until an administrator
+gives them one.
 
 Home updates live; there is nothing to refresh.
 
@@ -56,29 +58,32 @@ From top to bottom:
   organizations, **Organization settings**, **Create organization**.
 - **Collapse app sidebar** (`[`) folds the sidebar into icons. Drag its edge
   to resize (double-click the edge to reset).
-- **Search** (`Ctrl K`, `⌘ K` or `/`) opens the [command palette](#the-command-palette).
-- **New item** (the pencil beside Search, or `C`) creates a work item in the
-  current project.
-- **Home**, then **Inbox**: notifications and to-dos that need you. Its
-  badge counts your to-dos (the same number as Home's **Waiting on you**); a
-  dot means unread updates. **Litto** opens your conversations with
-  Lictory's assistant ([Litto](/ai/litto)).
-- **Factory**: tabs for the overview, your **Agents** and their **Runners**.
-  A dot means agent sessions wait for your answer or approval; the Inbox
-  count already includes them ([the Factory](/factory)). **Code** shows
-  repositories and pull requests.
-- **Projects**: the current project and its views (below). The project
+- **New** starts something: **New task** for an agent (`N`), **New proposal**
+  for people to agree on (`C`), or **New item** for the backlog when you cannot
+  write specifications. With only one of them, the button is that one.
+- **Search** (the magnifier beside it, `Ctrl K`, `⌘ K` or `/`) opens the
+  [command palette](#the-command-palette).
+- **Home**, then **Inbox**: what waits on you and what happened. Its badge
+  counts what waits (the same number as on Home); a dot means unread updates.
+- **Litto** opens your conversations with Lictory's assistant
+  ([Litto](/ai/litto)). _Work & Spaces_
+- **Projects**: the current project and its pages (below). The project
   switcher chooses another; the gear opens **Project settings**. Outside the
-  project's pages (Home, a channel, a space) its views fold under the
+  project's pages (Home, a channel, a space) its pages fold under the
   switcher so your conversations stay in view; the arrow beside the name
   unfolds them, remembered in this browser.
+- **Agents**: your team of agents, what they do next and everything they did
+  ([agents](/factory/agents)). A dot means one of them waits for your answer;
+  the Inbox count already includes it. _Factory_
+- **Machines**: where agents work ([machines](/factory/runners)). _Factory_
 - **Spaces**: **All spaces**, the organization's spaces and those of your
   projects and teams. **+** creates a space. See [Spaces](/spaces).
+  _Work & Spaces_
 - **Channels**: **All channels** and the ones you joined, bold when unread,
   with a count when you were mentioned. **Direct messages** lists recent
   conversations with people and agents. **+** beside each heading starts a
   channel or conversation. They come last because their lists grow with the
-  organization.
+  organization. _Work & Spaces_
 - **Organization settings** at the bottom.
 - **Your account menu** (your name, at the very bottom): **Account
   settings**, **Privacy preferences**, **Sign out** and the Lictory version.
@@ -88,24 +93,36 @@ From top to bottom:
 Select a section's heading to fold it (remembered in this browser). A folded
 section still shows its count.
 
-### A project's views
+### A project's pages
 
-Under the project switcher, views are grouped under **Refine** (agreeing on
-what to build) and **Deliver** (planning, building and shipping):
+With Work & Spaces:
 
-| Views                                                                                                     | What for                                                                                |
-| --------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------- |
-| **Proposals**, **Refinement**, **My reviews**                                                             | The [refinement](/specifications) queues                                                |
-| **Board** and **Backlog** (**Backlog & sprints** or **Backlog & cycles** when the project plans that way) | [Delivery](/delivery)                                                                   |
-| **Factory queue**                                                                                         | What agents may claim and why other work waits ([the Factory](/factory/autonomy))       |
-| **All items**                                                                                             | Every work item of the project, with filters                                            |
-| **Teams**                                                                                                 | One entry per team, yours first: its [backlog](/delivery/teams)                         |
-| **Spaces**                                                                                                | The project's own spaces                                                                |
-| **Views**                                                                                                 | **Needs review**, **Blocked** and **Recently updated**, folded away until you open them |
+| Page                                                                                                      | What for                                                                                                  |
+| --------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------- |
+| **Proposals**, **Refinement**, **My reviews**                                                             | The [refinement](/specifications) queues                                                                  |
+| **Board** and **Backlog** (**Backlog & sprints** or **Backlog & cycles** when the project plans that way) | [Delivery](/delivery)                                                                                     |
+| **Code changes**                                                                                          | Pull requests, issues and repositories of the project ([code hosts](/integrations/code-hosts)). _Factory_ |
+| **All items**                                                                                             | Every work item of the project, with filters                                                              |
+| **Teams**                                                                                                 | One entry per team, yours first: its [backlog](/delivery/teams)                                           |
+| **Views**                                                                                                 | **Needs review**, **Blocked**, **Recently updated** and your saved views, folded away until you open them |
+
+With the Factory alone a project has three: **Tasks**, **Board** and **Code
+changes**.
+
+What agents may take next, and why other work waits, is in the project's
+**Agent queue**. Open it from **Project settings → Autonomy** or the command
+palette ([autonomy](/factory/autonomy#the-agent-queue)).
 
 ## A work item page
 
 Every work item, whatever its type, opens on the same page.
+
+With the Factory it has three tabs: **Overview** is what the rest of this
+section describes, **Activity** is the conversation with the agent working on
+it, and **Changes** is its pull request. The line beside the title says where
+the work stands, with the next step as a button ([the page of a
+task](/factory#the-page-of-a-task)). Without the Factory there is only the
+overview.
 
 ![PAY-2 Retry failed card captures: the header with Knowledge, Discussions and Changes, the specification in the middle, and the review rail with required reviews, readiness checks and properties on the right](/screenshots/specification-review.webp)
 
@@ -121,7 +138,8 @@ right:
   screens that replace the specification (history, branches, pull requests).
 - **Discussions** with the number open (and how many block readiness): the
   [discussion panel](/specifications/discussions) beside the text.
-- **Changes** compares revisions ([history](/specifications/history)).
+- **Changes** (the compare icon) compares revisions of the specification
+  ([history](/specifications/history)). The code is in the **Changes** tab.
 - **Watch** follows the item ([notifications](/inbox/notifications)).
 - **More actions** (**⋯**): **Copy link**, **Archive** or
   **Restore**.
@@ -198,15 +216,14 @@ working.
 ## The command palette
 
 `Ctrl K` (`⌘ K` on a Mac) or `/` opens the command palette anywhere. Type to
-find work items (by title or key, such as `PAY-142`), pages, spaces,
-projects and their views, pull requests of connected code hosts, agent
-sessions and agents, and commands: **New Story proposal** (one per type that
-carries a specification), **Create Task** (and the other delivery types),
-**New page in …**, **Start agent session**, **Add runner**, **New agent**,
-create an item or a space, **Go to** any part of the sidebar, settings,
-switch organization, switch to light or dark appearance, ask Litto, and,
-with an item open, **Assign PAY-142 to me** or **Set status: …**. See
-[search](/search).
+find work items (by title or key, such as `PAY-142`), pages, spaces, projects
+and their views, pull requests of connected code hosts, agent sessions and
+agents, and commands: **New Story proposal** (one per type that carries a
+specification), **Create Task** (and the other delivery types), **New page in
+…**, **New task**, **Connect a machine**, **New agent**, create an item or a
+space, **Go to** any part of the sidebar, settings, switch organization, switch
+to light or dark appearance, ask Litto, and, with an item open, **Assign PAY-142
+to me** or **Set status: …**. See [search](/search).
 
 ## Sync status and offline
 

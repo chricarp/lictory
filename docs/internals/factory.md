@@ -2,10 +2,13 @@
 
 The Factory is where a team's coding agents work: Claude Code, Codex or
 Lictory's built-in harness, running on machines the team controls (servers,
-VPSs, laptops, Macs). People start sessions, steer them, answer what agents
-ask and read what they did; agents do the work in between. The master design
-is [the software factory](software-factory.md); this document holds the
-Factory's durable rules. Code: `packages/core/src/factory/`,
+VPSs, laptops, Macs). People start sessions, steer them, answer what agents ask
+and read what they did; agents do the work in between. The master design is [the
+software factory](software-factory.md); this document holds the Factory's
+durable rules. It is one of Lictory's two [parts](parts.md) and needs neither
+Work & Spaces nor a model of the instance. What people read calls a runner a
+**machine**; the code, the protocol and the binary (`lictory-runner`) keep the
+word runner. Code: `packages/core/src/factory/`,
 `packages/core/src/capabilities/factory.ts`, `apps/api/src/routes/runner.ts`,
 `apps/runner/` and `apps/platform/src/components/factory/`.
 
@@ -97,27 +100,29 @@ audit name both: work item activity records `performedVia`, the agent's id,
 name and handle, and the UI reads "Forge via Ada"; `capability_invocation`
 records the token, which names the agent.
 
-The Factory's Sessions page (`/{org}/factory/sessions`) lists the recent
-sessions of the organization, newest started first, every row the same
-shape (agent, who started it, how long it ran, its outcome), narrowed by
-where they stand (active, failed, completed, canceled), by agent and by who
-started it. The overview shows what needs attention now, each session in
-one block: what needs me (the agents' rows of my Waiting on you, answered in place),
-what waits on a teammate and on whom (the team's view), what runs, what
-finished. A session's duration is its running time (`startedAt` to
-`completedAt`), never its time in the queue. The Runners page opens each
-runner's detail in place (what it reported: machine, version, harnesses,
-isolation, labels, capacity, latest sessions) and says which runners run an
-older release than the server (`runner-version.ts`); comparing needs a
-release version on both sides, so source builds are never flagged.
-An agent's page (`/{org}/factory/agents/{agent}`) is the one place for
-it: what it is, its recent sessions and, for its owner, its
-**Connection** (the tokens an external MCP client acts as it with) and
-its **Wake-ups** (the webhooks and MCP Events subscriptions bound to it,
-see [agent events](agent-events.md#where-people-manage-destinations)).
-Creating an external agent mints its first token (90 days) and opens its
-Connection, where the secret is shown once. Account settings holds only
-personal access tokens, which act as the person, not as an agent.
+People meet an agent's work on its work item: Activity holds the conversation (a
+session, what continued it and its reviewers, read as one) and Changes its pull
+request. A session without a work item has a page of its own; a session's
+address forwards to its item when it has one. The **Agents** page has two tabs.
+Team lists the agents and the next scheduled runs. Activity
+(`/{org}/factory/sessions`) lists the organization's recent sessions, newest
+started first, every row the same shape (agent, who started it, how long it ran,
+its outcome), narrowed by where they stand (active, failed, completed,
+canceled), by agent and by who started it. A session's duration is its running
+time (`startedAt` to `completedAt`), never its time in the queue. The
+**Machines** page (`/{org}/factory/machines`) opens each runner's detail in
+place (what it reported: machine, version, harnesses, isolation, labels,
+capacity, latest sessions) and says which run an older release than the server
+(`runner-version.ts`); comparing needs a release version on both sides, so
+source builds are never flagged. An agent's page
+(`/{org}/factory/agents/{agent}`) is the one place for it: what it is, its
+recent sessions and, for its owner, its **Connection** (the tokens an external
+MCP client acts as it with) and its **Wake-ups** (the webhooks and MCP Events
+subscriptions bound to it, see [agent
+events](agent-events.md#where-people-manage-destinations)). Creating an external
+agent mints its first token (90 days) and opens its Connection, where the secret
+is shown once. Account settings holds only personal access tokens, which act as
+the person, not as an agent.
 
 Tokens bound to an agent (`access_token.agent_id`) stop working when the
 agent is archived or changes owner, or when the owner's account is
@@ -161,12 +166,12 @@ failed beat or a new problem goes out at the next 15-second tick.
 
 Each organization with a hosted agent also has one **hosted runner**
 (`runner.hosted`, "Lictory (hosted)"), created with its first hosted agent:
-Lictory's worker acting as a runner for hosted sessions. It has no
-credential (a check constraint keeps hosted rows credential-free, and runner
-authentication never accepts one), no owner and nothing to revoke; its
-capacity is `LICTORY_HOSTED_SESSIONS_PER_ORGANIZATION`. The Runners page
-lists it apart from machines, and nothing that counts machines (onboarding,
-the Factory's runner counts, "waits for a runner") counts it.
+Lictory's worker acting as a runner for hosted sessions. It has no credential (a
+check constraint keeps hosted rows credential-free, and runner authentication
+never accepts one), no owner and nothing to revoke; its capacity is
+`LICTORY_HOSTED_SESSIONS_PER_ORGANIZATION`. The Machines page lists it apart,
+and nothing that counts machines (onboarding, runner counts, "waits for a
+runner") counts it.
 
 ## Agent sessions
 
@@ -200,22 +205,21 @@ assigned | running → (over its work limit) → failed
 ```
 
 Commands refuse with `requireStep`, the browser offers with `allows`, and
-capability descriptions take their state sentences from `rule`. Runners take
-the automatic steps (assign, start, wait, resume, finish, requeue; the
-lease sweep takes overrun); people send messages, interrupt, cancel, retry,
-continue and answer approvals. `waiting`
-means the agent waits on a person: an approval request or question it
-raised, or its next message. When the agent's turn ends, the harness waits
-a short grace (four seconds) for another message; if none comes, the
-session finishes. A question written only in the agent's reply therefore
-reaches nobody: the agent asks with `askPerson` ([below](#approval-requests)),
-and the runner keeps the harness waiting for the answer. After a person
-interrupts the agent, the harness waits for the next message and reports it
-as a status event: `awaiting_message` (running → waiting), and `working`
-once it goes on (waiting → running, unless an approval request is still
-pending). Either way the session waits on the person who started it or the
-agent's owner, and counts in their "Waiting on you" on the Factory, Home and
-the Inbox. The session keeps its lease (the harness is alive, waiting) but
+capability descriptions take their state sentences from `rule`. Runners take the
+automatic steps (assign, start, wait, resume, finish, requeue; the lease sweep
+takes overrun); people send messages, interrupt, cancel, retry, continue and
+answer approvals. `waiting` means the agent waits on a person: an approval
+request or question it raised, or its next message. When the agent's turn ends,
+the harness waits a short grace (four seconds) for another message; if none
+comes, the session finishes. A question written only in the agent's reply
+therefore reaches nobody: the agent asks with `askPerson`
+([below](#approval-requests)), and the runner keeps the harness waiting for the
+answer. After a person interrupts the agent, the harness waits for the next
+message and reports it as a status event: `awaiting_message` (running →
+waiting), and `working` once it goes on (waiting → running, unless an approval
+request is still pending). Either way the session waits on the person who
+started it or the agent's owner, and counts in their "Waiting on you" on Home
+and the Inbox. The session keeps its lease (the harness is alive, waiting) but
 does not take one of the runner's session slots.
 
 A wait on a person ends after 30 minutes. One that nobody answered (no
@@ -226,60 +230,57 @@ A turn end the runner cannot ask the server about (Lictory unreachable after
 its retries) fails the same way. Retry runs the task again with the messages
 sent so far.
 
-Interrupt stops the agent's current turn; the agent keeps its work and
-waits for the next message (so the session shows as waiting on the
-person). Only a running session can be interrupted: a waiting one already
-waits on a person and has no turn to stop. Cancel is immediate: the status becomes canceled and the lease is
-cleared, so the runner's next write fails and it stops. Because a cancel and
-an expired or reassigned lease fail the same way, the runner then asks one
+Interrupt stops the agent's current turn; the agent keeps its work and waits for
+the next message (so the session shows as waiting on the person). Only a running
+session can be interrupted: a waiting one already waits on a person and has no
+turn to stop. Cancel is immediate: the status becomes canceled and the lease is
+cleared, so the runner's next write fails and it stops. Because a cancel and an
+expired or reassigned lease fail the same way, the runner then asks one
 heartbeat for that session's status, so its log says "canceled" rather than
-"lost" when a person canceled it. A retry starts the
-run over from the original prompt with fresh attempts. The earlier run's
-inputs stay behind (`input_cursor`), so its cancel, interrupts and approval
-answers are not replayed, but the messages people sent it are its steering:
-they are added again, in order, after the cursor (marked `carried`, so a
-later retry sends each once), and nobody has to repeat them. A session the
-dispatcher started under a claim (`startedByPolicy.claimId`) is not retried
-as a session: its claim ended with it, so the run would work on an
-unclaimed item the dispatcher may hand to another session. Its Retry opens
-the project's Factory queue, where retrying dispatches the item again under
-a new claim. A review session a policy started holds no claim and retries
-as any other.
+"lost" when a person canceled it. A retry starts the run over from the original
+prompt with fresh attempts. The earlier run's inputs stay behind
+(`input_cursor`), so its cancel, interrupts and approval answers are not
+replayed, but the messages people sent it are its steering: they are added
+again, in order, after the cursor (marked `carried`, so a later retry sends each
+once), and nobody has to repeat them. A session the dispatcher started under a
+claim (`startedByPolicy.claimId`) is not retried as a session: its claim ended
+with it, so the run would work on an unclaimed item the dispatcher may hand to
+another session. Its Retry opens the project's Agent queue, where retrying
+dispatches the item again under a new claim. A review session a policy started
+holds no claim and retries as any other.
 
-A completed session is history: it takes no messages and is not retried.
-To ask for more, a person **continues** it (`continueSession`): a new
-session for the same agent, work item, repository, base branch and
-**branch**, whose `parent_session_id` names the completed one. Its task is
-the person's new instruction (their message); the earlier task, the agent's
-summary and the last messages are Lictory's context, quoted as information
-(`continuedContext`). If the earlier session ended while its question (or
-another request) was still open, the quote ends with that question and the
-agent is told to ask it again with `askPerson` if the new instruction
-leaves it open, so a question is never lost to a continuation; one that
-waited and failed (above) is retried, not continued. The dispatcher's
-follow-ups on a red pull request start the same way
-([claims](claims.md#follow-ups)): continuing is the one way a session
-starts on an earlier session's branch. The runner checks out the branch the earlier session
-pushed (below), and the pushed continuation updates the branch's open pull
-request instead of opening a second (Code skips opening one when another
-session's pull request is open on the branch). It is authorized as starting
-a session with that agent on that item, and it posts in the earlier
-session's thread when the person may post there. The earlier session is
-never reopened or rewritten. At most one session that did not fail or get
-canceled continues it (a partial unique index), so the next instruction
-continues the newer session and two runs never push to one branch. The
-reverse is canceling the new session: a failed or canceled continuation no
-longer counts, the earlier session can be continued again with a better
-instruction, and the failed one is then not retried. Each page links to
-the other ("Continues earlier session", "Continued in newer session"; the
-earlier session's projection carries `continuedById`, refreshed when its
-continuation starts, fails, is canceled or retried). When Code skips
-opening a pull request because an earlier session of the chain has one
-open on the branch, the continuation records that pull request
+A completed session is history: it takes no messages and is not retried. To ask
+for more, a person **continues** it (`continueSession`): a new session for the
+same agent, work item, repository, base branch and **branch**, whose
+`parent_session_id` names the completed one. Its task is the person's new
+instruction (their message); the earlier task, the agent's summary and the last
+messages are Lictory's context, quoted as information (`continuedContext`). If
+the earlier session ended while its question (or another request) was still
+open, the quote ends with that question and the agent is told to ask it again
+with `askPerson` if the new instruction leaves it open, so a question is never
+lost to a continuation; one that waited and failed (above) is retried, not
+continued. The dispatcher's follow-ups on a red pull request start the same way
+([claims](claims.md#follow-ups)): continuing is the one way a session starts on
+an earlier session's branch. The runner checks out the branch the earlier
+session pushed (below), and the pushed continuation updates the branch's open
+pull request instead of opening a second (Code skips opening one when another
+session's pull request is open on the branch). It is authorized as starting a
+session with that agent on that item, and it posts in the earlier session's
+thread when the person may post there. The earlier session is never reopened or
+rewritten. At most one session that did not fail or get canceled continues it (a
+partial unique index), so the next instruction continues the newer session and
+two runs never push to one branch. The reverse is canceling the new session: a
+failed or canceled continuation no longer counts, the earlier session can be
+continued again with a better instruction, and the failed one is then not
+retried. People read the chain as one conversation; the earlier session's
+projection carries `continuedById`, refreshed when its continuation starts,
+fails, is canceled or retried, so the newest one is found from any of them. When
+Code skips opening a pull request because an earlier session of the chain has
+one open on the branch, the continuation records that pull request
 (`recordContinuedPullRequest`, "Pushed to pull request #12"). Failed and
-canceled sessions are retried, not continued: their claims were released,
-and a runner pushes only a finished run. Work that was not kept is started
-again with a repository instead.
+canceled sessions are retried, not continued: their claims were released, and a
+runner pushes only a finished run. Work that was not kept is started again with
+a repository instead.
 
 A continuation is a session of its own in every other respect. Its harness
 starts a new conversation (Claude Code, Codex, Gemini CLI and OpenCode
@@ -296,8 +297,8 @@ the earlier session's work ended when it completed.
 
 A queued session that no online runner may take (none reports its agent's
 harness, none is online, or the only ones are other people's personal
-runners) would wait silently; the Factory, the session card, the item's
-claim and the project's queue say "No runner" instead, by the claim's own
+runners) would wait silently; the work item, the session card and the
+project's Agent queue say "No machine" instead, by the claim's own
 rule (`waitsForRunner` in `factory/entities.ts`). When a [fleet](#fleets)
 could run it but not now, its reason shows instead. A dispatched session
 queued behind busy runners reads "Queued", and its claim waits with it.
@@ -317,14 +318,14 @@ the server counts the distinct files its log says it changed
 outcome from that fact, not from the agent's summary: the state is "Work not
 kept" (`workNotKept` in the platform's session state), the card, the session
 page and the finished notification say how many files were discarded, and
-the agent's summary reads as its report. The Start session dialog and an
+the agent's summary reads as its report. The start dialog and an
 approval request to write a file or run a command say it before the session
 starts and before the action is approved (a command's effects outside the
 workspace are not undone). So that a scratch workspace is a choice, not the
 default, the dialog starts at the only repository linked in the
 organization when no work item is named, and a mention in a channel homed in
 a project with exactly one repository works there (below). A session whose
-work was not kept offers to start the same task again, in Start session with
+work was not kept offers to start the same task again, in the start dialog with
 its agent, prompt and item; Retry stays for failed and canceled sessions.
 
 ### Limits
@@ -486,6 +487,8 @@ most 256 leases: sessions that wait for a person keep theirs and take no slot.
 ### Fleets
 
 A **fleet** (Lictory Shift) is many machines behind one organization runner.
+A person connects it from the fleet's side, with a registration token of the
+organization; Lictory's Machines page lists it as one machine.
 Its heartbeat carries `fleet` (`FleetReport`): where it is managed, the agents
 it runs (a stable id, and name, harness, model and minutes for people to
 read), the repositories it works in (an address, `host/owner/*`, or null for
@@ -621,19 +624,19 @@ Model keys and code host credentials never live on a runner.
 
 ## Isolation
 
-Each session works in its own `git worktree` of a bare repository cache on
-the runner, on the session's branch (`lictory/<item key>-<title slug>-<id>`
-for an item, as Code suggests branch names so key detection links it, else
-`lictory/<handle>-<id>`; a retry, or a session that continues another,
-starts from the branch if it was pushed). Session
-files (the MCP configuration) live in `.lictory/` inside the worktree and are
-excluded from git. When the harness finishes, the runner commits what was
-left uncommitted (as the agent, with the work item key in the message so
-Code links it), pushes the branch and reports it; a failed push keeps the
-worktree and fails the session with the path. Its last `file_change` event
-lists every changed file with its added and removed lines, and the unified
-diff of the whole files that fit the event's size limit (credentials hidden);
-the session page opens each file to its diff.
+Each session works in its own `git worktree` of a bare repository cache on the
+runner, on the session's branch (`lictory/<item key>-<title slug>-<id>` for an
+item, as Code suggests branch names so key detection links it, else
+`lictory/<handle>-<id>`; a retry, or a session that continues another, starts
+from the branch if it was pushed). Session files (the MCP configuration) live in
+`.lictory/` inside the worktree and are excluded from git. When the harness
+finishes, the runner commits what was left uncommitted (as the agent, with the
+work item key in the message so Code links it), pushes the branch and reports
+it; a failed push keeps the worktree and fails the session with the path. Its
+last `file_change` event lists every changed file with its added and removed
+lines, and the unified diff of the whole files that fit the event's size limit
+(credentials hidden); the item's Changes, and the page of a session without one,
+open each file to its diff.
 
 A runner registered with container isolation starts one Docker container per
 session (`containerImage`, which the operator chooses and should pin by
@@ -796,7 +799,7 @@ version (`lictory-runner --version`, its user agent and heartbeats): the root
 `package.json` version, which release builds stamp before compiling (Release
 clients checks that the built binary reports the release's version). In Git
 that version is `0.0.0-dev`, which no release has, so a build from source
-says it is one and its add-runner dialog pins no version.
+says it is one and its connect dialog pins no version.
 
 Every release, nightly and stable, attaches the six binaries, their
 installers (`lictory-runner-install.sh` from `apps/runner/install.sh`,
@@ -809,7 +812,7 @@ x64 emulation), refuse one that does not match `SHA256SUMS`, install it
 `PATH`) by renaming over the old file, so a running runner is never
 truncated, and optionally register it and install the service.
 
-The add-runner dialog shows one command: download the installer of the
+The connect dialog shows one command: download the installer of the
 latest release, then run it (never `curl … | sh`, which succeeds with nothing
 installed when the download fails) with the server's own version, its
 address and the one-time token

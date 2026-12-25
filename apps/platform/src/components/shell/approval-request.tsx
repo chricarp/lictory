@@ -477,7 +477,7 @@ function Context({
           </Fact>
         )}
         {runner && (
-          <Fact label="Runner" icon={<Server />}>
+          <Fact label="Machine" icon={<Server />}>
             <span className="truncate">{runner.name}</span>
           </Fact>
         )}

@@ -71,6 +71,27 @@ export function useSession(sessionId: string) {
   };
 }
 
+// Every session that worked on a work item, or reviewed it.
+export function useWorkItemSessions(workItemId: string, enabled = true) {
+  const { organization } = useWorkspace();
+  const [rows, result] = useQuery(
+    queries.workItemSessions({
+      organizationId: organization.id,
+      workItemIds: [workItemId],
+    }),
+    { enabled },
+  );
+  return useMemo(
+    () => ({
+      sessions: ((rows ?? []) as readonly Row[]).map(
+        (row) => row.data as SessionEntity,
+      ),
+      complete: !enabled || result.type === "complete",
+    }),
+    [rows, result.type, enabled],
+  );
+}
+
 // The latest `limit` events of a session, oldest first.
 export function useSessionEvents(sessionId: string, limit: number) {
   const { organization } = useWorkspace();

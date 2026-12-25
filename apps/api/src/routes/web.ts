@@ -881,7 +881,12 @@ export function webRoutes() {
     );
     if (!parsed.success) return new Response(null, { status: 400 });
     try {
-      await authorize(db, user.id, parsed.data.organizationId);
+      await authorize(
+        db,
+        user.id,
+        parsed.data.organizationId,
+        parsed.data.channelId ? "work" : undefined,
+      );
       if (
         parsed.data.channelId &&
         !(await isChannelMember(

@@ -184,8 +184,8 @@ function Queue({ project }: { project: Project }) {
     const queued = queuedOf(claim);
     if (!queued) return null;
     return queued.noRunner
-      ? `Queued: no online runner can run ${agentById.get(claim.agentId)?.name ?? "its agent"}`
-      : "Queued for a runner";
+      ? `Queued: no online machine can run ${agentById.get(claim.agentId)?.name ?? "its agent"}`
+      : "Queued for a machine";
   };
   // Work a person owns stays theirs: the dispatcher gives an assigned item
   // only to an implementer acting for its assignee.
@@ -267,7 +267,7 @@ function Queue({ project }: { project: Project }) {
     0;
   const header = (
     <PageHeader
-      title="Factory queue"
+      title="Agent queue"
       icon={<ListChecks />}
       breadcrumbs={[
         {

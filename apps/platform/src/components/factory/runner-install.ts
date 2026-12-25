@@ -37,22 +37,6 @@ export function runnerInstallCommand(
   ].join("\n");
 }
 
-// Shift's address as typed, reduced to its origin; null when it is not one.
-export function shiftAddress(value: string) {
-  const text = value.trim();
-  const url = /^https?:\/\//i.test(text) ? text : `https://${text}`;
-  if (!URL.canParse(url)) return null;
-  const { origin, hostname } = new URL(url);
-  return hostname.includes(".") || hostname === "localhost" ? origin : null;
-}
-
-// Opens Shift's Lictory settings filled in. The token stays in the fragment,
-// which browsers send to no server and no log holds.
-export function shiftConnectLink(shift: string, server: string, token: string) {
-  const fragment = new URLSearchParams({ url: server, token });
-  return `${shift}/settings/lictory#${fragment.toString()}`;
-}
-
 // "in 60 minutes (at 14:32)": when a one-time token stops working.
 export function expiresIn(iso: string, now = Date.now()) {
   const minutes = Math.max(0, Math.round((Date.parse(iso) - now) / 60_000));

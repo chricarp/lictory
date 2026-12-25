@@ -1,6 +1,7 @@
 import { and, eq, inArray, isNull, sql } from "drizzle-orm";
 import * as s from "@lictory/core/db/schema";
 import { DomainError } from "@lictory/core/domain/errors";
+import { partOn } from "@lictory/core/domain/part-filter";
 import {
   authorize,
   isAdmin,
@@ -60,6 +61,7 @@ async function claim(db: Database, limit: number) {
       select id from ${s.channelMirror}
       where due_at is not null and due_at <= now() and failed_at is null
         and (leased_until is null or leased_until < now())
+        and ${partOn(sql`${s.channelMirror}.organization_id`, "work")}
       order by due_at
       limit ${limit}
       for update skip locked)

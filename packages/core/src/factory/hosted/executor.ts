@@ -7,6 +7,7 @@ import {
   type ModelMessage,
   type ToolSet,
 } from "ai";
+import { allParts } from "@lictory/core/contracts/parts";
 import * as s from "@lictory/core/db/schema";
 import type {
   AnyCapability,
@@ -379,6 +380,7 @@ export async function runHostedSession(
             },
             owner: state.ownerName,
             organization: state.organization,
+            parts: state.parts,
             projects: state.projectKeys,
             workItem: state.workItem,
             context: session.context,
@@ -701,8 +703,17 @@ async function readState(
         .where(eq(s.user.id, agent.ownerId))
         .then((r) => r[0]),
       db
-        .select({ name: s.organization.name, slug: s.organization.slug })
+        .select({
+          name: s.organization.name,
+          slug: s.organization.slug,
+          work: s.organizationParts.work,
+          factory: s.organizationParts.factory,
+        })
         .from(s.organization)
+        .leftJoin(
+          s.organizationParts,
+          eq(s.organizationParts.organizationId, s.organization.id),
+        )
         .where(eq(s.organization.id, organizationId))
         .then((r) => r[0]),
       session.workItemId
@@ -740,7 +751,14 @@ async function readState(
     events,
     carried: carriedByRetry(carried.map((m) => m.data)),
     ownerName: owner?.name ?? "A member",
-    organization: organization ?? { name: "", slug: "" },
+    organization: {
+      name: organization?.name ?? "",
+      slug: organization?.slug ?? "",
+    },
+    parts: {
+      work: organization?.work ?? allParts.work,
+      factory: organization?.factory ?? allParts.factory,
+    },
     workItem: item
       ? { key: `${item.key}-${item.number}`, title: item.title }
       : null,
@@ -791,6 +809,7 @@ function principalFor(state: State): Principal {
       projectIds: agent.projectIds ?? null,
       sessionId: session.id,
     },
+    parts: state.parts,
   };
 }
 

@@ -35,7 +35,7 @@ encrypted and never shown again.
   within an hour, and a Bitbucket OAuth consumer one that expires within two
   hours. A **stored token** (a GitLab access token, a Bitbucket access or API
   token, or a GitHub personal access token) is passed to every agent session as
-  is: the runner holds the organization's token while the session runs and
+  is: the machine holds the organization's token while the session runs and
   reaches everything it reaches, for as long as it is valid. Give it the
   narrowest scope the host allows, and prefer an app or an OAuth consumer where
   agents run. Settings say **Uses a stored token** on such a connection.
@@ -149,8 +149,10 @@ Branches, pull requests and commits that mention an item's key, such as
 pull request's title or description, or a commit message. Only the keys of the
 projects a repository serves count.
 
-The item's **Code** section shows each pull request with its checks and
-review state, and offers:
+The item's **Changes** tab shows the pull request: its files beside what was
+asked, its checks and reviews, and the button to merge. You can send work back to
+the agent there ([review the change](/factory#review-the-change)). **Code** below
+it lists everything linked and offers:
 
 - **Copy branch name** for the item, or **Create branch** on the host;
 - **Open pull request** from a linked branch, linked back to the item;
@@ -160,12 +162,12 @@ review state, and offers:
 
 ## Pull requests
 
-**Code** in the sidebar lists open, merged and closed pull requests of every
-linked repository, filtered by repository, project, yours, those that ask for
-your review, or those agents opened through Lictory (**Agent-authored**: an
-agent session's branch, or an agent's request, not the author's login on the
-host). Set your host login in **Organization settings → Code hosts** so
-**Mine** and **Review requested** find yours.
+**Code changes**, under the project in the sidebar, lists open, merged and
+closed pull requests of every linked repository, filtered by repository,
+project, yours, those that ask for your review, or those agents opened through
+Lictory (**Agent-authored**: an agent session's branch, or an agent's request,
+not the author's login on the host). Set your host login in **Organization
+settings → Code hosts** so **Mine** and **Review requested** find yours.
 
 Each check on a pull request's page links to its run on the host; **Files
 changed** reads the diff from the host. The header says who merged it: the
@@ -183,8 +185,10 @@ is blocked** means something failed or must change.
 **Merge** is available when the pull request is open, not a draft, its checks
 passed, nobody requested changes (on the host or in Lictory) and it has no
 conflicts. When the work it delivers requires CI in its project's
-[Definition of Done](/factory/autonomy#definition-of-done) (the default), it also waits until
-the host reports checks: no check is no evidence that CI passed. Lictory
+[Definition of Done](/factory/autonomy#definition-of-done) (the default),
+it also waits until the host reports checks: no check is no evidence that CI
+passed. If none will come, a person can choose **Merge without checks**; the
+[audit log](/organization/audit) records it. Agents and Autopilot cannot. Lictory
 merges the head commit you see; if new commits arrive first, the merge is
 refused. The host's branch protection still applies. Comments you post are
 signed with your name, because the host shows the connection's account as
@@ -194,14 +198,13 @@ Board cards and backlog rows show an item's open pull request, its checks
 and its review. They do not move the item: its status changes when a person
 moves it or when its Definition of Done passes.
 
-**Code → Repositories** shows, for each linked repository, when the
-connection last received a webhook, when the repository was last read (every
-ten minutes, whatever the webhooks do), whether CI reports checks there, and
-its open pull requests.
-**Refresh** reads it again now. When Lictory refused a delivery after the
-last one it accepted (its signature does not match the webhook secret, or it
-is not JSON), the row and **Settings → Code hosts** say when and why, until
-the host's next delivery goes through.
+**Code changes → Repositories** shows, for each linked repository, when the
+connection last received a webhook, when the repository was last read (every ten
+minutes, whatever the webhooks do), whether CI reports checks there, and its
+open pull requests. **Refresh** reads it again now. When Lictory refused a
+delivery after the last one it accepted (its signature does not match the
+webhook secret, or it is not JSON), the row and **Settings → Code hosts** say
+when and why, until the host's next delivery goes through.
 
 If the host refuses a change (a branch that exists, missing permissions),
 the item or pull request shows the host's reason with **Retry** and
@@ -209,8 +212,8 @@ the item or pull request shows the host's reason with **Retry** and
 
 ## Issues
 
-Issues of linked repositories are listed under **Code → Issues**. They stay
-the host's. **Import as work item** creates an item in a project the
+Issues of linked repositories are listed under **Code changes → Issues**. They
+stay the host's. **Import as work item** creates an item in a project the
 repository serves; from then on the item is Lictory's, and the issue stays
 linked to it.
 

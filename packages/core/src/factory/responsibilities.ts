@@ -29,6 +29,7 @@ import { readChannelAccess } from "@lictory/core/channels/access";
 import { aiConfigured } from "@lictory/core/domain/ai";
 import { recordAuditEvent } from "@lictory/core/domain/audit";
 import { DomainError, requireStep } from "@lictory/core/domain/errors";
+import { partOn } from "@lictory/core/domain/part-filter";
 import {
   authorize,
   type Database,
@@ -770,9 +771,9 @@ async function refusalReason(
     if (agent.fleetAgentId)
       return runners.some((r) => fleetAgentOf(r, agent))
         ? null
-        : `No runner offers what runs ${agent.name} any more. Choose another on its page.`;
+        : `No machine offers what runs ${agent.name} any more. Choose another on its page.`;
     if (!runners.some((r) => r.harnesses.some((h) => h.id === agent.harness)))
-      return `No runner can run ${harnessLabels[agent.harness as HarnessId] ?? agent.harness ?? "its harness"} for ${agent.name}. Register a runner that has it.`;
+      return `No machine can run ${harnessLabels[agent.harness as HarnessId] ?? agent.harness ?? "its harness"} for ${agent.name}. Connect a machine that has it.`;
     return null;
   }
   // Every other workplace runs in Lictory, on Lictory Intelligence.
@@ -996,6 +997,7 @@ async function fireDueSchedules(db: Database, now: Date, limit: number) {
         eq(s.agentResponsibility.state, "active"),
         isNull(s.agentResponsibility.archivedAt),
         lte(s.agentResponsibility.nextRunAt, now),
+        partOn(s.agentResponsibility.organizationId, "factory"),
       ),
     )
     .orderBy(asc(s.agentResponsibility.nextRunAt))
@@ -1224,6 +1226,8 @@ async function matchEvents(db: Database, now: Date, limit: number) {
             eq(s.agentResponsibility.organizationId, organizationId),
             eq(s.agentResponsibility.state, "active"),
             isNull(s.agentResponsibility.archivedAt),
+            // Events that happen while the Factory is off fire nothing.
+            partOn(s.agentResponsibility.organizationId, "factory"),
             inArray(s.agentResponsibility.eventType, [
               ...new Set(events.map((e) => e.event)),
             ]),
@@ -1280,6 +1284,7 @@ async function startPending(db: Database, now: Date, limit: number) {
         and(
           eq(s.agentResponsibilityFiring.status, "pending"),
           lte(s.agentResponsibilityFiring.leaseUntil, now),
+          partOn(s.agentResponsibilityFiring.organizationId, "factory"),
         ),
       )
       .orderBy(asc(s.agentResponsibilityFiring.createdAt))

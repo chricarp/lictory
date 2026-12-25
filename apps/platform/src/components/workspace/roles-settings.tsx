@@ -324,7 +324,8 @@ function Invite({
   organizationId: string;
   onSent: () => void;
 }) {
-  const { directory, isAdmin, userId } = useWorkspace();
+  const { directory, isAdmin, userId, organization } = useWorkspace();
+  const { work } = organization.parts;
   const projects = directory.projects.filter((p) => !p.archivedAt);
   const eligible = projects.filter(
     (p) =>
@@ -436,7 +437,8 @@ function Invite({
             ))}
           </DropdownSelect>
         </label>
-        {projectId &&
+        {work &&
+          projectId &&
           directory.disciplines
             .filter((d) => d.projectId === projectId && !d.archivedAt)
             .map((d) => (
@@ -456,9 +458,11 @@ function Invite({
               </label>
             ))}
       </div>
-      <p className="text-xs text-muted-foreground">
-        Project and disciplines are optional.
-      </p>
+      {work && (
+        <p className="text-xs text-muted-foreground">
+          Project and disciplines are optional.
+        </p>
+      )}
       <InlineError>{error}</InlineError>
       {url && (
         <label

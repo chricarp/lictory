@@ -1,0 +1,76 @@
+---
+title: Both
+description: Agree on a specification, let an agent build it, review its change against the acceptance criteria and see it reach Done.
+---
+
+Use this path when agents should build what your team agreed on. In setup, keep
+both **Work & Spaces** and the **Factory** on.
+
+Not everything needs a specification. **New** offers both: **New task** for
+something an agent can start on now, **New proposal** for something people
+should agree on first.
+
+<Steps>
+<Step>
+
+### Prepare the Factory
+
+[Connect a machine](/getting-started/factory#connect-a-machine), [connect a
+repository](/getting-started/factory#connect-a-repository) and [add an
+agent](/getting-started/factory#add-an-agent) with the **Developer** role. Do
+this while your team reviews; nothing below waits for it.
+
+</Step>
+<Step>
+
+### Agree on what to build
+
+[Write a proposal](/getting-started/work#write-a-proposal) (or promote a message
+from a [channel](/channels)), have Engineering and QA review it, and choose
+**Accept revision 1 for delivery** once it is **Ready**.
+
+</Step>
+<Step>
+
+### Give it to an agent
+
+Open the item and choose **Give to an agent**. The agent gets the agreed
+revision, works in its own branch and opens a pull request. When the
+specification leaves something open, it asks, and the answer waits on you.
+
+To have agents take ready work by themselves, set the project's level to
+**Build** in **Project settings → Autonomy** and choose your agent under
+**Implementer agents** ([autonomy](/factory/autonomy)).
+
+</Step>
+<Step>
+
+### Review the change
+
+Open **Changes** on the item. The acceptance criteria stand beside the files.
+Send back what does not meet them; merge when it does.
+
+</Step>
+<Step>
+
+### Done, from evidence
+
+When the pull request is merged and the required checks passed, the project's
+[Definition of Done](/factory/autonomy#definition-of-done) moves the item to
+**Done** and records the revision that was delivered.
+
+</Step>
+</Steps>
+
+## What you see
+
+Everything: the project with its queues, board and **Code changes**, **Agents**
+and **Machines**, **Spaces**, **Channels** and [Litto](/ai/litto). **Home** and
+the **Inbox** collect what waits on you from all of it.
+
+## Next
+
+- Talk to an agent where your team talks: [mention it in a
+  channel](/channels#ask-an-agent).
+- Give an agent a standing job: [responsibilities](/factory/responsibilities).
+- Bring in more teams: [roll out to a team](/organization/rollout).

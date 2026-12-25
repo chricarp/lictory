@@ -21,7 +21,12 @@ import {
   agentSession,
 } from "@lictory/core/contracts/state-machines";
 import { requireModel } from "@lictory/core/domain/ai";
-import { DomainError, requireStep } from "@lictory/core/domain/errors";
+import {
+  DomainError,
+  partOffError,
+  requireStep,
+} from "@lictory/core/domain/errors";
+import { partOn } from "@lictory/core/domain/part-filter";
 import {
   authorize,
   isAdmin,
@@ -129,9 +134,9 @@ const notFound = () =>
 
 // --------------------------------------------------------------- helpers
 
-function derivedId(mutationId: string) {
+export function derivedId(mutationId: string, purpose = "agentSession") {
   const h = createHash("sha256")
-    .update(`${mutationId}:agentSession`)
+    .update(`${mutationId}:${purpose}`)
     .digest("hex");
   const variant = ((parseInt(h[16]!, 16) & 3) | 8).toString(16);
   return `${h.slice(0, 8)}-${h.slice(8, 12)}-4${h.slice(13, 16)}-${variant}${h.slice(17, 20)}-${h.slice(20, 32)}`;
@@ -506,7 +511,12 @@ export async function startSessionIn(
     input.sessionId ??
     (input.mutationId ? derivedId(input.mutationId) : crypto.randomUUID());
   {
-    await authorize(tx, actor.userId, organizationId);
+    const { parts } = await authorize(
+      tx,
+      actor.userId,
+      organizationId,
+      "factory",
+    );
     if (actor.agent?.sessionId)
       throw new DomainError(
         "forbidden",
@@ -606,17 +616,17 @@ export async function startSessionIn(
     )
       throw new DomainError(
         "validation",
-        `${agent.name} works in Lictory and has no repository; use a runner agent to change code.`,
+        `${agent.name} works in Lictory and has no repository; use an agent that works on a machine to change code.`,
       );
     if (hosted && input.runnerId)
       throw new DomainError(
         "validation",
-        `${agent.name} works in Lictory, not on a runner.`,
+        `${agent.name} works in Lictory, not on a machine.`,
       );
     if (agent.fleetAgentId && input.runnerId)
       throw new DomainError(
         "validation",
-        `${agent.name} works where its fleet puts it. Start it without choosing a runner.`,
+        `${agent.name} works on the machines that offer it. Start it without choosing one.`,
       );
     if (repositoryUrl) {
       const problem = repositoryProblem(repositoryUrl);
@@ -635,7 +645,8 @@ export async function startSessionIn(
         "validation",
         "That base branch name is not valid.",
       );
-    const channelId = present(input.channelId);
+    // No channel to report to while Work & Spaces is off.
+    const channelId = parts.work ? present(input.channelId) : null;
     let threadRootMessageId = present(input.threadRootMessageId);
     if (channelId) {
       // A session posts its card and its agent's replies in this thread,
@@ -685,12 +696,12 @@ export async function startSessionIn(
           ),
         );
       if (!runner)
-        throw new DomainError("validation", "That runner is unavailable.");
+        throw new DomainError("validation", "That machine is unavailable.");
       requireMachine(runner);
       if (runner.ownerId && runner.ownerId !== agent.ownerId)
         throw new DomainError(
           "forbidden",
-          `${runner.name} is a personal runner; it only runs its owner's agents.`,
+          `${runner.name} is a personal machine; it only runs its owner's agents.`,
         );
     }
     // Refuses a repository its project may not use before anything is queued.
@@ -862,6 +873,8 @@ export async function sendSessionMessageIn(
     text: string;
     // Where the message came from, recorded with it ("in #payments").
     source?: { channelId: string; messageId: string } | null;
+    // Kept with the input, so its caller recognizes a repeated call.
+    mutationId?: string;
   },
 ) {
   const text = input.text.trim();
@@ -896,7 +909,7 @@ export async function sendSessionMessageIn(
       tx,
       session,
       "message",
-      data,
+      input.mutationId ? { ...data, mutationId: input.mutationId } : data,
       actor.userId,
     );
     const eventSequence = await appendEvents(tx, session, [
@@ -1030,12 +1043,13 @@ export async function retrySession(
   input: { organizationId: string; sessionId: string },
 ) {
   return writeAndPublish(db, input.organizationId, async (tx, publish) => {
-    const { session, agent } = await steerable(
+    const { session, agent, membership } = await steerable(
       tx,
       actor,
       input.organizationId,
       input.sessionId,
     );
+    if (!membership.parts.factory) throw partOffError("factory");
     requireStep(agentSession, session.status, "retry");
     // A dispatched session's claim ended with it (failed or canceled):
     // running it again would work on an unclaimed item the dispatcher may
@@ -1279,134 +1293,146 @@ export type ContinuationOptions = {
 export async function continueSession(
   db: Database,
   actor: SessionActor,
-  input: {
-    organizationId: string;
-    sessionId: string;
-    text: string;
-    mutationId?: string;
-  },
+  input: ContinueSessionInput,
   server: ContinuationOptions = {},
 ) {
-  return writeAndPublish(db, input.organizationId, async (tx, publish) => {
-    const { organizationId } = input;
-    await authorize(tx, actor.userId, organizationId);
-    if (actor.agent?.sessionId)
-      throw new DomainError(
-        "forbidden",
-        "An agent session cannot start other sessions. Ask the person who started it.",
-        undefined,
-        "agent_scope",
-      );
-    const parent = await lockSession(tx, organizationId, input.sessionId);
-    if (!parent) throw notFound();
-    assertAgentProject(actor.agent, parent.projectId);
-    const agent = await agentOf(tx, parent);
-    await assertCanStart(tx, actor.userId, agent);
-    const sessionId =
-      server.sessionId ??
-      (input.mutationId ? derivedId(input.mutationId) : crypto.randomUUID());
-    // A retried continue returns the session it created.
-    const [again] = await tx
-      .select()
-      .from(s.agentSession)
-      .where(
-        and(
-          eq(s.agentSession.organizationId, organizationId),
-          eq(s.agentSession.id, sessionId),
-        ),
-      );
-    if (
-      again?.parentSessionId === parent.id &&
-      again.requestedById === actor.userId
-    )
-      return sessionEntity(again, []);
-    if (
-      parent.parentSessionId &&
-      (parent.status === "failed" || parent.status === "canceled")
-    )
-      throw new DomainError(
-        "conflict",
-        `This continuation was ${parent.status}. Retry it, or continue the earlier session with a new instruction.`,
-        undefined,
-        "invalid_state",
-      );
-    requireStep(agentSession, parent.status, "continue");
-    if (await continuationOf(tx, parent))
-      throw new DomainError(
-        "conflict",
-        "This session was already continued. Continue the newer session instead.",
-        undefined,
-        "already_continued",
-      );
-    // Its thread, when the person may post there: replies steer the live
-    // session of a thread, so the conversation carries on in one place.
-    let thread: { channelId: string; threadRootMessageId: string } | null =
-      null;
-    if (!server.channel && parent.channelId && parent.threadRootMessageId) {
-      const access = await readChannelAccess(
-        tx,
-        organizationId,
-        actor.userId,
-        parent.channelId,
-        false,
-      ).catch(() => null);
-      const [root] = access?.canPost
-        ? await tx
-            .select({ id: s.channelMessage.id })
-            .from(s.channelMessage)
-            .where(
-              and(
-                eq(s.channelMessage.organizationId, organizationId),
-                eq(s.channelMessage.channelId, parent.channelId),
-                eq(s.channelMessage.id, parent.threadRootMessageId),
-              ),
-            )
-        : [];
-      if (root)
-        thread = {
-          channelId: parent.channelId,
-          threadRootMessageId: parent.threadRootMessageId,
-        };
-    }
-    const session = await startSessionIn(
-      tx,
-      actor,
-      {
-        organizationId,
-        agentId: parent.agentId,
-        prompt: input.text,
-        title: server.title ?? parent.title,
-        workItemId: parent.workItemId,
-        repositoryUrl: parent.repositoryUrl,
-        repositoryId: parent.repositoryId,
-        baseBranch: parent.baseBranch,
-        branch: parent.branch,
-        channelId: server.channel
-          ? server.channel.channelId
-          : (thread?.channelId ?? null),
-        threadRootMessageId: thread?.threadRootMessageId ?? null,
-        maxAttempts: parent.maxAttempts,
-        readOnly: parent.readOnly,
-        context: [
-          await continuedContext(tx, parent, agent),
-          ...(server.context ? [server.context] : []),
-        ].join("\n\n"),
-        startedByPolicy: server.startedByPolicy ?? null,
-        parentSessionId: parent.id,
-        sessionId,
-      },
-      publish,
-      {
-        trustedChannel: Boolean(server.channel),
-        // The continuation quotes the earlier task and conversation, even
-        // when that session never pushed or ran on a different machine.
-        steeredBy: steeredBy(parent, parent.requestedById),
-      },
+  return writeAndPublish(db, input.organizationId, (tx, publish) =>
+    continueSessionIn(tx, actor, input, publish, server),
+  );
+}
+
+type ContinueSessionInput = {
+  organizationId: string;
+  sessionId: string;
+  text: string;
+  mutationId?: string;
+};
+
+// In the caller's transaction, as `startSessionIn`.
+export async function continueSessionIn(
+  tx: Tx,
+  actor: SessionActor,
+  input: ContinueSessionInput,
+  publish: (event: SessionThreadEvent) => void,
+  server: ContinuationOptions = {},
+) {
+  const { organizationId } = input;
+  await authorize(tx, actor.userId, organizationId, "factory");
+  if (actor.agent?.sessionId)
+    throw new DomainError(
+      "forbidden",
+      "An agent session cannot start other sessions. Ask the person who started it.",
+      undefined,
+      "agent_scope",
     );
-    // The earlier session's page links to it ("Continued by").
-    await projectSession(tx, parent);
-    return session;
-  });
+  const parent = await lockSession(tx, organizationId, input.sessionId);
+  if (!parent) throw notFound();
+  assertAgentProject(actor.agent, parent.projectId);
+  const agent = await agentOf(tx, parent);
+  await assertCanStart(tx, actor.userId, agent);
+  const sessionId =
+    server.sessionId ??
+    (input.mutationId ? derivedId(input.mutationId) : crypto.randomUUID());
+  // A retried continue returns the session it created.
+  const [again] = await tx
+    .select()
+    .from(s.agentSession)
+    .where(
+      and(
+        eq(s.agentSession.organizationId, organizationId),
+        eq(s.agentSession.id, sessionId),
+      ),
+    );
+  if (
+    again?.parentSessionId === parent.id &&
+    again.requestedById === actor.userId
+  )
+    return sessionEntity(again, []);
+  if (
+    parent.parentSessionId &&
+    (parent.status === "failed" || parent.status === "canceled")
+  )
+    throw new DomainError(
+      "conflict",
+      `This continuation was ${parent.status}. Retry it, or continue the earlier session with a new instruction.`,
+      undefined,
+      "invalid_state",
+    );
+  requireStep(agentSession, parent.status, "continue");
+  if (await continuationOf(tx, parent))
+    throw new DomainError(
+      "conflict",
+      "This session was already continued. Continue the newer session instead.",
+      undefined,
+      "already_continued",
+    );
+  // Its thread, when the person may post there: replies steer the live
+  // session of a thread, so the conversation carries on in one place.
+  let thread: { channelId: string; threadRootMessageId: string } | null = null;
+  if (!server.channel && parent.channelId && parent.threadRootMessageId) {
+    const access = await readChannelAccess(
+      tx,
+      organizationId,
+      actor.userId,
+      parent.channelId,
+      false,
+    ).catch(() => null);
+    const [root] = access?.canPost
+      ? await tx
+          .select({ id: s.channelMessage.id })
+          .from(s.channelMessage)
+          .where(
+            and(
+              eq(s.channelMessage.organizationId, organizationId),
+              eq(s.channelMessage.channelId, parent.channelId),
+              eq(s.channelMessage.id, parent.threadRootMessageId),
+            ),
+          )
+      : [];
+    if (root)
+      thread = {
+        channelId: parent.channelId,
+        threadRootMessageId: parent.threadRootMessageId,
+      };
+  }
+  const session = await startSessionIn(
+    tx,
+    actor,
+    {
+      organizationId,
+      agentId: parent.agentId,
+      prompt: input.text,
+      title: server.title ?? parent.title,
+      workItemId: parent.workItemId,
+      repositoryUrl: parent.repositoryUrl,
+      repositoryId: parent.repositoryId,
+      baseBranch: parent.baseBranch,
+      branch: parent.branch,
+      channelId: server.channel
+        ? server.channel.channelId
+        : (thread?.channelId ?? null),
+      threadRootMessageId: thread?.threadRootMessageId ?? null,
+      maxAttempts: parent.maxAttempts,
+      readOnly: parent.readOnly,
+      context: [
+        await continuedContext(tx, parent, agent),
+        ...(server.context ? [server.context] : []),
+      ].join("\n\n"),
+      startedByPolicy: server.startedByPolicy ?? null,
+      parentSessionId: parent.id,
+      sessionId,
+    },
+    publish,
+    {
+      trustedChannel: Boolean(server.channel),
+      // The continuation quotes the earlier task and conversation, even
+      // when that session never pushed or ran on a different machine.
+      steeredBy: steeredBy(parent, parent.requestedById),
+    },
+  );
+  // The earlier session's page links to it ("Continued by").
+  await projectSession(tx, parent);
+  return session;
 }
 
 // A person's answer to what the agent asked. Only the person who started
@@ -1538,7 +1564,7 @@ export async function askPerson(
   if (!caller?.sessionId)
     throw new DomainError(
       "forbidden",
-      "askPerson works only inside an agent session, with its session token. Ask under a claim with askQuestion, or in a channel message.",
+      "askPerson works only inside an agent session, with its session token. Outside one, ask the person you work for directly.",
       undefined,
       "agent_scope",
     );
@@ -1775,7 +1801,7 @@ export async function agentUsage(
 const leaseLost = () =>
   new DomainError(
     "conflict",
-    "This runner no longer holds the session's lease. Stop working on it.",
+    "This machine no longer holds the session's lease. Stop working on it.",
     undefined,
     "lease_lost",
   );
@@ -1950,7 +1976,7 @@ export async function claimSession(
         if (!runner)
           throw new DomainError(
             "forbidden",
-            "This runner was revoked. Register the runner again.",
+            "This machine was removed. Connect the machine again.",
             undefined,
             "revoked",
           );
@@ -1971,6 +1997,7 @@ export async function claimSession(
         const claimable = and(
           eq(s.agentSession.organizationId, runner.organizationId),
           eq(s.agentSession.status, "queued"),
+          partOn(s.agentSession.organizationId, "factory"),
           runner.hosted
             ? eq(s.agent.kind, "hosted")
             : and(eq(s.agent.kind, "runner"), runs(runner, "agent")),
@@ -3232,8 +3259,8 @@ export async function recoverExpiredSessions(
           ? `Lictory's worker stopped ${session.attempts} times while running this session; it failed. Retry it.`
           : `Lictory's worker stopped while running this session; it continues from its log (attempt ${session.attempts} of ${session.maxAttempts} used).`
         : exhausted
-          ? `The runner stopped responding ${session.attempts} times; the session failed. Retry it when a runner is available.`
-          : `The runner stopped responding; the session is queued again (attempt ${session.attempts} of ${session.maxAttempts} used).`;
+          ? `The machine stopped responding ${session.attempts} times; the session failed. Retry it when a machine is available.`
+          : `The machine stopped responding; the session is queued again (attempt ${session.attempts} of ${session.maxAttempts} used).`;
       const eventSequence = await appendEvents(tx, session, [
         {
           type: "status",

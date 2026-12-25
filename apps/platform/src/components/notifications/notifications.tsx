@@ -54,6 +54,7 @@ import {
   type FeedRow,
 } from "@lictory/core/notifications/digest";
 import { PersonAvatar } from "@lictory/platform/components/identity/actor";
+import { categoriesInUse } from "@lictory/platform/components/notifications/in-use";
 import {
   announceNotificationChange,
   notificationRequest,
@@ -372,7 +373,7 @@ export function NotificationFeed() {
               title="Type"
               options={[
                 { value: "", label: "Any type" },
-                ...notificationCategories.map((c) => ({
+                ...categoriesInUse(organization.parts).map((c) => ({
                   value: c,
                   label: categoryLabels[c],
                 })),

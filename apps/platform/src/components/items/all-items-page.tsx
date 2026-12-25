@@ -5,6 +5,7 @@ import { paths } from "@lictory/core/lib/paths";
 import { cn } from "@lictory/core/lib/utils";
 import { enabledTypes, identifier } from "@lictory/core/lib/work-items";
 import { IssueList } from "@lictory/platform/components/items/issue-list";
+import { itemsLabel } from "@lictory/platform/components/items/queues";
 import { TypeIcon } from "@lictory/platform/components/items/icons";
 import { useWorkspace } from "@lictory/platform/components/workspace/provider";
 import { useProject } from "@lictory/platform/components/workspace/project-gate";
@@ -49,12 +50,12 @@ export function AllItemsPage() {
     <IssueList
       items={scoped}
       project={project}
-      title={view?.name ?? "All items"}
+      title={view?.name ?? itemsLabel(organization.parts)}
       breadcrumbs={
         view
           ? [
               {
-                label: "All items",
+                label: itemsLabel(organization.parts),
                 href: paths.items(organization.slug, project.key),
               },
             ]
@@ -63,43 +64,45 @@ export function AllItemsPage() {
       header={<SavedViewMeta project={project} />}
       actions={<SavedViewActions project={project} />}
       hrefFor={hrefFor}
-      groupBy="status"
+      groupBy={organization.parts.work ? "status" : "turn"}
       createKind="story"
-      createLabel="New item"
-      emptyTitle="No items yet"
+      createLabel={organization.parts.work ? "New item" : "New task"}
+      emptyTitle={organization.parts.work ? "No items yet" : "No tasks yet"}
       summary={
-        <nav
-          aria-label="Item types"
-          className="flex shrink-0 flex-wrap gap-1 border-b px-3 py-2"
-        >
-          <Link
-            href={typeHref()}
-            aria-current={!selected ? "page" : undefined}
-            className={cn(
-              "rounded-md px-2 py-1 text-xs hover:bg-muted",
-              !selected ? "bg-muted font-medium" : "text-muted-foreground",
-            )}
+        organization.parts.work && (
+          <nav
+            aria-label="Item types"
+            className="flex shrink-0 flex-wrap gap-1 border-b px-3 py-2"
           >
-            All types
-          </Link>
-          {types.map((type) => (
             <Link
-              key={type.id}
-              href={typeHref(type.id)}
-              aria-label={type.name}
-              aria-current={selected === type.id ? "page" : undefined}
+              href={typeHref()}
+              aria-current={!selected ? "page" : undefined}
               className={cn(
-                "inline-flex items-center gap-1.5 rounded-md px-2 py-1 text-xs hover:bg-muted",
-                selected === type.id
-                  ? "bg-muted font-medium"
-                  : "text-muted-foreground",
+                "rounded-md px-2 py-1 text-xs hover:bg-muted",
+                !selected ? "bg-muted font-medium" : "text-muted-foreground",
               )}
             >
-              <TypeIcon type={type} />
-              {type.name}
+              All types
             </Link>
-          ))}
-        </nav>
+            {types.map((type) => (
+              <Link
+                key={type.id}
+                href={typeHref(type.id)}
+                aria-label={type.name}
+                aria-current={selected === type.id ? "page" : undefined}
+                className={cn(
+                  "inline-flex items-center gap-1.5 rounded-md px-2 py-1 text-xs hover:bg-muted",
+                  selected === type.id
+                    ? "bg-muted font-medium"
+                    : "text-muted-foreground",
+                )}
+              >
+                <TypeIcon type={type} />
+                {type.name}
+              </Link>
+            ))}
+          </nav>
+        )
       }
     />
   );

@@ -343,12 +343,12 @@ export const faqs: ReadonlyArray<{ question: string; answer: string }> = [
   {
     question: "What is Lictory?",
     answer:
-      "The open-source, self-hosted system where a company’s people and AI agents do all the work: talk, specify, plan, build, review and ship. It has four parts: Lictory Work (specifications reviewed like code, and their delivery), Lictory Spaces (what the team knows), Lictory Intelligence (models, context and memory) and Lictory Factory (agents with roles and responsibilities). Agents do the work between decisions. People make the decisions.",
+      "The open-source, self-hosted system where a company’s people and AI agents do all the work: talk, specify, plan, build, review and ship. It has four parts: Lictory Work (specifications reviewed like code, and their delivery), Lictory Spaces (what the team knows), Lictory Intelligence (models, context and memory) and Lictory Factory (agents with roles and responsibilities). Use the Factory alone, Work & Spaces without it, or both. Agents do the work between decisions. People make the decisions.",
   },
   {
     question: "Do we need an AI provider?",
     answer:
-      "Yes. Litto and every agent run on the model an instance administrator connects at setup: a cloud provider, or a model server you run. Requests go only there.",
+      "For Work & Spaces, yes. Litto and the agents that work in Lictory run on the model an instance administrator connects: a cloud provider, or a model server you run. Their requests go only there. The Factory alone needs none: coding agents use the subscription or key on your machine.",
   },
   {
     question: "Which AI models can we use? Can they run on our own servers?",
@@ -378,7 +378,7 @@ export const faqs: ReadonlyArray<{ question: string; answer: string }> = [
   {
     question: "How long does setup take?",
     answer:
-      "Install on your server with the lictory command and connect a model. Then create an organization and a project, and start with the defaults. Connect a code host and register a runner when agents should write code.",
+      "Install on your server with the lictory command. Then create an organization and a project, and choose what to use it for: Work & Spaces, the Factory or both. Work & Spaces needs a language model. The Factory needs a machine and a code host.",
   },
 ];
 

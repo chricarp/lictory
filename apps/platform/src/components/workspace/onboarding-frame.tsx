@@ -12,7 +12,7 @@ import {
 
 // The steps of setting up a new organization, counted from its first form
 // (the workspace and its project) to the last, wherever setup starts.
-export const setupLabels = ["Workspace", "People"];
+export const setupLabels = ["Workspace", "Uses", "People"];
 
 // One easing for the whole flow: a quick start that settles softly.
 export const ease = [0.23, 1, 0.32, 1] as const;
@@ -145,15 +145,18 @@ export function Reveal({
 }
 
 export function OnboardingHeading({
+  id,
   title,
   children,
 }: {
+  id?: string;
   title: string;
   children?: ReactNode;
 }) {
   return (
     <div className="mb-8">
       <h1
+        id={id}
         tabIndex={-1}
         className="text-2xl font-semibold tracking-[-0.02em] text-balance outline-none"
       >

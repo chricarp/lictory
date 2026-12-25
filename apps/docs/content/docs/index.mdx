@@ -6,43 +6,54 @@ description: "Lictory is the open-source, self-hosted system where a company's p
 Lictory is the open-source, self-hosted system where a company's people and AI
 employees do all the work: talk, specify, plan, build, review and ship. People
 decide. Agents do the work between decisions, each with an accountable owner.
-It has four parts:
 
-- **Lictory Factory**: [agents](/factory/agents) with a role, steering,
-  standing [responsibilities](/factory/responsibilities) and an owner, running
-  in Lictory itself or on [runners you control](/factory/runners).
-- **Lictory Work**: [specifications](/specifications) reviewed like code, then
-  [delivery](/delivery) on boards, backlogs and iterations.
-- **Lictory Intelligence**: the connected language model, organization, project
-  and team [Context](/ai/context), agents' memory, and [Litto](/ai/litto).
-- **Lictory Spaces**: the written knowledge of your organization, its projects
-  and teams, in [Spaces](/spaces).
+It has two parts. Use one or both, and change your mind later:
 
-[Channels](/channels) (team chat with agents as members) and
-[Code](/integrations/code-hosts) (GitHub, GitLab or Bitbucket) connect them in
-one self-hosted product.
+- **Work & Spaces**: agree on what to build. [Proposals and
+  specifications](/specifications) reviewed like code, [boards and
+  backlogs](/delivery), [Spaces](/spaces) for what your organization knows,
+  [Channels](/channels), and [Litto](/ai/litto), Lictory's assistant.
+- **Factory**: give [agents](/factory/agents) tasks. They work on
+  [machines you control](/factory/runners), open pull requests, and you approve
+  every change.
+
+With both, a conversation becomes a specification, agents build it, and the
+evidence closes it:
 
 <FactoryLoop />
 
-## Agents that do the work, people who decide
+## Three ways to start
 
-The [Factory](/factory) is where agents work. Hire an agent from a role or
-create one from scratch, set its steering and give it
-[responsibilities](/factory/responsibilities) that run on a schedule or when
-something happens: an analyst summarizing yesterday every morning, a triager
-on new issues, an on-call engineer on failing checks, or developers building
-ready work. Agents work **in Lictory** with nothing to install, or **on a
-runner** with Claude Code, Codex, OpenCode, Gemini CLI or Lictory's built-in
-agent.
+<Cards>
+  <Card title="Only the Factory" href="/getting-started/factory">
+    You have work for coding agents and want to review what they change. No
+    language model to set up on the server.
+  </Card>
+  <Card title="Only Work & Spaces" href="/getting-started/work">
+    Your team wants to agree on what to build and write down what it knows. No
+    agents, no code host.
+  </Card>
+  <Card title="Both" href="/getting-started/both">
+    Agree on a specification, and let agents build what was agreed.
+  </Card>
+</Cards>
 
-Each agent has a name, an owner and a scope, acts with its owner's permissions
-and is shown as acting via that person. A project's
-[autonomy policy](/factory/autonomy) decides how much runs by itself: agents
-help when asked (**Assist**), claim ready work and open pull requests that
-people merge (**Build**), or Lictory merges an agent's pull request once every
-required check passes (**Autopilot**). Specification approvals, accepted scope
-and resolved discussions always remain a person's act. Text is never
-permission: a message, issue or model output authorizes nothing.
+## Agents do the work, people decide
+
+Write a task and an agent starts on it: on one of your machines, in its own
+git branch, with Claude Code, Codex, OpenCode, Gemini CLI or Lictory's built-in
+agent. You follow it on the task's page, answer what it asks, read what it
+changed and send back what is not right yet. See [the Factory](/factory).
+
+Agents can also work unasked: a [responsibility](/factory/responsibilities) runs
+on a schedule or when something happens, and a project's [autonomy
+policy](/factory/autonomy) lets agents take ready work by themselves. Each agent
+has a name, an owner and a scope, acts with its owner's permissions and is shown
+as acting via that person.
+
+Approving a specification, accepting its scope and resolving a discussion
+always remain a person's act. Text is never permission: a message, issue or
+model output authorizes nothing.
 
 ## Requirements, reviewed like code
 
@@ -62,10 +73,10 @@ part as equals, each reviewing the concerns it owns.
   workflows, a board, a ranked backlog, sprints or cycles, estimates and
   reports next to the specifications. See [Deliver](/delivery).
 - **Lictory Intelligence.** Uses the cloud or self-hosted AI provider your
-  instance connects ([AI providers](/self-hosting/ai-providers)). It reviews
+  installation connects ([AI providers](/self-hosting/ai-providers)). It reviews
   specifications for gaps and contradictions, powers [Litto](/ai/litto) and
-  hosted agents, and briefs every session with your [Context](/ai/context).
-  Everything it produces is a proposal; people decide.
+  agents that work in Lictory, and briefs every session with your
+  [Context](/ai/context). Everything it produces is a proposal; people decide.
 - **Spaces and knowledge.** [Spaces](/spaces) hold runbooks, architecture notes
   and decision records edited live and published through reviewed versions.
   Pages and work link both ways ([knowledge](/knowledge)); [search](/search)
@@ -81,12 +92,10 @@ part as equals, each reviewing the concerns it owns.
     Run Lictory locally with one Docker command before installing on a server.
   </Card>
   <Card title="Getting started" href="/getting-started">
-    Install, connect a model, hire your first agent, agree on a specification
-    and ship a pull request to Done.
+    Install Lictory, choose what to use it for and follow the path that fits.
   </Card>
-  <Card title="The Factory" href="/factory">
-    Agents, responsibilities, runners, autonomy levels and the Definition of
-    Done.
+  <Card title="Find your way around" href="/basics/navigation">
+    Home, the sidebar and the page of a work item.
   </Card>
   <Card title="Self-hosting" href="/self-hosting">
     Server requirements, installation, AI providers, backups and upgrades.

@@ -1,7 +1,19 @@
-import { and, eq, gt, inArray, isNull, lt, or, sql } from "drizzle-orm";
+import {
+  and,
+  eq,
+  gt,
+  inArray,
+  isNull,
+  lt,
+  notInArray,
+  or,
+  sql,
+} from "drizzle-orm";
 import * as s from "@lictory/core/db/schema";
 import type { Database, Tx } from "@lictory/core/domain/service";
+import { partIds } from "@lictory/core/contracts/parts";
 import { DomainError } from "@lictory/core/domain/errors";
+import { partOn } from "@lictory/core/domain/part-filter";
 import { isTwoFactorHeld } from "@lictory/core/domain/two-factor-policy";
 import type { AgentScope } from "@lictory/core/factory/authority";
 import type { QueuedNotice } from "@lictory/core/db/notification-schema";
@@ -16,6 +28,7 @@ import { notificationHref } from "@lictory/core/notifications/format";
 import {
   agentEventTypeOf,
   eventSubject,
+  noticeKindsOf,
   type AgentEventType,
 } from "@lictory/core/agent-events/catalog";
 
@@ -255,6 +268,10 @@ function readable(reader: FeedReader) {
         and (c.kind = 'public' or exists (
           select 1 from ${s.channelMember} cm
           where cm.channel_id = c.id and cm.user_id = ${e.userId}))))`,
+    ...partIds.map(
+      (part) =>
+        sql`(${notInArray(e.sourceKind, noticeKindsOf(part))} or ${partOn(e.organizationId, part)})`,
+    ),
     // An agent sees the person's events and its own, never another
     // agent's; limited to projects, it sees only theirs (and its own).
     agent ? or(isNull(e.agentId), eq(e.agentId, agent.id)) : undefined,

@@ -8,21 +8,20 @@ of them or changed in work they are part of. They are not an activity feed.
 The Inbox has two views of what is addressed to a person. It opens on Waiting on you
 when something waits on the person, else on Updates.
 
-- **Waiting on you**: current work derived from live state (questions agents ask me
-  and agent sessions waiting for my next message, the same rows as the
-  Factory's "Waiting on you", sessions I started that failed,
-  reviews waiting on me, with the blocking discussions on what I review, my
-  items blocked or with changes requested, my items ready). An entry leaves
+- **Waiting on you**: current work derived from live state (questions agents ask
+  me and agent sessions waiting for my next message, sessions I started that
+  failed, reviews waiting on me, with the blocking discussions on what I review,
+  my items blocked or with changes requested, my items ready). An entry leaves
   when the state resolves; nothing needs marking as read. Home's "Waiting on
-  you" is the same list, so the two always count the same things: Home shows
-  its first rows and names the rest by kind ("2 blocked items · 1 failed
-  agent session"). The list is grouped by what the person does about it
-  (`waitingGroup`): agents stopped on their answer, reviews others wait
-  on, their own work. The sidebar's Inbox badge is this count, and so is the
-  desktop app's badge for the open organization (with unread mentions and
-  direct messages); unread updates add a quiet dot beside it. One number
-  for what waits on a person, everywhere: the Factory's sidebar row shows a
-  dot, not a second count of the same requests.
+  you" is the same list, so the two always count the same things: Home shows its
+  first rows and names the rest by kind ("2 blocked items · 1 failed agent
+  session"). The list is grouped by what the person does about it
+  (`waitingGroup`): agents stopped on their answer, reviews others wait on,
+  their own work. The sidebar's Inbox badge is this count, and so is the desktop
+  app's badge for the open organization (with unread mentions and direct
+  messages); unread updates add a quiet dot beside it. One number for what waits
+  on a person, everywhere: the Agents row in the sidebar shows a dot, not a
+  second count of the same requests.
 - **Updates**: notifications, a history of events with read and archived
   state. An agent's question, and a session waiting for its requester's
   next message, are not listed or counted there

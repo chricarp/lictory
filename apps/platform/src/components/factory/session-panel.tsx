@@ -1,0 +1,906 @@
+import {
+  useCallback,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  type ReactNode,
+} from "react";
+import {
+  ChevronRight,
+  GitBranch,
+  GitPullRequest,
+  Hand,
+  History,
+  RotateCcw,
+  Server,
+  SquareTerminal,
+  TriangleAlert,
+} from "lucide-react";
+import {
+  Collapsible,
+  CollapsiblePanel,
+  CollapsibleTrigger,
+} from "@ui-sdk/react/collapsible";
+import { callCapability } from "@lictory/core/capabilities/client";
+import { agentSession } from "@lictory/core/contracts/state-machines";
+import {
+  sessionTitle,
+  type SessionEntity,
+} from "@lictory/core/factory/entities";
+import { paths } from "@lictory/core/lib/paths";
+import { cn } from "@lictory/core/lib/utils";
+import { absoluteTime, relativeTime } from "@lictory/core/lib/work-items";
+import { Button } from "@lictory/ui/button";
+import { toast } from "@lictory/ui/toast";
+import { Link } from "@lictory/platform/lib/navigation";
+import {
+  notKeptMeaning,
+  workNotKept,
+} from "@lictory/platform/lib/session-state";
+import { useWorkspace } from "@lictory/platform/components/workspace/provider";
+import {
+  ApprovalRequest,
+  canDecide,
+} from "@lictory/platform/components/shell/approval-request";
+import { SessionStateChip } from "@lictory/platform/components/shell/session-chip";
+import {
+  AgentActor,
+  AgentAvatar,
+} from "@lictory/platform/components/identity/actor";
+import { Composer } from "@lictory/platform/components/channels/composer";
+import { useAnnounceSession } from "@lictory/platform/components/factory/announce";
+import { engineLabel } from "@lictory/platform/components/factory/labels";
+import { WORKS_IN_LICTORY } from "@lictory/platform/components/factory/agent-workplace";
+import type { Conversation } from "@lictory/platform/components/factory/conversation";
+import {
+  MiddleTruncate,
+  SessionStarter,
+  useItemKey,
+  useSessionDuration,
+  useSessionStateOf,
+} from "@lictory/platform/components/factory/parts";
+import {
+  formatDuration,
+  formatUsage,
+} from "@lictory/platform/components/factory/overview-blocks";
+import {
+  useFactory,
+  useSessionEvents,
+} from "@lictory/platform/components/factory/store";
+import {
+  TranscriptRow,
+  transcriptItems,
+} from "@lictory/platform/components/factory/transcript";
+import {
+  StartSessionDialog,
+  startableAgents,
+} from "@lictory/platform/components/factory/start-session";
+
+// A conversation with an agent, read like a coding agent's transcript: one
+// line says who and where, the event log of its sessions fills in live,
+// a banner holds what the agent asks while it waits on a person, and the
+// composer steers it, or asks for more once it finished. The item's
+// Activity and the page of a session without an item are both this panel.
+
+// Events are synchronized in windows; "Show earlier" widens the window.
+const WINDOW = 200;
+const MAX_WINDOW = 2000;
+// Earlier sessions beyond these stay folded, unread and unloaded.
+const OPEN_SESSIONS = 3;
+
+// What this person may do with a session now.
+export function useSessionControls(session: SessionEntity) {
+  const { organization, userId, isAdmin } = useWorkspace();
+  const { agentById } = useFactory();
+  const agent = agentById.get(session.agentId);
+  const steer = canDecide(session, agent, userId);
+  const allows = (step: Parameters<typeof agentSession.allows>[1]) =>
+    agentSession.allows(session.status, step);
+  const act = (name: string, label: string) => async () => {
+    try {
+      await callCapability(name, {
+        organizationId: organization.id,
+        sessionId: session.id,
+      });
+    } catch (error) {
+      toast({
+        type: "error",
+        title: `${label} failed`,
+        description: (error as Error).message,
+      });
+    }
+  };
+  const canStart = !!agent && startableAgents([agent], userId).length > 0;
+  // Dispatched under a claim: it is retried from the queue, and canceling
+  // releases the claim.
+  const underClaim = Boolean(session.startedByPolicy?.claimId);
+  return {
+    agent,
+    steer,
+    underClaim,
+    canStart,
+    interrupt:
+      steer && allows("interrupt")
+        ? act("interruptAgentSession", "Interrupting")
+        : undefined,
+    cancel:
+      (steer || isAdmin) && allows("cancel")
+        ? act("cancelAgentSession", "Canceling")
+        : undefined,
+    retry:
+      steer && allows("retry") && !underClaim
+        ? act("retryAgentSession", "Retrying")
+        : undefined,
+    retryInQueue: steer && allows("retry") && underClaim,
+    // Work that was not kept is started again with a repository instead.
+    canContinue:
+      canStart &&
+      allows("continue") &&
+      !session.continuedById &&
+      !workNotKept(session),
+    canMessage: steer && allows("sendMessage"),
+  };
+}
+
+// Canceling ends the run (interrupting only pauses it): asked once, so the
+// destructive one is never picked in a hurry.
+export function ConfirmCancel({
+  session,
+  onClose,
+}: {
+  session: SessionEntity;
+  onClose: () => void;
+}) {
+  const { cancel, underClaim, agent } = useSessionControls(session);
+  if (!cancel) return null;
+  return (
+    <div
+      role="alert"
+      className="flex shrink-0 flex-wrap items-center gap-2 border-b bg-destructive/5 px-4 py-2.5 text-[13px] sm:px-6"
+    >
+      <span className="mr-auto">
+        {underClaim
+          ? `Stop ${agent?.name ?? "the agent"}? It ends now and lets the item go.`
+          : `Stop ${agent?.name ?? "the agent"}? It ends now; Retry starts it over.`}
+      </span>
+      <Button variant="ghost" onClick={onClose}>
+        Keep it running
+      </Button>
+      <Button
+        variant="danger"
+        onClick={() => {
+          onClose();
+          void cancel();
+        }}
+      >
+        Stop
+      </Button>
+    </div>
+  );
+}
+
+export function SessionPanel({
+  conversation,
+  focus,
+  embedded = false,
+  verdicts,
+  over,
+  actions,
+}: {
+  conversation: Conversation;
+  // The session to open at: an earlier one or a review.
+  focus?: string | null;
+  // On its item's page, which already names the item, its change and state.
+  embedded?: boolean;
+  // What each review decided, by session.
+  verdicts?: ReadonlyMap<string, "approve" | "request_changes">;
+  // Why nothing more can be asked of it ("The change is merged.").
+  over?: string;
+  // Small controls at the end of the line about who and where.
+  actions?: ReactNode;
+}) {
+  const { sessions, latest, reviews } = conversation;
+  const { agentById, runnerById } = useFactory();
+  const stateOf = useSessionStateOf();
+  const agent = agentById.get(latest.agentId);
+  const controls = useSessionControls(latest);
+  const [startingAgain, setStartingAgain] = useState(false);
+  const focused = sessions.findIndex((s) => s.id === focus);
+  const [unfolded, setUnfolded] = useState(false);
+  const hidden =
+    unfolded || (focused >= 0 && focused < sessions.length - OPEN_SESSIONS)
+      ? 0
+      : Math.max(0, sessions.length - OPEN_SESSIONS);
+  const parts = useMemo(
+    () =>
+      [
+        ...sessions
+          .slice(hidden)
+          .map((session) => ({ session, review: false })),
+        ...reviews.map((session) => ({ session, review: true })),
+      ].sort((a, b) => a.session.createdAt.localeCompare(b.session.createdAt)),
+    [sessions, reviews, hidden],
+  );
+  // Its requests and its outcome are announced while the panel is open.
+  useAnnounceSession(
+    latest,
+    agent?.name ?? "The agent",
+    sessionTitle(latest.title),
+    latest.error,
+  );
+  const { scroller, content, onScroll } = useFollowEnd();
+  const waiting = [...sessions, ...reviews].filter(
+    (s) => s.status === "waiting" && s.approvals.length > 0,
+  );
+  const state = stateOf(latest, agent);
+  const silent = latest.status === "waiting" && !latest.approvals.length;
+
+  return (
+    <div className="flex h-full min-h-0 flex-col">
+      <SessionMeta
+        session={latest}
+        first={sessions[0]!}
+        embedded={embedded}
+        actions={actions}
+      />
+      <div
+        ref={scroller}
+        onScroll={onScroll}
+        className="min-h-0 flex-1 overflow-y-auto"
+      >
+        <div
+          ref={content}
+          className="mx-auto max-w-3xl space-y-4 px-4 py-6 sm:px-6"
+        >
+          {hidden > 0 && (
+            <button
+              type="button"
+              onClick={() => setUnfolded(true)}
+              className="flex h-8 w-full items-center gap-2 rounded-md text-left text-xs text-muted-foreground focus-ring outline-none hover:bg-muted/60"
+            >
+              <span className="grid w-6 place-items-center">
+                <History aria-hidden className="size-3.5" />
+              </span>
+              Show {hidden} earlier {hidden === 1 ? "session" : "sessions"}
+            </button>
+          )}
+          {parts.map(({ session, review }, index) =>
+            review ? (
+              <ReviewSession
+                key={session.id}
+                session={session}
+                open={session.id === focus}
+                verdict={verdicts?.get(session.id)}
+              />
+            ) : (
+              <div key={session.id}>
+                {index > 0 && session.parentSessionId && (
+                  <Continued at={session.createdAt} />
+                )}
+                <SessionTranscript
+                  session={session}
+                  label={
+                    session === latest
+                      ? "Session transcript"
+                      : "Earlier session transcript"
+                  }
+                  onStartAgain={
+                    session === latest && controls.canStart
+                      ? () => setStartingAgain(true)
+                      : undefined
+                  }
+                />
+              </div>
+            ),
+          )}
+        </div>
+      </div>
+      {latest.waitingFor && (
+        <p
+          role="status"
+          className="shrink-0 border-t bg-warning/5 px-4 py-2 text-center text-xs font-medium text-[color-mix(in_oklab,var(--warning)_70%,var(--foreground))] sm:px-6 dark:bg-transparent"
+        >
+          {latest.waitingFor.text}
+          {latest.waitingFor.until && (
+            <>
+              {" Tries again "}
+              <time dateTime={latest.waitingFor.until}>
+                {absoluteTime(latest.waitingFor.until)}
+              </time>
+            </>
+          )}
+        </p>
+      )}
+      {/* Waiting for a message: the composer says so to the person who
+          can answer; the others, who have no composer, get the line. */}
+      {silent && !controls.steer && (
+        <p
+          data-waiting-for-message
+          className="flex shrink-0 items-center justify-center gap-1.5 border-t bg-warning/5 px-4 py-2 text-xs font-medium text-[color-mix(in_oklab,var(--warning)_70%,var(--foreground))] sm:px-6 dark:bg-transparent"
+        >
+          <Hand className="size-3.5 shrink-0" aria-hidden />
+          {`${state.label}: ${agent?.name ?? "the agent"} waits for the next message.`}
+        </p>
+      )}
+      {waiting.map((session) => (
+        <Asks
+          key={session.id}
+          session={session}
+          runner={
+            session.runnerId ? runnerById.get(session.runnerId) : undefined
+          }
+          stateLabel={stateOf(session, agentById.get(session.agentId)).label}
+        />
+      ))}
+      <Footer
+        session={latest}
+        controls={controls}
+        over={over}
+        onChangeTask={() => setStartingAgain(true)}
+      />
+      {startingAgain && (
+        <StartSessionDialog
+          onClose={() => setStartingAgain(false)}
+          agentId={latest.agentId}
+          workItemId={latest.workItemId ?? undefined}
+          prompt={latest.prompt}
+        />
+      )}
+    </div>
+  );
+}
+
+// Keeps the end in view while the reader is at the end, as a chat does.
+function useFollowEnd() {
+  const scroller = useRef<HTMLDivElement>(null);
+  const pinned = useRef(true);
+  const seen = useRef({ top: 0, content: 0, height: 0 });
+  const content = useCallback((node: HTMLDivElement | null) => {
+    if (!node) return;
+    const observer = new ResizeObserver(() => {
+      const box = scroller.current;
+      if (box && pinned.current) box.scrollTop = box.scrollHeight;
+    });
+    observer.observe(node);
+    if (node.parentElement) observer.observe(node.parentElement);
+    return () => observer.disconnect();
+  }, []);
+  const onScroll = () => {
+    const box = scroller.current;
+    if (!box) return;
+    const before = seen.current;
+    const now = {
+      top: box.scrollTop,
+      content: box.scrollHeight,
+      height: box.clientHeight,
+    };
+    seen.current = now;
+    if (now.content - now.top - now.height < 80) pinned.current = true;
+    // Text that arrives or a composer that opens also moves the end away;
+    // only going up in an unchanged page is a person reading.
+    else if (
+      now.top < before.top &&
+      now.content === before.content &&
+      now.height === before.height
+    )
+      pinned.current = false;
+  };
+  return { scroller, content, onScroll };
+}
+
+// What the person can say to the agent, or why nothing can be said now.
+function Footer({
+  session,
+  controls,
+  over,
+  onChangeTask,
+}: {
+  session: SessionEntity;
+  controls: ReturnType<typeof useSessionControls>;
+  over?: string;
+  onChangeTask: () => void;
+}) {
+  const { organization } = useWorkspace();
+  const name = controls.agent?.name ?? "the agent";
+  const { canMessage, canContinue, retry } = controls;
+  if (canMessage || (canContinue && !over)) {
+    const input = { organizationId: organization.id, sessionId: session.id };
+    return (
+      <div className="shrink-0 border-t bg-background pt-3">
+        <Composer
+          key={session.id}
+          draftKey={`${organization.id}:session:${session.id}`}
+          organizationId={organization.id}
+          label="Message the agent"
+          placeholder={
+            !canMessage
+              ? `Ask ${name} for more…`
+              : session.status === "queued"
+                ? "Add instructions before it starts…"
+                : session.status === "waiting" && !session.approvals.length
+                  ? `${name} is waiting for your next message…`
+                  : `Steer ${name}…`
+          }
+          mentions={[]}
+          references={false}
+          maxLength={8000}
+          hint="Enter to send · Shift+Enter for a new line"
+          onSend={(text) =>
+            void callCapability(
+              canMessage ? "sendAgentSessionMessage" : "continueAgentSession",
+              canMessage
+                ? { ...input, text }
+                : { ...input, text, mutationId: crypto.randomUUID() },
+            ).catch((error: unknown) =>
+              toast({
+                type: "error",
+                title: "The message was not sent",
+                description: (error as Error).message,
+              }),
+            )
+          }
+          autoFocus={session.status === "waiting" && !session.approvals.length}
+          className="mx-auto max-w-3xl px-4 sm:mx-auto sm:px-6"
+        />
+      </div>
+    );
+  }
+  const line =
+    session.status === "completed" && over
+      ? over
+      : retry
+        ? "Retry runs the same task again."
+        : null;
+  if (!line) return null;
+  return (
+    <div className="shrink-0 border-t bg-background py-3">
+      <div className="mx-auto flex max-w-3xl flex-wrap items-center gap-2 px-4 text-[13px] text-muted-foreground sm:px-6">
+        <span className="mr-auto">{line}</span>
+        {retry && controls.canStart && (
+          <Button variant="ghost" onClick={onChangeTask}>
+            Change the task…
+          </Button>
+        )}
+      </div>
+    </div>
+  );
+}
+
+function Asks({
+  session,
+  runner,
+  stateLabel,
+}: {
+  session: SessionEntity;
+  runner: Parameters<typeof ApprovalRequest>[0]["runner"];
+  stateLabel: string;
+}) {
+  const { agent, steer } = useSessionControls(session);
+  return (
+    <section
+      aria-label={steer ? "Waiting on you" : stateLabel}
+      // Urgency is a rule in the warning color along its top; a tint over
+      // the whole band read as dirty olive on near-black.
+      className="max-h-[55%] shrink-0 overflow-y-auto border-t-2 border-warning/60 bg-warning/5 py-3 max-sm:max-h-[70%] dark:bg-transparent"
+    >
+      <div className="mx-auto max-w-3xl space-y-2 px-4 sm:px-6">
+        <p className="flex items-center gap-1.5 text-xs font-semibold text-[color-mix(in_oklab,var(--warning)_70%,var(--foreground))]">
+          <Hand className="size-3.5" aria-hidden />
+          {steer ? "Waiting on you" : stateLabel}
+        </p>
+        {session.approvals.map((approval) => (
+          <ApprovalRequest
+            key={approval.id}
+            session={session}
+            approval={approval}
+            agent={agent}
+            runner={runner}
+            linkSession={false}
+            linkItem={false}
+          />
+        ))}
+      </div>
+    </section>
+  );
+}
+
+// Who and where, on one line. The branch gives way first, cut in the
+// middle, so who started the session and when stay in view. On phones the
+// facts wrap instead: who acts and who is accountable must never be the
+// part scrolled out of sight.
+function SessionMeta({
+  session,
+  first,
+  embedded,
+  actions,
+}: {
+  session: SessionEntity;
+  first: SessionEntity;
+  embedded: boolean;
+  actions?: ReactNode;
+}) {
+  const { organization } = useWorkspace();
+  const org = organization.slug;
+  const { agentById, runnerById } = useFactory();
+  const stateOf = useSessionStateOf();
+  const itemKeyOf = useItemKey();
+  const agent = agentById.get(session.agentId);
+  const runner = session.runnerId
+    ? runnerById.get(session.runnerId)
+    : undefined;
+  const state = stateOf(session, agent);
+  const ran = useSessionDuration(session);
+  const itemKey = embedded ? undefined : itemKeyOf(session.workItemId);
+  return (
+    <div className="flex shrink-0 items-center border-b">
+      <div
+        data-session-meta
+        className="flex min-w-0 flex-1 items-center gap-x-3 px-4 text-xs whitespace-nowrap text-muted-foreground max-sm:flex-wrap max-sm:gap-y-1.5 max-sm:py-2 sm:h-10 sm:scroll-fade-x sm:[scrollbar-width:none] sm:overflow-x-auto sm:px-6 [&>*:not([data-shrink])]:shrink-0"
+      >
+        {!embedded && <SessionStateChip state={state} className="sm:hidden" />}
+        <AgentActor agent={agent} ownerId={agent?.ownerId} size={20} />
+        <span className="flex items-center gap-1">
+          started
+          {(!embedded ||
+            Boolean(
+              session.startedByPolicy ?? session.startedByResponsibility,
+            ) ||
+            session.requestedById !== agent?.ownerId) && (
+            <>
+              {" by "}
+              <SessionStarter session={first} />
+            </>
+          )}{" "}
+          <time
+            dateTime={first.createdAt}
+            title={absoluteTime(first.createdAt)}
+          >
+            {relativeTime(first.createdAt)}
+          </time>
+        </span>
+        {ran !== null && (
+          <span className="tabular-nums">
+            {!state.active
+              ? "ran "
+              : session.status === "waiting"
+                ? "open for "
+                : "running for "}
+            {formatDuration(ran)}
+          </span>
+        )}
+        {session.usage && (
+          <span className="tabular-nums">{formatUsage(session.usage)}</span>
+        )}
+        {itemKey && (
+          <Link
+            href={paths.itemByKey(org, itemKey)}
+            className="rounded-sm font-mono text-foreground focus-ring outline-none hover:underline"
+          >
+            {itemKey}
+          </Link>
+        )}
+        {!embedded && <PullRequestLink session={session} />}
+        <span aria-hidden className="h-3.5 w-px bg-border max-sm:hidden" />
+        {agent?.kind === "hosted" ? (
+          <Meta>{WORKS_IN_LICTORY}</Meta>
+        ) : (
+          <>
+            {runner && (
+              <Meta icon={<Server />} label="Machine">
+                {runner.name}
+              </Meta>
+            )}
+            {agent && (
+              <Meta className={cn(embedded && "max-sm:hidden")}>
+                {engineLabel(agent, runner ? [runner] : [])}
+              </Meta>
+            )}
+          </>
+        )}
+        {/* A branch exists only in a repository: a session that started in
+            an empty workspace has none to show. */}
+        {session.branch &&
+          (session.repositoryId ??
+            session.repositoryUrl ??
+            !session.startedAt) && (
+            <Meta
+              icon={<GitBranch />}
+              label="Branch"
+              shrink
+              className={cn(embedded && "max-sm:hidden")}
+            >
+              <MiddleTruncate text={session.branch} className="font-mono" />
+            </Meta>
+          )}
+        {session.attempts > 1 && (
+          <span>
+            Attempt {session.attempts} of {session.maxAttempts}
+          </span>
+        )}
+      </div>
+      {actions && (
+        <div className="flex shrink-0 items-center gap-1 pr-3">{actions}</div>
+      )}
+    </div>
+  );
+}
+
+function PullRequestLink({ session }: { session: SessionEntity }) {
+  const { organization } = useWorkspace();
+  const look =
+    "flex items-center gap-1 rounded-sm font-medium text-foreground focus-ring outline-none hover:underline";
+  const words = (
+    <>
+      <GitPullRequest className="size-3.5" aria-hidden /> Pull request
+    </>
+  );
+  if (session.pullRequestId)
+    return (
+      <Link
+        href={paths.codePullRequest(organization.slug, session.pullRequestId)}
+        className={look}
+      >
+        {words}
+      </Link>
+    );
+  return session.pullRequestUrl ? (
+    <a
+      href={session.pullRequestUrl}
+      target="_blank"
+      rel="noreferrer"
+      className={look}
+    >
+      {words}
+    </a>
+  ) : null;
+}
+
+function Continued({ at }: { at: string }) {
+  return (
+    <p className="mb-3 flex items-center gap-3 text-xs text-muted-foreground">
+      <span aria-hidden className="h-px flex-1 bg-border" />
+      <span>
+        Continued{" "}
+        <time dateTime={at} title={absoluteTime(at)}>
+          {relativeTime(at)}
+        </time>
+      </span>
+      <span aria-hidden className="h-px flex-1 bg-border" />
+    </p>
+  );
+}
+
+// Another agent reading this one's change: one line, its transcript on
+// request.
+function ReviewSession({
+  session,
+  open,
+  verdict,
+}: {
+  session: SessionEntity;
+  open: boolean;
+  verdict?: "approve" | "request_changes";
+}) {
+  const { agentById } = useFactory();
+  const stateOf = useSessionStateOf();
+  const agent = agentById.get(session.agentId);
+  const name = agent?.name ?? "A reviewer";
+  const state = stateOf(session, agent);
+  const [shown, setShown] = useState(open);
+  const line = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (open) line.current?.scrollIntoView({ block: "nearest" });
+  }, [open]);
+  return (
+    <div ref={line} data-review-session>
+      <Collapsible open={shown} onOpenChange={setShown}>
+        <CollapsibleTrigger className="group flex min-h-10 w-full items-center gap-2 rounded-xl bg-card px-3 py-2 text-left text-[13px] shadow-(--shadow-border) focus-ring outline-none hover:bg-muted/60">
+          {agent && <AgentAvatar agent={agent} size={20} />}
+          <span className="min-w-0 flex-1 truncate">
+            <span className="font-medium">{name}</span>{" "}
+            {verdict === "approve"
+              ? "reviewed the changes and approved them"
+              : verdict === "request_changes"
+                ? "reviewed the changes and asked for more"
+                : state.active
+                  ? "is reviewing the changes"
+                  : "reviewed the changes"}
+          </span>
+          {!verdict && <SessionStateChip state={state} />}
+          <time
+            dateTime={session.createdAt}
+            className="shrink-0 text-xs text-muted-foreground max-sm:hidden"
+          >
+            {relativeTime(session.createdAt)}
+          </time>
+          <ChevronRight
+            aria-hidden
+            className="size-3.5 shrink-0 text-muted-foreground transition-transform duration-150 group-data-open:rotate-90 motion-reduce:transition-none"
+          />
+        </CollapsibleTrigger>
+        <CollapsiblePanel className="mt-3 mb-2 border-l-2 pl-3">
+          {shown && (
+            <SessionTranscript
+              session={session}
+              label={`Review transcript of ${name}`}
+            />
+          )}
+        </CollapsiblePanel>
+      </Collapsible>
+    </div>
+  );
+}
+
+const textsOf = (
+  events: readonly { type: string; data: unknown }[],
+  type: string,
+  field: "message" | "text",
+) =>
+  new Set(
+    events.flatMap((e) => {
+      const text = (e.data as Partial<Record<string, unknown>> | null)?.[field];
+      return e.type === type && typeof text === "string" ? [text.trim()] : [];
+    }),
+  );
+
+function SessionTranscript({
+  session,
+  label,
+  onStartAgain,
+}: {
+  session: SessionEntity;
+  label: string;
+  onStartAgain?: () => void;
+}) {
+  const { memberName } = useWorkspace();
+  const { agentById } = useFactory();
+  const agent = agentById.get(session.agentId);
+  const [limit, setLimit] = useState(WINDOW);
+  const { events } = useSessionEvents(session.id, limit);
+  const truncated =
+    events.length >= limit && limit < MAX_WINDOW && events[0]?.sequence !== 1;
+  // The outcome, without what the log already says.
+  const summary = session.resultSummary?.trim();
+  const error = session.error?.trim();
+  const summed = !!summary && textsOf(events, "summary", "text").has(summary);
+  const showsResult =
+    ["completed", "failed"].includes(session.status) &&
+    ((Boolean(summary) && !summed) ||
+      Boolean(error) ||
+      Boolean(session.discardedFiles)) &&
+    !(error && textsOf(events, "error", "message").has(error));
+  const outcome = showsResult ? error : undefined;
+  const transcript = useMemo(
+    () => transcriptItems(events, outcome),
+    [events, outcome],
+  );
+  return (
+    <>
+      {truncated && (
+        <div className="mb-4 text-center">
+          <Button
+            size="sm"
+            variant="ghost"
+            onClick={() => setLimit((l) => Math.min(MAX_WINDOW, l + WINDOW))}
+          >
+            Show earlier events
+          </Button>
+        </div>
+      )}
+      <ol aria-label={label} className="space-y-1">
+        {transcript.map((entry) => (
+          <li
+            key={
+              entry.kind === "tool"
+                ? `t${entry.call.sequence}`
+                : `e${entry.event.sequence}`
+            }
+            className="[contain-intrinsic-size:auto_2rem] [content-visibility:auto]"
+          >
+            <TranscriptRow
+              item={entry}
+              session={session}
+              agent={agent}
+              memberName={memberName}
+            />
+          </li>
+        ))}
+      </ol>
+      {showsResult && (
+        <Result
+          summary={summed ? null : session.resultSummary}
+          error={session.error}
+          discardedFiles={session.discardedFiles ?? 0}
+          onStartAgain={onStartAgain}
+        />
+      )}
+    </>
+  );
+}
+
+function Meta({
+  icon,
+  label,
+  shrink = false,
+  className,
+  children,
+}: {
+  icon?: ReactNode;
+  // Names the icon for people who cannot see it.
+  label?: string;
+  // Gives way when the line is full (down to about eight characters).
+  shrink?: boolean;
+  className?: string;
+  children: ReactNode;
+}) {
+  return (
+    <span
+      data-shrink={shrink || undefined}
+      className={cn(
+        "flex min-w-0 items-center gap-1",
+        shrink && "min-w-24",
+        className,
+      )}
+    >
+      {icon && (
+        <span aria-hidden className="shrink-0 [&_svg]:size-3.5">
+          {icon}
+        </span>
+      )}
+      {label && <span className="sr-only">{label}:</span>}
+      {children}
+    </span>
+  );
+}
+
+function Result({
+  summary,
+  error,
+  discardedFiles,
+  onStartAgain,
+}: {
+  summary: string | null;
+  error: string | null;
+  // Files it changed with no repository linked, discarded as it ended.
+  discardedFiles: number;
+  // Opens Start session with the same agent, task and item.
+  onStartAgain?: () => void;
+}) {
+  const unkept = !error && discardedFiles > 0;
+  return (
+    <div
+      className={cn(
+        "mt-4 rounded-xl px-4 py-3 text-[13px] shadow-(--shadow-border)",
+        error ? "bg-destructive/6" : unkept ? "bg-warning/8" : "bg-success/6",
+      )}
+    >
+      <p className="flex items-center gap-1.5 text-xs font-semibold text-muted-foreground">
+        <SquareTerminal className="size-3.5" aria-hidden />
+        {error
+          ? "It failed"
+          : unkept
+            ? "The agent reports it is done, but its work was not kept"
+            : "The agent reports it is done"}
+      </p>
+      {summary && <p className="mt-1 whitespace-pre-wrap">{summary}</p>}
+      {error && (
+        <p className="mt-1 whitespace-pre-wrap text-destructive">{error}</p>
+      )}
+      {unkept && (
+        <>
+          <p className="mt-2 flex items-start gap-1.5 text-xs font-medium text-[color-mix(in_oklab,var(--warning)_70%,var(--foreground))]">
+            <TriangleAlert aria-hidden className="mt-px size-3.5 shrink-0" />
+            {notKeptMeaning(discardedFiles)}
+          </p>
+          {onStartAgain && (
+            <Button variant="secondary" className="mt-3" onClick={onStartAgain}>
+              <RotateCcw className="size-3.5" aria-hidden /> Start again with a
+              repository…
+            </Button>
+          )}
+        </>
+      )}
+    </div>
+  );
+}

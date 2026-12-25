@@ -524,7 +524,7 @@ const targetNouns: Record<string, string> = {
   channelId: "channel",
   projectId: "project",
   agentId: "agent",
-  runnerId: "runner",
+  runnerId: "machine",
 };
 
 // What the agent's harness does before a person is asked, as the runners
@@ -533,7 +533,7 @@ const targetNouns: Record<string, string> = {
 function WithoutAsking({ agent }: { agent: AgentEntity }) {
   const { runners } = useFactory();
   if (agent.fleetAgentId)
-    return <span>Decided by the runner that offers it</span>;
+    return <span>Decided on the machine that offers it</span>;
   const id = agent.harness;
   if (!id) return <span className="text-muted-foreground">Unknown</span>;
   const harness = harnessLabels[id];
@@ -546,7 +546,7 @@ function WithoutAsking({ agent }: { agent: AgentEntity }) {
   if (!able.length)
     return (
       <span className="text-muted-foreground">
-        Unknown until a runner with {harness} connects
+        Unknown until a machine with {harness} connects
       </span>
     );
   const said = able.map((r) => ({
@@ -554,7 +554,7 @@ function WithoutAsking({ agent }: { agent: AgentEntity }) {
     text: withoutAsking(id, r.harnesses.find((h) => h.id === id)?.permissions),
   }));
   const distinct = new Set(said.map((s) => s.text));
-  const unknown = "Unknown: not reported (older runner version)";
+  const unknown = "Unknown: not reported (older version)";
   if (distinct.size === 1) return <span>{said[0]!.text ?? unknown}</span>;
   return (
     <ul className="space-y-1">

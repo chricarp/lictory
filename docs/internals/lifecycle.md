@@ -196,12 +196,15 @@ Project navigation follows the purpose of the work, independently of item type:
   delivery, including amendments to an already accepted revision.
   Its Ready for delivery queue is eligibility, not commitment. An amendment does
   not reset the original delivery state or replace its recorded scope.
-- **Delivery** uses the project's board and backlog.
+- **Delivery** uses the project's board and backlog. With the Factory,
+  **Code changes** lists the project's pull requests beside them.
 - **All items** is the catalog across every configured type and lifecycle stage,
   including completed, canceled and optionally archived work.
 
 Refinement is a project's home when it enables specification-backed types;
-projects of plain work open their board.
+projects of plain work open their board. Without [Work & Spaces](parts.md) there
+is nothing to refine: a project is its **Tasks** (the same catalog of items),
+its board and its code changes.
 
 Types are filters and creation choices, never mandatory sidebar destinations.
 The organization owns types; each project enables the ones it uses. No type

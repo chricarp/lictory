@@ -7,7 +7,23 @@ Lictory uses these words the same way in the app, in these guides and in what
 agents read. Older documents may say _product_ where Lictory now says
 **project**.
 
+## What an organization uses
+
+### Part
+
+What your organization uses Lictory for: **Work & Spaces** (agree on what to
+build, plan it, write down what you know), the **Factory** (give agents tasks
+and approve what they change), or both. An administrator changes it in
+**Organization settings → General**. See [getting
+started](/getting-started#change-it-later).
+
 ## Agents and the Factory
+
+### Task
+
+What you give an agent: a work item with your words and the agent that works on
+it. It is on the project's board like all other work. **Task** is also the name
+of a [work item type](#work-item). See [the Factory](/factory).
 
 ### Channel
 
@@ -18,11 +34,11 @@ anchored discussions. See [Channels](/channels).
 
 ### Agent
 
-A named, non-human member of your organization with an accountable **owner**
-and a **scope**: an agent working in Lictory on the instance's language model,
-a coding harness on a runner, or an external MCP client using an agent token.
-It acts with its owner's permissions narrowed by its scope, shown as
-"Forge via Ada". See [Agents](/factory/agents).
+A named, non-human member of your organization with an accountable **owner** and
+a **scope**: an agent working in Lictory on your installation's language model,
+a coding harness on a machine, or an external MCP client using an agent token.
+It acts with its owner's permissions narrowed by its scope, shown as "Forge via
+Ada". See [Agents](/factory/agents).
 
 ### Role
 
@@ -48,18 +64,19 @@ One run of an agent on one task, with its status, append-only event log and
 steering thread. Sessions can pause in **Waiting on you** for a person's answer
 or approval. See [the Factory](/factory).
 
-### Runner
+### Machine
 
-A machine (server, VPS, laptop or Mac) running `lictory-runner` to execute
-coding agent sessions in isolated git worktrees. It connects outbound over
-HTTPS and receives short-lived, scoped credentials per session. See
-[Runners](/factory/runners). A [Shift fleet](/factory/runners#connect-a-shift-fleet)
-is many machines behind one runner.
+A server, VPS, laptop or Mac where agents work, in isolated git worktrees. A
+small program, `lictory-runner`, connects it to Lictory over outbound HTTPS and
+receives short-lived, scoped credentials per session. Commands and logs call it
+a _runner_. See [Machines](/factory/runners). A [Shift
+fleet](/factory/runners#connect-a-shift-fleet) is many machines that join as
+one.
 
 ### Shift
 
 A separate product that runs coding agents in sandboxes on a fleet of your
-machines, alone or as a runner of Lictory. See [What Shift is](/shift).
+machines, alone or for Lictory. See [What Shift is](/shift).
 
 ### Claim
 
@@ -76,7 +93,7 @@ Each run is a session attributed to the responsibility and who set it. See
 
 ### Autonomy policy
 
-A project's choice of how much the factory runs by itself: **Assist** (people
+A project's choice of how much agents do by themselves: **Assist** (people
 start sessions), **Build** (ready work dispatches to implementer agents; people
 merge), or **Autopilot** (Lictory merges an agent's pull request once every
 required check passes). See [Autonomy levels](/factory/autonomy#autonomy-levels).

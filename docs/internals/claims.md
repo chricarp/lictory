@@ -55,13 +55,13 @@ identity, so external agents use the same loop as runner agents.
 ### Claimability
 
 `claimability(item, facts)` in `claims/claimability.ts` is the one rule. The
-claim transaction enforces it, `listClaimableItems` and the Factory queue
-show it, and the browser computes it from its synchronized store with the
-same function. `listClaimableItems` gathers its facts in one statement from
-the stored projections and the domain's relations and backoffs
-(`readClaimable` in `domain/agent-reads.ts`) instead of a snapshot per
-project; `benchmarks/read-path.test.ts` holds its answer equal to the
-snapshot path (`listClaimable`). An item is claimable when:
+claim transaction enforces it, `listClaimableItems` and the project's Agent
+queue show it, and the browser computes it from its synchronized store with the
+same function. `listClaimableItems` gathers its facts in one statement from the
+stored projections and the domain's relations and backoffs (`readClaimable` in
+`domain/agent-reads.ts`) instead of a snapshot per project;
+`benchmarks/read-path.test.ts` holds its answer equal to the snapshot path
+(`listClaimable`). An item is claimable when:
 
 - its project delivers natively (`external_delivery` otherwise: the delivery
   tool owns execution);
@@ -183,23 +183,24 @@ change properties there. Optimistic concurrency (`expectedVersion`) refuses
 a save over a newer policy.
 
 **Lowering autonomy releases nothing.** Claims in flight continue; people
-release them from the Factory queue or the item. The dispatcher stops
+release them from the Agent queue or the item. The dispatcher stops
 starting new sessions.
 
 ## Definition of Done
 
 The delivery twin of the Definition of Ready, per project
 (`definition_of_done`; none means Lictory's defaults: a linked pull request
-merged and required checks passed). Kinds:
+merged and, where the repository has CI, required checks passed). Kinds:
 
 - `pull_request_merged`: a linked code pull request is merged and none is
   still open;
-- `checks_passed`: the code host's required checks passed on the head
-  commit. A commit the host reported no checks for (or none of whose
-  reported checks it marks required) does not pass: an absent check is no
-  evidence that CI passed, and the detail says so ("The code host has
-  reported no checks for the head commit of …"). A project without CI
-  removes the check;
+- `checks_passed`: the code host's required checks passed on the head commit. A
+  commit the host reported no checks for (or none of whose reported checks it
+  marks required) does not pass: an absent check is no evidence that CI passed,
+  and the detail says so ("The code host has reported no checks for the head
+  commit of …"). A project without CI removes the check. When a person merges a
+  commit without checks ([code hosts](code-hosts.md)), their merge passes this
+  check by hand and the record says so;
 - `code_review_approved`: the reviewer agent approved the head commit (any
   reviewer when the policy names none). An agent's approval is a review
   recorded in Lictory for that commit (`reviewCodePullRequest`, see
@@ -352,7 +353,7 @@ canceled follow-up is retried from the factory queue, not in place.
   a head and count on every head.
 - **At most three per claim** (`MAX_FOLLOW_UPS`). A fourth failing head
   holds the item (`dispatch_backoff`, `claim_follow_up_held`): the claim
-  keeps the item and says why, the factory queue shows "Follow-ups held"
+  keeps the item and says why, the Agent queue shows "Follow-ups held"
   with Retry, and a person pushes the fix, releases the claim or retries.
   Retrying starts a fresh count. A refused start backs off like a failed
   dispatch (`claim_dispatch_failed`).
@@ -381,11 +382,11 @@ per head.
 ## Ports
 
 Claims own the loop's rules; the Factory and Code modules implement the
-boundaries in `claims/ports.ts` and install them with
-`configureClaimPorts` at process start. The defaults keep Lictory working
-with neither module: nothing is dispatched ("No runner agents are
-configured"), code checks read as not satisfied with the reason ("No code
-host is connected"), nothing is merged.
+boundaries in `claims/ports.ts` and install them with `configureClaimPorts` at
+process start. The defaults keep Lictory working with neither module: nothing is
+dispatched ("No agents that work on machines are configured"), code checks read
+as not satisfied with the reason ("No code host is connected"), nothing is
+merged.
 
 | Port                     | Implemented by | Called                                                                  |
 | ------------------------ | -------------- | ----------------------------------------------------------------------- |

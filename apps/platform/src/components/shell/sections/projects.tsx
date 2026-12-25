@@ -6,12 +6,12 @@ import {
 } from "@ui-sdk/react/collapsible";
 import {
   BookOpenCheck,
-  Bot,
   ChevronRight,
   CircleCheckBig,
   FilePenLine,
   FolderKanban,
   FolderOpen,
+  GitPullRequest,
   History,
   KanbanSquare,
   Layers,
@@ -38,7 +38,10 @@ import {
   useSearchParams,
 } from "@lictory/platform/lib/navigation";
 import { usePanelCollapsed } from "@lictory/platform/lib/panel-preference";
-import { useWorkspace } from "@lictory/platform/components/workspace/provider";
+import {
+  useParts,
+  useWorkspace,
+} from "@lictory/platform/components/workspace/provider";
 import { useShell } from "@lictory/platform/components/workspace/shell";
 import { itemOrigin } from "@lictory/platform/components/items/queues";
 import {
@@ -65,6 +68,7 @@ import type { NavSection } from "@lictory/platform/components/shell/nav-registry
 // browser remembers it like the other folding groups.
 function ProjectsSection() {
   const { projects, organization } = useWorkspace();
+  const parts = useParts();
   const { project } = useShell();
   const params = useParams<{ project?: string }>();
   const router = useRouter();
@@ -75,7 +79,9 @@ function ProjectsSection() {
   );
   const inProject =
     !!project && params.project?.toUpperCase() === project.key.toUpperCase();
-  const open = compact || inProject || unfolded;
+  // Without Work & Spaces the pages are three, with nothing below them.
+  const short = !parts.work;
+  const open = compact || inProject || unfolded || short;
   const navId = useId();
   return (
     <SidebarGroup id="projects" label="Projects">
@@ -84,7 +90,7 @@ function ProjectsSection() {
         projects={projects}
         onSelect={(key) => router.push(paths.project(organization.slug, key))}
         fold={
-          project && !compact && !inProject
+          project && !compact && !inProject && !short
             ? { open, onToggle: toggle, controls: navId }
             : undefined
         }
@@ -217,11 +223,15 @@ function ProjectSwitcher({
   );
 }
 
-// Inside a project the rows follow the work: refine it, deliver it, browse
-// everything, the teams doing it, and saved views one click away without
-// crowding the rest.
+// The code changes page, narrowed to one project.
+const projectCode = (org: string, projectId: string) =>
+  `${paths.code(org)}?project=${encodeURIComponent(projectId)}`;
+
+// A project's pages: its work, the teams doing it, and saved views one
+// click away without crowding the rest.
 function ProjectNav({ project }: { project: Project }) {
   const { delivery, organization, userId } = useWorkspace();
+  const parts = useParts();
   const active = useNavActive();
   const pathname = usePathname();
   const searchParams = useSearchParams();
@@ -255,71 +265,86 @@ function ProjectNav({ project }: { project: Project }) {
   const viewActive =
     savedActive ||
     views.some((v) => v.id !== "all" && active(paths.view(org, key, v.id)));
-  // Two stages, named: agreeing on what to build, then building it.
-  // Everything and saved views follow.
+  const codeChanges = parts.factory && (
+    <SidebarLink
+      href={projectCode(org, project.id)}
+      active={
+        active(paths.code(org)) &&
+        (pathname !== paths.code(org) ||
+          searchParams.get("project") === project.id)
+      }
+      icon={<GitPullRequest />}
+    >
+      Code changes
+    </SidebarLink>
+  );
+  const boardLink = (
+    <SidebarLink
+      href={board}
+      active={pathname === board && !teamParam}
+      icon={<KanbanSquare />}
+    >
+      Board
+    </SidebarLink>
+  );
+  if (!parts.work)
+    return (
+      <div className="space-y-0.5 pt-0.5">
+        <SidebarLink href={catalog} active={active(catalog)} icon={<Layers />}>
+          Tasks
+        </SidebarLink>
+        {boardLink}
+        {codeChanges}
+      </div>
+    );
+  // The rows follow the work: agree on what to build, plan and build it,
+  // then everything there is.
   return (
     <div className="space-y-0.5 pt-0.5">
-      <SidebarGroup label="Refine" className="pt-1">
-        <SidebarLink
-          href={paths.proposals(org, key)}
-          active={active(paths.proposals(org, key)) || origin === "proposals"}
-          icon={<Lightbulb />}
-        >
-          Proposals
-        </SidebarLink>
-        <SidebarLink
-          href={paths.refinement(org, key)}
-          active={
-            active(paths.refinement(org, key)) ||
-            active(paths.view(org, key, "all")) ||
-            origin === "refinement"
-          }
-          icon={<FilePenLine />}
-        >
-          Refinement
-        </SidebarLink>
-        <SidebarLink
-          href={paths.reviews(org, key)}
-          active={active(paths.reviews(org, key)) || origin === "reviews"}
-          icon={<BookOpenCheck />}
-        >
-          {/* Reviews asked of you, not every review in the project (those
-              are under Refinement → In review). */}
-          My reviews
-        </SidebarLink>
-      </SidebarGroup>
-      <SidebarGroup label="Deliver" className="pt-2">
-        <SidebarLink
-          href={board}
-          active={pathname === board && !teamParam}
-          icon={<KanbanSquare />}
-        >
-          Board
-        </SidebarLink>
-        <SidebarLink
-          href={backlog}
-          active={
-            (pathname === backlog && !teamParam) ||
-            active(`/${org}/${key.toLowerCase()}/iterations`)
-          }
-          icon={<ListOrdered />}
-        >
-          {project.iterationMode === "manual"
-            ? "Backlog & sprints"
-            : project.iterationMode === "automatic"
-              ? "Backlog & cycles"
-              : "Backlog"}
-        </SidebarLink>
-        {/* The project's claimable work (docs/internals/claims.md). */}
-        <SidebarLink
-          href={paths.factoryQueue(org, key)}
-          active={active(paths.factoryQueue(org, key))}
-          icon={<Bot />}
-        >
-          Factory queue
-        </SidebarLink>
-      </SidebarGroup>
-      <div className="pt-2" />
+      <SidebarLink
+        href={paths.proposals(org, key)}
+        active={active(paths.proposals(org, key)) || origin === "proposals"}
+        icon={<Lightbulb />}
+      >
+        Proposals
+      </SidebarLink>
+      <SidebarLink
+        href={paths.refinement(org, key)}
+        active={
+          active(paths.refinement(org, key)) ||
+          active(paths.view(org, key, "all")) ||
+          origin === "refinement"
+        }
+        icon={<FilePenLine />}
+      >
+        Refinement
+      </SidebarLink>
+      <SidebarLink
+        href={paths.reviews(org, key)}
+        active={active(paths.reviews(org, key)) || origin === "reviews"}
+        icon={<BookOpenCheck />}
+      >
+        {/* Reviews asked of you, not every review in the project (those
+            are under Refinement → In review). */}
+        My reviews
+      </SidebarLink>
+      <div aria-hidden className="h-1.5" />
+      {boardLink}
+      <SidebarLink
+        href={backlog}
+        active={
+          (pathname === backlog && !teamParam) ||
+          active(`/${org}/${key.toLowerCase()}/iterations`)
+        }
+        icon={<ListOrdered />}
+      >
+        {project.iterationMode === "manual"
+          ? "Backlog & sprints"
+          : project.iterationMode === "automatic"
+            ? "Backlog & cycles"
+            : "Backlog"}
+      </SidebarLink>
+      {codeChanges}
       <SidebarLink
         href={catalog}
         active={active(catalog) && !origin && !savedActive}

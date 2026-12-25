@@ -1207,7 +1207,7 @@ test("epic and story refinement: create, review, block, branch, PR, approve, sta
   await expect(
     page.getByRole("button", { name: "Edit", exact: true }),
   ).toHaveCount(0);
-  await page.getByRole("button", { name: "Changes", exact: true }).click();
+  await page.getByRole("button", { name: "Compare revisions" }).click();
   await expect(page).toHaveURL(/[?&]history=/);
   await expect(
     page.getByRole("button", { name: /Restore revision/ }),

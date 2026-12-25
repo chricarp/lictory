@@ -11,13 +11,16 @@ import {
   type SQL,
 } from "drizzle-orm";
 import { z } from "zod";
+import type { Part } from "@lictory/core/contracts/parts";
 import * as s from "@lictory/core/db/schema";
 import { assertOrganizationAccess } from "@lictory/core/domain/organization-access";
 import { DomainError } from "@lictory/core/domain/errors";
+import { partOn } from "@lictory/core/domain/part-filter";
 import type { Database } from "@lictory/core/domain/service";
 import {
   isNotificationKind,
   notificationKindList,
+  partOfKind,
   waitingKinds,
 } from "@lictory/core/notifications/catalog";
 
@@ -156,7 +159,15 @@ export type NotificationItem = {
 // recipient holds effective access to that space, and a Channels
 // notification (one naming a channel) only while they can read the channel
 // (it is public, or they are its member); others need nothing more than the
-// member join.
+// member join. Those of a part of Lictory the organization has off stay
+// hidden until it is on again.
+const partKinds = (part: Part) =>
+  sql.join(
+    notificationKindList
+      .filter((kind) => partOfKind(kind) === part)
+      .map((kind) => sql`${kind}`),
+    sql`, `,
+  );
 export const notificationReadable = sql`(${s.notification.spaceId} is null or exists (
   select 1 from ${s.spaceReader}
   where ${s.spaceReader.organizationId} = ${s.notification.organizationId}
@@ -168,7 +179,11 @@ export const notificationReadable = sql`(${s.notification.spaceId} is null or ex
     and c.id = ${s.notification.channelId}
     and (c.kind = 'public' or exists (
       select 1 from ${s.channelMember} cm
-      where cm.channel_id = c.id and cm.user_id = ${s.notification.userId}))))`;
+      where cm.channel_id = c.id and cm.user_id = ${s.notification.userId}))))
+  and (${s.notification.kind} not in (${partKinds("work")})
+    or ${partOn(s.notification.organizationId, "work")})
+  and (${s.notification.kind} not in (${partKinds("factory")})
+    or ${partOn(s.notification.organizationId, "factory")})`;
 
 // Every read and write is scoped to the authenticated user and, through the
 // member join, to organizations they still belong to.

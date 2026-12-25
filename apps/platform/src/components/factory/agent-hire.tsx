@@ -36,7 +36,10 @@ import {
   useRouter,
   useSearchParams,
 } from "@lictory/platform/lib/navigation";
-import { useWorkspace } from "@lictory/platform/components/workspace/provider";
+import {
+  useParts,
+  useWorkspace,
+} from "@lictory/platform/components/workspace/provider";
 import { useCodeHosts } from "@lictory/platform/components/code/store";
 import { useChannels } from "@lictory/platform/components/channels/store";
 import { useFactory } from "@lictory/platform/components/factory/store";
@@ -87,8 +90,17 @@ export function RolePicker({
   // A heading of the page that names the roles; the dialog says its own.
   labelledBy?: string;
 }) {
+  const parts = useParts();
+  const { directory } = useWorkspace();
   const ownId = useId();
   const headingId = labelledBy ?? ownId;
+  // Roles that work in Lictory need its AI model, which an organization that
+  // uses only the Factory may not have.
+  const roles = roleTemplates.filter(
+    (template: RoleTemplate) =>
+      (!template.part || parts[template.part]) &&
+      (directory.ai.connected || template.workplace === "runner"),
+  );
   return (
     <div className="space-y-3">
       {!labelledBy && (
@@ -97,7 +109,7 @@ export function RolePicker({
         </p>
       )}
       <ul aria-labelledby={headingId} className="grid gap-2 sm:grid-cols-2">
-        {roleTemplates.map((template, index) => (
+        {roles.map((template, index) => (
           <li key={template.id}>
             <button
               type="button"
@@ -121,7 +133,7 @@ export function RolePicker({
                 <span className="mt-1 block text-[11px] text-muted-foreground">
                   {template.workplace === "hosted"
                     ? WORKS_IN_LICTORY
-                    : "On a runner"}
+                    : "On a machine"}
                   {template.responsibilities.map((r) => (
                     <span key={r.key}>
                       {" · "}
@@ -149,9 +161,8 @@ export function RolePicker({
   );
 }
 
-// The Factory's first run: the roles themselves, since an agent that works
-// in Lictory needs nothing else. Picking one opens the prefilled form on the
-// Agents page; a runner is only for agents that change code.
+// The first agent: the roles themselves, since an agent that works in
+// Lictory needs nothing else. A machine is only for agents that change code.
 export function HireFirstAgent({
   onPick,
 }: {
@@ -170,15 +181,15 @@ export function HireFirstAgent({
     >
       <div className="space-y-1">
         <h2 id={headingId} className="text-sm font-medium">
-          Hire your first agent
+          Add your first agent
         </h2>
         <p className="text-[13px] text-muted-foreground">
           Coding agents need a{" "}
           <Link
-            href={factoryPaths.runners(org)}
+            href={factoryPaths.machines(org)}
             className="rounded-sm font-medium text-foreground underline underline-offset-2 focus-ring outline-none"
           >
-            runner
+            machine
           </Link>
           .
         </p>

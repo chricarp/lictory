@@ -1,5 +1,4 @@
 import { useId, useState } from "react";
-import { ExternalLink } from "lucide-react";
 import { callCapability } from "@lictory/core/capabilities/client";
 import {
   isFleet,
@@ -14,7 +13,7 @@ import {
   type WorkWait,
 } from "@lictory/core/factory/protocol";
 import { absoluteTime } from "@lictory/core/lib/work-items";
-import { Button, buttonClass } from "@lictory/ui/button";
+import { Button } from "@lictory/ui/button";
 import {
   DropdownSelect,
   DropdownSelectOption,
@@ -24,11 +23,6 @@ import { Switch } from "@lictory/ui/switch";
 import { useRouter } from "@lictory/platform/lib/navigation";
 import { useWorkspace } from "@lictory/platform/components/workspace/provider";
 import { factoryPaths } from "@lictory/platform/components/factory/paths";
-import {
-  expiresIn,
-  shiftAddress,
-  shiftConnectLink,
-} from "@lictory/platform/components/factory/runner-install";
 import { useFactory } from "@lictory/platform/components/factory/store";
 
 type Fleet = RunnerEntity & { fleet: FleetReport };
@@ -36,122 +30,12 @@ type Offered = FleetReport["agents"][number];
 
 export const fleetOf = (runner: RunnerEntity): Fleet | null =>
   !runner.revokedAt && isFleet(runner) ? runner : null;
-const fleetsIn = (runners: readonly RunnerEntity[]) =>
-  runners.flatMap((r) => fleetOf(r) ?? []);
 
 // "Claude Code · claude-opus-5 · 60 min a session"
 export const fleetAgentDetail = (agent: Offered) =>
   [agent.harness, agent.model, `${agent.minutes} min a session`]
     .filter(Boolean)
     .join(" · ");
-
-// Connects a Shift fleet as an organization runner: its address, then a link
-// that opens Shift with everything filled in, then the runner it registers.
-export function ConnectFleet() {
-  const { organization } = useWorkspace();
-  const { runners } = useFactory();
-  const [address, setAddress] = useState(
-    () => fleetsIn(runners)[0]?.fleet.url ?? "",
-  );
-  const [offer, setOffer] = useState<{
-    link: string;
-    expiresAt: string;
-    // The runners there were: the next one is the fleet.
-    known: Set<string>;
-  } | null>(null);
-  const [error, setError] = useState<string | null>(null);
-  const [pending, setPending] = useState(false);
-  const field = useId();
-  const connected = offer
-    ? fleetsIn(runners).find((r) => !offer.known.has(r.id))
-    : undefined;
-  if (connected)
-    return (
-      <div className="space-y-3">
-        <p role="status" className="text-[13px]">
-          <span className="font-medium">{connected.name}</span> is connected.
-        </p>
-        <FleetOffer fleet={connected.fleet} />
-        <FleetTest runner={connected} />
-      </div>
-    );
-  if (offer)
-    return (
-      <div className="space-y-3">
-        <a
-          href={offer.link}
-          target="_blank"
-          rel="noopener noreferrer"
-          className={buttonClass({ variant: "primary" })}
-        >
-          Open Shift <ExternalLink aria-hidden className="size-3.5" />
-        </a>
-        <p role="status" className="text-xs text-muted-foreground">
-          Waiting for Shift. The link works once and expires{" "}
-          <time dateTime={offer.expiresAt}>{expiresIn(offer.expiresAt)}</time>.
-        </p>
-      </div>
-    );
-  const create = async () => {
-    const shift = shiftAddress(address);
-    if (!shift) {
-      setError("Enter Shift's address, such as https://shift.example.com.");
-      return;
-    }
-    setPending(true);
-    setError(null);
-    try {
-      const { token, expiresAt } = await callCapability<{
-        token: string;
-        expiresAt: string;
-      }>("createRunnerRegistration", {
-        organizationId: organization.id,
-        personal: false,
-      });
-      setOffer({
-        link: shiftConnectLink(shift, window.location.origin, token),
-        expiresAt,
-        known: new Set(runners.map((r) => r.id)),
-      });
-    } catch (e) {
-      setError((e as Error).message);
-    } finally {
-      setPending(false);
-    }
-  };
-  return (
-    <form
-      className="space-y-3"
-      onSubmit={(event) => {
-        event.preventDefault();
-        void create();
-      }}
-    >
-      <div className="space-y-1.5">
-        <label htmlFor={field} className="text-[13px] font-medium">
-          Shift’s address
-        </label>
-        <Input
-          id={field}
-          value={address}
-          inputMode="url"
-          autoComplete="off"
-          placeholder="https://shift.example.com"
-          aria-invalid={error ? true : undefined}
-          onChange={(event) => setAddress(event.target.value)}
-        />
-      </div>
-      {error && (
-        <p role="alert" className="text-[13px] text-destructive">
-          {error}
-        </p>
-      )}
-      <Button type="submit" disabled={pending || !address.trim()}>
-        {pending ? "Creating…" : "Create link"}
-      </Button>
-    </form>
-  );
-}
 
 function Wait({ who, wait }: { who?: string; wait: WorkWait }) {
   return (
@@ -210,7 +94,8 @@ export function FleetOffer({ fleet }: { fleet: FleetReport }) {
       })}
       {missing.length > 0 && (
         <li className="text-muted-foreground">
-          Its {missing.join(" and ")} hold Autopilot, not a person’s merge.
+          Its {missing.join(" and ")} hold back automatic merges, not a
+          person’s.
         </li>
       )}
     </ul>
