@@ -187,18 +187,24 @@ export function useWorkStateOf(projectId: string) {
 // What a row or card says about the work an agent does on it.
 export type RowWork = Pick<WorkState, "label" | "tone"> & {
   agent: AgentEntity | undefined;
+  crew?: SessionEntity;
 };
 
 // One object per distinct line, so memoized rows skip what did not change.
 const lines = new WeakMap<object, Map<string, RowWork>>();
 const unknownAgent = {};
-function line({ label, tone }: WorkState, agent?: AgentEntity) {
-  const by = agent ?? unknownAgent;
+function line(
+  { label, tone }: WorkState,
+  agent?: AgentEntity,
+  crew?: SessionEntity,
+) {
+  const by = crew ?? agent ?? unknownAgent;
   let known = lines.get(by);
   if (!known) lines.set(by, (known = new Map<string, RowWork>()));
   const key = `${tone} ${label}`;
   let row = known.get(key);
-  if (!row) known.set(key, (row = { label, tone, agent }));
+  if (!row || row.agent !== agent)
+    known.set(key, (row = { label, tone, agent, crew }));
   return row;
 }
 
@@ -323,7 +329,16 @@ export function useWorkStates(
         questionOn: null,
       });
       turns.set(item.id, state.turn);
-      rows.set(item.id, line(state, agent));
+      const session =
+        parts?.find((s) => s.id === state.sessionId) ?? parts?.[0];
+      rows.set(
+        item.id,
+        line(
+          state,
+          agent,
+          session && session.agentCount > 1 ? session : undefined,
+        ),
+      );
     }
     return { rows, turns, ready };
   }, [

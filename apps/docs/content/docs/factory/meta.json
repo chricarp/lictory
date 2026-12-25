@@ -3,6 +3,7 @@
   "pages": [
     "index",
     "agents",
+    "crew",
     "responsibilities",
     "machines",
     "models",

@@ -1,3 +1,4 @@
+import { AgentCrew, canLead } from "./crew-picker";
 import { useEffect, useMemo, useState, type ReactNode } from "react";
 import {
   Activity,
@@ -236,6 +237,9 @@ export function AgentPage() {
           <div className="min-w-0 space-y-6">
             <HiredNextSteps agent={agent} />
             <AgentResponsibilities agent={agent} />
+            {canLead(agent) && (
+              <AgentCrew agent={agent} editable={mine && !archived} />
+            )}
             <Panel
               title="Recent sessions"
               icon={<History />}

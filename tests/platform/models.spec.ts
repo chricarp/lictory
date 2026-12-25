@@ -105,3 +105,43 @@ test("an administrator edits a compatible provider and can pause and restore acc
   await dialog.getByRole("button", { name: "Save changes" }).click();
   await expect(page.getByText("Connected", { exact: true })).toBeVisible();
 });
+
+test("a coding plan opens a terminal only on demand and handles the machine’s final reply", async ({
+  page,
+}) => {
+  const w = await seedWorkspace({ name: "Studio", key: "MOD", users: ["Ada"] });
+  await withDb(async (db) => {
+    await addMachine(db, w.organizationId, w.owner.id);
+    await db.insert(s.modelConnection).values({
+      id: crypto.randomUUID(),
+      organizationId: w.organizationId,
+      ownerId: w.owner.id,
+      createdById: w.owner.id,
+      name: "Studio plan",
+      provider: "plan",
+      codingTool: "codex",
+      models: [],
+      wires: [],
+    });
+  });
+  await page.routeWebSocket(/\/api\/machine\/sign-in\?/, (socket) => {
+    socket.send(
+      Buffer.from("Visit https://chatgpt.com/device and enter TEST-ABCD"),
+    );
+    socket.onMessage((data) => {
+      if (Buffer.isBuffer(data) && data.toString() === "\r")
+        socket.send(JSON.stringify({ account: "Ada", problem: null }));
+    });
+  });
+  await signIn(page, w.owner.email);
+  await page.goto("/" + w.slug + "/settings/models");
+  await page.getByRole("button", { name: "Sign in", exact: true }).click();
+  const dialog = page.getByRole("dialog");
+  await expect(dialog.getByRole("log")).toContainText("TEST-ABCD");
+  await expect(
+    dialog.getByRole("link", { name: /Open chatgpt.com/ }),
+  ).toHaveAttribute("href", "https://chatgpt.com/device");
+  await dialog.getByLabel("Type to Codex").press("Enter");
+  await expect(dialog).toHaveCount(0);
+  await expect(page.getByText("Signed in as Ada").first()).toBeVisible();
+});

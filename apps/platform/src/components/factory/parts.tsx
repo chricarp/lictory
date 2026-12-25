@@ -1,3 +1,4 @@
+import { CrewFaces } from "@lictory/platform/components/factory/crew-rail";
 import { useCallback, useEffect, useState, type ReactNode } from "react";
 import { AgentStopButton } from "@lictory/platform/components/factory/agent-stop";
 import { Bot, GitPullRequest, Repeat } from "lucide-react";
@@ -46,8 +47,20 @@ export function useSessionDuration(
   const [now, setNow] = useState(() => Date.now());
   useEffect(() => {
     if (!moving) return;
-    const timer = setInterval(() => setNow(Date.now()), 1000);
-    return () => clearInterval(timer);
+    let timer: number | undefined;
+    function sync() {
+      window.clearInterval(timer);
+      if (!document.hidden) {
+        setNow(Date.now());
+        timer = window.setInterval(() => setNow(Date.now()), 1000);
+      }
+    }
+    sync();
+    document.addEventListener("visibilitychange", sync);
+    return () => {
+      window.clearInterval(timer);
+      document.removeEventListener("visibilitychange", sync);
+    };
   }, [moving]);
   return session ? sessionDuration(session, moving ? now : undefined) : null;
 }
@@ -340,6 +353,7 @@ export function SessionRow({
         title={titleBeside(session.title, key)}
         meta={
           <>
+            {session.agentCount > 1 && <CrewFaces session={session} />}
             <AgentActor
               agent={agent}
               ownerId={agent?.ownerId}
@@ -392,6 +406,7 @@ export function SessionRow({
       meta={
         showOutcome ? (
           <>
+            {session.agentCount > 1 && <CrewFaces session={session} />}
             <span className="min-w-0 truncate">{sessionOutcome(session)}</span>
             {pullRequest && (
               <span className="flex shrink-0 items-center gap-1">
@@ -402,6 +417,7 @@ export function SessionRow({
           </>
         ) : (
           <>
+            {session.agentCount > 1 && <CrewFaces session={session} />}
             <AgentActor
               agent={agent}
               ownerId={agent?.ownerId}

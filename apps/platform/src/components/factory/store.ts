@@ -7,6 +7,7 @@ import type {
   RunnerEntity,
   SessionEntity,
   SessionEventRow,
+  SessionMemberEntity,
 } from "@lictory/core/factory/entities";
 import { useWorkspace } from "@lictory/platform/components/workspace/provider";
 import { waitsOnMe } from "@lictory/platform/components/factory/overview-blocks";
@@ -20,16 +21,10 @@ type Row = { readonly type: string; readonly data: unknown };
 // Recent sessions kept synchronized for the overview and lists.
 const SESSION_WINDOW = 200;
 
-export function useFactory() {
+export function useFactoryDirectory() {
   const { organization } = useWorkspace();
   const [rows, result] = useQuery(
     queries.factory({ organizationId: organization.id }),
-  );
-  const [sessionRows, sessionsResult] = useQuery(
-    queries.factorySessions({
-      organizationId: organization.id,
-      limit: SESSION_WINDOW,
-    }),
   );
   return useMemo(() => {
     const agents: AgentEntity[] = [];
@@ -43,9 +38,6 @@ export function useFactory() {
     responsibilities.sort((a, b) => a.createdAt.localeCompare(b.createdAt));
     agents.sort((a, b) => a.name.localeCompare(b.name));
     runners.sort((a, b) => a.name.localeCompare(b.name));
-    const sessions = (sessionRows as readonly Row[]).map(
-      (row) => row.data as SessionEntity,
-    );
     return {
       agents,
       agentById: new Map(agents.map((a) => [a.id, a])),
@@ -53,11 +45,30 @@ export function useFactory() {
       runnerById: new Map(runners.map((r) => [r.id, r])),
       // Agents' standing tasks, oldest first (archived ones included).
       responsibilities,
-      sessions,
-      complete:
-        result.type === "complete" && sessionsResult.type === "complete",
+      complete: result.type === "complete",
     };
-  }, [rows, sessionRows, result.type, sessionsResult.type]);
+  }, [rows, result.type]);
+}
+
+export function useFactory() {
+  const { organization } = useWorkspace();
+  const directory = useFactoryDirectory();
+  const [sessionRows, sessionsResult] = useQuery(
+    queries.factorySessions({
+      organizationId: organization.id,
+      limit: SESSION_WINDOW,
+    }),
+  );
+  return useMemo(() => {
+    const sessions = (sessionRows as readonly Row[]).map(
+      (row) => row.data as SessionEntity,
+    );
+    return {
+      ...directory,
+      sessions,
+      complete: directory.complete && sessionsResult.type === "complete",
+    };
+  }, [directory, sessionRows, sessionsResult.type]);
 }
 
 export function useSession(sessionId: string) {
@@ -93,17 +104,22 @@ export function useWorkItemSessions(workItemId: string, enabled = true) {
 }
 
 // The latest `limit` events of a session, oldest first.
-export function useSessionEvents(sessionId: string, limit: number) {
+export function useSessionEvents(
+  sessionId: string,
+  limit: number,
+  memberId?: string,
+) {
   const { organization } = useWorkspace();
   const [rows, result] = useQuery(
     queries.factorySessionEvents({
       organizationId: organization.id,
       sessionId,
+      ...(memberId && { memberId }),
       limit,
     }),
   );
   const events = useMemo(
-    () => [...(rows as readonly SessionEventRow[])].reverse(),
+    () => [...((rows ?? []) as readonly SessionEventRow[])].reverse(),
     [rows],
   );
   return { events, complete: result.type === "complete" };
@@ -118,4 +134,23 @@ export function waitingOnMe(
   userId: string,
 ) {
   return sessions.filter((s) => waitsOnMe(s, agentById, userId));
+}
+
+export function useMembers(sessionId: string, enabled = true) {
+  const { organization } = useWorkspace();
+  const [rows, result] = useQuery(
+    queries.factorySessionMembers({
+      organizationId: organization.id,
+      sessionId,
+    }),
+    { enabled },
+  );
+  const members = useMemo(
+    () =>
+      ((rows ?? []) as readonly Row[]).map(
+        (row) => row.data as SessionMemberEntity,
+      ),
+    [rows],
+  );
+  return { members, complete: result.type === "complete" };
 }

@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { lazy, Suspense, useState } from "react";
 import {
   Check,
   CircleAlert,
@@ -30,6 +30,8 @@ import {
   SettingsDialog,
   useSettingsQuery,
 } from "./factory-fields";
+import { Dialog } from "@lictory/ui/dialog";
+import { codingTools } from "@lictory/machine-protocol/profiles";
 import { ModelForm } from "./model-form";
 
 export function OrganizationModels() {
@@ -258,7 +260,7 @@ function Connection({
   );
 }
 
-// The plan's machine sign-in starts here once the machine offers its terminal.
+const PlanTerminal = lazy(() => import("./plan-terminal"));
 function PlanMachines({
   connection,
   machines,
@@ -269,6 +271,30 @@ function PlanMachines({
   reload: () => void;
 }) {
   const { organization } = useWorkspace();
+  const [terminal, setTerminal] = useState<{ path: string; machine: string }>();
+  const [starting, setStarting] = useState(false);
+  async function begin(machine: PlanSignInView) {
+    setStarting(true);
+    try {
+      const { path } = await callCapability<{ path: string }>(
+        "startModelSignIn",
+        {
+          organizationId: organization.id,
+          connectionId: connection.id,
+          runnerId: machine.runnerId,
+        },
+      );
+      setTerminal({ path, machine: machine.machine });
+    } catch (error) {
+      toast({
+        type: "error",
+        title: "Could not start sign-in",
+        description: message(error),
+      });
+    } finally {
+      setStarting(false);
+    }
+  }
   const [leaving, setLeaving] = useState<PlanSignInView>();
   const states = {
     none: "Not signed in",
@@ -316,6 +342,19 @@ function PlanMachines({
             </div>
             {m.problem && <p className="text-xs text-warning">{m.problem}</p>}
           </div>
+          {connection.settings &&
+            connection.enabled &&
+            !m.leaving &&
+            (m.state === "none" || m.state === "ended") && (
+              <Button
+                size="sm"
+                variant="secondary"
+                disabled={starting}
+                onClick={() => begin(m)}
+              >
+                Sign in
+              </Button>
+            )}
           {!m.leaving &&
             (m.state === "signed_in" || m.state === "checking") &&
             connection.steps.includes("sign_out") && (
@@ -329,6 +368,42 @@ function PlanMachines({
             )}
         </div>
       ))}
+      {terminal && connection.codingTool && (
+        <Dialog
+          title={`Sign in to ${connection.name} on ${terminal.machine}`}
+          description="Follow the coding tool’s instructions. The login stays on this machine."
+          onClose={() => {
+            setTerminal(undefined);
+            reload();
+          }}
+          width="max-w-3xl"
+        >
+          <Suspense fallback={<p className="text-sm">Opening the terminal…</p>}>
+            <PlanTerminal
+              path={terminal.path}
+              label={codingTools[connection.codingTool].label}
+              hosts={codingTools[connection.codingTool].plan?.page ?? []}
+              onResult={({ account, problem }) => {
+                setTerminal(undefined);
+                reload();
+                if (problem)
+                  toast({
+                    type: "error",
+                    title: "Sign-in failed",
+                    description: problem,
+                  });
+                else
+                  toast({
+                    type: "success",
+                    title: account
+                      ? `Signed in as ${account}`
+                      : `Signed in on ${terminal.machine}`,
+                  });
+              }}
+            />
+          </Suspense>
+        </Dialog>
+      )}
       {leaving && (
         <SettingsDialog
           title={"Sign out on " + leaving.machine + "?"}

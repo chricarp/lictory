@@ -1,3 +1,4 @@
+import { askingAgent } from "@lictory/platform/components/factory/crew";
 import {
   asksPermission,
   type SessionEntity,
@@ -15,7 +16,7 @@ import {
 // Where a piece of work stands, in one sentence, and the one thing to do
 // next. The page's header says it, whatever tab is open.
 
-export type WorkTab = "overview" | "activity" | "changes";
+export type WorkTab = "overview" | "activity" | "changes" | "workspace";
 
 export type WorkAction =
   // Go to the place where the decision is made.
@@ -55,6 +56,7 @@ export type WorkSession = Pick<
   | "completedAt"
   | "parentSessionId"
   | "readOnly"
+  | "agentCount"
   | "approvals"
   | "reason"
   | "saved"
@@ -146,7 +148,9 @@ export function workState<S extends WorkSession, C extends WorkChange>(
     ...(conversation?.reviews ?? []),
   ];
   const mayDecide = facts.canReview ? "you" : "others";
-  const waiting = parts.find((s) => s.status === "waiting");
+  const waiting =
+    parts.find((s) => s.approvals.length > 0) ??
+    parts.find((s) => s.status === "waiting");
   if (facts.question && !waiting?.approvals.length)
     return {
       label: `${facts.question.from} has a question`,
@@ -271,8 +275,8 @@ function waitingState<S extends WorkSession>(
   session: S,
   facts: WorkFacts<S>,
 ): WorkState {
-  const name = facts.agentName(session);
   const ask = session.approvals[0];
+  const name = (ask && askingAgent(ask.detail)) ?? facts.agentName(session);
   const place = { tab: "activity" as const, sessionId: session.id };
   if (!facts.mine(session))
     return {
@@ -420,7 +424,10 @@ function finishedState<S extends WorkSession>(
   return {
     label: `${name} finished`,
     turn,
-    detail: "It changed no code",
+    detail:
+      session.agentCount > 1
+        ? "No pull request from the lead"
+        : "It changed no code",
     tone: "success",
     action: { kind: "answer", label: "Read what it did" },
     ...place,

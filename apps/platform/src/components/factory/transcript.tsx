@@ -1,3 +1,4 @@
+import { Handoff } from "./crew-rail";
 import { memo, useMemo, type ReactNode } from "react";
 import {
   AlertTriangle,
@@ -26,6 +27,7 @@ import {
 } from "@ui-sdk/react/collapsible";
 import type {
   AgentEntity,
+  SessionMemberEntity as Member,
   SessionEntity,
   SessionEventRow,
 } from "@lictory/core/factory/entities";
@@ -106,19 +108,49 @@ export function transcriptItems(
 
 export const TranscriptRow = memo(function TranscriptRow({
   item,
+  member,
+  members,
+  onSelect,
   session,
   agent,
   memberName,
 }: {
   item: TranscriptItem;
+  member?: Member;
+  members?: readonly Member[];
+  onSelect?: (m: Member) => void;
   session: SessionEntity;
   agent: AgentEntity | undefined;
   memberName: (id: string | null | undefined) => string;
 }) {
+  if (
+    member &&
+    onSelect &&
+    (item.kind === "tool" || item.event.type === "tool_result")
+  ) {
+    const result = (item.kind === "tool" ? item.result : item.event)?.data as
+      Data | undefined;
+    const id =
+      str(result?.childId) ||
+      (item.kind === "tool" ? str((item.call.data as Data).childId) : "");
+    const child =
+      id &&
+      members?.find((m) => m.generation === member.generation && m.id === id);
+    if (child)
+      return (
+        <Handoff
+          member={child}
+          session={session}
+          onSelect={onSelect}
+          result={str(result?.output)}
+        />
+      );
+  }
   if (item.kind === "tool")
     return <ToolRow call={item.call} result={item.result} />;
   const { event } = item;
   const data = event.data as Data;
+  const author = member && member.kind !== "lead" ? member : agent;
   switch (event.type) {
     case "user_message": {
       const name = str(data.authorName) || memberName(str(data.authorId));
@@ -206,8 +238,8 @@ export const TranscriptRow = memo(function TranscriptRow({
       return (
         <div className="flex gap-2 py-1">
           <span className="grid w-6 shrink-0 justify-items-center pt-0.5">
-            {agent ? (
-              <AgentAvatar agent={agent} size={20} />
+            {author ? (
+              <AgentAvatar agent={author} size={20} />
             ) : (
               <Sparkles className="size-4 text-muted-foreground" aria-hidden />
             )}
@@ -239,16 +271,18 @@ export const TranscriptRow = memo(function TranscriptRow({
       return (
         <Line icon={<ShieldQuestion className="text-warning" />}>
           <span className="text-foreground">
-            {agent?.name ?? "The agent"}{" "}
+            {author?.name ?? "The agent"}{" "}
             {str(data.tool) ? "asked to approve" : "asked"}{" "}
-            <span className="font-medium">{str(data.title)}</span>
+            <span className="font-medium">
+              {str(data.title).replace(`${author?.name} asks — `, "")}
+            </span>
           </span>
           {str(data.reason) && (
             <span className="block text-muted-foreground">
               {str(data.reason)}
             </span>
           )}
-          {pending && session.status === "waiting" && (
+          {pending && (
             <span className="block text-muted-foreground">
               Waiting for an answer below.
             </span>

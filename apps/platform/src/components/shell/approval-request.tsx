@@ -1,3 +1,4 @@
+import { askingAgent } from "@lictory/platform/components/factory/crew";
 import { asksPermission, sessionTitle } from "@lictory/core/factory/entities";
 import { useId, useMemo, useState, type ReactNode } from "react";
 import {
@@ -103,7 +104,21 @@ export function ApprovalRequest({
   const [open, setOpen] = useState(!compact);
   const bodyId = useId();
   const subjectId = useId();
-  const { session, approval, agent } = props;
+  const { session, approval } = props;
+  const author = askingAgent(approval.detail);
+  const agent =
+    author && props.agent
+      ? {
+          ...props.agent,
+          id:
+            typeof approval.detail.memberId === "string"
+              ? approval.detail.memberId
+              : props.agent.id,
+          name: author,
+          avatar: null,
+          role: "",
+        }
+      : props.agent;
   const { items, projects } = useWorkspace();
   if (!compact)
     return (
@@ -392,7 +407,13 @@ function Context({
 }: Props & { linkSession: boolean; linkItem: boolean }) {
   const { organization, userId, items, projects, memberName } = useWorkspace();
   const org = organization.slug;
-  const { events, complete } = useSessionEvents(session.id, 60);
+  const { events, complete } = useSessionEvents(
+    session.id,
+    60,
+    typeof approval.detail?.memberId === "string"
+      ? approval.detail.memberId
+      : undefined,
+  );
   const evidence = useMemo(
     () => approvalEvidence(events, approval),
     [events, approval],
@@ -613,7 +634,7 @@ function Context({
           sessionId={session.id}
           approvalId={approval.id}
           question={question}
-          agentName={agent?.name}
+          agentName={askingAgent(approval.detail) ?? agent?.name}
           subject={approval.title}
           onDecide={onDecide}
         />

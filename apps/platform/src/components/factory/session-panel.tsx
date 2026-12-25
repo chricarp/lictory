@@ -1,3 +1,5 @@
+import { CrewRail } from "./crew-rail";
+import { memberActions, memberKey } from "./crew";
 import {
   useCallback,
   useEffect,
@@ -28,6 +30,7 @@ import {
   sessionTitle,
   waitsForRunner,
   type SessionEntity,
+  type SessionMemberEntity as Member,
 } from "@lictory/core/factory/entities";
 import { paths } from "@lictory/core/lib/paths";
 import { cn } from "@lictory/core/lib/utils";
@@ -70,6 +73,7 @@ import {
 import {
   useFactory,
   useSessionEvents,
+  useMembers,
 } from "@lictory/platform/components/factory/store";
 import {
   TranscriptRow,
@@ -167,9 +171,11 @@ export function ConfirmCancel({
       className="flex shrink-0 flex-wrap items-center gap-2 border-b bg-destructive/5 px-4 py-2.5 text-[13px] sm:px-6"
     >
       <span className="mr-auto">
-        {underClaim
-          ? `Stop ${agent?.name ?? "the agent"}? It ends now and lets the item go.`
-          : `Stop ${agent?.name ?? "the agent"}? It ends now; Retry starts it over.`}
+        {session.agentCount > 1
+          ? "Stop the entire crew? This ends the task for every agent."
+          : underClaim
+            ? `Stop ${agent?.name ?? "the agent"}? It ends now and lets the item go.`
+            : `Stop ${agent?.name ?? "the agent"}? It ends now; Retry starts it over.`}
       </span>
       <Button variant="ghost" onClick={onClose}>
         Keep it running
@@ -213,6 +219,32 @@ export function SessionPanel({
   const agent = agentById.get(latest.agentId);
   const controls = useSessionControls(latest);
   const [startingAgain, setStartingAgain] = useState(false);
+  const [archive, setArchive] = useState<string>();
+  const showing = sessions.find((s) => s.id === archive) ?? latest;
+  const earlier = showing !== latest;
+  const { members, complete } = useMembers(
+    showing.id,
+    showing.agentCount > 1 || showing.generation > 1,
+  );
+  const [picked, pick] = useState<string>();
+  const lead = members.find(
+    (m) => m.kind === "lead" && m.generation === showing.generation,
+  );
+  const multi =
+    showing.agentCount > 1 || members.some((m) => m.kind !== "lead");
+  const selected = multi
+    ? (members.find((m) => memberKey(m) === picked) ??
+      lead ??
+      members.find((m) => m.generation === showing.generation) ??
+      members[0])
+    : undefined;
+  const choose = useCallback((m: Member) => pick(memberKey(m)), []);
+  function showSession(id?: string) {
+    pick(undefined);
+    setArchive(id);
+  }
+  const history = selected && selected !== lead;
+  const loading = multi && !selected && !complete;
   const focused = sessions.findIndex((s) => s.id === focus);
   const [unfolded, setUnfolded] = useState(false);
   const hidden =
@@ -238,101 +270,208 @@ export function SessionPanel({
   );
   const { scroller, content, onScroll } = useFollowEnd();
   const waiting = [...sessions, ...reviews].filter(
-    (s) => s.status === "waiting" && s.approvals.length > 0,
+    (s) => s.approvals.length > 0,
   );
   const state = stateOf(latest, agent);
   const silent = latest.status === "waiting" && !latest.approvals.length;
 
   return (
-    <div className="flex h-full min-h-0 flex-col">
+    <div className="@container/session flex h-full min-h-0 flex-col">
       <SessionMeta
         session={latest}
         first={sessions[0]!}
         embedded={embedded}
         actions={actions}
       />
-      <div
-        ref={scroller}
-        onScroll={onScroll}
-        className="min-h-0 flex-1 overflow-y-auto"
-      >
-        <div
-          ref={content}
-          className="mx-auto max-w-3xl space-y-4 px-4 py-6 sm:px-6"
-        >
-          {hidden > 0 && (
-            <button
-              type="button"
-              onClick={() => setUnfolded(true)}
-              className="flex h-8 w-full items-center gap-2 rounded-md text-left text-xs text-muted-foreground focus-ring outline-none hover:bg-muted/60"
+      {earlier && (
+        <div className="flex items-center justify-between gap-2 border-b bg-muted/40 px-4 py-1 text-xs">
+          <span>Earlier session · {relativeTime(showing.createdAt)}</span>
+          <Button size="sm" variant="secondary" onClick={() => showSession()}>
+            Back to current session
+          </Button>
+        </div>
+      )}
+      <div className="flex min-h-0 flex-1 flex-col @min-[680px]/session:flex-row">
+        {selected && (
+          <CrewRail
+            session={showing}
+            members={members}
+            selected={selected}
+            onSelect={choose}
+            steer={!earlier && controls.steer}
+          />
+        )}
+        <div className="flex min-h-0 min-w-0 flex-1 flex-col">
+          <div
+            key={showing.id + (selected ? memberKey(selected) : "")}
+            ref={scroller}
+            onScroll={onScroll}
+            className="min-h-0 flex-1 overflow-y-auto"
+          >
+            <div
+              ref={content}
+              className="mx-auto max-w-3xl space-y-4 px-4 py-6 sm:px-6"
             >
-              <span className="grid w-6 place-items-center">
-                <History aria-hidden className="size-3.5" />
-              </span>
-              Show {hidden} earlier {hidden === 1 ? "session" : "sessions"}
-            </button>
-          )}
-          {parts.map(({ session, review }, index) =>
-            review ? (
-              <ReviewSession
-                key={session.id}
-                session={session}
-                open={session.id === focus}
-                verdict={verdicts?.get(session.id)}
-              />
-            ) : (
-              <div key={session.id}>
-                {index > 0 && session.parentSessionId && (
-                  <Continued at={session.createdAt} />
+              {!earlier && !history && hidden > 0 && (
+                <button
+                  type="button"
+                  onClick={() => setUnfolded(true)}
+                  className="flex h-8 w-full items-center gap-2 rounded-md text-left text-xs text-muted-foreground focus-ring outline-none hover:bg-muted/60"
+                >
+                  <span className="grid w-6 place-items-center">
+                    <History aria-hidden className="size-3.5" />
+                  </span>
+                  Show {hidden} earlier {hidden === 1 ? "session" : "sessions"}
+                </button>
+              )}
+              {loading ? (
+                <p className="text-xs text-muted-foreground">
+                  Opening the crew…
+                </p>
+              ) : (
+                parts
+                  .filter(
+                    (p) => (!earlier && !history) || p.session === showing,
+                  )
+                  .map(({ session, review }, index) =>
+                    review ? (
+                      <ReviewSession
+                        key={session.id}
+                        session={session}
+                        open={session.id === focus}
+                        verdict={verdicts?.get(session.id)}
+                      />
+                    ) : (
+                      <div key={session.id}>
+                        {index > 0 && session.parentSessionId && (
+                          <Continued at={session.createdAt} />
+                        )}
+                        {session !== showing && session.agentCount > 1 ? (
+                          <div className="space-y-2 rounded-xl border p-3 text-[13px]">
+                            <p className="line-clamp-2 [overflow-wrap:anywhere]">
+                              {session.prompt}
+                            </p>
+                            {session.resultSummary && (
+                              <p className="line-clamp-3 [overflow-wrap:anywhere] text-muted-foreground">
+                                {session.resultSummary}
+                              </p>
+                            )}
+                            <Button
+                              size="sm"
+                              variant="secondary"
+                              onClick={() => showSession(session.id)}
+                            >
+                              View earlier crew · {session.agentCount} agents
+                            </Button>
+                          </div>
+                        ) : (
+                          <SessionTranscript
+                            session={session}
+                            member={session === showing ? selected : undefined}
+                            members={session === showing ? members : undefined}
+                            onSelect={choose}
+                            label={
+                              session === latest
+                                ? "Session transcript"
+                                : "Earlier session transcript"
+                            }
+                            onStartAgain={
+                              session === latest && controls.canStart
+                                ? () => setStartingAgain(true)
+                                : undefined
+                            }
+                          />
+                        )}
+                      </div>
+                    ),
+                  )
+              )}
+            </div>
+          </div>
+          {!earlier && (
+            <>
+              <SessionNotice session={latest} publish={controls.publish} />
+              {/* Waiting for a message: the composer says so to the person who
+          can answer; the others, who have no composer, get the line. */}
+              {silent && !controls.steer && (
+                <p
+                  data-waiting-for-message
+                  className="flex shrink-0 items-center justify-center gap-1.5 border-t bg-warning/5 px-4 py-2 text-xs font-medium text-[color-mix(in_oklab,var(--warning)_70%,var(--foreground))] sm:px-6 dark:bg-transparent"
+                >
+                  <Hand className="size-3.5 shrink-0" aria-hidden />
+                  {`${state.label}: ${agent?.name ?? "the agent"} waits for the next message.`}
+                </p>
+              )}
+              {waiting.map((session) => {
+                const asking =
+                  session === latest &&
+                  selected &&
+                  selected.kind !== "lead" &&
+                  members.find(
+                    (m) =>
+                      m.generation === session.generation &&
+                      session.approvals.some((a) => a.detail.memberId === m.id),
+                  );
+                if (
+                  asking &&
+                  asking.id !== selected?.id &&
+                  session.approvals.length === 1
+                )
+                  return (
+                    <div
+                      key={session.id}
+                      className="flex items-center justify-between gap-2 border-t bg-warning/5 px-4 py-2 text-xs"
+                    >
+                      <span className="min-w-0 truncate">
+                        <strong>{asking.name}</strong> needs an answer
+                      </span>
+                      <Button
+                        size="sm"
+                        variant="secondary"
+                        onClick={() => choose(asking)}
+                      >
+                        View request
+                      </Button>
+                    </div>
+                  );
+                return (
+                  <Asks
+                    key={session.id}
+                    session={session}
+                    runner={
+                      session.runnerId
+                        ? runnerById.get(session.runnerId)
+                        : undefined
+                    }
+                    stateLabel={
+                      stateOf(session, agentById.get(session.agentId)).label
+                    }
+                  />
+                );
+              })}
+              {!loading &&
+                !(latest.parked && latest.approvals.length > 0) &&
+                !latest.approvals.some(
+                  (a) => selected && a.detail.memberId === selected.id,
+                ) && (
+                  <Footer
+                    session={latest}
+                    controls={controls}
+                    member={selected}
+                    parent={members.find(
+                      (m) =>
+                        m.generation === selected?.generation &&
+                        m.id === selected?.parentId,
+                    )}
+                    onSelect={choose}
+                    over={over}
+                    onChangeTask={() => setStartingAgain(true)}
+                  />
                 )}
-                <SessionTranscript
-                  session={session}
-                  label={
-                    session === latest
-                      ? "Session transcript"
-                      : "Earlier session transcript"
-                  }
-                  onStartAgain={
-                    session === latest && controls.canStart
-                      ? () => setStartingAgain(true)
-                      : undefined
-                  }
-                />
-              </div>
-            ),
+            </>
           )}
         </div>
       </div>
-      <SessionNotice session={latest} publish={controls.publish} />
-      {/* Waiting for a message: the composer says so to the person who
-          can answer; the others, who have no composer, get the line. */}
-      {silent && !controls.steer && (
-        <p
-          data-waiting-for-message
-          className="flex shrink-0 items-center justify-center gap-1.5 border-t bg-warning/5 px-4 py-2 text-xs font-medium text-[color-mix(in_oklab,var(--warning)_70%,var(--foreground))] sm:px-6 dark:bg-transparent"
-        >
-          <Hand className="size-3.5 shrink-0" aria-hidden />
-          {`${state.label}: ${agent?.name ?? "the agent"} waits for the next message.`}
-        </p>
-      )}
-      {waiting.map((session) => (
-        <Asks
-          key={session.id}
-          session={session}
-          runner={
-            session.runnerId ? runnerById.get(session.runnerId) : undefined
-          }
-          stateLabel={stateOf(session, agentById.get(session.agentId)).label}
-        />
-      ))}
-      {!(latest.parked && latest.approvals.length > 0) && (
-        <Footer
-          session={latest}
-          controls={controls}
-          over={over}
-          onChangeTask={() => setStartingAgain(true)}
-        />
-      )}
       {startingAgain && (
         <StartSessionDialog
           onClose={() => setStartingAgain(false)}
@@ -352,6 +491,7 @@ function useFollowEnd() {
   const seen = useRef({ top: 0, content: 0, height: 0 });
   const content = useCallback((node: HTMLDivElement | null) => {
     if (!node) return;
+    pinned.current = true;
     const observer = new ResizeObserver(() => {
       const box = scroller.current;
       if (box && pinned.current) box.scrollTop = box.scrollHeight;
@@ -450,6 +590,9 @@ function SessionNotice({
 
 // What the person can say to the agent, or why nothing can be said now.
 function Footer({
+  member,
+  parent,
+  onSelect,
   session,
   controls,
   over,
@@ -457,39 +600,82 @@ function Footer({
 }: {
   session: SessionEntity;
   controls: ReturnType<typeof useSessionControls>;
+  member?: Member;
+  parent?: Member;
+  onSelect: (m: Member) => void;
   over?: string;
   onChangeTask: () => void;
 }) {
   const { organization } = useWorkspace();
-  const name = controls.agent?.name ?? "the agent";
-  const { canMessage, canContinue, retry } = controls;
+  const name = member?.name ?? controls.agent?.name ?? "the agent";
+  const { retry } = controls;
+  const recipient = member
+    ? memberActions(member, session.generation, controls.steer).recipient
+    : undefined;
+  const canMessage = controls.canMessage && recipient !== null;
+  const canContinue =
+    controls.canContinue &&
+    (!member ||
+      (controls.steer &&
+        member.kind === "lead" &&
+        member.generation === session.generation));
+  if (member?.kind === "subagent")
+    return (
+      <div className="flex shrink-0 flex-wrap items-center justify-center gap-1 border-t px-3 py-3 text-xs text-muted-foreground">
+        Messages to {name} go through{" "}
+        {parent ? (
+          <Button
+            size="sm"
+            variant="secondary"
+            onClick={() => onSelect(parent)}
+          >
+            {parent.name}
+          </Button>
+        ) : (
+          "its parent agent."
+        )}
+      </div>
+    );
+  if (member && member.generation !== session.generation)
+    return (
+      <p className="border-t py-3 text-center text-xs text-muted-foreground">
+        You’re reading an earlier attempt.
+      </p>
+    );
+
   if (canMessage || (canContinue && !over)) {
     const input = { organizationId: organization.id, sessionId: session.id };
     return (
       <div className="shrink-0 border-t bg-background pt-3">
         <Composer
-          key={session.id}
-          draftKey={`${organization.id}:session:${session.id}`}
+          key={member ? memberKey(member) : session.id}
+          draftKey={`${organization.id}:session:${session.id}${member ? ":" + memberKey(member) : ""}`}
           organizationId={organization.id}
-          label="Message the agent"
+          label={member ? `Message ${name}` : "Message the agent"}
           placeholder={
             !canMessage
               ? `Ask ${name} for more…`
-              : session.status === "queued"
-                ? "Add instructions before it starts…"
-                : session.status === "waiting" && !session.approvals.length
-                  ? `${name} is waiting for your next message…`
-                  : `Steer ${name}…`
+              : member
+                ? `Message ${name}…`
+                : session.status === "queued"
+                  ? "Add instructions before it starts…"
+                  : session.status === "waiting" && !session.approvals.length
+                    ? `${name} is waiting for your next message…`
+                    : `Steer ${name}…`
           }
           mentions={[]}
           references={false}
           maxLength={8000}
-          hint="Enter to send · Shift+Enter for a new line"
+          hint={
+            member
+              ? `To ${name} · Enter to send`
+              : "Enter to send · Shift+Enter for a new line"
+          }
           onSend={(text) =>
             void callCapability(
               canMessage ? "sendAgentSessionMessage" : "continueAgentSession",
               canMessage
-                ? { ...input, text }
+                ? { ...input, text, ...(recipient && { memberId: recipient }) }
                 : { ...input, text, mutationId: crypto.randomUUID() },
             ).catch((error: unknown) =>
               toast({
@@ -499,7 +685,9 @@ function Footer({
               }),
             )
           }
-          autoFocus={session.status === "waiting" && !session.approvals.length}
+          autoFocus={
+            !member && session.status === "waiting" && !session.approvals.length
+          }
           className="mx-auto max-w-3xl px-4 sm:mx-auto sm:px-6"
         />
       </div>
@@ -821,6 +1009,9 @@ const textsOf = (
   );
 
 function SessionTranscript({
+  member,
+  members,
+  onSelect,
   session,
   label,
   onStartAgain,
@@ -828,12 +1019,15 @@ function SessionTranscript({
   session: SessionEntity;
   label: string;
   onStartAgain?: () => void;
+  member?: Member;
+  members?: readonly Member[];
+  onSelect?: (m: Member) => void;
 }) {
   const { memberName } = useWorkspace();
   const { agentById } = useFactory();
   const agent = agentById.get(session.agentId);
   const [limit, setLimit] = useState(WINDOW);
-  const { events } = useSessionEvents(session.id, limit);
+  const { events, complete } = useSessionEvents(session.id, limit, member?.id);
   const truncated =
     events.length >= limit && limit < MAX_WINDOW && events[0]?.sequence !== 1;
   // The outcome, without what the log already says.
@@ -841,6 +1035,8 @@ function SessionTranscript({
   const error = session.error?.trim();
   const summed = !!summary && textsOf(events, "summary", "text").has(summary);
   const showsResult =
+    (!member ||
+      (member.kind === "lead" && member.generation === session.generation)) &&
     ["completed", "failed"].includes(session.status) &&
     ((Boolean(summary) && !summed) ||
       Boolean(error) ||
@@ -864,6 +1060,16 @@ function SessionTranscript({
           </Button>
         </div>
       )}
+      {member && !truncated && (
+        <p className="mb-4 ml-auto w-fit max-w-[90%] rounded-2xl rounded-tr-md bg-muted px-3.5 py-2 text-[13px] leading-5 [overflow-wrap:anywhere] whitespace-pre-wrap">
+          {member.kind === "lead" ? session.prompt : member.task}
+        </p>
+      )}
+      {member && complete && !events.length && (
+        <p className="text-center text-xs text-muted-foreground">
+          {member.name} has no messages yet.
+        </p>
+      )}
       <ol aria-label={label} className="space-y-1">
         {transcript.map((entry) => (
           <li
@@ -876,6 +1082,9 @@ function SessionTranscript({
           >
             <TranscriptRow
               item={entry}
+              member={member}
+              members={members}
+              onSelect={onSelect}
               session={session}
               agent={agent}
               memberName={memberName}

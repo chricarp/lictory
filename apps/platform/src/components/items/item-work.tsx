@@ -1,4 +1,9 @@
 import {
+  LiveWorkspace,
+  useWorkspaceAccess,
+} from "@lictory/platform/components/factory/live-workspace";
+import { Solutions } from "@lictory/platform/components/factory/solutions";
+import {
   useCallback,
   useEffect,
   useMemo,
@@ -11,11 +16,13 @@ import {
   FileDiff,
   Hand,
   LayoutList,
+  SquareTerminal,
   MoreHorizontal,
   RotateCcw,
 } from "lucide-react";
 import { Tabs, TabsPanel } from "@ui-sdk/react/tabs";
 import { paths } from "@lictory/core/lib/paths";
+import { agentSession } from "@lictory/core/contracts/state-machines";
 import { cn } from "@lictory/core/lib/utils";
 import { identifier, relativeTime, typeOf } from "@lictory/core/lib/work-items";
 import { type SessionEntity } from "@lictory/core/factory/entities";
@@ -83,7 +90,12 @@ import { useWorkStateOf } from "@lictory/platform/components/items/work-states";
 // changed, and the decision about it). Without the Factory there is only
 // the overview, and no tabs.
 
-const tabs: readonly WorkTab[] = ["overview", "activity", "changes"];
+const tabs: readonly WorkTab[] = [
+  "overview",
+  "activity",
+  "changes",
+  "workspace",
+];
 
 // Where questions about the work are discussed: on the item, or on the
 // specification above it that it was agreed against.
@@ -165,6 +177,16 @@ export function useWorkTab(work: ItemWork, focusScreen: boolean) {
   const params = useSearchParams();
   const router = useRouter();
   const pathname = usePathname();
+  const session = params.get("session");
+  const target = (
+    work.conversations.find((c) => inConversation(c, session)) ??
+    work.conversation
+  )?.latest;
+  const access = useWorkspaceAccess(work.enabled ? target : undefined);
+  const configured =
+    access &&
+    !access.reason?.includes("workspace domain") &&
+    !access.reason?.includes("separate domain");
   const asked = tabs.find((t) => t === params.get("tab"));
   const [opened, setOpened] = useState<WorkTab | null>(
     focusScreen ? "overview" : null,
@@ -195,7 +217,10 @@ export function useWorkTab(work: ItemWork, focusScreen: boolean) {
   return {
     tab,
     setTab,
-    session: params.get("session"),
+    session,
+    target,
+    access,
+    configured,
     change: params.get("change"),
   };
 }
@@ -235,7 +260,9 @@ export function ItemWorkPage({
   return (
     <Tabs
       value={tab ?? "overview"}
-      onValueChange={(next) => next && setTab(next)}
+      onValueChange={(next) =>
+        next && setTab(next, { session: view.session ?? undefined })
+      }
       activation="manual"
       className="flex min-h-0 flex-1 flex-col"
     >
@@ -253,6 +280,23 @@ export function ItemWorkPage({
       <TabsPanel value="activity" className={panel}>
         <ActivityTab work={work} view={view} />
       </TabsPanel>
+      {view.tab === "workspace" && (
+        <TabsPanel value="workspace" className={panel}>
+          {view.access && view.target ? (
+            <LiveWorkspace
+              key={view.target.id + ":" + view.target.generation}
+              session={view.target}
+              access={view.access}
+            />
+          ) : view.target ? (
+            <LoadingState label="Checking the workspace" />
+          ) : (
+            <p className="p-5 text-[13px] text-muted-foreground">
+              Start a session on a machine to open a workspace.
+            </p>
+          )}
+        </TabsPanel>
+      )}
       <TabsPanel value="changes" keepMounted={seen} className={panel}>
         <ChangesTab
           work={work}
@@ -318,6 +362,14 @@ function WorkHeader({
                 </span>
               )}
             </p>
+            {session &&
+              session.agentCount > 1 &&
+              agentSession.allows(session.status, "cancel") &&
+              state.action?.kind === "answer" && (
+                <Button variant="secondary" onClick={() => setStopping(true)}>
+                  Stop all
+                </Button>
+              )}
             <NextAction
               state={state}
               session={session}
@@ -328,7 +380,13 @@ function WorkHeader({
             />
           </div>
         </div>
-        <div className="mt-1 -mb-px [&_[role=tablist]]:border-b-0">
+        <div
+          className={cn(
+            "mt-1 -mb-px [&_[role=tablist]]:border-b-0",
+            view.configured &&
+              "max-sm:[&_[role=tab]]:px-1.5 max-sm:[&_[role=tab]_svg]:hidden",
+          )}
+        >
           <PullRequestTabs
             label="Work"
             tabs={[
@@ -340,6 +398,15 @@ function WorkHeader({
                 icon: <FileDiff />,
                 count: open,
               },
+              ...(view.configured
+                ? [
+                    {
+                      value: "workspace",
+                      label: "Workspace",
+                      icon: <SquareTerminal />,
+                    },
+                  ]
+                : []),
             ]}
           />
         </div>
@@ -456,7 +523,7 @@ function NextAction({
       return (
         <Button variant="secondary" onClick={onStop}>
           <CircleStop aria-hidden className="size-3.5" />
-          Stop
+          {session && session.agentCount > 1 ? "Stop all" : "Stop"}
         </Button>
       );
     case "retry":
@@ -746,15 +813,34 @@ function ChangesTab({
     changes.find((c) => c.id === view.change) ??
     changes.find((c) => c.id === state.changeId) ??
     changes[0];
+  const solutionSession =
+    work.conversations
+      .flatMap((c) => c.sessions)
+      .find((s) => s.id === change?.agentSessionId) ?? view.target;
+  const solutions = solutionSession && solutionSession.agentCount > 1 && (
+    <Solutions
+      standalone={!change}
+      key={solutionSession.id + ":" + solutionSession.generation}
+      session={solutionSession}
+      merged={change?.state === "merged"}
+      onOpen={(id) => view.setTab("activity", { session: id })}
+    />
+  );
   if (!change)
     return work.complete ? (
-      <Centered>
-        <EmptyState illustration="drafts" title="No changes yet">
-          An agent&apos;s work shows here once it opens a pull request. So does
-          any pull request that names {identifier(project, item.number)}.
-        </EmptyState>
-        <div className="mx-auto max-w-sm">{code}</div>
-      </Centered>
+      <div className="min-h-0 flex-1 overflow-y-auto">
+        {solutions}
+        <Centered>
+          <EmptyState
+            illustration="drafts"
+            title={solutions ? "No pull request yet" : "No changes yet"}
+          >
+            An agent&apos;s work shows here once it opens a pull request. So
+            does any pull request that names {identifier(project, item.number)}.
+          </EmptyState>
+          <div className="mx-auto max-w-sm">{code}</div>
+        </Centered>
+      </div>
     ) : (
       <LoadingState label="Loading the changes" />
     );
@@ -777,6 +863,7 @@ function ChangesTab({
           </DropdownSelect>
         </Switcher>
       )}
+      {solutions}
       <div className="min-h-0 flex-1">
         <PullRequestPanel
           key={change.id}

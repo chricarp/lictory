@@ -1,3 +1,4 @@
+import { CrewFaces } from "@lictory/platform/components/factory/crew-rail";
 import { cn } from "@lictory/core/lib/utils";
 import { StatusDot, type statusToneClass } from "@lictory/ui/status-chip";
 import { AgentAvatar } from "@lictory/platform/components/identity/actor";
@@ -15,7 +16,7 @@ export const workDotTone = {
 // Where the work stands, in one line of a row or a card, with the agent
 // that does it.
 export function WorkLine({
-  work: { label, tone, agent },
+  work: { label, tone, agent, crew },
   className,
 }: {
   work: RowWork;
@@ -30,10 +31,14 @@ export function WorkLine({
         className,
       )}
     >
-      {agent && (
-        <span aria-hidden className="flex shrink-0">
-          <AgentAvatar agent={agent} size={16} />
-        </span>
+      {crew ? (
+        <CrewFaces session={crew} />
+      ) : (
+        agent && (
+          <span aria-hidden className="flex shrink-0">
+            <AgentAvatar agent={agent} size={16} />
+          </span>
+        )
       )}
       <span aria-hidden className={cn("flex shrink-0", workDotTone[tone])}>
         <StatusDot />

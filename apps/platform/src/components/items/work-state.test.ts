@@ -15,6 +15,7 @@ const session = (over: Partial<WorkSession> = {}): WorkSession => ({
   completedAt: "2026-01-01T11:00:00.000Z",
   parentSessionId: null,
   readOnly: false,
+  agentCount: 1,
   approvals: [],
   waitingFor: null,
   error: null,
@@ -125,6 +126,17 @@ void describe("what the header says and offers next", () => {
         noMachine: () => true,
       }).says,
       "No machine is online for Forge",
+    );
+    assert.deepEqual(
+      state({
+        sessions: [
+          session({
+            status: "running",
+            approvals: ask({ agent: { name: "Reviewer" }, memberId: "child" }),
+          }),
+        ],
+      }),
+      { says: "Reviewer asks you something", next: "Answer", tab: "activity" },
     );
     const asking = [
       session({ status: "waiting", approvals: ask({ reason: "Which one?" }) }),

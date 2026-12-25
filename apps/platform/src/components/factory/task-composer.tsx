@@ -1,4 +1,26 @@
-import { useEffect, useId, useRef, useState, type ReactNode } from "react";
+import { Listbox, ListboxItem } from "@ui-sdk/react/listbox";
+import {
+  MAX_CREW,
+  ways,
+  guest,
+  type CrewChoice,
+} from "@lictory/machine-protocol/events";
+import {
+  canLead,
+  missingCrew,
+  TaskHow,
+  PlanModel,
+  useCrewOptions,
+  type Plan,
+} from "./crew-picker";
+import {
+  useEffect,
+  useId,
+  useMemo,
+  useRef,
+  useState,
+  type ReactNode,
+} from "react";
 import { FolderGit2, FolderKanban } from "lucide-react";
 import { callCapability } from "@lictory/core/capabilities/client";
 import { paths } from "@lictory/core/lib/paths";
@@ -100,11 +122,12 @@ export function TaskComposer({
   const { agents, runners, complete } = useFactory();
   const { repositories, complete: hostsComplete } = useCodeHosts();
   const router = useRouter();
+  const personalKey = JSON.stringify([organization.id, userId]);
   const [text, setText] = useState(
-    () => stored("sessionStorage", draftKey(organization.id)) ?? "",
+    () => stored("sessionStorage", draftKey(personalKey)) ?? "",
   );
   const [picked, setPicked] = useState<TaskChoice>({});
-  const [last] = useState(() => lastChoice(organization.id));
+  const [last] = useState(() => lastChoice(personalKey));
   const [pending, setPending] = useState(false);
   const [error, setError] = useState<string>();
   // One id per exact request: pressing Start again after a lost answer
@@ -145,11 +168,82 @@ export function TaskComposer({
     contextProjectId: context?.id,
   });
   const { agent, repository, project, missing } = choices;
-  const canStart = loaded && !missing && !!text.trim() && !pending;
+  const supports = !!agent && canLead(agent) && !missing;
+  const [plans, setPlans] = useState<Record<string, Plan>>({});
+  const savedKey = `lictory:crew:${personalKey}:${agent?.id}`;
+  const remembered = useMemo(() => rememberedPlan(savedKey), [savedKey]);
+  const plan = plans[savedKey] ??
+    remembered ?? {
+      way: agent?.way ?? "solo",
+      crew: agent?.crew ?? [],
+    };
+  const changePlan = (next: Plan) => {
+    setPlans({ ...plans, [savedKey]: next });
+    setError(undefined);
+  };
+  const [mention, setMention] = useState<{
+    start: number;
+    end: number;
+    term: string;
+  }>();
+  const [index, setIndex] = useState(0);
+  const field = useRef<HTMLTextAreaElement>(null);
+  const listId = useId();
+  const offer = supports && !!mention && plan.crew.length < MAX_CREW;
+  const models = useCrewOptions(
+    agent,
+    plan,
+    project?.id,
+    supports && (offer || plan.way !== "solo"),
+  );
+  const matches = offer
+    ? models.options
+        .filter((o) =>
+          [o.label, o.hint, o.keywords].some((word) =>
+            word?.toLowerCase().includes(mention.term),
+          ),
+        )
+        .slice(0, 8)
+    : [];
+  const problem = supports ? missingCrew(plan) : undefined;
+  const canStart = loaded && !missing && !problem && !!text.trim() && !pending;
+  const [draft, setDraft] = useState<Exclude<CrewChoice, string>>();
+  const add = (choice: CrewChoice) => {
+    if (typeof choice !== "string" && !choice.model) {
+      setDraft(choice);
+      return;
+    }
+    setDraft(undefined);
+    changePlan({
+      way: plan.way === "solo" ? "crew" : plan.way,
+      crew: [...plan.crew, choice],
+    });
+  };
+  const invite = (choice: CrewChoice) => {
+    if (!mention) return;
+    add(choice);
+    write(text.slice(0, mention.start) + text.slice(mention.end));
+    const at = mention.start;
+    setMention(undefined);
+    if (typeof choice !== "string" && !choice.model) return;
+    requestAnimationFrame(() => {
+      field.current?.focus();
+      field.current?.setSelectionRange(at, at);
+    });
+  };
+  function suggest(value: string, at: number) {
+    const token = /(?:^|\s)@([^\s@]*)$/.exec(value.slice(0, at))?.[1];
+    setMention(
+      token === undefined
+        ? undefined
+        : { start: at - token.length - 1, end: at, term: token.toLowerCase() },
+    );
+    setIndex(0);
+  }
 
   const write = (next: string) => {
     setText(next);
-    store("sessionStorage", draftKey(organization.id), next);
+    store("sessionStorage", draftKey(personalKey), next);
   };
   const start = async () => {
     if (!canStart || !agent) return;
@@ -159,6 +253,9 @@ export function TaskComposer({
       organizationId: organization.id,
       agentId: agent.id,
       prompt: text.trim(),
+      ...(supports
+        ? { way: plan.way, crew: plan.way === "solo" ? [] : plan.crew }
+        : {}),
       ...(project ? { projectId: project.id } : {}),
       ...(repository ? { repositoryId: repository.id } : {}),
     };
@@ -172,14 +269,23 @@ export function TaskComposer({
       );
       store(
         "localStorage",
-        lastKey(organization.id),
+        lastKey(personalKey),
         JSON.stringify({
           agentId: agent.id,
           repositoryId: repository?.id,
           projectId: project?.id,
         } satisfies TaskChoice),
       );
-      store("sessionStorage", draftKey(organization.id), "");
+      store("sessionStorage", draftKey(personalKey), "");
+      if (supports)
+        store(
+          "localStorage",
+          savedKey,
+          JSON.stringify({
+            ...plan,
+            crew: plan.way === "solo" ? [] : plan.crew,
+          }),
+        );
       setStarted(task);
     } catch (e) {
       setError(e instanceof Error ? e.message : String(e));
@@ -200,24 +306,118 @@ export function TaskComposer({
           data-autofocus={autoFocus ? "" : undefined}
           value={text}
           readOnly={pending}
-          onValueChange={write}
+          ref={field}
+          onValueChange={(value) => {
+            write(value);
+            suggest(value, field.current?.selectionStart ?? value.length);
+          }}
+          onFocus={(e) => suggest(text, e.currentTarget.selectionStart)}
+          onClick={(e) => suggest(text, e.currentTarget.selectionStart)}
+          onBlur={(e) => {
+            if (!document.getElementById(listId)?.contains(e.relatedTarget))
+              setMention(undefined);
+          }}
+          aria-controls={offer ? listId : undefined}
+          aria-activedescendant={
+            matches[index] ? `${listId}-${index}` : undefined
+          }
           maxLength={20_000}
           placeholder={placeholder}
           aria-label={label}
           aria-labelledby={labelledBy}
           aria-invalid={error ? true : undefined}
-          aria-describedby={error ? errorId : undefined}
+          aria-describedby={error || problem ? errorId : undefined}
           className={cn(
             "max-h-[40dvh] text-[15px]",
             large ? "min-h-36 sm:min-h-36" : "min-h-22 sm:min-h-22",
           )}
           onKeyDown={(event) => {
+            if (offer && !event.nativeEvent.isComposing) {
+              if (event.key === "Escape") {
+                event.preventDefault();
+                event.stopPropagation();
+                setMention(undefined);
+                return;
+              }
+              if (
+                matches.length &&
+                (event.key === "ArrowUp" || event.key === "ArrowDown")
+              ) {
+                event.preventDefault();
+                const i =
+                  (index +
+                    (event.key === "ArrowDown" ? 1 : -1) +
+                    matches.length) %
+                  matches.length;
+                setIndex(i);
+                document
+                  .getElementById(`${listId}-${i}`)
+                  ?.scrollIntoView({ block: "nearest" });
+                return;
+              }
+              if (
+                matches[index] &&
+                event.key === "Enter" &&
+                !event.shiftKey &&
+                !event.ctrlKey &&
+                !event.metaKey
+              ) {
+                event.preventDefault();
+                invite(matches[index].choice);
+                return;
+              }
+            }
             if (event.key !== "Enter" || !(event.metaKey || event.ctrlKey))
               return;
             event.preventDefault();
             void start();
           }}
         />
+        {offer && (
+          <Listbox<string>
+            id={listId}
+            activation="manual"
+            deselectable
+            value={matches[index]?.value ?? null}
+            onValueChange={(v) => {
+              const option =
+                v === null
+                  ? matches[index]
+                  : matches.find((o) => o.value === v);
+              if (option) invite(option.choice);
+            }}
+            onBlur={(e) => {
+              if (!e.currentTarget.contains(e.relatedTarget))
+                setMention(undefined);
+            }}
+            aria-label="Add to crew"
+            className="mx-2 max-h-44 overflow-y-auto rounded-xl border bg-popover p-1 text-[13px]"
+          >
+            {matches.map((o, i) => (
+              <ListboxItem
+                key={o.value}
+                value={o.value}
+                label={o.label}
+                id={`${listId}-${i}`}
+                className="flex w-full cursor-pointer items-center gap-2 rounded-lg px-2 py-1.5 text-left hover:bg-muted data-highlighted:bg-muted data-selected:bg-muted"
+              >
+                {o.icon}
+                <span className="truncate">{o.label}</span>
+                <span className="ml-auto max-w-[50%] truncate text-xs text-muted-foreground">
+                  {o.hint}
+                </span>
+              </ListboxItem>
+            ))}
+            {!matches.length && (
+              <p className="p-2 text-xs text-muted-foreground">
+                {models.query.error ??
+                  (models.query.data
+                    ? "No matching agents or models."
+                    : "Looking for models…")}
+              </p>
+            )}
+          </Listbox>
+        )}
         <InputGroupAddon className="flex-wrap pt-1.5">
           {loaded && missing ? (
             (!quiet || text.trim()) && (
@@ -240,6 +440,14 @@ export function TaskComposer({
                     label: a.name,
                     icon: <AgentAvatar agent={a} size={16} />,
                   }))}
+                />
+              )}
+              {supports && (
+                <TaskHow
+                  plan={plan}
+                  onChange={changePlan}
+                  add={add}
+                  {...models}
                 />
               )}
               {repository && (
@@ -286,13 +494,13 @@ export function TaskComposer({
           </span>
         </InputGroupAddon>
       </InputGroup>
-      {error ? (
+      {error || problem ? (
         <p
           id={errorId}
           role="alert"
           className="mt-2 px-1 text-[13px] text-destructive"
         >
-          {error}
+          {error ?? problem}
         </p>
       ) : (
         choices.waits &&
@@ -301,6 +509,14 @@ export function TaskComposer({
             No machine that runs {agent!.name} is online. It starts when one is.
           </p>
         )
+      )}
+      {draft && (
+        <PlanModel
+          draft={draft}
+          crew={plan.crew}
+          onAdd={add}
+          onClose={() => setDraft(undefined)}
+        />
       )}
     </form>
   );
@@ -410,4 +626,23 @@ function MissingLine({
       )}
     </span>
   );
+}
+
+function rememberedPlan(key: string): Plan | undefined {
+  try {
+    const raw = stored("localStorage", key);
+    if (!raw) return;
+    const value = JSON.parse(raw) as Plan;
+    if (
+      ways.includes(value.way) &&
+      Array.isArray(value.crew) &&
+      value.crew.length <= MAX_CREW &&
+      value.crew.every(
+        (c) => typeof c === "string" || guest.safeParse(c).success,
+      )
+    )
+      return value;
+  } catch {
+    return;
+  }
 }

@@ -1,0 +1,364 @@
+import { useEffect, useRef, useState } from "react";
+import { ChevronRight, CircleStop, GitFork } from "lucide-react";
+import { agentSession } from "@lictory/core/contracts/state-machines";
+import { callCapability } from "@lictory/core/capabilities/client";
+import type {
+  AgentEntity,
+  SessionEntity,
+  SessionMemberEntity as Member,
+} from "@lictory/core/factory/entities";
+import { cn } from "@lictory/core/lib/utils";
+import { Button } from "@lictory/ui/button";
+import { Dialog } from "@lictory/ui/dialog";
+import { StatusChip, StatusDot } from "@lictory/ui/status-chip";
+import { toast } from "@lictory/ui/toast";
+import { AgentAvatar } from "@lictory/platform/components/identity/actor";
+import { useWorkspace } from "@lictory/platform/components/workspace/provider";
+import { useFactoryDirectory, useMembers } from "./store";
+import { formatDuration } from "./overview-blocks";
+import {
+  crewSummary,
+  crewTree,
+  memberActions,
+  memberKey,
+  memberStates,
+} from "./crew";
+
+function identity(
+  m: Member,
+  session: Pick<SessionEntity, "agentId">,
+  agents: Map<string, AgentEntity>,
+) {
+  return (
+    agents.get(m.kind === "lead" ? session.agentId : (m.participantId ?? "")) ??
+    m
+  );
+}
+
+export function CrewFaces({
+  session,
+}: {
+  session: Pick<SessionEntity, "id" | "generation" | "agentId">;
+}) {
+  const { members } = useMembers(session.id);
+  const { agentById } = useFactoryDirectory();
+  const active = members
+    .filter((m) => m.generation === session.generation)
+    .sort(
+      (a, b) =>
+        Number(b.status === "working") - Number(a.status === "working") ||
+        Number(b.status === "waiting") - Number(a.status === "waiting") ||
+        Number(b.kind === "lead") - Number(a.kind === "lead") ||
+        a.startedAt.localeCompare(b.startedAt),
+    );
+  const names = active.map((m) => m.name).join(", ");
+  return (
+    <span
+      className="inline-flex shrink-0 items-center -space-x-1"
+      title={names}
+      role="img"
+      aria-label={names}
+    >
+      {active.slice(0, 3).map((m) => (
+        <AgentAvatar
+          key={m.id}
+          agent={identity(m, session, agentById)}
+          size={16}
+          className="outline-1 outline-background"
+        />
+      ))}
+      {active.length > 3 && (
+        <span className="pl-1.5 text-xs text-muted-foreground tabular-nums">
+          +{active.length - 3}
+        </span>
+      )}
+    </span>
+  );
+}
+
+export function Elapsed({ member }: { member: Member }) {
+  const ref = useRef<HTMLSpanElement>(null);
+  const [now, setNow] = useState(() => Date.now());
+  const { startedAt, endedAt } = member;
+  useEffect(() => {
+    if (endedAt || !ref.current) return;
+    let visible = false;
+    let timer: number | undefined;
+    const update = () => {
+      window.clearInterval(timer);
+      if (visible && !document.hidden) {
+        setNow(Date.now());
+        timer = window.setInterval(() => setNow(Date.now()), 1000);
+      }
+    };
+    const observer = new IntersectionObserver(([entry]) => {
+      visible = !!entry?.isIntersecting;
+      update();
+    });
+    observer.observe(ref.current);
+    document.addEventListener("visibilitychange", update);
+    return () => {
+      observer.disconnect();
+      window.clearInterval(timer);
+      document.removeEventListener("visibilitychange", update);
+    };
+  }, [endedAt]);
+  return (
+    <span
+      ref={ref}
+      className="shrink-0 text-xs text-muted-foreground tabular-nums"
+    >
+      {formatDuration(
+        Math.max(
+          0,
+          (endedAt ? Date.parse(endedAt) : now) - Date.parse(startedAt),
+        ),
+      )}
+    </span>
+  );
+}
+
+function State({ member }: { member: Member }) {
+  const [label, tone] = memberStates[member.status];
+  return (
+    <StatusChip tone={tone} icon={<StatusDot />}>
+      {label}
+    </StatusChip>
+  );
+}
+
+export function CrewRail({
+  members,
+  session,
+  selected,
+  onSelect,
+  steer,
+}: {
+  members: readonly Member[];
+  session: SessionEntity;
+  selected: Member;
+  onSelect: (m: Member) => void;
+  steer: boolean;
+}) {
+  const { organization } = useWorkspace();
+  const { agentById } = useFactoryDirectory();
+  const [open, setOpen] = useState(false);
+  const [pending, setPending] = useState<string>();
+  const generation = session.generation ?? 0;
+  const summary = crewSummary(
+    members.filter((m) => m.generation === generation),
+  );
+  const rows = crewTree(members);
+  const stop = async (m: Member) => {
+    setPending(m.id);
+    try {
+      await callCapability("interruptAgentSession", {
+        organizationId: organization.id,
+        sessionId: session.id,
+        memberId: m.id,
+      });
+    } catch (error) {
+      toast({
+        type: "error",
+        title: `Could not stop ${m.name}`,
+        description: (error as Error).message,
+      });
+    } finally {
+      setPending(undefined);
+    }
+  };
+  const tree = (sheet: boolean) => (
+    <div className="space-y-1">
+      {rows.map(({ member: m, depth }, i) => {
+        const current = memberKey(m) === memberKey(selected);
+        const prior = m.generation !== generation;
+        return (
+          <div key={memberKey(m)}>
+            {prior && rows[i - 1]?.member.generation !== m.generation && (
+              <p className="mt-3 border-t px-2 py-2 text-xs font-medium text-muted-foreground">
+                Attempt {m.generation}
+              </p>
+            )}
+            <div
+              style={{ marginLeft: Math.min(depth, 3) * 12 }}
+              className={cn(
+                "relative flex rounded-xl",
+                current
+                  ? "bg-card shadow-(--shadow-border)"
+                  : "hover:bg-muted/70",
+                depth > 0 &&
+                  "before:absolute before:top-0 before:-left-2 before:h-5 before:w-2 before:rounded-bl-md before:border-b before:border-l before:border-foreground/20",
+              )}
+            >
+              <button
+                type="button"
+                aria-pressed={current}
+                data-member={m.id}
+                onClick={() => {
+                  onSelect(m);
+                  setOpen(false);
+                }}
+                onKeyDown={(event) => {
+                  const next = {
+                    ArrowUp: i - 1,
+                    ArrowDown: i + 1,
+                    Home: 0,
+                    End: rows.length - 1,
+                  }[event.key];
+                  if (next === undefined) return;
+                  event.preventDefault();
+                  const target = rows[next]?.member;
+                  if (!target) return;
+                  event.currentTarget
+                    .closest("[data-crew]")
+                    ?.querySelectorAll<HTMLButtonElement>("[data-member]")
+                    [next]?.focus();
+                  if (!sheet) onSelect(target);
+                }}
+                className="min-w-0 flex-1 space-y-1 rounded-xl p-2.5 text-left text-xs focus-ring-inset outline-none"
+              >
+                <span className="flex items-center gap-1.5">
+                  <AgentAvatar
+                    agent={identity(m, session, agentById)}
+                    size={20}
+                  />
+                  <span className="truncate text-[13px] font-semibold">
+                    {m.name}
+                  </span>
+                  {m.kind === "lead" && (
+                    <span className="text-muted-foreground">Lead</span>
+                  )}
+                  {m.kind === "subagent" && (
+                    <GitFork
+                      aria-label="Subagent"
+                      className="size-3.5 shrink-0 text-muted-foreground"
+                    />
+                  )}
+                  <span className="ml-auto">
+                    <Elapsed member={m} />
+                  </span>
+                </span>
+                <span
+                  className="block truncate text-muted-foreground"
+                  title={m.model ?? m.codingTool}
+                >
+                  {m.model ?? m.codingTool}
+                  {m.tokens !== null &&
+                    ` · ${m.tokens.toLocaleString()} tokens`}
+                </span>
+                <span className="block truncate" title={m.task}>
+                  {m.task}
+                </span>
+                <span className="block pt-0.5">
+                  <State member={m} />
+                </span>
+              </button>
+              {agentSession.allows(session.status, "interruptMember") &&
+                memberActions(m, generation, steer).stop && (
+                  <Button
+                    size="sm"
+                    variant="ghost"
+                    className="absolute right-1 bottom-1.5 text-xs text-muted-foreground"
+                    aria-label={`Stop ${m.name}`}
+                    disabled={!!pending}
+                    onClick={() => void stop(m)}
+                  >
+                    <CircleStop aria-hidden className="size-3.5" />
+                    Stop
+                  </Button>
+                )}
+            </div>
+          </div>
+        );
+      })}
+    </div>
+  );
+  return (
+    <>
+      <aside
+        aria-label="Crew"
+        data-crew=""
+        className="order-last hidden w-64 shrink-0 overflow-y-auto border-l bg-tray/50 px-2 pb-3 @min-[680px]/session:block"
+      >
+        <p className="flex items-center justify-between px-2 py-3 text-xs text-muted-foreground">
+          <strong className="font-semibold text-foreground">Crew</strong>
+          {summary}
+        </p>
+        {tree(false)}
+      </aside>
+      <div className="shrink-0 border-b px-3 py-1 @min-[680px]/session:hidden">
+        <Button
+          variant="ghost"
+          className="w-full justify-between"
+          onClick={() => setOpen(true)}
+        >
+          <span className="flex min-w-0 items-center gap-2">
+            <AgentAvatar
+              agent={identity(selected, session, agentById)}
+              size={16}
+            />
+            <span className="truncate">{selected.name}</span>
+          </span>
+          <span className="flex shrink-0 items-center gap-1 text-xs text-muted-foreground">
+            {summary}
+            <ChevronRight aria-hidden className="size-3.5" />
+          </span>
+        </Button>
+        {open && (
+          <Dialog
+            title="Crew"
+            description={summary}
+            onClose={() => setOpen(false)}
+            width="max-w-sm"
+          >
+            <div data-crew="">{tree(true)}</div>
+          </Dialog>
+        )}
+      </div>
+    </>
+  );
+}
+
+export function Handoff({
+  member,
+  session,
+  result,
+  onSelect,
+}: {
+  member: Member;
+  session: SessionEntity;
+  result?: string;
+  onSelect: (m: Member) => void;
+}) {
+  const { agentById } = useFactoryDirectory();
+  return (
+    <button
+      type="button"
+      onClick={() => onSelect(member)}
+      className="my-1 flex w-full items-center gap-2 rounded-xl bg-card px-3 py-2.5 text-left text-[13px] shadow-(--shadow-border) focus-ring outline-none hover:bg-muted/50"
+    >
+      <span className="min-w-0 flex-1 space-y-1">
+        <span className="flex flex-wrap items-center gap-2">
+          <AgentAvatar agent={identity(member, session, agentById)} size={20} />
+          <span className="min-w-0 truncate">
+            Handed to <strong className="font-semibold">{member.name}</strong>
+          </span>
+          <State member={member} />
+          <Elapsed member={member} />
+        </span>
+        <span className="block pl-7 [overflow-wrap:anywhere]">
+          {member.task}
+        </span>
+        {result && result !== member.task && member.endedAt && (
+          <span className="line-clamp-2 pl-7 text-xs leading-5 [overflow-wrap:anywhere] text-muted-foreground">
+            {result}
+          </span>
+        )}
+      </span>
+      <ChevronRight
+        aria-hidden
+        className="size-4 shrink-0 text-muted-foreground"
+      />
+    </button>
+  );
+}

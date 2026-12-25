@@ -126,7 +126,8 @@ function SessionPage({
                 className="max-md:hidden"
                 onClick={() => setCanceling(true)}
               >
-                <CircleStop className="size-3.5" aria-hidden /> Stop
+                <CircleStop className="size-3.5" aria-hidden />{" "}
+                {session.agentCount > 1 ? "Stop all" : "Stop"}
               </Button>
             )}
             {(interrupt ?? cancel) && (
@@ -153,7 +154,7 @@ function SessionPage({
                   {cancel && (
                     <MenuItem onSelect={() => setCanceling(true)}>
                       <CircleStop className="size-3.5 text-muted-foreground" />{" "}
-                      Stop
+                      {session.agentCount > 1 ? "Stop all" : "Stop"}
                     </MenuItem>
                   )}
                 </MenuContent>

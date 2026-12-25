@@ -1,3 +1,4 @@
+import { CrewFaces } from "@lictory/platform/components/factory/crew-rail";
 import { lazy, Suspense, useMemo, useSyncExternalStore } from "react";
 import {
   CircleCheckBig,
@@ -547,6 +548,7 @@ function SessionRow({ session }: { session: SessionEntity }) {
       title={titleBeside(session.title, key)}
       meta={
         <>
+          {session.agentCount > 1 && <CrewFaces session={session} />}
           <span className="shrink-0">{agent?.name ?? "An agent"}</span>
           {session.waitingFor && (
             <span className="min-w-0 truncate">{session.waitingFor.text}</span>
@@ -585,6 +587,7 @@ function OutcomeRow({ session, at }: { session: SessionEntity; at: string }) {
       }
       meta={
         <>
+          {session.agentCount > 1 && <CrewFaces session={session} />}
           <span
             className={
               failed
