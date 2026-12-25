@@ -187,9 +187,10 @@ export function OnboardingSetup({ canCreate = true }: { canCreate?: boolean }) {
     const results: InviteResult[] = [];
     const chosen = (recipient: string) =>
       draft.inviteDisciplines[recipient] ?? defaultInviteDiscipline;
-    const disciplines = recipients.some((r) => chosen(r))
-      ? await projectDisciplines(projectId)
-      : [];
+    const disciplines =
+      parts.work && recipients.some((r) => chosen(r))
+        ? await projectDisciplines(projectId)
+        : [];
     // Sequential keeps each Better Auth invitation and email attempt independent.
     for (const recipient of recipients) {
       try {

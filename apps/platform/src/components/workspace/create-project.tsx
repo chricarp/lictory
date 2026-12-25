@@ -116,7 +116,7 @@ export function CreateProject({
           onDone?.();
           router.push(
             destination?.(submittedKey) ??
-              paths.proposals(organization.slug, submittedKey),
+              paths.project(organization.slug, submittedKey),
           );
         } catch (err) {
           setError(

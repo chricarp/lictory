@@ -11,7 +11,7 @@ import {
   sql,
 } from "drizzle-orm";
 import * as s from "@lictory/core/db/schema";
-import { agentsMayWork } from "@lictory/core/domain/parts";
+import { agentsMayWork, requirePart } from "@lictory/core/domain/parts";
 import {
   describeTrigger,
   RESPONSIBILITY_DEFAULT_PER_HOUR,
@@ -174,7 +174,12 @@ function parseTrigger(trigger: unknown): ResponsibilityTrigger {
   return parsed.data;
 }
 
-async function validate(tx: Tx, agent: AgentRow, input: ResponsibilityInput) {
+async function validate(
+  tx: Tx,
+  agent: AgentRow,
+  input: ResponsibilityInput,
+  previousChannel: string | null = null,
+) {
   const organizationId = agent.organizationId;
   const title = input.title.trim();
   if (!title) throw new DomainError("validation", "Name the responsibility.");
@@ -192,6 +197,12 @@ async function validate(tx: Tx, agent: AgentRow, input: ResponsibilityInput) {
       `Keep the task under ${MAX_TASK.toLocaleString("en")} characters; link to a page for the rest.`,
     );
   const trigger = parseTrigger(input.trigger);
+  if (
+    (trigger.kind === "event" &&
+      responsibilityEventMeta[trigger.event].part === "work") ||
+    (input.reportChannelId ?? null) !== previousChannel
+  )
+    await requirePart(tx, organizationId, "work");
   const maxPerHour = input.maxPerHour ?? RESPONSIBILITY_DEFAULT_PER_HOUR;
   if (
     !Number.isInteger(maxPerHour) ||
@@ -401,7 +412,7 @@ export async function updateResponsibility(
       allowOverlap: input.allowOverlap ?? current.allowOverlap,
       maxPerHour: input.maxPerHour ?? current.maxPerHour,
     };
-    const values = await validate(tx, agent, merged);
+    const values = await validate(tx, agent, merged, current.reportChannelId);
     const changed =
       values.title !== current.title ||
       values.task !== current.task ||

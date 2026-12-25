@@ -3,7 +3,7 @@ import { newPerson, seedWorkspace, signIn } from "../helpers/seed";
 import { seedRepository, seedMachine } from "../helpers/factory";
 import { seedModels } from "../helpers/model-settings";
 
-test("Home follows Factory setup through the first task and hides it from members", async ({
+test("Home follows Factory setup through the first task for members and administrators", async ({
   page,
   browser,
 }) => {
@@ -27,6 +27,16 @@ test("Home follows Factory setup through the first task and hides it from member
   await expect(setup.getByRole("listitem").first()).toContainText(
     "Connect a repository",
   );
+  const member = await newPerson(browser);
+  await signIn(member.page, w.users[1]!.email);
+  await member.page.goto(root);
+  const progress = member.page.getByRole("region", { name: "Set up Garden" });
+  await expect(progress.locator('[data-setup-step="code"]')).toContainText(
+    "An administrator sets this up",
+  );
+  await expect(
+    progress.locator('[data-setup-step="code"]').getByRole("link"),
+  ).toHaveCount(0);
   await seedRepository(w, "garden/web");
   await expect(setup).toContainText("1 of 4 done");
   await setup
@@ -40,15 +50,14 @@ test("Home follows Factory setup through the first task and hides it from member
   await expect(setup).toContainText("2 of 4 done");
   await seedMachine(w, "Build machine");
   await expect(setup).toContainText("3 of 4 done");
-  const member = await newPerson(browser);
-  await signIn(member.page, w.users[1]!.email);
-  await member.page.goto(root);
+  await member.page.reload();
   await expect(
     member.page.getByRole("heading", { name: "What should we build?" }),
   ).toBeVisible();
+  await expect(progress).toContainText("3 of 4 done");
   await expect(
-    member.page.getByRole("region", { name: "Set up Garden" }),
-  ).toHaveCount(0);
+    progress.getByRole("link", { name: "Add an agent" }),
+  ).toBeVisible();
   await member.context.close();
   await setup.getByRole("link", { name: "Add an agent" }).click();
   await page.getByRole("button", { name: "Create agent" }).click();
@@ -74,6 +83,9 @@ test("Work alone includes models and spend, and leaves environment settings out"
     parts: { work: true, factory: false },
   });
   await signIn(page, w.owner.email);
+  await page.goto("/" + w.slug + "/intelligence");
+  await expect(page.getByText("Draft a proposal")).toBeVisible();
+  await expect(page.getByText("What are agents working on?")).toHaveCount(0);
   await page.goto("/" + w.slug + "/settings/models");
   await expect(page.getByText("Used by Litto and Work & Spaces")).toBeVisible();
   await page.goto("/" + w.slug + "/settings/spend");

@@ -582,6 +582,7 @@ export async function startSessionIn(
     } else if (actor.agent?.projectIds) assertAgentProject(actor.agent, null);
     const repositoryUrl = present(input.repositoryUrl);
     const hosted = agent.kind === "hosted";
+    if (hosted && !parts.work) throw partOffError("work");
     if (
       hosted &&
       (repositoryUrl ||
@@ -1681,7 +1682,7 @@ export async function answerApproval(
     const eventSequence = await appendEvents(tx, session, [
       {
         type: "approval_answer",
-        data,
+        data: permission ? data : { ...data, question: true },
         memberId:
           typeof approval.detail.memberId === "string"
             ? approval.detail.memberId
@@ -1823,7 +1824,7 @@ export async function readable(
   organizationId: string,
   sessionId: string,
 ) {
-  await authorize(db, actor.userId, organizationId);
+  await authorize(db, actor.userId, organizationId, "factory");
   const [session] = await db
     .select()
     .from(s.agentSession)

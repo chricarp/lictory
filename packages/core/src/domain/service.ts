@@ -45,6 +45,7 @@ import {
   entitySchema,
   estimateOptions,
   commandPart,
+  projectSettingsSchema,
   isKnowledgeCommand,
   isChannelCommand,
   isProjectConfigurationCommand,
@@ -3430,6 +3431,24 @@ export async function applyMutation(
     const uses = roster.parts ?? allParts;
     const part = commandPart(c.type);
     if (part && !uses[part]) throw partOffError(part);
+    if (
+      !uses.work &&
+      ((c.type === "setProjectType" &&
+        roster.types.some((t) => t.id === c.typeId && t.hasSpecification)) ||
+        (c.type === "updateProject" &&
+          Object.keys(c).some((key) =>
+            Object.hasOwn(projectSettingsSchema.shape, key),
+          )) ||
+        (c.type === "createWorkItem" &&
+          (c.source || c.teamId || c.iterationId)) ||
+        (c.type === "updateWorkItem" &&
+          (c.teamId !== undefined ||
+            c.iterationId !== undefined ||
+            c.milestoneId !== undefined ||
+            c.refinementState !== undefined ||
+            c.estimate !== undefined)))
+    )
+      throw partOffError("work");
     const previous = receipts[0];
     if (previous) {
       replayed = true;

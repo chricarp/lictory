@@ -1,3 +1,4 @@
+import { readFile } from "node:fs/promises";
 import { machineFor } from "../helpers/machine";
 import { eq } from "drizzle-orm";
 import { test, expect } from "@playwright/test";
@@ -152,6 +153,16 @@ test("a person runs an agent on their own machine, steers it and approves what i
   await expect(
     transcript.getByText(/approved “Run the database migration”/),
   ).toBeVisible();
+  await attempt.ask("Which API should I document?");
+  const waiting = page.getByRole("region", { name: "Waiting on you" });
+  await waiting
+    .getByRole("textbox", { name: /Your answer to/ })
+    .fill("Version two");
+  await expect(waiting.getByText(/Nothing to approve/)).toHaveCount(0);
+  await expect(waiting.getByRole("button", { name: /^Dismiss/ })).toBeVisible();
+  await waiting.getByRole("button", { name: /Send answer/ }).click();
+  await expect(waiting).toBeHidden();
+  await attempt.handOver("refunds.txt", "Refunds over the v2 API");
   await attempt.end("Added CHANGES.md describing refunds over the API.", {
     usage: { inputTokens: 41000, cachedInputTokens: 0, outputTokens: 900 },
   });
@@ -159,6 +170,15 @@ test("a person runs an agent on their own machine, steers it and approves what i
   await expect(
     page.getByText("Added CHANGES.md describing refunds over the API.").first(),
   ).toBeVisible();
+  const file = transcript.getByRole("link", { name: "refunds.txt" });
+  await expect(file).toBeVisible();
+  const download = page.waitForEvent("download");
+  await file.click();
+  const result = await download;
+  expect(result.suggestedFilename()).toBe("refunds.txt");
+  expect(await readFile(await result.path(), "utf8")).toBe(
+    "Refunds over the v2 API",
+  );
   // What the run used, as the harness reported it.
   await expect(page.getByText(/41\.9K tokens/)).toBeVisible();
   await expect(page.getByLabel("Message the agent")).toHaveAttribute(

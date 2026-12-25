@@ -38,7 +38,7 @@ export function TypePicker({
   onChange?: (typeId: string) => void;
 }) {
   const delivery = useDelivery();
-  const { items } = useWorkspace();
+  const { items, organization } = useWorkspace();
   const type = typeOf(delivery, item);
   const parent = item.parentId
     ? items.find((i) => i.id === item.parentId)
@@ -49,6 +49,7 @@ export function TypePicker({
   // Only offer types that keep the hierarchy valid; the server enforces it too.
   const options = enabledTypes(delivery, item.projectId).filter(
     (t) =>
+      (organization.parts.work || !t.hasSpecification) &&
       (!parent || canParent(typeOf(delivery, parent), t)) &&
       childLevels.every((level) => level < t.level),
   );

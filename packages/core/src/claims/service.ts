@@ -50,7 +50,11 @@ import {
 import { isTopLevel } from "@lictory/core/lib/work-items";
 import { mentionToken } from "@lictory/core/notifications/mentions";
 import { queueNotifications } from "@lictory/core/notifications/events";
-import { DomainError, requireStep } from "@lictory/core/domain/errors";
+import {
+  DomainError,
+  partOffError,
+  requireStep,
+} from "@lictory/core/domain/errors";
 import { recordAuditEvent } from "@lictory/core/domain/audit";
 import { writeProjections } from "@lictory/core/domain/projections";
 import {
@@ -1559,14 +1563,6 @@ export async function setAutonomyPolicy(
           "validation",
           "Autopilot requires the reviewer agent's approval: choose a reviewer agent.",
         );
-      const reportingChannelId = policy.reportingChannelId ?? null;
-      if (reportingChannelId)
-        await requireReportingChannel(
-          tx,
-          organizationId,
-          actor.userId,
-          reportingChannelId,
-        );
       const [current] = await tx
         .select()
         .from(s.autonomyPolicy)
@@ -1575,6 +1571,17 @@ export async function setAutonomyPolicy(
             eq(s.autonomyPolicy.organizationId, organizationId),
             eq(s.autonomyPolicy.projectId, projectId),
           ),
+        );
+      const reportingChannelId = policy.reportingChannelId ?? null;
+      if (roster.parts?.work === false) {
+        if (reportingChannelId !== (current?.reportingChannelId ?? null))
+          throw partOffError("work");
+      } else if (reportingChannelId)
+        await requireReportingChannel(
+          tx,
+          organizationId,
+          actor.userId,
+          reportingChannelId,
         );
       const version = current?.version ?? 0;
       if (

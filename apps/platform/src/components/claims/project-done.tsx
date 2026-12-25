@@ -142,87 +142,97 @@ export function ProjectDefinitionOfDone({
             ))}
           </ul>
         </Field>
-        <Field
-          label="Confirmed by people"
-          hint="Signed off by the chosen disciplines (any, when none is chosen), per accepted revision"
-        >
-          <ul className="space-y-3">
-            {acceptance.map((check) => (
-              <li
-                key={check.id}
-                className="space-y-2 rounded-lg border bg-card p-3"
-              >
-                <div className="flex items-center gap-2">
-                  <Input
-                    aria-label="Sign-off name"
-                    disabled={!canEdit}
-                    value={check.label}
-                    maxLength={120}
-                    onChange={(e) =>
-                      updateAcceptance(check.id, { label: e.target.value })
-                    }
-                    className="h-8 flex-1 text-[13px]"
-                  />
-                  {canEdit && (
-                    <Button
-                      size="sm"
-                      variant="ghost"
-                      aria-label={`Remove “${check.label}”`}
-                      onClick={() =>
-                        setDraft((d) => d.filter((c) => c.id !== check.id))
+        {(organization.parts.work || acceptance.length > 0) && (
+          <Field
+            label="Confirmed by people"
+            hint={
+              organization.parts.work
+                ? "Signed off by the chosen disciplines (any, when none is chosen), per accepted revision"
+                : "Existing sign-offs still apply. Only the original reviewers can sign off."
+            }
+          >
+            <ul className="space-y-3">
+              {acceptance.map((check) => (
+                <li
+                  key={check.id}
+                  className="space-y-2 rounded-lg border bg-card p-3"
+                >
+                  <div className="flex items-center gap-2">
+                    <Input
+                      aria-label="Sign-off name"
+                      disabled={!canEdit}
+                      value={check.label}
+                      maxLength={120}
+                      onChange={(e) =>
+                        updateAcceptance(check.id, { label: e.target.value })
                       }
-                    >
-                      <Trash2 className="size-3.5" aria-hidden />
-                    </Button>
-                  )}
-                </div>
-                <div className="flex flex-wrap gap-x-4 gap-y-1.5">
-                  {disciplines.map((d) => (
-                    <label
-                      key={d.id}
-                      className="flex items-center gap-1.5 text-[13px]"
-                    >
-                      <Checkbox
-                        disabled={!canEdit}
-                        checked={check.disciplineIds.includes(d.id)}
-                        onCheckedChange={(on) =>
-                          updateAcceptance(check.id, {
-                            disciplineIds: on
-                              ? [...check.disciplineIds, d.id]
-                              : check.disciplineIds.filter((x) => x !== d.id),
-                          })
+                      className="h-8 flex-1 text-[13px]"
+                    />
+                    {canEdit && (
+                      <Button
+                        size="sm"
+                        variant="ghost"
+                        aria-label={`Remove “${check.label}”`}
+                        onClick={() =>
+                          setDraft((d) => d.filter((c) => c.id !== check.id))
                         }
-                      />
-                      {d.name}
-                    </label>
-                  ))}
-                </div>
-              </li>
-            ))}
-          </ul>
-          {canEdit && (
-            <Button
-              size="sm"
-              variant="secondary"
-              onClick={() =>
-                setDraft((d) => [
-                  ...d,
-                  {
-                    id: `acceptance-${crypto.randomUUID().slice(0, 8)}`,
-                    kind: "acceptance_verified",
-                    label: "Acceptance criteria verified",
-                    disciplineIds: disciplines
-                      .filter((x) => x.name === "QA")
-                      .map((x) => x.id),
-                  },
-                ])
-              }
-            >
-              <Plus className="size-3.5" aria-hidden />
-              Add sign-off
-            </Button>
-          )}
-        </Field>
+                      >
+                        <Trash2 className="size-3.5" aria-hidden />
+                      </Button>
+                    )}
+                  </div>
+                  {organization.parts.work && (
+                    <div className="flex flex-wrap gap-x-4 gap-y-1.5">
+                      {disciplines.map((d) => (
+                        <label
+                          key={d.id}
+                          className="flex items-center gap-1.5 text-[13px]"
+                        >
+                          <Checkbox
+                            disabled={!canEdit}
+                            checked={check.disciplineIds.includes(d.id)}
+                            onCheckedChange={(on) =>
+                              updateAcceptance(check.id, {
+                                disciplineIds: on
+                                  ? [...check.disciplineIds, d.id]
+                                  : check.disciplineIds.filter(
+                                      (x) => x !== d.id,
+                                    ),
+                              })
+                            }
+                          />
+                          {d.name}
+                        </label>
+                      ))}
+                    </div>
+                  )}
+                </li>
+              ))}
+            </ul>
+            {organization.parts.work && canEdit && (
+              <Button
+                size="sm"
+                variant="secondary"
+                onClick={() =>
+                  setDraft((d) => [
+                    ...d,
+                    {
+                      id: `acceptance-${crypto.randomUUID().slice(0, 8)}`,
+                      kind: "acceptance_verified",
+                      label: "Acceptance criteria verified",
+                      disciplineIds: disciplines
+                        .filter((x) => x.name === "QA")
+                        .map((x) => x.id),
+                    },
+                  ])
+                }
+              >
+                <Plus className="size-3.5" aria-hidden />
+                Add sign-off
+              </Button>
+            )}
+          </Field>
+        )}
         {draft.length === 0 && (
           <p className="text-[13px] text-muted-foreground">
             No checks: people move work to Done by hand.

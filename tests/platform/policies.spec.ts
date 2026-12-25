@@ -138,7 +138,7 @@ test("without file storage, refinement works and attachments explain why they ar
   // Attachments need object storage: no upload is offered, the attachment
   // list says why, and the server refuses uploads from any client.
   const unavailable =
-    "Attachments are off on this server: it has no file storage. The person who runs this installation can turn them on with an S3-compatible bucket. Until then, link to files instead.";
+    "Link to files until your server administrator sets up storage for attachments.";
   await expect(
     page.getByRole("button", { name: "Insert file or image" }),
   ).toHaveCount(0);

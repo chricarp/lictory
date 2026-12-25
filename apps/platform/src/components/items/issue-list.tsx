@@ -1585,12 +1585,14 @@ function FilterPanel({
           "status",
           ...(planned ? (["refinement"] as const) : []),
           ...(planned && types.length > 1 ? (["type"] as const) : []),
-          ...(teams.length || filters.team?.length ? (["team"] as const) : []),
+          ...(planned && (teams.length || filters.team?.length)
+            ? (["team"] as const)
+            : []),
           "priority",
           "assignee",
-          ...(epics.length ? (["parent"] as const) : []),
+          ...(planned && epics.length ? (["parent"] as const) : []),
           ...(labels.length ? (["label"] as const) : []),
-          ...(milestones.length ? (["milestone"] as const) : []),
+          ...(planned && milestones.length ? (["milestone"] as const) : []),
         ] as Section[]
       ).map((key) => (
         <DropdownItem key={key} onClick={() => setSection(key)}>

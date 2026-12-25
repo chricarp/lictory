@@ -18,7 +18,8 @@ import { useSessionUser } from "@lictory/platform/lib/session";
 import { Button } from "@lictory/ui/button";
 import { StatusChip } from "@lictory/ui/status-chip";
 import { toast } from "@lictory/ui/toast";
-import { Link } from "@lictory/platform/lib/navigation";
+import { CommandBlock } from "@lictory/ui/command-block";
+import { Link, useSearchParams } from "@lictory/platform/lib/navigation";
 import { factoryPaths } from "@lictory/platform/components/factory/paths";
 import { useWorkspace } from "@lictory/platform/components/workspace/provider";
 import {
@@ -45,12 +46,14 @@ export function OrganizationModels() {
   const user = useSessionUser();
   const [adding, setAdding] = useState(false);
   const needsModel = organization.parts.work && !directory.ai.connected;
-  const connections =
-    needsModel && isAdmin
-      ? query.data?.connections.toSorted(
-          (a, b) => Number(b.canServeWork) - Number(a.canServeWork),
-        )
-      : query.data?.connections;
+  const plan = useSearchParams().get("plan");
+  // The plan somebody came to sign in to comes first, then what can serve
+  // Work & Spaces while it has no model.
+  const rank = (c: ModelConnectionView) =>
+    c.id === plan ? 2 : needsModel && isAdmin && c.canServeWork ? 1 : 0;
+  const connections = query.data?.connections.toSorted(
+    (a, b) => rank(b) - rank(a),
+  );
   const suitable = connections?.filter((c) => c.canServeWork) ?? [];
   return (
     <SettingsSection
@@ -132,9 +135,7 @@ function Connection({
   const [error, setError] = useState<string>();
   const [checking, setChecking] = useState(false);
   const ids = { organizationId: organization.id, connectionId: c.id };
-  const signedIn = c.signIns?.some(
-    (s) => s.state === "signed_in" && !s.leaving,
-  );
+  const signedIn = c.signedIn;
   const blocked = !!c.agents.length && !!c.settings;
   async function check() {
     setChecking(true);
@@ -369,6 +370,7 @@ function PlanMachines({
   reload: () => void;
 }) {
   const { organization } = useWorkspace();
+  const selected = useSearchParams().get("machine");
   const [terminal, setTerminal] = useState<{ path: string; machine: string }>();
   const [starting, setStarting] = useState(false);
   async function begin(machine: PlanSignInView) {
@@ -426,46 +428,63 @@ function PlanMachines({
           )}
         </p>
       )}
-      {machines.map((m) => (
-        <div
-          key={m.runnerId}
-          className="flex flex-wrap items-center justify-between gap-2 border-t py-2"
-        >
-          <div>
-            <span className="font-medium">{m.machine}</span>
-            <div className="text-xs text-muted-foreground">
-              {m.leaving ? "Signing out" : states[m.state]}
-              {m.account && " · " + m.account}
-              {m.until && " · Until " + absoluteTime(m.until)}
+      {machines
+        .toSorted(
+          (a, b) =>
+            Number(b.runnerId === selected) - Number(a.runnerId === selected),
+        )
+        .map((m) => (
+          <div
+            key={m.runnerId}
+            className="flex flex-wrap items-center justify-between gap-2 border-t py-2"
+          >
+            <div>
+              <span className="font-medium">{m.machine}</span>
+              <div className="text-xs text-muted-foreground">
+                {m.leaving ? "Signing out" : states[m.state]}
+                {m.account && " · " + m.account}
+                {m.until && " · Until " + absoluteTime(m.until)}
+              </div>
+              {m.problem && <p className="text-xs text-warning">{m.problem}</p>}
             </div>
-            {m.problem && <p className="text-xs text-warning">{m.problem}</p>}
+            {connection.settings &&
+              connection.enabled &&
+              !m.leaving &&
+              (m.state === "none" || m.state === "ended") && (
+                <Button
+                  size="sm"
+                  variant="secondary"
+                  disabled={starting}
+                  onClick={() => begin(m)}
+                >
+                  Sign in
+                </Button>
+              )}
+            {!m.leaving &&
+              (m.state === "signed_in" || m.state === "checking") &&
+              connection.steps.includes("sign_out") && (
+                <Button
+                  variant="secondary"
+                  size="sm"
+                  onClick={() => setLeaving(m)}
+                >
+                  Sign out
+                </Button>
+              )}
           </div>
-          {connection.settings &&
-            connection.enabled &&
-            !m.leaving &&
-            (m.state === "none" || m.state === "ended") && (
-              <Button
-                size="sm"
-                variant="secondary"
-                disabled={starting}
-                onClick={() => begin(m)}
-              >
-                Sign in
-              </Button>
-            )}
-          {!m.leaving &&
-            (m.state === "signed_in" || m.state === "checking") &&
-            connection.steps.includes("sign_out") && (
-              <Button
-                variant="secondary"
-                size="sm"
-                onClick={() => setLeaving(m)}
-              >
-                Sign out
-              </Button>
-            )}
-        </div>
-      ))}
+        ))}
+      {connection.settings &&
+        connection.enabled &&
+        machines.some(
+          (m) => !m.leaving && (m.state === "none" || m.state === "ended"),
+        ) && (
+          <CommandBlock
+            label="Or run on the machine"
+            copyLabel="Copy sign-in command"
+          >
+            {`sudo lictory-machine sign-in ${/^[a-zA-Z0-9 ._-]+$/.test(connection.name) ? "'" + connection.name + "'" : connection.id}`}
+          </CommandBlock>
+        )}
       {terminal && connection.codingTool && (
         <Dialog
           title={`Sign in to ${connection.name} on ${terminal.machine}`}

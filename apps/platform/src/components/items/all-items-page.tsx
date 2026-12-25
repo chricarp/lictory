@@ -61,8 +61,10 @@ export function AllItemsPage() {
             ]
           : undefined
       }
-      header={<SavedViewMeta project={project} />}
-      actions={<SavedViewActions project={project} />}
+      header={organization.parts.work && <SavedViewMeta project={project} />}
+      actions={
+        organization.parts.work && <SavedViewActions project={project} />
+      }
       hrefFor={hrefFor}
       groupBy={organization.parts.work ? "status" : "turn"}
       createKind="story"

@@ -99,7 +99,8 @@ export function RolePicker({
   const roles = roleTemplates.filter(
     (template: RoleTemplate) =>
       (!template.part || parts[template.part]) &&
-      (directory.ai.connected || template.workplace === "runner"),
+      ((parts.work && directory.ai.connected) ||
+        template.workplace === "runner"),
   );
   return (
     <div className="space-y-3">
@@ -324,6 +325,7 @@ function DraftRow({
 }) {
   const { repositories } = useCodeHosts();
   const { list: channels } = useChannels();
+  const { work } = useParts();
   const [editing, setEditing] = useState(false);
   const ids = {
     include: useId(),
@@ -417,8 +419,7 @@ function DraftRow({
             </>
           )}
           {(filter === "repository" ||
-            editing ||
-            draft.report === "required") && (
+            (work && (editing || draft.report === "required"))) && (
             <div className="grid gap-2 sm:grid-cols-2">
               {filter === "repository" && (
                 <div className="space-y-1">
@@ -452,7 +453,7 @@ function DraftRow({
                   </DropdownSelect>
                 </div>
               )}
-              {(editing || draft.report === "required") && (
+              {work && (editing || draft.report === "required") && (
                 <div className="space-y-1">
                   <label htmlFor={ids.report} className={label}>
                     {draft.report === "required" ? "Channel" : "Report in"}
@@ -515,7 +516,12 @@ export function HiredNextSteps({ agent }: { agent: AgentEntity }) {
   const pathname = usePathname();
   const router = useRouter();
   const template = roleTemplate(search.get("hired") ?? "");
-  if (!template || agent.ownerId !== userId || !template.needs.length)
+  if (
+    !template ||
+    (template.workplace === "hosted" && !organization.parts.work) ||
+    agent.ownerId !== userId ||
+    !template.needs.length
+  )
     return null;
   const org = organization.slug;
   const project = directory.projects.find(

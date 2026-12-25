@@ -728,16 +728,20 @@ function DoneCheckRow({
   const [error, setError] = useState<string>();
   const [overriding, setOverriding] = useState(false);
   const signOff = check.signOff;
-  const eligible =
-    !!signOff &&
-    directory.disciplines.some(
-      (d) =>
-        d.projectId === item.projectId &&
-        !d.archivedAt &&
-        d.userIds.includes(userId) &&
-        (signOff.disciplineIds.length === 0 ||
-          signOff.disciplineIds.includes(d.id)),
-    );
+  const reviewers = new Set(
+    signOff
+      ? directory.disciplines
+          .filter(
+            (d) =>
+              d.projectId === item.projectId &&
+              !d.archivedAt &&
+              (!signOff.disciplineIds.length ||
+                signOff.disciplineIds.includes(d.id)),
+          )
+          .flatMap((d) => d.userIds)
+      : [],
+  );
+  const eligible = reviewers.has(userId);
   const call = async (name: string, input: Record<string, unknown>) => {
     setPending(true);
     setError(undefined);
@@ -802,11 +806,17 @@ function DoneCheckRow({
         )}
         {signOff && !signOff.signedOffBy && !eligible && (
           <p className="text-xs text-muted-foreground">
-            Signed off by{" "}
-            {signOff.disciplineIds.length
-              ? signOff.disciplineIds.map(disciplineName).join(" or ")
-              : "anyone with a discipline in this project"}
-            .
+            {organization.parts.work
+              ? "Signed off by " +
+                (signOff.disciplineIds.length
+                  ? signOff.disciplineIds.map(disciplineName).join(" or ")
+                  : "anyone with a discipline in this project") +
+                "."
+              : reviewers.size
+                ? "Waiting for " +
+                  [...reviewers].map((id) => memberName(id)).join(" or ") +
+                  "."
+                : "No reviewer is available. Ask a project administrator to review this check."}
           </p>
         )}
         {!readOnly && (

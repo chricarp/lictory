@@ -130,7 +130,7 @@ export function AgentsPage(
         <PageLinkTabs
           label="Agents"
           tabs={[
-            { href: factoryPaths.agents(org), label: "Team", exact: true },
+            { href: factoryPaths.agents(org), label: "All", exact: true },
             { href: factoryPaths.sessions(org), label: "Activity" },
           ]}
         />

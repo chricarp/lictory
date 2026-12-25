@@ -273,13 +273,17 @@ function NewConversation({ toolbar }: { toolbar: ReactNode }) {
       prompt: "What is waiting for my review, and what is blocking it?",
       send: true,
     },
-    {
-      icon: <Bot className="size-4" />,
-      title: "What are agents working on?",
-      prompt:
-        "What are the agents working on, and which of them wait on a person?",
-      send: true,
-    },
+    ...(organization.parts.factory
+      ? [
+          {
+            icon: <Bot className="size-4" />,
+            title: "What are agents working on?",
+            prompt:
+              "What are the agents working on, and which of them wait on a person?",
+            send: true,
+          },
+        ]
+      : []),
     {
       icon: <Search className="size-4" />,
       title: "Find gaps in a specification",

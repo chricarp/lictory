@@ -34,7 +34,12 @@ export async function validateInvitationPlacement(
   organizationId: string,
   placement: Placement,
 ) {
-  const membership = await authorize(db, actorId, organizationId);
+  const membership = await authorize(
+    db,
+    actorId,
+    organizationId,
+    placement.disciplineIds.length ? "work" : undefined,
+  );
   const roster = await directory(db, actorId, organizationId);
   if (
     !isAdmin(membership) ||
@@ -221,7 +226,9 @@ export async function applyInvitationPlacement(
           role: "member",
         });
       const missing: string[] = [];
-      for (const disciplineId of new Set(row.placement.disciplineIds)) {
+      for (const disciplineId of new Set(
+        membership.parts.work ? row.placement.disciplineIds : [],
+      )) {
         const discipline = roster.disciplines.find(
           (d) => d.id === disciplineId && d.projectId === project.id,
         );

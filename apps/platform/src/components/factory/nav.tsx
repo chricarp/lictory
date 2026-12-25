@@ -132,6 +132,13 @@ export const factoryPalette: PaletteProvider = {
           });
       entries.push(
         {
+          id: "coding-tools",
+          label: "Coding tools",
+          icon: <Server className="size-4" />,
+          keywords: "machines versions update",
+          href: factoryPaths.codingTools(org),
+        },
+        {
           id: "add-machine",
           label: "Connect a machine",
           icon: <Server className="size-4" />,

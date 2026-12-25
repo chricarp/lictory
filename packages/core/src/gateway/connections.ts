@@ -131,7 +131,9 @@ export type ModelConnectionView = {
     wires: ModelWire[];
     hasKey: boolean;
   } | null;
-  // Where a plan is signed in. Null: it is not a plan.
+  // Members can see whether a shared plan is usable without seeing accounts.
+  signedIn: boolean;
+  // Machine details are only for people who manage the plan.
   signIns: PlanSignInView[] | null;
 };
 
@@ -288,6 +290,17 @@ async function viewsOf(
               hasKey: row.secret !== null,
             }
           : null,
+      signedIn:
+        !theirs &&
+        row.provider === "plan" &&
+        signIns.some(
+          (s) =>
+            s.connectionId === row.id &&
+            s.state === "signed_in" &&
+            !s.leaving &&
+            (!s.until || s.until > new Date()) &&
+            machines.some((m) => m.id === s.runnerId),
+        ),
       signIns:
         row.provider === "plan" && stepsOf(viewer, row).length
           ? machines.flatMap((machine): PlanSignInView[] => {

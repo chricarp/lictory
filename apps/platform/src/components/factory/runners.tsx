@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { Laptop, Plus, Server, TriangleAlert } from "lucide-react";
+import { Laptop, Plus, Server, TriangleAlert, Wrench } from "lucide-react";
 import { callCapability } from "@lictory/core/capabilities/client";
 import { machine } from "@lictory/core/contracts/state-machines";
 import {
@@ -34,6 +34,7 @@ import { Panel } from "@lictory/platform/components/shell/panel";
 import { ListRow } from "@lictory/platform/components/shell/list-row";
 import { useFactory } from "@lictory/platform/components/factory/store";
 import { useSettingsQuery } from "@lictory/platform/components/settings/factory-fields";
+import { CodingTools } from "./coding-tools";
 import { ConnectMachine } from "@lictory/platform/components/factory/machine-connect";
 
 type Machine = RunnerEntity & { machine: NonNullable<RunnerEntity["machine"]> };
@@ -117,6 +118,7 @@ export function FactoryMachines() {
     const timer = setInterval(() => refresh((n) => n + 1), 30000);
     return () => clearInterval(timer);
   }, []);
+  if (search.has("tools")) return <CodingTools />;
   const selected = machines.find((r) => r.id === id);
   if (selected)
     return (
@@ -129,7 +131,8 @@ export function FactoryMachines() {
   const connect = (
     <Button render={<Link href={factoryPaths.addMachine(organization.slug)} />}>
       <Plus aria-hidden className="size-3.5" />
-      Connect a machine
+      <span className="sm:hidden">Connect</span>
+      <span className="max-sm:hidden">Connect a machine</span>
     </Button>
   );
   const row = (runner: Machine) => {
@@ -147,7 +150,9 @@ export function FactoryMachines() {
               {runner.harnesses.map((h) => toolName(h.id)).join(", ") ||
                 "No tools reported"}
             </span>
-            <span className="font-mono">{runner.version}</span>
+            <span>
+              Machine <code>{runner.version}</code>
+            </span>
             {runner.ownerId && <span>{memberName(runner.ownerId)}</span>}
             <span className="tabular-nums">
               {room(used, runner.maxSessions)}
@@ -171,9 +176,24 @@ export function FactoryMachines() {
           </span>
         )
       }
-      actions={machines.length ? connect : undefined}
+      actions={
+        <>
+          <Button
+            aria-label="Coding tools"
+            variant="secondary"
+            render={<Link href={factoryPaths.codingTools(organization.slug)} />}
+          >
+            {" "}
+            <Wrench aria-hidden />
+            <span className="max-sm:hidden">Coding tools</span>
+          </Button>
+          {machines.length > 0 && connect}
+        </>
+      }
     >
-      <HostedRunnerPanel runners={runners} sessions={sessions} />
+      {organization.parts.work && (
+        <HostedRunnerPanel runners={runners} sessions={sessions} />
+      )}
       {!complete && !machines.length ? (
         <LoadingState label="Loading machines" />
       ) : !machines.length ? (
@@ -348,7 +368,14 @@ function MachinePage({
           ))}
         </Panel>
         <div className="space-y-5">
-          <Panel title="Coding tools" empty="No tools reported.">
+          <Panel
+            title="Coding tools"
+            more={{
+              label: "All versions",
+              href: factoryPaths.codingTools(organization.slug),
+            }}
+            empty="No tools reported."
+          >
             {runner.harnesses.map((h) => (
               <li
                 className="flex justify-between gap-3 px-3.5 py-2.5 text-[13px]"
@@ -415,14 +442,22 @@ function SignIns({ runnerId }: { runnerId: string }) {
         <ListRow
           key={plan.id}
           title={plan.name}
+          href={
+            paths.settings(organization.slug, "models") +
+            "?" +
+            new URLSearchParams({ plan: plan.id, machine: runnerId }).toString()
+          }
           meta={
             <>
               {s.account && <span>{s.account}</span>}
               {s.until && <span>Expires {absoluteTime(s.until)}</span>}
               {s.problem && <span>{s.problem}</span>}
-              {!s.leaving && (s.state === "ended" || s.state === "none") && (
-                <span>Sign in from Models.</span>
-              )}
+              {plan.settings &&
+                plan.enabled &&
+                !s.leaving &&
+                (s.state === "ended" || s.state === "none") && (
+                  <span>Sign in →</span>
+                )}
             </>
           }
           chips={
