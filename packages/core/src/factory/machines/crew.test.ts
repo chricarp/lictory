@@ -12,6 +12,7 @@ import {
   readWork,
   saveChange,
 } from "@lictory/core/factory/machines/work";
+import { takeEvents } from "@lictory/core/factory/machines/progress";
 import { claim } from "@lictory/core/factory/machines/claim";
 import {
   addAgent,
@@ -20,6 +21,7 @@ import {
   openRequests,
   attemptOf,
   installCodeHost,
+  holds,
   lose,
   removeCodeHost,
   run,
@@ -817,4 +819,61 @@ void test("a lost crew stays stopped on cancellation and when recovery gives up"
       ),
     );
   }
+});
+
+void test("a readopted plan counts the lead without a snapshot and each member once", async () => {
+  const w = await addWorld(db);
+  const { organizationId } = w;
+  const plan = await addConnection(db, w.shop, null, "anthropic-messages", {
+    provider: "plan",
+    secret: null,
+    wires: [],
+    models: [],
+    codingTool: "claude",
+    ownerId: w.owner,
+  });
+  const member = await addAgent(db, organizationId, w.owner, { model: null });
+  await db
+    .update(s.agent)
+    .set({ modelConnectionId: plan, model: null })
+    .where(eq(s.agent.organizationId, organizationId));
+  await db.insert(s.machineSignIn).values({
+    organizationId,
+    connectionId: plan,
+    runnerId: w.first.id,
+    serial: plan,
+    state: "signed_in",
+  });
+  const session = await start(db, w, { way: "crew", crew: [member.id] });
+  const a = await run(db, w.first);
+  const usage = (n: number) => ({
+    inputTokens: n,
+    cachedInputTokens: 1,
+    outputTokens: 2,
+  });
+  const snapshot = (n: number) =>
+    a.say("agent", {
+      ...person("helper"),
+      participantId: member.id,
+      usage: usage(n),
+    });
+  // Totals can reach the API before the same batch's member snapshots.
+  await takeEvents(db, w.first, a.lease, {
+    events: [],
+    usage: { inputTokens: 110, cachedInputTokens: 2, outputTokens: 4 },
+  });
+  await lose(db, a.given.attemptId);
+  assert.deepEqual(await holds(db, w.first, [a.lease]), [true]);
+  await snapshot(10);
+  await lose(db, a.given.attemptId);
+  assert.deepEqual(await holds(db, w.first, [a.lease]), [true]);
+  await snapshot(20);
+  await a.end("completed", {
+    usage: { inputTokens: 120, cachedInputTokens: 2, outputTokens: 4 },
+  });
+  const records = await recordsOf(db, session.id);
+  assert.deepEqual(
+    records.map((r) => r.inputTokens).sort((a, b) => a - b),
+    [21, 101],
+  );
 });

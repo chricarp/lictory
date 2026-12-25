@@ -35,6 +35,12 @@ test("a project administrator configures a repository and replaces a write-only 
   await expect(dialog.getByRole("alert")).toContainText("8 characters");
   await dialog.getByLabel("Secret value").fill("synthetic-value");
   await submit("Add secret");
+  const allow = page.getByRole("switch", {
+    name: "Allow on personal machines",
+  });
+  await expect(allow).not.toBeChecked();
+  await allow.click();
+  await expect(allow).toBeChecked();
   await button("Replace NPM_TOKEN").click();
   await expect(dialog.getByLabel("Secret value")).toHaveValue("");
   await dialog.getByLabel("Secret value").fill("replacement-value");
@@ -46,6 +52,9 @@ test("a project administrator configures a repository and replaces a write-only 
   await page.getByLabel("Repository", { exact: true }).click();
   await page.getByRole("option", { name: "store/client" }).click();
   await expect(page.getByText("No secrets", { exact: true })).toBeVisible();
+  await expect(allow).toBeChecked();
+  await allow.click();
+  await expect(allow).not.toBeChecked();
   await page.getByLabel("Repository", { exact: true }).click();
   await page.getByRole("option", { name: "store/server" }).click();
   await button("Delete NPM_TOKEN").click();

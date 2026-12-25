@@ -110,6 +110,10 @@ export const auditActions = {
     category: "access",
     label: "Took a machine out of service",
   },
+  "factory.approval_changed": {
+    category: "agent",
+    label: "Changed who can approve agent work",
+  },
   "factory.task_limits_changed": {
     category: "agent",
     label: "Changed task limits",

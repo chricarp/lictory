@@ -1,3 +1,4 @@
+import type { SessionUsage } from "@lictory/core/factory/protocol";
 import { sql } from "drizzle-orm";
 import {
   bigint,
@@ -24,7 +25,6 @@ import type {
   ProjectEnvironment,
   ProjectSecretView,
 } from "@lictory/machine-protocol/environment";
-import type { Usage } from "@lictory/machine-protocol/events";
 import type { CodingTool } from "@lictory/machine-protocol/profiles";
 import type { SignInState } from "@lictory/machine-protocol/sign-ins";
 import type { DiffFile, Publication } from "@lictory/machine-protocol/work";
@@ -94,12 +94,13 @@ export const sessionAttempt = pgTable(
     // The plans it uses through its machine's own sign-ins. One attempt at a
     // time has each.
     plans: text("plans").array().notNull().default([]),
-    // A coding tool reports running totals until this attempt settles.
-    reportedUsage: jsonb("reported_usage").$type<Usage>(),
     // The model connection that served it. Null: no agent ran.
     connectionId: text("connection_id"),
     // Only the versions it received may be opened again after a crash.
     secretIds: text("secret_ids").array().notNull().default([]),
+    // Running totals of what the coding tool said, without gateway calls. Kept
+    // after a loss: a machine that returns adds only the difference.
+    reportedUsage: jsonb("reported_usage").$type<SessionUsage>(),
     crewTrouble: jsonb("crew_trouble")
       .$type<Record<string, Wait>>()
       .notNull()

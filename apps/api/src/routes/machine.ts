@@ -297,7 +297,7 @@ export function machineRoutes() {
     "/api/machine/v1/plans",
     limit(8 * 1024),
     by(async (machine) => ({
-      plans: await plansFor(db, machine.organizationId),
+      plans: await plansFor(db, machine),
     })),
   );
 

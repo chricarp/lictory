@@ -194,7 +194,11 @@ export const secretsIn = (value: string) =>
   [...value.matchAll(/\$\{([A-Z_][A-Z0-9_]*)\}/g)].map((m) => m[1]!);
 
 /** What an attempt gets of it. */
+export const withheldNotice =
+  "This project withholds secrets on personal machines. Use a shared machine or ask a project administrator to allow them.";
+
 export const assignedEnvironment = projectEnvironment.extend({
+  secretsWithheld: z.boolean().optional(),
   /** MCP servers that check for themselves what the agent may do, so that no person is asked first. */
   trusted: z.array(slug).default([]),
   secrets: z

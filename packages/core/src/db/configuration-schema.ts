@@ -69,6 +69,9 @@ export const organizationParts = pgTable(
     // resumes (`factory/stop.ts`).
     agentsStoppedAt: timestamp("agents_stopped_at", { withTimezone: true }),
     taskLimits: jsonb("task_limits").$type<TaskLimits>(),
+    independentApproval: boolean("independent_approval")
+      .default(false)
+      .notNull(),
     agentsStoppedBy: text("agents_stopped_by"),
   },
   (t) => [check("organization_parts_one_on", sql`${t.work} or ${t.factory}`)],

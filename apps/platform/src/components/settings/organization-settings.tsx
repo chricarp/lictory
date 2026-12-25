@@ -1,3 +1,4 @@
+import { FactoryApproval } from "./factory-approval";
 import { OrganizationModels } from "@lictory/platform/components/settings/org-models";
 import { OrganizationSpend } from "@lictory/platform/components/settings/org-spend";
 import type { ReactNode } from "react";
@@ -79,6 +80,7 @@ export function OrganizationSettingsSection({ section }: { section: string }) {
       {active === "general" && <OrganizationGeneral />}
       {active === "members" && <People />}
       {active === "projects" && <OrganizationProjects />}
+      {active === "factory" && <FactoryApproval />}
       {active === "security" && (
         <>
           <OrganizationSecurity />

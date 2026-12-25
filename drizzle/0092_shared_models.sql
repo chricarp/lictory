@@ -42,7 +42,7 @@ SELECT organization_id, (created_at AT TIME ZONE 'utc')::date, purpose, project_
 FROM reports GROUP BY 1,2,3,4,5,6,7;
 --> statement-breakpoint
 UPDATE session_attempt t SET reported_usage = jsonb_build_object(
- 'inputTokens',a.usage->t.id->'inputTokens','cachedInputTokens',0,'outputTokens',a.usage->t.id->'outputTokens')
+ 'inputTokens',a.usage->t.id->'inputTokens','outputTokens',a.usage->t.id->'outputTokens','turns',0)
 FROM agent_session a WHERE a.organization_id=t.organization_id AND a.id=t.session_id
  AND a.usage ? t.id AND t.ended_at IS NULL;
 --> statement-breakpoint

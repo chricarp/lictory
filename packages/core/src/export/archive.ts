@@ -185,6 +185,11 @@ const entities: { table: PgTable; omit?: string[] }[] = [
   // host did not take, conversations and files are encrypted or binary, and
   // stay with their session.
   { table: s.sessionAttempt, omit: ["leaseHash", "secretIds"] },
+  { table: s.sessionMember },
+  { table: s.memberWork, omit: ["bundle", "patch", "files"] },
+  { table: s.sessionWork, omit: ["bundle"] },
+  { table: s.sessionConversation, omit: ["archive"] },
+  { table: s.sessionFile, omit: ["content"] },
   { table: s.sessionChange },
   { table: s.codingAgentVersion },
   { table: s.projectEnvironment },
@@ -192,6 +197,7 @@ const entities: { table: PgTable; omit?: string[] }[] = [
   { table: s.modelConnection, omit: ["secret"] },
   { table: s.budget },
   { table: s.usageRecord },
+  { table: s.usageTotal },
   { table: s.invitation },
   { table: s.configurationAudit },
   { table: s.auditEvent },
@@ -308,6 +314,34 @@ function tableRows(
   spec: (typeof entities)[number],
   organizationId: string,
 ) {
+  if (spec.table === s.usageTotal) {
+    // Unlike the other tables, the unique dimensions include nulls. JSON
+    // null sorts consistently on both sides of the page boundary.
+    const u = s.usageTotal;
+    const key = sql`jsonb_build_array(${u.day},${u.projectId},${u.agentId},${u.requestedById},${u.model})`;
+    return keyset<string>(
+      (after) =>
+        tx
+          .select()
+          .from(u)
+          .where(
+            and(
+              eq(u.organizationId, organizationId),
+              after ? sql`${key} > ${after}::jsonb` : undefined,
+            ),
+          )
+          .orderBy(key)
+          .limit(PAGE),
+      (row) =>
+        JSON.stringify([
+          row.day,
+          row.projectId,
+          row.agentId,
+          row.requestedById,
+          row.model,
+        ]),
+    );
+  }
   const columns = getTableColumns(spec.table) as Record<string, PgColumn>;
   const selected = Object.fromEntries(
     Object.entries(columns).filter(([key]) => !spec.omit?.includes(key)),

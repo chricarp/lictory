@@ -34,6 +34,13 @@ the setup command and anyone who can change it with those values.
 **Setup and agent** also lets the agent and every command it runs read the
 secret. Read-only tasks receive no secrets.
 
+By default, personal machines receive no project secrets, even during setup.
+A project administrator can turn on **Allow on personal machines** under
+**Secrets**. This applies to every repository in the project. Anyone who
+controls a personal machine can read the secrets it receives, including
+setup-only values. Turning the setting off stops future deliveries. Replace
+any secret that a machine should no longer have.
+
 Only the name and access are shown after saving. Use **Replace** to enter a
 new value or **Delete** to stop giving it to new tasks. Change any tool that
 uses the secret first.

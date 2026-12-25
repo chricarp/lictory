@@ -439,7 +439,7 @@ async function surroundings(
   session: SessionRow,
   repositoryId: string | undefined,
 ) {
-  const given = await environmentFor(tx, session, repositoryId).catch(
+  const given = await environmentFor(tx, session, repositoryId, by).catch(
     (error) => {
       throw error instanceof DomainError
         ? new Waits(setup(error.message))

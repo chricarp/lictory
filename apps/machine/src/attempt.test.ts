@@ -63,6 +63,7 @@ function attempt(over: {
   environment?: Record<string, string>;
   pass?: string;
   variables?: Assignment["environment"]["variables"];
+  secretsWithheld?: boolean;
   secrets?: Assignment["environment"]["secrets"];
   job?: Partial<Assignment["job"]>;
   agents?: Assignment["agents"];
@@ -165,6 +166,7 @@ function attempt(over: {
         services: [],
         variables: over.variables ?? {},
         secrets: over.secrets ?? [],
+        secretsWithheld: over.secretsWithheld,
         mcpServers: {},
         skills: [],
         image: null,
@@ -180,6 +182,19 @@ function attempt(over: {
     repo,
   };
 }
+
+void test("withheld secrets are explained in activity and on setup failure", async () => {
+  const a = attempt({ setup: "exit 3", secretsWithheld: true });
+  await a.running.run();
+  assert.ok(
+    a.said.some(
+      (e) =>
+        e.type === "status" &&
+        String(e.data.message).includes("personal machines"),
+    ),
+  );
+  assert.match(JSON.stringify(a.ends), /secrets on personal machines/);
+});
 
 void test("a setup command that fails ends the job and shows its output without secrets", async () => {
   const a = attempt({

@@ -886,3 +886,117 @@ void test("a request the provider does not like is the agent's to fix", async ()
   assert.equal(await downUntil(at), null);
   assert.equal(await troubleOf(at), null);
 });
+
+void test("only provider account errors pause a connection for credit", async () => {
+  for (const [wire, vendor, status, error, empty] of [
+    [
+      "anthropic-messages",
+      "anthropic",
+      400,
+      {
+        type: "invalid_request_error",
+        message:
+          "tools.0: Invalid schema for function 'create_billing_invoice'",
+      },
+      false,
+    ],
+    [
+      "anthropic-messages",
+      "anthropic",
+      400,
+      {
+        type: "invalid_request_error",
+        message:
+          "Your credit balance is too low to access the Anthropic API. Please go to Plans & Billing to upgrade or purchase credits.",
+      },
+      true,
+    ],
+    [
+      "anthropic-messages",
+      "anthropic",
+      400,
+      { type: "billing_error", message: "Your account has no funds." },
+      true,
+    ],
+    [
+      "openai-responses",
+      "openai",
+      400,
+      {
+        type: "invalid_request_error",
+        code: "invalid_function_parameters",
+        message: "Invalid schema for 'insufficient_quota'.",
+      },
+      false,
+    ],
+    [
+      "openai-responses",
+      "openai",
+      429,
+      {
+        type: "insufficient_quota",
+        code: "insufficient_quota",
+        message:
+          "You exceeded your current quota, please check your plan and billing details.",
+      },
+      true,
+    ],
+    [
+      "openai-chat",
+      "self-hosted",
+      400,
+      {
+        type: "invalid_request_error",
+        code: "billing_hard_limit_reached",
+        message: "Billing hard limit has been reached.",
+      },
+      true,
+    ],
+    [
+      "openai-chat",
+      "google",
+      400,
+      {
+        code: 400,
+        status: "INVALID_ARGUMENT",
+        message: "Invalid field: billing",
+      },
+      false,
+    ],
+    [
+      "openai-chat",
+      "google",
+      403,
+      {
+        code: 403,
+        status: "PERMISSION_DENIED",
+        details: [
+          {
+            "@type": "type.googleapis.com/google.rpc.ErrorInfo",
+            reason: "BILLING_DISABLED",
+            domain: "googleapis.com",
+          },
+        ],
+      },
+      true,
+    ],
+    [
+      "openai-chat",
+      "google",
+      429,
+      { code: 429, status: "RESOURCE_EXHAUSTED", message: "Quota exceeded" },
+      false,
+    ],
+  ] as const) {
+    const at = await openAt(wire, { connection: { provider: vendor } });
+    provider.answer = json(status, { error });
+    await (await call(at.key, wire)).text();
+    const trouble = await troubleOf(at);
+    assert.equal(
+      trouble?.text.includes("no credit") ?? false,
+      empty,
+      JSON.stringify(error),
+    );
+    if (status === 400 && !empty) assert.equal(await downUntil(at), null);
+  }
+});

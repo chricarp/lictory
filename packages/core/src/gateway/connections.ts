@@ -304,6 +304,12 @@ async function viewsOf(
       signIns:
         row.provider === "plan" && stepsOf(viewer, row).length
           ? machines.flatMap((machine): PlanSignInView[] => {
+              if (
+                row.ownerId &&
+                machine.ownerId &&
+                row.ownerId !== machine.ownerId
+              )
+                return [];
               const found = signIns.find(
                 (x) => x.connectionId === row.id && x.runnerId === machine.id,
               );
@@ -332,7 +338,12 @@ async function viewsOf(
 }
 async function machinesOf(db: Database | Tx, organizationId: string) {
   const rows = await db
-    .select({ id: s.runner.id, name: s.runner.name, report: s.runner.report })
+    .select({
+      id: s.runner.id,
+      name: s.runner.name,
+      report: s.runner.report,
+      ownerId: s.runner.ownerId,
+    })
     .from(s.runner)
     .where(
       and(
@@ -819,7 +830,16 @@ async function forget(tx: Tx, userId: string | null, row: ConnectionRow) {
         eq(s.breaker.key, row.id),
       ),
     );
-  await signOut(tx, row.organizationId, row.id);
+  // A removed connection is unknown on the next heartbeat, which orders
+  // sign-out even if the machine missed the removal.
+  await tx
+    .delete(s.machineSignIn)
+    .where(
+      and(
+        eq(s.machineSignIn.organizationId, row.organizationId),
+        eq(s.machineSignIn.connectionId, row.id),
+      ),
+    );
   await recordAuditEvent(tx, {
     organizationId: row.organizationId,
     actor: userId ? { id: userId } : null,
@@ -857,6 +877,26 @@ export function removeModelConnection(
     return { removed: true as const };
   });
 }
+export async function forgetPersonalConnections(
+  tx: Tx,
+  organizationId: string,
+  userId: string,
+) {
+  const c = s.modelConnection;
+  const rows = await tx
+    .select()
+    .from(c)
+    .where(
+      and(
+        eq(c.organizationId, organizationId),
+        eq(c.ownerId, userId),
+        isNull(c.removedAt),
+      ),
+    )
+    .for("update");
+  for (const row of rows) await forget(tx, null, row);
+}
+
 // Nobody keeps the keys and plans of people who left.
 export async function forgetFormerMembers(
   db: Database,

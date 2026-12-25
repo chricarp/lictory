@@ -544,7 +544,7 @@ const mergeCodePullRequest = defineCapability({
   name: "mergeCodePullRequest",
   decision: true,
   title: "Merge a pull request",
-  description: `Merge a pull request on its code host, only when the person explicitly asked to. \`expectedHeadSha\` is the head commit the person reviewed: the merge is refused if new commits arrived. Lictory also refuses a draft, failing or running checks, requested changes (on the host or in a review recorded in Lictory), conflicts, and a head the host reported no checks for when the work it delivers requires CI in its Definition of Done (getCodePullRequest lists them as mergeBlockers), unless a person merges without checks on its page in Lictory; the host's branch protection applies on top. ${codePullRequest.rule("merge")} Needs “Change properties” in a project the repository serves.`,
+  description: `Merge a pull request on its code host, only when the person explicitly asked to. \`expectedHeadSha\` is the head commit the person reviewed: the merge is refused if new commits arrived. Lictory also refuses a draft, failing or running checks, requested changes (on the host or in a review recorded in Lictory), conflicts, and a head the host reported no checks for when the work it delivers requires CI in its Definition of Done (getCodePullRequest lists them as mergeBlockers), unless a person merges without checks on its page in Lictory; the host's branch protection applies on top. Where the organization requires independent approval of agent work, a person who did not start or steer the agent must approve this commit in Lictory. Only someone who meets the same condition can merge it. ${codePullRequest.rule("merge")} Needs “Change properties” in a project the repository serves.`,
   kind: "command",
   surfaces: everywhere,
   external: true,
@@ -602,7 +602,7 @@ const setCodePullRequestState = defineCapability({
 const reviewCodePullRequest = defineCapability({
   name: "reviewCodePullRequest",
   title: "Review a pull request",
-  description: `Record your review of a pull request's head commit in Lictory: \`approve\` or \`request_changes\`, with a body saying what you checked. The review belongs to that commit: new commits need a new review, and \`expectedHeadSha\` (the head you read) refuses the review if it moved. The project's Definition of Done counts the reviewer agent's approval of the head (or any approval when the policy names no reviewer agent). A comment on the host shows the verdict, signed. An agent never reviews its own pull request. ${codePullRequest.rule("review")} Needs “Change properties” in a project the repository serves.`,
+  description: `Record your review of a pull request's head commit in Lictory: \`approve\` or \`request_changes\`, with a body saying what you checked. The review belongs to that commit: new commits need a new review, and \`expectedHeadSha\` (the head you read) refuses the review if it moved. The project's Definition of Done counts the reviewer agent's approval of the head (or any approval when the policy names no reviewer agent). A comment on the host shows the verdict, signed. An agent never reviews its own pull request. Where the organization requires independent approval of agent work, only a person who did not start or steer the agent can approve it. ${codePullRequest.rule("review")} Needs “Change properties” in a project the repository serves.`,
   kind: "command",
   surfaces: everywhere,
   external: true,

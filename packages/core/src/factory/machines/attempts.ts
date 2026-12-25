@@ -10,7 +10,7 @@ import {
   type Attempt,
 } from "@lictory/core/factory/machines/base";
 import { stopMembers, membersOf } from "@lictory/core/factory/machines/members";
-
+import type { SessionUsage } from "@lictory/core/factory/protocol";
 import { signalFactory } from "@lictory/core/factory/signals";
 import {
   expireApprovals,
@@ -20,8 +20,9 @@ import {
 } from "@lictory/core/factory/store";
 import { endProbe } from "@lictory/core/gateway/breaker";
 import { revokeModelAccess } from "@lictory/core/gateway/grant";
-import { recordReportedUsage } from "@lictory/core/gateway/usage";
+import { attemptUsage, recordReportedUsage } from "@lictory/core/gateway/usage";
 import type { Cause } from "@lictory/machine-protocol/causes";
+import type { Usage } from "@lictory/machine-protocol/events";
 
 // What a session on a machine shares with every other session: its attempt
 // ends, and people's words wait for their turn. Only the parts that
@@ -260,7 +261,7 @@ export async function endAttempt(
   await stopMembers(tx, session, held.id, state === "lost");
   await tx
     .update(s.sessionAttempt)
-    .set({ state, error, cause, reportedUsage: null, endedAt: sql`now()` })
+    .set({ state, error, cause, endedAt: sql`now()` })
     .where(and(liveOf(session), eq(s.sessionAttempt.id, held.id)));
   // The gateway serves live attempts only. The keys of a lost one stay for a
   // machine that comes back with it.
@@ -277,9 +278,17 @@ export async function endAttempt(
     organizationId: session.organizationId,
     sessionId: session.id,
   });
-
-  if (held.plans.length && session.agentCount) {
-    let reported = false;
+  const by = {
+    organizationId: session.organizationId,
+    projectId: session.projectId,
+    sessionId: session.id,
+    agentId: session.agentId,
+    requestedById: session.requestedById,
+    attemptId: held.id,
+    connectionId: held.connectionId,
+  };
+  if (held.plans.length) {
+    let lead: (SessionUsage & { estimated?: boolean }) | undefined;
     for (const { data } of await membersOf(tx, session)) {
       const { usage, participantId } = data;
       const connectionId = participantId
@@ -287,50 +296,86 @@ export async function endAttempt(
         : held.connectionId;
       if (!usage || !connectionId || !held.plans.includes(connectionId))
         continue;
-      const by = {
-        participantId,
-        organizationId: session.organizationId,
-        projectId: session.projectId,
-        sessionId: session.id,
-        agentId:
-          participantId && session.crew.includes(participantId)
-            ? participantId
-            : session.agentId,
-        requestedById: session.requestedById,
-        attemptId: held.id,
-        connectionId,
-      };
       const measured = {
-        inputTokens: usage.inputTokens + usage.cachedInputTokens,
-        outputTokens: usage.outputTokens,
-        turns: 0,
+        ...machineUsage(usage),
         ...(data.model && { model: data.model }),
       };
-      await recordReportedUsage(tx, by, measured, data.id);
-      reported = true;
+      if (data.kind === "lead") {
+        lead = measured;
+        continue;
+      }
+      await recordReportedUsage(
+        tx,
+        {
+          ...by,
+          participantId,
+          connectionId,
+          agentId:
+            participantId && session.crew.includes(participantId)
+              ? participantId
+              : session.agentId,
+        },
+        measured,
+        data.id,
+      );
     }
-    if (reported) return { workingCount: 0 };
+    // The total includes all unmetered threads. A member snapshot can
+    // arrive after that total, even on the next adoption of the lease.
+    if (held.connectionId && held.plans.includes(held.connectionId)) {
+      const all = held.reportedUsage;
+      if (all) {
+        const members = await attemptUsage(
+          tx,
+          session.organizationId,
+          held.id,
+          "members",
+        );
+        const inputTokens = all.inputTokens - (members?.inputTokens ?? 0);
+        const outputTokens = all.outputTokens - (members?.outputTokens ?? 0);
+        if (
+          !lead ||
+          inputTokens > lead.inputTokens ||
+          outputTokens > lead.outputTokens
+        )
+          lead = {
+            ...lead,
+            inputTokens: Math.max(inputTokens, lead?.inputTokens ?? 0),
+            outputTokens: Math.max(outputTokens, lead?.outputTokens ?? 0),
+            turns: 0,
+            estimated: true,
+          };
+      }
+      if (lead) await recordReportedUsage(tx, by, lead, null);
+    }
+  } else if (held.reportedUsage) {
+    await recordReportedUsage(tx, by, held.reportedUsage);
   }
-  const said = held.reportedUsage;
-  if (said)
-    await recordReportedUsage(
-      tx,
-      {
-        organizationId: session.organizationId,
-        projectId: session.projectId,
-        agentId: session.agentId,
-        sessionId: session.id,
-        attemptId: held.id,
-        connectionId: held.plans[0] ?? null,
-        requestedById: session.requestedById,
-      },
-      {
-        inputTokens: said.inputTokens + said.cachedInputTokens,
-        outputTokens: said.outputTokens,
-        turns: 0,
-      },
-    );
   return { workingCount: 0 };
+}
+
+const machineUsage = (usage: Usage) => ({
+  inputTokens: usage.inputTokens + usage.cachedInputTokens,
+  outputTokens: usage.outputTokens,
+  turns: 0,
+});
+
+// Reports are cumulative, and a delayed one never rolls back a newer one.
+export function reportedUsage(
+  held: Pick<Attempt, "reportedUsage">,
+  usage: Usage,
+): SessionUsage {
+  const total = machineUsage(usage);
+  return {
+    ...total,
+    inputTokens: Math.max(
+      total.inputTokens,
+      held.reportedUsage?.inputTokens ?? 0,
+    ),
+    outputTokens: Math.max(
+      total.outputTokens,
+      held.reportedUsage?.outputTokens ?? 0,
+    ),
+  };
 }
 
 // Takes a session away from its agent. The agent stops at once and has no

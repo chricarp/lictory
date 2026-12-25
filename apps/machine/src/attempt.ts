@@ -2,7 +2,10 @@ import { readFile, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { setTimeout as sleep } from "node:timers/promises";
 import type { Cause } from "@lictory/machine-protocol/causes";
-import { assignedEnvironment } from "@lictory/machine-protocol/environment";
+import {
+  assignedEnvironment,
+  withheldNotice,
+} from "@lictory/machine-protocol/environment";
 import { isCheck } from "@lictory/machine-protocol/evidence";
 import { storable } from "@lictory/machine-protocol/events";
 import { fileLinks } from "@lictory/machine-protocol/files";
@@ -879,6 +882,8 @@ export class Attempt {
       ...(start.start === repository.resumeSha && { resumeSha: start.start }),
     });
 
+    if (environment.secretsWithheld)
+      this.#outbox.add("status", { phase: "setup", message: withheldNotice });
     const { setupCommand } = repository;
     const setupOnly = environment.secrets.filter((s) => s.scope === "setup");
     // The same value under a name the agent may read is no secret from it.
@@ -1175,7 +1180,7 @@ export class Attempt {
         status: "failed",
       });
       return new JobError(
-        `The project's setup command ${why}. Its output is in the log.`,
+        `The project's setup command ${why}. Its output is in the log.${environment.secretsWithheld ? " " + withheldNotice : ""}`,
       );
     };
     const result = await sandbox

@@ -2399,6 +2399,9 @@ async function requestAutopilotMerge(
         reason:
           "The administrator who set Autopilot no longer administers this project. A project administrator saves the autonomy policy again to confirm it.",
       };
+  // An approval may still arrive for this commit. A recorded refusal would
+  // prevent Autopilot from reconsidering it until the next push.
+  if (!result.requested && result.waitingForApproval) return 0;
   await tx.insert(s.autopilotMerge).values({
     organizationId,
     projectId: entity.projectId,
