@@ -13,6 +13,7 @@ import {
   linkedProjectIds,
 } from "@lictory/core/code/access";
 import { createConnections } from "@lictory/core/code/connections";
+import { sampleFiles } from "@lictory/core/code/sample-files";
 import { mergeBlockers } from "@lictory/core/code/merge-rules";
 import type {
   CodeMergeMethod,
@@ -80,7 +81,7 @@ export type PullRequestEvidence = {
   agentId: string | null;
   agentSessionId: string | null;
   mergeable: boolean | null;
-  connectionId: string;
+  connectionId: string | null;
   checks: CheckEvidence;
   // For a head with no reported check: whether its repository ever reported
   // one, and who merged it without.
@@ -126,7 +127,7 @@ function claimsEvidence(
   context: {
     reviews: (typeof s.codeReview.$inferSelect)[];
     identities: Map<string, string>;
-    connectionId: string;
+    connectionId: string | null;
   },
 ): CodePullRequestEvidence {
   const lictory = context.reviews
@@ -281,7 +282,7 @@ export function createCodeEvidence(db: Database | Tx) {
     organizationId: string,
     prs: (typeof s.codePullRequest.$inferSelect & {
       repositoryFullName: string;
-      connectionId: string;
+      connectionId: string | null;
     })[],
   ): Promise<PullRequestEvidence[]> => {
     const checks = await checksFor(
@@ -381,6 +382,28 @@ export function createCodeEvidence(db: Database | Tx) {
       );
     },
 
+    async manualOnly(tx: Tx, organizationId: string, projectId: string) {
+      const link = s.codeRepositoryProject,
+        repo = s.codeRepository;
+      const [held] = await tx
+        .select({ id: repo.id })
+        .from(link)
+        .innerJoin(
+          repo,
+          and(
+            eq(repo.id, link.repositoryId),
+            eq(repo.organizationId, organizationId),
+          ),
+        )
+        .where(
+          and(
+            eq(link.organizationId, organizationId),
+            eq(link.projectId, projectId),
+            isNull(repo.connectionId),
+          ),
+        );
+      return !!held;
+    },
     // The Definition of Done's port (claims/ports.ts): every item's
     // currently linked pull requests, in the claims transaction.
     async evidence(
@@ -402,9 +425,28 @@ export function createCodeEvidence(db: Database | Tx) {
         )
         .limit(1);
       if (!connection) {
+        const r = s.codeRepository,
+          l = s.codeWorkLink;
+        const held = await tx
+          .selectDistinct({ id: l.workItemId })
+          .from(l)
+          .innerJoin(
+            r,
+            and(eq(r.organizationId, organizationId), eq(r.id, l.repositoryId)),
+          )
+          .where(
+            and(
+              eq(l.organizationId, organizationId),
+              inArray(l.workItemId, workItemIds),
+              eq(l.target, "pull_request"),
+              isNull(l.unlinkedAt),
+              isNull(r.connectionId),
+            ),
+          );
         for (const id of workItemIds)
           result.set(id, { connected: false, explanation: noConnection });
-        return result;
+        workItemIds = held.map((row) => row.id);
+        if (!workItemIds.length) return result;
       }
       const perItem = new Map<string, PullRequestEvidence[]>();
       for (const id of workItemIds)
@@ -705,7 +747,7 @@ export async function chooseSessionRepository(
         webUrl: s.codeRepository.webUrl,
       })
       .from(s.codeRepository)
-      .innerJoin(
+      .leftJoin(
         s.codeConnection,
         and(
           eq(s.codeConnection.organizationId, s.codeRepository.organizationId),
@@ -743,7 +785,7 @@ export async function chooseSessionRepository(
         eq(s.codeRepository.id, s.codeRepositoryProject.repositoryId),
       ),
     )
-    .innerJoin(
+    .leftJoin(
       s.codeConnection,
       and(
         eq(s.codeConnection.organizationId, s.codeRepository.organizationId),
@@ -796,6 +838,8 @@ export async function sessionRepository(
       id: s.codeRepository.id,
       cloneUrl: s.codeRepository.cloneUrl,
       defaultBranch: s.codeRepository.defaultBranch,
+      connectionId: s.codeRepository.connectionId,
+      head: s.codeRepository.defaultBranchHeadSha,
     })
     .from(s.codeRepository)
     .where(
@@ -804,7 +848,20 @@ export async function sessionRepository(
         eq(s.codeRepository.id, id),
       ),
     );
-  return row ?? null;
+  return row
+    ? {
+        id: row.id,
+        cloneUrl: row.cloneUrl,
+        defaultBranch: row.defaultBranch,
+        ...(!row.connectionId && {
+          held: {
+            head: row.head,
+            ...(!row.head && { seed: sampleFiles }),
+            checkCommand: "node --test",
+          },
+        }),
+      }
+    : null;
 }
 
 // The repository a project works in when it has exactly one linked (on a
@@ -827,7 +884,7 @@ export async function onlyProjectRepository(
         eq(s.codeRepository.id, s.codeRepositoryProject.repositoryId),
       ),
     )
-    .innerJoin(
+    .leftJoin(
       s.codeConnection,
       and(
         eq(s.codeConnection.organizationId, s.codeRepository.organizationId),
@@ -875,7 +932,7 @@ export async function repositoryNamedIn(
       fullName: s.codeRepository.fullName,
     })
     .from(s.codeRepository)
-    .innerJoin(
+    .leftJoin(
       s.codeConnection,
       and(
         eq(s.codeConnection.organizationId, s.codeRepository.organizationId),

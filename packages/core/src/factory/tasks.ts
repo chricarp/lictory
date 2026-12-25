@@ -223,7 +223,7 @@ async function taskProject(tx: Tx, input: StartTaskInput) {
 }
 
 // The plain type and the in-progress status a task gets in its project.
-async function taskPlace(
+export async function taskPlace(
   tx: Tx,
   organizationId: string,
   projectId: string,

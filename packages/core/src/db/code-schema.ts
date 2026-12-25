@@ -124,7 +124,7 @@ export const codeRepository = pgTable(
   {
     id: id(),
     organizationId: organizationId(),
-    connectionId: text("connection_id").notNull(),
+    connectionId: text("connection_id"),
     // The host's stable id (GitHub node-independent numeric id, GitLab
     // project id, Bitbucket UUID).
     externalId: text("external_id").notNull(),
@@ -539,7 +539,7 @@ export const codeWrite = pgTable(
   {
     id: id(),
     organizationId: organizationId(),
-    connectionId: text("connection_id").notNull(),
+    connectionId: text("connection_id"),
     repositoryId: text("repository_id").notNull(),
     kind: codeWriteKind("kind").notNull(),
     payload: jsonb("payload").$type<Record<string, unknown>>().notNull(),

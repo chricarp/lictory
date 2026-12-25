@@ -51,7 +51,10 @@ import { expire, KEPT_DAYS } from "@lictory/machine/state";
 
 /** How many paths one change may touch. Lictory checks each against the project's protected paths. */
 const MAX_FILES = 3000;
+// Worktrees share refs. The last crew checkpoint runs after the lead's
+// final snapshot and must leave the lead's publication ref intact.
 const OUT = "refs/machine/out";
+const MEMBER_OUT = "refs/machine/member-out";
 const DRAFT = `Work in progress\n\n${UNCOMMITTED}`;
 
 /** Runs in the sandbox, as the agent would, so the repository's own configuration can do no more than the agent. */
@@ -268,7 +271,7 @@ fi
 if [ "$tree" != "$(git rev-parse "$out^{tree}")" ]; then
   out=$(printf '%s\\n' "$1" | git -c commit.gpgSign=false commit-tree "$tree" -p "$out")
 fi
-git update-ref ${OUT} "$out"
+git update-ref "$5" "$out"
 if [ -n "$2" ]; then
   git -c core.hooksPath=/dev/null update-ref HEAD "$out"
   git update-ref --no-deref refs/machine/parent "$out"
@@ -337,6 +340,7 @@ export async function chooseStart(
 
 export type Pushed = { branch: string; headSha: string; files: string[] };
 export type Outcome = {
+  machineCheck?: { head: string; passed: boolean };
   mergedTaskHeads?: string[];
   publication: Publication;
   pushed: Pushed | null;
@@ -351,6 +355,7 @@ export type Keeper = {
   get(
     file: string,
     member?: { id: string; generation: number },
+    main?: boolean,
   ): Promise<unknown>;
   /** Which of these jobs are over. */
   ended(jobs: string[]): Promise<string[]>;
@@ -564,7 +569,10 @@ export class Workspace {
       this.#work.repository;
     const [base, own] = [`refs/heads/${baseBranch}`, `refs/heads/${branch}`];
     const mirror = this.#mirror;
-    const host = await this.#host("read");
+    const { held } = this.#work.repository;
+    const host = held
+      ? { url: "", credential: null }
+      : await this.#host("read");
     const merged = `refs/heads/${this.#work.repository.setupBranch ?? baseBranch}`;
     const tasks = (this.#work.repository.tasks ?? []).map((t) => ({
       ...t,
@@ -578,7 +586,12 @@ export class Workspace {
       ...tasks.map((t) => t.from),
       ...(resumeRef ? [resumeRef] : []),
     ];
-    const { defaultBranch, refs } = await mirror.look(host, names, signal);
+    const { defaultBranch, refs } = held
+      ? {
+          defaultBranch: baseBranch,
+          refs: new Map([[base, held.head ?? "seed"]]),
+        }
+      : await mirror.look(host, names, signal);
     if (
       !this.#work.job.readOnly &&
       (branch === baseBranch || branch === defaultBranch)
@@ -607,15 +620,26 @@ export class Workspace {
       ...tasks.filter((t) => refs.get(t.from) === t.head),
       ...(intact ? [{ from: resumeRef, name: "resume" }] : []),
     ].filter((r) => refs.has(r.from));
-    await mirror.fetch(
-      host,
-      [
-        ...wanted.map((r) => ({ from: r.from, to: `${this.#ours}/${r.name}` })),
-        { from: "refs/tags/*", to: `${this.#ours}/tags/*` },
-      ],
-      sample,
-      signal,
-    );
+    if (held) {
+      const initial = await mirror.beginHeld(held.seed);
+      const ref = this.#ours + "/base";
+      if (initial) await mirror.point(ref, initial);
+      else if (held.head)
+        await this.#fromLictory(host, held.head, signal, undefined, true);
+      else throw new JobError("No branch to start from. Start the task again.");
+    } else
+      await mirror.fetch(
+        host,
+        [
+          ...wanted.map((r) => ({
+            from: r.from,
+            to: `${this.#ours}/${r.name}`,
+          })),
+          { from: "refs/tags/*", to: `${this.#ours}/tags/*` },
+        ],
+        sample,
+        signal,
+      );
     this.#version = mirror.version;
     const found = wanted.map((r) => r.name);
     const at = async (name: string) =>
@@ -685,7 +709,9 @@ export class Workspace {
     const { baseSha } = this.#work.repository;
     const tip = (await at("base"))!;
     const pinned =
-      !!baseSha && (await mirror.contains(tip, baseSha).catch(() => false));
+      !held &&
+      !!baseSha &&
+      (await mirror.contains(tip, baseSha).catch(() => false));
     const start = await chooseStart(mirror, {
       base: pinned ? baseSha : tip,
       branch: now,
@@ -704,7 +730,7 @@ export class Workspace {
         "The review commit is no longer on the branch. Refresh the change and run a new review.",
       );
     this.#start = start;
-    this.#own = await at("own");
+    this.#own = held ? tip : await at("own");
     if (this.#guarded && start.start !== this.#own) this.#under = this.#own;
     this.#sent.push(start.base);
     if (start.branch) this.#sent.push(start.branch);
@@ -816,12 +842,13 @@ export class Workspace {
     sha: string,
     signal: AbortSignal,
     member?: { id: string; generation: number },
+    main = false,
   ): Promise<void> {
     // Beside the copy, which another job may make again meanwhile.
     const file = `${this.#mirror.dir}.${randomUUID()}`;
     try {
-      await this.#keeper.get(file, member);
-      const ref = `${this.#ours}/${member ? this.#memberName(member.id) : "resume"}`;
+      await this.#keeper.get(file, member, main);
+      const ref = `${this.#ours}/${member ? this.#memberName(member.id) : main ? "base" : "resume"}`;
       if ((await stat(file)).size)
         await this.#mirror.receive(host, file, sha, ref, signal);
       else
@@ -1235,7 +1262,7 @@ export class Workspace {
         to,
         this.#signal,
       );
-    const taken = await take(OUT, ref);
+    const taken = await take(member ? MEMBER_OUT : OUT, ref);
     const known = [base, branch, start, earlier].filter((s) => s !== null);
     const { version } = this.#mirror;
     if (version !== this.#version) {
@@ -1281,6 +1308,7 @@ export class Workspace {
           final,
           baseBranch,
           this.#work.repository.shared ? this.#start!.branch! : "",
+          OUT,
         ])
       ).split("\n");
     } catch (error) {
@@ -1492,7 +1520,7 @@ export class Workspace {
        cd "$1"; shift
        branch=$(git branch --show-current); printf 'branch %s\\n' "$branch"
        ` + COMMIT,
-      [tree.path, DRAFT, "", this.#work.repository.baseBranch, ""],
+      [tree.path, DRAFT, "", this.#work.repository.baseBranch, "", MEMBER_OUT],
     );
     if (!result) {
       if (last) {
@@ -1631,7 +1659,12 @@ export class Workspace {
     // Git cannot bundle an empty range. Supersede the old bundle with the exact ancestor instead.
     if (await this.#mirror.contains(base, sha))
       await writeFile(file, "", { mode: 0o600 });
-    else await this.#mirror.save(`${this.#ours}/${name}`, base, file);
+    else
+      await this.#mirror.save(
+        `${this.#ours}/${name}`,
+        this.#work.repository.held ? null : base,
+        file,
+      );
     const unsent = await this.#mirror.pointers(sha, this.#sent);
     for (const object of unsent) {
       const content = await this.#largeFile(object);
@@ -1721,6 +1754,54 @@ export class Workspace {
     if (patchOnly) {
       // An earlier attempt may have left a change, which people must not take for this one.
       if (!files.length && !resumeSha) return { publication: "none", ...none };
+      if (files.length && this.#work.repository.held) {
+        if (fork !== base)
+          throw new JobError(
+            "Main changed. Merge origin/main and run the tests again.",
+          );
+        const { checkCommand } = this.#work.repository.held;
+        if (!this.#sandbox)
+          throw new JobError("Start a task to run the checks.");
+        await this.#keep(headSha, "head");
+        // Test a clean checkout from the supervisor's bundle, independent
+        // of the agent's working tree, ignored files and Git configuration.
+        const { stream, done } = mirror.bundle(this.#ours, this.#signal);
+        const result = await this.#sandbox.run(
+          [
+            "sh",
+            "-ec",
+            `dir=$(mktemp -d)
+trap 'rm -rf "$dir"' EXIT
+cd "$dir"
+cat > repo.bundle
+git init -q tree
+cd tree
+git fetch -q ../repo.bundle "+$1/head:refs/machine/test"
+test "$(git rev-parse refs/machine/test)" = "$2"
+git checkout -q --detach "$2"
+timeout 60 sh -ec "$3"`,
+            "sh",
+            this.#ours,
+            headSha,
+            checkCommand,
+          ],
+          { stdin: stream, signal: this.#signal, timeoutMs: 90000 },
+        );
+        await done;
+        const passed = result.code === 0;
+        this.#report(
+          checkCommand +
+            (passed ? " passed" : " failed") +
+            " on " +
+            headSha.slice(0, 7),
+        );
+        return {
+          publication: "updated",
+          machineCheck: { head: headSha, passed },
+          headSha,
+          pushed: { branch: this.#work.repository.branch, headSha, files },
+        };
+      }
       if (files.length && this.#sandbox) await this.#keep(headSha, "head");
       await this.#sayNames(headSha);
       return {

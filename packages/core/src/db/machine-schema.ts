@@ -28,7 +28,10 @@ import type { CodingTool } from "@lictory/machine-protocol/profiles";
 import type { SignInState } from "@lictory/machine-protocol/sign-ins";
 import type { DiffFile, Publication } from "@lictory/machine-protocol/work";
 import { organization, user } from "@lictory/core/db/auth-schema";
-import { codeRepositoryProject } from "@lictory/core/db/code-schema";
+import {
+  codeRepository,
+  codeRepositoryProject,
+} from "@lictory/core/db/code-schema";
 import { project } from "@lictory/core/db/domain-schema";
 import {
   agent,
@@ -198,6 +201,29 @@ export const memberWork = pgTable(
     primaryKey({
       columns: [t.organizationId, t.sessionId, t.generation, t.memberId],
     }),
+  ],
+);
+
+// Full history of each published change in a repository with no code host.
+// The default branch points at one of these commits. A checkpoint may
+// expire or be overwritten without changing the commit under review.
+export const codeBundle = pgTable(
+  "code_bundle",
+  {
+    organizationId: org(),
+    repositoryId: text("repository_id").notNull(),
+    head: text("head").notNull(),
+    base: text("base").notNull(),
+    bundle: bytea("bundle").notNull(),
+    files: jsonb("files").$type<DiffFile[]>().notNull(),
+    passed: boolean("passed").notNull(),
+  },
+  (t) => [
+    primaryKey({ columns: [t.organizationId, t.repositoryId, t.head] }),
+    foreignKey({
+      columns: [t.organizationId, t.repositoryId],
+      foreignColumns: [codeRepository.organizationId, codeRepository.id],
+    }).onDelete("cascade"),
   ],
 );
 

@@ -245,8 +245,8 @@ export class LictoryClient {
           anything,
           { signal, timeoutMs: 10 * 60_000, retry: !about.member },
         ),
-      keptWork: (member?: { id: string; generation: number }) =>
-        post("work/read", { member }, z.instanceof(Buffer), {
+      keptWork: (member?: { id: string; generation: number }, main?: boolean) =>
+        post("work/read", { member, main }, z.instanceof(Buffer), {
           retry: !member,
           timeoutMs: 10 * 60_000,
         }),

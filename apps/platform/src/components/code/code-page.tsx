@@ -97,7 +97,7 @@ export function CodePage() {
       : searchParams.get("tab") === "repositories"
         ? "repositories"
         : "pull-requests";
-  const { connections, complete } = useCodeHosts();
+  const { connections, repositories, complete } = useCodeHosts();
   const phone = usePhone();
   const header = (tabs?: React.ReactNode) => (
     <PageHeader
@@ -117,7 +117,7 @@ export function CodePage() {
       }
     />
   );
-  if (complete && connections.length === 0)
+  if (complete && connections.length === 0 && !repositories.length)
     return (
       <div className="flex h-full flex-col">
         {/* The page keeps its heading before a host is connected, like every
@@ -639,6 +639,15 @@ function RepositoryRow({
   const { organization, projects, isAdmin, capabilitiesIn } = useWorkspace();
   const canRefresh =
     isAdmin || r.projectIds.some((id) => capabilitiesIn(id).changeProperties);
+  if (r.provider === "lictory")
+    return (
+      <li className="px-4 py-3 text-[13px]">
+        <p className="font-medium">{r.fullName}</p>
+        <p className="mt-1 text-xs text-muted-foreground">
+          Kept in Lictory · Tested on your machine
+        </p>
+      </li>
+    );
   const host = providerLabels[r.provider];
   const refresh = async () => {
     try {

@@ -16,7 +16,11 @@ import {
 } from "@ui-sdk/react/collapsible";
 import { callCapability } from "@lictory/core/capabilities/client";
 import type { CodePullRequestEntity } from "@lictory/core/code/entities";
-import { mergeBlockers, reviewState } from "@lictory/core/code/merge-rules";
+import {
+  approvalNeeded,
+  mergeBlockers,
+  reviewState,
+} from "@lictory/core/code/merge-rules";
 import { codePullRequest } from "@lictory/core/contracts/state-machines";
 import { byType, relativeTime } from "@lictory/core/lib/work-items";
 import { Button } from "@lictory/ui/button";
@@ -390,7 +394,10 @@ export function Merge({
   // A missing check is no evidence. A person may merge all the same, in
   // words that say so.
   const withoutChecks = pr.checks.state === "none";
-  const blockers = mergeBlockers({ ...pr, withoutChecks });
+  const held = pr.provider === "lictory";
+  const blockers = mergeBlockers({ ...pr, withoutChecks }).filter(
+    (b) => b !== approvalNeeded,
+  );
   const reportsChecks =
     repositories.find((r) => r.id === pr.repositoryId)?.reportsChecks ?? false;
   const approve = canWork && codePullRequest.allows(pr.state, "review") && (
@@ -415,7 +422,7 @@ export function Merge({
     memberName,
     reportsChecks,
     loginName,
-    approve || undefined,
+    (!held && approve) || undefined,
   );
   const agentApprovals = pr.reviews.filter(
     (r) => r.current && r.decision === "approve",
@@ -494,18 +501,28 @@ export function Merge({
         target={pr.baseBranch}
         requirements={rows}
         blocked={blockers.length > 0}
-        ready={withoutChecks ? "Ready to merge without checks" : undefined}
+        ready={
+          held
+            ? "Ready for your approval"
+            : withoutChecks
+              ? "Ready to merge without checks"
+              : undefined
+        }
         readySummary={
-          withoutChecks
-            ? `Nothing blocks merging into ${pr.baseBranch}, and nothing proves it works.`
-            : readySummary(rows, pr.baseBranch, agentsOnly)
+          held
+            ? "Approval adds this exact change to the project."
+            : withoutChecks
+              ? `Nothing blocks merging into ${pr.baseBranch}, and nothing proves it works.`
+              : readySummary(rows, pr.baseBranch, agentsOnly)
         }
         before={autopilot && <AutopilotWaits pr={pr} />}
         noteId={noteId}
         note={
           !canWork ? (
             "Merging here needs “Change properties” in a project this repository serves."
-          ) : confirming ? (
+          ) : held && blockers.length ? (
+            blockers[0]
+          ) : confirming && !held ? (
             <>
               <span className="font-medium text-foreground">
                 Merge exactly {shortSha(pr.headSha)}
@@ -520,7 +537,25 @@ export function Merge({
           ) : undefined
         }
         action={
-          canWork && (
+          canWork &&
+          (held ? (
+            <Button
+              disabled={!seen || !!blockers.length || merging || confirming}
+              onClick={async () => {
+                setConfirming(true);
+                if (
+                  await call("reviewCodePullRequest", {
+                    decision: "approve",
+                    expectedHeadSha: seen,
+                  })
+                )
+                  await call("mergeCodePullRequest", { expectedHeadSha: seen });
+                setConfirming(false);
+              }}
+            >
+              Approve and merge
+            </Button>
+          ) : (
             <>
               <DropdownSelect
                 aria-label="Merge method"
@@ -584,7 +619,7 @@ export function Merge({
                 </Button>
               )}
             </>
-          )
+          ))
         }
       />
       {error && (

@@ -411,7 +411,7 @@ export function machineRoutes() {
     "/api/machine/v1/attempts/:id/work/read",
     limit(8 * 1024),
     held(workReadRequest, (machine, lease, body) =>
-      readWork(db, machine, lease, body.member),
+      readWork(db, machine, lease, body.member, body.main),
     ),
   );
   // The agent's own files of its conversation.

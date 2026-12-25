@@ -1,4 +1,4 @@
-import { mergeBlockers } from "@lictory/core/code/merge-rules";
+import { approvalNeeded, mergeBlockers } from "@lictory/core/code/merge-rules";
 import type { AutonomyLevel } from "@lictory/core/claims/contracts";
 import type { CodePullRequestEntity } from "@lictory/core/code/entities";
 
@@ -104,8 +104,12 @@ export function codePullRequestAttention<PR extends CodePullRequestCandidate>({
     );
     if (!ownsAgent && !inBuildWhereCanMerge) continue;
 
-    if (pr.checks.state !== "success") continue;
-    if (mergeBlockers(pr).length > 0) continue;
+    const blockers = mergeBlockers(pr);
+    if (blockers.includes(approvalNeeded)) {
+      out.push({ pullRequest: pr, reason: "review_requested" });
+      continue;
+    }
+    if (pr.checks.state !== "success" || blockers.length) continue;
 
     out.push({ pullRequest: pr, reason: "ready_to_merge" });
   }

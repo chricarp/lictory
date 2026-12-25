@@ -1,15 +1,38 @@
 ---
 title: Only the Factory
-description: Connect a repository, a model and a machine, give it a task, and approve or send back what it changed.
+description: Give an agent a task on a sample project or in your own repository. Review the change and approve it or send it back.
 ---
 
 Use this path when you have work for coding agents and want to stay in charge
 of what they change. In setup, choose **Factory** and leave **Work & Spaces**
 off.
 
-You need a [Linux machine](/factory/machines), a model connection for the
-coding agent and a repository on GitHub, GitLab or Bitbucket. Connect a
-provider with an API key or sign in to a coding plan on the machine.
+Start with one [Linux machine](/factory/machines) and one [model](/factory/models).
+Connect a provider with an API key or sign in to a coding plan on the machine.
+
+## Try a sample project
+
+On **Home**, choose **Try it on a sample project**. Daylight is a small
+walk planner with a failing test. Creating it uses no model time. When you
+choose **Start**, your usual model rates or plan limits apply.
+
+1. Start **Fix the failing test** and watch the agent in **Activity**.
+2. Open **Changes**. Read the diff and the result of the tests your machine ran.
+   If the agent shared a screenshot, you’ll see it here too. Select lines to
+   send feedback or choose **Approve and merge**.
+3. Return to **Home**. Have a second agent review a golden hour reminder, or
+   compare two designs for a daylight meter. Both agents can use the same model.
+
+Lictory keeps the approved code, so you can switch machines between tasks.
+If two tasks start together, send the second change back to include the first
+and rerun the tests before approving it.
+
+Choose **Connect your own code** when you're ready. **Remove sample** deletes
+Daylight, its tasks, sessions and code. Audit and usage records stay.
+
+## Work in your own repository
+
+Use a repository on GitHub, GitLab or Bitbucket.
 
 <Steps>
 <Step>

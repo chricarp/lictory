@@ -687,7 +687,8 @@ async function mergedPull(
       by: ` by ${name}${sent.via ? ` via ${sent.via}` : ""}`,
     };
   }
-  if (!pull.mergedByLogin) return { number: pull.number, by: "" };
+  if (!pull.mergedByLogin || !pull.connectionId)
+    return { number: pull.number, by: "" };
   const [linked] = await tx
     .select({ name: s.user.name })
     .from(s.codeHostIdentity)

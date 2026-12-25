@@ -45,8 +45,8 @@ export type CodeRepositoryEntity = {
   type: "codeRepository";
   id: string;
   organizationId: string;
-  connectionId: string;
-  provider: CodeHostProviderKind;
+  connectionId: string | null;
+  provider: CodeHostProviderKind | "lictory";
   fullName: string;
   defaultBranch: string;
   webUrl: string;
@@ -75,7 +75,7 @@ export type CodePullRequestEntity = {
   organizationId: string;
   repositoryId: string;
   repositoryFullName: string;
-  provider: CodeHostProviderKind;
+  provider: CodeHostProviderKind | "lictory";
   number: number;
   title: string;
   bodyExcerpt: string;
@@ -134,7 +134,7 @@ export type CodeIssueEntity = {
   organizationId: string;
   repositoryId: string;
   repositoryFullName: string;
-  provider: CodeHostProviderKind;
+  provider: CodeHostProviderKind | "lictory";
   number: number;
   title: string;
   bodyExcerpt: string;
@@ -197,7 +197,7 @@ export type CodeLinkEntity = {
   projectId: string;
   repositoryId: string;
   repositoryFullName: string;
-  provider: CodeHostProviderKind;
+  provider: CodeHostProviderKind | "lictory";
   target: CodeLinkTarget;
   targetId: string;
   source: CodeLinkSource;
@@ -232,7 +232,7 @@ export type CodeIdentityEntity = {
   type: "codeIdentity";
   id: string;
   organizationId: string;
-  connectionId: string;
+  connectionId: string | null;
   userId: string;
   login: string;
 };

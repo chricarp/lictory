@@ -429,11 +429,13 @@ async function assign(
       ),
     );
   const { url, known, branch } = await placeOf(tx, queued);
-  const down = await takeProbe(
-    tx,
-    [{ organizationId, kind: "host", key: repositoryName(url) }],
-    queued.id,
-  );
+  const down =
+    !known?.held &&
+    (await takeProbe(
+      tx,
+      [{ organizationId, kind: "host", key: repositoryName(url) }],
+      queued.id,
+    ));
   if (down) throw new Waits(down);
   const fresh = await isFresh(tx, queued);
   const inherited = await inheritWork(tx, queued);
@@ -593,6 +595,7 @@ async function assign(
   const branchSha = await lastBranch(tx, session);
   const row = await updateSession(tx, session, {
     status: "assigned",
+    ...(known?.held && { repositoryId: known.id }),
     generation,
     attempts: generation,
     agentCount: 0,
@@ -683,10 +686,11 @@ async function assign(
       ...(fresh && { fresh }),
       // Without a credential of its own nothing can be pushed there.
       ...(!known && { patchOnly: true }),
+      ...(known?.held && { patchOnly: true, held: known.held }),
       ...saved,
       tasks: await taskBranches(tx, session),
       worktrees: publishOnly ? [] : await savedTrees(tx, session),
-      branchSha,
+      branchSha: known?.held ? null : branchSha,
       setupCommand: around.setupCommand,
       ...(known && { setupBranch: known.defaultBranch }),
     },

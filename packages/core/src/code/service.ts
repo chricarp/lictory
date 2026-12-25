@@ -50,6 +50,7 @@ import {
   type CodeWriteEntity,
 } from "@lictory/core/code/entities";
 import { suggestBranchName } from "@lictory/core/code/keys";
+import { heldFiles } from "@lictory/core/code/held";
 import { mergeBlockers } from "@lictory/core/code/merge-rules";
 import { definitionRequiresCi } from "@lictory/core/claims/service";
 import {
@@ -129,7 +130,7 @@ export function createCodeService(
     const [found] = await tx
       .select({ repository: s.codeRepository, connection: s.codeConnection })
       .from(s.codeRepository)
-      .innerJoin(
+      .leftJoin(
         s.codeConnection,
         and(
           eq(s.codeConnection.organizationId, s.codeRepository.organizationId),
@@ -203,7 +204,7 @@ export function createCodeService(
     actor: Actor,
     input: {
       organizationId: string;
-      connectionId: string;
+      connectionId: string | null;
       repositoryId: string;
       kind: CodeWriteKind;
       payload: Record<string, unknown>;
@@ -732,6 +733,14 @@ export function createCodeService(
           await codeAccess(tx, actor.userId, organizationId),
           input.projectId,
         );
+        if (
+          !(await repositoryRow(tx, organizationId, input.repositoryId))
+            .connection
+        )
+          throw new DomainError(
+            "validation",
+            "Remove the sample from Home to delete its code.",
+          );
         const deleted = await tx
           .delete(s.codeRepositoryProject)
           .where(
@@ -843,7 +852,11 @@ export function createCodeService(
       await db.transaction(async (tx) => {
         await lock(tx, organizationId);
         const access = await codeAccess(tx, actor.userId, organizationId);
-        await repositoryRow(tx, organizationId, repositoryId);
+        if (!(await repositoryRow(tx, organizationId, repositoryId)).connection)
+          throw new DomainError(
+            "validation",
+            "This repository is kept in Lictory.",
+          );
         const projects = await linkedProjectIds(
           tx,
           organizationId,
@@ -963,6 +976,7 @@ export function createCodeService(
         await codeAccess(tx, actor.userId, organizationId);
         return pullRequestRow(tx, organizationId, pullRequestId);
       });
+      if (!row) return heldFiles(db, repository, pullRequest.headSha);
       const { provider, connection } = connections.open(row);
       try {
         // File lists are addressed by pull request number and can span
@@ -1743,6 +1757,11 @@ export function createCodeService(
         requireCodeWorker(access, projects, "review pull requests");
         requireStep(codePullRequest, pullRequest.state, "review");
         const expected = input.expectedHeadSha?.trim();
+        if (!repository.connectionId && !expected)
+          throw new DomainError(
+            "validation",
+            "Open Changes to review the current commit.",
+          );
         if (expected && expected !== pullRequest.headSha)
           throw new DomainError(
             "conflict",
@@ -1816,23 +1835,24 @@ export function createCodeService(
         // connection's account as its author.
         const verdict =
           input.decision === "approve" ? "Approved" : "Changes requested";
-        await enqueue(
-          tx,
-          actor,
-          {
-            organizationId,
-            connectionId: repository.connectionId,
-            repositoryId: repository.id,
-            kind: "comment",
-            payload: {
-              number: pullRequest.number,
-              body: `**${verdict}** at ${pullRequest.headSha.slice(0, 7)}${body ? `\n\n${body.slice(0, 60_000)}` : ""}\n\n— ${await signature(tx, actor)}, from Lictory`,
+        if (repository.connectionId)
+          await enqueue(
+            tx,
+            actor,
+            {
+              organizationId,
+              connectionId: repository.connectionId,
+              repositoryId: repository.id,
+              kind: "comment",
+              payload: {
+                number: pullRequest.number,
+                body: `**${verdict}** at ${pullRequest.headSha.slice(0, 7)}${body ? `\n\n${body.slice(0, 60_000)}` : ""}\n\n— ${await signature(tx, actor)}, from Lictory`,
+              },
+              pullRequestId: pullRequest.id,
+              idempotencyKey: `code-review:${reviewId}`,
             },
-            pullRequestId: pullRequest.id,
-            idempotencyKey: `code-review:${reviewId}`,
-          },
-          touched,
-        );
+            touched,
+          );
         const linked = await tx
           .select({
             workItemId: s.codeWorkLink.workItemId,
@@ -1914,7 +1934,12 @@ export function createCodeService(
             eq(s.codePullRequest.state, "open"),
           ),
         );
-      if (open?.agentSessionId && open.agentSessionId !== input.sessionId)
+      if (
+        open?.agentSessionId &&
+        open.agentSessionId !== input.sessionId &&
+        (await repositoryRow(db, input.organizationId, input.repositoryId))
+          .connection
+      )
         return { outcome: "skipped" as const, pullRequestId: open.id };
       const queued = await this.openPullRequest(actor, {
         organizationId: input.organizationId,
@@ -2301,7 +2326,7 @@ export function createCodeService(
           eq(s.codeRepository.id, s.codeRepositoryProject.repositoryId),
         ),
       )
-      .innerJoin(
+      .leftJoin(
         s.codeConnection,
         and(
           eq(s.codeConnection.organizationId, s.codeRepository.organizationId),
@@ -2349,6 +2374,7 @@ async function mergeContext(
     tx
       .select({
         decision: s.codeReview.decision,
+        agentId: s.codeReview.agentId,
         headSha: s.codeReview.headSha,
       })
       .from(s.codeReview)
@@ -2402,8 +2428,18 @@ function mergeBuild(input: {
           eq(s.codeCommitChecks.sha, pr.headSha),
         ),
       );
+    const [repository] = await tx
+      .select({ connectionId: s.codeRepository.connectionId })
+      .from(s.codeRepository)
+      .where(
+        and(
+          eq(s.codeRepository.organizationId, input.organizationId),
+          eq(s.codeRepository.id, pr.repositoryId),
+        ),
+      );
     const blockers = mergeBlockers({
       ...pr,
+      ...(!repository?.connectionId && { provider: "lictory" }),
       checks: checks ?? { state: "none" },
       withoutChecks: input.withoutChecks && !input.policy,
       ...(await mergeContext(tx, input.organizationId, pr.id)),

@@ -1,3 +1,4 @@
+import type { Assignment } from "@lictory/machine-protocol/protocol";
 import type { Tx } from "@lictory/core/domain/service";
 import type { SessionStatus } from "@lictory/core/factory/entities";
 
@@ -101,12 +102,15 @@ export type SessionWorkspaceResolver = {
       repositoryUrl: string | null;
     },
   ): Promise<string | null>;
-  // That repository, when Lictory has a credential for it and so can push
-  // there. Null: only an address.
+  // A linked repository. Lictory holds the history or knows how to reach its host.
   known(
     tx: Tx,
     session: Parameters<SessionWorkspaceResolver["address"]>[1],
-  ): Promise<{ id: string; defaultBranch: string } | null>;
+  ): Promise<{
+    id: string;
+    defaultBranch: string;
+    held?: Assignment["repository"]["held"];
+  } | null>;
 };
 
 const explicitRepository: SessionWorkspaceResolver = {

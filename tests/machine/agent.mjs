@@ -183,8 +183,71 @@ async function turn(prompt) {
     writeFileSync("combined.txt", "Together.");
     return;
   }
+  const planner = (element, update) => ({
+    write: "index.html",
+    text: readFileSync("index.html", "utf8")
+      .replace("    <form>", "    " + element + "\n    <form>")
+      .replace(
+        '    document.querySelector("#length")',
+        "    " + update + '\n    document.querySelector("#length")',
+      ),
+  });
+  const sample = prompt.includes("walk planner overstates")
+    ? [
+        { model: true },
+        { run: "sed -i s/Math.round/Math.floor/ daylight.js" },
+        { say: "Fixed the extra hour." },
+      ]
+    : prompt.includes("last hour of daylight begins")
+      ? [
+          { model: true },
+          planner(
+            '<p id="golden"></p>',
+            'document.querySelector("#golden").textContent = "Golden hour starts at " + String((Number(form.set.value.slice(0, 2)) + 23) % 24).padStart(2, "0") + form.set.value.slice(2);',
+          ),
+          { commit: "Add a golden hour reminder" },
+          {
+            crew: [
+              [
+                { crew: "child" },
+                { model: true },
+                { run: "node --test && touch /shift/tmp/reviewed" },
+              ],
+            ],
+            review: true,
+          },
+          { hold: "/shift/tmp/reviewed" },
+          { say: "Reviewed." },
+        ]
+      : prompt.includes("fraction of a day spent")
+        ? [
+            { model: true },
+            planner(
+              '<meter max="1440" aria-label="Daylight"></meter>',
+              'document.querySelector("meter").value = total;',
+            ),
+            {
+              crew: [
+                [
+                  { crew: "child" },
+                  { model: true },
+                  planner(
+                    '<progress max="1440" aria-label="Daylight"></progress>',
+                    'document.querySelector("progress").value = total;',
+                  ),
+                  { commit: "Try progress" },
+                  { run: "touch /shift/tmp/compared" },
+                ],
+              ],
+            },
+            { hold: "/shift/tmp/compared" },
+            { commit: "Show time in the sun" },
+            { say: "Kept the meter." },
+          ]
+        : null;
   const block =
     steps(prompt) ??
+    (sample ? [null, JSON.stringify(sample)] : null) ??
     (/continue\.(\s|<|$)/i.test(prompt) ? steps(heard.join("\n")) : null);
   heard.push(prompt);
   mkdirSync(memory, { recursive: true });

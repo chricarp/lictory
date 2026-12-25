@@ -313,7 +313,10 @@ export const released = (
         return;
       }
       if (input.done) {
-        await recordPublication({ tx, session, held }, { publication: "kept" });
+        await recordPublication(
+          { tx, session, held },
+          { publication: "kept", pushed: null },
+        );
         session = await updateSession(tx, session, {
           resultSummary: input.done.summary ?? session.resultSummary,
         });

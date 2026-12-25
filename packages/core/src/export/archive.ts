@@ -138,6 +138,7 @@ const entities: { table: PgTable; omit?: string[] }[] = [
     omit: ["encryptedCredential", "encryptedWebhookSecret"],
   },
   { table: s.codeRepository },
+  { table: s.codeBundle },
   { table: s.codeRepositoryProject },
   { table: s.codeWorkLink },
   // Reviews recorded in Lictory (an agent's approval of a head commit).

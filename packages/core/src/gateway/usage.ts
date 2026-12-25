@@ -244,13 +244,19 @@ export async function getSpend(
     model: sql`${t.model}`,
     session: sql`${s.usageRecord.sessionId}`,
   };
+  // Usage outlives its project. Keep the sample identifiable without
+  // keeping its sessions, private agents or code.
+  const removedSample = sql`case when max(${t.projectId}) in (
+    select ${s.auditEvent.targetId} from ${s.auditEvent}
+      where ${s.auditEvent.organizationId}=${organizationId} and ${s.auditEvent.action}='sample.removed'
+  ) then 'Daylight · Removed sample' end`;
   const labels: Record<SpendGroup, SQL<string | null>> = {
     day: sql`null::text`,
-    project: sql`max(${s.project.name})`,
-    agent: sql`max(${s.agent.name})`,
+    project: sql`coalesce(max(${s.project.name}), ${removedSample})`,
+    agent: sql`coalesce(max(${s.agent.name}), ${removedSample})`,
     person: sql`max(${s.user.name})`,
     model: sql`max(${t.model})`,
-    session: sql`max(${s.agentSession.title})`,
+    session: sql`coalesce(max(${s.agentSession.title}), ${removedSample})`,
   };
   const sum = (column: AnyPgColumn) =>
     sql`coalesce(sum(${column}), 0)`.mapWith(Number);

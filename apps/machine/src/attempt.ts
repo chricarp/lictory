@@ -626,8 +626,10 @@ export class Attempt {
             file ? await readFile(file) : Buffer.alloc(0),
           );
         },
-        get: async (file, member) =>
-          writeFile(file, await lictory.keptWork(member), { mode: 0o600 }),
+        get: async (file, member, main) =>
+          writeFile(file, await lictory.keptWork(member, main), {
+            mode: 0o600,
+          }),
         ended: lictory.ended,
       },
       dir: join(config.LICTORY_MACHINE_DIR, "kept"),
@@ -1775,6 +1777,7 @@ export class Attempt {
             this.#neverBegan && { neverBegan: true }),
           ...(ending.kind === "failed" && ending.moved && { moved: true }),
           pushed: outcome.pushed ?? null,
+          machineCheck: outcome.machineCheck,
           ...(outcome.mergedTaskHeads && {
             mergedTaskHeads: outcome.mergedTaskHeads,
           }),

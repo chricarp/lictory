@@ -165,6 +165,7 @@ async function collectRefs(db: Database, organizationId: string) {
       and(
         eq(q.organizationId, organizationId),
         lt(q.refsRemovedThrough, q.refsExpiredThrough),
+        sql`not exists(select 1 from code_repository r where r.organization_id=${organizationId} and r.id=${q.repositoryId} and r.connection_id is null)`,
         sql`${q.repositoryId} is not null`,
       ),
     );

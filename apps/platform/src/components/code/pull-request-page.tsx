@@ -86,17 +86,19 @@ export function PullRequestPage() {
         }
         actions={
           // On phones the link is its icon, so the bar never wraps.
-          <a
-            href={pr.webUrl}
-            target="_blank"
-            rel="noreferrer"
-            className="inline-flex h-7 items-center gap-1 rounded-md px-2 text-xs font-medium text-muted-foreground focus-ring outline-none hover:bg-muted hover:text-foreground max-sm:size-8 max-sm:justify-center max-sm:px-0"
-          >
-            <span className="max-sm:sr-only">
-              Open on {providerLabels[pr.provider]}
-            </span>
-            <ArrowUpRight className="size-3.5" aria-hidden />
-          </a>
+          pr.webUrl && (
+            <a
+              href={pr.webUrl}
+              target="_blank"
+              rel="noreferrer"
+              className="inline-flex h-7 items-center gap-1 rounded-md px-2 text-xs font-medium text-muted-foreground focus-ring outline-none hover:bg-muted hover:text-foreground max-sm:size-8 max-sm:justify-center max-sm:px-0"
+            >
+              <span className="max-sm:sr-only">
+                Open on {providerLabels[pr.provider]}
+              </span>
+              <ArrowUpRight className="size-3.5" aria-hidden />
+            </a>
+          )
         }
       />
       <div className="min-h-0 flex-1">

@@ -1032,9 +1032,47 @@ export class Mirror {
     await this.#git(["update-ref", ref, sha]);
   }
 
+  async beginHeld(seed?: Record<string, string>) {
+    return this.#alone(async () => {
+      await this.#make("0".repeat(40));
+      if (!seed) return null;
+      const lines = [];
+      for (const [name, stdin] of Object.entries(seed)) {
+        const blob = (
+          await this.#git(["hash-object", "-w", "--stdin"], { stdin })
+        ).trim();
+        lines.push("100644 blob " + blob + "\t" + name + "\n");
+      }
+      const tree = (
+        await this.#git(["mktree"], { stdin: lines.join("") })
+      ).trim();
+      const author = "Lictory <sample@localhost> 1704067200 +0000";
+      const stdin =
+        "tree " +
+        tree +
+        "\nauthor " +
+        author +
+        "\ncommitter " +
+        author +
+        "\n\nStart the project\n";
+      return (
+        await this.#git(["hash-object", "-w", "-t", "commit", "--stdin"], {
+          stdin,
+        })
+      ).trim();
+    });
+  }
+
   /** Writes everything after `base` to a file that `receive` reads. */
-  async save(ref: string, base: string, file: string): Promise<void> {
-    await this.#git(["bundle", "create", "--quiet", file, ref, "--not", base]);
+  async save(ref: string, base: string | null, file: string): Promise<void> {
+    await this.#git([
+      "bundle",
+      "create",
+      "--quiet",
+      file,
+      ref,
+      ...(base ? ["--not", base] : []),
+    ]);
   }
   /**
    * Takes the one ref of such a file, which has to be `sha`. The base it builds on may be gone from

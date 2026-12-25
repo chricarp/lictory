@@ -1,6 +1,7 @@
 import { and, asc, desc, eq, lt, or, sql } from "drizzle-orm";
 import * as s from "@lictory/core/db/schema";
 import { lock, type Database, type Tx } from "@lictory/core/domain/service";
+import { performHeld } from "@lictory/core/code/held";
 import { createConnections } from "@lictory/core/code/connections";
 import { apply } from "@lictory/core/code/ingest";
 import { writeCodeProjections } from "@lictory/core/code/projections";
@@ -128,6 +129,7 @@ export function createCodeOutbox(
         return write;
       });
       if (!claimed) return "skipped" as const;
+      if (!claimed.connectionId) return settle(claimed, null, null);
       const [context] = await db
         .select({ repository: s.codeRepository, connection: s.codeConnection })
         .from(s.codeRepository)
@@ -327,6 +329,7 @@ export function createCodeOutbox(
         .from(s.codeWrite)
         .where(
           and(
+            eq(s.codeWrite.organizationId, write.organizationId),
             eq(s.codeWrite.id, write.id),
             eq(s.codeWrite.status, "sending"),
             eq(s.codeWrite.attempts, write.attempts),
@@ -335,6 +338,14 @@ export function createCodeOutbox(
         .for("update");
       // Another sender took over after this lease expired.
       if (!own) return;
+      if (!write.connectionId) {
+        try {
+          done = await performHeld(tx, write);
+        } catch (cause) {
+          if (!(cause instanceof CodeHostError)) throw cause;
+          error = cause;
+        }
+      }
       const touched = new Touched();
       touched.writeIds.add(write.id);
       if (write.workItemId) touched.workItemIds.add(write.workItemId);
@@ -658,7 +669,7 @@ async function auditAutopilotMerge(
   });
 }
 
-type Performed =
+export type Performed =
   | {
       kind: "branch";
       branch: { name: string; headSha: string };

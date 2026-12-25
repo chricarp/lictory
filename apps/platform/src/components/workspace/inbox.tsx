@@ -444,7 +444,12 @@ export function WaitingRowView({ row }: { row: WaitingRow }) {
   if (row.kind === "pullRequest") {
     const { pullRequest: pr, reason: codeReason, authorLabel } = row.entry;
     const { reason, icon } = codePullRequestReasons[codeReason];
-    const noun = pr.provider === "gitlab" ? "Merge request" : "Pull request";
+    const noun =
+      pr.provider === "lictory"
+        ? "Change"
+        : pr.provider === "gitlab"
+          ? "Merge request"
+          : "Pull request";
     const place = changePlace(pr);
     return (
       <ListRow

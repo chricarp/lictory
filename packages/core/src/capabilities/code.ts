@@ -286,7 +286,7 @@ const getCodePullRequestFiles = defineCapability({
   name: "getCodePullRequestFiles",
   title: "Files changed in a pull request",
   description:
-    "The files a pull request changes, with their unified diff hunks, read from the code host now (Lictory does not store diffs). Large patches are left out and marked truncated.",
+    "The files a pull request changes, with their unified diff hunks, read from the code host or the commit kept by Lictory. Large patches are left out and marked truncated.",
   kind: "query",
   surfaces: everywhere,
   external: true,

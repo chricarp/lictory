@@ -1,5 +1,9 @@
 import { installCodeLoop } from "@lictory/core/code/loop";
-import { saveChange } from "@lictory/core/factory/machines/work";
+import {
+  keepWork,
+  saveChange,
+  keepFile,
+} from "@lictory/core/factory/machines/work";
 import { expect, type APIRequestContext } from "@playwright/test";
 import { installFactoryLoop } from "@lictory/core/factory/loop";
 import { connectMachine } from "@lictory/core/factory/machine.test-helper";
@@ -55,11 +59,25 @@ export async function machineFor(seeded: Seeded, codeHost = false) {
     return {
       given,
       sessionId: given.job.id,
+      handOver: (name: string, text: string | Buffer) =>
+        step((db) => keepFile(db, machine, lease, name, Buffer.from(text))),
       addedFile: (path: string, patch: string) =>
         say("file_change", {
           files: [{ path, kind: "add", additions: 1, deletions: 0 }],
           diff: `diff --git a/${path} b/${path}\n--- /dev/null\n+++ b/${path}\n${patch}`,
         }),
+      keep: (base: string, head: string) =>
+        step((db) =>
+          keepWork(
+            db,
+            machine,
+            lease,
+            { base, head },
+            Buffer.from(
+              "# v2 git bundle\n" + head + " refs/heads/change\n\nPACK",
+            ),
+          ),
+        ),
       change: (diff: Parameters<typeof saveChange>[3]) =>
         step((db) => saveChange(db, machine, lease, diff)),
       message: (text: string) =>
