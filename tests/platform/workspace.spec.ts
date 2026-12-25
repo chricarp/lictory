@@ -1171,9 +1171,11 @@ test("epic and story refinement: create, review, block, branch, PR, approve, sta
   await expect(syncDialog.getByText("Technical details")).toBeVisible();
   await expect(syncDialog.locator("pre")).toHaveCount(0);
   zero.restore();
+  // It may be back by itself before the click.
   await syncDialog
     .getByRole("button", { name: "Try again", exact: true })
-    .click();
+    .click({ timeout: 5000 })
+    .catch(() => undefined);
   await expect(
     reviewer
       .getByRole("article", { name: "discussion" })

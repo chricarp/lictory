@@ -266,6 +266,24 @@ export async function start(
   return session;
 }
 
+// Sessions like the one `start` makes, but for these fields.
+export async function startMany(
+  db: Database,
+  world: World,
+  n: number,
+  set: Partial<typeof s.agentSession.$inferInsert>,
+) {
+  const { id } = await start(db, world);
+  await db.update(s.agentSession).set(set).where(eq(s.agentSession.id, id));
+  const seed = await sessionOf(db, id);
+  const more = Array.from({ length: n - 1 }, () => {
+    const id = crypto.randomUUID();
+    return { ...seed, id, rootSessionId: id };
+  });
+  if (more.length) await db.insert(s.agentSession).values(more);
+  return [id, ...more.map((row) => row.id)];
+}
+
 export async function sessionOf(db: Database, id: string) {
   const [row] = await db
     .select()

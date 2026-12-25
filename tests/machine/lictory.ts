@@ -445,6 +445,18 @@ export async function openLictory({
         );
       return row!;
     },
+    // What each machine said last: why it takes no work, if it does not.
+    machines: () =>
+      db
+        .select({
+          name: s.runner.name,
+          state: s.runner.state,
+          refusing: s.runner.refusing,
+          lastError: s.runner.lastError,
+          lastSeenAt: s.runner.lastSeenAt,
+        })
+        .from(s.runner)
+        .where(eq(s.runner.organizationId, organizationId)),
     // With the name of the machine each of them ran on.
     attempts: (id: string) =>
       db

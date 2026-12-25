@@ -548,6 +548,34 @@ void test("a claim whose answer got lost goes to another machine soon", async ()
   assert.equal((await claim(db, world.second))?.job.id, id);
 });
 
+void test("a claim that took long and whose answer got lost goes to another machine soon, too", async () => {
+  const world = await addWorld(db);
+  const { id } = await start(db, world);
+  const locked = Promise.withResolvers<void>();
+  // Somebody holds the agent, so the claim's transaction gets old.
+  const holder = db.transaction(async (tx) => {
+    await tx
+      .select()
+      .from(s.agent)
+      .where(eq(s.agent.id, world.agent.id))
+      .for("update");
+    locked.resolve();
+    await tx.execute(sql`select pg_sleep(1.5)`);
+  });
+  await locked.promise;
+  const given = (await claim(db, world.first))!;
+  await holder;
+  await db
+    .update(s.sessionAttempt)
+    .set({
+      createdAt: sql`${s.sessionAttempt.createdAt} - interval '40 seconds'`,
+      leaseExpiresAt: sql`${s.sessionAttempt.leaseExpiresAt} - interval '40 seconds'`,
+    })
+    .where(eq(s.sessionAttempt.id, given.attemptId));
+  await beat(db, world.first);
+  assert.equal((await claim(db, world.second))?.job.id, id);
+});
+
 // -------------------------------------------------------------- stopping
 
 void test("a canceled session's work is still saved, and nothing else its machine says counts", async () => {
