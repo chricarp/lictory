@@ -22,7 +22,10 @@ import {
 } from "@lictory/core/contracts/state-machines";
 import { requireModel } from "@lictory/core/domain/ai";
 import { DomainError, requireStep } from "@lictory/core/domain/errors";
-import { agentsMayWork } from "@lictory/core/domain/parts";
+import {
+  agentsMayWork,
+  requireAgentsMayWork,
+} from "@lictory/core/domain/parts";
 import {
   authorize,
   isAdmin,
@@ -469,6 +472,7 @@ async function assertCanStart(
       "conflict",
       `${agent.name}'s owner is no longer a member of this organization, so it cannot act. Archive it or create a new agent.`,
     );
+  await requireAgentsMayWork(tx, agent.organizationId);
   // A hosted agent's model is Lictory Intelligence's: without it the
   // session could only fail, so it does not start.
   if (agent.kind === "hosted") requireModel();

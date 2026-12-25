@@ -184,7 +184,7 @@ const entities: { table: PgTable; omit?: string[] }[] = [
   // used and may cost, and connections without their keys. Commits a code
   // host did not take, conversations and files are encrypted or binary, and
   // stay with their session.
-  { table: s.sessionAttempt, omit: ["leaseHash"] },
+  { table: s.sessionAttempt, omit: ["leaseHash", "secretIds"] },
   { table: s.sessionChange },
   { table: s.codingAgentVersion },
   { table: s.projectEnvironment },

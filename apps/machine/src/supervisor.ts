@@ -571,7 +571,7 @@ export class Supervisor {
               this.#failed(`Could not finish the update: ${reason(error)}`),
           );
         if (answer.agents)
-          this.#agents?.order(
+          void this.#agents?.order(
             answer.agents,
             this.#freeDisk >= this.#config.LICTORY_MACHINE_MIN_DISK_MB,
           );

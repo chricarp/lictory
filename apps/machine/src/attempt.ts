@@ -2,10 +2,7 @@ import { readFile, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { setTimeout as sleep } from "node:timers/promises";
 import type { Cause } from "@lictory/machine-protocol/causes";
-import {
-  assignedEnvironment,
-  serviceVariables,
-} from "@lictory/machine-protocol/environment";
+import { assignedEnvironment } from "@lictory/machine-protocol/environment";
 import { isCheck } from "@lictory/machine-protocol/evidence";
 import { storable } from "@lictory/machine-protocol/events";
 import { fileLinks } from "@lictory/machine-protocol/files";
@@ -38,7 +35,7 @@ import { Handed } from "@lictory/machine/handed";
 import { isLictoryError, type AttemptClient } from "@lictory/machine/client";
 import { LictoryAway, type Lease } from "@lictory/machine/lease";
 import { info, reason, secrets, warn } from "@lictory/machine/log";
-import { pick } from "@lictory/machine/environment";
+import { pick, projectVariables } from "@lictory/machine/environment";
 import { Outbox } from "@lictory/machine/outbox";
 import type { Secret } from "@lictory/machine/leaks";
 import { redactor } from "@lictory/machine/redact";
@@ -1108,14 +1105,7 @@ export class Attempt {
     };
     const result = await sandbox
       .run(["sh", "-c", command], {
-        env: {
-          ...environment.variables,
-          CI: "1",
-          ...serviceVariables(environment.services),
-          ...Object.fromEntries(
-            environment.secrets.map((s) => [s.name, s.value]),
-          ),
-        },
+        env: { ...projectVariables(environment, "setup"), CI: "1" },
         signal,
         timeoutMs: minutes * 60_000,
         onOutput: (text) => (output = (output + text).slice(-10_000)),

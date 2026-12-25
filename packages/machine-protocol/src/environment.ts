@@ -18,7 +18,7 @@ const variable = z
 /** For a value that is no secret, which nobody hides. How an agent reaches its model or the network is Lictory's to say. */
 const plainVariable = variable.refine(
   (name) =>
-    !/^(ANTHROPIC|OPENAI|AZURE_OPENAI|GEMINI|CLAUDE|CODEX|COPILOT|OPENCODE|PI|SSH|SSL_CERT|CURL_CA|REQUESTS_CA)_|^CARGO_HTTP_CA|(^|_)PROXY$|^(PIP_CERT|JAVA_TOOL_OPTIONS|NODE_(EXTRA_CA_CERTS|USE_SYSTEM_CA|USE_ENV_PROXY|TLS_REJECT_UNAUTHORIZED))$/.test(
+    !/^(ANTHROPIC|OPENAI|AZURE_OPENAI|GEMINI|CLAUDE|CODEX|COPILOT|OPENCODE|PI|SSH|SSL_CERT|CURL_CA|REQUESTS_CA)_|^CARGO_HTTP_CA|(^|_)PROXY$|^(COREPACK_NPM_REGISTRY|DISABLE_AUTOUPDATER|PIP_CERT|JAVA_TOOL_OPTIONS|NODE_(EXTRA_CA_CERTS|USE_SYSTEM_CA|USE_ENV_PROXY|TLS_REJECT_UNAUTHORIZED))$/.test(
       name,
     ),
   "Lictory sets this name itself. Choose another.",

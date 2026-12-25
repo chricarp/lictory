@@ -95,13 +95,14 @@ function startOf(pid: number): string | null {
 /** Takes the kernel's lock on an open folder. Two starts that both find a dead process's file cannot both have it. */
 function lockable(fd: number, dir: string): boolean {
   if (process.platform !== "linux") return true;
-  const { status } = spawnSync("flock", ["-n", "3"], {
+  const lock = "flock";
+  const { status } = spawnSync(lock, ["-n", "3"], {
     env: { PATH: process.env.PATH ?? "/usr/bin:/bin" },
     stdio: ["ignore", "ignore", "ignore", fd],
   });
   if (status === null || status > 1)
     throw new Error(
-      `Cannot lock ${dir}. The machine needs flock, from util-linux.`,
+      `Cannot lock ${dir}. The machine needs ${lock}, from util-linux.`,
     );
   return status === 0;
 }

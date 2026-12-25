@@ -1,3 +1,12 @@
+import { factoryWrite } from "@lictory/core/factory/store";
+import {
+  offerUpdate,
+  machineRelease,
+} from "@lictory/core/factory/machines/releases";
+import { createHash } from "node:crypto";
+import { mkdtempSync, writeFileSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join as pathJoin } from "node:path";
 import assert from "node:assert/strict";
 import { after, before, beforeEach, test } from "node:test";
 import { eq, sql } from "drizzle-orm";
@@ -356,4 +365,45 @@ void test("a registry that is away is said, and what machines have goes on", asy
   assert.equal(await a.uses(), "1.0.0");
   await start(db, world);
   assert.ok(await claim(db, a.machine));
+});
+
+void test("one machine tries an update before the others and a failure stops rollout", async () => {
+  const next = { version: "2.0.0", sha256: "a".repeat(64) };
+  const { organizationId, first, second } = world;
+  const offer = async (by: typeof first) =>
+    factoryWrite(db, organizationId, async (tx) => {
+      const [row] = await tx
+        .update(s.runner)
+        .set({ report: { ...by.report, updates: true } })
+        .where(eq(s.runner.id, by.id))
+        .returning();
+      return offerUpdate(tx, { ...row!, report: row!.report! }, next);
+    });
+  const offers = await Promise.all([offer(first), offer(second)]);
+  assert.deepEqual(offers.filter(Boolean), [next]);
+  const trial = offers[0] ? first : second;
+  const other = trial === first ? second : first;
+  await beat(db, trial, [], { updates: true, updateFailed: next.version });
+  assert.equal(await offer(other), undefined);
+  await beat(db, trial, [], { updates: true, version: next.version });
+  assert.deepEqual(await offer(other), next);
+});
+
+void test("only a build whose archive agrees with its manifest is offered", () => {
+  const dir = mkdtempSync(pathJoin(tmpdir(), "lictory-release-"));
+  try {
+    assert.equal(machineRelease(dir), null);
+    const bytes = Buffer.from("synthetic archive");
+    const sha256 = createHash("sha256").update(bytes).digest("hex");
+    writeFileSync(pathJoin(dir, "machine.tar.gz"), bytes);
+    writeFileSync(
+      pathJoin(dir, "release.json"),
+      JSON.stringify({ version: "2.0", image: "test", sha256 }),
+    );
+    assert.deepEqual(machineRelease(dir), { version: "2.0", sha256 });
+    writeFileSync(pathJoin(dir, "machine.tar.gz"), "different");
+    assert.throws(() => machineRelease(dir), /does not match/);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
 });

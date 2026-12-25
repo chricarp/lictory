@@ -1,3 +1,8 @@
+import {
+  serviceVariables,
+  type AssignedEnvironment,
+} from "@lictory/machine-protocol/environment";
+
 /** What a program needs to run and to reach the network. None of it is a secret of the machine. */
 const harmless = [
   "PATH",
@@ -29,3 +34,21 @@ export const plainEnvironment = () => pick(harmless);
 /** For containers, which have their own programs and certificates. */
 export const networkEnvironment = () =>
   pick(harmless.filter((name) => /_proxy$/i.test(name)));
+
+/** A secret's name stays reserved even where its value is not available. */
+export function projectVariables(
+  { variables, services, secrets }: AssignedEnvironment,
+  scope: "setup" | "agent",
+  shared: Record<string, string> = {},
+) {
+  const values = { ...variables };
+  for (const { name } of secrets) delete values[name];
+  return {
+    ...values,
+    ...shared,
+    ...serviceVariables(services),
+    ...Object.fromEntries(
+      secrets.filter((s) => s.scope === scope).map((s) => [s.name, s.value]),
+    ),
+  };
+}

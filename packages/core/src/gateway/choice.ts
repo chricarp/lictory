@@ -21,16 +21,19 @@ export type Choice =
   | {
       connection: ConnectionRow;
       tool: CodingTool;
+      wire: ModelWire | null;
       // Null: the default of a plan.
       model: string | null;
     }
   | { problem: string };
 
-// The protocols a coding tool and a connection have in common.
-export const sharedWires = (tool: CodingTool, wires: readonly ModelWire[]) =>
-  wires.filter((w) =>
-    (codingTools[tool].wires as readonly ModelWire[]).includes(w),
-  );
+// The machine configures one wire per tool. Copilot prefers Responses,
+// while OpenCode and Pi prefer Chat (apps/machine/src/engine/harness.ts).
+function wireFor(tool: CodingTool, wires: readonly ModelWire[]) {
+  if (tool === "copilot" && wires.includes("openai-responses"))
+    return "openai-responses";
+  return codingTools[tool].wires.find((w) => wires.includes(w));
+}
 
 // The model an agent gets from a connection when it names none.
 const modelOf = (agent: Pick<AgentRow, "model">, connection: ConnectionRow) =>
@@ -63,7 +66,7 @@ export function fitProblem(
     return connection.codingTool === tool
       ? null
       : `${connection.name} is a plan for ${connection.codingTool ? codingTools[connection.codingTool].label : "another program"}, and ${agent.name} runs with ${label}. Choose another connection.`;
-  if (!sharedWires(tool, connection.wires).length)
+  if (!wireFor(tool, connection.wires))
     return `${label} cannot talk to ${connection.name}: they share no protocol. Choose another connection.`;
   const model = modelOf(agent, connection);
   if (model === null) return `${connection.name} has no models. Add one.`;
@@ -83,14 +86,23 @@ export function chooseConnection(
 ): Choice {
   const tool = toolOf(agent.harness);
   if (!tool) return { problem: noTool(agent) };
+  const selected = (connection: ConnectionRow): Choice => ({
+    connection,
+    tool,
+    model: modelOf(agent, connection),
+    wire: wireFor(tool, connection.wires) ?? null,
+  });
   if (agent.modelConnectionId) {
     const chosen = connections.find((c) => c.id === agent.modelConnectionId);
+    if (chosen?.ownerId && chosen.ownerId !== forUserId)
+      return {
+        problem:
+          "This agent uses another person's connection. Choose an organization connection or ask its owner to start the work.",
+      };
     const problem = chosen
       ? fitProblem(agent, chosen)
       : `The model connection of ${agent.name} was removed. Choose another.`;
-    return problem === null
-      ? { connection: chosen!, tool, model: modelOf(agent, chosen!) }
-      : { problem };
+    return problem === null ? selected(chosen!) : { problem };
   }
   let closest: string | null = null;
   const usable = connections.filter((c) => c.enabled && !c.removedAt);
@@ -104,12 +116,9 @@ export function chooseConnection(
       return {
         problem: `Choose where ${agent.name} gets its models: ${byName(fitting)}.`,
       };
-    if (first) return { connection: first, tool, model: modelOf(agent, first) };
+    if (first) return selected(first);
     // It speaks with the only one there is, so the model is what is missing.
-    if (
-      candidates.length === 1 &&
-      sharedWires(tool, candidates[0]!.wires).length
-    )
+    if (candidates.length === 1 && wireFor(tool, candidates[0]!.wires))
       closest ??= fitProblem(agent, candidates[0]!);
   }
   return {

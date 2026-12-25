@@ -9,7 +9,6 @@ import { budgetWait, priceProblem } from "@lictory/core/gateway/budgets";
 import {
   chooseConnection,
   connectionsOf,
-  sharedWires,
   type ConnectionRow,
 } from "@lictory/core/gateway/choice";
 import { takeSignIn } from "@lictory/core/gateway/sign-ins";
@@ -101,7 +100,11 @@ export async function grantModelAccess(
         eq(s.agentSession.organizationId, organizationId),
       ),
     );
-  if (!found || agent.organizationId !== organizationId)
+  if (
+    !found ||
+    agent.organizationId !== organizationId ||
+    found.session.requestedById !== requestedById
+  )
     throw new Error(`No attempt ${attemptId} of session ${sessionId}.`);
   const { session, runnerId } = found;
 
@@ -111,7 +114,7 @@ export async function grantModelAccess(
     requestedById,
   );
   if ("problem" in choice) return setup(choice.problem);
-  const { connection, tool, model } = choice;
+  const { connection, wire, model } = choice;
   if (!(await ownWork(tx, connection, session, requestedById)))
     return setup(oneOwner(connection));
 
@@ -134,16 +137,17 @@ export async function grantModelAccess(
     sessionId,
   );
   if (down) return { wait: down };
-  // Who paid for a conversation decides who may go on with it.
-  await tx
-    .update(s.sessionAttempt)
-    .set({ connectionId: connection.id })
-    .where(
-      and(
-        eq(s.sessionAttempt.id, attemptId),
-        eq(s.sessionAttempt.organizationId, organizationId),
-      ),
-    );
+  // Only the lead determines whose conversation the next session may use.
+  if (session.agentId === agent.id)
+    await tx
+      .update(s.sessionAttempt)
+      .set({ connectionId: connection.id })
+      .where(
+        and(
+          eq(s.sessionAttempt.id, attemptId),
+          eq(s.sessionAttempt.organizationId, organizationId),
+        ),
+      );
 
   if (pastGateway(connection.provider)) {
     const taken = await takeSignIn(tx, {
@@ -175,7 +179,7 @@ export async function grantModelAccess(
   return {
     baseUrl: `${platformUrl().replace(/\/+$/, "")}${GATEWAY_PATH}`,
     key,
-    wires: sharedWires(tool, connection.wires),
+    wires: [wire!],
     hostsLimited,
     model: model!,
   };

@@ -1,6 +1,6 @@
 import { createHash, randomUUID } from "node:crypto";
 import { setTimeout as sleep } from "node:timers/promises";
-import { serviceVariables } from "@lictory/machine-protocol/environment";
+import { projectVariables } from "@lictory/machine/environment";
 import type { NodeEventType, Usage } from "@lictory/machine-protocol/events";
 import type {
   AssignedAgent,
@@ -315,7 +315,7 @@ export class Engine {
       thread: this.#threadId,
       project: stable("project", work.job.id),
     };
-    const { conversationOf = work.job.id } = work.job;
+    const conversationOf = work.job.conversationOf ?? work.job.id;
     const resumed =
       kept &&
       (await unpackSession(
@@ -350,15 +350,7 @@ export class Engine {
         paths.workspace,
       ],
       {
-        ...shared,
-        // Before all that Lictory sets, and before the secrets.
-        ...work.environment.variables,
-        ...serviceVariables(work.environment.services),
-        ...Object.fromEntries(
-          work.environment.secrets
-            .filter((s) => s.scope === "agent")
-            .map((s) => [s.name, s.value]),
-        ),
+        ...projectVariables(work.environment, "agent", shared),
         T3CODE_TELEMETRY_ENABLED: "false",
         DO_NOT_TRACK: "1",
         NO_UPDATE_NOTIFIER: "1",

@@ -18788,6 +18788,13 @@
           "primaryKey": false,
           "notNull": false
         },
+        "secret_ids": {
+          "name": "secret_ids",
+          "type": "text[]",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "'{}'"
+        },
         "lease_hash": {
           "name": "lease_hash",
           "type": "text",

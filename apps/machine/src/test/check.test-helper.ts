@@ -1,3 +1,4 @@
+import { AsyncLocalStorage } from "node:async_hooks";
 import assert from "node:assert/strict";
 import { afterEach } from "node:test";
 import { setTimeout as sleep } from "node:timers/promises";
@@ -32,9 +33,21 @@ export async function eventually(
 export const until = (look: () => unknown, ms = 5000) =>
   eventually(async () => assert.ok(await look(), "It did not happen."), ms);
 
-const ends: (() => unknown)[] = [];
+type Cleanup = () => unknown;
+const ends: Cleanup[] = [];
+const scope = new AsyncLocalStorage<AsyncDisposableStack>();
+
+/** Independent drills run at the same time. Each closes only what it opened. */
+export async function isolated(run: () => Promise<void>) {
+  await using stack = new AsyncDisposableStack();
+  await scope.run(stack, run);
+}
 /** What a test, or a helper of it, has to undo when it ends: the last first. */
-export const onTestFinished = (end: () => unknown) => void ends.push(end);
+export function onTestFinished(end: Cleanup) {
+  const stack = scope.getStore();
+  if (stack) stack.defer(async () => void (await end()));
+  else ends.push(end);
+}
 /** Each file that uses one of these helpers calls this, because a hook belongs to the file that sets it. */
 export function finishing(): void {
   afterEach(async () => {

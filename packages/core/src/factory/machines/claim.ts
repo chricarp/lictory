@@ -11,6 +11,7 @@ import {
 } from "drizzle-orm";
 import { agentSession, machine } from "@lictory/core/contracts/state-machines";
 import * as s from "@lictory/core/db/schema";
+import { recordAuditEvent } from "@lictory/core/domain/audit";
 import { DomainError, requireStep } from "@lictory/core/domain/errors";
 import { agentsMayWork } from "@lictory/core/domain/parts";
 import type { Database, Tx } from "@lictory/core/domain/service";
@@ -404,6 +405,16 @@ async function assign(
   publish: Publish,
 ): Promise<Assignment> {
   const { organizationId } = queued;
+  if (
+    queued.projectId &&
+    agent.projectIds &&
+    !agent.projectIds.includes(queued.projectId)
+  )
+    throw new Waits(
+      setup(
+        "This agent can no longer work in this project. Ask its owner to change its scope.",
+      ),
+    );
   const { url, known, branch } = await placeOf(tx, queued);
   const down = await takeProbe(
     tx,
@@ -411,7 +422,6 @@ async function assign(
     queued.id,
   );
   if (down) throw new Waits(down);
-  const around = await surroundings(tx, by, queued, known?.id);
   const fresh = await isFresh(tx, queued);
   const inherited = await inheritWork(tx, queued);
   // A run that ended with its question open left what was said behind it.
@@ -424,6 +434,12 @@ async function assign(
   // A message that came meanwhile is work for the agent after all.
   const publishOnly =
     session.nextReason === "publish" && !messages.some((m) => m.seq > told);
+  const around = await surroundings(
+    tx,
+    by,
+    session,
+    publishOnly ? undefined : known?.id,
+  );
   const reason =
     session.nextReason === "publish" && !publishOnly
       ? "answer"
@@ -480,6 +496,7 @@ async function assign(
     runnerId: by.id,
     reason,
     agents: Object.fromEntries(agents.map((a) => [a.id, a.version])),
+    secretIds: around.secretIds,
     leaseHash: hash(leaseToken),
     leaseExpiresAt: leaseEnd(),
     deadline,
@@ -504,6 +521,17 @@ async function assign(
     ? null
     : await issueSessionToken(tx, session, agent);
 
+  if (around.secretIds.length)
+    await recordAuditEvent(tx, {
+      organizationId,
+      actor: null,
+      action: "agent_session.secrets_assigned",
+      target: { type: "agentSession", id: session.id, label: session.title },
+      detail: {
+        machine: by.name,
+        names: around.environment.secrets.map(({ name }) => name),
+      },
+    });
   const eventSequence = await appendEvents(tx, session, [
     {
       type: "status",

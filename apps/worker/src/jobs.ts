@@ -24,6 +24,7 @@ import {
   keepParkedClaims,
   recoverLostAttempts,
 } from "@lictory/core/factory/machines/recovery";
+import { expireMachineData } from "@lictory/core/factory/machines/retention";
 import { lookForVersions } from "@lictory/core/factory/machines/versions";
 import { refreshDueConnectors } from "@lictory/core/connectors/connectors";
 import { recoverCalls } from "@lictory/core/gateway/budgets";
@@ -408,6 +409,13 @@ export function workerJobs(
         const recovered = await recoverLostAttempts(db, MACHINES_BATCH);
         await keepParkedClaims(db);
         return { more: recovered === MACHINES_BATCH, counts: { recovered } };
+      },
+    },
+    {
+      name: "machine-retention",
+      intervalMs: 60 * 60_000,
+      async run() {
+        return { counts: await expireMachineData(db) };
       },
     },
     {

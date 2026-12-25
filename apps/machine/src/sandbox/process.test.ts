@@ -95,7 +95,9 @@ for (const how of ["at work", "held still"])
 const s = await processHost({ dir: ${JSON.stringify(join(dir, "attempts"))}, nodeId: "n2", engine: ${JSON.stringify(engine(dir))} }).open("att2");
 await s.start(() => [], {}); setInterval(() => undefined, 1000);
 ${how === "at work" ? "" : `setTimeout(() => s.freeze(true).then(() => console.log("held")), 500);`}`;
-      const supervisor = spawn(process.execPath, ["-e", code], {
+      // A child running the sources needs the same TypeScript loader as Node.
+      const flags = process.versions.bun ? [] : process.execArgv;
+      const supervisor = spawn(process.execPath, [...flags, "-e", code], {
         stdio: ["ignore", "pipe", "inherit"],
       });
       const pids = await read<number[]>(

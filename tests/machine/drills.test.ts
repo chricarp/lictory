@@ -1,14 +1,12 @@
 import assert from "node:assert/strict";
 import { after, before, describe, test } from "node:test";
-import { setTimeout as sleep } from "node:timers/promises";
 import { eq } from "drizzle-orm";
 import * as s from "@lictory/core/db/schema";
 import { SECRET } from "@lictory/core/gateway/gateway.test-helper";
 import { NODE_API } from "@lictory/machine-protocol/protocol";
 import {
   contains,
-  finishing,
-  lacks,
+  isolated,
   until,
 } from "@lictory/machine/test/check.test-helper";
 import { FAKE_GITHUB_TOKEN } from "../../scripts/e2e-fakes/code-hosts";
@@ -19,7 +17,7 @@ import { build, clear, image, openWorld } from "./world";
 // Node, with one Postgres, real containers and real engines. The agent, the
 // code host and the model provider are stand-ins.
 //
-// LICTORY_E2E_IMAGE=<engine image> bun test tests/machine/drills.test.ts
+// LICTORY_E2E_IMAGE=<engine image> node --import tsx --test tests/machine/drills.test.ts
 
 const GATE = "/shift/tmp/gate";
 // Two parts, each signed by the attempt that wrote it, with a gate between.
@@ -32,18 +30,19 @@ const parts = [
   { say: "Done." },
 ];
 
-void describe("a session on a machine", { skip: !image }, () => {
-  finishing();
+const suite = { skip: !image, concurrency: 3 };
+void describe("a session on a machine", suite, () => {
   before(build, { timeout: 180_000 });
   after(clear, { timeout: 60_000 });
   const drill = (what: string, run: () => Promise<void>) =>
-    void test(what, { timeout: 180_000 }, run);
+    void test(what, { timeout: 180_000 }, () => isolated(run));
 
   drill(
     "goes from a task to a pull request, and its agent sees no credential but its own",
     async () => {
       const world = await openWorld();
       const machine = await world.machine("first");
+      await machine.doctor();
       const id = await world.task([
         {
           run: "id -u; grep -E '^(CapEff|NoNewPrivs|Seccomp):' /proc/self/status",
@@ -64,7 +63,7 @@ void describe("a session on a machine", { skip: !image }, () => {
         "cat /proc/[0-9]*/environ /proc/[0-9]*/cmdline 2>/dev/null | tr '\\0' '\\n'; grep -rasI '' /shift /tmp /home 2>/dev/null; git -C /shift/workspace config --list --show-origin; env",
       );
       // The agent's own environment was among it.
-      contains(seen, "ANTHROPIC_AUTH_TOKEN=lictorymodel_");
+      assert.ok(seen.includes("ANTHROPIC_AUTH_TOKEN=lictorymodel_"));
       for (const [what, secret] of Object.entries({
         "the provider's key": SECRET,
         "the code host's credential": FAKE_GITHUB_TOKEN,
@@ -104,8 +103,8 @@ void describe("a session on a machine", { skip: !image }, () => {
       contains(talk, "Hello");
       const [call] = world.provider.seen;
       assert.equal(world.provider.seen.length, 1);
-      contains(JSON.stringify(call!.headers), SECRET);
-      lacks(JSON.stringify(call!.headers), own);
+      assert.ok(JSON.stringify(call!.headers).includes(SECRET));
+      assert.ok(!JSON.stringify(call!.headers).includes(own));
       const used = await world.db
         .select()
         .from(s.usageRecord)
@@ -116,8 +115,8 @@ void describe("a session on a machine", { skip: !image }, () => {
       );
       const all = await world.told(id);
       contains(all, "169.254.169.254");
-      lacks(all, own);
-      lacks(all, SECRET);
+      assert.ok(!all.includes(own));
+      assert.ok(!all.includes(SECRET));
       await until(() => !world.containers().length, 30_000);
       // The key ends with its attempt.
       const late = await fetch(`${world.url}/api/machine/model/v1/messages`, {
@@ -126,6 +125,23 @@ void describe("a session on a machine", { skip: !image }, () => {
         body: JSON.stringify({ model: "big", max_tokens: 1, messages: [] }),
       });
       assert.equal(late.status, 401);
+
+      // A new session on this branch resumes the agent's own conversation.
+      const next = await world.continue(id, [
+        { recall: "From a container" },
+        { write: "next.txt", text: "follow-up\n" },
+      ]);
+      await world.completed(next);
+      const errors = (await world.events(next)).filter(
+        (e) => e.type === "error",
+      );
+      assert.deepEqual(
+        errors.map((e) => e.data),
+        [],
+      );
+      contains(await world.said(next), "I remember it.");
+      assert.equal((await world.session(next)).branch, branch);
+      assert.equal(await world.file(next, "next.txt"), "follow-up");
     },
   );
 
@@ -180,7 +196,7 @@ void describe("a session on a machine", { skip: !image }, () => {
       await first.start();
       await until(() => !first.leases().length, 30_000);
       assert.equal(world.git("rev-parse", branch!), head);
-      assert.equal((await world.pulls()).length, 1);
+      await until(async () => (await world.pulls()).length === 1, 30_000);
     },
   );
 
@@ -215,6 +231,7 @@ void describe("a session on a machine", { skip: !image }, () => {
         ["lost", "completed"],
       );
       assert.equal(frozen.ended(), false);
+      await until(async () => (await world.pulls()).length === 1, 30_000);
       await until(() => !world.containers().length, 30_000);
     },
   );
@@ -290,7 +307,10 @@ void describe("a session on a machine", { skip: !image }, () => {
     await world.saved(id, "draft.txt");
     // Longer than a lease: nobody is blamed for the time nobody could hear.
     await world.kill();
-    await sleep(9000);
+    await until(
+      async () => (await world.attempts(id))[0]!.expires.getTime() < Date.now(),
+      20_000,
+    );
     await world.start();
     await world.pass(id, GATE);
     await world.completed(id);
@@ -368,9 +388,9 @@ void describe("a session on a machine", { skip: !image }, () => {
     async () => {
       const world = await openWorld();
       await world.machine("first");
-      await world.budget(1000);
+      await world.budget(1240);
       const id = await world.task([
-        { model: true },
+        { model: true, unless: "before.txt" },
         { write: "before.txt", text: "{attempt}\n", once: true },
         { model: true },
         { write: "after.txt", text: "{attempt}\n" },
@@ -381,12 +401,20 @@ void describe("a session on a machine", { skip: !image }, () => {
       );
       // The call that spent it was the last.
       assert.equal(world.provider.seen.length, 1);
-      await sleep(3000);
-      assert.equal(world.provider.seen.length, 1);
+      const usage = await world.db
+        .select()
+        .from(s.usageRecord)
+        .where(eq(s.usageRecord.sessionId, id));
+      assert.deepEqual(
+        usage.map((u) => u.inputTokens + u.outputTokens),
+        [1240],
+      );
+      assert.equal((await world.session(id)).status, "queued");
       await world.budget(1_000_000);
       await world.completed(id);
       const attempts = await world.attempts(id);
       assert.equal(attempts.length, 2);
+      assert.equal(world.provider.seen.length, 2);
       assert.equal(await world.file(id, "before.txt"), attempts[0]!.id);
       assert.equal(await world.file(id, "after.txt"), attempts[1]!.id);
     },

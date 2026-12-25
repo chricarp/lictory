@@ -95,6 +95,8 @@ export const sessionAttempt = pgTable(
     plans: text("plans").array().notNull().default([]),
     // The model connection that served it. Null: no agent ran.
     connectionId: text("connection_id"),
+    // Only the versions it received may be opened again after a crash.
+    secretIds: text("secret_ids").array().notNull().default([]),
     leaseHash: text("lease_hash").notNull(),
     leaseExpiresAt: at("lease_expires_at").notNull(),
     // When it has worked long enough. Its clock stands still from

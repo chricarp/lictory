@@ -628,7 +628,10 @@ export async function invoke(
   let outcome = "ok";
   let failure: CapabilityError | null = null;
   try {
-    if (!capability)
+    if (
+      !capability ||
+      (capability.humanOnly && (ctx.principal.tokenId || ctx.principal.agent))
+    )
       throw (
         humanOnlyError(name) ??
         new CapabilityError("unavailable", `Unknown operation “${name}”.`)

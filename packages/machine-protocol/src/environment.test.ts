@@ -17,6 +17,8 @@ void test("a project's variables cannot have a name that Lictory sets", () => {
     "HOME",
     "PATH",
     "NODE_OPTIONS",
+    "COREPACK_NPM_REGISTRY",
+    "DISABLE_AUTOUPDATER",
     "HTTPS_PROXY",
     "YARN_HTTPS_PROXY",
     "NODE_EXTRA_CA_CERTS",

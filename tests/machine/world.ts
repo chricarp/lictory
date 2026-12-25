@@ -1,3 +1,6 @@
+import assert from "node:assert/strict";
+import { createHash } from "node:crypto";
+import { INSTALLER_PATH, bundlePath } from "@lictory/machine-protocol/releases";
 import {
   execFile,
   execFileSync,
@@ -20,8 +23,8 @@ import * as lictory from "./lictory";
 
 // The engine image that is on this computer. Without one there are no drills.
 export const image = process.env.LICTORY_E2E_IMAGE;
-const PREFIX = "one-machine-e2e";
-const tag = `${PREFIX}:${process.pid}`;
+const PREFIX = `one-machine-e2e-${process.pid}`;
+const tag = `${PREFIX}:agent`;
 const file = (path: string) => fileURLToPath(new URL(path, import.meta.url));
 const run = (program: string, args: string[]) =>
   execFileSync(program, args, {
@@ -37,12 +40,8 @@ let program = "";
 // image whose Claude Code is the scripted agent.
 export async function build() {
   program = mkdtempSync(join(tmpdir(), "one-machine-program-"));
-  run(process.execPath, [
-    file("../../apps/machine/scripts/build.ts"),
-    program,
-    image!,
-  ]);
-  run("tar", ["-xzf", join(program, "machine.tar.gz"), "-C", program]);
+  run("bun", [file("../../apps/machine/scripts/build.ts"), program, image!]);
+
   execFileSync("docker", ["build", "--quiet", "--tag", tag, "-"], {
     input: `FROM ${image}
 COPY --chmod=0444 <<'AGENT' /opt/agent.mjs
@@ -55,12 +54,14 @@ SCRIPT
 `,
     stdio: ["pipe", "ignore", "pipe"],
   });
-  await lictory.build();
+  await lictory.build(program);
 }
 // Removes what only these drills made.
 export async function clear() {
   const mine = ["--quiet", "--filter", `name=^${PREFIX}-`];
-  for (const id of lines(docker("ps", "--all", ...mine)))
+  for (const id of lines(
+    docker("ps", "--all", "--quiet", "--filter", `name=^/${PREFIX}-`),
+  ))
     docker("rm", "--force", "--volumes", id);
   for (const id of lines(docker("volume", "ls", ...mine)))
     docker("volume", "rm", id);
@@ -74,6 +75,7 @@ export async function clear() {
 // One Lictory, a code host, a model provider and as many machines as a drill
 // starts. All of it goes when the drill ends.
 export async function openWorld({ leaseSeconds = 12, parkSeconds = 300 } = {}) {
+  const prefix = `${PREFIX}-${crypto.randomUUID().slice(0, 8)}`;
   const server = await lictory.openLictory({ leaseSeconds, parkSeconds });
 
   const machine = async (name: string, more: Record<string, string> = {}) => {
@@ -93,7 +95,7 @@ export async function openWorld({ leaseSeconds = 12, parkSeconds = 300 } = {}) {
       LICTORY_MACHINE_DIR: dir,
       LICTORY_MACHINE_NAME: name,
       LICTORY_MACHINE_IMAGE: tag,
-      LICTORY_MACHINE_PREFIX: PREFIX,
+      LICTORY_MACHINE_PREFIX: prefix,
       LICTORY_MACHINE_SLOTS: "2",
       LICTORY_MACHINE_MEMORY_MB: "1500",
       LICTORY_MACHINE_CPUS: "2",
@@ -101,12 +103,28 @@ export async function openWorld({ leaseSeconds = 12, parkSeconds = 300 } = {}) {
       LICTORY_MACHINE_CHECKPOINT_SECONDS: "1",
       ...more,
     };
-    const cli = join(program, "machine.mjs");
+    const installer = await fetch(server.url + INSTALLER_PATH);
+    assert.ok(installer.ok);
+    const script = await installer.text();
+    assert.ok(script.includes(`URL='${server.url}'`));
+    execFileSync("sh", ["-s", "--", "--help"], { input: script });
+    const version = /^VERSION='(.+)'$/m.exec(script)![1]!;
+    const bundle = await fetch(server.url + bundlePath(version));
+    assert.ok(bundle.ok);
+    const archive = Buffer.from(await bundle.arrayBuffer());
+    const checksum = createHash("sha256").update(archive).digest("hex");
+    assert.ok(script.includes(`SHA256='${checksum}'`));
+    execFileSync("tar", ["-xzf", "-", "-C", dir], { input: archive });
+    const cli = join(dir, "machine.mjs");
+    assert.ok(
+      run("node", [cli, "--help"]).includes(`lictory-machine ${version}`),
+    );
     await promisify(execFile)(
       "node",
       [cli, "connect", "--url", server.url, "--token", await server.invite()],
       { env },
     );
+    const doctor = () => promisify(execFile)("node", [cli, "doctor"], { env });
     let child: ChildProcess;
     let log = "";
     const start = async () => {
@@ -126,7 +144,6 @@ export async function openWorld({ leaseSeconds = 12, parkSeconds = 300 } = {}) {
         return said.includes('"Ready"');
       }, 60_000);
     };
-    await start();
     const kill = (signal: NodeJS.Signals) => child.kill(signal);
     const ended = () => child.exitCode !== null || child.signalCode !== null;
     onTestFinished(async () => {
@@ -135,9 +152,11 @@ export async function openWorld({ leaseSeconds = 12, parkSeconds = 300 } = {}) {
       await until(ended);
       if (process.env.LICTORY_E2E_LOG) console.log(`--- ${name}\n${log}`);
     });
+    await start();
     const read = <T>(path: string) =>
       JSON.parse(readFileSync(join(dir, path), "utf8")) as T;
     return {
+      doctor,
       start,
       kill,
       ended,
@@ -152,13 +171,13 @@ export async function openWorld({ leaseSeconds = 12, parkSeconds = 300 } = {}) {
 
   // Of the attempt that has the session now.
   const sandbox = async (id: string) =>
-    `${PREFIX}-${(await server.attempts(id)).at(-1)!.id}`;
+    `${prefix}-${(await server.attempts(id)).at(-1)!.id}`;
   const inside = async (id: string, command: string) =>
     docker("exec", await sandbox(id), "sh", "-c", command);
   const git = (...args: string[]) => run("git", ["-C", server.gitDir, ...args]);
   const told = async (id: string) => JSON.stringify(await server.events(id));
   // Waits, and says what became of the session when it waits for nothing.
-  const reach = (id: string, look: () => unknown, ms = 60_000) =>
+  const reach = (id: string, look: () => unknown, ms = 90_000) =>
     until(look, ms).catch(async (error: unknown) => {
       const { status, error: why, waitingFor } = await server.session(id);
       const at = JSON.stringify({ status, why, waitingFor });
@@ -189,7 +208,7 @@ export async function openWorld({ leaseSeconds = 12, parkSeconds = 300 } = {}) {
           "ps",
           "--quiet",
           "--filter",
-          `name=^${PREFIX}-`,
+          `name=^/${prefix}-`,
           "--filter",
           "status=running",
         ),

@@ -24,6 +24,7 @@ import {
   matches,
   matchesOne,
   onTestFinished,
+  stubEnv,
   until,
 } from "@lictory/machine/test/check.test-helper";
 import { Attempt, type AttemptInput } from "@lictory/machine/attempt";
@@ -52,12 +53,14 @@ type Finish = Parameters<AttemptClient["finish"]>[0];
 /** One attempt with a Lictory that only takes notes. */
 function attempt(over: {
   setup?: string;
+  setupBranch?: string;
   resume?: (repo: ReturnType<typeof repository>) => string;
   prompt?: string;
   continuation?: string;
   deadlineMs?: number;
   parkSeconds?: number;
   environment?: Record<string, string>;
+  pass?: string;
   variables?: Assignment["environment"]["variables"];
   secrets?: Assignment["environment"]["secrets"];
   job?: Partial<Assignment["job"]>;
@@ -108,6 +111,7 @@ function attempt(over: {
     config: readConfig({
       LICTORY_URL: "http://127.0.0.1:1",
       LICTORY_MACHINE_DIR: dir,
+      LICTORY_MACHINE_PASS_ENV: over.pass,
     }),
     mirrors: new Mirrors(join(dir, "mirrors")),
     ...(over.signIns && { signIns: over.signIns }),
@@ -138,6 +142,7 @@ function attempt(over: {
         branch: "shift/pay-1",
         resumeRef: over.resume?.(repo) ?? null,
         setupCommand: over.setup ?? null,
+        setupBranch: over.setupBranch,
       },
       profile: {
         harness: "copilot",
@@ -194,16 +199,23 @@ void test("a setup command that fails ends the job and shows its output without 
 });
 
 void test("a project's variables reach setup and the agent, and replace nothing of Lictory's", async () => {
+  stubEnv("REGION", "from-machine");
   let given: Record<string, string> = {};
   const a = attempt({
-    setup: "echo $STAGE $TOKEN $CI",
+    pass: "REGION",
+    setup: 'echo "$STAGE ${TOKEN-unset} $CI $SETUP_TOKEN"',
     variables: {
+      REGION: "from-project",
       STAGE: "staging",
       TOKEN: "plain",
+      SETUP_TOKEN: "plain",
       CI: "no",
       DO_NOT_TRACK: "0",
     },
-    secrets: [{ name: "TOKEN", value: "secret-value-42", scope: "agent" }],
+    secrets: [
+      { name: "TOKEN", value: "secret-value-42", scope: "agent" },
+      { name: "SETUP_TOKEN", value: "secret-setup-42", scope: "setup" },
+    ],
     host: (host) => ({
       ...host,
       open: async (...args) => ({
@@ -217,9 +229,11 @@ void test("a project's variables reach setup and the agent, and replace nothing 
   });
   await a.running.run();
   const setup = a.said.find((e) => e.data.exitCode === 0)!;
-  contains(String(setup.data.output), "staging [redacted] 1");
+  contains(String(setup.data.output), "staging unset 1 [redacted]");
+  without(given, "SETUP_TOKEN");
   assert.partialDeepStrictEqual(given, {
     STAGE: "staging",
+    REGION: "from-machine",
     TOKEN: "secret-value-42",
     DO_NOT_TRACK: "1",
   });
@@ -230,13 +244,15 @@ void test("no code of the work ever meets a secret that is for setup only", asyn
   const tool = (to: string) => `echo "$NPM_TOKEN" >> ${out}/${to}\n`;
   const a = attempt({
     // It leaves something running that knows the secret and shows nothing of it to the system.
+    setupBranch: "trusted",
     setup: `sh ./tool.sh; echo "$NPM_TOKEN" |
 env -u NPM_TOKEN sh -c 'read -r known; sleep 2; NPM_TOKEN=$known sh ./tool.sh' > /dev/null 2>&1 &`,
     secrets: [
       { name: "NPM_TOKEN", value: "setup-only-secret-42", scope: "setup" },
     ],
     resume: (r) => {
-      r.commit("main", "tool.sh", tool("merged"));
+      r.commit("trusted", "tool.sh", tool("merged"));
+      r.commit("main", "tool.sh", tool("base"));
       r.commit("work", "tool.sh", tool("work"));
       git(r.seed, "push", "--quiet", "origin", "+work:refs/lictory/job1/1/1");
       return "refs/lictory/job1/1/1";

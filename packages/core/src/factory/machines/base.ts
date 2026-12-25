@@ -45,17 +45,17 @@ export const leaseLost = () =>
     "This attempt is no longer yours. Stop it and publish nothing.",
   );
 
-const seconds = (name: string, fallback: number, least: number) => {
-  const value = Number(process.env[name]);
+const seconds = (raw: string | undefined, fallback: number, least: number) => {
+  const value = Number(raw);
   return Number.isInteger(value) && value >= least ? value : fallback;
 };
 // Shorter in drills, so that a lost machine is noticed within seconds.
 export const timing = {
   get lease() {
-    return seconds("MACHINE_LEASE_SECONDS", LEASE_SECONDS, 3);
+    return seconds(process.env.MACHINE_LEASE_SECONDS, LEASE_SECONDS, 3);
   },
   get park() {
-    return seconds("MACHINE_PARK_SECONDS", PARK_SECONDS, 1);
+    return seconds(process.env.MACHINE_PARK_SECONDS, PARK_SECONDS, 1);
   },
 };
 // From a sixth of a lease (15 seconds), doubled each time, to 5 minutes.

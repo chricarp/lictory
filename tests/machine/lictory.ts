@@ -1,5 +1,5 @@
 import { execFileSync, spawn, type ChildProcess } from "node:child_process";
-import { mkdtempSync, rmSync, symlinkSync } from "node:fs";
+import { mkdirSync, mkdtempSync, rmSync, symlinkSync } from "node:fs";
 import { createServer, type AddressInfo } from "node:net";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -17,9 +17,11 @@ import { PROTOCOL } from "@lictory/core/contracts/protocol";
 import * as s from "@lictory/core/db/schema";
 import { seedOrganization } from "@lictory/core/domain/organization";
 import { executeMutation } from "@lictory/core/domain/service";
-import { installFactoryLoop } from "@lictory/core/factory/loop";
 import { createRunnerRegistration } from "@lictory/core/factory/runners";
-import { answerApproval } from "@lictory/core/factory/sessions";
+import {
+  answerApproval,
+  continueSession,
+} from "@lictory/core/factory/sessions";
 import { startTask } from "@lictory/core/factory/tasks";
 import { setBudget } from "@lictory/core/gateway/budgets";
 import {
@@ -47,43 +49,45 @@ import {
 const root = fileURLToPath(new URL("../..", import.meta.url));
 const CREDENTIALS_KEY = "machine-drills-key-0123456789abcdef";
 
-async function openDatabase() {
-  const url = new URL(
-    process.env.SCHEMA_TEST_DATABASE_URL ??
-      "postgresql://lictory:lictory@localhost:5432/postgres",
-  );
-  const name = `lictory_machine_drills_${crypto.randomUUID().replaceAll("-", "")}`;
-  const admin = postgres(url.toString(), {
-    max: 1,
-    onnotice: () => undefined,
-  });
-  await admin`CREATE DATABASE ${admin(name)}`;
+const server =
+  process.env.SCHEMA_TEST_DATABASE_URL ??
+  "postgresql://lictory:lictory@localhost:5432/postgres";
+const dbName = () =>
+  `lictory_machine_drills_${crypto.randomUUID().replaceAll("-", "")}`;
+const template = dbName();
+const admin = postgres(server, { max: 3, onnotice: () => undefined });
+const connect = (name: string) => {
+  const url = new URL(server);
   url.pathname = `/${name}`;
   const client = postgres(url.toString(), {
     max: 4,
     onnotice: () => undefined,
   });
-  const db = drizzle(client, { schema: s });
-  await migrate(db, { migrationsFolder: join(root, "drizzle") });
-  installFactoryLoop(db);
+  return { url: url.toString(), client, db: drizzle(client, { schema: s }) };
+};
+const drop = (name: string) =>
+  admin`DROP DATABASE IF EXISTS ${admin(name)} WITH (FORCE)`;
+
+// Migrate once. Every worker sees its own copy on the same Postgres server.
+async function openDatabase() {
+  const name = dbName();
+  await admin`CREATE DATABASE ${admin(name)} TEMPLATE ${admin(template)}`;
+  onTestFinished(() => drop(name));
+  const { db, client, url } = connect(name);
+  onTestFinished(() => client.end());
+  // The driver only resolves repositories in the caller’s transaction. Each
+  // API and worker installs its own publishers, tied to its own database.
   installCodeLoop(db);
-  return {
-    db,
-    url: url.toString(),
-    async close() {
-      await client.end();
-      await admin`DROP DATABASE ${admin(name)} WITH (FORCE)`;
-      await admin.end();
-    },
-  };
+  return { db, url };
 }
-let database: Awaited<ReturnType<typeof openDatabase>>;
 let bundles = "";
 
-export async function build() {
+export async function build(program: string) {
   process.env.DELIVERY_CREDENTIALS_KEY = CREDENTIALS_KEY;
   process.env.PLATFORM_URL = "http://127.0.0.1";
   bundles = mkdtempSync(join(tmpdir(), "one-machine-lictory-"));
+  mkdirSync(join(bundles, "apps/machine"), { recursive: true });
+  symlinkSync(program, join(bundles, "apps/machine/dist"));
   symlinkSync(join(root, "node_modules"), join(bundles, "node_modules"));
   for (const app of ["api", "worker"])
     execFileSync(
@@ -91,11 +95,21 @@ export async function build() {
       [join(root, "apps", app, "build.mjs"), join(bundles, app)],
       { stdio: ["ignore", "ignore", "pipe"] },
     );
-  database = await openDatabase();
+  await admin`CREATE DATABASE ${admin(template)}`;
+  const { client, db } = connect(template);
+  try {
+    await migrate(db, { migrationsFolder: join(root, "drizzle") });
+  } finally {
+    await client.end();
+  }
 }
 export async function clear() {
-  rmSync(bundles, { recursive: true, force: true });
-  await database.close();
+  try {
+    await drop(template);
+  } finally {
+    await admin.end();
+    if (bundles) rmSync(bundles, { recursive: true, force: true });
+  }
 }
 
 async function freePort() {
@@ -115,6 +129,9 @@ export async function openLictory({
   leaseSeconds: number;
   parkSeconds: number;
 }) {
+  // A worker processes every organization in its database. It must see only
+  // the code host, clocks and API of this drill.
+  const database = await openDatabase();
   const { db } = database;
   const github = await startFakeGitHub(await freePort());
   onTestFinished(() => github.close());
@@ -281,24 +298,28 @@ export async function openLictory({
       return (await fetch(`${url}/healthz`)).ok;
     }, 30_000);
   };
-  await start();
-  const worker = run("worker");
   // As when the process is killed: every connection breaks at once.
   const kill = async () => {
     api.kill("SIGKILL");
     await until(() => gone(api));
   };
   onTestFinished(async () => {
-    worker.kill("SIGKILL");
-    await until(() => gone(worker));
     await kill();
     if (process.env.LICTORY_E2E_LOG) console.log(log);
+  });
+  await start();
+  const worker = run("worker");
+  onTestFinished(async () => {
+    worker.kill("SIGKILL");
+    await until(() => gone(worker));
   });
 
   const own = <T extends typeof s.sessionAttempt | typeof s.agentSessionEvent>(
     table: T,
     id: string,
   ) => and(eq(table.organizationId, organizationId), eq(table.sessionId, id));
+  const prompt = (steps: object[]) =>
+    `Do this.\n\n\`\`\`steps\n${JSON.stringify(steps)}\n\`\`\``;
   const events = (id: string) =>
     db
       .select()
@@ -336,7 +357,19 @@ export async function openLictory({
           organizationId,
           agentId: agent.id,
           title: "Fix the rounding",
-          prompt: `Do this.\n\n\`\`\`steps\n${JSON.stringify(steps)}\n\`\`\``,
+          prompt: prompt(steps),
+        },
+      );
+      return session.id;
+    },
+    async continue(sessionId: string, steps: object[]) {
+      const session = await continueSession(
+        db,
+        { userId: owner },
+        {
+          organizationId,
+          sessionId,
+          text: prompt(steps),
         },
       );
       return session.id;
@@ -345,7 +378,12 @@ export async function openLictory({
       const [row] = await db
         .select()
         .from(s.agentSession)
-        .where(eq(s.agentSession.id, id));
+        .where(
+          and(
+            eq(s.agentSession.organizationId, organizationId),
+            eq(s.agentSession.id, id),
+          ),
+        );
       return row!;
     },
     // With the name of the machine each of them ran on.
@@ -354,6 +392,7 @@ export async function openLictory({
         .select({
           id: s.sessionAttempt.id,
           state: s.sessionAttempt.state,
+          expires: s.sessionAttempt.leaseExpiresAt,
           cause: s.sessionAttempt.cause,
           machine: s.runner.name,
         })
@@ -368,6 +407,7 @@ export async function openLictory({
         .from(s.agentApproval)
         .where(
           and(
+            eq(s.agentApproval.organizationId, organizationId),
             eq(s.agentApproval.sessionId, id),
             eq(s.agentApproval.status, "pending"),
           ),

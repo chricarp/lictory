@@ -3,6 +3,7 @@ import { agentSession } from "@lictory/core/contracts/state-machines";
 import * as s from "@lictory/core/db/schema";
 import { recordAuditEvent } from "@lictory/core/domain/audit";
 import { DomainError, requireStep } from "@lictory/core/domain/errors";
+import { requirePart } from "@lictory/core/domain/parts";
 import { writeDirectoryProjection } from "@lictory/core/domain/projections";
 import {
   authorize,
@@ -55,6 +56,7 @@ async function everything<T>(
         "forbidden",
         "Only organization administrators stop all agents and let them work again.",
       );
+    await requirePart(tx, organizationId, "factory");
     const [row] = await tx
       .select({ at: s.organizationParts.agentsStoppedAt })
       .from(s.organizationParts)

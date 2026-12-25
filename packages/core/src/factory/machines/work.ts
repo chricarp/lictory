@@ -169,7 +169,11 @@ export async function inheritWork(
     .select()
     .from(s.agentSession)
     .where(own(s.agentSession, organizationId, session.parentSessionId));
-  if (!parent || (!parent.checkpointSha && !parent.checkpointRef))
+  if (
+    !parent ||
+    !sameWork(session, parent) ||
+    (!parent.checkpointSha && !parent.checkpointRef)
+  )
     return session;
   const [kept] = await tx.select().from(s.sessionWork).where(workOf(parent));
   if (kept)
@@ -310,13 +314,17 @@ export async function gitCredential(
 
 // What the assignment named in `secretIds`, as it is now.
 export const secretsFor = (db: Database, by: Machine, lease: Lease) =>
-  withLease(db, by, lease, async ({ tx, session }) => {
+  withLease(db, by, lease, async ({ tx, session, held }) => {
+    if (!held.secretIds.length) return [];
     const known = await knownSessionRepository(tx, session);
-    const secrets = await secretsOnceMore(tx, session, known?.id).catch(
-      (error) => {
-        throw error instanceof DomainError ? invalid(error.message) : error;
-      },
-    );
+    const secrets = await secretsOnceMore(
+      tx,
+      session,
+      known?.id,
+      held.secretIds,
+    ).catch((error) => {
+      throw error instanceof DomainError ? invalid(error.message) : error;
+    });
     if (secrets.length)
       await recordAuditEvent(tx, {
         organizationId: session.organizationId,
@@ -400,19 +408,27 @@ export const keepConversation = (
       });
   });
 
+function sameWork(session: SessionRow, parent: SessionRow) {
+  return (
+    parent.id === session.parentSessionId &&
+    parent.organizationId === session.organizationId &&
+    parent.agentId === session.agentId &&
+    parent.workItemId === session.workItemId &&
+    parent.projectId === session.projectId &&
+    parent.repositoryId === session.repositoryId &&
+    parent.repositoryUrl === session.repositoryUrl &&
+    parent.branch === session.branch &&
+    parent.baseBranch === session.baseBranch &&
+    parent.readOnly === session.readOnly
+  );
+}
+
 // Whether a session may go on in the conversation of the one it continues:
 // the same agent on the same work, with the same right to write. What
 // somebody's own model connection paid for goes on for that person only, and
 // a conversation holds those before it.
 async function mayInherit(tx: Tx, session: SessionRow, parent: SessionRow) {
-  if (
-    parent.agentId !== session.agentId ||
-    parent.workItemId !== session.workItemId ||
-    parent.projectId !== session.projectId ||
-    parent.branch !== session.branch ||
-    parent.readOnly !== session.readOnly
-  )
-    return false;
+  if (!sameWork(session, parent)) return false;
   const [foreign] = await tx.execute(sql`
     with recursive chain(id, parent_id) as (
       select id, parent_session_id from ${s.agentSession}

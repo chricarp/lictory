@@ -30,7 +30,7 @@ export class Agents {
   #order: AgentOrder = { registry: "", versions: [] };
   /** Installing may take disk now. */
   #room = false;
-  #working = false;
+  #working: Promise<void> | null = null;
   constructor(input: {
     store: AgentStore;
     file: string;
@@ -99,22 +99,22 @@ export class Agents {
   }
 
   /** Takes Lictory's list. */
-  order(order: AgentOrder, room: boolean): void {
+  order(order: AgentOrder, room: boolean): Promise<void> {
     this.#order = order;
     this.#room = room;
-    if (this.#working) return;
-    this.#working = true;
-    void this.#work()
+    if (this.#working) return this.#working;
+    this.#working = this.#work()
       .catch((error) =>
         warn("Could not look after the coding agents", {
           error: reason(error),
         }),
       )
       .finally(() => {
-        this.#working = false;
+        this.#working = null;
         // A failure that is no longer asked about must not answer the next time somebody asks.
-        if (this.#order !== order) this.order(this.#order, this.#room);
+        if (this.#order !== order) return this.order(this.#order, this.#room);
       });
+    return this.#working;
   }
   async #work() {
     const there = new Set(await this.#store.list());

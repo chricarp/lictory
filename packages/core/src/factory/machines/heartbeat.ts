@@ -14,6 +14,7 @@ import {
   type Machine,
 } from "@lictory/core/factory/machines/base";
 import { waitingWork } from "@lictory/core/factory/machines/claim";
+import { offerUpdate } from "@lictory/core/factory/machines/releases";
 import { reconcile } from "@lictory/core/factory/machines/recovery";
 import { orderFor, settle } from "@lictory/core/factory/machines/versions";
 import { sessionLeasesRenewed } from "@lictory/core/factory/ports";
@@ -57,6 +58,28 @@ export async function heartbeat(
   const held = new Map<string, string>();
   let yields = new Set<string>();
   const answer = await factoryWrite(db, by.organizationId, async (tx) => {
+    const a = s.sessionAttempt;
+    const owned = input.attempts.length
+      ? and(
+          eq(a.organizationId, by.organizationId),
+          eq(a.runnerId, by.id),
+          live,
+          or(
+            ...input.attempts.map((x) =>
+              and(eq(a.id, x.attemptId), eq(a.leaseHash, hash(x.leaseToken))),
+            ),
+          ),
+        )
+      : undefined;
+    // A lease write already holds its attempt when it needs the runner
+    // (including foreign-key checks). Lock in that same order here.
+    if (owned)
+      await tx
+        .select({ id: a.id })
+        .from(a)
+        .where(owned)
+        .orderBy(asc(a.sessionId))
+        .for("update");
     const mine = and(
       own(s.runner, by.organizationId, by.id),
       isNull(s.runner.revokedAt),
@@ -83,26 +106,7 @@ export async function heartbeat(
     // An attempt is this machine's until somebody declared it lost, however
     // long Lictory or the machine was away. The leases of a machine taken out
     // of service were ended on purpose.
-    if (input.attempts.length && machine.allows(row!.state, "quarantine")) {
-      const a = s.sessionAttempt;
-      const owned = and(
-        eq(a.organizationId, by.organizationId),
-        eq(a.runnerId, by.id),
-        live,
-        or(
-          ...input.attempts.map((x) =>
-            and(eq(a.id, x.attemptId), eq(a.leaseHash, hash(x.leaseToken))),
-          ),
-        ),
-      );
-      // Locked first: what a condition said before it waited for a lock says
-      // nothing about whether the lease holds now.
-      await tx
-        .select({ id: a.id })
-        .from(a)
-        .where(owned)
-        .orderBy(asc(a.sessionId))
-        .for("update");
+    if (owned && machine.allows(row!.state, "quarantine")) {
       const rows = await tx
         .update(a)
         .set({ leaseExpiresAt: leaseEnd() })
@@ -142,6 +146,7 @@ export async function heartbeat(
       acceptsWork: machine.allows(row!.state, "drain"),
       leaseSeconds: timing.lease,
       agents: await orderFor(tx, row!),
+      update: await offerUpdate(tx, row!),
       ...(signedOut.length && { signedOut }),
     };
   });

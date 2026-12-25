@@ -502,9 +502,16 @@ void test("a conversation goes to nobody else's work", async () => {
   assert.equal(await inherits({ parentSessionId: theirs.id }), false);
   assert.equal(await inherits({ agentId: another.id }), false);
   assert.equal(await inherits({ projectId: world.projectId }), false);
+  assert.equal(
+    await inherits({ repositoryUrl: "https://code.example.test/other.git" }),
+    false,
+  );
   assert.equal(await inherits({ branch: "agent/other" }), false);
   assert.equal(await inherits({ readOnly: true }), false);
+});
 
+void test("a personal connection limits the whole continuation chain to its owner", async () => {
+  const world = await addWorld(db);
   // A person's own connection served the first of three sessions: only that
   // person goes on with what came of it.
   const chain = async (ownerId: string) => {

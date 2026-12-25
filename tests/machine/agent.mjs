@@ -61,7 +61,11 @@ const assistant = (content) =>
       usage,
     },
   });
-const say = (text) => assistant({ type: "text", text });
+let lastAnswer;
+const say = (text) => {
+  lastAnswer = text;
+  assistant({ type: "text", text });
+};
 
 // One call to an MCP server the engine gives this agent.
 async function use(server, name, input) {
@@ -162,7 +166,15 @@ async function turn(prompt) {
   for (const step of JSON.parse(block[1])) {
     if (canceled) return;
     if (step.say) say(step.say);
-    if (step.model) say(await think());
+    if (step.recall) {
+      if (!heard.slice(0, -1).some((text) => text.includes(step.recall)))
+        return say(
+          `I remember ${heard.length - 1} earlier prompts, none with those words. Resume requested: ${!!option("--resume")}.`,
+        );
+      say("I remember it.");
+    }
+    if (step.model && !(step.unless && existsSync(step.unless)))
+      say(await think());
     if (step.write && !(step.once && existsSync(step.write)))
       writeFileSync(step.write, step.text.replaceAll("{attempt}", attempt));
     if (step.commit) {
@@ -199,6 +211,7 @@ const over = (more) =>
     ...more,
   });
 async function work(prompt) {
+  lastAnswer = null;
   canceled = false;
   send({
     type: "system",
@@ -222,7 +235,12 @@ async function work(prompt) {
     await turn(prompt);
     if (canceled)
       over({ subtype: "error_during_execution", is_error: true, errors: [] });
-    else over({ subtype: "success", is_error: false, result: "Done." });
+    else
+      over({
+        subtype: "success",
+        is_error: false,
+        result: lastAnswer ?? "Done.",
+      });
   } catch (error) {
     say(error.message);
     // How the real one ends when its model refuses.

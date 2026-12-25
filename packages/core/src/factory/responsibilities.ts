@@ -11,6 +11,7 @@ import {
   sql,
 } from "drizzle-orm";
 import * as s from "@lictory/core/db/schema";
+import { agentsMayWork } from "@lictory/core/domain/parts";
 import {
   describeTrigger,
   RESPONSIBILITY_DEFAULT_PER_HOUR,
@@ -995,6 +996,7 @@ async function fireDueSchedules(db: Database, now: Date, limit: number) {
       and(
         eq(s.agentResponsibility.state, "active"),
         isNull(s.agentResponsibility.archivedAt),
+        agentsMayWork(s.agentResponsibility.organizationId),
         lte(s.agentResponsibility.nextRunAt, now),
       ),
     )
@@ -1279,6 +1281,7 @@ async function startPending(db: Database, now: Date, limit: number) {
       .where(
         and(
           eq(s.agentResponsibilityFiring.status, "pending"),
+          agentsMayWork(s.agentResponsibilityFiring.organizationId),
           lte(s.agentResponsibilityFiring.leaseUntil, now),
         ),
       )

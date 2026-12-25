@@ -1,4 +1,4 @@
-import { and, asc, eq, sql } from "drizzle-orm";
+import { and, asc, eq, inArray, isNull, sql } from "drizzle-orm";
 import { z } from "zod";
 import {
   canLinkRepository,
@@ -7,6 +7,7 @@ import {
 } from "@lictory/core/code/access";
 import * as s from "@lictory/core/db/schema";
 import { recordAuditEvent } from "@lictory/core/domain/audit";
+import { requirePart } from "@lictory/core/domain/parts";
 import { DomainError } from "@lictory/core/domain/errors";
 import { lock, type Database, type Tx } from "@lictory/core/domain/service";
 import { assertPerson, type AgentScope } from "@lictory/core/factory/authority";
@@ -20,7 +21,7 @@ import {
 import {
   assignedEnvironment,
   projectEnvironment,
-  projectSecretInput,
+  type projectSecretInput,
   projectSecretName,
   secretsIn,
   type AssignedEnvironment,
@@ -146,8 +147,16 @@ const linked = (tx: Database | Tx, { organizationId, projectId }: Place) =>
         eq(s.codeRepository.id, s.codeRepositoryProject.repositoryId),
       ),
     )
+    .innerJoin(
+      s.codeConnection,
+      and(
+        eq(s.codeConnection.organizationId, s.codeRepository.organizationId),
+        eq(s.codeConnection.id, s.codeRepository.connectionId),
+      ),
+    )
     .where(
       and(
+        isNull(s.codeConnection.archivedAt),
         eq(s.codeRepositoryProject.organizationId, organizationId),
         eq(s.codeRepositoryProject.projectId, projectId),
       ),
@@ -155,7 +164,7 @@ const linked = (tx: Database | Tx, { organizationId, projectId }: Place) =>
     .orderBy(
       sql`${s.codeRepositoryProject.isDefault} desc`,
       asc(s.codeRepositoryProject.createdAt),
-      asc(s.codeRepository.id),
+      asc(s.codeRepository.fullName),
     );
 
 function chosen<T extends { id: string }>(
@@ -183,6 +192,7 @@ export async function getProjectEnvironment(
   input: Place & { repositoryId?: string },
 ) {
   return db.transaction(async (tx) => {
+    assertPerson(actor.agent, "reading a project's environment");
     const access = await codeAccess(tx, actor.userId, input.organizationId);
     if (!access.roster.projects.some((p) => p.id === input.projectId))
       throw new DomainError("not_found", "This project is unavailable.");
@@ -240,6 +250,7 @@ async function change<T extends Record<string, unknown>>(
     await lock(tx, organizationId);
     const access = await codeAccess(tx, actor.userId, organizationId);
     requireRepositoryLinker(access, projectId);
+    await requirePart(tx, organizationId, "factory");
     const repository = chosen(await linked(tx, input), input.repositoryId);
     const link = { organizationId, projectId, repositoryId: repository.id };
     const detail = await run(tx, link);
@@ -276,7 +287,7 @@ function checkServers(
       if (scopes.get(wanted) !== "agent")
         throw invalid(
           scopes.has(wanted)
-            ? `The MCP server ${name} uses ${wanted}, which only setup can read. Let the agent read it, too.`
+            ? `The MCP server ${name} uses ${wanted}, which only setup can read. Use a secret the agent can read.`
             : `The MCP server ${name} uses ${wanted}. Add this secret first.`,
         );
 }
@@ -324,11 +335,9 @@ export const updateProjectEnvironment = (
     if (!next.success) throw invalid(next.error.issues[0]!.message);
     const environment = next.data;
     checkServers(environment.mcpServers, scopes);
+    const { setupCommand = before.setupCommand } = input;
     const row = {
-      setupCommand:
-        (input.setupCommand === undefined
-          ? before.setupCommand
-          : input.setupCommand) || null,
+      setupCommand: setupCommand === "" ? null : setupCommand,
       allowedHosts:
         input.allowedHosts === undefined
           ? before.allowedHosts
@@ -347,9 +356,9 @@ export const updateProjectEnvironment = (
     // Names only: a value may be more than its author thought.
     return {
       setupCommand: row.setupCommand !== null,
-      allowedHosts: row.allowedHosts,
-      image: environment.image,
-      services: environment.services.map((one) => one.image ?? one.kind),
+      allowedHosts: row.allowedHosts?.length ?? null,
+      image: environment.image !== null,
+      services: environment.services.map((one) => one.kind),
       mcpServers: Object.keys(environment.mcpServers),
       skills: environment.skills.map((one) => one.name),
       variables: Object.keys(environment.variables),
@@ -357,10 +366,8 @@ export const updateProjectEnvironment = (
   });
 
 // See connectors: without its own key an installation stores no new secrets.
-async function assertCanStoreSecrets(tx: Tx) {
-  if (!derivedCredentialsKeyInProduction(process.env)) return;
-  const [stored] = await tx.select({ id: secret.id }).from(secret).limit(1);
-  if (!stored)
+function assertCanStoreSecrets() {
+  if (derivedCredentialsKeyInProduction(process.env))
     throw new DomainError(
       "unavailable",
       "Project secrets cannot be stored: DELIVERY_CREDENTIALS_KEY is not set. An operator must set it and restart Lictory (see docs/operations/configuration.md).",
@@ -410,7 +417,7 @@ export const putProjectSecret = (
       );
     const row = { scope, updatedById: actor.userId, updatedAt: sql`now()` };
     if (value) {
-      await assertCanStoreSecrets(tx);
+      assertCanStoreSecrets();
       const id = crypto.randomUUID();
       const sealed = {
         id,
@@ -479,8 +486,15 @@ async function linkOf(
   const p = s.codeRepositoryProject;
   const { organizationId } = session;
   const links = await tx
-    .select({ projectId: p.projectId })
+    .select({ projectId: p.projectId, projectIds: s.agent.projectIds })
     .from(p)
+    .innerJoin(
+      s.agent,
+      and(
+        eq(s.agent.organizationId, p.organizationId),
+        eq(s.agent.id, session.agentId),
+      ),
+    )
     .where(
       and(
         eq(p.organizationId, organizationId),
@@ -490,30 +504,18 @@ async function linkOf(
     )
     .limit(2);
   if (links.length !== 1) return null;
-  const { projectId } = links[0]!;
-  if (!session.projectId) {
-    const [agent] = await tx
-      .select({ projectIds: s.agent.projectIds })
-      .from(s.agent)
-      .where(
-        and(
-          eq(s.agent.organizationId, organizationId),
-          eq(s.agent.id, session.agentId),
-        ),
-      );
-    if (!agent || (agent.projectIds && !agent.projectIds.includes(projectId)))
-      return null;
-  }
+  const { projectId, projectIds } = links[0]!;
+  if (projectIds && !projectIds.includes(projectId)) return null;
   return { organizationId, projectId, repositoryId };
 }
 
 // Its values, opened. Throws a DomainError that says what to do when today's
 // key does not open one.
-async function openSecrets(tx: Tx, link: Link) {
+async function openSecrets(tx: Tx, link: Link, ids?: string[]) {
   const rows = await tx
     .select()
     .from(secret)
-    .where(secretsOf(link))
+    .where(and(secretsOf(link), ids && inArray(secret.id, ids)))
     .orderBy(asc(secret.name));
   return rows.map(({ id, name, scope, value }) => {
     try {
@@ -583,13 +585,14 @@ export async function secretsOnceMore(
     "organizationId" | "projectId" | "agentId" | "readOnly"
   >,
   repositoryId: string | undefined,
+  ids: string[],
 ) {
   const link =
-    repositoryId && !session.readOnly
+    ids.length && repositoryId && !session.readOnly
       ? await linkOf(tx, session, repositoryId)
       : null;
   return link
-    ? (await openSecrets(tx, link)).map(({ id, name, value }) => ({
+    ? (await openSecrets(tx, link, ids)).map(({ id, name, value }) => ({
         id,
         name,
         value,

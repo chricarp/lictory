@@ -18,6 +18,7 @@ import {
 } from "@lictory/core/gateway/connections";
 import {
   addAgent,
+  addConnection,
   addMachine,
   addShop,
   claim,
@@ -622,4 +623,44 @@ void test("a person's own connection ends with their membership", async () => {
   assert.ok((await stored(id)).removedAt);
   assert.ok("wait" in (await claim(db, shop, agent, adas())).access);
   assert.deepEqual(await report([says(id)]), ["one"]);
+});
+
+void test("each coding tool gets its preferred compatible wire from the only matching connection", async () => {
+  const connection = await addConnection(db, shop, null, "openai-chat", {
+    wires: ["anthropic-messages", "openai-chat", "openai-responses"],
+  });
+  for (const [harness, wire] of [
+    ["claude-code", "anthropic-messages"],
+    ["codex", "openai-responses"],
+    ["copilot", "openai-responses"],
+    ["opencode", "openai-chat"],
+    ["pi", "openai-chat"],
+  ] as const) {
+    const agent = await addAgent(db, shop, { harness });
+    const { access, attemptId } = await claim(db, shop, agent);
+    assert.ok("key" in access);
+    assert.deepEqual(access.wires, [wire]);
+    const [attempt] = await db
+      .select()
+      .from(s.sessionAttempt)
+      .where(eq(s.sessionAttempt.id, attemptId));
+    assert.equal(attempt!.connectionId, connection);
+  }
+});
+
+void test("an explicit personal connection never discloses its name to a different requester", async () => {
+  const modelConnectionId = await addConnection(
+    db,
+    shop,
+    null,
+    "anthropic-messages",
+    { ownerId: shop.ada, name: "Ada's private account" },
+  );
+  const agent = await addAgent(db, shop, {
+    modelConnectionId,
+    ownerId: shop.ada,
+  });
+  const wait = waitOf((await claim(db, shop, agent)).access);
+  assert.equal(wait.on, "setup");
+  assert.doesNotMatch(wait.text, /Ada's private account/);
 });

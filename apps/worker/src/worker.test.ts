@@ -558,6 +558,7 @@ void test("the worker process reports health and exits cleanly on SIGTERM", asyn
       "factory-leases",
       "hosted-agents-1",
       "hosted-agents-2",
+      "machine-retention",
       "machines",
       "models",
       "notification",

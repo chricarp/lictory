@@ -23,9 +23,12 @@ connection runs agents while no AI provider is configured for Lictory itself.
 - **A plan's login stays on its machine.** Lictory knows a serial and a state.
   A plan does one session at a time per machine.
 
-An agent uses the connection its owner chose, or the only one that fits.
-Lictory never goes on with another connection because one fails: whose model
-does the work is a person's choice.
+An agent uses the connection its owner chose. Without a choice, look for a
+single compatible organization connection first. Only if none fits should
+the requester's own connections count. Ambiguity needs a person to choose.
+Keep the gateway's choice of protocol in step with the coding tool on the
+machine. A connection can offer several, but the tool is configured for one.
+A failed connection never authorizes switching to a different one.
 
 ## The gateway
 

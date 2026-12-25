@@ -73,7 +73,7 @@ const putSecret = defineCapability({
   name: "putProjectSecret",
   title: "Set a project's secret",
   description:
-    "Project administrators: add a secret or replace its value. With `setup` only the setup command gets it, with `agent` the agent and all it runs can read it, too. Without a value the stored one stays.",
+    "Project administrators: add a secret or replace its value. With `setup` only the setup command gets it, with `agent` the agent and all it runs can read it. Without a value the stored one stays.",
   kind: "command",
   surfaces: webOnly,
   humanOnly,

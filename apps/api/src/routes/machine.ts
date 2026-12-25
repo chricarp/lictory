@@ -1,3 +1,4 @@
+import { readFile } from "node:fs/promises";
 import { Hono, type Context } from "hono";
 import { ZodError, type z } from "zod";
 import { db } from "@lictory/core/db";
@@ -32,6 +33,12 @@ import {
   saveChange,
   secretsFor,
 } from "@lictory/core/factory/machines/work";
+import { platformUrl } from "@lictory/core/lib/auth-base-url";
+import {
+  INSTALLER_PATH,
+  bundlePath,
+  releaseFile,
+} from "@lictory/machine-protocol/releases";
 import { plansFor } from "@lictory/core/gateway/sign-ins";
 import { MAX_FILE } from "@lictory/machine-protocol/files";
 import {
@@ -215,6 +222,50 @@ const heldBytes = <T extends z.ZodType<{ leaseToken: string }>>(
 
 export function machineRoutes() {
   const app = new Hono();
+
+  // Public, like the installer itself. Serve only this build's archive and
+  // use the configured origin even when a proxy rewrites the Host header.
+  const dist = "apps/machine/dist";
+  const release = async () => {
+    const manifest = await readFile(`${dist}/release.json`, "utf8").catch(
+      () => null,
+    );
+    return manifest && releaseFile.parse(JSON.parse(manifest));
+  };
+  app.get(INSTALLER_PATH, async (c) => {
+    const bundle = await release();
+    if (!bundle) return c.text("The machine program is not built.", 503);
+    const script = await readFile(`${dist}/install.sh`, "utf8");
+    const values: Record<string, string> = {
+      URL: platformUrl(),
+      VERSION: bundle.version,
+      SHA256: bundle.sha256,
+      IMAGE: bundle.image,
+    };
+    return c.body(
+      script.replace(/^([A-Z0-9]+)=@$/gm, (line, name: string) => {
+        const value = values[name];
+        return value === undefined
+          ? line
+          : `${name}='${value.replaceAll("'", "'\\''")}'`;
+      }),
+      200,
+      { ...noStore, "Content-Type": "text/x-shellscript; charset=utf-8" },
+    );
+  });
+  app.get("/api/machine/releases/:file", async (c) => {
+    const bundle = await release();
+    if (!bundle || c.req.path !== bundlePath(bundle.version))
+      return c.notFound();
+    return c.body(
+      new Uint8Array(await readFile(`${dist}/machine.tar.gz`)),
+      200,
+      {
+        "Content-Type": "application/gzip",
+        "Cache-Control": "public, max-age=31536000, immutable",
+      },
+    );
+  });
 
   // Exchanges a one-time registration token for the machine's credential.
   app.post("/api/machine/v1/enroll", limit(256 * 1024), async (c) => {

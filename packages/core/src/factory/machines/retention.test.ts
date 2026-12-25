@@ -1,0 +1,132 @@
+import assert from "node:assert/strict";
+import { after, before, test } from "node:test";
+import { eq, sql } from "drizzle-orm";
+import * as s from "@lictory/core/db/schema";
+import {
+  addWorld,
+  attemptOf,
+  installCodeHost,
+  removeCodeHost,
+  run,
+  sessionOf,
+  sha,
+  start,
+} from "@lictory/core/factory/machines/machines.test-helper";
+import { expireMachineData } from "@lictory/core/factory/machines/retention";
+import {
+  keepConversation,
+  keepWork,
+} from "@lictory/core/factory/machines/work";
+import { continueSession } from "@lictory/core/factory/sessions";
+import { openDatabase } from "@lictory/core/gateway/gateway.test-helper";
+
+const database = await openDatabase(process.env.SCHEMA_TEST_DATABASE_URL);
+const { db } = database;
+before(installCodeHost);
+after(async () => {
+  removeCodeHost();
+  await database.close();
+});
+
+void test("old leases and archives expire without taking a continuation's files or unpublished work", async () => {
+  const world = await addWorld(db);
+  const { first, owner, organizationId } = world;
+  const old = sql`now() - interval '181 days'`;
+  const save = async () => {
+    const { id } = await start(db, world);
+    const a = await run(db, first);
+    await keepConversation(
+      db,
+      first,
+      a.lease,
+      { inputSeq: 0 },
+      Buffer.from("conversation"),
+    );
+    await keepWork(
+      db,
+      first,
+      a.lease,
+      { base: sha(1), head: sha(2) },
+      Buffer.from("commits"),
+    );
+    return { id, a };
+  };
+  const ended = async (publish = false) => {
+    const { id, a } = await save();
+    await a.end(
+      "completed",
+      publish
+        ? { publication: "kept", headSha: sha(2), held: "The host is away." }
+        : {},
+    );
+    await db
+      .update(s.agentSession)
+      .set({ completedAt: old })
+      .where(eq(s.agentSession.id, id));
+    await db
+      .update(s.sessionAttempt)
+      .set({ endedAt: old })
+      .where(eq(s.sessionAttempt.sessionId, id));
+    return { id, a };
+  };
+  const expired = await ended();
+  const kept = await ended(true);
+  const parent = await ended();
+  const live = await save();
+  await continueSession(
+    db,
+    { userId: owner },
+    { organizationId, sessionId: parent.id, text: "Once more." },
+  );
+  for (const table of [s.sessionConversation, s.sessionWork])
+    await db
+      .update(table)
+      .set({ createdAt: old })
+      .where(eq(table.organizationId, organizationId));
+  assert.deepEqual(await expireMachineData(db), {
+    leases: 3,
+    conversations: 2,
+    work: 1,
+  });
+  assert.equal((await attemptOf(db, expired.a.lease.attemptId)).leaseHash, "");
+  assert.equal((await sessionOf(db, expired.id)).checkpointSha, null);
+  assert.equal((await sessionOf(db, kept.id)).checkpointSha, sha(2));
+  assert.equal((await sessionOf(db, parent.id)).checkpointSha, sha(2));
+  assert.ok((await attemptOf(db, live.a.lease.attemptId)).leaseHash);
+  assert.deepEqual(await expireMachineData(db), {
+    leases: 0,
+    conversations: 0,
+    work: 0,
+  });
+});
+
+void test("a lost machine keeps its key until the attempt can no longer return", async () => {
+  const world = await addWorld(db);
+  const { id } = await start(db, world);
+  const { lease } = await run(db, world.first);
+  await db
+    .update(s.agentSession)
+    .set({ status: "waiting", parkedAt: new Date() })
+    .where(eq(s.agentSession.id, id));
+  await db
+    .update(s.sessionAttempt)
+    .set({
+      state: "lost",
+      endedAt: sql`now() - interval '2 days'`,
+      clockStoppedAt: new Date(),
+    })
+    .where(eq(s.sessionAttempt.id, lease.attemptId));
+  const keys = () =>
+    db
+      .select()
+      .from(s.gatewayKey)
+      .where(eq(s.gatewayKey.attemptId, lease.attemptId));
+  await expireMachineData(db);
+  assert.equal((await keys()).length, 1);
+  await db
+    .update(s.agentSession)
+    .set({ status: "canceled" })
+    .where(eq(s.agentSession.id, id));
+  await expireMachineData(db);
+  assert.deepEqual(await keys(), []);
+});

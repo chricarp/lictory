@@ -262,8 +262,10 @@ void test("a job cannot leave the login of another account", async () => {
   );
   await looked(m, "ended");
   assert.match(now(m)!.problem ?? "", /another account/);
-  lacks(readFileSync(join(m.files, "con1.json"), "utf8"), "mallory");
   await assert.rejects(lend(m, "att2"), SignInGone);
+  // The report changes before the file is replaced. Wait for the write.
+  await m.signIns.close();
+  lacks(readFileSync(join(m.files, "con1.json"), "utf8"), "mallory");
 });
 
 void test("nor one of Codex, whatever its copy says about whose it is", async () => {

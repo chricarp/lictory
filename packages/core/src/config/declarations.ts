@@ -631,6 +631,24 @@ export const declarations: readonly Declaration[] = [
       "Lets connectors (remote MCP servers an organization gives its agents) reach loopback and private-network addresses (10/8, 172.16/12, 192.168/16, 100.64/10, fc00::/7, single-label and `.internal`/`.local`/`.lan` names), and plain http there, for MCP servers on your LAN. Link-local and cloud metadata addresses stay refused. See docs/internals/agents-at-work.md#connectors.",
   },
   {
+    name: "MACHINE_LEASE_SECONDS",
+    group: "Integrations",
+    services: server,
+    default: "`90`",
+    value: { type: "integer", minimum: 3 },
+    description:
+      "How long a machine holds an attempt between heartbeats, in seconds.",
+  },
+  {
+    name: "MACHINE_PARK_SECONDS",
+    group: "Integrations",
+    services: ["api"],
+    default: "`300`",
+    value: { type: "integer", minimum: 1 },
+    description:
+      "How long a machine waits for an answer before saving the session and freeing its slot, in seconds.",
+  },
+  {
     name: "MODELS_ALLOW_PRIVATE_NETWORKS",
     group: "Integrations",
     services: server,

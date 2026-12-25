@@ -3,7 +3,6 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import assert from "node:assert/strict";
 import { afterEach, beforeEach, mock, test } from "node:test";
-import { eventually } from "@lictory/machine/test/check.test-helper";
 import { Agents } from "@lictory/machine/agents";
 import {
   Broken,
@@ -55,14 +54,7 @@ async function open(there: string[] = [], changed = () => undefined) {
     fails,
     installs,
     async told(...versions: string[]) {
-      agents.order(order(...versions), true);
-      await eventually(() =>
-        assert.equal(
-          agents.report.every((c) => c.state !== "installing"),
-          true,
-        ),
-      );
-      await new Promise((done) => setTimeout(done, 20));
+      await agents.order(order(...versions), true);
       return Object.fromEntries(agents.report.map((c) => [c.version, c.state]));
     },
   };
@@ -154,15 +146,15 @@ void test("one that somebody deleted is installed again", async () => {
 void test("without room nothing is installed, and what nobody wants still goes", async () => {
   const m = await open();
   await m.told("1.0.0");
-  m.agents.order(order("1.1.0"), false);
-  await eventually(() => assert.deepEqual(m.agents.report, []));
+  await m.agents.order(order("1.1.0"), false);
+  assert.deepEqual(m.agents.report, []);
   assert.deepEqual(m.installs, ["claude@1.0.0"]);
 });
 
 void test("a version that is taken back as it fails is tried when somebody asks for it again", async () => {
   const m = await open([], () => {
     if (m.agents.report.some((c) => c.state === "failed"))
-      m.agents.order(order("1.0.0"), true);
+      void m.agents.order(order("1.0.0"), true);
   });
   m.fails.set("claude@1.1.0", new Broken("It does not start."));
   assert.deepEqual(await m.told("1.0.0", "1.1.0"), { "1.0.0": "ready" });

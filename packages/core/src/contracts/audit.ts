@@ -132,6 +132,10 @@ export const auditActions = {
     category: "access",
     label: "Deleted a project's secret",
   },
+  "agent_session.secrets_assigned": {
+    category: "access",
+    label: "Gave a machine a project's secrets",
+  },
   // Lictory itself: the machine of a live session asked after a crash.
   "agent_session.secrets_reread": {
     category: "access",
