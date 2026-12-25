@@ -21,7 +21,6 @@ import {
   ShiftCommand,
   ShiftForkNotice,
   ShiftLink,
-  ShiftNoRelease,
   ShiftStatus,
 } from "@lictory/docs/components/shift";
 import {
@@ -95,7 +94,6 @@ export function getMDXComponents(components?: MDXComponents) {
     ShiftCommand,
     ShiftForkNotice,
     ShiftLink,
-    ShiftNoRelease,
     ShiftStatus,
     ...components,
   } satisfies MDXComponents;

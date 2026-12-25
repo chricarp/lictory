@@ -21,6 +21,8 @@ import {
   type Roundup,
 } from "@lictory/marketing/content/roundups";
 import { shiftMarkdown } from "@lictory/marketing/components/shift/content";
+import { shiftDownloadMarkdown } from "@lictory/marketing/components/shift/download-content";
+import { shiftDownloadPath } from "@lictory/marketing/lib/get-started";
 import { shift } from "@lictory/ui/shift";
 import { absoluteUrl, publicPage } from "@lictory/marketing/lib/site";
 
@@ -188,6 +190,13 @@ const documents = new Map<string, () => string>([
     shift.path,
     () =>
       `${header(shift.path, shift.name, publicPage(shift.path).description)}\n\n${shiftMarkdown()}`,
+  ],
+  [
+    shiftDownloadPath,
+    () => {
+      const { title, description } = publicPage(shiftDownloadPath);
+      return `${header(shiftDownloadPath, title, description)}\n\n${shiftDownloadMarkdown()}`;
+    },
   ],
   ["/guides", guidesIndexMarkdown],
   ...guides.map(

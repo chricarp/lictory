@@ -32,3 +32,4 @@ export const runnerDocsUrl = `${docsUrl}/factory/runners`;
 export const shiftPath = shift.path;
 export const shiftLabel = "Shift";
 export const shiftDocsUrl = `${docsUrl}${shift.path}`;
+export const shiftDownloadPath = `${shift.path}/download`;

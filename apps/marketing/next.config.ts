@@ -63,6 +63,10 @@ const nextConfig: NextConfig = {
           destination: "/markdown/alternatives/:slug.md",
         },
         {
+          source: "/shift/download.md",
+          destination: "/markdown/shift/download.md",
+        },
+        {
           source:
             "/:page(shift|self-hosted-jira-alternative|best-requirements-management-tools).md",
           destination: "/markdown/:page.md",

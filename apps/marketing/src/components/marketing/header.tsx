@@ -7,6 +7,7 @@ import type { CtaPageType } from "@lictory/marketing/lib/cta-analytics";
 import {
   downloadLabel,
   downloadPath,
+  shiftDownloadPath,
   shiftLabel,
   shiftPath,
 } from "@lictory/marketing/lib/get-started";
@@ -31,7 +32,8 @@ export function MarketingHeader({
     ["Self-hosted", `${sections}#self-hosted`],
     ["Guides", "/guides"],
     [shiftLabel, shiftPath],
-    [downloadLabel, downloadPath],
+    // Shift is another product: its pages lead to its own downloads.
+    [downloadLabel, page === "shift" ? shiftDownloadPath : downloadPath],
   ] as const;
 
   return (

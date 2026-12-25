@@ -3,8 +3,6 @@ title: Update, back up and troubleshoot
 description: Update Shift, back up and restore it, use a PostgreSQL of your own, move to another server and fix common problems.
 ---
 
-<ShiftNoRelease />
-
 Run these on the hub's server, in `/opt/lictory-shift`.
 
 ## Back up
@@ -49,9 +47,9 @@ What is there is saved before, and nothing changes if the backup is damaged.
 sudo sh update.sh
 ```
 
-It downloads the latest release, checks with `gh` or `cosign` who built it, and
-backs up. Without either tool it stops; `--unverified` goes on. `updates.log` keeps
-every update and what confirmed it.
+It downloads the latest release, checks who built it with `cosign` or `gh` 2.67 or
+newer, and backs up. Without either tool it stops; `--unverified` goes on.
+`updates.log` keeps every update and what confirmed it.
 
 If the new version does not start, or you stop it halfway, the old one comes back
 with its data. After a power cut run it again: it finishes what it began.

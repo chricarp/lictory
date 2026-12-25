@@ -25,8 +25,10 @@ export type CtaTracking = {
     | "download"
     /** Lictory Shift's documentation and its repository. */
     | "shift_docs"
+    /** The way to /shift/download; its files are `download`. */
+    | "shift_download"
     | "shift_github";
-  /** `list`: the list of every download on /download. */
+  /** `list`: the list of files on a download page. */
   placement: "header" | "hero" | "final" | "open_source" | "list";
   page: CtaPageType;
 };

@@ -3,18 +3,15 @@ import { highlight } from "fumadocs-core/highlight";
 import { Callout } from "fumadocs-ui/components/callout";
 import { Pre } from "fumadocs-ui/components/codeblock";
 import { shiftForkNotice, shiftStatus } from "@lictory/ui/shift";
-
-import { TrackedCodeBlock } from "@lictory/docs/components/analytics";
 import {
   shiftCommands,
-  shiftLinks,
-  shiftNoRelease,
-  shiftNoReleaseNote,
   type ShiftCommandName,
-  type ShiftLinkName,
-} from "@lictory/docs/lib/shift";
+} from "@lictory/ui/shift-release";
 
-/** A copyable block that names Shift's repository or images (lib/shift.ts). */
+import { TrackedCodeBlock } from "@lictory/docs/components/analytics";
+import { shiftLinks, type ShiftLinkName } from "@lictory/docs/lib/shift";
+
+/** A copyable command of a Shift release (packages/ui/src/shift-release.ts). */
 export async function ShiftCommand({
   name,
   title,
@@ -22,17 +19,13 @@ export async function ShiftCommand({
   name: ShiftCommandName;
   title?: string;
 }) {
-  const { code, lang } = shiftCommands[name];
-  return highlight(code, {
-    lang,
+  return highlight(shiftCommands[name], {
+    lang: "sh",
     themes: { light: "github-light", dark: "github-dark" },
     defaultColor: false,
     components: {
       pre: (props) => (
-        <TrackedCodeBlock
-          title={[title, shiftNoRelease].filter(Boolean).join(" · ")}
-          surface="mdx"
-        >
+        <TrackedCodeBlock title={title} surface="mdx">
           <Pre {...props} />
         </TrackedCodeBlock>
       ),
@@ -60,15 +53,6 @@ export function ShiftStatus() {
           <li key={item}>{item}</li>
         ))}
       </ul>
-    </Callout>
-  );
-}
-
-/** On every page with commands, until there is something to run them on. */
-export function ShiftNoRelease() {
-  return (
-    <Callout type="warn" title={shiftNoRelease}>
-      {shiftNoReleaseNote}
     </Callout>
   );
 }
