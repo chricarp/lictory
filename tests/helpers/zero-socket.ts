@@ -22,6 +22,7 @@ export type WorkspaceMutation = {
 // controls the connections of all its tabs.
 export async function controlZeroConnection(page: Page | BrowserContext) {
   let blocked = false;
+  let refused = 0;
   let rewrite:
     ((mutation: WorkspaceMutation, zero: ZeroMutationId) => void) | undefined;
   let afterPush: ((socket: WebSocketRoute) => void) | undefined;
@@ -29,6 +30,7 @@ export async function controlZeroConnection(page: Page | BrowserContext) {
   const pushed: WorkspaceMutation[] = [];
   await page.routeWebSocket("**/zero/**", (socket) => {
     if (blocked) {
+      refused++;
       void socket.close({ code: 1011, reason: "Test connection interrupted" });
       return;
     }
@@ -74,6 +76,8 @@ export async function controlZeroConnection(page: Page | BrowserContext) {
         });
       open.clear();
     },
+    // Connection attempts refused since the page opened.
+    refused: () => refused,
     restore: () => {
       blocked = false;
     },

@@ -106,16 +106,20 @@ jobs:
           EVENT: ${{ github.event_name }}
           PR: ${{ github.event.pull_request.number }}
           CHANGED: ${{ github.event.pull_request.changed_files }}
+          # Only Nightly and Release pass a version. The event cannot tell: in
+          # a called workflow github.event_name is the caller's event.
+          RELEASE_VERSION: ${{ inputs.release_version }}
         run: |
           # Releases, nightlies and manual runs verify everything. Pull
           # requests GitHub cannot list completely (3000+ files) do too.
           # The laptop trial tests published images, not this source:
           # nightlies run it on their own candidate after publishing it.
-          # Releases build every client package themselves (Release clients).
+          # Releases build every client package themselves (Release clients);
+          # a second build here would compete for the scarce macOS runners.
           if [ "$EVENT" != pull_request ] || [ "${CHANGED:-0}" -ge 3000 ] ||
             ! gh api --paginate "repos/$GITHUB_REPOSITORY/pulls/$PR/files" --jq '.[].filename' > "$RUNNER_TEMP/changed"; then
             trial=false
-            [ "$EVENT" = workflow_call ] || trial=true
+            [ -n "$RELEASE_VERSION" ] || trial=true
             printf 'unit=true\ne2e=true\naudit=true\ndocs=true\ntrial=%s\nclients=%s\n' "$trial" "$trial" | tee -a "$GITHUB_OUTPUT"
             exit 0
           fi
