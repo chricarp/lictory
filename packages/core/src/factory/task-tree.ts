@@ -8,7 +8,6 @@ import {
 } from "@lictory/core/domain/parts";
 import {
   authorize,
-  lock,
   type Database,
   type Tx,
 } from "@lictory/core/domain/service";
@@ -30,12 +29,17 @@ import {
   type SessionActor,
 } from "@lictory/core/factory/sessions";
 import {
+  lockFactory,
   lockSession,
   projectSession,
   updateSession,
   type SessionRow,
 } from "@lictory/core/factory/store";
-import { limitReached, treeTime } from "@lictory/core/factory/task-limits";
+import {
+  limitReached,
+  treeTime,
+  LEAST_SECONDS,
+} from "@lictory/core/factory/task-limits";
 
 const q = s.agentSession;
 const closed = ["completed", "failed", "canceled"] as const;
@@ -117,9 +121,9 @@ export async function checkRoom(
   await checkCapacity(tx, root, limits, true);
 }
 
-// As when projecting counts, lock from the child up. Two people may retry
-// different tasks at the same time and only one open slot may be left.
-export async function checkReopen(tx: Tx, session: SessionRow) {
+// Use the same child-to-root order as projecting counts, including when a
+// lead and one of its own leads end their turns together.
+async function lockRoot(tx: Tx, session: SessionRow) {
   let root = session;
   while (root.startedBySessionId) {
     const parent = await lockSession(
@@ -130,12 +134,19 @@ export async function checkReopen(tx: Tx, session: SessionRow) {
     if (parent?.taskDepth !== root.taskDepth - 1) throw refused();
     root = parent;
   }
+  if (session.startedBySessionId && root.id !== session.rootSessionId)
+    throw refused();
+  return root;
+}
+
+export async function checkReopen(tx: Tx, session: SessionRow) {
+  const root = await lockRoot(tx, session);
   if (!root.taskLimits) return;
   if (session.startedBySessionId) {
-    if (root.id !== session.rootSessionId) throw refused();
     await checkCapacity(tx, root, root.taskLimits, false);
   } else if (
-    (await treeTime(tx, root.id, root.organizationId, root.taskLimits)).left < 1
+    (await treeTime(tx, root.id, root.organizationId, root.taskLimits)).left <
+    LEAST_SECONDS
   )
     throw limitReached(`${root.taskLimits.workMinutes} minutes of work`);
 }
@@ -165,7 +176,10 @@ async function checkCapacity(
       undefined,
       "task_limit",
     );
-  if ((await treeTime(tx, root.id, root.organizationId, limits)).left < 1)
+  if (
+    (await treeTime(tx, root.id, root.organizationId, limits)).left <
+    LEAST_SECONDS
+  )
     throw limitReached(`${limits.workMinutes} minutes of work`);
 }
 
@@ -219,7 +233,8 @@ export async function listAgentTasks(
   organizationId: string,
 ) {
   return db.transaction(async (tx) => {
-    await lock(tx, organizationId);
+    assertAgentOrganization(actor.agent, organizationId);
+    await lockFactory(tx, actor.userId, organizationId);
     const { lead, limits } = await leadOf(tx, actor, organizationId);
     return { tasks: await children(tx, lead), waiting: lead.taskWait, limits };
   });
@@ -236,12 +251,9 @@ export async function waitForAgentTasks(
 ) {
   const { organizationId, mode, timeoutSeconds } = input;
   return db.transaction(async (tx) => {
-    await lock(tx, organizationId);
-    const { lead, root, limits, began } = await leadOf(
-      tx,
-      actor,
-      organizationId,
-    );
+    assertAgentOrganization(actor.agent, organizationId);
+    await lockFactory(tx, actor.userId, organizationId);
+    const { lead, root, began } = await leadOf(tx, actor, organizationId);
     if (lead.taskWait) return { waiting: lead.taskWait };
     requireStep(agentSession, lead.status, "wait");
     if (await pendingApprovals(tx, lead))
@@ -255,16 +267,8 @@ export async function waitForAgentTasks(
       )
       .map((t) => t.sessionId);
     if (!ids.length) return { waiting: null, tasks };
-    if (root.taskWakes >= limits.wakes)
-      throw limitReached(`${limits.wakes} wakes`);
-    if ((await treeTime(tx, root.id, organizationId, limits)).left < 1)
-      throw limitReached(`${limits.workMinutes} minutes of work`);
-    const taskWait = {
-      ids,
-      mode,
-      until: new Date(Date.now() + timeoutSeconds * 1000).toISOString(),
-    };
-    await updateSession(tx, root, { taskWakes: root.taskWakes + 1 });
+    const taskWait = await reserveWake(tx, root, ids, mode, timeoutSeconds);
+    if (taskWait instanceof DomainError) throw taskWait;
     await projectSession(tx, await updateSession(tx, lead, { taskWait }));
     return {
       waiting: taskWait,
@@ -272,6 +276,80 @@ export async function waitForAgentTasks(
         "End your turn now. Lictory saves your work and resumes this conversation when the wait ends.",
     };
   });
+}
+
+async function reserveWake(
+  tx: Tx,
+  root: SessionRow,
+  ids: string[],
+  mode: "all" | "next",
+  timeoutSeconds: number,
+) {
+  const limits = root.taskLimits!;
+  if (root.taskWakes >= limits.wakes)
+    return limitReached(`${limits.wakes} wakes`);
+  if (
+    (await treeTime(tx, root.id, root.organizationId, limits)).left <
+    LEAST_SECONDS
+  )
+    return limitReached(`${limits.workMinutes} minutes of work`);
+  await updateSession(tx, root, { taskWakes: root.taskWakes + 1 });
+  return {
+    ids,
+    mode,
+    until: new Date(Date.now() + timeoutSeconds * 1000).toISOString(),
+  };
+}
+
+// A lead may end its turn without explicitly waiting. Give it a new
+// workspace even if a child's branch arrived just before the turn ended.
+export async function waitAtEnd(
+  tx: Tx,
+  lead: SessionRow,
+  began: Date,
+  merged: string[],
+) {
+  if (
+    !lead.taskCount ||
+    !lead.rootSessionId ||
+    !agentSession.allows(lead.status, "wait")
+  )
+    return null;
+  const ids = (await children(tx, lead))
+    .filter(
+      (t) =>
+        !ended(t.status) ||
+        (t.head &&
+          !merged.includes(t.head) &&
+          t.completedAt &&
+          t.completedAt >= began),
+    )
+    .map((t) => t.sessionId);
+  if (!ids.length) return null;
+  const root = await lockRoot(tx, lead);
+  if (!root.taskLimits) return null;
+  const wait = await reserveWake(tx, root, ids, "all", 3600);
+  return wait instanceof DomainError ? null : wait;
+}
+
+export async function unfinishedTasks(
+  tx: Tx,
+  lead: SessionRow,
+  merged: string[] = [],
+) {
+  if (!lead.taskCount) return "";
+  const open = await descendants(tx, lead);
+  const separate = (await children(tx, lead)).filter(
+    (t) => t.status === "completed" && t.head && !merged.includes(t.head),
+  );
+  return [
+    open.length &&
+      `${open.length} open ${open.length === 1 ? "task" : "tasks"} (${open.map((t) => t.title).join(", ")}). Stop this session to cancel open tasks or review their results yourself.`,
+    separate.length &&
+      `Not merged (${separate.map((t) => t.title).join(", ")}). Review the task branches before merging.`,
+  ]
+    .filter(Boolean)
+    .join("\n");
 }
 
 export async function wakeIfReady(tx: Tx, lead: SessionRow, publish: Publish) {
@@ -398,6 +476,7 @@ export async function descendants(tx: Tx, lead: SessionRow) {
     .select({
       id: q.id,
       parent: q.startedBySessionId,
+      title: q.title,
       depth: q.taskDepth,
       status: q.status,
     })

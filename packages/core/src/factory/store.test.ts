@@ -1,11 +1,15 @@
 import assert from "node:assert/strict";
 import { after, before, test } from "node:test";
-import { eq } from "drizzle-orm";
+import { eq, sql } from "drizzle-orm";
 import { drizzle } from "drizzle-orm/postgres-js";
 import { migrate } from "drizzle-orm/postgres-js/migrator";
 import postgres from "postgres";
 import * as s from "@lictory/core/db/schema";
-import { updateSession } from "@lictory/core/factory/store";
+import {
+  factoryWrite,
+  retryableWrite,
+  updateSession,
+} from "@lictory/core/factory/store";
 
 const adminUrl =
   process.env.SCHEMA_TEST_DATABASE_URL ??
@@ -99,4 +103,30 @@ void test("updateSession writes only the session of the given organization", asy
     ),
   );
   assert.equal(updated.title, "Retry billing twice");
+});
+
+void test("only repeatable writes retry aborted transactions, at most twice", async () => {
+  for (const [retry, code, expected] of [
+    [true, "40P01", 3],
+    [true, "40001", 3],
+    [true, "23505", 1],
+    [false, "40001", 1],
+  ] as const) {
+    let calls = 0;
+    await assert.rejects(
+      (retry ? retryableWrite : factoryWrite)(
+        db,
+        crypto.randomUUID(),
+        async (tx) => {
+          calls++;
+          await tx.execute(
+            sql.raw(
+              `do $$ begin raise exception 'test' using errcode = '${code}'; end $$`,
+            ),
+          );
+        },
+      ),
+    );
+    assert.equal(calls, expected);
+  }
 });

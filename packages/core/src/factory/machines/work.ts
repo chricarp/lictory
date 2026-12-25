@@ -420,7 +420,7 @@ export const publishSessionAgain = (
     if (!(await mayPublish(tx, session)))
       throw new DomainError(
         "conflict",
-        "The code host has the newest work of this session already.",
+        "This session was already published or continued. Check the latest session.",
         undefined,
         "invalid_state",
       );

@@ -359,6 +359,7 @@ void test("a continuation starts from what the session before it saved", async (
   assert.equal(b.given.repository.branch, a.given.repository.branch);
   assert.equal(b.given.repository.fresh, undefined);
   assert.equal(b.given.repository.resumeSha, sha(3));
+  await assert.rejects(again(world, id), /continu/i);
   assert.equal(
     (await readWork(db, world.second, b.lease))?.toString(),
     "the commits",
@@ -602,4 +603,15 @@ void test("a failed session keeps its error and its attempt's own", async () => 
   assert.equal(now.cause, "setup");
   assert.equal(now.error, "The branch gone does not exist.");
   assert.equal((await attemptOf(db, a.given.attemptId)).state, "failed");
+});
+
+void test("a session predating machine attempts can resume its own branch", async () => {
+  for (const prior of [{ attempts: 1 }, { headSha: sha(3) }]) {
+    const w = await addWorld(db);
+    const { id } = await start(db, w);
+    await db.update(s.agentSession).set(prior).where(eq(s.agentSession.id, id));
+    const given = await claim(db, w.first);
+    assert.ok(given);
+    assert.equal(given.repository.fresh, undefined);
+  }
 });

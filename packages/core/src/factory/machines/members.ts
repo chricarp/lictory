@@ -85,6 +85,10 @@ export async function trackMembers(
     })
     .returning();
   for (const row of rows) await project(tx, row);
+  return memberCounts(tx, session);
+}
+
+async function memberCounts(tx: Tx, session: SessionRow) {
   const [counts] = await tx
     .select({
       agentCount: sql<number>`count(*)::int`,
@@ -99,6 +103,7 @@ export async function stopMembers(
   tx: Tx,
   session: SessionRow,
   attemptId: string,
+  lost = false,
 ) {
   // Interrupted turns can end before the tool reports its tokens. The gateway still counted them.
   const u = s.usageRecord;
@@ -106,10 +111,17 @@ export async function stopMembers(
     where ${u.organizationId}=${session.organizationId} and ${u.attemptId}=${attemptId}
     and ${u.participantId} is not distinct from (${table.data}->>'participantId')
     and ${u.source}='gateway')`;
+  // Show stopped members immediately. Only the same attempt may restore
+  // the exact state and controls its machine last reported.
+  const snapshot = lost
+    ? sql`jsonb_build_object('beforeLoss', jsonb_build_object(
+    'status',${table.data}->'status','endedAt',${table.data}->'endedAt',
+    'canMessage',${table.data}->'canMessage','canStop',${table.data}->'canStop'))`
+    : sql`'{}'::jsonb`;
   const rows = await tx
     .update(table)
     .set({
-      data: sql`${table.data} || jsonb_build_object('canStop',false,'canMessage',false)
+      data: sql`${table.data} || ${snapshot} || jsonb_build_object('canStop',false,'canMessage',false)
         || case when ${table.data}->>'status' in ('working','waiting')
           then jsonb_build_object('endedAt',${new Date().toISOString()}::text,'status','stopped') else '{}'::jsonb end
         || case when ${table.data}->>'kind'<>'subagent' and coalesce((${table.data}->>'tokens')::bigint,0)=0
@@ -127,3 +139,16 @@ export async function stopMembers(
 
 export const membersOf = (tx: Tx, session: SessionRow) =>
   tx.select().from(table).where(current(session));
+
+export async function restoreMembers(tx: Tx, session: SessionRow) {
+  if (!session.agentCount) return {};
+  const rows = await tx
+    .update(table)
+    .set({
+      data: sql`(${table.data} - 'beforeLoss') || (${table.data}->'beforeLoss')`,
+    })
+    .where(and(current(session), sql`${table.data} ? 'beforeLoss'`))
+    .returning();
+  for (const row of rows) await project(tx, row);
+  return memberCounts(tx, session);
+}

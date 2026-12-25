@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { after, before, test } from "node:test";
 import { and, eq } from "drizzle-orm";
 import * as s from "@lictory/core/db/schema";
-import { updateAgent } from "@lictory/core/factory/agents";
+import { setAgentArchived, updateAgent } from "@lictory/core/factory/agents";
 import {
   memberChange,
   selectMemberChange,
@@ -16,6 +16,8 @@ import { claim } from "@lictory/core/factory/machines/claim";
 import {
   addAgent,
   addWorld,
+  beat,
+  openRequests,
   attemptOf,
   installCodeHost,
   lose,
@@ -28,6 +30,7 @@ import {
 } from "@lictory/core/factory/machines/machines.test-helper";
 import {
   answerApproval,
+  cancelSession,
   continueSession,
   interruptSession,
   retrySession,
@@ -640,4 +643,178 @@ void test("a repeatedly missing ref stops only its session with the Git reason",
   assert.match(ended.error!, /no longer has the commit/);
   const other = await start(db, w);
   assert.equal((await run(db, w.second)).given.job.id, other.id);
+});
+
+void test("default and inherited crews drop unavailable helpers without revealing private names", async () => {
+  const w = await addWorld(db);
+  const { organizationId, owner, agent } = w;
+  const helper = await addAgent(db, organizationId, owner, {
+    name: "Proofreader",
+  });
+  await updateAgent(db, owner, organizationId, agent.id, {
+    crew: [helper.id],
+    way: "crew",
+  });
+  const parent = await start(db, w);
+  const a = await run(db, w.first);
+  await a.end("completed");
+  await setAgentArchived(db, owner, organizationId, helper.id, true);
+  const more = { organizationId, sessionId: parent.id, text: "Check again." };
+  await assert.rejects(
+    continueSession(db, { userId: owner }, { ...more, crew: [helper.id] }),
+    /active/,
+  );
+  for (const session of [
+    await start(db, w),
+    await continueSession(db, { userId: owner }, more),
+  ]) {
+    assert.deepEqual((await sessionOf(db, session.id)).crew, []);
+    assert.match(
+      JSON.stringify(
+        await sessionEvents(
+          db,
+          { userId: owner },
+          { organizationId, sessionId: session.id },
+        ),
+      ),
+      /Proofreader was left out/,
+    );
+  }
+  const priv = await addAgent(db, organizationId, owner, {
+    name: "PrivateName",
+    shared: false,
+  });
+  await updateAgent(db, owner, organizationId, agent.id, {
+    crew: [priv.id],
+    way: "crew",
+  });
+  const colleague = await start(db, w, {}, w.ada);
+  const log = JSON.stringify(
+    await sessionEvents(
+      db,
+      { userId: w.ada },
+      { organizationId, sessionId: colleague.id },
+    ),
+  );
+  assert.match(log, /left out/);
+  assert.doesNotMatch(log, /PrivateName/);
+  await assert.rejects(
+    start(db, w, { crew: [priv.id] }, w.ada),
+    (e: Error) =>
+      e.message.includes("private") && !e.message.includes("PrivateName"),
+  );
+});
+
+void test("readoption restores working and waiting members and their open questions", async () => {
+  const w = await addWorld(db);
+  const { organizationId, owner } = w;
+  const m = await addAgent(db, organizationId, owner);
+  const { id: sessionId } = await start(db, w, { crew: [m.id] });
+  const a = await run(db, w.first);
+  await a.say("agent", person("lead", "lead"));
+  for (const id of ["one", "two"]) {
+    await a.say("agent", { ...person(id), status: "waiting" });
+    await a.say("request", {
+      agent: { id, name: id, participantId: m.id },
+      requestId: id,
+      title: "Which?",
+      kind: "question",
+      options: [],
+    });
+  }
+  await lose(db, a.given.attemptId);
+  const open = await openRequests(db, sessionId);
+  assert.equal(open.length, 2);
+  await answerApproval(
+    db,
+    { userId: owner },
+    {
+      organizationId,
+      sessionId,
+      approvalId: open[0]!.id,
+      decision: "answer",
+      note: "Euros",
+    },
+  );
+  await beat(db, w.first, [a.lease]);
+  const back = await sessionOf(db, sessionId);
+  assert.equal(back.workingCount, 1);
+  assert.equal(back.agentCount, 3);
+  assert.equal((await openRequests(db, sessionId)).length, 1);
+  assert.ok(
+    (await a.inputs()).some((i) => i.kind === "answer" && i.text === "Euros"),
+  );
+  const members = await db
+    .select()
+    .from(s.sessionMember)
+    .where(eq(s.sessionMember.sessionId, sessionId));
+  for (const { data } of members) {
+    assert.equal(data.status, data.kind === "lead" ? "working" : "waiting");
+    assert.ok(data.canMessage);
+  }
+  await lose(db, a.given.attemptId);
+  await db
+    .update(s.agentSession)
+    .set({ notBefore: null })
+    .where(eq(s.agentSession.id, sessionId));
+  const next = await run(db, w.second);
+  assert.equal((await openRequests(db, sessionId)).length, 0);
+  assert.match(next.given.job.prompt, /Which[?][\s\S]*Euros/);
+  const old = await db
+    .select()
+    .from(s.sessionMember)
+    .where(eq(s.sessionMember.sessionId, sessionId));
+  assert.equal(old.length, 3);
+  assert.ok(
+    old.every(({ data }) => data.status === "stopped" && !data.canStop),
+  );
+  const [unanswered] = await db
+    .select()
+    .from(s.agentApproval)
+    .where(eq(s.agentApproval.id, open[1]!.id));
+  assert.equal(unanswered!.status, "expired");
+});
+
+void test("a lost crew stays stopped on cancellation and when recovery gives up", async () => {
+  for (const cancel of [true, false]) {
+    const w = await addWorld(db);
+    const { organizationId, owner } = w;
+    const { id: sessionId } = await start(db, w);
+    const a = await run(db, w.first);
+    await a.say("agent", person("lead", "lead"));
+    await a.say("agent", { ...person("one"), status: "waiting" });
+    await a.say("request", {
+      agent: { id: "one", name: "one" },
+      requestId: "one",
+      title: "Which?",
+      kind: "question",
+      options: [],
+    });
+    if (!cancel)
+      await db
+        .update(s.agentSession)
+        .set({ recoveries: 3 })
+        .where(eq(s.agentSession.id, sessionId));
+    await lose(db, a.given.attemptId);
+    if (cancel)
+      await cancelSession(db, { userId: owner }, { organizationId, sessionId });
+    await beat(db, w.first, [a.lease]);
+    const terminal = await sessionOf(db, sessionId);
+    assert.equal(terminal.status, cancel ? "canceled" : "failed");
+    assert.equal(terminal.workingCount, 0);
+    assert.equal((await openRequests(db, sessionId)).length, 0);
+    const members = await db
+      .select()
+      .from(s.factoryEntity)
+      .where(eq(s.factoryEntity.sessionId, sessionId));
+    assert.equal(members.length, 2);
+    assert.ok(
+      members.every(
+        ({ data }) =>
+          data.status === "stopped" &&
+          !data.canMessage &&
+          !("beforeLoss" in data),
+      ),
+    );
+  }
 });

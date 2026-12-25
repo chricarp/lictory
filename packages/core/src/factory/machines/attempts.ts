@@ -257,7 +257,7 @@ export async function endAttempt(
     keepRequests = false,
   }: { cause?: Cause | null; keepRequests?: boolean } = {},
 ): Promise<Pick<Partial<SessionRow>, "workingCount">> {
-  await stopMembers(tx, session, held.id);
+  await stopMembers(tx, session, held.id, state === "lost");
   await tx
     .update(s.sessionAttempt)
     .set({ state, error, cause, reportedUsage: null, endedAt: sql`now()` })

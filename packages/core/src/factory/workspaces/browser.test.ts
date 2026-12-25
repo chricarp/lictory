@@ -400,6 +400,7 @@ if (output && fixture)
           .first()
           .waitFor({ timeout: 10000 });
         await page.waitForTimeout(2000);
+        await page.keyboard.press("Escape");
         await capture("diff");
         await frame
           .getByLabel("Toggle right panel", { exact: true })

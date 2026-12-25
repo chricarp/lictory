@@ -416,10 +416,12 @@ void test("image discovery and checkout see the same fetch even if the base move
 
 void test("a lead imports only unchanged task branches and reports only the ones it merged", async () => {
   const repo = repository();
-  const tasks = ["one", "two", "discarded", "moved"].map((name) => {
-    const branch = "lictory/" + name;
-    return { branch, head: repo.commit(branch, name + ".txt", name) };
-  });
+  const tasks = ["one", "two", "squashed", "picked", "different", "moved"].map(
+    (name) => {
+      const branch = "lictory/" + name;
+      return { branch, head: repo.commit(branch, name + ".txt", name) };
+    },
+  );
   repo.commit("lictory/moved", "other.txt", "another person's work");
   const a = await attempt(repo, {
     tasks,
@@ -429,12 +431,22 @@ void test("a lead imports only unchanged task branches and reports only the ones
   assert.throws(() => a.git("rev-parse", "--verify", "origin/lictory/moved"));
   for (const { branch } of tasks.slice(0, 2))
     a.git("merge", "--no-edit", "origin/" + branch);
+  a.git("merge", "--squash", "origin/lictory/squashed");
+  a.git("commit", "-m", "Squash task");
+  a.git("cherry-pick", "origin/lictory/picked");
+  a.commit("different.txt", "a different solution");
   const outcome = await a.publish();
   assert.deepEqual(
     outcome.mergedTaskHeads,
-    tasks.slice(0, 2).map((t) => t.head),
+    tasks.slice(0, 4).map((t) => t.head),
   );
-  assert.deepEqual(outcome.pushed!.files.toSorted(), ["one.txt", "two.txt"]);
+  assert.deepEqual(outcome.pushed!.files.toSorted(), [
+    "different.txt",
+    "one.txt",
+    "picked.txt",
+    "squashed.txt",
+    "two.txt",
+  ]);
 });
 
 void test("work is published on the job's branch, with every path it touches", async () => {

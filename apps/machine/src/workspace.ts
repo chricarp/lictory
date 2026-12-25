@@ -1759,8 +1759,27 @@ export class Workspace {
       }
     const mergedTaskHeads: string[] = [];
     for (const task of this.#work.repository.tasks ?? []) {
-      if (await mirror.contains(headSha, task.head).catch(() => false))
-        mergedTaskHeads.push(task.head);
+      try {
+        const base = await mirror.mergeBase(headSha, task.head);
+        if (!base) continue;
+        if (base === task.head) {
+          mergedTaskHeads.push(task.head);
+          continue;
+        }
+        // A squash or cherry-pick loses ancestry. Only count it when every
+        // path touched by the imported task has the exact same object and mode.
+        if (
+          (await mirror.resolve(`${this.#ours}/tasks/${task.branch}`)) !==
+          task.head
+        )
+          continue;
+        const paths = await mirror.files(base, task.head);
+        const different = new Set(await mirror.files(task.head, headSha));
+        if (paths.length && paths.every((path) => !different.has(path)))
+          mergedTaskHeads.push(task.head);
+      } catch {
+        // Missing or unreadable task objects cannot establish a merge.
+      }
     }
     await this.#push(headSha);
     await this.#sayNames(headSha);

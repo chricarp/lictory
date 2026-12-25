@@ -1,5 +1,5 @@
 import { createHash, randomBytes, timingSafeEqual } from "node:crypto";
-import { and, eq, gt, inArray, isNull, sql } from "drizzle-orm";
+import { and, asc, eq, gt, inArray, isNull, sql } from "drizzle-orm";
 import { organization } from "@lictory/core/db/auth-schema";
 import * as s from "@lictory/core/db/schema";
 import { recordAuditEvent } from "@lictory/core/domain/audit";
@@ -7,6 +7,7 @@ import { DomainError, partOffError } from "@lictory/core/domain/errors";
 import {
   authorize,
   isAdmin,
+  lock,
   type Database,
   type Tx,
 } from "@lictory/core/domain/service";
@@ -17,7 +18,11 @@ import {
   harnessIds,
 } from "@lictory/core/factory/protocol";
 import { sessionLeasesRenewed } from "@lictory/core/factory/ports";
-import { factoryWrite, projectRunner } from "@lictory/core/factory/store";
+import {
+  factoryWrite,
+  retryableWrite,
+  projectRunner,
+} from "@lictory/core/factory/store";
 import {
   HOSTED_RUNNER_NAME,
   hostedConfig,
@@ -292,8 +297,9 @@ export async function revokeRunner(
   runnerId: string,
   now = new Date(),
 ) {
-  return factoryWrite(db, organizationId, async (tx) => {
+  return retryableWrite(db, organizationId, async (tx) => {
     const membership = await authorize(tx, userId, organizationId);
+    await lockRunnerAttempts(tx, organizationId, runnerId);
     const [current] = await tx
       .select()
       .from(s.runner)
@@ -325,6 +331,32 @@ export async function revokeRunner(
   });
 }
 
+// Keep a new claim or readoption from slipping in between locking the live
+// attempts and locking the machine. Heartbeats only renew existing leases.
+export const lockAssignments = (tx: Tx, runnerId: string) =>
+  lock(tx, `machine-assignments:${runnerId}`);
+
+const runnerAttempts = (organizationId: string, id: string) =>
+  and(
+    eq(s.sessionAttempt.organizationId, organizationId),
+    eq(s.sessionAttempt.runnerId, id),
+    inArray(s.sessionAttempt.state, [...activeStatuses]),
+  );
+
+export async function lockRunnerAttempts(
+  tx: Tx,
+  organizationId: string,
+  id: string,
+) {
+  await lockAssignments(tx, id);
+  await tx
+    .select({ id: s.sessionAttempt.id })
+    .from(s.sessionAttempt)
+    .where(runnerAttempts(organizationId, id))
+    .orderBy(asc(s.sessionAttempt.sessionId))
+    .for("update");
+}
+
 // Ends the leases of a machine's attempts. What it still sends counts for
 // nothing, and recovery gives their sessions to another.
 export const endLeases = (
@@ -334,13 +366,7 @@ export const endLeases = (
   tx
     .update(s.sessionAttempt)
     .set({ leaseExpiresAt: sql`now() - interval '1 second'` })
-    .where(
-      and(
-        eq(s.sessionAttempt.organizationId, organizationId),
-        eq(s.sessionAttempt.runnerId, id),
-        inArray(s.sessionAttempt.state, [...activeStatuses]),
-      ),
-    );
+    .where(runnerAttempts(organizationId, id));
 
 async function endRunner(tx: Tx, current: RunnerRow, byId: string, now: Date) {
   if (current.revokedAt) return current;

@@ -1,5 +1,5 @@
 import { isDeepStrictEqual } from "node:util";
-import { and, asc, eq, gt, isNull, lt, or, sql } from "drizzle-orm";
+import { and, asc, eq, gt, inArray, isNull, lt, or, sql } from "drizzle-orm";
 import type { z } from "zod";
 import { machine } from "@lictory/core/contracts/state-machines";
 import * as s from "@lictory/core/db/schema";
@@ -18,7 +18,7 @@ import { offerUpdate } from "@lictory/core/factory/machines/releases";
 import { reconcile } from "@lictory/core/factory/machines/recovery";
 import { orderFor, settle } from "@lictory/core/factory/machines/versions";
 import { sessionLeasesRenewed } from "@lictory/core/factory/ports";
-import { factoryWrite, projectRunner } from "@lictory/core/factory/store";
+import { retryableWrite, projectRunner } from "@lictory/core/factory/store";
 import { reportSignIns } from "@lictory/core/gateway/sign-ins";
 import {
   ONLINE_SECONDS,
@@ -55,9 +55,9 @@ export async function heartbeat(
   by: Machine,
   input: z.output<typeof heartbeatRequest>,
 ): Promise<z.input<typeof heartbeatResponse>> {
-  const held = new Map<string, string>();
-  let yields = new Set<string>();
-  const answer = await factoryWrite(db, by.organizationId, async (tx) => {
+  const report = await retryableWrite(db, by.organizationId, async (tx) => {
+    const held = new Map<string, string>();
+    let yields = new Set<string>();
     const a = s.sessionAttempt;
     const owned = input.attempts.length
       ? and(
@@ -73,13 +73,14 @@ export async function heartbeat(
       : undefined;
     // A lease write already holds its attempt when it needs the runner
     // (including foreign-key checks). Lock in that same order here.
-    if (owned)
-      await tx
-        .select({ id: a.id })
-        .from(a)
-        .where(owned)
-        .orderBy(asc(a.sessionId))
-        .for("update");
+    const locked = owned
+      ? await tx
+          .select({ id: a.id })
+          .from(a)
+          .where(owned)
+          .orderBy(asc(a.sessionId))
+          .for("update")
+      : [];
     const mine = and(
       own(s.runner, by.organizationId, by.id),
       isNull(s.runner.revokedAt),
@@ -108,13 +109,17 @@ export async function heartbeat(
     // An attempt is this machine's until somebody declared it lost, however
     // long Lictory or the machine was away. The leases of a machine taken out
     // of service were ended on purpose.
-    if (owned && machine.allows(row!.state, "quarantine")) {
+    if (locked.length && machine.allows(row!.state, "quarantine")) {
       const rows = await tx
         .update(a)
         .set({ leaseExpiresAt: leaseEnd() })
         .where(
           and(
-            owned,
+            eq(a.organizationId, by.organizationId),
+            inArray(
+              a.id,
+              locked.map((row) => row.id),
+            ),
             sql`(${a.clockStoppedAt} is not null or ${a.deadline} > clock_timestamp() - ${GRACE})`,
           ),
         )
@@ -145,6 +150,8 @@ export async function heartbeat(
     )
       await projectRunner(tx, row!);
     return {
+      held,
+      yields,
       acceptsWork: machine.allows(row!.state, "drain"),
       leaseSeconds: timing.lease,
       agents: await orderFor(tx, row!),
@@ -152,6 +159,7 @@ export async function heartbeat(
       ...(signedOut.length && { signedOut }),
     };
   });
+  const { held, yields, ...answer } = report;
   const again = await reconcile(db, by, input.attempts, new Set(held.keys()));
   // After the commit: the claims these sessions work under stay held.
   await sessionLeasesRenewed(by.organizationId, [

@@ -5,12 +5,15 @@ import * as s from "@lictory/core/db/schema";
 import { DomainError } from "@lictory/core/domain/errors";
 import {
   applyMutation,
-  lock,
   type Actor,
   type Database,
   type MutationOutcome,
   type Tx,
 } from "@lictory/core/domain/service";
+import {
+  assertAgentOrganization,
+  assertAgentProject,
+} from "@lictory/core/factory/authority";
 import { sessionEntity } from "@lictory/core/factory/entities";
 import {
   publishSessionEvent,
@@ -21,7 +24,11 @@ import {
   derivedId,
   sendSessionMessageIn,
 } from "@lictory/core/factory/sessions";
-import { continuationsOf, type SessionRow } from "@lictory/core/factory/store";
+import {
+  lockFactory,
+  continuationsOf,
+  type SessionRow,
+} from "@lictory/core/factory/store";
 
 // Sends an agent's work back (docs/internals/parts.md#a-task-is-a-work-item):
 // what a person says about its change, with the lines they mean, reaches the
@@ -249,10 +256,12 @@ export async function sendBackTask(
   const text = sentBackPrompt(input.text, input.lines);
   const events: SessionThreadEvent[] = [];
   const result = await db.transaction(async (tx) => {
+    assertAgentOrganization(actor.agentScope, organizationId);
     // Exclusive from the start, as `startTask`: the item may move.
-    await lock(tx, organizationId);
+    await lockFactory(tx, actor.userId, organizationId);
     const chain = await implementingSessions(tx, input);
     const latest = chain.at(-1)!;
+    assertAgentProject(actor.agentScope, latest.projectId);
     const repeated = await sentBefore(tx, actor, input, chain);
     if (repeated) return { session: sessionEntity(repeated, []) };
     const pullRequestId = input.pullRequestId ?? latest.pullRequestId;
