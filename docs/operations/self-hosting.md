@@ -53,7 +53,8 @@ install`), laptop-sized PostgreSQL settings and `BACKUP_TARGET=none`.
   tables), then the API, worker, collaboration service and proxy. Then it
   creates the first administrator with `admin.js setup` and saves the
   credentials in `~/lictory-try/administrator.txt`. A new trial starts in
-  Factory and connects one personal machine on the Compose egress network.
+  Factory with the sample project and connects one personal machine on the
+  Compose egress network.
   Only the machine mounts the Docker socket. Its state and each sandbox live
   in separate Docker volumes. Connect an installation model and enable
   Work & Spaces in Organization settings → General to try both parts.

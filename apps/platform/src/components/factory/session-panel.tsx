@@ -67,6 +67,7 @@ import {
 import {
   formatDuration,
   formatUsage,
+  sessionDuration,
 } from "@lictory/platform/components/factory/overview-blocks";
 import {
   useFactory,
@@ -288,7 +289,7 @@ export function SessionPanel({
       )}
       <SessionMeta
         session={latest}
-        first={sessions[0]!}
+        sessions={sessions}
         embedded={embedded}
         actions={actions}
       />
@@ -759,12 +760,6 @@ function Asks({
           <Hand className="size-3.5" aria-hidden />
           {steer ? "Waiting on you" : stateLabel}
         </p>
-        {session.parked && (
-          <p className="text-xs text-muted-foreground">
-            The machine is free for other tasks. After an answer, this task
-            returns to the queue.
-          </p>
-        )}
         {session.approvals.map((approval) => (
           <ApprovalRequest
             key={approval.id}
@@ -787,12 +782,13 @@ function Asks({
 // part scrolled out of sight.
 function SessionMeta({
   session,
-  first,
+  sessions,
   embedded,
   actions,
 }: {
   session: SessionEntity;
-  first: SessionEntity;
+  // The conversation, oldest first.
+  sessions: SessionEntity[];
   embedded: boolean;
   actions?: ReactNode;
 }) {
@@ -806,7 +802,11 @@ function SessionMeta({
     ? runnerById.get(session.runnerId)
     : undefined;
   const state = stateOf(session, agent);
-  const ran = useSessionDuration(session);
+  const first = sessions[0]!;
+  const running = useSessionDuration(session);
+  const ran = state.active
+    ? running
+    : sessions.reduce((sum, s) => sum + (sessionDuration(s) ?? 0), 0) || null;
   const itemKey = embedded ? undefined : itemKeyOf(session.workItemId);
   return (
     <div className="flex shrink-0 items-center border-b">
@@ -848,7 +848,7 @@ function SessionMeta({
           </span>
         )}
         {!state.active && (
-          <SessionSpend key={session.id + session.status} session={session} />
+          <SessionSpend key={session.id + session.status} sessions={sessions} />
         )}
         {itemKey && (
           <Link
@@ -1031,41 +1031,55 @@ const textsOf = (
     }),
   );
 
-// What an ended session used, for those who may read it: administrators, who
-// asked for it and the agent's owner. Nothing until read or when unknown.
-function SessionSpend({ session }: { session: SessionEntity }) {
+// What an ended conversation used in all its sessions, for those who may read
+// it: administrators, who asked for it and the agent's owner. Nothing until
+// read or when unknown.
+function SessionSpend({ sessions }: { sessions: SessionEntity[] }) {
   const { organization } = useWorkspace();
-  const [total, setTotal] = useState<Spend["total"]>();
-  const { id, createdAt } = session;
+  const [used, setUsed] = useState<string>();
+  const ids = sessions.map((s) => s.id).join();
+  const { createdAt } = sessions[0]!;
   useEffect(() => {
     let live = true;
-    callCapability<Spend>("getSpend", {
-      organizationId: organization.id,
-      sessionId: id,
-      group: "session",
-      from: new Date(
-        Math.max(Date.parse(createdAt), Date.now() - 365 * 86_400_000),
-      )
-        .toISOString()
-        .slice(0, 10),
-    }).then(
-      (spend) => live && setTotal(spend.total),
-      () => {},
+    Promise.all(
+      ids.split(",").map((sessionId) =>
+        callCapability<Spend>("getSpend", {
+          organizationId: organization.id,
+          sessionId,
+          group: "session",
+          from: new Date(
+            Math.max(Date.parse(createdAt), Date.now() - 365 * 86_400_000),
+          )
+            .toISOString()
+            .slice(0, 10),
+        }),
+      ),
+    ).then(
+      (spends) => {
+        const totals = spends.flatMap(({ total }) =>
+          total.calls ? [total] : [],
+        );
+        if (!live || !totals.length) return;
+        const sum = (of: (total: Spend["total"]) => number) =>
+          totals.reduce((n, total) => n + of(total), 0);
+        setUsed(
+          formatUsage({
+            inputTokens: sum((t) => t.inputTokens),
+            outputTokens: sum((t) => t.outputTokens),
+            turns: 0,
+            costUsd: totals.some((t) => t.unpriced || t.costUsd === null)
+              ? undefined
+              : sum((t) => t.costUsd ?? 0),
+          }),
+        );
+      },
+      () => undefined,
     );
     return () => {
       live = false;
     };
-  }, [organization.id, id, createdAt]);
-  if (!total?.calls) return null;
-  return (
-    <span className="tabular-nums">
-      {formatUsage({
-        ...total,
-        turns: 0,
-        costUsd: total.unpriced ? undefined : (total.costUsd ?? undefined),
-      })}
-    </span>
-  );
+  }, [organization.id, ids, createdAt]);
+  return used ? <span className="tabular-nums">{used}</span> : null;
 }
 
 function SessionTranscript({

@@ -905,7 +905,11 @@ export class Mirror {
         if (patch.length > diffLimits.fileBytes || patch.length > room)
           continue;
         room -= patch.length;
-        some[n]!.patch = patch;
+        // Only the hunks, as code hosts give them.
+        some[n]!.patch = patch.replace(
+          /^diff --git .+\n?(?:(?!@@ |diff --git ).+\n?)*/gm,
+          "",
+        );
       }
     };
     for (let i = 0; i < wanted.length && room > 0; i += 200)

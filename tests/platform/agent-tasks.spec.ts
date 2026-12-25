@@ -22,7 +22,7 @@ test("a lead releases its machine, follows separate tasks and can stop without s
   await expect(transcript.getByText("Started 3 tasks")).toBeVisible();
   await w.wait();
   await expect(transcript).toContainText(
-    "Waiting for 3 tasks. No machine is in use.",
+    "Waiting for 3 tasks. It uses no machine meanwhile.",
   );
   await expect(page.locator("[data-work-state]")).toHaveText(
     "Waiting for tasks",

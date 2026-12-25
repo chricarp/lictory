@@ -38,6 +38,7 @@ const change = (over: Partial<WorkChange> = {}): WorkChange => ({
   reviewDecision: "none",
   reviews: [],
   hostCreatedAt: "2026-01-01T11:00:00.000Z",
+  agentSessionId: "s1",
   ...over,
 });
 
@@ -326,6 +327,14 @@ void describe("what the header says and offers next", () => {
       next: null,
     });
     assert.equal(says({}, { autopilot: true }).says, "Waiting for Autopilot");
+  });
+
+  void test("a finished part of another task leaves the review to that task", () => {
+    const part = [session({ id: "part", startedBySessionId: "s1" })];
+    const { label, turn } = whole({ sessions: part, change: change() });
+    assert.deepEqual([label, turn], ["Forge finished", "nobody"]);
+    const own = change({ agentSessionId: "part" });
+    assert.equal(whole({ sessions: part, change: own }).turn, "you");
   });
 
   void test("while another agent reviews it", () => {

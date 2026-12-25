@@ -95,6 +95,18 @@ export function transcriptItems(
       files.push({ id: str(data.fileId), name: str(data.name) });
       continue;
     }
+    // The summary is the agent's last message: its words are shown once.
+    if (event.type === "summary") {
+      const last = items.findLastIndex(
+        (i) => i.kind === "event" && i.event.type === "message",
+      );
+      const said = items[last];
+      if (
+        said?.kind === "event" &&
+        str((said.event.data as Data).text).trim() === str(data.text).trim()
+      )
+        items.splice(last, 1);
+    }
     if (event.type === "summary" && files.length) {
       items.push({ kind: "event", event, files });
       files = [];

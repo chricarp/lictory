@@ -1646,7 +1646,7 @@ const turnGroups = [
   { turn: "you", label: "Needs you" },
   { turn: "agent", label: "Working" },
   { turn: "others", label: "Waiting for someone else" },
-  { turn: "nobody", label: "Nobody is on it" },
+  { turn: "nobody", label: "No agent on it" },
   { turn: "over", label: "Done" },
 ] as const;
 

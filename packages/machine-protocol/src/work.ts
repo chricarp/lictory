@@ -31,7 +31,7 @@ export const diffFile = z.object({
   status: z.enum(["added", "modified", "deleted", "renamed"]),
   additions: z.number().int().nonnegative(),
   deletions: z.number().int().nonnegative(),
-  /** Null: too large to show, or binary. */
+  /** The hunks, empty without one, as for a pure rename. Null: too large to show, or binary. */
   patch: z.string().nullable(),
   binary: z.literal(true).optional(),
   /** On a pull request of people: the agent changed this file too. */

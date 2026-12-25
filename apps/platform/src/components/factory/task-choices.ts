@@ -51,13 +51,26 @@ export function taskChoices({
   );
   const online = (agent: AgentEntity) =>
     runners.some((r) => runnerCanRun(r, agent, { requestedRunnerId: null }));
-  const machines = offered.filter((a) => a.kind === "runner");
+  const choose = (from: AgentEntity[]) =>
+    from.find((a) => a.id === last.agentId) ??
+    (served.length
+      ? from.find((a) => a.kind === "runner" && online(a))
+      : undefined) ??
+    from.find((a) => a.kind === "hosted") ??
+    from[0];
+  // One that may work in the project at hand comes first: last time's agent
+  // can belong to another project only.
   const agent =
     offered.find((a) => a.id === picked.agentId) ??
-    offered.find((a) => a.id === last.agentId) ??
-    (served.length ? machines.find(online) : undefined) ??
-    offered.find((a) => a.kind === "hosted") ??
-    machines[0];
+    choose(
+      offered.filter(
+        (a) =>
+          !contextProjectId ||
+          !a.projectIds ||
+          a.projectIds.includes(contextProjectId),
+      ),
+    ) ??
+    choose(offered);
   const inLictory = agent?.kind === "hosted";
 
   // An agent limited to some projects works only in their repositories.

@@ -234,7 +234,7 @@ export function Solutions({
         !standalone && (inspecting ? "max-h-[78%]" : "max-h-[48%]"),
       )}
     >
-      <div className="mx-auto max-w-4xl space-y-2">
+      <div className={cn("space-y-2", standalone && "mx-auto max-w-4xl")}>
         <h2 className="text-[13px] font-semibold">
           {list.length === 1 ? (
             "Compare with the lead’s change"
@@ -280,9 +280,11 @@ export function Solutions({
                           </StatusChip>
                         )}
                       </span>
-                      <span className="block truncate text-muted-foreground">
-                        {m.model ?? m.codingTool}
-                      </span>
+                      {m.model !== m.name && (
+                        <span className="block truncate text-muted-foreground">
+                          {m.model ?? m.codingTool}
+                        </span>
+                      )}
                     </span>
                     <span className="flex w-32 gap-1.5 tabular-nums">
                       {files.length} {files.length === 1 ? "file" : "files"}{" "}

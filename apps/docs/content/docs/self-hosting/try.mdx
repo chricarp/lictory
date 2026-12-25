@@ -24,7 +24,7 @@ settings and passwords in `~/lictory-try`.
 - Docker Compose 2.24 or newer. Allow 6 GB of memory and at least 10 GB of
   free disk for the server, machine, engine and one task. Large repositories
   and builds take more space.
-- **A language model**, for Work & Spaces: an API key for a cloud provider
+- **A language model**: an API key for a cloud provider
   (OpenAI, Anthropic, Google, Azure, Bedrock…) or a local model server (Ollama,
   LM Studio, vLLM) to connect after sign-in.
 
@@ -44,7 +44,8 @@ The command:
 3. Generates every secret into `~/lictory-try/.env`.
 4. Starts PostgreSQL, applies the migrations, starts realtime sync and the
    application, and waits until it answers.
-5. Creates the first administrator and organization. Downloads the machine
+5. Creates the first administrator, an organization and its
+   [sample project](/getting-started/factory#try-a-sample-project). Downloads the machine
    and engine images and connects a personal machine. The machine can
    control Docker. Agents run in separate containers without the socket.
    The command prints how to sign in.
@@ -56,9 +57,9 @@ Lictory 0.27.0 is running: http://localhost
   Password       8c1f…   (saved in ~/lictory-try/administrator.txt)
   Email inbox    http://localhost:8025   (Mailpit: invitations and every other email)
                  user lictory, password 5d0a…
-  Admin console  http://localhost/admin
-  Factory        Choose your agents’ models in Organization settings > Models.
-  Work & Spaces  Connect a model at http://localhost/admin/ai, then turn on Work & Spaces in Organization settings > General.
+  Admin console  http://localhost/admin   (after your first sign-in, where you choose your handle)
+  Factory        Home has a sample project. Connect a model there and start its first task.
+  Work & Spaces  Turn it on in Organization settings > General. It can use the same model.
 ```
 
 The inbox has its own user and password (`LICTORY_TRY_MAIL_PASSWORD` in
@@ -72,12 +73,12 @@ prints it.
 
 Sign in with the printed email and password.
 
-1. **Try Factory.** Choose your handle, open **Machines** and check that
-   **This computer** is connected. Choose a coding plan or model connection
-   in **Organization settings → Models**. No installation model is required.
-2. **Add Work & Spaces.** In **Admin console → AI providers**, connect
-   [a language model](/self-hosting/ai-providers). Then open **Organization
-   settings → General** and turn on **Work & Spaces**.
+1. **Try Factory.** Choose your handle. **Home** opens on the sample project,
+   and this computer is already connected as a machine. Choose **Connect a
+   model**, go back to **Home** and start **Fix the failing test**. No
+   installation model is required.
+2. **Add Work & Spaces.** Turn it on in **Organization settings → General**,
+   then choose its model in **Organization settings → Models**.
 3. **Invite people:** invitations land in the Mailpit inbox; open the link in
    another browser (or a private window) to join as that person.
 

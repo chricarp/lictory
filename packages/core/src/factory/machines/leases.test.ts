@@ -9,6 +9,7 @@ import {
   changeMachine,
   enroll,
 } from "@lictory/core/factory/machines/enroll";
+import type { RunnerEntity } from "@lictory/core/factory/entities";
 import { heartbeat } from "@lictory/core/factory/machines/heartbeat";
 import { revokeRunner } from "@lictory/core/factory/runners";
 import {
@@ -477,6 +478,33 @@ void test("preparation stops the clock until the first turn", async () => {
   const working = await attemptOf(db, a.given.attemptId);
   assert.equal(working.clockStoppedAt, null);
   assert.ok(working.deadline > prepared.deadline);
+});
+
+void test("browsers keep hearing about a machine that reports often and never changes", async () => {
+  const world = await addWorld(db);
+  const beat = () =>
+    heartbeat(
+      db,
+      world.first,
+      heartbeatRequest.parse({ machine: world.first.report, attempts: [] }),
+    );
+  const shown = async () => {
+    const [entity] = await db
+      .select({ data: s.factoryEntity.data })
+      .from(s.factoryEntity)
+      .where(eq(s.factoryEntity.key, "runner:" + world.first.id));
+    return (entity!.data as RunnerEntity).lastSeenAt!;
+  };
+  await beat();
+  // The last report was seconds ago, in the period before this one.
+  const lastSeenAt = new Date(Math.floor(Date.now() / 40_000) * 40_000 - 1);
+  await db
+    .update(s.runner)
+    .set({ lastSeenAt })
+    .where(eq(s.runner.id, world.first.id));
+  const before = await shown();
+  await beat();
+  assert.ok((await shown()) > before);
 });
 
 void test("text the database cannot hold costs neither the machine nor the session", async () => {

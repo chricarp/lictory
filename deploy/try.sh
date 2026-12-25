@@ -442,7 +442,7 @@ summary() {
   say "  Email inbox    http://localhost:$mail_port   (Mailpit: invitations and every other email)"
   say "                 user lictory, password $mail_password"
   say "  Admin console  $url/admin   (after your first sign-in, where you choose your handle)"
-  say "  Factory        Connect a model in Organization settings > Models and start a task."
+  say "  Factory        Home has a sample project. Connect a model there and start its first task."
   say "  Work & Spaces  Turn it on in Organization settings > General. It can use the same model."
   say ""
   say "  Stop           '$dir/trial' stop"

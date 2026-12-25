@@ -253,12 +253,16 @@ export function CrewRail({
                   </span>
                 </span>
                 <span
-                  className="block truncate text-muted-foreground"
+                  className="block truncate text-muted-foreground empty:hidden"
                   title={m.model ?? m.codingTool}
                 >
-                  {m.model ?? m.codingTool}
-                  {m.tokens !== null &&
-                    ` · ${m.tokens.toLocaleString()} tokens`}
+                  {[
+                    // A guest is named after its model.
+                    m.model !== m.name && (m.model ?? m.codingTool),
+                    m.tokens !== null && `${m.tokens.toLocaleString()} tokens`,
+                  ]
+                    .filter(Boolean)
+                    .join(" · ")}
                 </span>
                 <span className="block truncate" title={m.task}>
                   {m.task}

@@ -503,8 +503,8 @@ export function needSentence(need: RoleNeed, name: string) {
   return need.kind === "connector"
     ? `${name} needs a connector to ${need.what}.`
     : need.as === "implementer"
-      ? `${name} takes ready work once a project's autonomy policy names it an implementer.`
-      : `${name} reviews agents' pull requests once a project's autonomy policy names it the reviewer.`;
+      ? `Start ${name} yourself, or let it take ready work: choose it in a project's settings, under Autonomy.`
+      : `To have ${name} review agents' pull requests, choose it in a project's settings, under Autonomy.`;
 }
 
 // The agent page right after hiring (`?hired=<role>`): what the role still

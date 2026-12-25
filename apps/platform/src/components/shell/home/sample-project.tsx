@@ -7,6 +7,7 @@ import { runnerCanRun, runnerOnline } from "@lictory/core/factory/entities";
 import { paths } from "@lictory/core/lib/paths";
 import { categoryOf, identifier } from "@lictory/core/lib/work-items";
 import { Button } from "@lictory/ui/button";
+import { Dialog } from "@lictory/ui/dialog";
 import { toast } from "@lictory/ui/toast";
 import { useFactory } from "@lictory/platform/components/factory/store";
 import { factoryPaths } from "@lictory/platform/components/factory/paths";
@@ -69,6 +70,7 @@ export function SampleProject({
   const { organization, projects, items, delivery, userId } = useWorkspace();
   const { runners, sessions, agents } = useFactory();
   const { pending, run } = useAction();
+  const [removing, setRemoving] = useState(false);
   const router = useRouter();
   const project = projects.find((p) => p.id === repository.projectIds[0]);
   if (!project) return null;
@@ -130,6 +132,21 @@ export function SampleProject({
       : [];
   })[0];
   const configured = agent ?? selected;
+  const needsMachine = !ready.length;
+  // With a machine ready, the connections there are none it can use.
+  const needsModel =
+    !needsMachine ||
+    !models.some(
+      (c) =>
+        c.provider &&
+        c.enabled &&
+        !c.problem &&
+        (c.models.length > 0 || c.signIns),
+    );
+  const model =
+    models.flatMap((c) => c.models).find((m) => m.id === agent?.model)?.label ??
+    agent?.model ??
+    selected?.label;
   const complete =
     tasks.length === 3 &&
     tasks.every((i) => categoryOf(delivery, i) === "done");
@@ -159,19 +176,19 @@ export function SampleProject({
                 {!tasks.some(
                   (i) => i.number === 1 && categoryOf(delivery, i) === "done",
                 ) && "Merge the fix to unlock the other tasks."}{" "}
-                Runs use {agent?.model ?? selected?.label ?? "your plan"} on one
-                machine at your usual rates.
+                Runs use {model ?? "your plan"} on one machine at your usual
+                rates.
               </>
             ) : (
-              "Connect a machine and a model to start. Nothing runs until you choose a task."
+              `Connect ${[needsMachine && "a machine", needsModel && "a model"].filter(Boolean).join(" and ")} to start. Nothing runs until you choose a task.`
             )}
           </p>
           {!configured && !complete && (
             <div className="flex flex-wrap gap-2">
-              {!ready.length && (
+              {needsMachine && (
                 <Button
                   size="sm"
-                  variant="secondary"
+                  variant="primary"
                   render={
                     <Link href={factoryPaths.addMachine(organization.slug)} />
                   }
@@ -179,15 +196,17 @@ export function SampleProject({
                   Connect a machine
                 </Button>
               )}
-              <Button
-                size="sm"
-                variant="secondary"
-                render={
-                  <Link href={paths.settings(organization.slug, "models")} />
-                }
-              >
-                Connect a model
-              </Button>
+              {needsModel && (
+                <Button
+                  size="sm"
+                  variant={needsMachine ? "secondary" : "primary"}
+                  render={
+                    <Link href={paths.settings(organization.slug, "models")} />
+                  }
+                >
+                  Connect a model
+                </Button>
+              )}
             </div>
           )}
         </div>
@@ -269,19 +288,44 @@ export function SampleProject({
           size="sm"
           variant="ghost"
           disabled={active || pending}
-          title="Delete the sample’s code, tasks and sessions. Usage and audit records stay."
-          onClick={() =>
-            run(async () => {
-              await callCapability("removeSampleProject", {
-                organizationId,
-                projectId: project.id,
-              });
-            })
-          }
+          title={active ? "An agent is still working on it." : undefined}
+          onClick={() => setRemoving(true)}
         >
           Remove sample
         </Button>
       </div>
+      {removing && (
+        <Dialog
+          title="Remove the sample project?"
+          onClose={() => setRemoving(false)}
+          footer={
+            <>
+              <Button variant="ghost" onClick={() => setRemoving(false)}>
+                Cancel
+              </Button>
+              <Button
+                variant="danger"
+                disabled={pending}
+                onClick={() =>
+                  run(async () => {
+                    await callCapability("removeSampleProject", {
+                      organizationId,
+                      projectId: project.id,
+                    });
+                  })
+                }
+              >
+                Remove sample
+              </Button>
+            </>
+          }
+        >
+          <p className="text-[13px] leading-5">
+            This deletes its code, its three tasks and their sessions. Usage and
+            audit records stay.
+          </p>
+        </Dialog>
+      )}
     </section>
   );
 }

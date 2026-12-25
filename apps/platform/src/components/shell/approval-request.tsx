@@ -199,9 +199,12 @@ export function ApprovalRequest({
                 production) are what a person decides on. It wraps, and the
                 task and agent follow it. */}
             {action && !question ? (
-              <MetaPart>
-                <ActionText action={action} />
-              </MetaPart>
+              // An engine's request is titled with the act itself.
+              action.text !== approval.title && (
+                <MetaPart>
+                  <ActionText action={action} />
+                </MetaPart>
+              )
             ) : (
               <span className="shrink-0 font-medium text-foreground">
                 Question

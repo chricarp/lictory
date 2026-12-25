@@ -1,4 +1,4 @@
-import { and, eq, inArray, isNull, sql } from "drizzle-orm";
+import { and, eq, inArray, isNull, sql, type SQLWrapper } from "drizzle-orm";
 import * as s from "@lictory/core/db/schema";
 import { PROTOCOL } from "@lictory/core/contracts/protocol";
 import { sampleTasks } from "@lictory/core/contracts/sample";
@@ -353,14 +353,27 @@ export function removeSampleProject(
       sampleAgent(projectId, a.requestedById),
       helperOf(projectId, a.requestedById),
     ]);
-    if (sessions.length)
-      await tx.delete(s.factoryEntity).where(
-        and(
-          eq(s.factoryEntity.organizationId, organizationId),
-          inArray(
-            s.factoryEntity.sessionId,
-            sessions.map((a) => a.id),
+    const ids = sessions.map((a) => a.id);
+    if (ids.length) {
+      await tx
+        .delete(s.factoryEntity)
+        .where(
+          and(
+            eq(s.factoryEntity.organizationId, organizationId),
+            inArray(s.factoryEntity.sessionId, ids),
           ),
+        );
+    }
+    // What agents and the code host report names a session or a repository,
+    // not a project.
+    const reported = (detail: SQLWrapper) =>
+      sql`(coalesce(${detail}->>'sessionId', '') = any(${sql.param(ids)}::text[]) or coalesce(${detail}->>'repository', '') = ${sampleId})`;
+    await tx
+      .delete(s.notification)
+      .where(
+        and(
+          eq(s.notification.organizationId, organizationId),
+          reported(s.notification.detail),
         ),
       );
     for (const t of [
@@ -387,7 +400,7 @@ export function removeSampleProject(
       .where(
         and(
           eq(s.notificationEvent.organizationId, organizationId),
-          sql`jsonb_array_length(notices) > 0 and not exists(select 1 from jsonb_array_elements(notices) n where (n->>'projectId') is distinct from ${projectId})`,
+          sql`jsonb_array_length(notices) > 0 and not exists(select 1 from jsonb_array_elements(notices) n where (n->>'projectId') is distinct from ${projectId} and not ${reported(sql`(n->'detail')`)})`,
         ),
       );
     for (const t of [

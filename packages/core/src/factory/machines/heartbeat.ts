@@ -34,8 +34,8 @@ import {
 // lasts that much longer.
 const GRACE = sql`interval '2 minutes'`;
 // Browsers hear about a machine when what they show of it changed, and often
-// enough to tell that it is there.
-const PROJECT_MS = 40_000;
+// enough to tell that it is there: with the first report of every period.
+const period = (at: Date) => Math.floor(at.getTime() / 40_000);
 
 // The columns every runner has, from a machine's own report.
 export const columnsOf = (report: MachineReport) => ({
@@ -145,7 +145,7 @@ export async function heartbeat(
     ];
     if (
       !before.lastSeenAt ||
-      Date.now() - before.lastSeenAt.getTime() > PROJECT_MS ||
+      period(before.lastSeenAt) !== period(row!.lastSeenAt!) ||
       !isDeepStrictEqual(shown(before), shown(row!))
     )
       await projectRunner(tx, row!);

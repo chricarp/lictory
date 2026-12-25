@@ -579,7 +579,7 @@ export function AgentDialog({
       setPending(false);
     }
   };
-  const label = "text-[13px] font-medium";
+  const label = "block text-[13px] font-medium";
   const homeProject = home.projectId
     ? directory.projects.find((p) => p.id === home.projectId)
     : undefined;

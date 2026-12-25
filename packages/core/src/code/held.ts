@@ -37,7 +37,7 @@ export async function heldFiles(
       ...f,
       previousPath: f.previousPath ?? null,
       status: f.status === "deleted" ? ("removed" as const) : f.status,
-      truncated: !f.patch,
+      truncated: f.patch === null && !f.binary,
     })),
   };
 }

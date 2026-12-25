@@ -473,9 +473,8 @@ export function WaitingRowView({ row }: { row: WaitingRow }) {
             <span className="truncate font-mono">{pr.repositoryFullName}</span>
             {codeReason === "ready_to_merge" && (
               <span className="shrink-0">
-                {reviewState(pr) === "approved"
-                  ? "Checks passed, approved"
-                  : "Checks passed"}
+                {pr.checks.state === "none" ? "No checks ran" : "Checks passed"}
+                {reviewState(pr) === "approved" && ", approved"}
               </span>
             )}
           </>

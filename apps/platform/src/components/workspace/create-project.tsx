@@ -53,7 +53,7 @@ export function ProjectFields({
           Key
           <Input
             name="key"
-            className="mt-2 font-mono uppercase"
+            className="mt-2 font-mono uppercase placeholder:normal-case"
             value={projectKey}
             onChange={(e) => onKey(cleanKey(e.target.value))}
             pattern="[A-Z][A-Z0-9]{1,9}"
@@ -65,7 +65,7 @@ export function ProjectFields({
         </label>
       </div>
       <p id={id} className="mt-2 text-xs text-muted-foreground">
-        Items become{" "}
+        Work is numbered{" "}
         <span className="font-mono text-foreground">{sample}-1</span>,{" "}
         <span className="font-mono text-foreground">{sample}-2</span>. The key
         is permanent.
