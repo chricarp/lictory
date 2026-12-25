@@ -482,10 +482,14 @@ function render(next: ShellState) {
   const focused = document.activeElement
     ?.closest("[data-key]")
     ?.getAttribute("data-key");
-  layout.replaceChildren(
+  // The content stays in the document: taken out, a field being typed in
+  // loses the focus.
+  for (const child of [...layout.children])
+    if (child !== content) child.remove();
+  if (!content.isConnected) layout.append(content);
+  content.before(
     topBar(next),
     next.servers.length ? rail(next) : h("div", { class: "rail empty" }),
-    content,
   );
   if (!announcer.isConnected) root.append(announcer);
   announce(next);

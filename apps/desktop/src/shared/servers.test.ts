@@ -127,6 +127,7 @@ void test("a redirect is refused when it is less safe than what was typed", () =
     ["https://a.example/x", "https://localhost:3000/x", /this computer/],
     ["http://localhost:3000/x", "http://10.0.0.5:3000/x", /Enter that address/],
     ["http://a.example/x", "http://b.example/x", /Enter that address/],
+    ["http://a.example/x", "file:///etc/hosts", /unencrypted/],
   ] as const)
     assert.match(
       redirectRefusal(from, to)?.message ?? "",

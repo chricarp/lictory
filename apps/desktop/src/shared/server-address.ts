@@ -100,7 +100,11 @@ const isInsecure = (origin: string) => {
 // the person typed that address.
 function refusal(from: string, to: string) {
   const [source, target] = [new URL(from), new URL(to)];
-  if (source.protocol === "https:" && target.protocol !== "https:")
+  // Neither https: nor http: is no server at all.
+  if (
+    target.protocol !== "https:" &&
+    (source.protocol === "https:" || target.protocol !== "http:")
+  )
     return "unencrypted";
   if (isLoopbackHost(target.hostname) && !isLoopbackHost(source.hostname))
     return "loopback";

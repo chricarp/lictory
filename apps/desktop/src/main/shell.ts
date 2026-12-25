@@ -522,7 +522,12 @@ export class Shell {
     this.setServers(result.state);
     const view = this.ensureView(result.server);
     // Another product answers there now: not the old one's page.
-    if (existing && existing.product !== probe.product) view.load(null);
+    if (existing && existing.product !== probe.product) {
+      this.stopRetry(existing.id);
+      view.load(null);
+      this.unread.delete(existing.id);
+      this.updateBadge();
+    }
     this.layout();
     this.activeView()?.contents.focus();
     return { ok: true, serverId: result.server.id };
@@ -554,7 +559,7 @@ export class Shell {
 
   select(id: string) {
     if (!this.servers.servers.some((s) => s.id === id)) return;
-    this.adding.abort();
+    if (id !== this.servers.activeId || this.overlay) this.adding.abort();
     this.overlay = null;
     this.setServers(selectServer(this.servers, id), { save: "soon" });
     this.focusContent();
@@ -585,9 +590,7 @@ export class Shell {
   retry(id: string) {
     const entry = this.views.get(id);
     if (!entry) return;
-    const pending = this.retries.get(id);
-    if (pending?.timer) clearTimeout(pending.timer);
-    if (pending) pending.timer = null;
+    this.stopRetry(id);
     const url = entry.contents.getURL();
     if (originOf(url) === entry.server.origin) entry.contents.reload();
     else entry.load(entry.server.lastPath);
@@ -604,6 +607,14 @@ export class Shell {
     });
   }
 
+  // Before another load, which the timer would interrupt; a failure
+  // schedules the next one.
+  private stopRetry(id: string) {
+    const pending = this.retries.get(id);
+    if (pending?.timer) clearTimeout(pending.timer);
+    if (pending) pending.timer = null;
+  }
+
   private clearRetry(id: string) {
     const pending = this.retries.get(id);
     if (pending?.timer) clearTimeout(pending.timer);
@@ -611,7 +622,8 @@ export class Shell {
   }
 
   retryFailed() {
-    for (const id of this.errors.keys()) this.retry(id);
+    for (const id of this.errors.keys())
+      if (!this.views.get(id)?.contents.isLoading()) this.retry(id);
   }
 
   async removeServer(id: string) {
@@ -662,7 +674,10 @@ export class Shell {
       !this.errors.has(serverId)
     )
       entry.contents.send(WEB.navigate, path);
-    else entry.load(path);
+    else {
+      this.stopRetry(serverId);
+      entry.load(path);
+    }
   }
 
   openExternal(url: string) {

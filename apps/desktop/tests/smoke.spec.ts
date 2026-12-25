@@ -440,6 +440,23 @@ test("a Shift hub alone and beside Lictory, and one that lies", async () => {
     // Both: each says which it is, and the runner offers only Lictory, added
     // where its old address leads.
     await switcher.getByRole("button", { name: "Add a server" }).click();
+    // News from another server interrupts nobody who is typing.
+    const setBadge = (count: number) =>
+      page.evaluate(
+        (n) =>
+          (
+            window as { lictoryDesktop?: { setBadge(n: number): void } }
+          ).lictoryDesktop?.setBadge(n),
+        count,
+      );
+    await address.pressSequentially("lic");
+    await setBadge(4);
+    await expect(
+      switcher.getByRole("button", { name: /4 unread/ }),
+    ).toBeVisible();
+    await expect(address).toBeFocused();
+    await expect(address).toHaveValue("lic");
+    await setBadge(3);
     await connect(old.origin);
     await serverPage(app, lictory.origin);
     await expect(shell.locator(".server-product")).toHaveText([

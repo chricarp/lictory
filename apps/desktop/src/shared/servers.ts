@@ -136,7 +136,13 @@ export function addServer(
     const server =
       existing.product === input.product
         ? existing
-        : { ...existing, product: input.product, lastPath: null };
+        : {
+            ...existing,
+            product: input.product,
+            lastPath: null,
+            name: withoutOrganization(existing),
+            organization: null,
+          };
     return {
       state: {
         servers: state.servers.map((s) => (s === existing ? server : s)),
@@ -255,6 +261,14 @@ export function nameFromOrganization(
     return { ...s, name, organization: next };
   });
   return changed ? { ...state, servers } : state;
+}
+
+// A server's name once it no longer says which organization it is for: one
+// the person chose stays.
+function withoutOrganization(server: Server) {
+  return server.name === server.organization
+    ? defaultServerName(server.origin)
+    : server.name;
 }
 
 // Lictory and Shift servers side by side: only then is the product named.

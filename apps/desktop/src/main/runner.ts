@@ -248,11 +248,15 @@ export function createPersonalRunner(options: {
     },
     // The runner's server was removed: stop it and forget the choice.
     serversChanged(state: ServersState) {
-      const id = options.serverId();
-      if (id && !runnerServers(state).some((s) => s.id === id)) {
+      const servers = runnerServers(state);
+      // It may still work for another server than the one chosen since.
+      if (
+        supervisedOrigin &&
+        !servers.some((s) => s.origin === supervisedOrigin)
+      )
         void supervisor?.stop();
-        options.setServerId(null);
-      }
+      const id = options.serverId();
+      if (id && !servers.some((s) => s.id === id)) options.setServerId(null);
     },
     async startWithApp(enabled: boolean) {
       if (!runnerFlag || !enabled) return;
