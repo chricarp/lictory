@@ -22,7 +22,6 @@ import {
   useAutonomy,
   useLiveClaims,
 } from "@lictory/platform/components/claims/claims";
-import { useFleetApproval } from "@lictory/platform/components/code/fleet-approval";
 import { sendBackRefusal } from "@lictory/platform/components/code/send-back";
 import {
   useCodeWrites,
@@ -66,7 +65,6 @@ export function useWorkStateOf(projectId: string) {
   const { agents, agentById, runners } = useFactory();
   const claims = useLiveClaims();
   const { policy } = useAutonomy(projectId);
-  const fleetApproval = useFleetApproval();
   const decider = useDecider();
   return useCallback(
     ({
@@ -138,7 +136,6 @@ export function useWorkStateOf(projectId: string) {
         ),
         opening: pending.some((w) => w.kind === "open_pull_request"),
         autopilot: policy.level === "autopilot" && agentWrote,
-        hold: change ? fleetApproval(change).merge : null,
         canReview: canChange,
         canSendBack:
           canChange &&
@@ -178,7 +175,6 @@ export function useWorkStateOf(projectId: string) {
       runners,
       claims,
       policy.level,
-      fleetApproval,
       decider,
     ],
   );

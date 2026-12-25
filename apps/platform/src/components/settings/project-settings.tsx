@@ -1,3 +1,4 @@
+import { ProjectEnvironmentSettings } from "@lictory/platform/components/settings/project-environment";
 import type { ReactNode } from "react";
 import type { Part } from "@lictory/core/contracts/parts";
 import {
@@ -38,6 +39,7 @@ type SectionId =
   | "planning"
   | "pull-requests"
   | "labels"
+  | "environment"
   | "autonomy"
   | "context";
 
@@ -67,6 +69,12 @@ const sections: readonly {
     part: "factory",
   },
   { id: "labels", label: "Labels & milestones", group: "Work" },
+  {
+    id: "environment",
+    label: "Agents’ environment",
+    group: "Agents",
+    part: "factory",
+  },
   { id: "autonomy", label: "Autonomy", group: "Agents", part: "factory" },
   {
     id: "context",
@@ -80,12 +88,16 @@ const sections: readonly {
 // mounted while people move between sections; only the section re-renders.
 export function ProjectSettingsLayout({ children }: { children: ReactNode }) {
   const project = useProject();
-  const { organization, directory } = useWorkspace();
+  const { organization, directory, canManage } = useWorkspace();
   const members = directory.projectMembers.filter(
     (m) => m.projectId === project.id,
   ).length;
   const nav: SettingsNavItem[] = sections
-    .filter((s) => sectionInUse(s, organization.parts))
+    .filter(
+      (s) =>
+        sectionInUse(s, organization.parts) &&
+        (s.id !== "environment" || canManage(project.id)),
+    )
     .map((s) => ({
       id: s.id,
       label: s.label,
@@ -145,6 +157,9 @@ export function ProjectSettingsSection({ section }: { section: string }) {
       )}
       {active === "done" && (
         <ProjectDefinitionOfDone project={project} canEdit={canEdit} />
+      )}
+      {active === "environment" && canEdit && (
+        <ProjectEnvironmentSettings key={project.id} projectId={project.id} />
       )}
       {active === "autonomy" && (
         <ProjectAutonomy project={project} canEdit={canEdit} />

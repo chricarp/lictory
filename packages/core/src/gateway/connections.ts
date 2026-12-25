@@ -38,6 +38,7 @@ import { networkOf, urlProblem } from "@lictory/core/gateway/upstream";
 import { derivedCredentialsKeyInProduction } from "@lictory/core/lib/credentials";
 import { priceOf } from "@lictory/machine-protocol/prices";
 import {
+  codingToolIds,
   codingTools,
   pastGateway,
   providerFacts,
@@ -108,6 +109,7 @@ export type ModelConnectionView = {
   provider: ModelProvider | null;
   providerLabel: string | null;
   codingTool: CodingTool | null;
+  compatibleTools: CodingTool[];
   models: ModelView[];
   // For whoever may change it.
   settings: {
@@ -232,6 +234,13 @@ async function viewsOf(
           ? (codingTools[row.codingTool].plan?.label ?? facts.label)
           : facts.label,
       codingTool: theirs ? null : row.codingTool,
+      compatibleTools: theirs
+        ? []
+        : codingToolIds.filter((tool) =>
+            pastGateway(row.provider)
+              ? row.codingTool === tool
+              : codingTools[tool].wires.some((w) => row.wires.includes(w)),
+          ),
       models: theirs ? [] : row.models.map((m) => modelView(row, m)),
       settings: mayChange(viewer, row)
         ? {
@@ -550,6 +559,18 @@ async function readRow(
   if (!row) throw notFound();
   return row;
 }
+// Lock before the agent, in the same order as connection removal.
+export async function lockAgentConnection(
+  tx: Tx,
+  organizationId: string,
+  userId: string,
+  connectionId: string | null | undefined,
+) {
+  if (!connectionId) return null;
+  const row = await readRow(tx, organizationId, connectionId, true);
+  if (row.ownerId !== null && row.ownerId !== userId) throw notFound();
+  return row;
+}
 // A colleague's own connection does not exist for others, except that an
 // administrator can end it.
 function requireStep(
@@ -849,11 +870,13 @@ export function setAgentModel(
 ) {
   const { organizationId, agentId, connectionId, model } = input;
   return factoryWrite(db, organizationId, async (tx) => {
-    const who = await viewer(tx, userId, organizationId);
-    // Locked before the agent, as a removal does: it must see this choice.
-    const row = connectionId
-      ? await readRow(tx, organizationId, connectionId, true)
-      : null;
+    await viewer(tx, userId, organizationId);
+    const row = await lockAgentConnection(
+      tx,
+      organizationId,
+      userId,
+      connectionId,
+    );
     const [agent] = await tx
       .select()
       .from(s.agent)
@@ -878,7 +901,6 @@ export function setAgentModel(
       );
     const next: AgentRow = { ...agent, model, modelConnectionId: connectionId };
     if (row) {
-      if (row.ownerId !== null && row.ownerId !== who.userId) throw notFound();
       invalid(fitProblem(next, row));
     } else if (!toolOf(agent.harness) && model !== null)
       invalid(`${agent.name} takes no model connection.`);

@@ -47,6 +47,11 @@ import {
   useLastProjectKey,
 } from "@lictory/platform/lib/last-project";
 import { usePanelCollapsed } from "@lictory/platform/lib/panel-preference";
+import {
+  AgentStopBanner,
+  ConfirmAgentAction,
+  type AgentAction,
+} from "@lictory/platform/components/factory/agent-stop";
 import { useWorkspace } from "@lictory/platform/components/workspace/provider";
 import {
   ShellContext,
@@ -211,6 +216,7 @@ function ShellFrame({
   const [startSession, setStartSession] = useState<{
     workItemId?: string;
   } | null>(null);
+  const [agentAction, confirmAgentAction] = useState<AgentAction>();
   const [newTask, setNewTask] = useState(false);
   // The overlays unmount to close, before their dialog can hand focus back.
   const overlayOpener = useRef<Element | null>(null);
@@ -218,6 +224,7 @@ function ShellFrame({
     palette.open ||
     create !== null ||
     shortcutsOpen ||
+    !!agentAction ||
     startSession !== null ||
     newTask;
   useEffect(() => {
@@ -558,6 +565,7 @@ function ShellFrame({
       openCreate,
       openNewTask,
       openStartSession,
+      confirmAgentAction,
       setCurrentItem,
       currentItem,
       project,
@@ -763,6 +771,7 @@ function ShellFrame({
                 />
               )}
               <PhoneSyncNotice />
+              {parts.factory && <AgentStopBanner />}
               {/* Pinned: `overflow-clip`, unlike `hidden`, is not a scroll
                   container, so focusing or scrolling to a field deep in a
                   page never shifts the frame and cuts its top bar. Pages
@@ -802,6 +811,12 @@ function ShellFrame({
             <QuickCreate options={create} onClose={() => setCreate(null)} />
           )}
           {shortcutsOpen && <ShortcutsDialog onClose={closeShortcuts} />}
+          {agentAction && parts.factory && (
+            <ConfirmAgentAction
+              action={agentAction}
+              onClose={() => confirmAgentAction(undefined)}
+            />
+          )}
           {newTask && <NewTaskDialog onClose={closeNewTask} />}
           {startSession && (
             <StartSessionDialog

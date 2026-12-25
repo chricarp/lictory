@@ -4,6 +4,10 @@ export const ORCHESTRATION_PROTOCOL = "2";
 export type Run = {
   id: string;
   ordinal: number;
+  startedAt?: string | null;
+  requestedAt?: string;
+  completedAt?: string | null;
+  executedModel?: string;
   status:
     | "preparing"
     | "queued"
@@ -41,6 +45,35 @@ export type ThreadShell = {
   id: string;
   title: string;
   providerInstanceId: string;
+  creationSource?: string;
+  lineage?: {
+    parentThreadId: string | null;
+    relationshipToParent: string | null;
+  };
+  worktreePath?: string | null;
+  branch?: string | null;
+  modelSelection?: { model: string };
+  createdAt?: string;
+};
+export type Subagent = {
+  id: string;
+  threadId: string;
+  runId: string | null;
+  childThreadId: string | null;
+  origin: "app_owned" | "provider_native";
+  driver: string;
+  providerInstanceId: string;
+  nativeTaskRef?: { strength: string; nativeId: string | null } | null;
+  title: string | null;
+  prompt: string;
+  model: string | null;
+  status: string;
+  parked?: boolean;
+  startedAt: string | null;
+  completedAt: string | null;
+};
+export type ProviderSession = {
+  capabilities?: { turns?: { supportsActiveSteering: boolean } };
 };
 export type ShellItem =
   | {
@@ -48,11 +81,11 @@ export type ShellItem =
       snapshot: { threads: ThreadShell[]; archivedThreads?: ThreadShell[] };
     }
   | { kind: "thread.updated"; thread: ThreadShell }
+  | { kind: "thread.patched"; threadId: string; patch: Partial<ThreadShell> }
   | {
       kind:
         | "synchronized"
         | "cursor"
-        | "thread.patched"
         | "thread.removed"
         | "project.updated"
         | "project.removed"
@@ -144,6 +177,7 @@ export type TurnItem =
       "subagent",
       {
         driver: string;
+        childThreadId?: string | null;
         providerInstanceId?: string;
         prompt: string;
         result: string | null;
@@ -153,6 +187,9 @@ export type TurnItem =
   | Item<"error", { failure: { message: string; retryable: boolean | null } }>;
 
 export type Projection = {
+  thread?: ThreadShell;
+  subagents?: Subagent[];
+  providerSessions?: ProviderSession[];
   runs: Run[];
   turnItems: TurnItem[];
   runtimeRequests: RuntimeRequest[];

@@ -59,6 +59,7 @@ function attempt(over: {
   continuation?: string;
   deadlineMs?: number;
   parkSeconds?: number;
+  keepOpenSeconds?: number;
   environment?: Record<string, string>;
   pass?: string;
   variables?: Assignment["environment"]["variables"];
@@ -123,6 +124,7 @@ function attempt(over: {
       // A clock that is wrong by days says nothing about the time a job has.
       deadline: new Date(0).toISOString(),
       parkSeconds: over.parkSeconds ?? 300,
+      keepOpenSeconds: over.keepOpenSeconds ?? 3600,
       maxSeconds: (over.deadlineMs ?? 60_000) / 1000,
       job: {
         id: "job1",
@@ -435,7 +437,7 @@ void describe("a secret in the agent's work", () => {
     const job = { readOnly: true, interactive: true };
     const a = agent(`echo "key=$API_KEY" > notes.md`, "true", {
       job,
-      parkSeconds: 0.1,
+      keepOpenSeconds: 0.1,
     });
     await a.running.run();
     assert.deepEqual(a.told, []);

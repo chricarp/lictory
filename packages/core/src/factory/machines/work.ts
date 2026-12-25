@@ -31,6 +31,7 @@ import {
 } from "@lictory/core/factory/sessions";
 import {
   appendEvents,
+  mayPublish,
   projectSession,
   updateSession,
   type SessionRow,
@@ -48,6 +49,7 @@ import {
   MOST_AGENT_FILES,
   type JobFile,
 } from "@lictory/machine-protocol/files";
+import { memberRef } from "@lictory/machine-protocol/protocol";
 import type {
   diffRequest,
   finishRequest,
@@ -69,9 +71,21 @@ export const saveChange = (
   db: Database,
   by: Machine,
   lease: Lease,
-  { base, head, files, truncated, patch }: Body<typeof diffRequest>,
+  { base, head, files, truncated, patch, memberId }: Body<typeof diffRequest>,
 ) =>
   withLease(db, by, lease, async ({ tx, session, held }) => {
+    if (memberId) {
+      await tx
+        .update(s.memberWork)
+        .set({ files, truncated, patch, base })
+        .where(
+          and(
+            treeOf(session, held.generation, memberId),
+            eq(s.memberWork.head, head),
+          ),
+        );
+      return;
+    }
     const values = {
       attemptId: held.id,
       base,
@@ -108,12 +122,48 @@ export const keepWork = (
   db: Database,
   by: Machine,
   lease: Lease,
-  { base, head }: Body<typeof workRequest>,
+  { base, head, member }: Body<typeof workRequest>,
   bundle: Buffer,
 ) =>
   withLease(db, by, lease, async ({ tx, session, held }) => {
     if (session.readOnly)
       throw invalid("This session only reads. It has no work to keep.");
+    if (member) {
+      const { id: memberId, path, branch, ref } = member;
+      const t = s.memberWork;
+      const { generation } = held;
+      if (ref !== null && ref !== memberRef(session.id, generation, memberId))
+        throw invalid("The saved ref belongs to another member.");
+      const values = {
+        path,
+        branch,
+        ref,
+        base,
+        head,
+        bundle: ref ? null : bundle,
+      };
+      const saved = await tx
+        .insert(t)
+        .values({
+          organizationId: session.organizationId,
+          sessionId: session.id,
+          generation,
+          memberId,
+          ...values,
+        })
+        .onConflictDoUpdate({
+          target: [t.organizationId, t.sessionId, t.generation, t.memberId],
+          set: { ...values, files: [], patch: null, truncated: true },
+          setWhere: and(
+            eq(t.organizationId, session.organizationId),
+            sql`${t.head} <> ${head}`,
+          ),
+        })
+        .returning({ id: t.memberId });
+      if (saved.length && session.recoveries)
+        await updateSession(tx, session, { recoveries: 0 });
+      return;
+    }
     const values = {
       attemptId: held.id,
       base,
@@ -136,8 +186,28 @@ export const keepWork = (
     });
   });
 
-export const readWork = (db: Database, by: Machine, lease: Lease) =>
+const treeOf = (session: SessionRow, generation: number, id: string) =>
+  and(
+    eq(s.memberWork.organizationId, session.organizationId),
+    eq(s.memberWork.sessionId, session.id),
+    eq(s.memberWork.generation, generation),
+    eq(s.memberWork.memberId, id),
+  );
+export const readWork = (
+  db: Database,
+  by: Machine,
+  lease: Lease,
+  member?: { id: string; generation: number },
+) =>
   withLease(db, by, lease, async ({ tx, session }) => {
+    if (member) {
+      const [tree] = await tx
+        .select({ bundle: s.memberWork.bundle })
+        .from(s.memberWork)
+        .where(treeOf(session, member.generation, member.id));
+      if (!tree?.bundle) throw invalid("This member has no saved bundle.");
+      return Buffer.from(tree.bundle);
+    }
     const [found] = await tx
       .select({ bundle: s.sessionWork.bundle })
       .from(s.sessionWork)
@@ -147,6 +217,26 @@ export const readWork = (db: Database, by: Machine, lease: Lease) =>
   });
 
 // Where the next attempt finds what the last one saved.
+export async function savedTrees(tx: Tx, session: SessionRow) {
+  const t = s.memberWork;
+  return tx
+    .selectDistinctOn([t.memberId], {
+      id: t.memberId,
+      generation: t.generation,
+      path: t.path,
+      branch: t.branch,
+      head: t.head,
+      ref: t.ref,
+    })
+    .from(t)
+    .where(
+      and(
+        eq(t.organizationId, session.organizationId),
+        eq(t.sessionId, session.id),
+      ),
+    )
+    .orderBy(t.memberId, desc(t.generation));
+}
 export async function savedWork(tx: Tx, session: SessionRow) {
   const [kept] = await tx
     .select({ head: s.sessionWork.head })
@@ -169,12 +259,18 @@ export async function inheritWork(
     .select()
     .from(s.agentSession)
     .where(own(s.agentSession, organizationId, session.parentSessionId));
-  if (
-    !parent ||
-    !sameWork(session, parent) ||
-    (!parent.checkpointSha && !parent.checkpointRef)
-  )
-    return session;
+  if (!parent || !sameWork(session, parent)) return session;
+  // A continuation can still choose another solution, even when the host never took the branch.
+  if (await mayInherit(tx, session, parent)) {
+    const t = s.memberWork;
+    const trees = await savedTrees(tx, parent);
+    for (const tree of trees) {
+      await tx.execute(sql`insert into ${t} (organization_id,session_id,generation,member_id,path,branch,base,head,ref,bundle,files,truncated,patch)
+        select organization_id,${session.id},0,member_id,path,branch,base,head,ref,bundle,files,truncated,patch
+        from ${t} where ${treeOf(parent, tree.generation, tree.id)} on conflict do nothing`);
+    }
+  }
+  if (!parent.checkpointSha && !parent.checkpointRef) return session;
   const [kept] = await tx.select().from(s.sessionWork).where(workOf(parent));
   if (kept)
     await tx
@@ -231,22 +327,6 @@ export async function recordPublication(
 }
 
 // ------------------------------------------------------- publish again
-
-// Whether publishing again could bring the code host something it does not
-// have. A failed capture may leave only an older checkpoint: that goes back
-// to the agent.
-export async function mayPublish(tx: Tx | Database, session: SessionRow) {
-  const [latest] = await tx
-    .select({
-      publication: s.sessionAttempt.publication,
-      state: s.sessionAttempt.state,
-    })
-    .from(s.sessionAttempt)
-    .where(and(attemptsOf(session), isNotNull(s.sessionAttempt.publication)))
-    .orderBy(desc(s.sessionAttempt.generation))
-    .limit(1);
-  return latest?.publication === "kept" && latest.state === "completed";
-}
 
 // Brings saved work to the code host again, without the agent.
 export const publishSessionAgain = (
@@ -440,8 +520,9 @@ async function mayInherit(tx: Tx, session: SessionRow, parent: SessionRow) {
     )
     select 1 from ${s.sessionAttempt} t
       join chain on chain.id = t.session_id
+      cross join lateral (select t.connection_id as id union all select value from jsonb_each_text(t.crew_connections)) granted
       left join ${s.modelConnection} c
-        on c.id = t.connection_id and c.organization_id = t.organization_id
+        on c.id = granted.id and c.organization_id = t.organization_id
       where t.organization_id = ${parent.organizationId}
         and t.reason <> 'publish'
         and (c.id is null or (c.owner_id is not null and c.owner_id <> ${session.requestedById}))

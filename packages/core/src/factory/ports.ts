@@ -149,9 +149,8 @@ export const knownSessionRepository = (
 // (`@forge fix the retry in acme/payments`): the Code module says which of
 // its repositories that is, in the message's transaction (reads only). When
 // the message names none, the only repository linked to `homeProjectId`
-// (the item's project, else the channel's) is the default, so an ask in a
-// project's channel does not end in a scratch workspace whose work is
-// discarded. Text only chooses where the session works; the workspace
+// (the item's project, else the channel's) is the default.
+// Text only chooses where the session works. The workspace
 // resolver still checks that the agent's owner may work with it. None by
 // default.
 export type SessionRepositoryNamer = {

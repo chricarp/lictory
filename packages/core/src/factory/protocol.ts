@@ -261,4 +261,10 @@ export function repositoryName(address: string) {
     .replace(/\.git$/, "");
 }
 
-export type InputKind = "message" | "interrupt" | "cancel" | "approval_answer";
+export type InputKind =
+  | "workspace"
+  | "keep_open"
+  | "message"
+  | "interrupt"
+  | "cancel"
+  | "approval_answer";

@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useState, type ReactNode } from "react";
+import { AgentStopButton } from "@lictory/platform/components/factory/agent-stop";
 import { Bot, GitPullRequest, Repeat } from "lucide-react";
 import {
   sessionTitle,
@@ -55,6 +56,7 @@ export function useSessionDuration(
 // centred column.
 export function FactoryPage({
   title,
+  back,
   icon,
   meta,
   description,
@@ -63,6 +65,7 @@ export function FactoryPage({
   children,
 }: {
   title: string;
+  back?: { href: string; label: string };
   icon: ReactNode;
   // One quiet line of counts in the header: "2 of 3 online".
   meta?: ReactNode;
@@ -75,6 +78,7 @@ export function FactoryPage({
   return (
     <div className="flex h-full min-h-0 flex-col">
       <PageHeader
+        back={back}
         title={title}
         icon={icon}
         description={description}
@@ -119,6 +123,12 @@ export function AgentsPage(
         />
       }
       {...props}
+      actions={
+        <>
+          <AgentStopButton />
+          {props.actions}
+        </>
+      }
     />
   );
 }

@@ -165,7 +165,6 @@ export async function addMachine(
   const { token } = (await invoke(web(db, userId), "createRunnerRegistration", {
     organizationId,
     personal: over.personal ?? false,
-    machine: true,
   })) as { token: string };
   const { credential } = await enroll(db, {
     token,

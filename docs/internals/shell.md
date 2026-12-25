@@ -65,9 +65,9 @@ with the task composer instead: "What should we build?".
 - **Set up {organization}** is a checklist for administrators, derived from
   data: each step is done when its data exists, so it cannot lie, and the next
   step is the single primary action. The parts decide the steps. The last one
-  is never a setting but the first thing Lictory is good for: an approved
-  change, a reviewed proposal, or an agent that built an approved
-  specification. It leaves Home by itself, and sits below Waiting on you when
+  is a first task, a reviewed proposal, or an agent that built an approved
+  specification. Model connections are private, so Home asks for them when an
+  administrator opens it with the Factory on. It leaves Home by itself, and sits below Waiting on you when
   something waits (`components/shell/home/setup.ts`).
 - **Waiting on you** is the Inbox's queue (questions agents ask
   me, reviews requested, pull requests to approve, page changes to review or

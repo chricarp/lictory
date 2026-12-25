@@ -38,7 +38,7 @@ const settingsWhere = "Organization settings → Models";
 const credentials = { reason: "credentials" as const, where: settingsWhere };
 const autonomy = {
   reason: "autonomy" as const,
-  where: "Organization settings → Models → Budgets",
+  where: "Organization settings → Spend and budgets",
 };
 
 const connectionId = id.describe(
@@ -229,7 +229,7 @@ const setAgentModelCapability = defineCapability({
   surfaces: webOnly,
   humanOnly: {
     reason: "credentials",
-    where: "Agents → the agent → Model",
+    where: "Agents → the agent → Edit → Model",
   },
   idempotent: true,
   input: z.object({

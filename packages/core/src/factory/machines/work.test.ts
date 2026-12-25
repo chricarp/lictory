@@ -157,6 +157,14 @@ void test("work the code host refuses is kept, and published later without a mod
   });
   assert.equal((await sessionOf(db, id)).status, "completed");
   assert.deepEqual(publishedOf(id), []);
+  const offered = async () => {
+    const [row] = await db
+      .select({ data: s.factoryEntity.data })
+      .from(s.factoryEntity)
+      .where(eq(s.factoryEntity.key, `session:${id}`));
+    return row?.data.mayPublish === true;
+  };
+  assert.equal(await offered(), true);
 
   // Nobody has a model any more, and none is needed.
   await db
@@ -164,6 +172,7 @@ void test("work the code host refuses is kept, and published later without a mod
     .set({ enabled: false })
     .where(eq(s.modelConnection.id, world.connectionId));
   await again(world, id);
+  assert.equal(await offered(), false);
   const b = await run(db, world.second);
   assert.equal(b.given.job.publishOnly, true);
   assert.equal(b.given.profile.gateway, null);

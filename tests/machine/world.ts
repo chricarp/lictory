@@ -23,8 +23,8 @@ import * as lictory from "./lictory";
 
 // The engine image that is on this computer. Without one there are no drills.
 export const image = process.env.LICTORY_E2E_IMAGE;
-const PREFIX = `one-machine-e2e-${process.pid}`;
-const tag = `${PREFIX}:agent`;
+let PREFIX = "";
+let tag = "";
 const file = (path: string) => fileURLToPath(new URL(path, import.meta.url));
 const run = (program: string, args: string[]) =>
   execFileSync(program, args, {
@@ -39,11 +39,19 @@ let program = "";
 // Packs the program machines install, Lictory's own processes, and an engine
 // image whose Claude Code is the scripted agent.
 export async function build() {
+  return buildWith("one-machine-e2e");
+}
+export async function buildWith(prefix: string) {
+  PREFIX = `${prefix}-${process.pid}`;
+  tag = `${PREFIX}:agent`;
   program = mkdtempSync(join(tmpdir(), "one-machine-program-"));
   run("bun", [file("../../apps/machine/scripts/build.ts"), program, image!]);
 
   execFileSync("docker", ["build", "--quiet", "--tag", tag, "-"], {
     input: `FROM ${image}
+COPY --chmod=0444 <<'CREW' /opt/crew-agent.mjs
+${readFileSync(file("crew-agent.mjs"), "utf8")}
+CREW
 COPY --chmod=0444 <<'AGENT' /opt/agent.mjs
 ${readFileSync(file("agent.mjs"), "utf8")}
 AGENT
@@ -58,18 +66,33 @@ SCRIPT
 }
 // Removes what only these drills made.
 export async function clear() {
+  try {
+    await clearDocker();
+  } finally {
+    rmSync(program, { recursive: true, force: true });
+    await lictory.clear();
+  }
+}
+async function clearDocker() {
   const mine = ["--quiet", "--filter", `name=^${PREFIX}-`];
-  for (const id of lines(
-    docker("ps", "--all", "--quiet", "--filter", `name=^/${PREFIX}-`),
-  ))
-    docker("rm", "--force", "--volumes", id);
+  const containers = () =>
+    lines(docker("ps", "--all", "--quiet", "--filter", `name=^/${PREFIX}-`));
+  for (const id of containers()) {
+    try {
+      docker("rm", "--force", "--volumes", id);
+    } catch (error) {
+      if (
+        !/removal .*already in progress|No such container/.test(String(error))
+      )
+        throw error;
+      await until(() => !containers().includes(id), 15_000);
+    }
+  }
   for (const id of lines(docker("volume", "ls", ...mine)))
     docker("volume", "rm", id);
   for (const id of lines(docker("network", "ls", ...mine)))
     docker("network", "rm", id);
   docker("image", "rm", "--force", tag);
-  rmSync(program, { recursive: true, force: true });
-  await lictory.clear();
 }
 
 // One Lictory, a code host, a model provider and as many machines as a drill

@@ -249,10 +249,7 @@ export function StartSessionDialog({
                 htmlFor={ids.repository}
                 className="text-[13px] font-medium"
               >
-                Repository{" "}
-                <span className="font-normal text-muted-foreground">
-                  (optional)
-                </span>
+                Repository
               </label>
               {repositories.length ? (
                 <DropdownSelect
@@ -315,8 +312,6 @@ export function StartSessionDialog({
                 />
               )}
               {noRepository && (
-                // Said before it starts: the work of a session with no
-                // repository is discarded with its scratch workspace.
                 <p
                   data-no-repository
                   className="flex items-start gap-1.5 text-xs font-medium text-[color-mix(in_oklab,var(--warning)_70%,var(--foreground))]"
@@ -325,8 +320,8 @@ export function StartSessionDialog({
                     aria-hidden
                     className="mt-px size-3.5 shrink-0"
                   />
-                  No repository: changed files are discarded when the session
-                  ends.
+                  The machine needs a repository to start. Choose one or enter
+                  its address, or the session may stay in the queue.
                 </p>
               )}
             </div>

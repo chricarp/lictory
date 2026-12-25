@@ -13,6 +13,16 @@ work item in your project, and **Agents** and **Machines** are in the sidebar.
 
 <FactoryLoop />
 
+## Set up the first task
+
+On **Home**, administrators can follow the setup list. Link a repository to
+the project, [connect a model](/factory/models), then [connect a machine](/factory/machines).
+Choose **Add an agent** if you need one. The list checks off each step as you
+go and opens the task form after you create the agent.
+
+You can also [prepare the repository](/factory/environment) or
+[set a budget](/factory/spend) before starting work.
+
 ## Give an agent a task
 
 Choose **New task** in the sidebar (or press `N`). With the Factory alone, the
@@ -67,6 +77,14 @@ next step:
 | **Ready for your review**, **Approved, ready to merge**           | **Review changes**, **Merge**             |
 
 The page opens on the tab this is about.
+
+If a machine stops, another can continue from the last save. A question
+can wait without occupying a machine. Answer in **Activity** to queue
+the work again. If a budget or connection holds up the task, **Activity**
+explains why and when it can continue.
+
+If the code host could not take the changes, choose **Publish again**
+in **Activity**. Lictory sends the saved work without running the agent again.
 
 ## Follow and steer
 

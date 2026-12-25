@@ -235,6 +235,14 @@ export const auditActions = {
     category: "access",
     label: "Removed a model connection",
   },
+  "agent_session.workspace_opened": {
+    category: "access",
+    label: "Opened a session workspace",
+  },
+  "model_connection.sign_in_started": {
+    category: "access",
+    label: "Opened a plan sign-in terminal",
+  },
   "model_connection.signed_in": {
     category: "access",
     label: "Signed in to a plan on a machine",

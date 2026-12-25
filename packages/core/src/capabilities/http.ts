@@ -24,7 +24,11 @@ export async function webPrincipal(
 ): Promise<Principal> {
   const session = await requestSession(request.headers);
   if (!session) throw new CapabilityError("unauthorized", message);
-  return { userId: session.user.id, surface: "web" };
+  return {
+    userId: session.user.id,
+    surface: "web",
+    loginId: session.session.id,
+  };
 }
 
 // Invokes a capability for the signed-in browser user.

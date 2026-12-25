@@ -406,7 +406,9 @@ export function machineRoutes() {
   app.post(
     "/api/machine/v1/attempts/:id/work/read",
     limit(8 * 1024),
-    held(workReadRequest, (machine, lease) => readWork(db, machine, lease)),
+    held(workReadRequest, (machine, lease, body) =>
+      readWork(db, machine, lease, body.member),
+    ),
   );
   // The agent's own files of its conversation.
   app.post(

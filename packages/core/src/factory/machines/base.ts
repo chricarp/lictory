@@ -57,6 +57,8 @@ export const timing = {
   get park() {
     return seconds(process.env.MACHINE_PARK_SECONDS, PARK_SECONDS, 1);
   },
+  // How long a finished agent stays for a person in its workspace.
+  keepOpen: 3600,
 };
 // From a sixth of a lease (15 seconds), doubled each time, to 5 minutes.
 export const backoffMs = (tries: number) =>

@@ -373,11 +373,15 @@ function NextAction({
   const { action } = state;
   if (!action) return null;
   switch (action.kind) {
+    case "publish":
     case "answer":
     case "review":
     case "merge": {
       // Already where it is decided: the tab holds the action itself.
-      const to = action.kind === "answer" ? "activity" : "changes";
+      const to =
+        action.kind === "answer" || action.kind === "publish"
+          ? "activity"
+          : "changes";
       if (tab === to) return null;
       return (
         <Button
@@ -429,11 +433,30 @@ function NextAction({
           {action.label}
         </Button>
       );
+    case "wait":
     case "stop":
+      if (action.kind === "wait") {
+        if (tab !== "activity")
+          return (
+            <Button
+              render={
+                <Link
+                  href={factoryPaths.resolveWait(
+                    organization.slug,
+                    action.settings,
+                  )}
+                />
+              }
+            >
+              {action.label}
+            </Button>
+          );
+        if (!action.canStop) return null;
+      }
       return (
         <Button variant="secondary" onClick={onStop}>
           <CircleStop aria-hidden className="size-3.5" />
-          {action.label}
+          Stop
         </Button>
       );
     case "retry":
@@ -449,7 +472,6 @@ function NextAction({
         </Button>
       );
     case "start":
-    case "startAgain":
       return (
         <>
           <Button onClick={() => setStarting(true)}>{action.label}</Button>

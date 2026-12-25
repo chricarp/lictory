@@ -33,6 +33,7 @@ export type Grant = {
   organizationId: string;
   projectId: string | null;
   agentId: string;
+  participantId: string | null;
   sessionId: string;
   requestedById: string;
   attemptId: string;
@@ -57,7 +58,8 @@ async function working(db: Database, hashes: string[]): Promise<Grant[]> {
     .select({
       key: s.gatewayKey,
       projectId: s.agentSession.projectId,
-      agentId: s.agentSession.agentId,
+      agentId: sql<string>`coalesce(${s.gatewayKey.agentId},${s.agentSession.agentId})`,
+      participantId: s.gatewayKey.participantId,
       requestedById: s.agentSession.requestedById,
       connection: s.modelConnection,
     })
@@ -218,7 +220,7 @@ export class Calls {
   // for hours.
   async refused(grant: Grant, rule: string, message: string): Promise<void> {
     const { attemptId, organizationId, sessionId } = grant;
-    const key = `${attemptId} ${rule}`;
+    const key = `${attemptId} ${grant.participantId ?? grant.agentId} ${rule}`;
     if (this.#told.has(key)) return;
     if (this.#told.size >= 10_000) this.#told.clear();
     this.#told.add(key);
@@ -228,7 +230,10 @@ export class Calls {
       const eventSequence = await appendEvents(tx, session, [
         {
           type: "error",
-          data: { message: `Refused a request to the model. ${message}` },
+          data: {
+            agentId: grant.agentId,
+            message: `Refused a request to the model. ${message}`,
+          },
         },
       ]);
       await projectSession(
@@ -292,6 +297,7 @@ async function record(
       organizationId: grant.organizationId,
       projectId: grant.projectId,
       agentId: grant.agentId,
+      participantId: grant.participantId,
       sessionId: grant.sessionId,
       attemptId: grant.attemptId,
       connectionId: grant.connection.id,

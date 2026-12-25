@@ -151,9 +151,9 @@ export function PullRequestPanel({
           aria-label="Decision and evidence"
           className="space-y-4 border-t bg-shell/60 p-4 @min-[58rem]/change:h-full @min-[58rem]/change:w-80 @min-[58rem]/change:shrink-0 @min-[58rem]/change:overflow-y-auto @min-[58rem]/change:border-t-0 @min-[58rem]/change:border-l @min-[86rem]/change:w-96"
         >
-          <Merge pr={pr} seen={files.shown} />
+          <Merge key={pr.headSha} pr={pr} seen={files.shown} />
           {aside}
-          {workItem && <Reviews pr={pr} />}
+          <Reviews pr={pr} />
           <Discussion pr={pr} seen={files.shown} />
         </aside>
       </div>

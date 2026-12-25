@@ -1,6 +1,6 @@
 ---
 title: Only the Factory
-description: Connect a machine, a repository and an agent, give it a task, and approve or send back what it changed.
+description: Connect a repository, a model and a machine, give it a task, and approve or send back what it changed.
 ---
 
 Use this path when you have work for coding agents and want to stay in charge
@@ -14,15 +14,6 @@ provider with an API key or sign in to a coding plan on the machine.
 <Steps>
 <Step>
 
-### Connect a machine
-
-Open **Machines** and choose **Connect a machine**, for everyone or only for
-you. Run the command it shows on that machine. The machine appears as
-**Online** ([machines](/factory/machines)).
-
-</Step>
-<Step>
-
 ### Connect a repository
 
 In **Organization settings → Code hosts**, connect your code host, add the
@@ -32,10 +23,28 @@ webhook it shows and link your repository to the project
 </Step>
 <Step>
 
+### Connect a model
+
+Open **Organization settings → Models**. [Connect a provider key or a coding
+plan](/factory/models). A plan also needs a sign-in on the machine that runs
+the coding tool.
+
+</Step>
+<Step>
+
+### Connect a machine
+
+Open **Machines** and choose **Connect a machine**, for everyone or only for
+you. Run the command it shows on that machine. The machine appears as
+**Ready** ([machines](/factory/machines)).
+
+</Step>
+<Step>
+
 ### Add an agent
 
-Open **Agents**, choose **New agent** and pick the **Developer** role. Name it
-(`Forge`) and choose what it runs. You own it: it acts with your permissions,
+Choose **Add an agent** on **Home** to start with the **Developer** role.
+Check the coding tool and model, then choose **Create agent**. It acts with your permissions,
 and its work reads **Forge via Ada** ([agents](/factory/agents)).
 
 </Step>

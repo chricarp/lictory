@@ -1,6 +1,6 @@
 {
-  "id": "6bceaec4-fa15-40f2-a544-01121add29cc",
-  "prevId": "5701697b-fee6-417a-8d8d-e7bcfe3e694b",
+  "id": "c7816c75-c989-4a62-8536-848ffc10b8b0",
+  "prevId": "4568bebf-ca85-4a4a-8670-780464411bc4",
   "version": "7",
   "dialect": "postgresql",
   "tables": {
@@ -14621,6 +14621,12 @@
           "primaryKey": false,
           "notNull": true
         },
+        "participant_id": {
+          "name": "participant_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
         "connection_id": {
           "name": "connection_id",
           "type": "text",
@@ -14940,6 +14946,12 @@
         },
         "attempt_id": {
           "name": "attempt_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "participant_id": {
+          "name": "participant_id",
           "type": "text",
           "primaryKey": false,
           "notNull": false
@@ -15324,6 +15336,20 @@
           "type": "text",
           "primaryKey": false,
           "notNull": false
+        },
+        "way": {
+          "name": "way",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "'solo'"
+        },
+        "crew": {
+          "name": "crew",
+          "type": "jsonb",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "'[]'::jsonb"
         },
         "tool_options": {
           "name": "tool_options",
@@ -16524,12 +16550,6 @@
           "primaryKey": false,
           "notNull": false
         },
-        "discarded_files": {
-          "name": "discarded_files",
-          "type": "integer",
-          "primaryKey": false,
-          "notNull": false
-        },
         "usage": {
           "name": "usage",
           "type": "jsonb",
@@ -16626,6 +16646,34 @@
           "type": "text",
           "primaryKey": false,
           "notNull": false
+        },
+        "way": {
+          "name": "way",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "'solo'"
+        },
+        "crew": {
+          "name": "crew",
+          "type": "jsonb",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "'[]'::jsonb"
+        },
+        "agent_count": {
+          "name": "agent_count",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "default": 0
+        },
+        "working_count": {
+          "name": "working_count",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "default": 0
         },
         "generation": {
           "name": "generation",
@@ -16961,6 +17009,12 @@
       "name": "agent_session_event",
       "schema": "",
       "columns": {
+        "member_id": {
+          "name": "member_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
         "organization_id": {
           "name": "organization_id",
           "type": "text",
@@ -16999,7 +17053,36 @@
           "default": "now()"
         }
       },
-      "indexes": {},
+      "indexes": {
+        "session_member_events_idx": {
+          "name": "session_member_events_idx",
+          "columns": [
+            {
+              "expression": "session_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "member_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "sequence",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "where": "\"agent_session_event\".\"member_id\" is not null",
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        }
+      },
       "foreignKeys": {
         "agent_session_event_organization_id_organization_id_fk": {
           "name": "agent_session_event_organization_id_organization_id_fk",
@@ -17120,7 +17203,7 @@
       "checkConstraints": {
         "agent_session_input_kind": {
           "name": "agent_session_input_kind",
-          "value": "\"agent_session_input\".\"kind\" in ('message', 'interrupt', 'cancel', 'approval_answer')"
+          "value": "\"agent_session_input\".\"kind\" in ('message', 'interrupt', 'cancel', 'approval_answer', 'keep_open', 'workspace')"
         }
       },
       "isRLSEnabled": false
@@ -17379,6 +17462,12 @@
       "name": "factory_entity",
       "schema": "",
       "columns": {
+        "session_id": {
+          "name": "session_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
         "key": {
           "name": "key",
           "type": "text",
@@ -17418,6 +17507,22 @@
         }
       },
       "indexes": {
+        "factory_entity_session_idx": {
+          "name": "factory_entity_session_idx",
+          "columns": [
+            {
+              "expression": "session_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "where": "\"factory_entity\".\"session_id\" is not null",
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        },
         "factory_entity_scope_idx": {
           "name": "factory_entity_scope_idx",
           "columns": [
@@ -17560,13 +17665,6 @@
           "primaryKey": false,
           "notNull": true,
           "default": "'[]'::jsonb"
-        },
-        "labels": {
-          "name": "labels",
-          "type": "text[]",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "'{}'"
         },
         "max_sessions": {
           "name": "max_sessions",
@@ -17915,6 +18013,78 @@
       "checkConstraints": {},
       "isRLSEnabled": false
     },
+    "public.session_member": {
+      "name": "session_member",
+      "schema": "",
+      "columns": {
+        "organization_id": {
+          "name": "organization_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "session_id": {
+          "name": "session_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "generation": {
+          "name": "generation",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "member_id": {
+          "name": "member_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "data": {
+          "name": "data",
+          "type": "jsonb",
+          "primaryKey": false,
+          "notNull": true
+        }
+      },
+      "indexes": {},
+      "foreignKeys": {
+        "session_member_organization_id_organization_id_fk": {
+          "name": "session_member_organization_id_organization_id_fk",
+          "tableFrom": "session_member",
+          "tableTo": "organization",
+          "columnsFrom": ["organization_id"],
+          "columnsTo": ["id"],
+          "onDelete": "cascade",
+          "onUpdate": "no action"
+        },
+        "session_member_session_id_agent_session_id_fk": {
+          "name": "session_member_session_id_agent_session_id_fk",
+          "tableFrom": "session_member",
+          "tableTo": "agent_session",
+          "columnsFrom": ["session_id"],
+          "columnsTo": ["id"],
+          "onDelete": "cascade",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {
+        "session_member_organization_id_session_id_generation_member_id_pk": {
+          "name": "session_member_organization_id_session_id_generation_member_id_pk",
+          "columns": [
+            "organization_id",
+            "session_id",
+            "generation",
+            "member_id"
+          ]
+        }
+      },
+      "uniqueConstraints": {},
+      "policies": {},
+      "checkConstraints": {},
+      "isRLSEnabled": false
+    },
     "public.budget": {
       "name": "budget",
       "schema": "",
@@ -18175,6 +18345,18 @@
       "name": "gateway_key",
       "schema": "",
       "columns": {
+        "agent_id": {
+          "name": "agent_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "participant_id": {
+          "name": "participant_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
         "hash": {
           "name": "hash",
           "type": "text",
@@ -18452,6 +18634,128 @@
           "value": "\"machine_sign_in\".\"state\" in ('signed_in', 'checking', 'ended')"
         }
       },
+      "isRLSEnabled": false
+    },
+    "public.member_work": {
+      "name": "member_work",
+      "schema": "",
+      "columns": {
+        "organization_id": {
+          "name": "organization_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "session_id": {
+          "name": "session_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "generation": {
+          "name": "generation",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "member_id": {
+          "name": "member_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "path": {
+          "name": "path",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "branch": {
+          "name": "branch",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "base": {
+          "name": "base",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "head": {
+          "name": "head",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "ref": {
+          "name": "ref",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "bundle": {
+          "name": "bundle",
+          "type": "bytea",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "files": {
+          "name": "files",
+          "type": "jsonb",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "'[]'::jsonb"
+        },
+        "truncated": {
+          "name": "truncated",
+          "type": "boolean",
+          "primaryKey": false,
+          "notNull": true,
+          "default": false
+        },
+        "patch": {
+          "name": "patch",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        }
+      },
+      "indexes": {},
+      "foreignKeys": {
+        "member_work_organization_id_organization_id_fk": {
+          "name": "member_work_organization_id_organization_id_fk",
+          "tableFrom": "member_work",
+          "tableTo": "organization",
+          "columnsFrom": ["organization_id"],
+          "columnsTo": ["id"],
+          "onDelete": "cascade",
+          "onUpdate": "no action"
+        },
+        "member_work_session_id_agent_session_id_fk": {
+          "name": "member_work_session_id_agent_session_id_fk",
+          "tableFrom": "member_work",
+          "tableTo": "agent_session",
+          "columnsFrom": ["session_id"],
+          "columnsTo": ["id"],
+          "onDelete": "cascade",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {
+        "member_work_organization_id_session_id_generation_member_id_pk": {
+          "name": "member_work_organization_id_session_id_generation_member_id_pk",
+          "columns": [
+            "organization_id",
+            "session_id",
+            "generation",
+            "member_id"
+          ]
+        }
+      },
+      "uniqueConstraints": {},
+      "policies": {},
+      "checkConstraints": {},
       "isRLSEnabled": false
     },
     "public.project_environment": {
@@ -18757,6 +19061,20 @@
           "primaryKey": false,
           "notNull": true,
           "default": "'{}'"
+        },
+        "crew_trouble": {
+          "name": "crew_trouble",
+          "type": "jsonb",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "'{}'::jsonb"
+        },
+        "crew_connections": {
+          "name": "crew_connections",
+          "type": "jsonb",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "'{}'::jsonb"
         },
         "lease_hash": {
           "name": "lease_hash",

@@ -10,11 +10,8 @@ import {
   Play,
   RotateCcw,
 } from "lucide-react";
-import {
-  withoutAsking,
-  type AgentEntity,
-} from "@lictory/core/factory/entities";
-import { harnessLabels } from "@lictory/core/factory/protocol";
+import { type AgentEntity } from "@lictory/core/factory/entities";
+import { optionFacts } from "./agent-model";
 import { Button } from "@lictory/ui/button";
 import { Menu, MenuContent, MenuItem, MenuTrigger } from "@lictory/ui/menu";
 import { EmptyState } from "@lictory/ui/primitives";
@@ -346,6 +343,12 @@ function About({
           ],
         ] as [string, ReactNode][])
       : []),
+    ...(agent.kind === "runner"
+      ? ([
+          ["Time limit", agent.maxWorkMinutes + " minutes"],
+          ...optionFacts(agent),
+        ] as [string, ReactNode][])
+      : []),
     ["Access", agent.access === "read" ? "Read only" : "Read and write"],
     [
       "Projects",
@@ -527,43 +530,15 @@ const targetNouns: Record<string, string> = {
   runnerId: "machine",
 };
 
-// What the agent's harness does before a person is asked, as the runners
-// that can run it report their configuration; said plainly when unknown.
-// Approval requests only reach people for what the harness asks.
 function WithoutAsking({ agent }: { agent: AgentEntity }) {
-  const { runners } = useFactory();
-  if (agent.fleetAgentId)
-    return <span>Decided on the machine that offers it</span>;
-  const id = agent.harness;
-  if (!id) return <span className="text-muted-foreground">Unknown</span>;
-  const harness = harnessLabels[id];
-  const able = runners.filter(
-    (r) =>
-      !r.revokedAt &&
-      (!r.ownerId || r.ownerId === agent.ownerId) &&
-      r.harnesses.some((h) => h.id === id),
-  );
-  if (!able.length)
-    return (
-      <span className="text-muted-foreground">
-        Unknown until a machine with {harness} connects
-      </span>
-    );
-  const said = able.map((r) => ({
-    runner: r.name,
-    text: withoutAsking(id, r.harnesses.find((h) => h.id === id)?.permissions),
-  }));
-  const distinct = new Set(said.map((s) => s.text));
-  const unknown = "Unknown: not reported (older version)";
-  if (distinct.size === 1) return <span>{said[0]!.text ?? unknown}</span>;
   return (
-    <ul className="space-y-1">
-      {said.map((s) => (
-        <li key={s.runner}>
-          <span className="font-medium">{s.runner}:</span> {s.text ?? unknown}
-        </li>
-      ))}
-    </ul>
+    <span>
+      {agent.access === "read"
+        ? "Read files"
+        : agent.runtimeMode === "full-access"
+          ? "Edit files and run commands"
+          : "Edit files, ask before commands"}
+    </span>
   );
 }
 

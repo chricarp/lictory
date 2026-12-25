@@ -110,6 +110,7 @@ export type Begun = {
   start: Start;
   heard: number;
   about: About | null;
+  worktrees?: Engine["worktrees"];
 };
 
 export type AttemptInput = {
@@ -176,6 +177,7 @@ export class Attempt {
   #remembering: Promise<void> = Promise.resolve();
   /** Lictory has a conversation of this job. */
   #remembered = false;
+  #notedTrees = "[]";
   /** People know that the newest one is lost. */
   #forgotten = false;
   /** What the agent asked and nobody answered yet. */
@@ -219,6 +221,10 @@ export class Attempt {
   /** Sign-ins of this machine that its agents use, and which of them their vendors refused. */
   #loans: Loan[] = [];
   readonly #refused = new Set<string>();
+  readonly #failedPlans = new Map<
+    string,
+    { id: string; name: string; participantId: string }
+  >();
   /** The copies are in the sandbox. */
   #lent = false;
   /** Ends a save that takes too long, once the agent is over. */
@@ -367,7 +373,10 @@ export class Attempt {
     if (this.#in.left || still === (this.#away?.frozen ?? false)) return;
     this.#away = { frozen: still, at: performance.now() };
     if (still) this.#clock.stop("hub");
-    else this.#clock.goOn("hub");
+    else {
+      this.#clock.goOn("hub");
+      this.#engine?.restate();
+    }
     this.#freezing = this.#freezing.then(async () => {
       const sandbox = await this.#sandbox?.catch(() => null);
       // Before its agent starts, nothing in there needs Lictory.
@@ -607,10 +616,13 @@ export class Attempt {
         // First what was said before: an older checkpoint on the host must not replace this.
         put: async (at, file) => {
           await this.#outbox.flush();
-          return lictory.keepWork(at, await readFile(file));
+          return lictory.keepWork(
+            at,
+            file ? await readFile(file) : Buffer.alloc(0),
+          );
         },
-        get: async (file) =>
-          writeFile(file, await lictory.keptWork(), { mode: 0o600 }),
+        get: async (file, member) =>
+          writeFile(file, await lictory.keptWork(member), { mode: 0o600 }),
         ended: lictory.ended,
       },
       dir: join(config.LICTORY_MACHINE_DIR, "kept"),
@@ -668,13 +680,18 @@ export class Attempt {
     }
   }
   /** Not every program says that a turn failed because of its sign-in. */
-  async #askVendor() {
-    const id = this.#in.assignment.profile.signIn?.connectionId;
+  async #askVendor(
+    id = this.#in.assignment.profile.signIn?.connectionId,
+    agent?: { id: string; name: string; participantId: string },
+  ) {
     const loan = this.#loans.find((l) => l.connectionId === id);
     if (!loan || this.#refused.has(loan.connectionId)) return;
     if (!(await loan.ended().catch(() => false))) return;
     this.#refused.add(loan.connectionId);
-    this.#outbox.add("error", signInRefusal);
+    this.#outbox.add("error", {
+      ...signInRefusal,
+      ...(agent && { agent, memberId: agent.id }),
+    });
   }
   #handOver(workspace: Workspace): Handed {
     const { lictory } = this.#in;
@@ -697,11 +714,29 @@ export class Attempt {
     const bare: Assignment = {
       ...assignment,
       job: { ...job, prompt: "", continuation: null },
-      profile: { ...profile, environment: {}, helpers: [] },
+      // Keep short-lived gateway keys for the secret scan when the machine reopens this sandbox.
+      profile: {
+        ...profile,
+        environment: {},
+        helpers: profile.helpers.map(
+          ({ id, name, harness, model, gateway }) => ({
+            id,
+            name,
+            harness,
+            model,
+            gateway,
+            options: {},
+            environment: {},
+          }),
+        ),
+      },
       environment: assignedEnvironment.parse({}),
     };
     const about = (this.#noted = this.#engine?.about ?? null);
+    const worktrees = this.#engine?.worktrees ?? [];
+    this.#notedTrees = JSON.stringify(worktrees);
     const begun = {
+      worktrees,
       assignment: bare,
       start: this.#start,
       heard: this.#heard,
@@ -888,20 +923,40 @@ export class Attempt {
           )
         )
           this.#unanswered.length = 0;
-        if (type !== "error" && type !== "status") this.#began = true;
+        if (type !== "error" && type !== "status" && type !== "agent")
+          this.#began = true;
+        if (
+          type === "agent" &&
+          data.status === "failed" &&
+          typeof data.participantId === "string"
+        ) {
+          const helper = assignment.profile.helpers.find(
+            (h) => h.id === data.participantId,
+          );
+          if (helper?.signIn)
+            this.#failedPlans.set(helper.signIn.connectionId, {
+              id: String(data.id),
+              name: helper.name,
+              participantId: helper.id,
+            });
+        }
         if (type === "error" && data.signInRefused) {
           const { profile } = assignment;
-          const which = data.agent
-            ? profile.helpers.find((h) => h.name === data.agent)
+          const by = data.agent as { participantId?: string } | undefined;
+          const which = by?.participantId
+            ? profile.helpers.find((h) => h.id === by.participantId)
             : profile;
           if (which?.signIn) this.#refused.add(which.signIn.connectionId);
         }
+        if (type === "command" && isCheck(String(data.command)))
+          data.check = true;
         const fits = this.#outbox.add(type, data);
         if (["command", "tool", "file_change"].includes(type)) this.#acts++;
         if (
           type === "command" &&
+          !data.agent &&
           data.status !== "running" &&
-          isCheck(String(data.command))
+          data.check
         )
           this.#check(workspace, String(data.itemId));
         if (type === "request" && fits) {
@@ -915,6 +970,11 @@ export class Attempt {
       },
     });
     this.#engine = engine;
+    engine.onActivity = () => {
+      this.#waits();
+      if (JSON.stringify(engine.worktrees) !== this.#notedTrees)
+        void this.#note();
+    };
     engine.onLost = (error) => this.#end(this.#failure(error));
     engine.onCheckpoint = () => {
       if (!this.#over.signal.aborted) void this.#save();
@@ -978,6 +1038,7 @@ export class Attempt {
     this.#start = start;
     this.#atStake = true;
     await this.#note();
+    await workspace.restoreMembers();
     await engine.start(assignment, prompt, shared, signal, continuation);
     this.#unfit = false;
     await this.#note();
@@ -1158,6 +1219,7 @@ export class Attempt {
           await this.#deliver(engine, input, `lictory:${this.id}:${input.seq}`);
         } catch (error) {
           this.#outbox.add("undelivered", {
+            ...("memberId" in input && { memberId: input.memberId }),
             input: input.seq,
             message: `Could not reach the agent: ${reason(error)}`.slice(
               0,
@@ -1184,19 +1246,31 @@ export class Attempt {
       // Lictory releases held messages behind the interrupt that closed their request.
       await this.#cutting;
       this.#over.signal.throwIfAborted();
-      this.#closing = this.#interrupted = false;
-      await engine.message(text, id);
+      if (!input.memberId || engine.isLead(input.memberId))
+        this.#interrupted = false;
+      await engine.message(text, id, {}, input.memberId);
+      this.#closing = false;
+      if (input.memberId) return;
       this.#unanswered.push({ text, seq: input.seq });
     } else if (input.kind === "answer") {
       const text = input.text && (await this.#files(input.text));
       await engine.answer({ ...input, text }, id);
       this.#ask(input.requestId, false);
     } else if (input.kind === "interrupt") {
+      if (input.memberId) {
+        await engine.stopMember(input.memberId, id);
+        return;
+      }
       this.#interrupted = true;
       // It may be between two turns, or starting its first: until it is quiet, it is told again.
       this.#cutting = this.#interrupt(engine);
     } else {
+      if (this.#open !== input.open && this.#parking) {
+        clearTimeout(this.#parking);
+        this.#parking = null;
+      }
       this.#open = input.open;
+      if (input.open && this.#closing) await this.#stay({});
       if (!input.open && this.#quiet && !this.#asked.size)
         this.#end({ kind: "completed" });
     }
@@ -1231,6 +1305,10 @@ export class Attempt {
         }
       if (delivered) return;
       this.#interrupted = true;
+    }
+    for (const [id, agent] of this.#failedPlans) {
+      this.#failedPlans.delete(id);
+      await this.#askVendor(id, agent);
     }
     if (result.outcome === "completed" && !this.#interrupted) {
       const turn = this.#turns;
@@ -1323,6 +1401,7 @@ export class Attempt {
   }
   /** While only a person can go on, no time runs, and after a while the job gives its place back. */
   parkIfWaiting() {
+    if (this.#open && this.#quiet && !this.#asked.size) return;
     if (this.#parking)
       this.#end({
         kind: "release",
@@ -1333,13 +1412,24 @@ export class Attempt {
 
   #waits() {
     if (this.#over.signal.aborted) return;
-    if (this.#delivering || (!this.#quiet && !this.#asked.size)) {
+    if (
+      this.#delivering ||
+      this.#engine?.working ||
+      (!this.#quiet && !this.#asked.size)
+    ) {
       this.#clock.goOn("person");
       if (this.#parking) clearTimeout(this.#parking);
       this.#parking = null;
       return;
     }
     this.#clock.stop("person");
+    if (this.#open && this.#quiet && !this.#asked.size) {
+      this.#parking ??= setTimeout(
+        () => this.#end({ kind: "completed" }),
+        this.#in.assignment.keepOpenSeconds * 1000,
+      );
+      return;
+    }
     this.#parking ??= setTimeout(
       () => this.parkIfWaiting(),
       this.#in.assignment.parkSeconds * 1000,
@@ -1439,7 +1529,6 @@ export class Attempt {
         // The agent may have begun anew.
         if (this.#engine.about !== this.#noted) await this.#note();
         const done = await this.#workspace.checkpoint();
-        this.#unsaved = false;
         if (done) {
           this.#saved = true;
           this.#head = done.sha;
@@ -1447,6 +1536,12 @@ export class Attempt {
           await this.#outbox.flush();
           await this.#show(done.sha);
         }
+        for (const tree of this.#in.left?.begun.worktrees ??
+          this.#engine.worktrees) {
+          const sha = await this.#workspace.checkpointMember(tree);
+          if (sha) await this.#show(sha, tree.id);
+        }
+        this.#unsaved = false;
         // Slow uploads are ordered, but do not delay the next checkpoint.
         // It may know of an edit that Git could not take. The one before does not.
         if (archive && !this.#workspace.whole) this.#engine.unkept();
@@ -1547,10 +1642,11 @@ export class Attempt {
    * Lets people read the change as it is, so nothing is hidden in it: what holds a secret does not get
    * this far. That it fails is no reason to lose anything.
    */
-  async #show(sha: string) {
+  async #show(sha: string, memberId?: string) {
     try {
       const { files, patch, ...change } = await this.#workspace!.change(sha);
       await this.#in.lictory.diff({
+        memberId,
         ...change,
         files: files.map((f) => ({
           ...f,

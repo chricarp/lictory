@@ -1,22 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { takesSlot, withoutAsking } from "@lictory/core/factory/entities";
+import { takesSlot } from "@lictory/core/factory/entities";
 import { sessionUsage, sumUsage } from "@lictory/core/factory/protocol";
-
-void test("a harness's permission mode is said plainly, and unknown when the runner does not report it", () => {
-  assert.match(
-    withoutAsking("claude-code", "acceptEdits")!,
-    /^Edits files in its worktree without asking\. Asks before running commands/,
-  );
-  assert.match(
-    withoutAsking("claude-code", "bypassPermissions")!,
-    /^Never asks/,
-  );
-  assert.match(withoutAsking("codex", "workspace-write")!, /^Never asks/);
-  assert.match(withoutAsking("opencode", "rules")!, /^Never asks/);
-  assert.equal(withoutAsking("claude-code", undefined), null);
-  assert.equal(withoutAsking("codex", "something-new"), null);
-});
 
 void test("a session waiting on a person takes no runner slot", () => {
   assert.equal(takesSlot("running"), true);

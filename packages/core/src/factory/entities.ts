@@ -111,9 +111,12 @@ export function agentEntity(row: AgentRow) {
     kind: row.kind,
     harness: row.harness as HarnessId | null,
     model: row.model,
-    // The model connection its owner chose; null: any that fits. Absent on
-    // projections written before connections existed.
-    modelConnectionId: row.modelConnectionId as string | null | undefined,
+    way: row.way,
+    crew: row.crew,
+    // A null model connection allows any that fits.
+    modelConnectionId: row.modelConnectionId,
+    toolOptions: row.toolOptions,
+    runtimeMode: row.runtimeMode,
     // The current steering and its version (0: never steered). Earlier
     // versions: listAgentSteering. Memory is never projected (private to
     // the owner and administrators).
@@ -149,7 +152,6 @@ export function runnerEntity(row: RunnerRow) {
     version: row.version,
     hostname: row.hostname,
     harnesses: row.harnesses,
-    labels: row.labels,
     maxSessions: row.maxSessions,
     isolation: row.isolation as Isolation,
     lastSeenAt: iso(row.lastSeenAt),
@@ -165,6 +167,11 @@ export function runnerEntity(row: RunnerRow) {
           state: row.state,
           refusing: row.refusing,
           agents: row.agents,
+          engineVersion: row.report.engineVersion,
+          updates: row.report.updates,
+          updating: row.report.updating,
+          updateFailed: row.report.updateFailed,
+          freeMemoryMb: row.report.freeMemoryMb,
           cpus: row.report.cpus,
           memoryMb: row.report.memoryMb,
           freeDiskMb: row.report.freeDiskMb,
@@ -191,7 +198,12 @@ export function runnerCanRun(
   runner: Pick<
     RunnerEntity,
     "id" | "lastSeenAt" | "revokedAt" | "harnesses" | "ownerId"
-  >,
+  > & {
+    machine: Pick<
+      NonNullable<RunnerEntity["machine"]>,
+      "state" | "refusing"
+    > | null;
+  },
   agent: Pick<AgentEntity, "kind" | "harness" | "ownerId" | "archivedAt">,
   session: Pick<SessionEntity, "requestedRunnerId">,
   now = Date.now(),
@@ -200,6 +212,8 @@ export function runnerCanRun(
     agent.kind === "runner" &&
     !agent.archivedAt &&
     runnerOnline(runner, now) &&
+    runner.machine?.state === "active" &&
+    !runner.machine.refusing &&
     runner.harnesses.some((h) => h.id === agent.harness) &&
     (!session.requestedRunnerId || session.requestedRunnerId === runner.id) &&
     (!runner.ownerId || runner.ownerId === agent.ownerId)
@@ -212,10 +226,7 @@ export function waitsForRunner(
   agent:
     | Pick<AgentEntity, "kind" | "harness" | "ownerId" | "archivedAt">
     | undefined,
-  runners: readonly Pick<
-    RunnerEntity,
-    "id" | "lastSeenAt" | "revokedAt" | "harnesses" | "ownerId"
-  >[],
+  runners: readonly Parameters<typeof runnerCanRun>[0][],
   now = Date.now(),
 ) {
   return (
@@ -229,43 +240,6 @@ export function waitsForRunner(
     ) &&
     !runners.some((runner) => runnerCanRun(runner, agent, session, now))
   );
-}
-
-// What a harness does without asking a person, in plain words, from the
-// permission mode its runner reports (docs/internals/factory.md#harnesses).
-// Null when the runner did not say (an older runner) or the mode is not
-// one Lictory knows: surfaces then say it is unknown rather than guess.
-export function withoutAsking(
-  harness: string,
-  permissions: string | undefined,
-): string | null {
-  if (harness === "claude-code")
-    switch (permissions) {
-      case "default":
-        return "Asks before editing files and before running commands, unless the machine's or repository's Claude Code settings allow them.";
-      case "acceptEdits":
-        return "Edits files in its worktree without asking. Asks before running commands, unless the machine's or repository's Claude Code settings allow them.";
-      case "plan":
-        return "Changes nothing: it reads and proposes a plan.";
-      case "bypassPermissions":
-        return "Never asks: it edits files and runs any command without a person's approval.";
-      default:
-        return null;
-    }
-  if (harness === "codex")
-    switch (permissions) {
-      case "read-only":
-        return "Never asks; its commands run in a read-only sandbox.";
-      case "workspace-write":
-        return "Never asks; its commands run in a sandbox that can write only to its worktree.";
-      case "danger-full-access":
-        return "Never asks; its commands run with no sandbox.";
-      default:
-        return null;
-    }
-  if (harness === "opencode" && permissions === "rules")
-    return "Never asks: it edits files in its worktree and runs any command, unless the machine's or repository's OpenCode permission rules deny it. A rule that would ask a person refuses instead.";
-  return null;
 }
 
 export type SessionStatus = SessionRow["status"];
@@ -319,9 +293,15 @@ export function sessionEntity(
   approvals: ApprovalRow[],
   // The session that continues this one (its child), when known.
   continuedById: string | null = null,
+  mayPublish = false,
 ) {
   return {
     type: "session" as const,
+    way: row.way,
+    crew: row.crew,
+    generation: row.generation,
+    agentCount: row.agentCount,
+    workingCount: row.workingCount,
     id: row.id,
     agentId: row.agentId,
     runnerId: row.runnerId,
@@ -339,6 +319,7 @@ export function sessionEntity(
     // Why it is queued although a runner could run it, or held there.
     waitingFor: row.waitingFor
       ? {
+          ...(row.waitingFor.on && { on: row.waitingFor.on }),
           runnerId: row.waitingFor.runnerId,
           text: row.waitingFor.text,
           until: row.waitingFor.until,
@@ -363,11 +344,15 @@ export function sessionEntity(
     parentSessionId: row.parentSessionId ?? null,
     continuedById,
     resultSummary: row.resultSummary,
-    // Ended with no repository after changing files: none of it was kept.
-    discardedFiles: row.discardedFiles ?? null,
     pullRequestId: row.pullRequestId,
     pullRequestUrl: row.pullRequestUrl,
     error: row.error,
+    ...(row.generation > 0 && {
+      reason: row.nextReason,
+      parked: Boolean(row.parkedAt),
+      saved: Boolean(row.checkpointSha),
+    }),
+    ...(mayPublish && { mayPublish }),
     attempts: row.attempts,
     maxAttempts: row.maxAttempts,
     // What its runs consumed together, as their harnesses reported it;
@@ -435,11 +420,27 @@ export function responsibilityEntity(
 }
 export type ResponsibilityEntity = ReturnType<typeof responsibilityEntity>;
 
+export function memberEntity(row: typeof s.sessionMember.$inferSelect) {
+  const agent = { ...row.data };
+  delete agent.usage;
+  return {
+    type: "sessionMember" as const,
+    sessionId: row.sessionId,
+    generation: row.generation,
+    ...agent,
+  };
+}
+export type SessionMemberEntity = ReturnType<typeof memberEntity>;
 export type FactoryEntity =
-  AgentEntity | RunnerEntity | SessionEntity | ResponsibilityEntity;
+  | SessionMemberEntity
+  | AgentEntity
+  | RunnerEntity
+  | SessionEntity
+  | ResponsibilityEntity;
 
 // One row of the event log as the browser reads it.
 export type SessionEventRow = {
+  readonly memberId?: string | null;
   readonly sessionId: string;
   readonly sequence: number;
   readonly type: string;

@@ -424,6 +424,7 @@ services:
     stop_grace_period: 30s
     environment:
       <<: *server-environment
+      WORKSPACE_DOMAIN: ${WORKSPACE_DOMAIN:-}
       PORT: "3002"
       NODE_OPTIONS: --max-old-space-size=${API_HEAP_MB:-512}
     depends_on:
@@ -518,6 +519,7 @@ services:
       PUBLIC_APP_HOST: ${PUBLIC_APP_HOST:-${APP_HOST:?}}
       # Same expression as the server environment: WebSocket origins match it.
       PLATFORM_URL: ${PLATFORM_URL:-https://${PUBLIC_APP_HOST:-${APP_HOST:?}}}
+      WORKSPACE_DOMAIN: ${WORKSPACE_DOMAIN:-}
       PROXY_SCHEME: ${PROXY_SCHEME:-https}
       ACME_EMAIL: ${ACME_EMAIL:?}
       CADDY_GLOBAL_OPTIONS: ${CADDY_GLOBAL_OPTIONS:-}
@@ -525,6 +527,7 @@ services:
     volumes:
       - caddy_data:/data
       - caddy_config:/config
+      - ${WORKSPACE_TLS:-workspace_tls}:/etc/caddy/workspaces:ro
 
   # Backups, restores and monitoring; never started by `up`.
   #   lictory-compose run --rm ops backup.sh
@@ -583,4 +586,5 @@ volumes:
   zero_replica:
   caddy_data:
   caddy_config:
+  workspace_tls:
   backups:

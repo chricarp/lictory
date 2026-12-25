@@ -1240,7 +1240,7 @@ void test("session titles stored with a doubled mention read with one @, whereve
   );
 });
 
-void test("a queued session waits for a runner when no online runner may take it", () => {
+void test("a queued session waits for a machine when none can take it", () => {
   const now = Date.parse("2026-11-25T12:00:00Z");
   const seen = new Date(now - 30_000).toISOString();
   const agent = {
@@ -1252,6 +1252,7 @@ void test("a queued session waits for a runner when no online runner may take it
   const session = { status: "queued" as const, requestedRunnerId: null };
   const runner = (extra: Record<string, unknown> = {}) => ({
     id: "r1",
+    machine: { state: "active" as const, refusing: false },
     lastSeenAt: seen,
     revokedAt: null,
     harnesses: [{ id: "claude-code", version: "2" }],

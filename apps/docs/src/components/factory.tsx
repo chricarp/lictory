@@ -109,7 +109,7 @@ const workplaces = [
   {
     name: "On a machine",
     touches: "A git worktree, shell commands, code branches and pull requests",
-    needs: "A coding tool such as Claude Code or Codex in a container",
+    needs: "lictory-machine with Docker or Podman and a model connection",
     forJobs: "Developer, Reviewer and repository automation",
   },
   {

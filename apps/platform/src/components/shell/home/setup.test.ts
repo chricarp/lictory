@@ -10,7 +10,8 @@ const empty: SetupFacts = {
   project: { key: "PAY" },
   workItems: 0,
   reviewed: 0,
-  finished: 0,
+  taskStarted: false,
+  modelConnected: false,
   built: 0,
   codeConnections: [],
   repositories: 0,
@@ -26,6 +27,7 @@ const ready = {
   codeConnections: [{ status: "active" }],
   repositories: 1,
   runners: [machine],
+  modelConnected: true,
   agents: [{ archivedAt: null, kind: "runner" }],
 };
 
@@ -35,14 +37,15 @@ const ids = (facts: SetupFacts) =>
   setupSteps(facts, "acme", true).steps.map((s) => s.id);
 
 void test("the steps are those of the parts the organization uses", () => {
-  assert.deepEqual(ids(factoryOnly), ["machine", "code", "agent", "value"]);
+  assert.deepEqual(ids(factoryOnly), ["code", "model", "machine", "task"]);
   assert.deepEqual(ids(workOnly), ["proposal", "team", "value"]);
   assert.deepEqual(ids(empty), [
+    "code",
+    "model",
+    "machine",
+    "task",
     "proposal",
     "team",
-    "machine",
-    "code",
-    "agent",
     "value",
   ]);
   assert.equal(setupSteps(empty, "acme", true).done, 0);
@@ -61,12 +64,8 @@ void test("each step is done by the data it sets up", () => {
     ).done,
     false,
   );
-  const agent = (archivedAt: string | null, kind = "runner") =>
-    step({ ...empty, agents: [{ archivedAt, kind }] }, "agent").done;
-  assert.equal(agent(null), true);
-  assert.equal(agent("2026-11-24"), false);
-  // An agent that works inside Lictory writes no code.
-  assert.equal(agent(null, "hosted"), false);
+  assert.equal(step({ ...empty, modelConnected: true }, "model").done, true);
+  assert.equal(step({ ...empty, ...ready }, "task").done, false);
   assert.equal(step({ ...empty, members: 2 }, "team").done, true);
   assert.equal(step({ ...empty, workItems: 1 }, "proposal").done, true);
 });
@@ -81,22 +80,21 @@ void test("a machine counts once it has connected, and Lictory's own never does"
 });
 
 void test("the last step is the first result, offered once the way is clear", () => {
-  // A Factory's first task is written on Home, right above the checklist.
   const prepared = { ...factoryOnly, ...ready };
-  assert.equal(step(prepared, "value").action, undefined);
-  assert.notEqual(
-    step(prepared, "value").detail,
-    step(factoryOnly, "value").detail,
-  );
-  assert.equal(setupSteps(prepared, "acme", true).complete, false);
+  assert.equal(step(factoryOnly, "task").action, undefined);
+  assert.deepEqual(step(prepared, "task").action, {
+    label: "New task",
+    task: true,
+  });
   assert.equal(
-    setupSteps({ ...prepared, finished: 1 }, "acme", true).complete,
+    step({ ...prepared, agents: [] }, "task").action?.label,
+    "Add an agent",
+  );
+  assert.equal(
+    setupSteps({ ...prepared, taskStarted: true }, "acme", true).complete,
     true,
   );
-  // Finished work without an agreed specification is not what both parts
-  // together are for.
-  assert.equal(step({ ...empty, finished: 1 }, "value").done, false);
-  assert.equal(step({ ...empty, finished: 1, built: 1 }, "value").done, true);
+  assert.equal(step({ ...empty, built: 1 }, "value").done, true);
   assert.equal(step({ ...workOnly, reviewed: 1 }, "value").done, true);
   // The team does not hold the first result back.
   assert.deepEqual(step({ ...workOnly, workItems: 1 }, "value").action, {

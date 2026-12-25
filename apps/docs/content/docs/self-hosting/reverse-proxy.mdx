@@ -154,3 +154,54 @@ Over plain HTTP, session cookies are not `Secure`: anyone who can observe
 the network can read sessions and documents, and browsers disable features
 the application needs on any host other than `localhost`. Use HTTPS for
 anything beyond a local trial.
+
+## Live workspaces
+
+A live workspace lets someone steering an agent open the conversation,
+files, changes and terminal on the machine. Plan sign-in works without this
+setup. Leave `WORKSPACE_DOMAIN` unset to keep live workspaces off.
+
+Choose a separate site. For example, if Lictory runs on
+`app.example.com`, use `work.example.net`. Two subdomains of
+`example.com` share cookie access and Lictory refuses that setup.
+
+1. Point wildcard DNS for `*.work.example.net` to the gateway. Serve it on
+   the same scheme and public port as Lictory.
+2. Get a wildcard certificate for `*.work.example.net`. Put its chain and
+   private key in a directory readable by Caddy and protect the private key.
+   Add the directory and domain to the installation's `.env`.
+
+   ```sh
+   WORKSPACE_DOMAIN=work.example.net
+   WORKSPACE_TLS=/etc/lictory/workspaces
+   ```
+
+3. Save this site as `workspace.caddy` in that directory. The bundled
+   gateway mounts the directory read-only.
+
+   ```text title="Caddyfile"
+   {$PROXY_SCHEME}://*.{$WORKSPACE_DOMAIN} {
+       tls /etc/caddy/workspaces/fullchain.pem /etc/caddy/workspaces/privkey.pem
+       import api_upstream
+   }
+   ```
+
+4. Recreate the API and gateway with the new settings. Reload Caddy
+   whenever you replace the certificate.
+
+If your own proxy terminates TLS, install the wildcard certificate there,
+set `PROXY_SCHEME=http` and omit the `tls` line. Forward all workspace
+paths and WebSocket upgrades to the gateway. Preserve `Host`, `Origin`
+and `Sec-Fetch-*` headers. Leave the API's framing and content policies in
+place. Disable caching and keep cookies, request bodies and query strings
+out of logs.
+
+For a single API process each machine connects to `LICTORY_URL`. With
+multiple API processes, give each machine a comma-separated
+`LICTORY_MACHINE_TUNNELS` list of their direct URLs. Each process needs
+its own connection, even behind a load balancer. All must share the same
+database and public settings. Machines need only outbound connections.
+
+Open a running session you can steer and try its workspace. If your browser
+blocks embedded workspaces, open it in its own tab. Plain HTTP on a local
+evaluation network only supports the separate tab. Use HTTPS for real work.

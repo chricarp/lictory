@@ -21,8 +21,7 @@ export function startableAgents(
 // `fallback` is where the session works unless the person picks another:
 // the project's default (or its only repository), the server's own choice
 // for an item. `only` is the one repository linked at all, chosen up front
-// for a session with no item, so the default is not a scratch workspace
-// whose work is discarded; the person can still pick None.
+// for a session with no item.
 export function repositoryChoices(
   repositories: readonly CodeRepositoryEntity[],
   projectId: string | null,

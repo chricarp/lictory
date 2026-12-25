@@ -80,6 +80,7 @@ test("a person runs an agent on their own machine, steers it and approves what i
         organizationId: seeded.organizationId,
         agentId: agent!.id,
         prompt: "Add a changelog for refunds.",
+        repositoryUrl: "https://code.example.test/acme/payments.git",
       },
     );
   });
@@ -89,7 +90,7 @@ test("a person runs an agent on their own machine, steers it and approves what i
   const attempt = await take();
   await attempt.message("Reading the task and the repository.");
   await attempt.idle();
-  // The transcript fills in live: the runner claims it and the agent works.
+  // The transcript fills in live: the machine claims it and the agent works.
   const transcript = page.getByRole("list", { name: "Session transcript" });
   await expect(
     transcript.getByText("Add a changelog for refunds."),
@@ -139,11 +140,6 @@ test("a person runs an agent on their own machine, steers it and approves what i
   await expect(asks.getByRole("button", { name: "Approve" })).toHaveCount(0);
   await asks.getByRole("button", { name: "Review" }).click();
   await expect(asks.getByRole("button", { name: "Approve" })).toBeVisible();
-  // No repository: before approving a command, it says the work is
-  // thrown away and what the command changes elsewhere stays changed.
-  await expect(
-    asks.getByText(/Changes elsewhere, such as a database, stay/),
-  ).toBeVisible();
   await asks
     .getByRole("link", { name: "Add a changelog for refunds." })
     .click();
@@ -164,8 +160,11 @@ test("a person runs an agent on their own machine, steers it and approves what i
     page.getByText("Added CHANGES.md describing refunds over the API.").first(),
   ).toBeVisible();
   // What the run used, as the harness reported it.
-  await expect(page.getByText(/41K tokens/)).toBeVisible();
-  await expect(page.getByLabel("Message the agent")).toBeHidden();
+  await expect(page.getByText(/41\.9K tokens/)).toBeVisible();
+  await expect(page.getByLabel("Message the agent")).toHaveAttribute(
+    "placeholder",
+    "Ask Forge for more…",
+  );
   // Agents' activity lists it, narrowed by where sessions stand. (The
   // workspace announcer's live region also says "Forge finished …", so the
   // session is found as a link.)
@@ -199,7 +198,7 @@ test("a person runs an agent on their own machine, steers it and approves what i
   await expect(
     page
       .getByRole("complementary", { name: "About Forge" })
-      .getByText(/41K tokens/),
+      .getByText(/41\.9K tokens/),
   ).toBeVisible();
 });
 

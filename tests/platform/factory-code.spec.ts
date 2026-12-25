@@ -196,6 +196,9 @@ async function factoryWithCode(page: Page, level: "build" | "autopilot") {
   );
   expect(push.ok).toBe(true);
   const path = "src/refunds.ts";
+  const patch =
+    "@@ -0,0 +1 @@\n+export const refund = (original: { transactionId: string }) => original.transactionId;\n";
+  await work.addedFile(path, patch);
   await work.change({
     base: "1".repeat(40),
     head: headSha,
@@ -207,8 +210,7 @@ async function factoryWithCode(page: Page, level: "build" | "autopilot") {
         status: "added",
         additions: 1,
         deletions: 0,
-        patch:
-          "@@ -0,0 +1 @@\n+export const refund = (original: { transactionId: string }) => original.transactionId;\n",
+        patch,
       },
     ],
   });

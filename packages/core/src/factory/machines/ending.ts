@@ -179,6 +179,7 @@ export async function finished(
             tx,
             session,
             Math.max(held.inputAcked, held.prompted),
+            held.id,
           )
         ).length > 0;
       const used = await endAttempt(

@@ -186,7 +186,7 @@ stateDiagram-v2
   completed --> queued: publish
 ```
 
-Steps that keep the state: `sendMessage`, `interrupt`, `answerApproval`, `continue`.
+Steps that keep the state: `sendMessage`, `interruptMember`, `interrupt`, `answerApproval`, `continue`.
 
 ### claim (`claim`)
 

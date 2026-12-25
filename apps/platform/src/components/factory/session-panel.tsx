@@ -12,10 +12,8 @@ import {
   GitPullRequest,
   Hand,
   History,
-  RotateCcw,
   Server,
   SquareTerminal,
-  TriangleAlert,
 } from "lucide-react";
 import {
   Collapsible,
@@ -26,6 +24,7 @@ import { callCapability } from "@lictory/core/capabilities/client";
 import { agentSession } from "@lictory/core/contracts/state-machines";
 import {
   sessionTitle,
+  waitsForRunner,
   type SessionEntity,
 } from "@lictory/core/factory/entities";
 import { paths } from "@lictory/core/lib/paths";
@@ -34,10 +33,7 @@ import { absoluteTime, relativeTime } from "@lictory/core/lib/work-items";
 import { Button } from "@lictory/ui/button";
 import { toast } from "@lictory/ui/toast";
 import { Link } from "@lictory/platform/lib/navigation";
-import {
-  notKeptMeaning,
-  workNotKept,
-} from "@lictory/platform/lib/session-state";
+import { sessionWait } from "@lictory/platform/lib/session-state";
 import { useWorkspace } from "@lictory/platform/components/workspace/provider";
 import {
   ApprovalRequest,
@@ -50,6 +46,7 @@ import {
 } from "@lictory/platform/components/identity/actor";
 import { Composer } from "@lictory/platform/components/channels/composer";
 import { useAnnounceSession } from "@lictory/platform/components/factory/announce";
+import { factoryPaths } from "@lictory/platform/components/factory/paths";
 import { engineLabel } from "@lictory/platform/components/factory/labels";
 import { WORKS_IN_LICTORY } from "@lictory/platform/components/factory/agent-workplace";
 import type { Conversation } from "@lictory/platform/components/factory/conversation";
@@ -128,17 +125,16 @@ export function useSessionControls(session: SessionEntity) {
       (steer || isAdmin) && allows("cancel")
         ? act("cancelAgentSession", "Canceling")
         : undefined,
+    publish:
+      steer && session.mayPublish && allows("publish")
+        ? act("publishAgentSession", "Publishing")
+        : undefined,
     retry:
       steer && allows("retry") && !underClaim
         ? act("retryAgentSession", "Retrying")
         : undefined,
     retryInQueue: steer && allows("retry") && underClaim,
-    // Work that was not kept is started again with a repository instead.
-    canContinue:
-      canStart &&
-      allows("continue") &&
-      !session.continuedById &&
-      !workNotKept(session),
+    canContinue: canStart && allows("continue") && !session.continuedById,
     canMessage: steer && allows("sendMessage"),
   };
 }
@@ -285,33 +281,13 @@ export function SessionPanel({
                       ? "Session transcript"
                       : "Earlier session transcript"
                   }
-                  onStartAgain={
-                    session === latest && controls.canStart
-                      ? () => setStartingAgain(true)
-                      : undefined
-                  }
                 />
               </div>
             ),
           )}
         </div>
       </div>
-      {latest.waitingFor && (
-        <p
-          role="status"
-          className="shrink-0 border-t bg-warning/5 px-4 py-2 text-center text-xs font-medium text-[color-mix(in_oklab,var(--warning)_70%,var(--foreground))] sm:px-6 dark:bg-transparent"
-        >
-          {latest.waitingFor.text}
-          {latest.waitingFor.until && (
-            <>
-              {" Tries again "}
-              <time dateTime={latest.waitingFor.until}>
-                {absoluteTime(latest.waitingFor.until)}
-              </time>
-            </>
-          )}
-        </p>
-      )}
+      <SessionNotice session={latest} publish={controls.publish} />
       {/* Waiting for a message: the composer says so to the person who
           can answer; the others, who have no composer, get the line. */}
       {silent && !controls.steer && (
@@ -333,12 +309,14 @@ export function SessionPanel({
           stateLabel={stateOf(session, agentById.get(session.agentId)).label}
         />
       ))}
-      <Footer
-        session={latest}
-        controls={controls}
-        over={over}
-        onChangeTask={() => setStartingAgain(true)}
-      />
+      {!(latest.parked && latest.approvals.length > 0) && (
+        <Footer
+          session={latest}
+          controls={controls}
+          over={over}
+          onChangeTask={() => setStartingAgain(true)}
+        />
+      )}
       {startingAgain && (
         <StartSessionDialog
           onClose={() => setStartingAgain(false)}
@@ -387,6 +365,71 @@ function useFollowEnd() {
       pinned.current = false;
   };
   return { scroller, content, onScroll };
+}
+
+function SessionNotice({
+  session,
+  publish,
+}: {
+  session: SessionEntity;
+  publish?: () => Promise<void>;
+}) {
+  const { organization } = useWorkspace();
+  const { agentById, runners } = useFactory();
+  const [pending, setPending] = useState(false);
+  const wait = sessionWait(
+    session,
+    waitsForRunner(session, agentById.get(session.agentId), runners),
+  );
+  const kept = session.mayPublish;
+  if (!kept && !wait) return null;
+  const until = session.waitingFor?.until;
+  const href = factoryPaths.resolveWait(organization.slug, wait?.settings);
+  return (
+    <div
+      role="status"
+      className="max-h-[35%] shrink-0 overflow-y-auto border-t bg-warning/5 py-3 dark:bg-transparent"
+    >
+      <div className="mx-auto flex max-w-3xl flex-wrap items-center gap-2 px-4 text-[13px] leading-5 sm:px-6">
+        <div className="min-w-0 flex-1 basis-64 [overflow-wrap:anywhere]">
+          <p className="font-medium">
+            {kept ? "The code host didn’t take the changes." : wait?.label}
+          </p>
+          <p className="text-muted-foreground">
+            {kept
+              ? "Lictory saved the work. Publishing again won’t run the agent."
+              : wait?.text}{" "}
+            {until && (
+              <span>
+                Tries again <time dateTime={until}>{absoluteTime(until)}</time>.
+              </span>
+            )}
+          </p>
+        </div>
+        {publish ? (
+          <Button
+            disabled={pending}
+            onClick={async () => {
+              setPending(true);
+              try {
+                await publish();
+              } finally {
+                setPending(false);
+              }
+            }}
+          >
+            Publish again
+          </Button>
+        ) : (
+          wait?.action && (
+            <Button size="sm" variant="secondary" render={<Link href={href} />}>
+              {wait.action}
+            </Button>
+          )
+        )}
+      </div>
+    </div>
+  );
 }
 
 // What the person can say to the agent, or why nothing can be said now.
@@ -489,6 +532,12 @@ function Asks({
           <Hand className="size-3.5" aria-hidden />
           {steer ? "Waiting on you" : stateLabel}
         </p>
+        {session.parked && (
+          <p className="text-xs text-muted-foreground">
+            The machine is free for other tasks. After an answer, this task
+            returns to the queue.
+          </p>
+        )}
         {session.approvals.map((approval) => (
           <ApprovalRequest
             key={approval.id}
@@ -563,7 +612,9 @@ function SessionMeta({
           <span className="tabular-nums">
             {!state.active
               ? "ran "
-              : session.status === "waiting"
+              : session.status === "waiting" ||
+                  session.status === "queued" ||
+                  session.waitingFor
                 ? "open for "
                 : "running for "}
             {formatDuration(ran)}
@@ -613,11 +664,20 @@ function SessionMeta({
               <MiddleTruncate text={session.branch} className="font-mono" />
             </Meta>
           )}
-        {session.attempts > 1 && (
-          <span>
-            Attempt {session.attempts} of {session.maxAttempts}
-          </span>
-        )}
+        {session.attempts > 1 &&
+          (!session.reason ||
+            session.reason === "recovery" ||
+            session.reason === "retry") && (
+            <span>
+              Attempt {session.attempts}
+              {session.attempts <= session.maxAttempts &&
+                ` of ${session.maxAttempts}`}
+              {session.reason === "recovery" &&
+                session.saved &&
+                session.status === "running" &&
+                " · Continuing from the last save"}
+            </span>
+          )}
       </div>
       {actions && (
         <div className="flex shrink-0 items-center gap-1 pr-3">{actions}</div>
@@ -747,11 +807,9 @@ const textsOf = (
 function SessionTranscript({
   session,
   label,
-  onStartAgain,
 }: {
   session: SessionEntity;
   label: string;
-  onStartAgain?: () => void;
 }) {
   const { memberName } = useWorkspace();
   const { agentById } = useFactory();
@@ -766,9 +824,7 @@ function SessionTranscript({
   const summed = !!summary && textsOf(events, "summary", "text").has(summary);
   const showsResult =
     ["completed", "failed"].includes(session.status) &&
-    ((Boolean(summary) && !summed) ||
-      Boolean(error) ||
-      Boolean(session.discardedFiles)) &&
+    ((Boolean(summary) && !summed) || Boolean(error)) &&
     !(error && textsOf(events, "error", "message").has(error));
   const outcome = showsResult ? error : undefined;
   const transcript = useMemo(
@@ -811,8 +867,6 @@ function SessionTranscript({
         <Result
           summary={summed ? null : session.resultSummary}
           error={session.error}
-          discardedFiles={session.discardedFiles ?? 0}
-          onStartAgain={onStartAgain}
         />
       )}
     </>
@@ -857,49 +911,24 @@ function Meta({
 function Result({
   summary,
   error,
-  discardedFiles,
-  onStartAgain,
 }: {
   summary: string | null;
   error: string | null;
-  // Files it changed with no repository linked, discarded as it ended.
-  discardedFiles: number;
-  // Opens Start session with the same agent, task and item.
-  onStartAgain?: () => void;
 }) {
-  const unkept = !error && discardedFiles > 0;
   return (
     <div
       className={cn(
         "mt-4 rounded-xl px-4 py-3 text-[13px] shadow-(--shadow-border)",
-        error ? "bg-destructive/6" : unkept ? "bg-warning/8" : "bg-success/6",
+        error ? "bg-destructive/6" : "bg-success/6",
       )}
     >
       <p className="flex items-center gap-1.5 text-xs font-semibold text-muted-foreground">
         <SquareTerminal className="size-3.5" aria-hidden />
-        {error
-          ? "It failed"
-          : unkept
-            ? "The agent reports it is done, but its work was not kept"
-            : "The agent reports it is done"}
+        {error ? "It failed" : "The agent reports it is done"}
       </p>
       {summary && <p className="mt-1 whitespace-pre-wrap">{summary}</p>}
       {error && (
         <p className="mt-1 whitespace-pre-wrap text-destructive">{error}</p>
-      )}
-      {unkept && (
-        <>
-          <p className="mt-2 flex items-start gap-1.5 text-xs font-medium text-[color-mix(in_oklab,var(--warning)_70%,var(--foreground))]">
-            <TriangleAlert aria-hidden className="mt-px size-3.5 shrink-0" />
-            {notKeptMeaning(discardedFiles)}
-          </p>
-          {onStartAgain && (
-            <Button variant="secondary" className="mt-3" onClick={onStartAgain}>
-              <RotateCcw className="size-3.5" aria-hidden /> Start again with a
-              repository…
-            </Button>
-          )}
-        </>
       )}
     </div>
   );

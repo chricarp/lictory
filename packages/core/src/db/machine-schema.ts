@@ -97,6 +97,14 @@ export const sessionAttempt = pgTable(
     connectionId: text("connection_id"),
     // Only the versions it received may be opened again after a crash.
     secretIds: text("secret_ids").array().notNull().default([]),
+    crewTrouble: jsonb("crew_trouble")
+      .$type<Record<string, Wait>>()
+      .notNull()
+      .default({}),
+    crewConnections: jsonb("crew_connections")
+      .$type<Record<string, string>>()
+      .notNull()
+      .default({}),
     leaseHash: text("lease_hash").notNull(),
     leaseExpiresAt: at("lease_expires_at").notNull(),
     // When it has worked long enough. Its clock stands still from
@@ -166,6 +174,30 @@ export const sessionChange = pgTable("session_change", {
 });
 
 // Commits the code host did not take, as a git bundle. Gone when it has them.
+export const memberWork = pgTable(
+  "member_work",
+  {
+    organizationId: org(),
+    sessionId: session(),
+    generation: integer("generation").notNull(),
+    memberId: text("member_id").notNull(),
+    path: text("path").notNull(),
+    branch: text("branch").notNull(),
+    base: text("base").notNull(),
+    head: text("head").notNull(),
+    ref: text("ref"),
+    bundle: bytea("bundle"),
+    files: jsonb("files").$type<DiffFile[]>().notNull().default([]),
+    truncated: boolean("truncated").notNull().default(false),
+    patch: text("patch"),
+  },
+  (t) => [
+    primaryKey({
+      columns: [t.organizationId, t.sessionId, t.generation, t.memberId],
+    }),
+  ],
+);
+
 export const sessionWork = pgTable("session_work", {
   sessionId: session().primaryKey(),
   organizationId: org(),
@@ -213,6 +245,8 @@ export const sessionFile = pgTable(
 export const gatewayKey = pgTable(
   "gateway_key",
   {
+    agentId: text("agent_id"),
+    participantId: text("participant_id"),
     hash: text("hash").primaryKey(),
     organizationId: org(),
     sessionId: session(),

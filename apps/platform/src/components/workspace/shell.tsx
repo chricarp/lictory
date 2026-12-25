@@ -1,3 +1,4 @@
+import type { AgentAction } from "@lictory/platform/components/factory/agent-stop";
 import { createContext, useContext } from "react";
 import type { WorkItem } from "@lictory/core/contracts/protocol";
 import type { Project } from "@lictory/core/lib/work-items";
@@ -11,6 +12,7 @@ export type ShellContextValue = {
   openPalette: (query?: string) => void;
   openCreate: (options?: QuickCreateOptions) => void;
   // A task for an agent, in one step (parts: the Factory).
+  confirmAgentAction: (action: AgentAction) => void;
   openNewTask: () => void;
   openStartSession: (workItemId?: string) => void;
   setCurrentItem: (item: WorkItem | undefined) => void;

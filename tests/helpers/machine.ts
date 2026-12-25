@@ -55,6 +55,11 @@ export async function machineFor(seeded: Seeded, codeHost = false) {
     return {
       given,
       sessionId: given.job.id,
+      addedFile: (path: string, patch: string) =>
+        say("file_change", {
+          files: [{ path, kind: "add", additions: 1, deletions: 0 }],
+          diff: `diff --git a/${path} b/${path}\n--- /dev/null\n+++ b/${path}\n${patch}`,
+        }),
       change: (diff: Parameters<typeof saveChange>[3]) =>
         step((db) => saveChange(db, machine, lease, diff)),
       message: (text: string) =>

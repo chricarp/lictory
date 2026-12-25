@@ -52,7 +52,7 @@ bun scripts/drive.ts spaces --out <dir>
 - ID: `agents`
 - Route: `/$org/factory/agents`
 - Addresses: `/$org/factory/agents`, `/$org/factory/agents/$agent`
-- Browser specs: [agent-hire.spec.ts](../../tests/platform/agent-hire.spec.ts), [agent-profile.spec.ts](../../tests/platform/agent-profile.spec.ts), [agents.spec.ts](../../tests/platform/agents.spec.ts), [app-shell.spec.ts](../../tests/platform/app-shell.spec.ts), [connectors.spec.ts](../../tests/platform/connectors.spec.ts), [factory-claims.spec.ts](../../tests/platform/factory-claims.spec.ts), [factory-hosted.spec.ts](../../tests/platform/factory-hosted.spec.ts), [factory-responsibilities.spec.ts](../../tests/platform/factory-responsibilities.spec.ts), [parts.spec.ts](../../tests/platform/parts.spec.ts)
+- Browser specs: [agent-hire.spec.ts](../../tests/platform/agent-hire.spec.ts), [agent-profile.spec.ts](../../tests/platform/agent-profile.spec.ts), [agents.spec.ts](../../tests/platform/agents.spec.ts), [app-shell.spec.ts](../../tests/platform/app-shell.spec.ts), [connectors.spec.ts](../../tests/platform/connectors.spec.ts), [emergency-stop.spec.ts](../../tests/platform/emergency-stop.spec.ts), [factory-claims.spec.ts](../../tests/platform/factory-claims.spec.ts), [factory-hosted.spec.ts](../../tests/platform/factory-hosted.spec.ts), [factory-responsibilities.spec.ts](../../tests/platform/factory-responsibilities.spec.ts), [parts.spec.ts](../../tests/platform/parts.spec.ts)
 - Seed helpers: `seedItem`, `seedWorkspace` ([seed.ts](../../tests/helpers/seed.ts)); `createWorkspace` ([onboarding-helpers.ts](../../tests/helpers/onboarding-helpers.ts)); `seedAgent`, `seedMachine`, `seedRepository` ([factory.ts](../../tests/helpers/factory.ts)); `createSpace` ([knowledge.ts](../../tests/helpers/knowledge.ts))
 
 ## Machines
@@ -60,7 +60,7 @@ bun scripts/drive.ts spaces --out <dir>
 - ID: `machines`
 - Route: `/$org/factory/machines`
 - Addresses: `/$org/factory/machines`
-- Browser specs: [app-shell.spec.ts](../../tests/platform/app-shell.spec.ts), [factory-hosted.spec.ts](../../tests/platform/factory-hosted.spec.ts), [factory.spec.ts](../../tests/platform/factory.spec.ts)
+- Browser specs: [app-shell.spec.ts](../../tests/platform/app-shell.spec.ts), [emergency-stop.spec.ts](../../tests/platform/emergency-stop.spec.ts), [factory-hosted.spec.ts](../../tests/platform/factory-hosted.spec.ts), [factory.spec.ts](../../tests/platform/factory.spec.ts)
 - Seed helpers: `seedItem`, `seedWorkspace` ([seed.ts](../../tests/helpers/seed.ts))
 
 ## Spaces

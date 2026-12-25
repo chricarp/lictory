@@ -18,7 +18,6 @@ const session = (over: Partial<WorkSession> = {}): WorkSession => ({
   approvals: [],
   waitingFor: null,
   error: null,
-  discardedFiles: 0,
   startedByPolicy: null,
   ...over,
 });
@@ -66,7 +65,6 @@ const whole = (
     merging: false,
     opening: false,
     autopilot: false,
-    hold: null,
     canReview: true,
     canSendBack: true,
     canStart: true,
@@ -154,6 +152,39 @@ void describe("what the header says and offers next", () => {
       state({ sessions: [session({ status: "waiting" })] }).next,
       "Reply",
     );
+  });
+
+  void test("an earlier change must not hide work saved for publication or a new hold", () => {
+    const saved = {
+      sessions: [session({ mayPublish: true })],
+      change: change(),
+    };
+    assert.deepEqual(state(saved), {
+      says: "Work saved but not published",
+      next: "Publish again",
+      tab: "activity",
+    });
+    assert.equal(state({ ...saved, mine: () => false }).next, null);
+    const queued = session({
+      status: "queued",
+      reason: "recovery",
+      saved: true,
+    });
+    assert.match(whole({ sessions: [queued] }).detail ?? "", /last save/);
+    const held = session({
+      ...queued,
+      waitingFor: {
+        on: "budget",
+        text: "Daily budget used.",
+        runnerId: "r",
+        until: null,
+      },
+    });
+    assert.equal(
+      state({ sessions: [held], change: change() }).says,
+      "Waiting for budget",
+    );
+    assert.equal(state({ sessions: [held] }).next, "View budget");
   });
 
   void test("while a question about the specification is open", () => {
@@ -325,10 +356,6 @@ void describe("what the header says and offers next", () => {
     );
     assert.equal(state({ sessions, opening: true }).next, null);
     assert.equal(state({ sessions }).next, "Read what it did");
-    assert.equal(
-      state({ sessions: [session({ discardedFiles: 2 })] }).next,
-      "Start again",
-    );
     assert.deepEqual(state({ status: { name: "Done", category: "done" } }), {
       says: "Done",
       next: null,

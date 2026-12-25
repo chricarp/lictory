@@ -22,7 +22,7 @@ import { projectSecretInput } from "@lictory/machine-protocol/environment";
 
 const humanOnly = {
   reason: "credentials" as const,
-  where: "Project settings → Agent environment",
+  where: "Project settings → Agents’ environment",
 };
 const actor = (ctx: CapabilityContext) => ({
   userId: ctx.principal.userId,

@@ -6,6 +6,7 @@ import {
 import { assignedEnvironment } from "@lictory/machine-protocol/environment";
 import assert from "node:assert/strict";
 import { test } from "node:test";
+import { leadBriefing } from "@lictory/machine/engine/upstream";
 import { contains } from "@lictory/machine/test/check.test-helper";
 import { agentSetup, harnessSetup } from "@lictory/machine/engine/harness";
 
@@ -138,4 +139,59 @@ void test("a profile that cannot work is refused before anything starts", () => 
       "x",
     ),
   );
+});
+
+void test("the lead names each hand-off, preserves isolation and checks the merged result", () => {
+  const helper = (id: string) => ({
+    ...profile({ harness: "claude" }),
+    name: id,
+    id,
+    instructions: "Verify " + id,
+  });
+  const first = harnessSetup(
+    profile({
+      name: "Ada",
+      way: "compare",
+      helpers: [helper("one"), helper("two")],
+    }),
+    nothing,
+  );
+  const second = harnessSetup(
+    profile({
+      helpers: [helper("two")],
+      disabled: [{ id: "one", harness: "claude" }],
+    }),
+    nothing,
+  );
+  const [one, two] = first.helpers.keys();
+  assert.equal(second.helpers.get(two!)?.id, "two");
+  assert.equal(
+    (second.settings.providerInstances as Record<string, { enabled: boolean }>)[
+      one!
+    ]!.enabled,
+    false,
+  );
+  assert.ok(
+    first.files.some(
+      (f) => f.path.includes(one!) && f.text.includes("Verify one"),
+    ),
+  );
+  for (const word of [
+    "Ada",
+    "one",
+    "two",
+    "$HOME/",
+    'isolation:"worktree"',
+    "Commit before",
+    "Merge the commits",
+    "save each candidate",
+    "after merging",
+    "each result",
+    "Never silently",
+    "at least two",
+  ])
+    assert.ok(first.briefing!.includes(word), word);
+  assert.match(leadBriefing("review", "Ada", []), /at most three rounds/);
+  assert.match(leadBriefing("crew", "Ada", []), /No crew member/);
+  assert.match(leadBriefing("solo", "Ada", []), /Do not delegate/);
 });

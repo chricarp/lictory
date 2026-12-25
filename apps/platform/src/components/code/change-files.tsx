@@ -61,15 +61,14 @@ export function useFiles(pr: CodePullRequestEntity) {
     read();
   };
   const busy = reloading || answered !== pr.headSha;
-  const follow = useEffectEvent(() => {
-    if (files?.headSha !== pr.headSha) read();
-  });
+  const follow = useEffectEvent(read);
   // Opening the change is asking for its files; a new head asks again.
   useEffect(() => follow(), [pr.id, pr.headSha]);
   return {
     files: files?.files,
     // The commit on screen, once it is the pull request's.
-    shown: files?.headSha === pr.headSha ? pr.headSha : null,
+    shown:
+      !busy && !failure && files?.headSha === pr.headSha ? files.headSha : null,
     busy,
     error: busy ? undefined : failure,
     moved,
@@ -137,7 +136,7 @@ export function FilesChanged({
           </Button>
         </div>
       )}
-      {files && !shown && !error && (
+      {files && !shown && !error && !busy && (
         <p
           role="status"
           className="flex flex-wrap items-center gap-2 rounded-xl bg-warning/8 px-4 py-2.5 text-[13px] shadow-(--shadow-border)"

@@ -46,6 +46,7 @@ import {
 import {
   asksPermission,
   sessionEntity,
+  memberEntity,
   SLOT_STATUSES,
   type SessionStatus,
 } from "@lictory/core/factory/entities";
@@ -72,6 +73,11 @@ import {
 } from "@lictory/core/factory/protocol";
 import { EARLIER_BEGINS, EARLIER_ENDS } from "@lictory/core/factory/quotes";
 import { composeBriefing } from "@lictory/core/factory/briefing";
+import { targetMember } from "@lictory/core/factory/machines/members";
+import {
+  resolveCrew,
+  type CrewInput,
+} from "@lictory/core/factory/machines/crew";
 import { requireOwnCredential } from "@lictory/core/gateway/connections";
 import { type RunnerRow } from "@lictory/core/factory/runners";
 import {
@@ -261,7 +267,6 @@ export async function notifyFinished(tx: Tx, session: SessionRow) {
         status: session.status,
         summary: session.resultSummary?.slice(0, 300) ?? null,
         error: session.error?.slice(0, 300) ?? null,
-        discardedFiles: session.discardedFiles,
       },
       dedupeKey: `agent-session:${session.id}:${session.attempts}:${session.status}`,
     },
@@ -316,7 +321,7 @@ export async function writeAndPublish<T>(
 
 // ------------------------------------------------------- person commands
 
-export type StartSessionInput = {
+export type StartSessionInput = CrewInput & {
   organizationId: string;
   agentId: string;
   prompt: string;
@@ -669,10 +674,24 @@ export async function startSessionIn(
             ),
           )
         : [];
+    const crew = await resolveCrew(
+      tx,
+      agent,
+      actor.userId,
+      {
+        way:
+          input.way ??
+          (input.crew?.length && agent.way === "solo" ? "crew" : agent.way),
+        crew: input.way === "solo" ? [] : (input.crew ?? agent.crew),
+      },
+      item?.projectId ?? null,
+      input.readOnly,
+    );
     const [row] = await tx
       .insert(s.agentSession)
       .values({
         id: sessionId,
+        ...crew,
         organizationId,
         agentId: agent.id,
         requestedById: actor.userId,
@@ -787,7 +806,12 @@ export async function startSessionIn(
 export async function sendSessionMessage(
   db: Database,
   actor: SessionActor,
-  input: { organizationId: string; sessionId: string; text: string },
+  input: {
+    organizationId: string;
+    sessionId: string;
+    text: string;
+    memberId?: string;
+  },
 ) {
   return factoryWrite(db, input.organizationId, (tx) =>
     sendSessionMessageIn(tx, actor, input),
@@ -804,6 +828,7 @@ export async function sendSessionMessageIn(
     organizationId: string;
     sessionId: string;
     text: string;
+    memberId?: string;
     // Where the message came from, recorded with it ("in #payments").
     source?: { channelId: string; messageId: string } | null;
     // Kept with the input, so its caller recognizes a repeated call.
@@ -826,12 +851,16 @@ export async function sendSessionMessageIn(
     );
     requireStep(agentSession, session.status, "sendMessage");
     await requireOwnCredential(tx, session, actor.userId);
+    const target = await targetMember(tx, session, input.memberId, "message");
     const authorName = await memberName(tx, actor.userId);
-    const asked = onMachine(session) && (await pendingApprovals(tx, session));
+    const asked =
+      onMachine(session) &&
+      (await pendingApprovals(tx, session, target?.id ?? null));
     const data = {
       text,
       authorId: actor.userId,
       authorName,
+      ...(target && { memberId: target.id }),
       ...(actor.agent ? { viaAgent: actor.agent.name } : {}),
       ...(input.source
         ? {
@@ -852,7 +881,7 @@ export async function sendSessionMessageIn(
       actor.userId,
     );
     const eventSequence = await appendEvents(tx, session, [
-      { type: "user_message", data },
+      { type: "user_message", data, memberId: target?.id },
     ]);
     const row = await updateSession(tx, session, {
       ...spoken(session, asked),
@@ -868,7 +897,7 @@ export async function sendSessionMessageIn(
 export async function interruptSession(
   db: Database,
   actor: SessionActor,
-  input: { organizationId: string; sessionId: string },
+  input: { organizationId: string; sessionId: string; memberId?: string },
 ) {
   return factoryWrite(db, input.organizationId, async (tx) => {
     const { session } = await steerable(
@@ -877,22 +906,31 @@ export async function interruptSession(
       input.organizationId,
       input.sessionId,
     );
-    requireStep(agentSession, session.status, "interrupt");
+    requireStep(
+      agentSession,
+      session.status,
+      input.memberId ? "interruptMember" : "interrupt",
+    );
+    await requireOwnCredential(tx, session, actor.userId);
+    const target = await targetMember(tx, session, input.memberId, "interrupt");
     const name = await memberName(tx, actor.userId);
     const inputSequence = await addInput(
       tx,
       session,
       "interrupt",
-      {},
+      target ? { memberId: target.id } : {},
       actor.userId,
     );
     const eventSequence = await appendEvents(tx, session, [
       {
         type: "status",
+        memberId: target?.id,
         data: {
           phase: "interrupt_requested",
           status: session.status,
-          message: `${name} interrupted the agent: it stops its current turn and waits for the next message.`,
+          message: target
+            ? `${name} asked ${target.name} to stop.`
+            : `${name} interrupted the agent: it stops its current turn and waits for the next message.`,
           byId: actor.userId,
         },
       },
@@ -1257,7 +1295,7 @@ type ContinueSessionInput = {
   sessionId: string;
   text: string;
   mutationId?: string;
-};
+} & CrewInput;
 
 // In the caller's transaction, as `startSessionIn`.
 export async function continueSessionIn(
@@ -1352,6 +1390,8 @@ export async function continueSessionIn(
     {
       organizationId,
       agentId: parent.agentId,
+      way: input.way ?? parent.way,
+      crew: input.crew ?? parent.crew,
       prompt: input.text,
       title: server.title ?? parent.title,
       workItemId: parent.workItemId,
@@ -1460,6 +1500,9 @@ export async function answerApproval(
     const name = await memberName(tx, actor.userId);
     const data = {
       requestId: approval.requestKey,
+      ...(typeof approval.detail.memberId === "string" && {
+        memberId: approval.detail.memberId,
+      }),
       approvalId: approval.id,
       title: approval.title,
       decision: input.decision,
@@ -1475,11 +1518,19 @@ export async function answerApproval(
       actor.userId,
     );
     const inputSequence = await deliverHeld(tx, session, added);
-    const resume = !(await pendingApprovals(tx, session));
+    const resume =
+      session.status === "waiting" && !(await pendingApprovals(tx, session));
     if (resume) requireStep(agentSession, session.status, "resume");
     const next = resume ? await answered(tx, session) : {};
     const eventSequence = await appendEvents(tx, session, [
-      { type: "approval_answer", data },
+      {
+        type: "approval_answer",
+        data,
+        memberId:
+          typeof approval.detail.memberId === "string"
+            ? approval.detail.memberId
+            : undefined,
+      },
       ...(next.status
         ? [
             {
@@ -1617,7 +1668,12 @@ export async function readable(
 export async function getSession(
   db: Database,
   actor: SessionActor,
-  input: { organizationId: string; sessionId: string; events?: number },
+  input: {
+    organizationId: string;
+    sessionId: string;
+    events?: number;
+    memberId?: string;
+  },
 ) {
   const session = await readable(
     db,
@@ -1629,10 +1685,23 @@ export async function getSession(
     .select()
     .from(s.agentApproval)
     .where(eq(s.agentApproval.sessionId, session.id));
-  const events = await latestEvents(db, session.id, {
+  const events = await latestEvents(db, session, {
+    memberId: input.memberId,
     limit: Math.min(input.events ?? 50, 200),
   });
   return {
+    members: (
+      await db
+        .select()
+        .from(s.sessionMember)
+        .where(
+          and(
+            eq(s.sessionMember.organizationId, session.organizationId),
+            eq(s.sessionMember.sessionId, session.id),
+            eq(s.sessionMember.generation, session.generation),
+          ),
+        )
+    ).map(memberEntity),
     session: sessionEntity(
       session,
       approvals,
@@ -1640,6 +1709,7 @@ export async function getSession(
     ),
     events: events.map((e) => ({
       sequence: e.sequence,
+      memberId: e.memberId,
       type: e.type,
       data: e.data,
       at: e.createdAt.toISOString(),
@@ -1654,6 +1724,7 @@ export async function sessionEvents(
     organizationId: string;
     sessionId: string;
     before?: number;
+    memberId?: string;
     limit?: number;
   },
 ) {
@@ -1663,12 +1734,14 @@ export async function sessionEvents(
     input.organizationId,
     input.sessionId,
   );
-  const events = await latestEvents(db, session.id, {
+  const events = await latestEvents(db, session, {
+    memberId: input.memberId,
     limit: Math.min(input.limit ?? 100, 500),
     before: input.before,
   });
   return events.map((e) => ({
     sequence: e.sequence,
+    memberId: e.memberId,
     type: e.type,
     data: e.data,
     at: e.createdAt.toISOString(),
@@ -1914,6 +1987,8 @@ export async function claimHostedSession(
           eq(s.agentSession.organizationId, runner.organizationId),
           eq(s.agentSession.status, "queued"),
           agentsMayWork(runner.organizationId),
+          eq(s.agentSession.generation, 0),
+          eq(s.agentSession.way, "solo"),
           eq(s.agent.kind, "hosted"),
           isNull(s.agent.archivedAt),
         );

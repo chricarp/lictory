@@ -1,3 +1,5 @@
+import { agentActions } from "@lictory/platform/components/factory/agent-stop";
+import { useShell } from "@lictory/platform/components/workspace/shell";
 import { useMemo } from "react";
 import { Bot, Plus, Server } from "lucide-react";
 import { sessionTitle } from "@lictory/core/factory/entities";
@@ -95,7 +97,9 @@ export const factoryPalette: PaletteProvider = {
   part: "factory",
   group: "Agents",
   useEntries: () => {
-    const { organization } = useWorkspace();
+    const { organization, isAdmin, directory } = useWorkspace();
+    const { confirmAgentAction } = useShell();
+    const action = directory.agentsStopped ? "resumeAgents" : "stopAllAgents";
     const { sessions, agents, agentById } = useFactory();
     const stateOf = useSessionStateOf();
     const sessionHref = useSessionHref();
@@ -142,7 +146,27 @@ export const factoryPalette: PaletteProvider = {
           href: factoryPaths.newAgent(org),
         },
       );
+      if (isAdmin) {
+        const { title, icon: Icon } = agentActions[action];
+        entries.push({
+          id: action,
+          label: title,
+          icon: <Icon className="size-4" />,
+          keywords: "emergency stop pause resume agents",
+          run: () => confirmAgentAction(action),
+        });
+      }
       return entries;
-    }, [sessions, agents, agentById, organization.slug, stateOf, sessionHref]);
+    }, [
+      sessions,
+      agents,
+      agentById,
+      organization.slug,
+      stateOf,
+      sessionHref,
+      isAdmin,
+      action,
+      confirmAgentAction,
+    ]);
   },
 };

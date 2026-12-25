@@ -104,9 +104,11 @@ started first, every row the same shape (agent, who started it, how long it ran,
 its outcome), narrowed by where they stand (active, failed, completed,
 canceled), by agent and by who started it. A session's duration is its running
 time (`startedAt` to `completedAt`), never its time in the queue. The
-**Machines** page (`/{org}/factory/machines`) opens each machine's detail in
-place (what it reported: machine, version, harnesses, isolation, labels,
-capacity and latest sessions). An agent's page
+**Machines** page (`/{org}/factory/machines`) lists connected machines. Each
+machine has its own address, report, tasks and sign-ins. Registration uses
+the same random id as the resulting machine, so the dialog can recognize
+its own registration through Zero. Sign-ins come from the viewer's model
+connections and stay out of the shared projection. An agent's page
 (`/{org}/factory/agents/{agent}`) is the one place for it: what it is, its
 recent sessions and, for its owner, its **Connection** (the tokens an external
 MCP client acts as it with) and its **Wake-ups** (the webhooks and MCP Events
@@ -349,15 +351,17 @@ credentialless row for each organization that uses hosted agents.
   over, and only to exactly the same request, if whoever gave it still may.
 - **Work the code host does not take is kept here** (`session_work`), and the
   next attempt starts from it. Publishing it again needs no agent and no
-  model. Conversations and files are encrypted with the organization's key.
+  model. Activity offers **Publish again** from the projected decision
+  about the last completed attempt. The command checks it again under
+  lock. Conversations and files are encrypted with the organization's key.
   A continuation may inherit its direct parent's conversation only for the
   same agent, repository, branch, task and access. Check personal connections
   all the way up the chain. An earlier conversation can be inside a later
   one, even after a switch to an organization connection. If the owner
   cannot be determined, begin a new conversation.
 - **Lock order**: organization (shared), work item and claim, session, agent,
-  attempt, machine. A heartbeat takes the machine first and then its
-  attempts, so nothing that holds an attempt may wait for the machine. A claim
+  attempt, machine. A heartbeat locks the attempts it renews in session
+  order before locking the machine. A claim
   that has the machine already skips locked agents instead of waiting.
 - **Lictory chooses the version of each coding agent.** A version no machine
   of the organization ran goes to one machine first. The others follow when a
@@ -415,7 +419,99 @@ including recovery, scheduled work and automatic merges. Any organization
 administrator can resume. Resuming releases the hold and leaves Factory,
 budgets, approvals and available slots in charge of when work starts.
 
-### The factory loop
+### One session, one crew
+
+The session keeps the lead’s chosen crew and way of working across attempts.
+The engine owns delegation and its thread tree. Thread IDs address steering
+and identify whose log to read, including after recovery. A crew member’s
+provider instance instead follows its agent ID so a missing member can never
+hand its conversation to the next agent on the list. A guest uses the lead’s
+budget and its own model. Native subagents belong to the coding tool.
+
+All of them share the session’s authority, sandbox, clock and one machine
+slot. A question pauses work only when nobody else is working. There is no
+isolation between their credentials. Each gateway key limits the attempt,
+model and budget. A personal connection or a plan sign-in requires the whole
+crew to have one owner. A narrower agent cannot join a session that can edit.
+
+An isolated worktree starts from a commit. Its drafts need their own
+checkpoints alongside the main one, restored before the engine starts.
+A candidate’s checks describe that solution. Only checks run again in the
+lead’s checkout count as evidence for the final change.
+
+## Hosted sessions
+
+A hosted agent's session runs in Lictory: no machine, harness, shell, files
+or repository. The worker's `hosted-agents` job (several loops per worker,
+`WORKER_HOSTED_AGENTS`; woken by the Factory's notifications) drives it
+using a lease on the session. Both workplaces use the same event log,
+approval requests, interrupt, cancel, retry, cards and notifications.
+Code: `packages/core/src/factory/hosted/`.
+
+- **Claims are exclusive.** Only a hosted worker takes a hosted session,
+  and only before a machine has started work. Hosted sessions never
+  receive a repository, branch or machine credential.
+- **Model access.** A hosted session runs on the instance's model; without a
+  usable one, starting is refused (`ai_unavailable`) and a session taken
+  anyway fails before anything is sent. The agent's model overrides the
+  instance's.
+- **Tools.** The capabilities its principal may call: the session's agent
+  as over MCP with the session's token (owner ∩ scope, never a decision,
+  never a browser-only operation), the organization filled in, plus
+  `ask_person` (a question as an approval request; the session waits) and
+  `finish` (the summary). New capabilities appear by themselves. Every step
+  carries every tool's schema, so families an agent rarely needs
+  (`toolFamilies` in `hosted/tools.ts`: administration, planning, page
+  management, saved views, notifications, other agents, Intelligence context,
+  attachments, the event feed) are left out until the model calls
+  `load_tools` with a family; from its next step the run shows them. A write
+  agent's first step carries about half of its tools. Loaded families are
+  read from the run's own `load_tools` calls, so a resumed step is shown what
+  the model was; a call to a tool of an unloaded family is not run and its
+  result names the family to load.
+- **Prompt.** The agent principles for a workplace with no shell, then the
+  owner's instructions, then the session's `context` (where it was asked;
+  the briefing).
+- **Steering.** A person's message reaches the model at the next step
+  boundary; interrupt lets the current step (and its calls) finish, then the
+  session waits for the next message; cancel aborts the model call at once.
+- **Budgets.** Steps per run (`LICTORY_HOSTED_SESSION_MAX_STEPS`) and working
+  minutes per stretch of work (`LICTORY_HOSTED_SESSION_MAX_MINUTES`; time
+  spent waiting on a person does not count). Exceeding either fails the
+  session with what to do next.
+
+### The log is the checkpoint
+
+A hosted session holds no process while it waits. When it waits on a person,
+or its worker shuts down, the session is **parked**: its lease token is
+replaced by one nobody holds and its expiry cleared, so lease recovery
+never requeues it and no attempt is spent. Any worker takes a parked session
+when it has work again (an answer resumed it, a message came after it
+asked for one, or a worker left it running) and continues from the log.
+
+Each step rebuilds the model's conversation from the current run's events
+(after the last `queued` status): a hidden `model_step` status marks the
+step before the model is called; its text, reasoning and tool calls follow;
+each call's result is its `tool_result` (a question is its approval request
+and the person's answer). People's messages reach the first step that
+began after them, after the results of the step they arrived during. Tool
+calls are recorded before they run, with a generated `mutationId` for
+commands that take one, and their results after.
+
+When a worker stops mid-step (its lease expires; recovery requeues the
+session and an attempt is used), the next worker finds the last step's calls
+without results. As in Litto, a call whose outcome was lost is run again
+only when that is safe (a query, a command with a retry key, an idempotent
+command inside Lictory); otherwise the log gets an error and the model a
+result saying the outcome is uncertain and it was not run again. A hidden
+`settling` status marks when a step's calls start to run: calls found
+without results before it never ran (a step waiting on approvals for
+[connector](agents-at-work.md#connectors) calls), so they run when the
+person answers; after it, a connector call counts as uncertain. A person's
+retry starts over from the task with the messages sent before, as for
+machines.
+
+## The factory loop
 
 The Factory installs the implementations of the boundaries Claims and
 Channels left open (`factory/loop.ts`, `installFactoryLoop`, called at
@@ -572,3 +668,34 @@ they change in place without a revision.
   the same checks as people's starts. `startSessionIn` and
   `sendSessionMessageIn` run the same commands inside a caller's transaction
   that holds the organization lock.
+
+## Live workspaces
+
+Treat the engine as a page controlled by the agent. Give each session its
+own host on a separate site (`WORKSPACE_DOMAIN`). Sibling domains of the
+platform share cookie authority. The platform and the workspace both allow
+only the exact platform origin to frame the entry pages. Use a sandbox with
+`allow-forms allow-scripts allow-same-origin` and no top navigation. Always
+offer a separate tab with no opener. That works even where embedded cookies
+are blocked, and on a plain HTTP evaluation network.
+
+Ask `sessionWorkspace` from the web with the current login. Availability is
+personal and lease-dependent, so it cannot be published on a shared session
+row. Mint a fresh address for each frame or tab. Only the platform can check
+the login cookie. A redirect carries the ticket in a fragment to the platform,
+which checks it and posts a single-use entry to the workspace. Its HttpOnly
+cookie identifies that login and lease. The machine pairs with the engine
+locally. Neither side gets the other's cookies. The database holds grants so
+successive requests can reach different API replicas. Each machine must open
+a tunnel to **each** replica via `LICTORY_MACHINE_TUNNELS`. A load balancer
+alone cannot route a request to the process holding that socket.
+
+The engine is inside the agent's trust boundary. A user with a terminal has
+the same access as the agent. Keep repository publishing, network limits,
+model credentials and budgets outside. The browser policy records changes
+before forwarding them. Terminal use is recorded without keystrokes or
+output. A workspace message belongs to the session history and may be
+needed on retry. Its attempt already received it through the tunnel, so
+exclude it from delivery to that attempt. Keep-open requests expire with
+the attempt. Plan sign-in uses a separate socket on the platform and needs
+no workspace domain. Its terminal bytes stay out of the session and audit log.

@@ -1,3 +1,5 @@
+import { OrganizationModels } from "@lictory/platform/components/settings/org-models";
+import { OrganizationSpend } from "@lictory/platform/components/settings/org-spend";
 import type { ReactNode } from "react";
 import { useWorkspace } from "@lictory/platform/components/workspace/provider";
 import { PartOff } from "@lictory/platform/components/workspace/part-gate";
@@ -54,7 +56,7 @@ export function OrganizationSettingsLayout({
         <>
           {organization.name} · {directory.members.length}{" "}
           {directory.members.length === 1 ? "member" : "members"}
-          {!isAdmin && " · only administrators can change these settings"}
+          {!isAdmin && " · administrators manage shared settings"}
         </>
       }
       nav={nav}
@@ -87,6 +89,8 @@ export function OrganizationSettingsSection({ section }: { section: string }) {
       {active === "types" && <OrganizationTypes />}
       {active === "integrations" && <Integrations />}
       {active === "connectors" && <OrganizationConnectors />}
+      {active === "models" && <OrganizationModels />}
+      {active === "spend" && <OrganizationSpend />}
       {active === "code" && <CodeHostSettings />}
       {active === "intelligence" && <OrganizationIntelligence />}
     </>

@@ -334,8 +334,12 @@ Done. It needs "Change properties" in a project the repository serves and
 the `review` step of the `codePullRequest` machine (open only). **An agent
 never reviews its own pull request** (`agent_id` of the pull request).
 
-**People review the same way.** The pull request page offers Approve and
-Request changes to people who may work with the code; their review is
+**People review the same way.** A pull request linked to one visible item
+opens its Changes tab. One without a visible item, or linked to several,
+uses the same review panel on its own page. File lists can span pages,
+so Lictory compares the host's head before and after the read and rejects
+a moving head. Approve, Request changes and Merge carry the commit of
+the files on screen and wait for it to match the mirror. A person's review is
 recorded like an agent's (reviewer, no agent), supersedes their earlier one
 and is shown on the host, signed. `reviewState` joins the host's decision
 and the current reviews recorded in Lictory (requested changes outweigh

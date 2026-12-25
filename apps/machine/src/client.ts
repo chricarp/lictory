@@ -245,8 +245,10 @@ export class LictoryClient {
           anything,
           { signal, timeoutMs: 10 * 60_000 },
         ),
-      keptWork: () =>
-        post("work/read", {}, z.instanceof(Buffer), { timeoutMs: 10 * 60_000 }),
+      keptWork: (member?: { id: string; generation: number }) =>
+        post("work/read", { member }, z.instanceof(Buffer), {
+          timeoutMs: 10 * 60_000,
+        }),
       /** The secrets its agent could have in its work, for a machine that no longer knows them. */
       secrets: async () => (await post("secrets", {}, secretsResponse)).secrets,
       file: (id: string) =>

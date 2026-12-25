@@ -216,6 +216,9 @@ export class Transcript {
     );
   }
   /** The turn that runs, waits or will start next. */
+  get waiting() {
+    return this.#open.size > 0 || this.activeRun?.status === "waiting";
+  }
   get activeRun(): Run | null {
     return this.#turns.find((run) => active.has(run.status)) ?? null;
   }
@@ -379,9 +382,10 @@ export class Transcript {
         return this.#whole(item, (whole) => this.#files(id, whole));
       case "subagent":
         return this.#write(id, "subagent", {
+          ...(item.childThreadId && { childId: item.childThreadId }),
           itemId: id,
           ...named(this.#port.helper(item.providerInstanceId)),
-          title: [item.title, item.prompt.split("\n")[0], "Subagent"]
+          title: [item.title, item.prompt?.split("\n")[0], "Subagent"]
             .find(Boolean)!
             .slice(0, 400),
           codingTool: item.driver,

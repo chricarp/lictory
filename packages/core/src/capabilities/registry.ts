@@ -51,6 +51,7 @@ import { factoryCapabilities } from "@lictory/core/capabilities/factory";
 import { connectorCapabilities } from "@lictory/core/capabilities/connectors";
 import { environmentCapabilities } from "@lictory/core/capabilities/environment";
 import { machineCapabilities } from "@lictory/core/capabilities/machines";
+import { liveWorkspaceCapabilities } from "@lictory/core/factory/workspaces/capabilities";
 import { modelCapabilities } from "@lictory/core/capabilities/models";
 import {
   assertAgentOrganization,
@@ -94,6 +95,7 @@ export const capabilities: readonly AnyCapability[] = [
   ...inPart("factory", machineCapabilities),
   ...inPart("factory", environmentCapabilities),
   ...inPart("factory", modelCapabilities),
+  ...inPart("factory", liveWorkspaceCapabilities),
   ...inPart("work", channelCapabilities),
   ...inPart("factory", codeCapabilities),
   ...inPart("work", slackCapabilities),

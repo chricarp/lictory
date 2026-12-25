@@ -235,6 +235,7 @@ async function holdBudget(
     organizationId: grant.organizationId,
     projectId: grant.projectId,
     agentId: grant.agentId,
+    participantId: grant.participantId,
     sessionId: grant.sessionId,
     attemptId: grant.attemptId,
     connectionId: connection.id,

@@ -1,0 +1,261 @@
+import { createHash } from "node:crypto";
+import { and, eq, inArray } from "drizzle-orm";
+import * as s from "@lictory/core/db/schema";
+import { DomainError } from "@lictory/core/domain/errors";
+import type { Tx } from "@lictory/core/domain/service";
+import {
+  harnessOf,
+  toolOf,
+  type Machine,
+} from "@lictory/core/factory/machines/base";
+import type { SessionRow } from "@lictory/core/factory/store";
+import {
+  grantModelAccess,
+  type ModelAccess,
+  type ModelAccessInput,
+} from "@lictory/core/gateway/grant";
+import {
+  MAX_CREW,
+  ways,
+  type CrewChoice,
+  type Way,
+} from "@lictory/machine-protocol/events";
+import {
+  codingTools,
+  type CodingTool,
+} from "@lictory/machine-protocol/profiles";
+import type { Assignment } from "@lictory/machine-protocol/protocol";
+
+type Agent = typeof s.agent.$inferSelect;
+type Lead = Pick<
+  Agent,
+  "organizationId" | "id" | "kind" | "harness" | "runtimeMode" | "ownerId"
+>;
+export type CrewInput<C extends CrewChoice = CrewChoice> = {
+  way?: Way;
+  crew?: C[];
+};
+const invalid = (why: string) => new DomainError("validation", why);
+const idOf = (choice: CrewChoice) =>
+  typeof choice === "string"
+    ? choice
+    : "guest-" +
+      createHash("sha256")
+        .update(
+          JSON.stringify([
+            choice.codingTool,
+            choice.model,
+            choice.connectionId ?? null,
+            Object.entries(choice.options ?? {}).sort(),
+          ]),
+        )
+        .digest("hex")
+        .slice(0, 20);
+
+async function roster(tx: Tx, lead: Lead, crew: CrewChoice[]) {
+  const ids = crew.filter((c) => typeof c === "string");
+  const found = ids.length
+    ? await tx
+        .select({ agent: s.agent })
+        .from(s.agent)
+        .innerJoin(
+          s.member,
+          and(
+            eq(s.member.organizationId, lead.organizationId),
+            eq(s.member.userId, s.agent.ownerId),
+          ),
+        )
+        .where(
+          and(
+            eq(s.agent.organizationId, lead.organizationId),
+            inArray(s.agent.id, ids),
+          ),
+        )
+    : [];
+  return crew.map((choice) => ({
+    choice,
+    id: idOf(choice),
+    agent: found.find((r) => r.agent.id === choice)?.agent,
+  }));
+}
+
+function problem(
+  member: Agent | undefined,
+  lead: Lead,
+  userId: string,
+  projectId: string | null | undefined,
+  readOnly: boolean,
+) {
+  if (!member)
+    return "Choose an agent in this organization whose owner is still a member.";
+  if (member.archivedAt || member.kind !== "runner" || !toolOf(member.harness))
+    return `${member.name} cannot run on a machine. Choose an active coding agent.`;
+  if (!member.shared && member.ownerId !== userId)
+    return `${member.name} is private to its owner. Choose a shared agent.`;
+  if (
+    projectId !== undefined &&
+    member.projectIds &&
+    (!projectId || !member.projectIds.includes(projectId))
+  )
+    return `${member.name} cannot work on this project. Choose another agent.`;
+  if (
+    !readOnly &&
+    (member.access === "read" ||
+      (lead.runtimeMode === "full-access" &&
+        member.runtimeMode !== "full-access"))
+  )
+    return `${member.name} has less access than this session. Choose an agent that can work with the lead's permissions.`;
+  return null;
+}
+
+export async function resolveCrew<C extends CrewChoice>(
+  tx: Tx,
+  lead: Lead,
+  userId: string,
+  input: CrewInput<C>,
+  projectId?: string | null,
+  readOnly = false,
+) {
+  const crew = input.crew ?? [];
+  const way = input.way ?? (crew.length ? "crew" : "solo");
+  if (
+    !ways.includes(way) ||
+    crew.length > MAX_CREW ||
+    new Set(crew.map(idOf)).size !== crew.length ||
+    crew.some((c) => c === lead.id)
+  )
+    throw invalid(
+      "Choose up to eight different crew members. Leave the lead out of the list.",
+    );
+  if (
+    (crew.length || way !== "solo") &&
+    (lead.kind !== "runner" || !toolOf(lead.harness))
+  )
+    throw invalid("Choose a lead that runs on a machine.");
+  if (projectId === undefined && crew.some((c) => typeof c !== "string"))
+    throw invalid("Choose a guest model when starting a task.");
+  for (const { choice, agent } of await roster(tx, lead, crew)) {
+    if (typeof choice !== "string") continue;
+    const why = problem(agent, lead, userId, projectId, readOnly);
+    if (why) throw invalid(why);
+  }
+  return { crew, way };
+}
+
+type Granted = Exclude<ModelAccess, { wait: unknown }>;
+export function modelProfile(access: Granted | null) {
+  return {
+    gateway:
+      access && "key" in access
+        ? {
+            baseUrl: access.baseUrl,
+            key: access.key,
+            wires: access.wires,
+            ...(access.hostsLimited && { hostsLimited: true }),
+          }
+        : null,
+    environment: {},
+    ...(access && "signIn" in access && { signIn: access.signIn }),
+  };
+}
+export class CrewWait extends Error {}
+export async function grantCrew(
+  tx: Tx,
+  by: Machine,
+  session: SessionRow,
+  input: ModelAccessInput,
+) {
+  const lead = input.agent;
+  const members = await roster(
+    tx,
+    lead,
+    session.way === "solo" ? [] : session.crew,
+  );
+  const scope = {
+    mixedOwners: members.some(
+      (m) => m.agent && m.agent.ownerId !== lead.ownerId,
+    ),
+    crewOwnerId: members.length ? lead.ownerId : undefined,
+  };
+  const access = await grantModelAccess(tx, { ...input, ...scope });
+  if ("wait" in access) return { wait: access.wait };
+  const plans = new Map<CodingTool, string>();
+  if ("signIn" in access)
+    plans.set(toolOf(lead.harness)!, access.signIn.connectionId);
+  const helpers: Assignment["profile"]["helpers"] = [];
+  const disabled: NonNullable<Assignment["profile"]["disabled"]> = [];
+  const missing: string[] = [];
+  for (const { choice, id, agent: stored } of members) {
+    const agent =
+      typeof choice === "string"
+        ? stored
+        : {
+            ...lead,
+            name: choice.model.slice(0, 80),
+            role: "Guest",
+            description: "",
+            instructions: "",
+            harness: harnessOf(choice.codingTool),
+            model: choice.model,
+            modelConnectionId: choice.connectionId ?? null,
+            toolOptions: choice.options ?? {},
+          };
+    const harness = toolOf(agent?.harness ?? null);
+    try {
+      const why =
+        typeof choice === "string"
+          ? problem(
+              agent,
+              lead,
+              input.requestedById,
+              session.projectId,
+              session.readOnly,
+            )
+          : null;
+      if (why || !agent || !harness)
+        throw new CrewWait(why ?? "Choose another coding tool.");
+      if (!by.report.harnesses.some((h) => h.id === harness))
+        throw new CrewWait(
+          `${by.name} does not have ${codingTools[harness].label}.`,
+        );
+      const granted = await tx.transaction(async (inner) => {
+        const result = await grantModelAccess(inner, {
+          ...input,
+          ...scope,
+          agent,
+          participantId: id,
+          planForTool: plans.get(harness),
+        });
+        if ("wait" in result) throw new CrewWait(result.wait.text);
+        return result;
+      });
+      if ("signIn" in granted) plans.set(harness, granted.signIn.connectionId);
+      helpers.push({
+        id,
+        harness,
+        name: agent.name,
+        role: agent.role,
+        description: agent.description,
+        instructions: agent.instructions,
+        readOnly: session.readOnly || agent.access === "read",
+        model: granted.model,
+        options: agent.toolOptions,
+        ...modelProfile(granted),
+      });
+    } catch (error) {
+      if (!(error instanceof CrewWait)) throw error;
+      missing.push(
+        `${agent?.name ?? "A crew member"} was left out. ${error.message}`,
+      );
+      disabled.push({ id, harness: harness ?? toolOf(lead.harness)! });
+    }
+  }
+  if (
+    !helpers.length &&
+    (session.way === "compare" || session.way === "review")
+  )
+    throw new CrewWait(
+      `${session.way === "compare" ? "Comparing solutions" : "Review"} needs another agent. ${missing.join(" ") || "Choose a crew member."}`,
+    );
+  return { access, helpers, disabled, missing };
+}

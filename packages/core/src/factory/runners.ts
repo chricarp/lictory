@@ -184,7 +184,9 @@ export async function exchangeToken(
       .insert(s.runner)
       .values({
         ...values,
-        id: crypto.randomUUID(),
+        // The connecting browser can recognize its own machine in Zero, even
+        // when several people enroll one at once. The id grants no access.
+        id: claimed.id,
         organizationId: claimed.organizationId,
         ownerId: claimed.ownerId,
         protocol,
