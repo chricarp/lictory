@@ -82,8 +82,8 @@ instance administrators); then create the first instance administrator with
 and open the admin console at http://localhost:3000/admin. See
 [instance administration](../internals/instance-administration.md).
 
-Lictory needs an AI model: until one is connected, every organization shows
-the instance-setup screen. Set one in `.env` (`.env.example` shows an OpenAI
+Work & Spaces needs a model: the installation's, or one an organization
+connects in Organization settings → Models. Set the installation's in `.env` (`.env.example` shows an OpenAI
 key, or Ollama for a free local model) or, as the instance administrator,
 connect it at http://localhost:3000/admin/ai. Every optional integration
 (OAuth, Resend, PostHog) stays disabled until its variables are set in `.env`.
@@ -650,3 +650,15 @@ needs package write access there. A cold cache, slow runner allocation, required
 environment approval or a full browser suite can exceed the two-minute
 warm-run target. Measure the entire run, including job queue time and
 post steps, rather than only Docker's build duration.
+
+## Docker machine in development
+
+`bun run dev` builds the machine bundle and installers served by the API.
+Build a local machine image from the repository root with
+`docker build --target machine --build-arg APP_VERSION=0.0.0 -t lictory-machine:dev .`.
+Set `LICTORY_MACHINE_SERVICE_IMAGE=lictory-machine:dev` for the API, or on
+the installer shell. To use a local engine image, export
+`LICTORY_MACHINE_IMAGE=lictory-engine:dev` before running the command
+from Machines. Keep the same overrides for updates. Release builds get
+the service image digest from `MACHINE_IMAGE` in the release file and the
+engine image digest from the machine bundle.

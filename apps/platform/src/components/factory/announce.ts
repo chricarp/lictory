@@ -8,7 +8,8 @@ import { useAnnounce } from "@lictory/platform/components/shell/announcer";
 type AnnouncedSession = Pick<
   SessionEntity,
   "id" | "status" | "attempts" | "eventCount" | "approvals"
->;
+> &
+  Partial<Pick<SessionEntity, "waitingForTasks">>;
 
 // What changed in a session since the surface showing it opened, in words:
 // "Forge asks for approval: Run the database migration on staging",
@@ -48,7 +49,9 @@ export function sessionAnnouncements(
       if (!next.approvals.length)
         said.push({
           key: `${attempt}:waiting:${next.eventCount}`,
-          text: `${agentName} is waiting on a person: ${title}`,
+          text: next.waitingForTasks
+            ? `${agentName} is waiting for tasks on ${title}`
+            : `${agentName} is waiting on a person: ${title}`,
         });
       break;
     case "completed":

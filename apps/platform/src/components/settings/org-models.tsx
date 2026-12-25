@@ -13,10 +13,13 @@ import type {
   PlanSignInView,
 } from "@lictory/core/gateway/connections";
 import { relativeTime, absoluteTime } from "@lictory/core/lib/work-items";
+import { paths } from "@lictory/core/lib/paths";
+import { useSessionUser } from "@lictory/platform/lib/session";
 import { Button } from "@lictory/ui/button";
 import { StatusChip } from "@lictory/ui/status-chip";
 import { toast } from "@lictory/ui/toast";
-import { Link } from "@lictory/platform/lib/navigation";
+import { CommandBlock } from "@lictory/ui/command-block";
+import { Link, useSearchParams } from "@lictory/platform/lib/navigation";
 import { factoryPaths } from "@lictory/platform/components/factory/paths";
 import { useWorkspace } from "@lictory/platform/components/workspace/provider";
 import {
@@ -25,6 +28,7 @@ import {
   SettingsSection,
 } from "@lictory/platform/components/workspace/settings-section";
 import {
+  Choice,
   message,
   QueryState,
   SettingsDialog,
@@ -38,21 +42,59 @@ export function OrganizationModels() {
   const query = useSettingsQuery<{ connections: ModelConnectionView[] }>(
     "listModelConnections",
   );
+  const { organization, isAdmin, directory } = useWorkspace();
+  const user = useSessionUser();
   const [adding, setAdding] = useState(false);
-  const connections = query.data?.connections;
+  const needsModel = organization.parts.work && !directory.ai.connected;
+  const plan = useSearchParams().get("plan");
+  // The plan somebody came to sign in to comes first, then what can serve
+  // Work & Spaces while it has no model.
+  const rank = (c: ModelConnectionView) =>
+    c.id === plan ? 2 : needsModel && isAdmin && c.canServeWork ? 1 : 0;
+  const connections = query.data?.connections.toSorted(
+    (a, b) => rank(b) - rank(a),
+  );
+  const suitable = connections?.filter((c) => c.canServeWork) ?? [];
   return (
     <SettingsSection
       id="model-connections"
       icon={<KeyRound />}
       title="Model connections"
-      description="Agents on machines use a provider key or a coding plan."
+      description="Shared API keys can serve both Lictory and agents on machines."
       action={
-        <Button onClick={() => setAdding(true)}>
+        <Button
+          variant={
+            needsModel && isAdmin && suitable.length ? "secondary" : "primary"
+          }
+          onClick={() => setAdding(true)}
+        >
           <Plus aria-hidden className="size-3.5" />
           Connect a model
         </Button>
       }
     >
+      {needsModel && connections && (
+        <div className="space-y-2 border-b px-5 py-4 text-[13px]">
+          <p className="font-medium">Choose a model for Work &amp; Spaces</p>
+          <p className="text-muted-foreground">
+            {!isAdmin
+              ? "Ask an organization administrator to choose a shared model."
+              : suitable.length === 1
+                ? `You can use ${suitable[0]!.name} for Litto, reviews and agents in Lictory.`
+                : suitable.length
+                  ? "Choose a shared connection below for Litto, reviews and agents in Lictory."
+                  : "Connect a provider key for the organization. Personal keys and coding plans can’t be shared with Litto."}
+          </p>
+          {user.instanceAdmin && !suitable.length && (
+            <Button
+              variant="secondary"
+              render={<Link href={paths.admin("ai")} />}
+            >
+              Set up the installation model
+            </Button>
+          )}
+        </div>
+      )}
       {!connections ? (
         <QueryState query={query} />
       ) : (
@@ -85,15 +127,15 @@ function Connection({
   connection: ModelConnectionView;
   reload: () => void;
 }) {
-  const { organization, userId } = useWorkspace();
+  const { organization, userId, isAdmin, directory } = useWorkspace();
+  const [choosing, setChoosing] = useState(false);
+  const [model, setModel] = useState(c.workModel ?? c.models[0]?.id ?? "");
   const [editing, setEditing] = useState(false);
   const [removing, setRemoving] = useState(false);
   const [error, setError] = useState<string>();
   const [checking, setChecking] = useState(false);
   const ids = { organizationId: organization.id, connectionId: c.id };
-  const signedIn = c.signIns?.some(
-    (s) => s.state === "signed_in" && !s.leaving,
-  );
+  const signedIn = c.signedIn;
   const blocked = !!c.agents.length && !!c.settings;
   async function check() {
     setChecking(true);
@@ -117,7 +159,11 @@ function Connection({
         <div className="min-w-0 flex-1 basis-52">
           <div className="flex flex-wrap items-center gap-2">
             <span className="font-medium">{c.name}</span>
-            {!c.enabled ? (
+            {c.installation ? (
+              <StatusChip tone={c.enabled ? "success" : "neutral"}>
+                {c.enabled ? "Available on machines" : "In Lictory only"}
+              </StatusChip>
+            ) : !c.enabled ? (
               <StatusChip>Off</StatusChip>
             ) : c.problem ? (
               <StatusChip tone="danger" icon={<CircleAlert />}>
@@ -133,11 +179,13 @@ function Connection({
           </div>
           <div className="mt-1 text-xs text-muted-foreground">
             {[
-              c.owner
-                ? c.owner.id === userId
-                  ? "Personal · Only you"
-                  : "Personal · " + c.owner.name
-                : "Organization",
+              c.installation
+                ? "Provided by this installation"
+                : c.owner
+                  ? c.owner.id === userId
+                    ? "Personal · Only you"
+                    : "Personal · " + c.owner.name
+                  : "Organization",
               c.providerLabel !== c.name && c.providerLabel,
             ]
               .filter(Boolean)
@@ -179,6 +227,57 @@ function Connection({
         </div>
       </div>
       <InlineError>{error ?? c.problem ?? undefined}</InlineError>
+      {c.workModel && (
+        <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-xs">
+          <Check className="size-3.5" aria-hidden />
+          <span>Used by Litto and Work &amp; Spaces</span>
+          <span className="text-muted-foreground">{c.workModel}</span>
+        </div>
+      )}
+      {isAdmin && c.canServeWork && (!c.workModel || c.models.length > 1) && (
+        <Button
+          size="sm"
+          variant={
+            organization.parts.work && !directory.ai.connected
+              ? "primary"
+              : "secondary"
+          }
+          onClick={() => {
+            setModel(c.workModel ?? c.models[0]?.id ?? "");
+            setChoosing(true);
+          }}
+        >
+          {c.workModel
+            ? "Change model for Work & Spaces"
+            : "Use for Litto and Work & Spaces"}
+        </Button>
+      )}
+      {choosing && (
+        <SettingsDialog
+          title="Choose a model for Work & Spaces"
+          action="Use model"
+          onClose={() => setChoosing(false)}
+          save={async () => {
+            await callCapability("chooseWorkModel", { ...ids, model });
+            setChoosing(false);
+            reload();
+          }}
+        >
+          <p>
+            Litto, reviews, summaries and agents in Lictory will send requests
+            to {c.name}.
+          </p>
+          <Choice
+            label="Model"
+            value={model}
+            options={c.models.map((m) => ({
+              value: m.id,
+              label: m.label ?? m.id,
+            }))}
+            onChange={setModel}
+          />
+        </SettingsDialog>
+      )}
       {c.models.length > 0 && (
         <details>
           <summary className="cursor-pointer rounded-sm text-xs font-medium focus-ring outline-none">
@@ -205,7 +304,7 @@ function Connection({
           ))}
         </details>
       )}
-      {c.signIns && (
+      {organization.parts.factory && c.signIns && (
         <PlanMachines connection={c} machines={c.signIns} reload={reload} />
       )}
       {editing && (
@@ -271,6 +370,7 @@ function PlanMachines({
   reload: () => void;
 }) {
   const { organization } = useWorkspace();
+  const selected = useSearchParams().get("machine");
   const [terminal, setTerminal] = useState<{ path: string; machine: string }>();
   const [starting, setStarting] = useState(false);
   async function begin(machine: PlanSignInView) {
@@ -328,46 +428,63 @@ function PlanMachines({
           )}
         </p>
       )}
-      {machines.map((m) => (
-        <div
-          key={m.runnerId}
-          className="flex flex-wrap items-center justify-between gap-2 border-t py-2"
-        >
-          <div>
-            <span className="font-medium">{m.machine}</span>
-            <div className="text-xs text-muted-foreground">
-              {m.leaving ? "Signing out" : states[m.state]}
-              {m.account && " · " + m.account}
-              {m.until && " · Until " + absoluteTime(m.until)}
+      {machines
+        .toSorted(
+          (a, b) =>
+            Number(b.runnerId === selected) - Number(a.runnerId === selected),
+        )
+        .map((m) => (
+          <div
+            key={m.runnerId}
+            className="flex flex-wrap items-center justify-between gap-2 border-t py-2"
+          >
+            <div>
+              <span className="font-medium">{m.machine}</span>
+              <div className="text-xs text-muted-foreground">
+                {m.leaving ? "Signing out" : states[m.state]}
+                {m.account && " · " + m.account}
+                {m.until && " · Until " + absoluteTime(m.until)}
+              </div>
+              {m.problem && <p className="text-xs text-warning">{m.problem}</p>}
             </div>
-            {m.problem && <p className="text-xs text-warning">{m.problem}</p>}
+            {connection.settings &&
+              connection.enabled &&
+              !m.leaving &&
+              (m.state === "none" || m.state === "ended") && (
+                <Button
+                  size="sm"
+                  variant="secondary"
+                  disabled={starting}
+                  onClick={() => begin(m)}
+                >
+                  Sign in
+                </Button>
+              )}
+            {!m.leaving &&
+              (m.state === "signed_in" || m.state === "checking") &&
+              connection.steps.includes("sign_out") && (
+                <Button
+                  variant="secondary"
+                  size="sm"
+                  onClick={() => setLeaving(m)}
+                >
+                  Sign out
+                </Button>
+              )}
           </div>
-          {connection.settings &&
-            connection.enabled &&
-            !m.leaving &&
-            (m.state === "none" || m.state === "ended") && (
-              <Button
-                size="sm"
-                variant="secondary"
-                disabled={starting}
-                onClick={() => begin(m)}
-              >
-                Sign in
-              </Button>
-            )}
-          {!m.leaving &&
-            (m.state === "signed_in" || m.state === "checking") &&
-            connection.steps.includes("sign_out") && (
-              <Button
-                variant="secondary"
-                size="sm"
-                onClick={() => setLeaving(m)}
-              >
-                Sign out
-              </Button>
-            )}
-        </div>
-      ))}
+        ))}
+      {connection.settings &&
+        connection.enabled &&
+        machines.some(
+          (m) => !m.leaving && (m.state === "none" || m.state === "ended"),
+        ) && (
+          <CommandBlock
+            label="Or run on the machine"
+            copyLabel="Copy sign-in command"
+          >
+            {`sudo lictory-machine sign-in ${/^[a-zA-Z0-9 ._-]+$/.test(connection.name) ? "'" + connection.name + "'" : connection.id}`}
+          </CommandBlock>
+        )}
       {terminal && connection.codingTool && (
         <Dialog
           title={`Sign in to ${connection.name} on ${terminal.machine}`}

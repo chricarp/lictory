@@ -15,6 +15,7 @@
 #
 # Variables:
 #   LICTORY_VERSION         a release such as 0.24.0 (default: the newest stable)
+#   LICTORY_TRY_PROJECT     isolated project name, e.g. lictory-try-demo
 #   LICTORY_TRY_DIR         where the trial lives (default ~/lictory-try)
 #   LICTORY_TRY_PORT        port of http://localhost (default 80, else 8080…)
 #   LICTORY_TRY_MAIL_PORT   port of the Mailpit inbox (default 8025, else 8026…)
@@ -22,7 +23,7 @@
 #   LICTORY_ADMIN_PASSWORD  their password (default: generated and printed)
 #   LICTORY_ORGANIZATION    the organization they own (default Evaluation)
 #   LICTORY_REPOSITORY / LICTORY_IMAGE_REGISTRY  a fork's releases and images
-# The Compose project is always lictory-try (COMPOSE_PROJECT_NAME is ignored).
+# COMPOSE_PROJECT_NAME is ignored.
 set -eu
 
 # Everything runs from main, so a truncated download executes nothing.
@@ -31,6 +32,8 @@ main() {
   registry="${LICTORY_IMAGE_REGISTRY:-ghcr.io/chricarp}"
   version="${LICTORY_VERSION:-}"
   dir="${LICTORY_TRY_DIR:-$HOME/lictory-try}"
+  project=${LICTORY_TRY_PROJECT:-lictory-try}
+  printf '%s' "$project" | grep -Eq '^lictory-try(-[a-z0-9-]{1,18})?$' || usage_fail "Choose lictory-try or lictory-try- followed by up to 18 lowercase letters or digits."
   admin_email="${LICTORY_ADMIN_EMAIL:-admin@example.com}"
   organization="${LICTORY_ORGANIZATION:-Evaluation}"
   case "${1:-}" in -h | --help) usage; return 0 ;; esac
@@ -45,15 +48,25 @@ main() {
   mkdir -p "$dir/postgres"
   dir=$(cd "$dir" && pwd)
   cd "$dir"
+  if [ -f .project ]; then
+    [ "$(cat .project)" = "$project" ] || fail "Use this folder’s original LICTORY_TRY_PROJECT."
+  elif [ -f .env ] && [ "$project" != lictory-try ]; then
+    fail "Choose an empty LICTORY_TRY_DIR for a separate trial."
+  fi
+  printf '%s\n' "$project" >.project
   log="$dir/try.log"
   : >"$log"
 
+  say "Docker stores the server, database and machine images and volumes. Allow 10 GB of free disk."
+  say "Settings and sign-in details go in $dir. Only the machine controls Docker."
   fetch_release
   extract_bundle
   configure
   isolate_settings
+  write_controls
   start_services
   create_administrator
+  start_machine
   summary
 }
 
@@ -83,8 +96,8 @@ check_docker() {
   esac
   memory=$(docker info --format '{{.MemTotal}}' 2>/dev/null || echo 0)
   case "$memory" in '' | *[!0-9]*) memory=0 ;; esac
-  if [ "$memory" -gt 0 ] && [ "$memory" -lt 3000000000 ]; then
-    say "Warning: Docker has $((memory / 1048576)) MB of memory; Lictory needs about 2 GB. Give Docker more in Docker Desktop's Settings > Resources if services restart."
+  if [ "$memory" -gt 0 ] && [ "$memory" -lt 6000000000 ]; then
+    say "Warning: Docker has $((memory / 1048576)) MB of memory; Allow about 2 GB for Lictory plus 4 GB for a running agent. Give Docker more in Docker Desktop's Settings > Resources if services restart."
   fi
 }
 
@@ -112,6 +125,8 @@ fetch_release() {
       LICTORY_VERSION) pattern='^[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.-]+)?$' ;;
       LICTORY_GIT_SHA) pattern='^[0-9a-f]{40}$' ;;
       LICTORY_CHANNEL) pattern='^(stable|nightly)$' ;;
+      MACHINE_IMAGE)
+        pattern="^$(printf '%s' "$registry" | sed 's/[.]/\\./g')/lictory-machine@sha256:[0-9a-f]{64}\$" ;;
       API_IMAGE | MARKETING_IMAGE | PROXY_IMAGE | MIGRATE_IMAGE | OPS_IMAGE)
         pattern="^$(printf '%s' "$registry" | sed 's/[.]/\\./g')/lictory-[a-z]+@sha256:[0-9a-f]{64}\$" ;;
       *) fail "The release file has an unexpected line ($key); nothing was started." ;;
@@ -140,6 +155,8 @@ extract_bundle() {
     return 0
   fi
   step "Downloading the release's deployment files"
+  present=false
+  if docker image inspect "$ops" >/dev/null 2>&1; then present=true; fi
   docker pull -q "$ops" >>"$log" 2>&1 || fail_with_log "Could not pull $ops."
   container=$(docker create "$ops") || fail "Could not read $ops."
   if docker cp "$container:/opt/lictory/deploy/compose.production.yaml" "$dir/compose.yaml.new" >>"$log" 2>&1 &&
@@ -155,9 +172,8 @@ extract_bundle() {
   chmod 0755 "$dir/postgres"
   chmod 0644 "$dir/postgres/10-lictory-roles.sh" "$dir/compose.yaml"
   printf '%s\n' "$ops" >"$dir/.bundle"
-  # Only its files are needed (backups are not part of a trial); removing
-  # the trial's images then leaves nothing behind.
-  docker image rm "$ops" >>"$log" 2>&1 || true
+  # Keep a copy that was already here before this trial.
+  [ "$present" = true ] || docker image rm "$ops" >>"$log" 2>&1 || true
   done_step
 }
 
@@ -266,7 +282,7 @@ EOF
 # HTTP_PORT, or LICTORY_VERSION (which also names the stack's version) set to
 # choose a release, would silently replace the trial's settings.
 # Compose's own variables would also choose another project, other files or
-# another .env; the project is always lictory-try, so no command here, and
+# another .env. We set the project explicitly so no command here, and
 # none it prints, can reach another Compose project.
 isolate_settings() {
   while IFS= read -r line; do
@@ -275,14 +291,14 @@ isolate_settings() {
     unset "$key"
   done <"$dir/.env"
   unset COMPOSE_FILE COMPOSE_PROFILES COMPOSE_ENV_FILES COMPOSE_PATH_SEPARATOR
-  COMPOSE_PROJECT_NAME=lictory-try
+  COMPOSE_PROJECT_NAME=$project
   export COMPOSE_PROJECT_NAME
 }
 
 # The order of a server deployment (deploy/deploy.sh): database, migrations,
 # zero-cache's initial sync, the grants on its tables, then the services.
 start_services() {
-  step "Downloading images (the first run needs about 3 GB of disk)"
+  step "Downloading the server images"
   docker compose pull --quiet >>"$log" 2>&1 || fail_with_log "Could not download the images."
   done_step
   step "Starting PostgreSQL and Mailpit"
@@ -309,7 +325,7 @@ start_services() {
     failing=$(docker compose ps -a --format '{{.Service}} {{.State}} {{.Health}}' api worker collaboration proxy 2>/dev/null |
       awk '$2 != "running" || ($3 != "" && $3 != "healthy") { print $1; exit }' || true)
     [ -z "$failing" ] || docker compose logs --no-color --no-log-prefix --tail 25 "$failing" >>"$log" 2>&1 || true
-    fail_with_log "${failing:-A service} did not start. Logs: cd '$dir' && docker compose -p lictory-try logs ${failing:-}"
+    fail_with_log "${failing:-A service} did not start. Logs: cd '$dir' && docker compose -p $project logs ${failing:-}"
   fi
   ready=false
   for _ in $(seq 1 90); do
@@ -319,7 +335,7 @@ start_services() {
     fi
     sleep 2
   done
-  [ "$ready" = true ] || fail_with_log "$url/readyz did not answer. Logs: cd '$dir' && docker compose -p lictory-try logs api proxy"
+  [ "$ready" = true ] || fail_with_log "$url/readyz did not answer. Logs: cd '$dir' && docker compose -p $project logs api proxy"
   done_step
 }
 
@@ -333,7 +349,7 @@ wait_for_replication() {
     [ "$caught" = t ] && return 0
     sleep 3
   done
-  fail_with_log "zero-cache has not replicated the migration after 10 minutes. Logs: cd '$dir' && docker compose -p lictory-try logs zero-cache"
+  fail_with_log "zero-cache has not replicated the migration after 10 minutes. Logs: cd '$dir' && docker compose -p $project logs zero-cache"
 }
 psql_admin() {
   docker compose exec -T postgres psql -X -A -t -v ON_ERROR_STOP=1 -U postgres \
@@ -362,15 +378,21 @@ create_administrator() {
   [ -n "$password" ] || password=$(secret | cut -c1-20)
   step "Creating the first administrator"
   status=0
+  set --
+  if [ -n "$(value_of "$dir/release.env" MACHINE_IMAGE)" ]; then set -- --trial; fi
+  (umask 077; : >"$dir/.admin-output")
   printf '%s\n' "$password" | docker compose exec -T api node apps/api/dist/admin.js setup \
     --organization "$organization" --name "Lictory Admin" --email "$admin_email" \
-    --password-stdin --json >"$dir/.admin-output" 2>>"$log" || status=$?
+    --password-stdin --json "$@" >"$dir/.admin-output" 2>>"$log" || status=$?
   case "$status" in
     0)
       (
         umask 077
         printf 'EMAIL=%s\nPASSWORD=%s\n' "$admin_email" "$password" >"$credentials"
       )
+      if [ "$#" -gt 0 ]; then
+        (umask 077; sed -n 's/.*"machineToken":"\(lrt_[A-Za-z0-9_-]*\)".*/\1/p' "$dir/.admin-output" >"$dir/.join")
+      fi
       created=true
       ;;
     3) created=false ;;
@@ -382,6 +404,28 @@ create_administrator() {
   esac
   rm -f "$dir/.admin-output"
   if [ "$created" = true ]; then done_step; else printf 'already there\n'; fi
+}
+
+# Older releases have no Docker machine. Do not silently add one to an
+# existing organization whose administrator never requested it.
+start_machine() {
+  [ -n "$(value_of "$dir/release.env" MACHINE_IMAGE)" ] || return 0
+  if [ ! -s "$dir/.join" ] && [ ! -f "$dir/docker.sh" ]; then
+    say "To add a machine, open Machines and choose This computer (Docker)."
+    return
+  fi
+  step "Getting the machine and engine images and connecting this computer"
+  curl -fsS -o "$dir/docker.sh.new" "$url/api/machine/docker.sh" || fail_with_log "Could not load the machine installer."
+  mv "$dir/docker.sh.new" "$dir/docker.sh"
+  export LICTORY_MACHINE_CONTAINER="$project-machine" LICTORY_MACHINE_URL=http://api:3002 LICTORY_MACHINE_NETWORK="${project}_egress"
+  export LICTORY_MACHINE_SLOTS=1 LICTORY_MACHINE_NAME="This computer"
+  if [ -s "$dir/.join" ]; then
+    sh "$dir/docker.sh" --token-stdin <"$dir/.join" || fail "Machine setup failed. Run try.sh again to retry."
+    rm -f "$dir/.join"
+  else
+    sh "$dir/docker.sh" --update || fail "Machine update failed. Run try.sh again to retry."
+  fi
+  done_step
 }
 
 summary() {
@@ -398,9 +442,9 @@ summary() {
   say "  Email inbox    http://localhost:$mail_port   (Mailpit: invitations and every other email)"
   say "                 user lictory, password $mail_password"
   say "  Admin console  $url/admin   (after your first sign-in, where you choose your handle)"
-  say "  AI model       $url/admin/ai   (connect one before anything else: a cloud key, or Ollama on this computer)"
+  say "  Factory        Connect a model in Organization settings > Models and start a task."
+  say "  Work & Spaces  Turn it on in Organization settings > General. It can use the same model."
   say ""
-  write_controls
   say "  Stop           '$dir/trial' stop"
   say "  Start again    run this command again"
   say "  Remove         '$dir/trial' remove"
@@ -419,13 +463,19 @@ write_controls() {
 set -eu
 cd "$(dirname "$0")"
 dir=$(pwd)
+project=$(cat .project)
+export LICTORY_MACHINE_CONTAINER="$project-machine"
 compose() {
   env -u COMPOSE_FILE -u COMPOSE_PROFILES -u COMPOSE_ENV_FILES -u COMPOSE_PATH_SEPARATOR \
-    docker compose -p lictory-try "$@"
+    docker compose -p "$project" "$@"
 }
 case "${1:-}" in
-  stop) compose stop ;;
-  remove) compose down --volumes --rmi all && cd .. && rm -rf "$dir" ;;
+  stop)
+    if [ -f docker.sh ]; then sh docker.sh --stop; fi
+    compose stop ;;
+  remove)
+    if [ -f docker.sh ]; then sh docker.sh --remove; fi
+    compose down --volumes && cd .. && rm -rf "$dir" ;;
   *)
     echo "Usage: $0 stop|remove   (start it again with try.sh)" >&2
     exit 64
@@ -487,6 +537,7 @@ stays. NOT FOR PRODUCTION: servers use get.sh and `lictory install`.
 
 Settings are environment variables (curl … | LICTORY_TRY_PORT=8080 sh):
   LICTORY_VERSION         a release such as 0.24.0 (default: the newest stable)
+  LICTORY_TRY_PROJECT     isolated project name, e.g. lictory-try-demo
   LICTORY_TRY_DIR         where the trial lives (default ~/lictory-try)
   LICTORY_TRY_PORT        port of http://localhost (default 80, else 8080…)
   LICTORY_TRY_MAIL_PORT   port of the Mailpit inbox (default 8025, else 8026…)

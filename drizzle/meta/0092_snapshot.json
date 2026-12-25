@@ -1,5 +1,5 @@
 {
-  "id": "527a2f0e-4d75-4848-9278-2a7599bc1bb5",
+  "id": "8d66d91e-fa07-42d1-962e-aa7cc861ff3a",
   "prevId": "62065c30-e4f1-4d8d-b362-2441d61e33d3",
   "version": "7",
   "dialect": "postgresql",
@@ -8859,6 +8859,13 @@
           "notNull": true,
           "default": "'{}'::jsonb"
         },
+        "machines": {
+          "name": "machines",
+          "type": "boolean",
+          "primaryKey": false,
+          "notNull": true,
+          "default": false
+        },
         "secrets": {
           "name": "secrets",
           "type": "text",
@@ -14609,23 +14616,30 @@
           "primaryKey": false,
           "notNull": false
         },
+        "purpose": {
+          "name": "purpose",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "'machine'"
+        },
         "agent_id": {
           "name": "agent_id",
           "type": "text",
           "primaryKey": false,
-          "notNull": true
+          "notNull": false
         },
         "session_id": {
           "name": "session_id",
           "type": "text",
           "primaryKey": false,
-          "notNull": true
+          "notNull": false
         },
         "attempt_id": {
           "name": "attempt_id",
           "type": "text",
           "primaryKey": false,
-          "notNull": true
+          "notNull": false
         },
         "participant_id": {
           "name": "participant_id",
@@ -14802,6 +14816,12 @@
           "primaryKey": false,
           "notNull": true
         },
+        "work_model": {
+          "name": "work_model",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
         "enabled": {
           "name": "enabled",
           "type": "boolean",
@@ -14849,6 +14869,22 @@
         }
       },
       "indexes": {
+        "model_connection_work_idx": {
+          "name": "model_connection_work_idx",
+          "columns": [
+            {
+              "expression": "organization_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": true,
+          "where": "\"model_connection\".\"work_model\" is not null",
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        },
         "model_connection_name_idx": {
           "name": "model_connection_name_idx",
           "columns": [
@@ -14905,6 +14941,10 @@
       "uniqueConstraints": {},
       "policies": {},
       "checkConstraints": {
+        "model_connection_work_shared": {
+          "name": "model_connection_work_shared",
+          "value": "\"model_connection\".\"work_model\" is null or (\"model_connection\".\"enabled\" and \"model_connection\".\"owner_id\" is null and \"model_connection\".\"removed_at\" is null and \"model_connection\".\"secret\" is not null and \"model_connection\".\"provider\" not in ('plan', 'tool-token'))"
+        },
         "model_connection_name_present": {
           "name": "model_connection_name_present",
           "value": "length(trim(\"model_connection\".\"name\")) > 0"
@@ -14938,17 +14978,24 @@
           "primaryKey": false,
           "notNull": false
         },
+        "purpose": {
+          "name": "purpose",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "'machine'"
+        },
         "agent_id": {
           "name": "agent_id",
           "type": "text",
           "primaryKey": false,
-          "notNull": true
+          "notNull": false
         },
         "session_id": {
           "name": "session_id",
           "type": "text",
           "primaryKey": false,
-          "notNull": true
+          "notNull": false
         },
         "attempt_id": {
           "name": "attempt_id",
@@ -15112,7 +15159,7 @@
       "checkConstraints": {
         "usage_record_source": {
           "name": "usage_record_source",
-          "value": "\"usage_record\".\"source\" in ('gateway', 'harness')"
+          "value": "\"usage_record\".\"source\" in ('gateway', 'harness', 'lictory')"
         }
       },
       "isRLSEnabled": false
@@ -15139,11 +15186,18 @@
           "primaryKey": false,
           "notNull": false
         },
+        "purpose": {
+          "name": "purpose",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "'machine'"
+        },
         "agent_id": {
           "name": "agent_id",
           "type": "text",
           "primaryKey": false,
-          "notNull": true
+          "notNull": false
         },
         "requested_by_id": {
           "name": "requested_by_id",
@@ -15241,6 +15295,7 @@
           "columns": [
             "organization_id",
             "day",
+            "purpose",
             "project_id",
             "agent_id",
             "requested_by_id",
@@ -15532,15 +15587,6 @@
           "columnsFrom": ["owner_id"],
           "columnsTo": ["id"],
           "onDelete": "no action",
-          "onUpdate": "no action"
-        },
-        "agent_model_connection_id_model_connection_id_fk": {
-          "name": "agent_model_connection_id_model_connection_id_fk",
-          "tableFrom": "agent",
-          "tableTo": "model_connection",
-          "columnsFrom": ["model_connection_id"],
-          "columnsTo": ["id"],
-          "onDelete": "set null",
           "onUpdate": "no action"
         },
         "agent_default_runner_id_runner_id_fk": {
@@ -16560,12 +16606,6 @@
         "result_summary": {
           "name": "result_summary",
           "type": "text",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "usage": {
-          "name": "usage",
-          "type": "jsonb",
           "primaryKey": false,
           "notNull": false
         },
@@ -18369,85 +18409,6 @@
       },
       "isRLSEnabled": false
     },
-    "public.code_bundle": {
-      "name": "code_bundle",
-      "schema": "",
-      "columns": {
-        "organization_id": {
-          "name": "organization_id",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "repository_id": {
-          "name": "repository_id",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "head": {
-          "name": "head",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "base": {
-          "name": "base",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "bundle": {
-          "name": "bundle",
-          "type": "bytea",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "files": {
-          "name": "files",
-          "type": "jsonb",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "passed": {
-          "name": "passed",
-          "type": "boolean",
-          "primaryKey": false,
-          "notNull": true
-        }
-      },
-      "indexes": {},
-      "foreignKeys": {
-        "code_bundle_organization_id_organization_id_fk": {
-          "name": "code_bundle_organization_id_organization_id_fk",
-          "tableFrom": "code_bundle",
-          "tableTo": "organization",
-          "columnsFrom": ["organization_id"],
-          "columnsTo": ["id"],
-          "onDelete": "cascade",
-          "onUpdate": "no action"
-        },
-        "code_bundle_organization_id_repository_id_code_repository_organization_id_id_fk": {
-          "name": "code_bundle_organization_id_repository_id_code_repository_organization_id_id_fk",
-          "tableFrom": "code_bundle",
-          "tableTo": "code_repository",
-          "columnsFrom": ["organization_id", "repository_id"],
-          "columnsTo": ["organization_id", "id"],
-          "onDelete": "cascade",
-          "onUpdate": "no action"
-        }
-      },
-      "compositePrimaryKeys": {
-        "code_bundle_organization_id_repository_id_head_pk": {
-          "name": "code_bundle_organization_id_repository_id_head_pk",
-          "columns": ["organization_id", "repository_id", "head"]
-        }
-      },
-      "uniqueConstraints": {},
-      "policies": {},
-      "checkConstraints": {},
-      "isRLSEnabled": false
-    },
     "public.coding_agent_version": {
       "name": "coding_agent_version",
       "schema": "",
@@ -18681,15 +18642,6 @@
           "tableFrom": "gateway_key",
           "tableTo": "session_attempt",
           "columnsFrom": ["attempt_id"],
-          "columnsTo": ["id"],
-          "onDelete": "cascade",
-          "onUpdate": "no action"
-        },
-        "gateway_key_connection_id_model_connection_id_fk": {
-          "name": "gateway_key_connection_id_model_connection_id_fk",
-          "tableFrom": "gateway_key",
-          "tableTo": "model_connection",
-          "columnsFrom": ["connection_id"],
           "columnsTo": ["id"],
           "onDelete": "cascade",
           "onUpdate": "no action"
@@ -19294,6 +19246,12 @@
           "primaryKey": false,
           "notNull": true,
           "default": "'{}'"
+        },
+        "reported_usage": {
+          "name": "reported_usage",
+          "type": "jsonb",
+          "primaryKey": false,
+          "notNull": false
         },
         "connection_id": {
           "name": "connection_id",
@@ -23077,7 +23035,7 @@
           "name": "connection_id",
           "type": "text",
           "primaryKey": false,
-          "notNull": false
+          "notNull": true
         },
         "external_id": {
           "name": "external_id",
@@ -23885,7 +23843,7 @@
           "name": "connection_id",
           "type": "text",
           "primaryKey": false,
-          "notNull": false
+          "notNull": true
         },
         "repository_id": {
           "name": "repository_id",

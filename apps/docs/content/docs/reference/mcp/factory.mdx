@@ -233,15 +233,15 @@ A project's Definition of Done (what must be true before work is Done; Lictory's
 
 Only inside a machine session allowed to start tasks. Create a sub-item in this project and start an agent the original requester may use on its own branch. Start from the last saved work or the base branch. By default the lead merges the result and opens the only pull request. Reuse mutationId to retry.
 
-| Field            | Type                | Required | Description                                           |
-| ---------------- | ------------------- | -------- | ----------------------------------------------------- |
-| `organizationId` | string              | Yes      | Exact organization id or slug from listOrganizations. |
-| `agentId`        | string              | Yes      | Agent id (see listAgents).                            |
-| `prompt`         | string              | Yes      |                                                       |
-| `title`          | string              |          |                                                       |
-| `from`           | `"saved"`, `"base"` |          |                                                       |
-| `pullRequest`    | boolean             |          |                                                       |
-| `mutationId`     | id                  |          |                                                       |
+| Field            | Type                | Required | Description                                                                                               |
+| ---------------- | ------------------- | -------- | --------------------------------------------------------------------------------------------------------- |
+| `organizationId` | string              | Yes      | Exact organization id or slug from listOrganizations.                                                     |
+| `agentId`        | string              | Yes      | Agent id (see listAgents).                                                                                |
+| `prompt`         | string              | Yes      | The whole task: goal, limits and how to check the result. The other agent does not see this conversation. |
+| `title`          | string              |          | Name of the sub-item. Without it, the prompt names it.                                                    |
+| `from`           | `"saved"`, `"base"` |          | saved: start from this session's last saved work. base: start from the project's base branch.             |
+| `pullRequest`    | boolean             |          | true: the task opens its own pull request. false: you merge its branch into your work.                    |
+| `mutationId`     | id                  |          | Your own id for this request. Send the same one again to retry without starting a second task.            |
 
 ```json title="startAgentTask arguments"
 {
@@ -274,11 +274,11 @@ Inside a lead session, list its direct tasks with state, summary, change, branch
 
 Inside a lead session, wait for all open tasks or the next one to finish, fail or stop. If waiting, end this turn now. Lictory saves the conversation, releases the machine and resumes with results and branches at completion or the deadline.
 
-| Field            | Type              | Required | Description                                           |
-| ---------------- | ----------------- | -------- | ----------------------------------------------------- |
-| `organizationId` | string            | Yes      | Exact organization id or slug from listOrganizations. |
-| `mode`           | `"all"`, `"next"` |          |                                                       |
-| `timeoutSeconds` | integer           |          |                                                       |
+| Field            | Type              | Required | Description                                                           |
+| ---------------- | ----------------- | -------- | --------------------------------------------------------------------- |
+| `organizationId` | string            | Yes      | Exact organization id or slug from listOrganizations.                 |
+| `mode`           | `"all"`, `"next"` |          | all: wait until every open task ends. next: wait until one more ends. |
+| `timeoutSeconds` | integer           |          | Resume after this many seconds even if tasks still run.               |
 
 ```json title="waitForAgentTasks arguments"
 {
@@ -471,24 +471,6 @@ One agent session with its pending approval requests and its latest events (mess
 {
   "organizationId": "acme",
   "sessionId": "09724085-1664-4183-a554-bacab2816579"
-}
-```
-
-### `getAgentUsage`
-
-**Get agent usage.** Query (read tokens too)
-
-What an agent's sessions of the last 7 days consumed, as their harnesses reported it: input tokens (cached input included), output tokens, turns, and a cost only when the harness priced every run. `sessions` counts every session in the window, `reported` those whose harness reported usage.
-
-| Field            | Type   | Required | Description                                           |
-| ---------------- | ------ | -------- | ----------------------------------------------------- |
-| `organizationId` | string | Yes      | Exact organization id or slug from listOrganizations. |
-| `agentId`        | string | Yes      | Agent id (see listAgents).                            |
-
-```json title="getAgentUsage arguments"
-{
-  "organizationId": "acme",
-  "agentId": "c62cefd9-9018-4d1b-aa0f-9381d6549ff6"
 }
 ```
 
@@ -762,7 +744,7 @@ Send an agent's work back with what should change. Name the pull request, the wo
 
 **Answer agent approval request.** Command · no retry key: read before repeating · **a person's decision**: refused to agents (the person decides in The approval card in the session's thread, Home or Factory)
 
-Answer what an agent session asked. A request that names its action (a tool and its input) is a permission: approve or deny it. One that names none is a question: answer it in words (decision answer, with the note) or deny it; it cannot be approved. A person's decision: only the person who started the session or the agent's owner, never an agent. Approve or deny what the agent asked for while the agent session is running or waiting.
+Answer what an agent session asked. A request that names its action (a tool and its input) is a permission: approve or deny it. One that names none is a question: answer it in words (decision answer, with the note) or deny it; it cannot be approved. A person's decision: only the person who started the session or the agent's owner, never an agent. Approve or deny what the agent asked for while the agent session is queued, running or waiting.
 
 | Field            | Type                              | Required | Description                                                                     |
 | ---------------- | --------------------------------- | -------- | ------------------------------------------------------------------------------- |

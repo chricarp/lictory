@@ -1,3 +1,4 @@
+import { Switch } from "@lictory/ui/switch";
 import { useId, useState, type ReactNode } from "react";
 import { Textarea } from "@ui-sdk/react/textarea";
 import {
@@ -36,6 +37,7 @@ import {
   Choice,
   Field,
   QueryState,
+  message,
   SettingsDialog,
   useSettingsQuery,
 } from "./factory-fields";
@@ -55,6 +57,8 @@ export function ProjectEnvironmentSettings({
   projectId: string;
 }) {
   const { organization } = useWorkspace();
+  const [changing, setChanging] = useState(false);
+  const [problem, setProblem] = useState<string>();
   const [chosen, setChosen] = useState<string>();
   const query = useSettingsQuery<Result>("getProjectEnvironment", {
     projectId,
@@ -148,6 +152,41 @@ export function ProjectEnvironmentSettings({
             </div>
           ))}
         </SettingsList>
+        {id === "secret" && (
+          <SettingsBody>
+            <div className="flex items-center justify-between gap-3">
+              <p className="text-[13px] font-medium">
+                Allow on personal machines
+              </p>
+              <Switch
+                aria-label="Allow on personal machines"
+                checked={e?.allowPersonalMachines ?? false}
+                disabled={changing}
+                onCheckedChange={async (allowed) => {
+                  setChanging(true);
+                  setProblem(undefined);
+                  try {
+                    await callCapability("updateProjectEnvironment", {
+                      ...ids,
+                      allowPersonalMachines: allowed,
+                    });
+                    query.reload();
+                  } catch (error) {
+                    setProblem(message(error));
+                  } finally {
+                    setChanging(false);
+                  }
+                }}
+              />
+            </div>
+            <p className="mt-1 text-xs text-muted-foreground">
+              Applies to every repository in this project. Anyone who controls a
+              personal machine can read the secrets it receives, including setup
+              secrets.
+            </p>
+            <InlineError>{problem}</InlineError>
+          </SettingsBody>
+        )}
       </SettingsSection>
     );
   }

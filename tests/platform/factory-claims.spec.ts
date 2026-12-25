@@ -14,6 +14,7 @@ import {
   withDb,
 } from "../helpers/seed";
 import { clientAddress } from "../helpers/client-address";
+import { seedModels } from "../helpers/model-settings";
 import { createAgent } from "@lictory/core/factory/agents";
 
 // The factory loop as a team meets it (docs/internals/claims.md): an
@@ -305,6 +306,7 @@ test("an item opened right after the dispatcher claims it shows the claim and it
     workItemId: storyId,
     baseRevisionId: revision.id,
   });
+  await seedModels(seeded, "anthropic-messages");
   await signIn(page, ada.email);
   // The policy checks its agents through the Factory's directory.
   await withDb(async (db) => {

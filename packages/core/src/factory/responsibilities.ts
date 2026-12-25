@@ -11,7 +11,7 @@ import {
   sql,
 } from "drizzle-orm";
 import * as s from "@lictory/core/db/schema";
-import { agentsMayWork } from "@lictory/core/domain/parts";
+import { agentsMayWork, requirePart } from "@lictory/core/domain/parts";
 import {
   describeTrigger,
   RESPONSIBILITY_DEFAULT_PER_HOUR,
@@ -27,7 +27,7 @@ import {
   responsibilityState,
 } from "@lictory/core/contracts/state-machines";
 import { readChannelAccess } from "@lictory/core/channels/access";
-import { aiConfigured } from "@lictory/core/domain/ai";
+import { modelForWork } from "@lictory/core/gateway/models";
 import { recordAuditEvent } from "@lictory/core/domain/audit";
 import { DomainError, requireStep } from "@lictory/core/domain/errors";
 import { partOn } from "@lictory/core/domain/part-filter";
@@ -174,7 +174,12 @@ function parseTrigger(trigger: unknown): ResponsibilityTrigger {
   return parsed.data;
 }
 
-async function validate(tx: Tx, agent: AgentRow, input: ResponsibilityInput) {
+async function validate(
+  tx: Tx,
+  agent: AgentRow,
+  input: ResponsibilityInput,
+  previousChannel: string | null = null,
+) {
   const organizationId = agent.organizationId;
   const title = input.title.trim();
   if (!title) throw new DomainError("validation", "Name the responsibility.");
@@ -192,6 +197,12 @@ async function validate(tx: Tx, agent: AgentRow, input: ResponsibilityInput) {
       `Keep the task under ${MAX_TASK.toLocaleString("en")} characters; link to a page for the rest.`,
     );
   const trigger = parseTrigger(input.trigger);
+  if (
+    (trigger.kind === "event" &&
+      responsibilityEventMeta[trigger.event].part === "work") ||
+    (input.reportChannelId ?? null) !== previousChannel
+  )
+    await requirePart(tx, organizationId, "work");
   const maxPerHour = input.maxPerHour ?? RESPONSIBILITY_DEFAULT_PER_HOUR;
   if (
     !Number.isInteger(maxPerHour) ||
@@ -401,7 +412,7 @@ export async function updateResponsibility(
       allowOverlap: input.allowOverlap ?? current.allowOverlap,
       maxPerHour: input.maxPerHour ?? current.maxPerHour,
     };
-    const values = await validate(tx, agent, merged);
+    const values = await validate(tx, agent, merged, current.reportChannelId);
     const changed =
       values.title !== current.title ||
       values.task !== current.task ||
@@ -773,8 +784,8 @@ async function refusalReason(
     return null;
   }
   // Every other workplace runs in Lictory, on Lictory Intelligence.
-  if (!aiConfigured())
-    return `Lictory Intelligence has no usable AI model, so ${agent.name} cannot run in Lictory. An instance administrator fixes it at /admin/ai.`;
+  if (!(await modelForWork(db, agent.organizationId)))
+    return `Lictory Intelligence has no usable AI model, so ${agent.name} cannot run in Lictory. Ask an administrator to choose one in Organization settings → Models.`;
   return null;
 }
 

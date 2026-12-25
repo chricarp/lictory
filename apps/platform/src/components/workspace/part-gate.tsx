@@ -4,7 +4,7 @@ import { partNames, type Part } from "@lictory/core/contracts/parts";
 import { paths } from "@lictory/core/lib/paths";
 import { Button } from "@lictory/ui/button";
 import { MissingState } from "@lictory/ui/status-page";
-import { Link } from "@lictory/platform/lib/navigation";
+import { Link, useRouter } from "@lictory/platform/lib/navigation";
 import { PageHeader } from "@lictory/platform/components/shell/page-header";
 import {
   useParts,
@@ -36,14 +36,20 @@ export function PartGate({
 export function PartOff({ part }: { part: Part }) {
   const { organization, isAdmin } = useWorkspace();
   const [error, setError] = useState<string>();
+  const router = useRouter();
   const turnOn = async () => {
     setError(undefined);
     try {
-      await callCapability("setOrganizationParts", {
-        organizationId: organization.id,
-        ...organization.parts,
-        [part]: true,
-      });
+      const { needsModel } = await callCapability<{ needsModel: boolean }>(
+        "setOrganizationParts",
+        {
+          organizationId: organization.id,
+          ...organization.parts,
+          [part]: true,
+        },
+      );
+      if (needsModel && part === "work")
+        router.push(paths.settings(organization.slug, "models"));
     } catch (e) {
       setError(e instanceof Error ? e.message : String(e));
     }

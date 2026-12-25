@@ -626,7 +626,7 @@ export const agentSession = stateMachine({
     },
     answerApproval: {
       does: "Approve or deny what the agent asked for",
-      from: ["running", "waiting"],
+      from: ["queued", "running", "waiting"],
       refused: (state) =>
         `This session is ${state}; nothing is waiting for an answer.`,
     },

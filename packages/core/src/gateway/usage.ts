@@ -40,7 +40,8 @@ export async function recordUsage(
   record: SpentBy &
     Spent & {
       id: string;
-      source: "gateway" | "harness";
+      source: "gateway" | "harness" | "lictory";
+      purpose?: typeof s.usageRecord.$inferSelect.purpose;
       estimated: boolean;
       // What budgets count for it when its cost is unknown.
       atMostMicroUsd: number;
@@ -55,7 +56,7 @@ export async function recordUsage(
     .values({ ...values, unpricedMicroUsd, createdAt })
     .onConflictDoNothing()
     .returning({ id: s.usageRecord.id });
-  if (!added) return false;
+  if (!added && record.source !== "harness") return false;
   const sums = {
     inputTokens: record.inputTokens,
     cachedInputTokens: record.cachedInputTokens,
@@ -67,21 +68,69 @@ export async function recordUsage(
     unpriced: Number(unpriced),
     estimated: Number(record.estimated),
   };
+  // A lost attempt may return. Reports are cumulative, and a delayed report
+  // must never roll back a newer one. Keep the original day and dimensions.
+  let bucket = { ...values, createdAt };
+  if (!added) {
+    const u = s.usageRecord;
+    const match = and(
+      eq(u.organizationId, record.organizationId),
+      eq(u.id, record.id),
+      eq(u.source, "harness"),
+    );
+    const [before] = await tx.select().from(u).where(match).for("update");
+    if (!before) return false;
+    bucket = before;
+    // Before the crew reports, the lead's provisional share can include a
+    // helper. Move that share to the helper once its own numbers arrive.
+    const delta = (next: number, prior: number) =>
+      before.estimated ? next - prior : Math.max(0, next - prior);
+    sums.inputTokens = delta(record.inputTokens, before.inputTokens);
+    sums.outputTokens = delta(record.outputTokens, before.outputTokens);
+    sums.estimated = Number(record.estimated) - Number(before.estimated);
+    sums.costMicroUsd = Math.max(
+      0,
+      sums.costMicroUsd - (before.costMicroUsd ?? 0),
+    );
+    sums.calls = 0;
+    sums.unpriced = before.costMicroUsd === null && !unpriced ? -1 : 0;
+    if (
+      !sums.inputTokens &&
+      !sums.outputTokens &&
+      !sums.costMicroUsd &&
+      !sums.unpriced &&
+      !sums.estimated
+    )
+      return false;
+    await tx
+      .update(u)
+      .set({
+        estimated: record.estimated,
+        inputTokens: before.inputTokens + sums.inputTokens,
+        outputTokens: before.outputTokens + sums.outputTokens,
+        costMicroUsd: unpriced
+          ? before.costMicroUsd
+          : (before.costMicroUsd ?? 0) + sums.costMicroUsd,
+      })
+      .where(match);
+  }
   await tx
     .insert(s.usageTotal)
     .values({
       organizationId: record.organizationId,
-      day: createdAt.toISOString().slice(0, 10),
-      projectId: record.projectId,
-      agentId: record.agentId,
-      requestedById: record.requestedById,
-      model: record.model,
+      purpose: bucket.purpose,
+      day: bucket.createdAt.toISOString().slice(0, 10),
+      projectId: bucket.projectId,
+      agentId: bucket.agentId,
+      requestedById: bucket.requestedById,
+      model: bucket.model,
       ...sums,
     })
     .onConflictDoUpdate({
       target: [
         s.usageTotal.organizationId,
         s.usageTotal.day,
+        s.usageTotal.purpose,
         s.usageTotal.projectId,
         s.usageTotal.agentId,
         s.usageTotal.requestedById,
@@ -105,10 +154,12 @@ export async function attemptUsage(
   tx: Database | Tx,
   organizationId: string,
   attemptId: string,
+  scope: "gateway" | "members" | "all" = "gateway",
 ): Promise<SessionUsage | null> {
   const [row] = await tx
     .select({
       calls: sql<number>`count(*)::int`,
+      reported: sql<boolean>`bool_or(${s.usageRecord.source}='harness')`,
       input: sql`coalesce(sum(${s.usageRecord.inputTokens}), 0)`.mapWith(
         Number,
       ),
@@ -125,35 +176,57 @@ export async function attemptUsage(
       and(
         eq(s.usageRecord.organizationId, organizationId),
         eq(s.usageRecord.attemptId, attemptId),
-        eq(s.usageRecord.source, "gateway"),
+        scope === "gateway"
+          ? eq(s.usageRecord.source, "gateway")
+          : scope === "members"
+            ? and(
+                eq(s.usageRecord.source, "harness"),
+                sql`${s.usageRecord.id} <> ${"reported:" + attemptId}`,
+              )
+            : undefined,
       ),
     );
   if (!row?.calls) return null;
   return {
     inputTokens: row.input,
     outputTokens: row.output,
-    turns: row.calls,
+    turns: row.reported ? 0 : row.calls,
     ...(row.models.length === 1 && row.models[0] && { model: row.models[0] }),
     ...(row.cost !== null && { costUsd: Number(row.cost) / 1e6 }),
   };
 }
 
 // What a coding tool says it used itself, for an attempt on a plan: no call
-// of it passed the gateway. Written once per attempt, without a cost: what a
-// plan's use is worth is the vendor's to say.
+// of it passed the gateway. Only the vendor can say what a plan's use cost.
 export async function recordReportedUsage(
   tx: Tx,
   by: Omit<SpentBy, "attemptId" | "model"> & { attemptId: string },
-  usage: SessionUsage,
-  memberId?: string,
+  usage: SessionUsage & { estimated?: boolean },
+  memberId?: string | null,
 ): Promise<void> {
-  if (!memberId && (await attemptUsage(tx, by.organizationId, by.attemptId)))
+  if (
+    memberId === undefined &&
+    (await attemptUsage(tx, by.organizationId, by.attemptId))
+  )
     return;
   const [inputTokens, outputTokens] = [
     tokenCount(usage.inputTokens),
     tokenCount(usage.outputTokens),
   ];
-  if (!inputTokens && !outputTokens) return;
+  if (!inputTokens && !outputTokens && !usage.costUsd) {
+    if (!usage.estimated) return;
+    const [prior] = await tx
+      .select({ id: s.usageRecord.id })
+      .from(s.usageRecord)
+      .where(
+        and(
+          eq(s.usageRecord.organizationId, by.organizationId),
+          eq(s.usageRecord.id, `reported:${by.attemptId}`),
+          eq(s.usageRecord.estimated, true),
+        ),
+      );
+    if (!prior) return;
+  }
   await recordUsage(tx, {
     ...by,
     id: `reported:${by.attemptId}` + (memberId ? `:${memberId}` : ""),
@@ -163,15 +236,17 @@ export async function recordReportedUsage(
     cachedInputTokens: 0,
     cacheWriteTokens: 0,
     outputTokens,
-    costMicroUsd: null,
+    costMicroUsd:
+      usage.costUsd === undefined ? null : Math.round(usage.costUsd * 1e6),
     atMostMicroUsd: 0,
-    estimated: false,
+    estimated: usage.estimated ?? false,
   });
 }
 
 // ------------------------------------------------------------- for people
 
 export const spendGroups = [
+  "purpose",
   "day",
   "project",
   "agent",
@@ -235,6 +310,7 @@ export async function getSpend(
   const bySession = group === "session" || query.sessionId !== undefined;
   const t = bySession ? s.usageRecord : s.usageTotal;
   const keys: Record<SpendGroup, SQL<string | null>> = {
+    purpose: sql`${t.purpose}`,
     day: bySession
       ? sql`(${s.usageRecord.createdAt} at time zone 'utc')::date::text`
       : sql`${s.usageTotal.day}::text`,
@@ -251,6 +327,7 @@ export async function getSpend(
       where ${s.auditEvent.organizationId}=${organizationId} and ${s.auditEvent.action}='sample.removed'
   ) then 'Daylight · Removed sample' end`;
   const labels: Record<SpendGroup, SQL<string | null>> = {
+    purpose: sql`null::text`,
     day: sql`null::text`,
     project: sql`coalesce(max(${s.project.name}), ${removedSample})`,
     agent: sql`coalesce(max(${s.agent.name}), ${removedSample})`,

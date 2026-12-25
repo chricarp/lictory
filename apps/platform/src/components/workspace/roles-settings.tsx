@@ -202,7 +202,7 @@ export function People() {
           version={invitesVersion}
         />
       )}
-      <OrganizationAgents />
+      {organization.parts.factory && <OrganizationAgents />}
     </>
   );
 }
@@ -222,7 +222,7 @@ function PendingInvitations({
   organizationId: string;
   version: number;
 }) {
-  const { directory } = useWorkspace();
+  const { directory, organization } = useWorkspace();
   const [invitations, setInvitations] = useState<PendingInvitation[]>();
   const [error, setError] = useState<string>();
   useEffect(() => {
@@ -272,16 +272,17 @@ function PendingInvitations({
                   {directory.projects.find(
                     (p) => p.id === i.placement?.projectId,
                   )?.name ?? "unavailable project"}
-                  {i.placement.disciplineIds
-                    .map(
-                      (id) =>
-                        directory.disciplines.find(
-                          (d) => d.id === id && !d.archivedAt,
-                        )?.name,
-                    )
-                    .filter(Boolean)
-                    .map((name) => ` · ${name}`)
-                    .join("")}
+                  {organization.parts.work &&
+                    i.placement.disciplineIds
+                      .map(
+                        (id) =>
+                          directory.disciplines.find(
+                            (d) => d.id === id && !d.archivedAt,
+                          )?.name,
+                      )
+                      .filter(Boolean)
+                      .map((name) => ` · ${name}`)
+                      .join("")}
                 </p>
               )}
             </div>
@@ -360,7 +361,14 @@ function Invite({
             body: JSON.stringify({
               organizationId,
               recipient,
-              ...(projectId ? { placement: { projectId, disciplineIds } } : {}),
+              ...(projectId
+                ? {
+                    placement: {
+                      projectId,
+                      disciplineIds: work ? disciplineIds : [],
+                    },
+                  }
+                : {}),
             }),
           });
           const result = (await response.json()) as {

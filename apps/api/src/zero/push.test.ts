@@ -435,9 +435,21 @@ void test("queries of a part the organization has off select no rows, without an
         headers: { "content-type": "application/json" },
         body: JSON.stringify([
           "transform",
-          ["organization", "channels", "spaces", "factory", "codeHosts"].map(
-            (name) => ({ id: name, name, args }),
-          ),
+          [
+            ...[
+              "organization",
+              "channels",
+              "spaces",
+              "savedViews",
+              "factory",
+              "codeHosts",
+            ].map((name) => ({ id: name, name, args })),
+            {
+              id: "workItemReadiness",
+              name: "workItemReadiness",
+              args: [{ ...args[0], workItemId: crypto.randomUUID() }],
+            },
+          ],
         ]),
       }),
       f.memberId,
@@ -453,6 +465,8 @@ void test("queries of a part the organization has off select no rows, without an
   assert.deepEqual(await empty({ work: false, factory: true }), [
     "channels",
     "spaces",
+    "savedViews",
+    "workItemReadiness",
   ]);
   assert.deepEqual(await empty({ work: true, factory: false }), [
     "factory",

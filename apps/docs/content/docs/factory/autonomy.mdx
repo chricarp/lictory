@@ -106,6 +106,19 @@ only if the agent's person can work with the project's code.
 5. The merged pull request completes the Definition of Done: the item moves
    to Done and records the revision it delivered.
 
+## Require another person to approve
+
+An organization administrator can turn on **Someone else must approve work**
+in **Settings → Factory**. It starts off. For an agent’s pull request, a
+person who neither started nor steered the agent must approve the latest
+commit in Lictory. Only people who meet that same condition can merge it.
+Pushing a new commit requires another approval.
+
+Autopilot follows the same rule for the administrator who set the policy.
+Agents can still request changes, but cannot approve. If your project also
+requires a reviewer agent’s approval, automatic merges will wait. A review
+on the code host alone does not count toward this rule.
+
 ## Autonomy levels
 
 Project administrators choose the level in **Project settings → Autonomy**:
@@ -134,13 +147,15 @@ Under **Before an automatic merge**, Autopilot can also require the reviewer
 agent's approval of the head commit and every other Definition of Done check.
 Passing CI is always required, and a commit with no reported checks has not
 passed it: Autopilot waits until CI reports on the head commit, and the pull
-request page says so.
+request page says so. Lictory uses the checks the code host marks as
+required, or all reported checks if the host does not identify required
+ones. Set required check names and path protections on the code host.
 
 The Autonomy settings warn you before you choose Autopilot when:
 
 - a linked repository has never reported a check;
-- the reviewer agent's approval is not required (Autopilot then merges
-  unreviewed code once CI passes);
+- the reviewer agent's approval is not required (unless you require independent
+  approval, Autopilot can then merge unreviewed code once CI passes);
 - the reviewer agent belongs to a colleague (its reviews are recorded as that
   colleague's agent's, and choosing it does not ask them).
 

@@ -17,6 +17,10 @@ import { PROTOCOL } from "@lictory/core/contracts/protocol";
 import * as s from "@lictory/core/db/schema";
 import { seedOrganization } from "@lictory/core/domain/organization";
 import { executeMutation } from "@lictory/core/domain/service";
+import { once } from "node:events";
+import { WebSocket } from "ws";
+import { ORCHESTRATION_PROTOCOL } from "@lictory/machine/engine/protocol";
+import { ticket, exchange } from "@lictory/core/factory/workspaces/access";
 import { createRunnerRegistration } from "@lictory/core/factory/runners";
 import {
   answerApproval,
@@ -255,6 +259,7 @@ export async function openLictory({
     PORT: String(port),
     HOST: "127.0.0.1",
     PLATFORM_URL: url,
+    WORKSPACE_DOMAIN: "localhost",
     SITE_URL: url,
     BETTER_AUTH_SECRET: "machine-drills-only-secret-of-32-characters",
     DELIVERY_CREDENTIALS_KEY: CREDENTIALS_KEY,
@@ -339,6 +344,55 @@ export async function openLictory({
     provider,
     kill,
     start,
+    async deploy(finishStream: () => void) {
+      api.kill("SIGTERM");
+      await until(() => log.includes("api.shutdown"));
+      // While the model is streaming the process must still answer the
+      // machine's heartbeats and hold its workspace tunnel.
+      const draining = await fetch(url + "/readyz");
+      finishStream();
+      if (draining.status !== 503)
+        throw new Error("The API still accepts new traffic.");
+      await until(() => gone(api), 35_000);
+      if (api.exitCode !== 0) throw new Error(log);
+      await start();
+    },
+    async workspace(sessionId: string) {
+      const loginId = crypto.randomUUID();
+      await db.insert(s.session).values({
+        id: loginId,
+        token: crypto.randomUUID(),
+        userId: owner,
+        expiresAt: new Date(Date.now() + 300_000),
+        updatedAt: new Date(),
+      });
+      const hub = { db, platform: url, domain: "localhost" };
+      const link = await ticket(hub, {
+        sessionId,
+        userId: owner,
+        organizationId,
+        loginId,
+      });
+      const entry = await exchange(
+        hub,
+        sessionId,
+        new URL(link.url).hash.slice(1),
+        "ticket",
+        loginId,
+      );
+      const cookie =
+        "lictory.workspace=" + (await exchange(hub, sessionId, entry, "entry"));
+      const { host, origin } = new URL(link.url);
+      return async () => {
+        const ws = new WebSocket(
+          `ws://127.0.0.1:${port}/ws?orchestrationProtocol=${ORCHESTRATION_PROTOCOL}`,
+          { headers: { host, origin, cookie } },
+        );
+        ws.on("error", () => undefined);
+        await once(ws, "open");
+        return ws;
+      };
+    },
     host: (there: boolean) => void (away = !there),
     pulls: () =>
       fake<{ head: string; sha: string; title: string }[]>(

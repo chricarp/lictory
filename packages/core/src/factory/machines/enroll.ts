@@ -20,10 +20,11 @@ import { columnsOf } from "@lictory/core/factory/machines/heartbeat";
 import {
   authenticateRunner,
   endLeases,
+  lockRunnerAttempts,
   exchangeToken,
 } from "@lictory/core/factory/runners";
 import { signalFactory } from "@lictory/core/factory/signals";
-import { factoryWrite, projectRunner } from "@lictory/core/factory/store";
+import { retryableWrite, projectRunner } from "@lictory/core/factory/store";
 import {
   CREDENTIAL_PREFIX,
   NODE_PROTOCOL,
@@ -87,10 +88,12 @@ export const changeMachine = (
   actor: { userId: string; agent?: AgentScope | null },
   input: { organizationId: string; runnerId: string; step: MachineStep },
 ) =>
-  factoryWrite(db, input.organizationId, async (tx) => {
+  retryableWrite(db, input.organizationId, async (tx) => {
     const { organizationId, step } = input;
     assertPerson(actor.agent, "changing a machine");
     const membership = await authorize(tx, actor.userId, organizationId);
+    if (step === "quarantine")
+      await lockRunnerAttempts(tx, organizationId, input.runnerId);
     const mine = own(s.runner, organizationId, input.runnerId);
     const [row] = await tx
       .select()

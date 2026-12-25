@@ -9,6 +9,7 @@ export const factoryPaths = {
   newAgent: (org: string) => `/${org}/factory/agents?new=1`,
   agent: paths.factoryAgent,
   machines: (org: string) => `/${org}/factory/machines`,
+  codingTools: (org: string) => `/${org}/factory/machines?tools=1`,
   machine: (org: string, id: string) =>
     `/${org}/factory/machines?machine=${encodeURIComponent(id)}`,
   resolveWait: (org: string, settings?: string) =>

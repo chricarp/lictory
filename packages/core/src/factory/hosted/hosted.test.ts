@@ -492,17 +492,22 @@ void test("ask_person waits on the person; their answer resumes the session wher
   assert.deepEqual(await work(model), { claimed: 1, parked: 1 });
   let row = await f.session(session.id);
   assert.equal(row.status, "waiting");
-  // What the run used so far is kept with the parked session (the mock
-  // model reports one input and one output token per step).
   const used = () =>
-    Object.values(row.usage ?? {}).map(
-      ({ inputTokens, outputTokens, turns }) => ({
-        inputTokens,
-        outputTokens,
-        turns,
-      }),
-    );
-  assert.deepEqual(used(), [{ inputTokens: 1, outputTokens: 1, turns: 1 }]);
+    db
+      .select({
+        inputTokens: s.usageRecord.inputTokens,
+        outputTokens: s.usageRecord.outputTokens,
+        purpose: s.usageRecord.purpose,
+      })
+      .from(s.usageRecord)
+      .where(
+        and(
+          eq(s.usageRecord.organizationId, f.organizationId),
+          eq(s.usageRecord.sessionId, session.id),
+        ),
+      );
+  const step = { inputTokens: 1, outputTokens: 1, purpose: "hosted" };
+  assert.deepEqual(await used(), [step]);
   // Parked: no lease to expire, and nothing for a worker to do.
   assert.equal(row.leaseExpiresAt, null);
   assert.equal(await nextHostedWork(db), null);
@@ -533,7 +538,7 @@ void test("ask_person waits on the person; their answer resumes the session wher
   // One attempt: waiting used none.
   assert.equal(row.attempts, 1);
   // The resumed run adds its step to the same run's total.
-  assert.deepEqual(used(), [{ inputTokens: 2, outputTokens: 2, turns: 2 }]);
+  assert.deepEqual(await used(), [step, step]);
 });
 
 void test("a mention starts a hosted session; its summary is posted to the thread and the card follows", async () => {
@@ -891,9 +896,9 @@ void test("without a usable model a hosted session fails before anything is sent
     assert.equal(prompts.length, 0);
     const row = await f.session(session.id);
     assert.equal(row.status, "failed");
-    assert.match(row.error ?? "", /no usable AI model/);
+    assert.match(row.error ?? "", /Organization settings → Models/);
     // And none can be started until an instance administrator connects one.
-    await assert.rejects(f.start(), /no AI model connected/);
+    await assert.rejects(f.start(), /Organization settings → Models/);
   } finally {
     process.env.OPENAI_API_KEY = "test-key-not-a-credential";
   }

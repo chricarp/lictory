@@ -1,3 +1,4 @@
+import type { SessionUsage } from "@lictory/core/factory/protocol";
 import { sql } from "drizzle-orm";
 import {
   bigint,
@@ -100,6 +101,9 @@ export const sessionAttempt = pgTable(
     connectionId: text("connection_id"),
     // Only the versions it received may be opened again after a crash.
     secretIds: text("secret_ids").array().notNull().default([]),
+    // Running totals of what the coding tool said, without gateway calls. Kept
+    // after a loss: a machine that returns adds only the difference.
+    reportedUsage: jsonb("reported_usage").$type<SessionUsage>(),
     crewTrouble: jsonb("crew_trouble")
       .$type<Record<string, Wait>>()
       .notNull()
@@ -282,9 +286,7 @@ export const gatewayKey = pgTable(
     attemptId: text("attempt_id")
       .notNull()
       .references(() => sessionAttempt.id, { onDelete: "cascade" }),
-    connectionId: text("connection_id")
-      .notNull()
-      .references(() => modelConnection.id, { onDelete: "cascade" }),
+    connectionId: text("connection_id").notNull(),
     // The only models it may ask for.
     models: text("models").array().notNull(),
     // Somebody named the hosts this attempt reaches, so the provider may not

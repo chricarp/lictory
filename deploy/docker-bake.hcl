@@ -31,7 +31,7 @@ variable "CACHE_SCOPE" { default = "local" }
 variable "TAG_SUFFIX" { default = "" }
 
 group "default" {
-  targets = ["api", "proxy", "migrate", "ops"]
+  targets = ["api", "proxy", "migrate", "ops", "machine"]
 }
 
 target "_common" {
@@ -75,6 +75,14 @@ target "api" {
   tags     = tags("api")
   cache-from = cache_from("api")
   cache-to   = cache_to("api")
+}
+
+target "machine" {
+  inherits = ["_common"]
+  target   = "machine"
+  tags     = tags("machine")
+  cache-from = cache_from("machine")
+  cache-to   = cache_to("machine")
 }
 
 target "marketing" {

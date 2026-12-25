@@ -537,7 +537,10 @@ function ShellFrame({
         case "create-item":
           if (!ctx.creatableProjectId) return;
           event.preventDefault();
-          ctx.openCreate({ projectId: ctx.creatableProjectId });
+          ctx.openCreate({
+            projectId: ctx.creatableProjectId,
+            ...(ctx.parts.factory && { intent: "work" }),
+          });
           return;
         case "toggle-sidebar":
           if (!window.matchMedia("(min-width: 64rem)").matches) return;
@@ -580,8 +583,7 @@ function ShellFrame({
       project,
     ],
   );
-  // What New makes here: a task for an agent, a work item, or a choice of
-  // the two. In a Factory alone everything new is a task.
+  // In a Factory alone everything new is a task.
   const canPropose =
     parts.work &&
     !!creatableProject &&
@@ -590,6 +592,9 @@ function ShellFrame({
       (type) => type.hasSpecification,
     );
   const creatableId = creatableProject?.id;
+  const canAddItem =
+    !!creatableId &&
+    enabledTypes(delivery, creatableId).some((type) => !type.hasSpecification);
   const newActions = useMemo<NewAction[]>(
     () => [
       ...(parts.factory
@@ -604,26 +609,32 @@ function ShellFrame({
             },
           ]
         : []),
-      ...(parts.work && creatableId
+      ...(parts.factory && canPropose && creatableId
         ? [
-            parts.factory && canPropose
-              ? {
-                  id: "proposal",
-                  label: "New proposal",
-                  description: "People agree on it first",
-                  icon: <Lightbulb />,
-                  shortcut: "C",
-                  run: () =>
-                    openCreate({ projectId: creatableId, intent: "proposal" }),
-                }
-              : {
-                  id: "item",
-                  label: "New item",
-                  description: "Goes to the backlog",
-                  icon: <SquarePen />,
-                  shortcut: "C",
-                  run: () => openCreate({ projectId: creatableId }),
-                },
+            {
+              id: "proposal",
+              label: "New proposal",
+              description: "Agree on a specification",
+              icon: <Lightbulb />,
+              run: () =>
+                openCreate({ projectId: creatableId, intent: "proposal" }),
+            },
+          ]
+        : []),
+      ...(parts.work && creatableId && (!parts.factory || canAddItem)
+        ? [
+            {
+              id: "item",
+              label: "New item",
+              description: "Add work for people",
+              icon: <SquarePen />,
+              shortcut: "C",
+              run: () =>
+                openCreate({
+                  projectId: creatableId,
+                  ...(parts.factory && { intent: "work" as const }),
+                }),
+            },
           ]
         : []),
     ],
@@ -632,6 +643,7 @@ function ShellFrame({
       parts.work,
       creatableId,
       canPropose,
+      canAddItem,
       openNewTask,
       openCreate,
     ],
@@ -665,7 +677,7 @@ function ShellFrame({
   );
   return (
     <ShellContext value={shell}>
-      <DockProvider enabled={parts.work}>
+      <DockProvider enabled={parts.work && directory.ai.connected}>
         <title>{title}</title>
         <OrganizationBrand organization={organization} />
         <div className="flex h-dvh overflow-clip bg-sidebar text-foreground">
@@ -786,7 +798,7 @@ function ShellFrame({
                 </PhoneChromeContext>
               </main>
             </div>
-            {dockReady && parts.work && (
+            {dockReady && parts.work && directory.ai.connected && (
               <Suspense fallback={null}>
                 <IntelligenceDock />
               </Suspense>

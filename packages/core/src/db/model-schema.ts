@@ -54,6 +54,7 @@ export const modelConnection = pgTable(
     // Ciphertext (lib/credentials.ts); never returned by any query.
     secret: text("secret"),
     models: jsonb("models").$type<ModelEntry[]>().notNull(),
+    workModel: text("work_model"),
     enabled: boolean("enabled").notNull().default(true),
     // Why the provider did not answer when it was last asked, at `checkedAt`.
     problem: text("problem"),
@@ -67,6 +68,13 @@ export const modelConnection = pgTable(
     removedAt: at("removed_at"),
   },
   (t) => [
+    uniqueIndex("model_connection_work_idx")
+      .on(t.organizationId)
+      .where(sql`${t.workModel} is not null`),
+    check(
+      "model_connection_work_shared",
+      sql`${t.workModel} is null or (${t.enabled} and ${t.ownerId} is null and ${t.removedAt} is null and ${t.secret} is not null and ${t.provider} not in ('plan', 'tool-token'))`,
+    ),
     uniqueIndex("model_connection_name_idx")
       .on(t.organizationId, sql`lower(${t.name})`)
       .where(sql`${t.removedAt} is null`),
@@ -84,15 +92,20 @@ export const modelConnection = pgTable(
 //
 // Plain ids here and in the usage tables: what was spent outlives what it
 // was spent on.
+export type Purpose =
+  "machine" | "hosted" | "litto" | "analysis" | "summary" | "legacy";
+const purpose = () =>
+  text("purpose").$type<Purpose>().notNull().default("machine");
 export const modelCall = pgTable(
   "model_call",
   {
     id: text("id").primaryKey(),
     organizationId: org(),
     projectId: text("project_id"),
-    agentId: text("agent_id").notNull(),
-    sessionId: text("session_id").notNull(),
-    attemptId: text("attempt_id").notNull(),
+    purpose: purpose(),
+    agentId: text("agent_id"),
+    sessionId: text("session_id"),
+    attemptId: text("attempt_id"),
     participantId: text("participant_id"),
     connectionId: text("connection_id").notNull(),
     requestedById: text("requested_by_id"),
@@ -121,14 +134,15 @@ export const usageRecord = pgTable(
     id: text("id").primaryKey(),
     organizationId: org(),
     projectId: text("project_id"),
-    agentId: text("agent_id").notNull(),
-    sessionId: text("session_id").notNull(),
+    purpose: purpose(),
+    agentId: text("agent_id"),
+    sessionId: text("session_id"),
     attemptId: text("attempt_id"),
     participantId: text("participant_id"),
     connectionId: text("connection_id"),
     requestedById: text("requested_by_id"),
     model: text("model"),
-    source: text("source").$type<"gateway" | "harness">().notNull(),
+    source: text("source").$type<"gateway" | "harness" | "lictory">().notNull(),
     // All input, with what was read from and written to a cache.
     inputTokens: amount("input_tokens").notNull().default(0),
     cachedInputTokens: amount("cached_input_tokens").notNull().default(0),
@@ -146,7 +160,10 @@ export const usageRecord = pgTable(
     index("usage_record_organization_idx").on(t.organizationId, t.createdAt),
     index("usage_record_session_idx").on(t.sessionId),
     index("usage_record_attempt_idx").on(t.attemptId),
-    check("usage_record_source", sql`${t.source} in ('gateway', 'harness')`),
+    check(
+      "usage_record_source",
+      sql`${t.source} in ('gateway', 'harness', 'lictory')`,
+    ),
   ],
 );
 
@@ -158,7 +175,8 @@ export const usageTotal = pgTable(
     organizationId: org(),
     day: date("day", { mode: "string" }).notNull(),
     projectId: text("project_id"),
-    agentId: text("agent_id").notNull(),
+    purpose: purpose(),
+    agentId: text("agent_id"),
     requestedById: text("requested_by_id"),
     model: text("model"),
     inputTokens: amount("input_tokens").notNull().default(0),
@@ -177,6 +195,7 @@ export const usageTotal = pgTable(
       .on(
         t.organizationId,
         t.day,
+        t.purpose,
         t.projectId,
         t.agentId,
         t.requestedById,

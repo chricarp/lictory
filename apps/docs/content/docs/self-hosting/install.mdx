@@ -30,7 +30,7 @@ checks), database (bundled PostgreSQL or an
 sign-on and backups, the [access policy](/self-hosting/configuration#access-policy),
 reviewing every answer (secrets masked) before applying, installing, checking
 `/readyz`, and creating the first administrator. It ends with the next steps,
-including connecting a language model when none is set. Choices are menus
+including connecting a language model for Work & Spaces when none is set. Choices are menus
 (arrow keys and Enter); long steps show progress and log their output under
 `/srv/lictory/production/logs`.
 
@@ -89,10 +89,10 @@ administrator, use `lictory admin` on the server:
 
 ## Connect a language model
 
-Work & Spaces needs a language model: until one is connected, members see
-**Lictory is being set up**. An organization that uses only the
-[Factory](/getting-started/factory) works without. Connect a cloud or
-self-hosted provider in one of two ways:
+For Work & Spaces, choose a [shared key](/factory/models) in Organization
+settings or provide a default model for the installation. You can always
+open Factory and Organization settings. To provide a default model, choose
+one of these options.
 
 - **In the browser:** sign in as the first administrator, open **Admin console
   → AI providers** (`https://<your host>/admin/ai`), choose a provider and

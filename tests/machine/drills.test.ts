@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { after, before, describe, test } from "node:test";
 import { eq } from "drizzle-orm";
 import * as s from "@lictory/core/db/schema";
+import { events, sent } from "@lictory/core/gateway/provider.test-helper";
 import { SECRET } from "@lictory/core/gateway/gateway.test-helper";
 import { NODE_API } from "@lictory/machine-protocol/protocol";
 import {
@@ -60,6 +61,20 @@ void describe("a session on a machine", suite, () => {
       ]);
       await world.saved(id, "left.txt");
       const [lease] = machine.leases();
+      assert.equal(
+        await world.inside(
+          id,
+          "test ! -e /var/run/docker.sock && test ! -e /machine/machine.json && ! grep -q ' /machine ' /proc/mounts && ls /sys/class/net",
+        ),
+        "lo",
+      );
+      assert.match(
+        await world.inside(
+          id,
+          "curl -sS -o /dev/null -w '%{http_code}' http://10.0.0.1/",
+        ),
+        /^403$/,
+      );
       const seen = await world.inside(
         id,
         "cat /proc/[0-9]*/environ /proc/[0-9]*/cmdline 2>/dev/null | tr '\\0' '\\n'; grep -rasI '' /shift /tmp /home 2>/dev/null; git -C /shift/workspace config --list --show-origin; env",
@@ -308,6 +323,68 @@ void describe("a session on a machine", suite, () => {
     },
   );
 
+  drill(
+    "drains a streaming call during an API deploy and reconnects the live workspace",
+    async () => {
+      const world = await openWorld({ leaseSeconds: 60 });
+      await world.machine("laptop");
+      const release = Promise.withResolvers<void>();
+      world.provider.answer = async (_, response) => {
+        const frames = events["anthropic-messages"]("The first half ");
+        response.writeHead(200, { "content-type": "text/event-stream" });
+        response.write(sent(frames.slice(0, 3)));
+        await release.promise;
+        response.end(
+          sent([
+            {
+              type: "content_block_delta",
+              index: 0,
+              delta: { type: "text_delta", text: "and the rest." },
+            },
+            ...frames.slice(3),
+          ]),
+        );
+      };
+      const id = await world.task([
+        { model: true, stream: true },
+        { hold: GATE },
+        { write: "finished.txt", text: "{attempt}" },
+      ]);
+      await world.reach(id, () => world.provider.seen.length === 1);
+      const open = await world.workspace(id);
+      const before = await open();
+      await world.deploy(() => {
+        release.resolve();
+        assert.equal(before.readyState, before.OPEN);
+      });
+      assert.equal(before.readyState, before.CLOSED);
+      await until(async () => {
+        const after = await open();
+        after.terminate();
+        return true;
+      }, 30_000);
+      await world.pass(id, GATE);
+      await world.completed(id);
+      contains(await world.said(id), "The first half and the rest.");
+      assert.equal(world.provider.seen.length, 1);
+      const usage = await world.db
+        .select()
+        .from(s.usageRecord)
+        .where(eq(s.usageRecord.sessionId, id));
+      assert.deepEqual(
+        usage.map((row) => [row.inputTokens, row.outputTokens, row.estimated]),
+        [[1200, 40, false]],
+      );
+      const attempts = await world.attempts(id);
+      assert.equal(attempts.length, 1);
+      assert.equal(await world.file(id, "finished.txt"), attempts[0]!.id);
+      assert.deepEqual(
+        (await world.events(id)).filter((e) => e.type === "error"),
+        [],
+      );
+    },
+  );
+
   drill("goes on where it was when Lictory starts again", async () => {
     const world = await openWorld({ leaseSeconds: 6 });
     await world.machine("first");
@@ -427,6 +504,25 @@ void describe("a session on a machine", suite, () => {
       assert.equal(await world.file(id, "after.txt"), attempts[1]!.id);
     },
   );
+
+  drill("keeps the state volume and simultaneous sessions apart", async () => {
+    const world = await openWorld();
+    await world.machine("one");
+    const start = () =>
+      world.task([{ write: "private.txt", text: "{attempt}" }, { hold: GATE }]);
+    const [left, right] = await Promise.all([start(), start()]);
+    for (const id of [left, right]) await world.saved(id, "private.txt");
+    for (const id of [left, right]) {
+      const [own] = await world.attempts(id);
+      const files = await world.inside(
+        id,
+        "find / -name private.txt -exec cat {} + 2>/dev/null || true",
+      );
+      assert.equal(files, own!.id);
+      await world.pass(id, GATE);
+      await world.completed(id);
+    }
+  });
 
   drill("runs on one machine only, however many ask for it", async () => {
     const world = await openWorld();

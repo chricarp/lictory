@@ -334,7 +334,9 @@ function ItemMenuItems({
   const canChange = capabilitiesIn(item.projectId).changeProperties;
   const canEdit = canChange && !item.archivedAt;
   const canStartAgent =
-    !item.archivedAt && startableAgents(agents.values(), userId).length > 0;
+    organization.parts.factory &&
+    !item.archivedAt &&
+    startableAgents(agents.values(), userId).length > 0;
   const update = (
     patch: Partial<
       Pick<WorkItem, "statusId" | "priority" | "assigneeId" | "iterationId">
@@ -368,6 +370,7 @@ function ItemMenuItems({
     : undefined;
   // As on the item page: no change once its iteration is completed.
   const iterations =
+    organization.parts.work &&
     project &&
     project.iterationMode !== "off" &&
     iteration?.state !== "completed"
@@ -607,7 +610,8 @@ function shared<T>(items: readonly WorkItem[], read: (item: WorkItem) => T) {
 // who may change properties). Archived items take no property changes until
 // restored, as in the bar.
 function SelectionMenuItems({ selection }: { selection: ItemMenuSelection }) {
-  const { delivery, directory, userId, memberName } = useWorkspace();
+  const { organization, delivery, directory, userId, memberName } =
+    useWorkspace();
   const online = useCanWrite();
   const { items, project, busy, onRun } = selection;
   const disabled = busy || !online;
@@ -631,7 +635,7 @@ function SelectionMenuItems({ selection }: { selection: ItemMenuSelection }) {
     new Set(active.map((item) => item.assigneeId)),
   );
   const iterations =
-    project.iterationMode === "off"
+    !organization.parts.work || project.iterationMode === "off"
       ? undefined
       : [...delivery.iterations.values()]
           .filter((i) => i.projectId === project.id && i.state !== "completed")

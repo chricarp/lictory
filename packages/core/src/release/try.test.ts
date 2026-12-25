@@ -84,7 +84,8 @@ writeFileSync(args[args.indexOf("-o") + 1], route);`,
   // deploy directory); the administrator command answers FAKE_ADMIN_STATUS.
   recorder(
     "docker",
-    `if (args[0] === "version") console.log(process.env.FAKE_ENGINE_VERSION ?? "29.0.0");
+    `if (args[0] === "image" && args[1] === "inspect") process.exit(1);
+else if (args[0] === "version") console.log(process.env.FAKE_ENGINE_VERSION ?? "29.0.0");
 else if (args[0] === "compose" && args[1] === "version") console.log(process.env.FAKE_COMPOSE_VERSION ?? "2.30.0");
 else if (args[0] === "compose" && args.includes("down")) process.exit(Number(process.env.FAKE_CLEANUP_STATUS ?? 0));
 else if (args[0] === "compose" && args[1] === "ps") { if (process.env.FAKE_ZERO_RUNNING) console.log("zero-container"); }
@@ -96,7 +97,7 @@ else if (args[0] === "create") console.log("ops-container");
 else if (args[0] === "cp") copyFileSync(${JSON.stringify(deploy)} + args[1].replace(/^ops-container:\\/opt\\/lictory\\/deploy/, ""), args[2]);
 else if (admin) {
   const status = Number(process.env.FAKE_ADMIN_STATUS ?? 0);
-  if (status === 0) console.log(JSON.stringify({ organization: { name: "Evaluation" }, url: "http://localhost/evaluation" }));
+  if (status === 0) console.log(JSON.stringify({ machineToken: args.includes("--trial") ? "lrt_trial" : undefined, organization: { name: "Evaluation" }, url: "http://localhost/evaluation" }));
   process.exit(status);
 }`,
   );
@@ -170,6 +171,56 @@ const compose = (calls: (Call & { name: string })[]) =>
     .filter((call) => call.name === "docker" && call.args[0] === "compose")
     .filter((call) => call.args[1] !== "version")
     .map((call) => call.args.slice(1).join(" "));
+
+void test("only the first trial receives a personal machine token and the same project manages its lifetime", (t) => {
+  const f = fixture(t);
+  const project = "lictory-try-eval";
+  const settings = { LICTORY_TRY_PROJECT: project };
+  f.release(
+    latest,
+    releaseFile("0.24.0") +
+      `MACHINE_IMAGE=${registry}/lictory-machine@sha256:${"1".repeat(64)}\n`,
+  );
+  f.release(
+    "http://localhost/api/machine/docker.sh",
+    `
+set -eu
+[ "$LICTORY_MACHINE_CONTAINER" = "${project}-machine" ]
+case "$1" in
+  --token-stdin)
+    [ "$(cat)" = lrt_trial ] && [ "$LICTORY_MACHINE_NETWORK" = "${project}_egress" ] && [ "$LICTORY_MACHINE_URL" = http://api:3002 ] || exit 1 ;;
+  --update | --remove | --stop) ;;
+  *) exit 1 ;;
+esac
+echo "$1"
+`,
+  );
+  const first = f.run(settings);
+  assert.equal(first.status, 0, first.stderr);
+  assert.match(first.stdout, /--token-stdin/);
+  assert.doesNotMatch(
+    first.stdout + first.stderr + JSON.stringify(first.calls),
+    /lrt_trial/,
+  );
+  for (const name of [".join", ".admin-output"])
+    assert.equal(existsSync(join(f.dir, name)), false);
+  for (const name of [".env", "try.log", "administrator.txt"])
+    assert.doesNotMatch(readFileSync(join(f.dir, name), "utf8"), /lrt_trial/);
+  const again = f.run({ ...settings, FAKE_ADMIN_STATUS: "3" });
+  assert.equal(again.status, 0, again.stderr);
+  assert.match(again.stdout, /--update/);
+  for (const action of ["stop", "remove"]) {
+    const result = f.command(`"${f.dir}/trial" ${action}`);
+    assert.equal(result.status, 0, result.stderr);
+    assert.ok(result.stdout.includes("--" + action));
+    assert.ok(
+      compose(result.calls).some((call) =>
+        call.startsWith("-p " + project + " "),
+      ),
+    );
+  }
+  assert.equal(existsSync(f.dir), false);
+});
 
 void test("a first trial runs the release's own stack on http://localhost and creates the administrator", (t) => {
   const f = fixture(t);
@@ -520,8 +571,6 @@ void test("printed removal ignores a shell's Compose file and deletes saved cred
     "lictory-try",
     "down",
     "--volumes",
-    "--rmi",
-    "all",
   ]);
   assert.ok(!existsSync(f.dir));
 });

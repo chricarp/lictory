@@ -13,7 +13,7 @@ administrator can also connect a machine **for everyone**. Agents that
 
 ## What you need
 
-Use a dedicated Linux host with systemd, Docker, Git and curl. Start with
+For a server, we recommend a dedicated Linux host with systemd, Docker, Git and curl. Start with
 two cores, 4 GB of memory and 20 GB of free disk for one session. Allow room
 for repository copies, images and tools. Keep this host separate from your
 [Lictory server](/self-hosting/install) in production.
@@ -23,19 +23,67 @@ the npm registry for coding tools. Use an HTTPS address that the machine can
 resolve and trust. On a private network, allow the machine to reach the
 server on port 443. Check separately that your code host can send webhooks.
 
+## Coding tools
+
+Open **Machines → Coding tools** to see the installed version on each machine,
+the target version and the latest release. An administrator can choose
+**Change** to update now, stay on a version, or turn a tool off. **Go back**
+appears when a previous version is available. It pauses automatic updates
+until you choose **Update automatically** or take another update.
+
 ## Connect a machine
 
-1. Open **Machines → Connect a machine**. If you're an administrator,
+1. Open **Machines → Connect a machine**. Choose **A Linux server** or
+   **This computer (Docker)**. If you're an administrator,
    choose **For everyone** or **Only for me**.
 2. Choose **Show command** and copy the command to the machine's terminal.
    The registration token works once and expires in an hour. Keep the
    command private, including in terminal history.
-3. Run the command with sudo access. It installs the program, connects
-   the machine and starts a service that comes back after a reboot.
+3. Run the command. The Linux service needs sudo access. The Docker
+   installation needs permission to use Docker.
    Leave the dialog open to see the machine's name when it connects.
 4. Choose **View machine**. Check its coding tools and sign-ins. In
    **Organization settings → Models**, connect a provider or a coding
    plan for your agents.
+
+### This computer (Docker)
+
+Use Docker with Linux containers on an Apple silicon or Intel Mac, Windows
+with Docker Desktop and WSL integration, or Linux without systemd. On Windows,
+paste the command into a WSL terminal. On macOS you can also use OrbStack or
+Colima with its Docker runtime. Choose a local Docker context.
+
+**Only for me** is the default. The machine controls your Docker daemon,
+which can give it full control of the computer. Connect only to a server
+you trust. The machine mounts the Docker socket and keeps its credential,
+mirrors and sign-ins in a named volume. Each attempt gets its own volume,
+with no host folders or socket. The same network and resource limits apply.
+Set aside memory, CPU and disk in your Docker virtual machine for your tasks.
+
+Closing the lid or quitting Docker makes this machine unavailable. Another
+eligible machine can take over from a saved checkpoint. Otherwise the task
+waits until a machine returns. Unsaved work since the last checkpoint can
+be lost. For work that needs to keep running, use a server.
+
+Docker starts the machine again when it starts. To update it, use your own
+Lictory address in this command. Updates are manual.
+
+```sh
+curl -fsSL https://lictory.example.com/api/machine/docker.sh | sh -s -- --update
+```
+
+To remove the container and its data, stop taking work, let tasks finish
+and run the following command. Then choose **Remove** in Machines to revoke
+its credential. Docker keeps shared images in its cache.
+
+```sh
+curl -fsSL https://lictory.example.com/api/machine/docker.sh | sh -s -- --remove
+```
+
+For the machine installed by the [trial](/self-hosting/try), use the trial's
+own stop, update and removal commands.
+
+### A Linux server
 
 The installer checks the downloaded bundle against the checksum from your server. It gets Node from the engine image. Append `--image IMAGE` to use your own engine image.
 
@@ -162,7 +210,7 @@ chooses **Let agents work again**.
 
 ## Update
 
-The installed service takes updates from your Lictory server automatically.
+The Linux service takes updates from your Lictory server automatically.
 To update or repair it yourself, run the installer again. A connected
 machine keeps its identity and needs no new token.
 
@@ -178,7 +226,7 @@ it to take automatic updates again.
 ## Remove
 
 Choose **Stop taking work** and let the tasks finish. On the machine,
-uninstall the service and remove its local settings and data.
+uninstall the Linux service and remove its local settings and data.
 
 ```sh title="Uninstall the service"
 curl -fsSL https://lictory.example.com/api/machine/install.sh | sudo sh -s -- --uninstall

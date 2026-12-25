@@ -1,3 +1,4 @@
+import { FactoryApproval } from "./factory-approval";
 import { OrganizationModels } from "@lictory/platform/components/settings/org-models";
 import { OrganizationSpend } from "@lictory/platform/components/settings/org-spend";
 import type { ReactNode } from "react";
@@ -71,12 +72,15 @@ export function OrganizationSettingsSection({ section }: { section: string }) {
   const found = sections.find((s) => s.id === section);
   const active: Section = found?.id ?? "general";
   if (found && "part" in found && !sectionInUse(found, organization.parts))
-    return <PartOff part={found.part} />;
+    return (
+      <PartOff part={organization.parts[found.part] ? "work" : found.part} />
+    );
   return (
     <>
       {active === "general" && <OrganizationGeneral />}
       {active === "members" && <People />}
       {active === "projects" && <OrganizationProjects />}
+      {active === "factory" && <FactoryApproval />}
       {active === "security" && (
         <>
           <OrganizationSecurity />

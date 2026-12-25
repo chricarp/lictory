@@ -18,6 +18,7 @@ import type { Database, Tx } from "@lictory/core/domain/service";
 import { steeringText } from "@lictory/core/factory/agents";
 import {
   SLOT_STATUSES,
+  waitEntity,
   type SessionWait,
 } from "@lictory/core/factory/entities";
 import { environmentFor } from "@lictory/core/factory/environment";
@@ -64,28 +65,31 @@ import {
 } from "@lictory/core/factory/machines/work";
 import { knownSessionRepository } from "@lictory/core/factory/ports";
 import { repositoryName } from "@lictory/core/factory/protocol";
-import { runs } from "@lictory/core/factory/runners";
+import { lockAssignments, runs } from "@lictory/core/factory/runners";
 import {
   assignedRepository,
   issueSessionToken,
   memberName,
+  notifyFinished,
   ownerRemains,
   threadEvent,
-  writeAndPublish,
+  retryAndPublish,
 } from "@lictory/core/factory/sessions";
 import {
   appendEvents,
+  expireApprovals,
   projectSession,
   updateSession,
   type SessionRow,
 } from "@lictory/core/factory/store";
-import { allowance } from "@lictory/core/factory/task-limits";
+import { allowance, LEAST_SECONDS } from "@lictory/core/factory/task-limits";
 import { taskBranches } from "@lictory/core/factory/task-tree";
 import {
   grantCrew,
   CrewWait,
   modelProfile,
 } from "@lictory/core/factory/machines/crew";
+import { chooseConnection, connectionsOf } from "@lictory/core/gateway/choice";
 import { takeProbe } from "@lictory/core/gateway/breaker";
 import { revokeModelAccess } from "@lictory/core/gateway/grant";
 import { platformUrl } from "@lictory/core/lib/auth-base-url";
@@ -100,12 +104,8 @@ import {
 
 type AgentRow = typeof s.agent.$inferSelect;
 
-// Sessions one claim looks at, the most urgent first.
-const LOOKS = 50;
 // Another machine's reason stands this long before this one replaces it.
 const REASON_MS = 60_000;
-// However little of its working time is left, an agent can come to an end.
-const LEAST_SECONDS = 5 * 60;
 
 const q = s.agentSession;
 // Its last attempt is over. One that was stopped may still save its work.
@@ -121,8 +121,11 @@ const urgency = [
   asc(q.id),
 ];
 // Sessions of an agent count wherever they run, as for every runner.
-const agentHasRoom = sql`(select count(*) from ${q} busy where busy.organization_id = ${q.organizationId}
-  and busy.agent_id = ${q.agentId} and busy.status in ${SLOT_STATUSES}) < ${s.agent.maxConcurrentSessions}`;
+const agentHasRoom = (organizationId: string) => sql`${q.agentId} not in (
+  select busy.agent_id from ${q} busy
+  join ${s.agent} a on a.organization_id = busy.organization_id and a.id = busy.agent_id
+  where busy.organization_id = ${organizationId} and busy.status in ${SLOT_STATUSES}
+  group by busy.agent_id, a.max_concurrent_sessions having count(*) >= a.max_concurrent_sessions)`;
 
 const takes = (by: Machine) =>
   and(
@@ -164,7 +167,7 @@ export async function machineProbe(db: Database, by: Machine) {
     })
     .from(q)
     .innerJoin(s.agent, own(s.agent, q.organizationId, q.agentId))
-    .where(and(takes(by), free, agentHasRoom));
+    .where(and(takes(by), free, agentHasRoom(by.organizationId)));
   return {
     queued: row!.queued,
     dueMs: row!.due === null ? null : Number(row!.due),
@@ -182,7 +185,7 @@ const setup = (text: string): Wait => ({ on: "setup", text });
 
 // Hands the machine the next session it can run, or null.
 export const claim = (db: Database, by: Machine): Promise<Assignment | null> =>
-  writeAndPublish(db, by.organizationId, async (tx, publish) => {
+  retryAndPublish(db, by.organizationId, async (tx, publish) => {
     const [self] = (await tx
       .select()
       .from(s.runner)
@@ -190,16 +193,50 @@ export const claim = (db: Database, by: Machine): Promise<Assignment | null> =>
     if (!self || !accepts(self)) return null;
     if ((await liveOn(tx, self)) >= self.report.slots) return null;
     const queue = await tx
-      .select({ id: q.id, agentId: q.agentId, requestedById: q.requestedById })
+      .select({
+        id: q.id,
+        agentId: q.agentId,
+        requestedById: q.requestedById,
+        nextReason: q.nextReason,
+        name: s.agent.name,
+        harness: s.agent.harness,
+        model: s.agent.model,
+        modelConnectionId: s.agent.modelConnectionId,
+        setup: sql<
+          string | null
+        >`case when ${q.waitingFor}->>'on' = 'setup' and exists (
+          select 1 from ${s.member} m where m.organization_id = ${q.organizationId}
+            and m.user_id = ${s.agent.ownerId}) then ${q.waitingFor}->>'text' end`,
+      })
       .from(q)
       .innerJoin(s.agent, own(s.agent, q.organizationId, q.agentId))
-      .where(and(takes(self), isDue, free, agentHasRoom))
-      .orderBy(...urgency)
-      .limit(LOOKS);
-    // What one session of an agent waits for, its next ones wait for too.
-    const blocked = new Map<string, Wait>();
+      .where(and(takes(self), isDue, free, agentHasRoom(by.organizationId)))
+      .orderBy(...urgency);
+    // Only the lead's model and plan are common to every session of a
+    // requester. A project, crew, repository or tree can block just one.
+    const blocked = new Set<string>();
+    let connections: Awaited<ReturnType<typeof connectionsOf>> | undefined;
     let current: Machine | null = null;
     for (const next of queue) {
+      const key = `${next.agentId} ${next.requestedById}`;
+      if (next.nextReason !== "publish") {
+        if (blocked.has(key)) continue;
+        // Recheck the model before skipping a setup wait. A connection
+        // change can make the oldest session runnable immediately.
+        if (next.setup) {
+          connections ??= await connectionsOf(tx, by.organizationId);
+          const choice = chooseConnection(
+            next,
+            connections,
+            next.requestedById,
+          );
+          if (
+            "problem" in choice &&
+            choice.problem.slice(0, 400) === next.setup
+          )
+            continue;
+        }
+      }
       const [session] = await tx
         .select()
         .from(q)
@@ -238,6 +275,7 @@ export const claim = (db: Database, by: Machine): Promise<Assignment | null> =>
       if (!current) {
         // The machine after the session. Its room and its versions are
         // checked again under its lock.
+        await lockAssignments(tx, by.id);
         const [row] = (await tx
           .select()
           .from(s.runner)
@@ -250,18 +288,29 @@ export const claim = (db: Database, by: Machine): Promise<Assignment | null> =>
       const tool = toolOf(agent.harness);
       if (!tool || !current.report.harnesses.some((h) => h.id === tool))
         continue;
-      const key = `${agent.id} ${session.requestedById}`;
-      const known = blocked.get(key);
+      if (session.nextReason !== "publish" && queue.length > 1) {
+        connections ??= await connectionsOf(tx, by.organizationId);
+        const choice = chooseConnection(
+          agent,
+          connections,
+          session.requestedById,
+        );
+        if ("problem" in choice) {
+          blocked.add(key);
+          await waits(tx, current, session, setup(choice.problem), true);
+          continue;
+        }
+      }
       const on = current;
       try {
-        if (known) throw new Waits(known);
         // One that has to wait leaves nothing behind.
         return await tx.transaction((inner) =>
           assign(inner, on, session, agent, tool, publish),
         );
       } catch (error) {
         if (error instanceof OutOfTime) {
-          await moveSession(
+          await expireApprovals(tx, session.id);
+          const failed = await moveSession(
             tx,
             session,
             {
@@ -274,6 +323,7 @@ export const claim = (db: Database, by: Machine): Promise<Assignment | null> =>
             { phase: "failed", message: error.message },
             publish,
           );
+          await notifyFinished(tx, failed);
           continue;
         }
         if (error instanceof CrewWait) {
@@ -281,22 +331,31 @@ export const claim = (db: Database, by: Machine): Promise<Assignment | null> =>
           continue;
         }
         if (!(error instanceof Waits)) throw error;
-        if (!["host", "setup"].includes(error.wait.on))
-          blocked.set(key, error.wait);
-        await waits(tx, on, session, error.wait);
+        const plan = error.wait.on === "sign_in" || error.wait.on === "slot";
+        if (plan) blocked.add(key);
+        await waits(tx, on, session, error.wait, plan);
       }
     }
     return null;
   });
 
 // A queued session never waits silently.
-async function waits(tx: Tx, by: Machine, session: SessionRow, wait: Wait) {
+async function waits(
+  tx: Tx,
+  by: Machine,
+  session: SessionRow,
+  wait: Wait,
+  sameModel = false,
+) {
   const before = session.waitingFor;
   const until = wait.until ?? null;
+  const group = sameModel && !until && session.nextReason !== "publish";
   if (
+    !group &&
     before &&
     ((before.text === wait.text && before.until === until) ||
-      (before.runnerId !== by.id &&
+      (before.runnerId &&
+        before.runnerId !== by.id &&
         Date.now() - Date.parse(before.at) < REASON_MS))
   )
     return;
@@ -309,6 +368,28 @@ async function waits(tx: Tx, by: Machine, session: SessionRow, wait: Wait) {
     since: wait.since ?? new Date().toISOString(),
     ...(wait.connectionId && { connectionId: wait.connectionId }),
   };
+  if (group) {
+    // Update only the wait field in both rows, in one round trip. A machine
+    // may already be assigning another session of this agent.
+    const projected = {
+      waitingFor: waitEntity(waitingFor),
+      updatedAt: waitingFor.at,
+    };
+    await tx.execute(sql`with queued as (
+      select id from agent_session where organization_id = ${session.organizationId}
+        and agent_id = ${session.agentId} and requested_by_id = ${session.requestedById}
+        and (requested_runner_id is null or requested_runner_id = ${by.id}) and ${free}
+        and status = 'queued' and next_reason <> 'publish' and (not_before is null or not_before < now())
+        and waiting_for->>'text' is distinct from ${waitingFor.text}
+        and (coalesce(waiting_for->>'runnerId','') in ('',${by.id}) or (waiting_for->>'at')::timestamptz < now() - make_interval(secs => ${REASON_MS / 1000}))
+      for update skip locked
+    ), changed as (
+      update agent_session set waiting_for = ${JSON.stringify(waitingFor)}::jsonb, updated_at = ${waitingFor.at}::timestamptz
+      where organization_id = ${session.organizationId} and id in (select id from queued) returning id
+    ) update factory_entity set data = data || ${JSON.stringify(projected)}::jsonb, updated_at = ${waitingFor.at}::timestamptz
+      where organization_id = ${session.organizationId} and key in (select 'session:' || id from changed)`);
+    return;
+  }
   await projectSession(
     tx,
     await updateSession(tx, session, {
@@ -358,7 +439,7 @@ async function surroundings(
   session: SessionRow,
   repositoryId: string | undefined,
 ) {
-  const given = await environmentFor(tx, session, repositoryId).catch(
+  const given = await environmentFor(tx, session, repositoryId, by).catch(
     (error) => {
       throw error instanceof DomainError
         ? new Waits(setup(error.message))
@@ -379,11 +460,14 @@ async function surroundings(
 async function isFresh(tx: Tx, session: SessionRow) {
   const short = session.id.replaceAll("-", "").slice(0, 8);
   if (
+    session.attempts > 0 ||
+    session.headSha ||
     session.parentSessionId ||
     session.readOnly ||
     !session.branch?.endsWith(`-${short}`)
   )
     return false;
+  if (!onMachine(session)) return true;
   const [began] = await tx
     .select({ id: s.sessionAttempt.id })
     .from(s.sessionAttempt)
@@ -438,14 +522,18 @@ async function assign(
     ));
   if (down) throw new Waits(down);
   const fresh = await isFresh(tx, queued);
+  // In the assignment savepoint: a blocked claim leaves questions open
+  // for the original machine, a replacement releases held messages.
+  if (onMachine(queued)) await expireApprovals(tx, queued.id);
   const inherited = await inheritWork(tx, queued);
   // A run that ended with its question open left what was said behind it.
-  const session = {
-    ...inherited,
-    inputSequence: await deliverHeld(tx, inherited),
-  };
+  const session = inherited.inputSequence
+    ? { ...inherited, inputSequence: await deliverHeld(tx, inherited) }
+    : inherited;
   const told = await heard(tx, session);
-  const messages = await messagesAfter(tx, session, 0);
+  const messages = session.inputSequence
+    ? await messagesAfter(tx, session, 0)
+    : [];
   // A message that came meanwhile is work for the agent after all.
   const publishOnly =
     session.nextReason === "publish" && !messages.some((m) => m.seq > told);
@@ -460,7 +548,10 @@ async function assign(
       ? "answer"
       : session.nextReason;
 
-  const conversation = await keptConversation(tx, session);
+  const conversation =
+    onMachine(session) || session.parentSessionId
+      ? await keptConversation(tx, session)
+      : null;
   const knows =
     conversation && conversation.of.id !== session.id
       ? 0
@@ -482,9 +573,20 @@ async function assign(
   const inheritsFrom =
     conversation && conversation.of.id !== session.id ? conversation.of : null;
 
+  const [before] = onMachine(session)
+    ? await tx
+        .select({ id: s.sessionAttempt.id, state: s.sessionAttempt.state })
+        .from(s.sessionAttempt)
+        .where(
+          and(
+            attemptsOf(session),
+            eq(s.sessionAttempt.generation, session.generation),
+          ),
+        )
+    : [];
   const task = { ...session, nextReason: reason };
   const news = {
-    activity: await sinceCheckpoint(tx, task),
+    activity: await sinceCheckpoint(tx, task, before?.state === "lost"),
     messages: pending,
     answers: onMachine(session) ? await answersOf(tx, session) : [],
   };
@@ -498,21 +600,16 @@ async function assign(
     Math.max(LEAST_SECONDS, agent.maxWorkMinutes * 60 - session.workedSeconds),
   );
   if (maxSeconds === null)
-    throw new OutOfTime("This task tree has reached its working time limit.");
+    throw new OutOfTime(
+      "The working time limit leaves less than five minutes for this turn.",
+    );
   if (maxSeconds < 1)
     throw new Waits(
-      setup("Waiting for another task to release its unused working time."),
-    );
-  const deadline = new Date(Date.now() + maxSeconds * 1000);
-  const [before] = await tx
-    .select({ id: s.sessionAttempt.id })
-    .from(s.sessionAttempt)
-    .where(
-      and(
-        attemptsOf(session),
-        eq(s.sessionAttempt.generation, session.generation),
+      setup(
+        "Waiting for another task to release enough working time for a five-minute turn.",
       ),
     );
+  const deadline = new Date(Date.now() + maxSeconds * 1000);
   // A lost machine may have come back until now.
   if (before) await revokeModelAccess(tx, before.id);
   const agents = publishOnly ? [] : assignedVersions(by, tool);
@@ -592,7 +689,7 @@ async function assign(
     })),
   ]);
   const saved = await savedWork(tx, session);
-  const branchSha = await lastBranch(tx, session);
+  const branchSha = onMachine(session) ? await lastBranch(tx, session) : null;
   const row = await updateSession(tx, session, {
     status: "assigned",
     ...(known?.held && { repositoryId: known.id }),
@@ -689,7 +786,10 @@ async function assign(
       ...(known?.held && { patchOnly: true, held: known.held }),
       ...saved,
       tasks: await taskBranches(tx, session),
-      worktrees: publishOnly ? [] : await savedTrees(tx, session),
+      worktrees:
+        publishOnly || (!onMachine(session) && !session.parentSessionId)
+          ? []
+          : await savedTrees(tx, session),
       branchSha: known?.held ? null : branchSha,
       setupCommand: around.setupCommand,
       ...(known && { setupBranch: known.defaultBranch }),
@@ -740,8 +840,7 @@ export const waitingWork = (tx: Tx, organizationId: string) =>
         sql`coalesce(${q.waitingFor}->>'on', 'slot') in ('slot', 'node', 'person')`,
         isDue,
         free,
-        agentHasRoom,
+        agentHasRoom(organizationId),
       ),
     )
-    .orderBy(...urgency)
-    .limit(LOOKS);
+    .orderBy(...urgency);

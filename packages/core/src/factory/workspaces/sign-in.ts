@@ -15,7 +15,7 @@ import {
   maxSockets,
   windowBytes,
 } from "@lictory/machine-protocol/workspaces";
-import { and, eq, isNull, ne } from "drizzle-orm";
+import { and, eq, isNull, ne, or } from "drizzle-orm";
 import * as s from "@lictory/core/db/schema";
 import { recordAuditEvent } from "@lictory/core/domain/audit";
 import { DomainError } from "@lictory/core/domain/errors";
@@ -68,6 +68,7 @@ async function requireTerminal(tx: Tx, who: Plan) {
         eq(c.provider, "plan"),
         eq(c.enabled, true),
         isNull(c.removedAt),
+        or(isNull(r.ownerId), isNull(c.ownerId), eq(r.ownerId, c.ownerId)),
         isNull(r.revokedAt),
         ne(r.state, "quarantined"),
         eq(r.protocol, 2),

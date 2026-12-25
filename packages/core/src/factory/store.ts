@@ -8,9 +8,16 @@ import {
   sql,
   type SQL,
 } from "drizzle-orm";
+import { DomainError } from "@lictory/core/domain/errors";
 import { agentSession } from "@lictory/core/contracts/state-machines";
 import * as s from "@lictory/core/db/schema";
-import type { Database, Tx } from "@lictory/core/domain/service";
+import {
+  authorize,
+  isAdmin,
+  lock,
+  type Database,
+  type Tx,
+} from "@lictory/core/domain/service";
 import {
   agentEntity,
   responsibilityEntity,
@@ -38,6 +45,7 @@ export type SessionRow = typeof s.agentSession.$inferSelect;
 // have. A failed capture may leave only an older checkpoint: that goes back
 // to the agent.
 export async function mayPublish(tx: Tx | Database, session: SessionRow) {
+  if (await continuationOf(tx, session)) return false;
   const [latest] = await tx
     .select({
       publication: s.sessionAttempt.publication,
@@ -62,23 +70,60 @@ export function present(value: string | null | undefined) {
   return trimmed?.length ? trimmed : null;
 }
 
+// Exclusive Factory commands can read organization data before their next
+// domain check. Check again in case membership changed while waiting.
+export async function lockFactory(
+  tx: Tx,
+  userId: string,
+  organizationId: string,
+  adminOnly?: string,
+) {
+  const check = async () => {
+    const member = await authorize(tx, userId, organizationId, "factory");
+    if (adminOnly && !isAdmin(member))
+      throw new DomainError("forbidden", adminOnly);
+  };
+  await check();
+  await lock(tx, organizationId);
+  await check();
+}
+
 export async function sharedLock(tx: Tx, organizationId: string) {
   await tx.execute(
     sql`select pg_advisory_xact_lock_shared(hashtextextended(${organizationId}, 0))`,
   );
 }
 
-// Runs `write` in a transaction under the shared organization lock.
-export function factoryWrite<T>(
-  db: Database,
-  organizationId: string,
-  write: (tx: Tx) => Promise<T>,
-) {
-  return db.transaction(async (tx) => {
-    await sharedLock(tx, organizationId);
-    return write(tx);
-  });
+// Drizzle wraps PostgreSQL errors. Only retry failures that roll the
+// transaction back, and only for writers with no effects outside it.
+function aborted(error: unknown): boolean {
+  if (!(error instanceof Error)) return false;
+  if ("code" in error && (error.code === "40P01" || error.code === "40001"))
+    return true;
+  return aborted(error.cause);
 }
+
+const writer =
+  (retry: boolean) =>
+  async <T>(
+    db: Database,
+    organizationId: string,
+    write: (tx: Tx) => Promise<T>,
+  ) => {
+    for (let tries = 0; ; tries++) {
+      try {
+        return await db.transaction(async (tx) => {
+          await sharedLock(tx, organizationId);
+          return write(tx);
+        });
+      } catch (error) {
+        if (!retry || tries >= 2 || !aborted(error)) throw error;
+      }
+    }
+  };
+
+export const factoryWrite = writer(false);
+export const retryableWrite = writer(true);
 
 export async function upsertEntity(
   tx: Tx,

@@ -46,9 +46,8 @@ row.
   icons and the rail gives way to the organization menu.
 - **Phones** get the rail and sidebar in a drawer, opened from the top bar,
   which also carries a dot when something addressed to the person waits.
-- **New** starts what the organization makes: a task for an agent, a proposal
-  (a backlog item for someone who may not propose), or both in a menu. With
-  one thing to start, the button names it and starts it.
+- **New** offers a task for an agent, a proposal and a plain item for people
+  when both parts are on. With one action the button starts it directly.
 - **Projects** holds the project in context (named by the route, or the last
   one visited) with its queues, delivery surfaces, code changes, teams and
   saved views. With the Factory alone it is Tasks, Board and Code changes,
@@ -62,13 +61,11 @@ Home is the organization's index (`/{org}`). It answers "what waits on me and
 what is being worked on?" before any module. With the Factory alone it leads
 with the task composer instead: "What should we build?".
 
-- **Set up {organization}** is a checklist for administrators, derived from
-  data: each step is done when its data exists, so it cannot lie, and the next
-  step is the single primary action. The parts decide the steps. The last one
-  is a first task, a reviewed proposal, or an agent that built an approved
-  specification. Model connections are private, so Home asks for them when an
-  administrator opens it with the Factory on. It leaves Home by itself, and sits below Waiting on you when
-  something waits (`components/shell/home/setup.ts`).
+- **Set up {organization}** derives progress from the data behind each step.
+  Factory members can use their own model or a shared one. Home can tell
+  whether a shared plan is signed in without seeing the account. Members see
+  which steps need an administrator and can start the first task themselves.
+  The checklist leaves Home when complete (`components/shell/home/setup.ts`).
 - **Waiting on you** is the Inbox's queue (questions agents ask
   me, reviews requested, pull requests to approve, page changes to review or
   merge, changes requested, blocked items): the same entries, the first few,

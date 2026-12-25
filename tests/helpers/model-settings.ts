@@ -37,6 +37,34 @@ export function seedSpend(
   return withDb((db) =>
     db.transaction(async (tx) => {
       const today = new Date();
+      for (const purpose of [
+        "litto",
+        "hosted",
+        "analysis",
+        "summary",
+        "legacy",
+      ] as const) {
+        await recordUsage(tx, {
+          organizationId,
+          projectId: purpose === "analysis" ? projectId : null,
+          agentId: purpose === "hosted" ? agentId : null,
+          sessionId: null,
+          attemptId: null,
+          connectionId: null,
+          model: "studio-large",
+          requestedById: purpose === "legacy" ? null : owner.id,
+          purpose,
+          id: crypto.randomUUID(),
+          source: purpose === "legacy" ? "harness" : "lictory",
+          inputTokens: 1500,
+          cachedInputTokens: 0,
+          cacheWriteTokens: 0,
+          outputTokens: 320,
+          costMicroUsd: purpose === "legacy" ? null : 54000,
+          atMostMicroUsd: 0,
+          estimated: false,
+        });
+      }
       for (let i = 1; i <= today.getUTCDate(); i++) {
         const date = new Date(today);
         date.setUTCDate(i);

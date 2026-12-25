@@ -233,7 +233,8 @@ export type MergeRequest = {
   idempotencyKey: string;
 };
 export type MergeRequestResult =
-  { requested: true } | { requested: false; reason: string };
+  | { requested: true }
+  | { requested: false; reason: string; waitingForApproval?: boolean };
 
 // Queues a merge on the code host (Code module), in the caller's
 // transaction; the Code worker performs it.

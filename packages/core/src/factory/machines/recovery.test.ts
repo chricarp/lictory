@@ -569,3 +569,68 @@ void test("two organizations recover each only their own sessions", async () => 
     );
   assert.equal(none, undefined);
 });
+
+void test("a lead's permission answered during loss requires a new decision on a replacement attempt", async () => {
+  const w = await addWorld(db);
+  const { id } = await start(db, w);
+  const a = await run(db, w.first);
+  await a.ask("permission", "npm test");
+  await lose(db, a.given.attemptId);
+  await answer(w, id, (await first(id)).id, "approve");
+  const b = await run(db, w.second);
+  await b.ask("permission", "npm test");
+  assert.equal((await openRequests(db, id)).length, 1);
+  const log = await db
+    .select()
+    .from(s.agentSessionEvent)
+    .where(eq(s.agentSessionEvent.sessionId, id));
+  assert.match(JSON.stringify(log), /ask again/i);
+});
+
+void test("a lead that was answered while away gets the answer and its clock back", async () => {
+  const w = await addWorld(db);
+  const { id } = await start(db, w);
+  const a = await run(db, w.first);
+  await a.ask("question", "Which currency?");
+  await lose(db, a.given.attemptId);
+  await answer(w, id, (await first(id)).id, "answer", "Euros");
+  assert.deepEqual(await holds(db, w.first, [a.lease]), [true]);
+  assert.equal((await attemptOf(db, a.given.attemptId)).clockStoppedAt, null);
+  assert.equal((await sessionOf(db, id)).status, "running");
+  assert.ok(
+    (await a.inputs()).some((i) => i.kind === "answer" && i.text === "Euros"),
+  );
+});
+
+void test("a replacement receives both the question and the answer given during loss", async () => {
+  const w = await addWorld(db);
+  const { id } = await start(db, w);
+  const a = await run(db, w.first);
+  await a.ask("question", "Which currency?");
+  await lose(db, a.given.attemptId);
+  await answer(w, id, (await first(id)).id, "answer", "Euros");
+  const b = await run(db, w.second);
+  for (const prompt of [b.given.job.prompt, b.given.job.continuation!])
+    assert.match(prompt, /Which currency[?][\s\S]*Euros/);
+});
+
+void test("a checkpoint while a command runs cannot hide the loss from a resumed question", async () => {
+  const world = await addWorld(db);
+  const { id } = await start(db, world);
+  const a = await run(db, world.first);
+  await a.say("command", {
+    itemId: "running",
+    command: "publish report",
+    status: "running",
+  });
+  await a.save(2);
+  await a.ask("question", "Continue?");
+  await lose(db, a.given.attemptId);
+  await answer(world, id, (await first(id)).id, "answer", "Yes");
+  const { job } = (await run(db, world.second)).given;
+  for (const prompt of [job.prompt, job.continuation!]) {
+    assert.match(prompt, /machine.*lost/i);
+    assert.match(prompt, /publish report/);
+    assert.match(prompt, /outcome unknown/);
+  }
+});

@@ -238,7 +238,9 @@ export const IssueRow = memo(function IssueRow({
               {hint}
             </span>
           )}
-          <ReviewSignal item={item} compact className="ml-auto shrink-0" />
+          {planned && (
+            <ReviewSignal item={item} compact className="ml-auto shrink-0" />
+          )}
           {item.assigneeId && !(work && preview && planned) && (
             // Initials, not a bare dot: the owner is told apart by more
             // than color. Beside an item there is room for one: the agent.
@@ -322,7 +324,7 @@ export const IssueRow = memo(function IssueRow({
           )}
         </span>
       )}
-      {milestone && (
+      {planned && milestone && (
         <span className="hidden @min-[65rem]/frame:inline-flex">
           <MilestoneBadge milestone={milestone} />
         </span>
@@ -339,7 +341,7 @@ export const IssueRow = memo(function IssueRow({
           <span className="truncate">{identifier(project, parent.number)}</span>
         </span>
       )}
-      {isTopLevel(type) && item.childCount > 0 && (
+      {planned && isTopLevel(type) && item.childCount > 0 && (
         <span
           className="text-xs text-muted-foreground tabular-nums"
           title={`${item.childDoneCount} of ${item.childCount} children done, ${item.childReadyCount} specifications ready`}
@@ -352,7 +354,7 @@ export const IssueRow = memo(function IssueRow({
         itemHref={href}
         className="hidden sm:inline-flex"
       />
-      {showEstimate && (
+      {planned && showEstimate && (
         <span className="inline-flex shrink-0 justify-center md:w-7">
           {item.estimate !== null && (
             <span

@@ -1,6 +1,6 @@
 import type * as s from "@lictory/core/db/schema";
 import type { HarnessId, Isolation } from "@lictory/core/factory/protocol";
-import { ONLINE_SECONDS, sumUsage } from "@lictory/core/factory/protocol";
+import { ONLINE_SECONDS } from "@lictory/core/factory/protocol";
 import type { Wait } from "@lictory/machine-protocol/causes";
 
 // The Factory's synchronized projections (`factory_entity.data`), as the
@@ -62,6 +62,17 @@ export type SessionWait = {
   since?: string;
   connectionId?: string;
 };
+
+// Why it is queued although a runner could run it, or held there.
+export const waitEntity = (wait: SessionWait | null) =>
+  wait
+    ? {
+        ...(wait.on && { on: wait.on }),
+        runnerId: wait.runnerId,
+        text: wait.text,
+        until: wait.until,
+      }
+    : null;
 
 // One version of an agent's steering (listAgentSteering).
 export type SteeringVersion = {
@@ -305,6 +316,7 @@ export function sessionEntity(
     rootSessionId: row.rootSessionId ?? row.id,
     taskCount: row.taskCount,
     openTaskCount: row.openTaskCount,
+    ...(row.taskCount > 0 && { integratedItems: row.integratedItems }),
     waitingForTasks: row.taskWait
       ? { mode: row.taskWait.mode, until: row.taskWait.until }
       : null,
@@ -324,15 +336,7 @@ export function sessionEntity(
     // The steering version it received (null before briefings existed).
     steeringVersion: row.steeringVersion ?? null,
     status: row.status,
-    // Why it is queued although a runner could run it, or held there.
-    waitingFor: row.waitingFor
-      ? {
-          ...(row.waitingFor.on && { on: row.waitingFor.on }),
-          runnerId: row.waitingFor.runnerId,
-          text: row.waitingFor.text,
-          until: row.waitingFor.until,
-        }
-      : null,
+    waitingFor: waitEntity(row.waitingFor),
     readOnly: row.readOnly,
     title: row.title,
     prompt:
@@ -363,9 +367,6 @@ export function sessionEntity(
     ...(mayPublish && { mayPublish }),
     attempts: row.attempts,
     maxAttempts: row.maxAttempts,
-    // What its runs consumed together, as their harnesses reported it;
-    // null when none reported usage.
-    usage: sumUsage(Object.values(row.usage ?? {})),
     eventCount: row.eventSequence,
     // Pending questions only; answered ones are in the event log.
     approvals: approvals
@@ -431,6 +432,7 @@ export type ResponsibilityEntity = ReturnType<typeof responsibilityEntity>;
 export function memberEntity(row: typeof s.sessionMember.$inferSelect) {
   const agent = { ...row.data };
   delete agent.usage;
+  if ("beforeLoss" in agent) delete agent.beforeLoss;
   return {
     type: "sessionMember" as const,
     sessionId: row.sessionId,

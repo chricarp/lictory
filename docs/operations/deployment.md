@@ -276,7 +276,7 @@ C library upgrades.
 ## Images
 
 `Dockerfile` has one target per image; `deploy/docker-bake.hcl` builds all of
-the API/worker, proxy, migration and operations images. Actions builds each
+the API/worker, proxy, migration, operations and machine images. Actions builds each
 release natively on `linux/amd64` and `linux/arm64` runners and publishes one
 multi-platform image per target, so any x86-64 or ARM server pulls the same
 digests. Every target uses the selected checkout, so the API's
@@ -292,7 +292,9 @@ compatibility with installed server controllers and points to the API image
 for new releases; no service starts or pulls it separately. Old release journals
 and rollback targets retain their original marketing digest.
 Dependency installation precedes copying application source; release versions
-are stamped only in the browser/website build stages.
+are stamped in the browser, website and machine build stages. The API serves
+the machine installer with its release’s `MACHINE_IMAGE` digest. Only computers
+that install the Docker machine pull that image.
 
 Release builds and exact-candidate verification run concurrently. The
 platform SPA is built into the proxy and API images, so every installation
@@ -405,12 +407,26 @@ steps:
    private proxy; checks that every service
    runs exactly the release's image; then records the activation. If anything
    fails it restores the previous release's images. The proxy holds requests
-   for up to 30 s while the API container is replaced, so API restarts drop
-   no requests; replacing the proxy itself refuses connections for about two
+   for up to 30 s while the API container is replaced. Replacing the proxy
+   itself refuses connections for about two
    seconds (open WebSockets reconnect). Replacing the collaboration service
    pauses live draft editing for a few seconds: the old container closes its
    connections after the pending saves finish, editors keep unsaved changes
    in the browser and send them again when they reconnect.
+
+The machine protocol, model gateway and workspace tunnels run in the API.
+On SIGTERM, readiness falls immediately. Compose allows the API four minutes
+(`SHUTDOWN_TIMEOUT_MS`) to finish streaming model replies and record usage.
+During that wait the API still accepts machine heartbeats and keeps workspace
+connections open. Then the listener closes, idle polls end and workspaces
+reconnect through the new API. The engine keeps running on the machine.
+A normal restart needs no new turn or second model request.
+
+Keep the container stop grace period longer than the drain timeout (250 s
+by default). A forced stop, a provider stream that exceeds the grace period
+or a proxy replacement that breaks the stream can interrupt a reply. The API
+cannot replay missing provider output. Usage may be estimated in that case.
+Drain active sessions before maintenance that requires stopping the proxy.
 
 This is Zero's expand order: database, then API, then the client the gateway
 serves. The gateway retains the previous release's SPA assets for open tabs. Contract changes (drop or
@@ -530,6 +546,10 @@ several replicas depends on whether its state lives in PostgreSQL:
   process, so each replica allows a token or runner its full rate. Each replica LISTENs for presence and inbox signals, so an
   `/api/events` stream on one replica receives events caused by writes on
   another. Streams end after four minutes and reconnect to any replica.
+  For live workspaces and plan sign-in, set `LICTORY_MACHINE_TUNNELS` on
+  every machine to a comma-separated list of the direct URLs of all API
+  replicas. Each replica needs its own tunnel. A load balancer alone can
+  send the browser to a replica with no connection to the machine.
 - **`worker`: yes.** Jobs claim work through the database: notification email
   with `FOR UPDATE SKIP LOCKED` plus a lease, chat runs with `SKIP LOCKED`,
   AI runs with a lease taken under the organization lock, and automatic

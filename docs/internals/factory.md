@@ -1,7 +1,7 @@
 # The Factory
 
 The Factory runs coding agents on machines the team controls. It also runs
-hosted agents inside Lictory, with the instance’s model and no workspace.
+hosted agents inside Lictory, with the organization’s selected model and no workspace.
 Both use the same session history, authority and approvals. The Factory can
 be used independently of Work & Spaces or with it on a shared work item.
 See [the software factory](software-factory.md) and [parts](parts.md).
@@ -12,7 +12,7 @@ An **agent** (`agent`) is a named, non-human member of one organization:
 a handle unique in the organization (`@forge`, never a member's handle), an
 optional icon, an **owner** and a **scope**. Kinds: `runner` (a harness run
 on a machine), `hosted` (works in Lictory itself, run by Lictory's worker with
-the instance’s model; see [hosted sessions](#hosted-sessions)),
+the organization’s selected model; see [hosted sessions](#hosted-sessions)),
 `external` (an MCP client with a token bound to the agent) and
 `intelligence` (Lictory Intelligence, built in; never created by people). An
 owner may move an agent between `runner` and `hosted` while it has no active
@@ -162,10 +162,10 @@ assigned | running → (over its work limit) → failed
 
 Commands refuse with `requireStep`, the browser offers with `allows`, and
 capability descriptions take their state sentences from `rule`. A waiting
-session needs a decision, an answer or a message. The machine can return
-the attempt while a question waits. The session remains on the person’s
-list until someone answers. The next attempt receives that answer and can
-resume on a different machine.
+session needs a decision, an answer, a message or the results of its tasks.
+The machine can return the attempt while a question waits. The session
+remains on the person’s list until someone answers. The next attempt
+receives that answer and can resume on a different machine.
 
 Interrupt stops the agent's current turn; the agent keeps its work and waits for
 the next message (so the session shows as waiting on the person). Only a running
@@ -349,10 +349,14 @@ credentialless row for each organization that uses hosted agents.
   stays behind the answer, because some agents drop their question for it.
 - **A permission is granted once.** An answer the agent never heard carries
   over, and only to exactly the same request, if whoever gave it still may.
+  When a machine is lost, its open questions remain answerable. A replacement
+  gets the answers as context and must ask again for any permission granted
+  while the machine was away.
 - **Work the code host does not take is kept here** (`session_work`), and the
   next attempt starts from it. Publishing it again needs no agent and no
   model. Activity offers **Publish again** from the projected decision
-  about the last completed attempt. The command checks it again under
+  about the last completed attempt, unless a continuation has taken over.
+  The command checks it again under
   lock. Conversations and files are encrypted with the organization's key.
   A continuation may inherit its direct parent's conversation only for the
   same agent, repository, branch, task and access. Check personal connections
@@ -360,9 +364,10 @@ credentialless row for each organization that uses hosted agents.
   one, even after a switch to an organization connection. If the owner
   cannot be determined, begin a new conversation.
 - **Lock order**: organization (shared), work item and claim, session, agent,
-  attempt, machine. A heartbeat locks the attempts it renews in session
-  order before locking the machine. A claim
-  that has the machine already skips locked agents instead of waiting.
+  attempt, machine. Heartbeats, quarantine and revocation lock attempts in
+  session order before locking the machine. Quarantine and revocation exclude
+  new assignments and readoptions while taking those locks. A claim that
+  has the machine already skips locked agents instead of waiting.
 - **Lictory chooses the version of each coding agent.** A version no machine
   of the organization ran goes to one machine first. The others follow when a
   session there ended well, or after an hour. An agent that never begins with
@@ -381,7 +386,8 @@ after an attempt ends. It preserves a lost attempt that can still return,
 including one whose clock stopped for a question. Keep the attempt itself
 for the history of whose connection paid for the conversation. Saved work
 and conversations expire after 180 days from both saving and session end.
-A live continuation or pending publication keeps them longer. A bundle that
+Crew bundles and patches expire with their session, even after their remote
+refs are gone. A live continuation or pending publication keeps them longer. A bundle that
 can still be published again stays until that is settled.
 
 ### Project environments
@@ -397,7 +403,9 @@ variables, commands and MCP definitions free of credentials. Use the
 encrypted secret store and refer to agent secrets by name in MCP settings.
 Setup with secrets runs on the linked repository's default branch before
 the machine restores other work. Letting the agent read a setup secret
-requires entering its value again.
+requires entering its value again. Personal machines receive neither setup
+nor agent secrets unless a project administrator explicitly permits them
+for the whole project. Apply the same rule to crash recovery.
 
 A claim binds the attempt to the secret versions it received. A machine
 recovering after a crash can obtain those versions only with a live lease,
@@ -452,17 +460,19 @@ inherits the lead's conversation or credentials.
 Follow `started_by_session_id` for the tree. `parent_session_id` means a
 continuation on the same branch. The board may also be shallower than the
 tree. A Subtask cannot contain another Subtask, so both sit under the root
-item. Completing a task supplies a branch. When the machine finds that
-task's head in the lead's commit, the pull request for that commit can
-supply evidence for both items. The usual Definition of Done still applies.
+item. Completing a task supplies a branch. The lead’s pull request can
+supply evidence for both items if its history includes the task or if
+every path the task changed has the same object and mode in the lead’s
+commit. The usual Definition of Done still applies.
 
 The root keeps the limits in effect at its start. Retries spend from the
 same allowance. Concurrent attempts reserve working time before dispatch
-and release the unused part when they end. The gateway still charges each
-agent and enforces the usual budgets.
+and release the unused part when they end. Open tasks leave the lead
+enough time for a turn to merge their results. The gateway still charges
+each agent and enforces the usual budgets.
 
-Register a wait for a fixed set of open children before telling the lead to
-end its turn. Parking saves the conversation, releases the lease and checks
+Register a wait for a fixed set of children when the lead asks to wait
+or ends its turn with tasks open. Parking releases the lease and checks
 those children again. A worker checks parked waits after a child ends or a
 deadline passes. Both paths consume the wait under the same session lock.
 A notification alone would lose a child that finished during the save.
@@ -483,10 +493,9 @@ Code: `packages/core/src/factory/hosted/`.
 - **Claims are exclusive.** Only a hosted worker takes a hosted session,
   and only before a machine has started work. Hosted sessions never
   receive a repository, branch or machine credential.
-- **Model access.** A hosted session runs on the instance's model; without a
+- **Model access.** A hosted session runs on the organization’s selected model; without a
   usable one, starting is refused (`ai_unavailable`) and a session taken
-  anyway fails before anything is sent. The agent's model overrides the
-  instance's.
+  anyway fails before anything is sent.
 - **Tools.** The capabilities its principal may call: the session's agent
   as over MCP with the session's token (owner ∩ scope, never a decision,
   never a browser-only operation), the organization filled in, plus

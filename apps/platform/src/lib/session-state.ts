@@ -116,7 +116,10 @@ export const firstName = (name: string) => {
 
 type SessionLike = Pick<SessionEntity, "status"> &
   Partial<
-    Pick<SessionEntity, "waitingFor" | "mayPublish" | "reason" | "saved">
+    Pick<
+      SessionEntity,
+      "waitingForTasks" | "waitingFor" | "mayPublish" | "reason" | "saved"
+    >
   >;
 
 type ClaimLike = Pick<ClaimEntity, "state" | "waitingThreadIds">;
@@ -195,6 +198,15 @@ export function sessionState(
 ): SessionState {
   const { claim, decider, noRunner } = options;
   const waitingOn = decider ? `Waiting on ${firstName(decider)}` : null;
+  if (session?.status === "waiting" && session.waitingForTasks)
+    return {
+      label: "Waiting for tasks",
+      tone: "info",
+      glyph: "queued",
+      meaning: "The lead will resume when its wait ends. No machine is in use.",
+      active: true,
+      needsPerson: false,
+    };
   if (session?.mayPublish)
     return {
       label: "Not published",

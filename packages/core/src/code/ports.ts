@@ -616,7 +616,11 @@ export function createCodeMergeExecutor(
       });
       return result.requested
         ? { requested: true }
-        : { requested: false, reason: result.reason };
+        : {
+            requested: false,
+            reason: result.reason,
+            ...(result.waitingForApproval && { waitingForApproval: true }),
+          };
     },
     // The same outside a transaction (tests, tools): refusals throw.
     async enqueueMerge(input) {

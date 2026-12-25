@@ -3,7 +3,7 @@ import { consentStatePath } from "../consent-setup";
 import { clientAddress } from "../helpers/client-address";
 import { seedAgent, seedMachine, seedRepository } from "../helpers/factory";
 import { createSpace } from "../helpers/knowledge";
-import { seedWorkspace, signIn } from "../helpers/seed";
+import { seedItem, seedWorkspace, signIn } from "../helpers/seed";
 
 // An organization uses Work & Spaces, the Factory or both
 // (docs/internals/parts.md): a part that is off is absent, and comes back
@@ -129,4 +129,76 @@ test("an address of a part that is off turns it on in place, for administrators"
       open.getByRole("main").getByText("Smith").first(),
     ).toBeVisible();
   await member.close();
+});
+
+test("turning on planning offers defaults and separate ways to create work", async ({
+  page,
+}) => {
+  const w = await seedWorkspace({
+    name: "Foundry",
+    key: "FND",
+    users: ["Ada"],
+    parts: { work: false, factory: true },
+    settings: { readinessPolicy: "off", estimateScale: "none" },
+  });
+  await signIn(page, w.owner.email);
+  const intelligence = await page.request.get(
+    `/api/organizations/${w.organizationId}/intelligence-context`,
+  );
+  expect(intelligence.status()).toBe(403);
+  await page.goto(w.projectPath("/board"));
+  await expect(
+    page.getByText("Start a task and it will appear here."),
+  ).toBeVisible();
+  await expect(page.getByRole("button", { name: /New item in / })).toHaveCount(
+    0,
+  );
+  await page.getByRole("button", { name: "New task", exact: true }).click();
+  await expect(page.getByRole("dialog", { name: "New task" })).toBeVisible();
+  await expect(page.getByText(/\b(Story|Epic|specification)\b/i)).toHaveCount(
+    0,
+  );
+  await seedItem(w, { type: "Task", title: "Fix login" });
+  await page.goto(w.itemPath(1));
+  await page.getByRole("button", { name: "Type: Task" }).click();
+  await expect(page.getByText("Bug", { exact: true }).first()).toBeVisible();
+  await expect(page.getByText(/\b(Story|Epic|specification)\b/i)).toHaveCount(
+    0,
+  );
+  await page.goto(w.projectPath("/settings/workflow"));
+  await expect(page.getByText("Task", { exact: true }).first()).toBeVisible();
+  await expect(page.getByText("Bug", { exact: true }).first()).toBeVisible();
+  await expect(page.getByText(/\b(Story|Epic|specification)\b/i)).toHaveCount(
+    0,
+  );
+  await page.goto(w.projectPath("/settings/labels"));
+  await expect(
+    page.getByRole("heading", { name: "Labels", exact: true }).first(),
+  ).toBeVisible();
+  await expect(page.getByText(/milestone/i)).toHaveCount(0);
+  await page.goto(`/${w.slug}/settings/general`);
+  await expect(page.getByRole("link", { name: "Connectors" })).toHaveCount(0);
+  await page.getByRole("switch", { name: "Work & Spaces" }).click();
+  const defaults = page.getByRole("button", { name: "Use defaults" });
+  await defaults.click();
+  await expect(defaults).toBeHidden();
+  await page.goto(`/${w.slug}`);
+  const create = page.getByRole("button", {
+    name: "New",
+    exact: true,
+  });
+  for (const [label, type] of [
+    ["New proposal", "Story"],
+    ["New item", "Task"],
+  ] as const) {
+    await create.click();
+    await expect(
+      page.getByRole("menuitem", { name: /New task/ }),
+    ).toBeVisible();
+    await page.getByRole("menuitem", { name: label }).click();
+    await expect(
+      page.getByRole("button", { name: "Type: " + type }),
+    ).toBeVisible();
+    await page.keyboard.press("Escape");
+  }
 });

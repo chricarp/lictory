@@ -184,10 +184,7 @@ export function useWorkTab(work: ItemWork, focusScreen: boolean) {
     work.conversation
   )?.latest;
   const access = useWorkspaceAccess(work.enabled ? target : undefined);
-  const configured =
-    access &&
-    !access.reason?.includes("workspace domain") &&
-    !access.reason?.includes("separate domain");
+  const configured = access?.configured ?? access?.available;
   const asked = tabs.find((t) => t === params.get("tab"));
   const [opened, setOpened] = useState<WorkTab | null>(
     focusScreen ? "overview" : null,

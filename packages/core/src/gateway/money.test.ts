@@ -1,3 +1,6 @@
+import { generateText, streamText } from "ai";
+import { workModel } from "@lictory/core/ai/work-model";
+import { chooseWorkModel } from "@lictory/core/gateway/connections";
 import assert from "node:assert/strict";
 import { after, before, beforeEach, test } from "node:test";
 import { and, eq, sql } from "drizzle-orm";
@@ -28,6 +31,8 @@ import {
 } from "@lictory/core/gateway/gateway.test-helper";
 import {
   bodies,
+  events,
+  sent,
   json,
   openProvider,
 } from "@lictory/core/gateway/provider.test-helper";
@@ -482,4 +487,189 @@ void test("a coding tool's own count is taken once, and only where no call passe
     ),
     null,
   );
+});
+
+void test("Litto and a machine cannot both spend the last money", async () => {
+  const at = await openAttempt(db, shop, provider.url);
+  const { organizationId, owner } = shop;
+  const connectionId = await addConnection(
+    db,
+    shop,
+    provider.url,
+    "openai-chat",
+  );
+  await chooseWorkModel(db, owner, {
+    organizationId,
+    connectionId,
+    model: "big",
+  });
+  const { model } = await workModel({
+    db,
+    organizationId,
+    requestedById: owner,
+    purpose: "litto",
+  });
+  const release = Promise.withResolvers<void>();
+  provider.answer = async (_, response) => {
+    const [first, ...rest] = events["openai-chat"]();
+    response.writeHead(200, { "content-type": "text/event-stream" });
+    response.write(sent([first]));
+    await release.promise;
+    response.end(sent(rest));
+  };
+  try {
+    await set({ limitUsd: 0.000001, limitTokens: null });
+    gatewayTimes.waitMs = 50;
+    const reply = streamText({ model, prompt: "Hello", maxRetries: 0 });
+    // The first words reach Litto while the upstream is still waiting.
+    const reader = reply.textStream.getReader();
+    assert.equal((await reader.read()).value, "Hello");
+    const waiting = await ask(at.key);
+    assert.equal(waiting.status, 429);
+    release.resolve();
+    assert.equal((await reader.read()).done, true);
+    assert.equal((await ask(at.key)).status, 402);
+    await assert.rejects(
+      generateText({ model, prompt: "Again", maxRetries: 0 }),
+      /budget .* spent/,
+    );
+    assert.equal(provider.seen.length, 1);
+    const spend = await getSpend(db, owner, {
+      organizationId,
+      group: "purpose",
+    });
+    assert.equal(spend.rows[0]?.key, "litto");
+    assert.equal(spend.total.inputTokens, 1200);
+    assert.equal(spend.total.cachedInputTokens, 1000);
+    assert.equal(spend.total.outputTokens, 40);
+    assert.equal(spend.total.costUsd, 0.0015);
+  } finally {
+    release.resolve();
+    provider.answer = json(200, bodies["anthropic-messages"]);
+  }
+});
+
+void test("Work connections use the gateway's address policy at call time", async () => {
+  const { organizationId, owner } = shop;
+  const connectionId = await addConnection(
+    db,
+    shop,
+    provider.url,
+    "openai-chat",
+  );
+  await chooseWorkModel(db, owner, {
+    organizationId,
+    connectionId,
+    model: "big",
+  });
+  const { model } = await workModel({
+    db,
+    organizationId,
+    requestedById: owner,
+    purpose: "analysis",
+  });
+  process.env.MODELS_ALLOW_PRIVATE_NETWORKS = "false";
+  try {
+    await assert.rejects(
+      generateText({ model, prompt: "Hello", maxRetries: 0 }),
+    );
+    assert.equal(provider.seen.length, 0);
+    assert.equal(
+      (await getSpend(db, owner, { organizationId, group: "purpose" })).total
+        .calls,
+      0,
+    );
+  } finally {
+    process.env.MODELS_ALLOW_PRIVATE_NETWORKS = "true";
+  }
+});
+
+void test("a refused key pauses one connection across purposes and leaves another usable", async () => {
+  const { organizationId, owner } = shop;
+  async function select() {
+    const connectionId = await addConnection(
+      db,
+      shop,
+      provider.url,
+      "openai-chat",
+    );
+    await chooseWorkModel(db, owner, {
+      organizationId,
+      connectionId,
+      model: "big",
+    });
+  }
+  async function askFor(purpose: "analysis" | "summary") {
+    const { model } = await workModel({
+      db,
+      organizationId,
+      requestedById: owner,
+      purpose,
+    });
+    return generateText({ model, prompt: "Hello", maxRetries: 0 });
+  }
+  try {
+    await select();
+    provider.answer = json(401, {
+      error: { message: "Key refused", type: "invalid_api_key" },
+    });
+    await assert.rejects(askFor("analysis"));
+    await assert.rejects(askFor("summary"), /provider is unavailable/);
+    assert.equal(provider.seen.length, 1);
+    await select();
+    provider.answer = json(200, bodies["openai-chat"]);
+    await askFor("summary");
+    assert.equal(provider.seen.length, 2);
+    const spend = await getSpend(db, owner, {
+      organizationId,
+      group: "purpose",
+    });
+    assert.equal(spend.total.calls, 1);
+    assert.equal(spend.rows[0]?.key, "summary");
+  } finally {
+    provider.answer = json(200, bodies["anthropic-messages"]);
+  }
+});
+
+void test("higher cumulative reports after readoption charge the difference once, including money", async () => {
+  const at = await openAttempt(db, shop, provider.url);
+  const scope = {
+    organizationId: shop.organizationId,
+    projectId: shop.projectId,
+    agentId: at.agent.id,
+  };
+  const report = (n: number) =>
+    db.transaction((tx) =>
+      recordReportedUsage(
+        tx,
+        {
+          ...scope,
+          requestedById: shop.owner,
+          attemptId: at.attemptId,
+          sessionId: at.sessionId,
+          connectionId: at.connectionId,
+        },
+        { inputTokens: n, outputTokens: n / 2, turns: 1, costUsd: n / 1000 },
+      ),
+    );
+  await report(100);
+  await Promise.all([report(1000), report(500), report(1000)]);
+  await report(100);
+  for (const group of ["session", "day"] as const) {
+    const { total } = await getSpend(db, shop.owner, {
+      organizationId: shop.organizationId,
+      group,
+    });
+    assert.partialDeepStrictEqual(total, {
+      inputTokens: 1000,
+      outputTokens: 500,
+      costUsd: 1,
+      calls: 1,
+      unpriced: 0,
+    });
+  }
+  await set({ limitTokens: 1500 });
+  assert.ok(await budgetWait(db, scope, null));
+  await set({ limitUsd: 1, limitTokens: null });
+  assert.ok(await budgetWait(db, scope, null));
 });

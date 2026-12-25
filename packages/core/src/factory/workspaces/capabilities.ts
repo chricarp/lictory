@@ -25,7 +25,8 @@ export const liveWorkspaceCapabilities = [
     ...browser,
     name: "sessionWorkspace",
     title: "Check workspace access",
-    description: "Whether you can open this session’s live workspace and why.",
+    description:
+      "Whether the installation has a workspace domain and this session’s live workspace can open.",
     kind: "query",
     input: session,
     run: ({ db, principal }, input) =>

@@ -62,7 +62,7 @@ export function QuickCreate({
   const project = projects.find((p) => p.id === projectId);
   const capabilities = capabilitiesIn(projectId);
   const activeTeams = projectTeams(delivery, projectId)
-    .filter((t) => !t.archivedAt)
+    .filter((t) => organization.parts.work && !t.archivedAt)
     .sort((a, b) => a.name.localeCompare(b.name));
   const [teamId, setTeamId] = useState(options.teamId ?? null);
   const team = activeTeams.find((t) => t.id === teamId);
@@ -70,7 +70,7 @@ export function QuickCreate({
   // property changes.
   const availableTypes = enabledTypes(delivery, projectId).filter((t) =>
     t.hasSpecification
-      ? capabilities.editSpecifications
+      ? organization.parts.work && capabilities.editSpecifications
       : capabilities.editSpecifications || capabilities.changeProperties,
   );
   const types = availableTypes.filter(
@@ -370,7 +370,9 @@ export function QuickCreate({
               <p className="text-xs text-muted-foreground">
                 {options.intent === "proposal" && availableTypes.length
                   ? "No specification types are enabled for your disciplines here. Choose another project."
-                  : `Your disciplines in ${project.name} can’t create work items. Ask a project administrator for one that can.`}
+                  : !organization.parts.work
+                    ? "Enable a task type in project settings to create work here."
+                    : `Your disciplines in ${project.name} can’t create work items. Ask a project administrator for one that can.`}
               </p>
             )}
             {error && (

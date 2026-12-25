@@ -256,6 +256,7 @@ function AgentRow({
   onStart: () => void;
 }) {
   const { organization, directory } = useWorkspace();
+  const model = agent.kind === "hosted" ? directory.ai.model : agent.model;
   const { sessions, runners } = useFactory();
   const activity = useMemo(
     () => agentActivity(agent.id, sessions),
@@ -320,9 +321,7 @@ function AgentRow({
           {agent.role && <span className="shrink-0">{agent.role}</span>}
           <span className="flex min-w-0 items-center gap-1">
             <span className="shrink-0">{agentKindLabel(agent, runners)}</span>
-            {agent.model && (
-              <span className="truncate font-mono">{agent.model}</span>
-            )}
+            {model && <span className="truncate font-mono">{model}</span>}
           </span>
           <span className="shrink-0">
             {agent.access === "read" ? "Read only" : "Read and write"}
@@ -397,7 +396,13 @@ export function AgentDialog({
   const [seed] = useState(() => {
     if (agent || !startRole) return undefined;
     const chosen = startRole === "scratch" ? null : roleTemplate(startRole);
-    return chosen === undefined ? undefined : chosen;
+    if (
+      chosen &&
+      ((chosen.part && !parts[chosen.part]) ||
+        (chosen.workplace === "hosted" && blank !== "hosted"))
+    )
+      return undefined;
+    return chosen;
   });
   // A new agent works in Lictory, the choice that needs no setup, unless
   // the person picks otherwise or only the Factory is used here.
@@ -426,9 +431,6 @@ export function AgentDialog({
     (m) => !m.ownerId || m.ownerId === (agent?.ownerId ?? userId),
   );
   const profile = useAgentModel(agent, kind === "runner" && parts.factory, own);
-  const [model, setModel] = useState(
-    agent?.kind === "hosted" ? (agent.model ?? "") : "",
-  );
   const [instructions, setInstructions] = useState(
     agent?.instructions ?? seed?.steering ?? "",
   );
@@ -484,7 +486,6 @@ export function AgentDialog({
     role: useId(),
     home: useId(),
     harness: useId(),
-    model: useId(),
     instructions: useId(),
     runner: useId(),
     workLimit: useId(),
@@ -510,9 +511,7 @@ export function AgentDialog({
           maxWorkMinutes: Number(maxWorkMinutes),
           defaultRunnerId: defaultRunnerId || null,
         }
-      : kind === "hosted"
-        ? { model: model.trim() || null }
-        : {}),
+      : {}),
   };
   const missingModel = kind === "runner" && !profile.valid;
   const submit = async () => {
@@ -711,21 +710,10 @@ export function AgentDialog({
                 )}
                 {kind === "runner" && <AgentModel profile={profile} />}
                 {kind === "hosted" && (
-                  <div className="space-y-1.5">
-                    <label htmlFor={ids.model} className={label}>
-                      Model{" "}
-                      <span className="font-normal text-muted-foreground">
-                        (optional)
-                      </span>
-                    </label>
-                    <Input
-                      id={ids.model}
-                      value={model}
-                      maxLength={120}
-                      placeholder="Organization default"
-                      onChange={(e) => setModel(e.target.value)}
-                    />
-                  </div>
+                  <p className="text-sm text-muted-foreground">
+                    Uses the model chosen for Litto and Work &amp; Spaces in
+                    Organization settings → Models.
+                  </p>
                 )}
               </div>
               {kind === "runner" && (

@@ -7,6 +7,7 @@ import { LoadingState } from "@lictory/ui/spinner";
 import { useWorkspace } from "@lictory/platform/components/workspace/provider";
 
 type Access = {
+  configured: boolean;
   available: boolean;
   reason: string | null;
   embeddable: boolean;
@@ -41,6 +42,7 @@ export function useWorkspaceAccess(session?: SessionEntity) {
           setResult({
             key,
             access: {
+              configured: false,
               available: false,
               reason:
                 "Could not check workspace access. Reopen the task to try again.",

@@ -2,16 +2,9 @@ import { and, asc, eq, inArray, sql } from "drizzle-orm";
 import { agentSession } from "@lictory/core/contracts/state-machines";
 import * as s from "@lictory/core/db/schema";
 import { recordAuditEvent } from "@lictory/core/domain/audit";
-import { DomainError, requireStep } from "@lictory/core/domain/errors";
-import { requirePart } from "@lictory/core/domain/parts";
+import { requireStep } from "@lictory/core/domain/errors";
 import { writeDirectoryProjection } from "@lictory/core/domain/projections";
-import {
-  authorize,
-  isAdmin,
-  lock,
-  type Database,
-  type Tx,
-} from "@lictory/core/domain/service";
+import type { Database, Tx } from "@lictory/core/domain/service";
 import { assertPerson } from "@lictory/core/factory/authority";
 import {
   onMachine,
@@ -29,6 +22,7 @@ import { signalFactory } from "@lictory/core/factory/signals";
 import {
   appendEvents,
   expireApprovals,
+  lockFactory,
   lockSession,
   projectSession,
   revokeSessionTokens,
@@ -50,13 +44,12 @@ async function everything<T>(
   const changed: SessionRow[] = [];
   const result = await db.transaction(async (tx) => {
     assertPerson(actor.agent, what);
-    await lock(tx, organizationId);
-    if (!isAdmin(await authorize(tx, actor.userId, organizationId)))
-      throw new DomainError(
-        "forbidden",
-        "Only organization administrators stop all agents and let them work again.",
-      );
-    await requirePart(tx, organizationId, "factory");
+    await lockFactory(
+      tx,
+      actor.userId,
+      organizationId,
+      "Only organization administrators stop all agents and let them work again.",
+    );
     const [row] = await tx
       .select({ at: s.organizationParts.agentsStoppedAt })
       .from(s.organizationParts)
@@ -72,7 +65,7 @@ async function everything<T>(
 // goes back to the queue with what it saved. Neither counts as an attempt.
 async function stop(tx: Tx, session: SessionRow, text: string, byId: string) {
   requireStep(agentSession, session.status, "requeue");
-  const waiting = session.status === "waiting";
+  const waiting = session.status === "waiting" && !session.taskWait;
   const event = {
     type: "status" as const,
     data: {
@@ -91,11 +84,21 @@ async function stop(tx: Tx, session: SessionRow, text: string, byId: string) {
   };
   const back = {
     status: "queued",
+    taskWait: null,
+    parkedAt: null,
     runnerId: null,
     waitingFor,
     notBefore: null,
   } as const;
   await revokeSessionTokens(tx, session.id);
+  if (session.parkedAt && session.taskWait)
+    return updateSession(tx, session, {
+      ...back,
+      nextReason: "tasks",
+      handoff:
+        "An emergency stop ended your wait. Check the status of your tasks before continuing.",
+      eventSequence: await appendEvents(tx, session, [event]),
+    });
   if (onMachine(session)) {
     const [held] = await tx
       .select()
@@ -171,8 +174,7 @@ export const stopAllAgents = (
             inArray(s.agentSession.status, [
               ...agentSession.steps.requeue.from,
             ]),
-            // Nobody works on it: it waits for a person, or for a worker.
-            sql`${s.agentSession.parkedAt} is null`,
+            sql`(${s.agentSession.parkedAt} is null or ${s.agentSession.taskWait} is not null)`,
             sql`(${s.agentSession.generation} > 0 or ${s.agentSession.leaseExpiresAt} is not null)`,
           ),
         )

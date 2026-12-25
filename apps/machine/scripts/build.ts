@@ -72,17 +72,19 @@ try {
   writeFileSync(join(work, "release.json"), JSON.stringify({ version, image }));
   const packed = execFileSync(
     "tar",
-    [
-      "--sort=name",
-      "--mtime=@0",
-      "--owner=0",
-      "--group=0",
-      "--numeric-owner",
-      "--mode=go-w,a+rX",
-      "-cf",
-      "-",
-      ".",
-    ],
+    process.platform === "darwin"
+      ? ["-cf", "-", ...readdirSync(work).sort()]
+      : [
+          "--sort=name",
+          "--mtime=@0",
+          "--owner=0",
+          "--group=0",
+          "--numeric-owner",
+          "--mode=go-w,a+rX",
+          "-cf",
+          "-",
+          ".",
+        ],
     { cwd: work, maxBuffer: 2 ** 28 },
   );
   const archive = execFileSync("gzip", ["-n", "-9"], {
@@ -91,7 +93,8 @@ try {
   });
   mkdirSync(out, { recursive: true });
   writeFileSync(join(out, "machine.tar.gz"), archive);
-  cpSync(join(app, "install.sh"), join(out, "install.sh"));
+  for (const script of ["install.sh", "docker.sh"])
+    cpSync(join(app, script), join(out, script));
   writeFileSync(
     join(out, "release.json"),
     JSON.stringify({

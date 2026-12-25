@@ -96,7 +96,7 @@ async function use(server, name, input) {
 
 // One call to the model through the gateway. Gives up over it after a few
 // tries, as coding agents do.
-async function think() {
+async function think(stream) {
   for (let tries = 1; ; tries++) {
     const answer = await fetch(
       `${process.env.ANTHROPIC_BASE_URL}/v1/messages`,
@@ -110,11 +110,18 @@ async function think() {
         body: JSON.stringify({
           model,
           max_tokens: 100,
+          stream,
           messages: [{ role: "user", content: "Think." }],
         }),
       },
     ).catch((error) => ({ ok: false, status: 0, text: () => error.message }));
     const text = await answer.text();
+    if (answer.ok && stream)
+      return text
+        .split("\n")
+        .filter((line) => line.startsWith("data: "))
+        .map((line) => JSON.parse(line.slice(6)).delta?.text ?? "")
+        .join("");
     if (answer.ok) return JSON.parse(text).content[0].text;
     if (tries === 5 || answer.status === 402)
       throw Object.assign(new Error(`API Error: ${answer.status} ${text}`), {
@@ -270,7 +277,7 @@ async function turn(prompt) {
       say(`I remember ${code ?? "nothing"}.`);
     }
     if (step.model && !(step.unless && existsSync(step.unless)))
-      say(await think());
+      say(await think(step.stream));
     if (step.write && !(step.once && existsSync(step.write)))
       writeFileSync(step.write, step.text.replaceAll("{attempt}", attempt));
     if (step.commit) {

@@ -134,12 +134,12 @@ const matchesTeam = (value: string | undefined, teamId: string | null) =>
 // Board and backlog are project views; `?team=` narrows them to one team of
 // the project, or to work without a team ("none").
 export function useTeamFilter(project: Project) {
-  const { delivery } = useWorkspace();
+  const { delivery, organization } = useWorkspace();
   const router = useRouter();
   const pathname = usePathname();
   const params = useSearchParams();
-  const all = projectTeams(delivery, project.id);
-  const raw = params.get("team");
+  const all = organization.parts.work ? projectTeams(delivery, project.id) : [];
+  const raw = organization.parts.work ? params.get("team") : null;
   const team = raw ? all.find((t) => t.id === raw) : undefined;
   const value: string | undefined = raw === "none" ? "none" : team?.id;
   const setParam = (key: string, next: string | undefined) => {
@@ -233,7 +233,7 @@ function ProjectBoard({ project }: { project: Project }) {
   // context to review: its board shows all of them.
   const planned = organization.parts.work;
   const usesIterations = planned && project.iterationMode !== "off";
-  const iterationParam = params.get("iteration");
+  const iterationParam = planned ? params.get("iteration") : null;
   const iterationId =
     iterationParam === "all"
       ? undefined
@@ -243,7 +243,7 @@ function ProjectBoard({ project }: { project: Project }) {
     : undefined;
   const lane = (params.get("lanes") as Lane | null) ?? "none";
   const assigneeParam = params.get("assignee");
-  const typeParam = params.get("type");
+  const typeParam = planned ? params.get("type") : null;
   const assignees = useMemo(
     () => assigneeParam?.split(",").filter(Boolean) ?? [],
     [assigneeParam],
@@ -413,8 +413,10 @@ function ProjectBoard({ project }: { project: Project }) {
     void mutate({ type: "rankWorkItem", workItemId: item.id, ...neighbours });
     refocusMoved(item.id);
   };
+  // Factory tasks start in progress, regardless of the column.
   const canCreate =
-    capabilities.editSpecifications || capabilities.changeProperties;
+    planned &&
+    (capabilities.editSpecifications || capabilities.changeProperties);
   const createTeamId =
     teamFilter.value && teamFilter.value !== "none" ? teamFilter.value : null;
   // Cards act through the board's latest state; the handle keeps its
@@ -502,13 +504,14 @@ function ProjectBoard({ project }: { project: Project }) {
       ),
     [projects],
   );
-  const showTeam = !teamFilter.value;
+  const showTeam = planned && !teamFilter.value;
   const peeked = peek.peeked;
   const cardData = useCallback(
     (item: WorkItem): CardData => {
       const claim = claims.get(item.id);
       return {
         project: projects.find((p) => p.id === item.projectId),
+        planned,
         teamName:
           showTeam && item.teamId
             ? delivery.teams.get(item.teamId)?.name
@@ -522,6 +525,7 @@ function ProjectBoard({ project }: { project: Project }) {
     },
     [
       projects,
+      planned,
       showTeam,
       delivery,
       peeked,
@@ -926,7 +930,9 @@ function ProjectBoard({ project }: { project: Project }) {
                 ? teamless > 0 &&
                   `${teamless} ${teamless === 1 ? "item has" : "items have"} no team: choose “No team” to see ${teamless === 1 ? "it" : "them"}.`
                 : !filtered &&
-                  "Accept a ready specification, or create a task."}
+                  (planned
+                    ? "Accept a ready specification, or create a task."
+                    : "Start a task and it will appear here.")}
             </EmptyState>
           )}
         </BoardScroller>
@@ -1429,6 +1435,7 @@ type CardActions = {
   onOpen: (event: React.MouseEvent, id: string) => void;
 };
 type CardData = {
+  planned: boolean;
   project: Project | undefined;
   teamName: string | undefined;
   selected: boolean;
@@ -1577,6 +1584,7 @@ const BoardCard = memo(function BoardCard({
   actions,
   project,
   teamName,
+  planned,
   selected,
   claim,
   pullRequests,
@@ -1602,6 +1610,7 @@ const BoardCard = memo(function BoardCard({
       item={item}
       project={project}
       teamName={teamName}
+      planned={planned}
       delivery={delivery}
       orgSlug={orgSlug}
       dragging={dragging}

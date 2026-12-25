@@ -315,16 +315,13 @@ export async function takeEvents(
         );
     });
     const acked = fresh.at(-1)?.seq ?? held.acceptedSequence;
-    if (input.usage)
-      on.session = await updateSession(
-        tx,
-        on.session,
-        reportedUsage(on.session, held, input.usage),
-      );
-    if (fresh.length) {
-      await saveAttempt(tx, held, { acceptedSequence: acked });
-      await follow(on, fresh);
-    }
+    if (input.usage) held.reportedUsage = reportedUsage(held, input.usage);
+    if (fresh.length || input.usage)
+      await saveAttempt(tx, held, {
+        acceptedSequence: acked,
+        reportedUsage: held.reportedUsage,
+      });
+    if (fresh.length) await follow(on, fresh);
     return { acked };
   });
   return result!;

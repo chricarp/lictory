@@ -111,7 +111,8 @@ export function InstallServerLink({
 }) {
   return (
     <p className={className}>
-      Needs Docker and a model: an API key, or Ollama.
+      Needs Docker. Factory agents use their own models. Work &amp; Spaces needs
+      an installation model.
       <br />
       Ready for your team?{" "}
       <TrackedLink

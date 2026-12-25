@@ -1,7 +1,5 @@
-import {
-  assignedEnvironment,
-  serviceVariables,
-} from "@lictory/machine-protocol/environment";
+import { assignedEnvironment } from "@lictory/machine-protocol/environment";
+import { serviceVariables } from "@lictory/machine-protocol/service-variables";
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { devContainerImage, servicesOf } from "@lictory/machine/setup";

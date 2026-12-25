@@ -114,6 +114,10 @@ export const auditActions = {
     category: "access",
     label: "Took a machine out of service",
   },
+  "factory.approval_changed": {
+    category: "agent",
+    label: "Changed who can approve agent work",
+  },
   "factory.task_limits_changed": {
     category: "agent",
     label: "Changed task limits",
@@ -234,6 +238,10 @@ export const auditActions = {
   "model_connection.added": {
     category: "access",
     label: "Added a model connection",
+  },
+  "model_connection.work": {
+    category: "access",
+    label: "Chose the model for Litto and Work & Spaces",
   },
   "model_connection.updated": {
     category: "access",

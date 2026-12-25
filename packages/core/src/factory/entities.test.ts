@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { takesSlot } from "@lictory/core/factory/entities";
-import { sessionUsage, sumUsage } from "@lictory/core/factory/protocol";
+import { sessionUsage } from "@lictory/core/factory/protocol";
 
 void test("a session waiting on a person takes no runner slot", () => {
   assert.equal(takesSlot("running"), true);
@@ -10,7 +10,7 @@ void test("a session waiting on a person takes no runner slot", () => {
   assert.equal(takesSlot("failed"), false);
 });
 
-void test("a run's usage is validated at the protocol and summed without inventing a cost", () => {
+void test("a coding tool’s usage is validated at the protocol", () => {
   const usage = {
     inputTokens: 41_000,
     outputTokens: 900,
@@ -26,23 +26,4 @@ void test("a run's usage is validated at the protocol and summed without inventi
     { inputTokens: 1, outputTokens: 1 },
   ])
     assert.equal(sessionUsage.safeParse(wrong).success, false);
-  assert.equal(sumUsage([]), null);
-  const plain = { inputTokens: 10, outputTokens: 2, turns: 1 };
-  // A cost only when every run was priced; a model only when they agree.
-  assert.deepEqual(sumUsage([usage, plain]), {
-    inputTokens: 41_010,
-    outputTokens: 902,
-    turns: 13,
-  });
-  // Turns too: one harness that counts none leaves no total to show.
-  assert.equal(sumUsage([plain, { ...plain, turns: 0 }])?.turns, 0);
-  const unused = { inputTokens: 0, outputTokens: 0, turns: 0 };
-  assert.equal(sumUsage([plain, unused])?.turns, 1);
-  assert.deepEqual(sumUsage([usage, usage]), {
-    inputTokens: 82_000,
-    outputTokens: 1_800,
-    turns: 24,
-    model: "claude-test",
-    costUsd: 0.84,
-  });
 });

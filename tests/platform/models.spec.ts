@@ -2,6 +2,7 @@ import { test, expect } from "@playwright/test";
 import { and, eq } from "drizzle-orm";
 import * as s from "@lictory/core/db/schema";
 import { addMachine } from "@lictory/core/gateway/gateway.test-helper";
+import { addMachine as enrollMachine } from "@lictory/core/factory/machines/machines.test-helper";
 import { newPerson, seedWorkspace, signIn, withDb } from "../helpers/seed";
 import { seedModels } from "../helpers/model-settings";
 
@@ -111,7 +112,9 @@ test("a coding plan opens a terminal only on demand and handles the machine’s 
 }) => {
   const w = await seedWorkspace({ name: "Studio", key: "MOD", users: ["Ada"] });
   await withDb(async (db) => {
-    await addMachine(db, w.organizationId, w.owner.id);
+    await enrollMachine(db, w.organizationId, w.owner.id, {
+      report: { harnesses: [{ id: "codex", version: "1.2.3" }] },
+    });
     await db.insert(s.modelConnection).values({
       id: crypto.randomUUID(),
       organizationId: w.organizationId,
@@ -134,7 +137,13 @@ test("a coding plan opens a terminal only on demand and handles the machine’s 
     });
   });
   await signIn(page, w.owner.email);
-  await page.goto("/" + w.slug + "/settings/models");
+  await page.goto("/" + w.slug + "/factory/machines");
+  await page.getByRole("link", { name: /node-1/ }).click();
+  await page.getByRole("link", { name: /Studio plan/ }).click();
+  await expect(page).toHaveURL(/settings\/models\?plan=.+&machine=.+/);
+  await expect(
+    page.getByText("sudo lictory-machine sign-in 'Studio plan'"),
+  ).toBeVisible();
   await page.getByRole("button", { name: "Sign in", exact: true }).click();
   const dialog = page.getByRole("dialog");
   await expect(dialog.getByRole("log")).toContainText("TEST-ABCD");

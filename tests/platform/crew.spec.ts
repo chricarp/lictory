@@ -153,6 +153,7 @@ test("workspace openings get new addresses and only the frame can report a block
   await page.route(/\/sessionWorkspace$/, (r) =>
     r.fulfill({
       json: {
+        configured: true,
         available: true,
         reason: null,
         keepOpen: false,
@@ -193,6 +194,9 @@ test("workspace openings get new addresses and only the frame can report a block
     .getByText("Repository")
     .evaluate(() => parent.postMessage("lictory.workspace.blocked", "*"));
   await expect(frame).toHaveCount(0);
+  await expect(
+    page.getByRole("button", { name: "Open the workspace" }),
+  ).toBeVisible();
   await page.getByRole("tab", { name: "Activity" }).click();
   await page.getByRole("tab", { name: "Workspace" }).click();
   await expect(frame).toHaveAttribute("src", /view-2$/);

@@ -79,16 +79,18 @@ every query:
 - the [Factory](./factory.md): agents, runners (without their credential),
   agent sessions (without lease tokens) with their event logs, steering
   inputs and approval requests, their attempts on machines (without lease
-  hashes) with their changes, model connections (without their keys),
-  budgets and usage;
+  hashes), crew members and changes, metadata for saved work, files and
+  conversations, repository settings and secret names, coding tool versions,
+  model connections (without their keys), budgets, usage and daily totals;
 - [channels](./channels.md): channels, members with their read cursors,
   messages (deleted ones as tombstones), reactions, thread participation and
   promotion links;
 - the audit log: audit events, configuration changes and agent calls.
 
 Not included: synchronization projections, effective Spaces access, previous
-bodies of edited and deleted channel messages, the conversations, files and
-unpublished commits machines left with a session, resolved mentions, the
+bodies of edited and deleted channel messages, the contents of conversations, files and
+unpublished work machines left with a session, live machine presence, plan
+sign-ins, connection health and in-flight calls, resolved mentions, the
 reference indexes and receipts (derived from the above), personal notifications, watch and notification preferences, Litto
 conversations (personal), and credentials of any kind (sessions, accounts,
 access tokens, runner credentials and registration tokens, encrypted

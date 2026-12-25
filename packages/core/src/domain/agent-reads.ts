@@ -29,7 +29,7 @@ import {
   type OrganizationProfile,
 } from "@lictory/core/contracts/projection";
 import type { Entity, EntityOf } from "@lictory/core/contracts/protocol";
-import { aiServerState } from "@lictory/core/domain/ai";
+
 import { DomainError } from "@lictory/core/domain/errors";
 import {
   authorize,
@@ -101,7 +101,7 @@ function directoryOf(rows: KeyedPart[], organizationId: string) {
     (r) => r.part === 0 && r.key === directoryKey(organizationId),
   )?.data as DirectoryProjection | undefined;
   if (!stored) throw directoryMissing();
-  return { ...stored, ai: aiServerState() };
+  return stored;
 }
 
 // Every organization has both rows from its creation on (`seedOrganization`

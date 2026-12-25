@@ -421,9 +421,13 @@ services:
     cap_drop: [ALL]
     networks: [internal, egress]
     mem_limit: ${API_MEM_LIMIT:-768m}
-    stop_grace_period: 30s
+    stop_grace_period: 250s
     environment:
       <<: *server-environment
+      SHUTDOWN_TIMEOUT_MS: ${SHUTDOWN_TIMEOUT_MS:-240000}
+      LICTORY_MACHINE_SERVICE_IMAGE: ${MACHINE_IMAGE:-}
+      MACHINE_LEASE_SECONDS: ${MACHINE_LEASE_SECONDS:-90}
+      MACHINE_PARK_SECONDS: ${MACHINE_PARK_SECONDS:-300}
       WORKSPACE_DOMAIN: ${WORKSPACE_DOMAIN:-}
       PORT: "3002"
       NODE_OPTIONS: --max-old-space-size=${API_HEAP_MB:-512}
@@ -446,6 +450,8 @@ services:
     command: ["node", "--enable-source-maps", "apps/worker/dist/index.js"]
     environment:
       <<: *server-environment
+      MACHINE_LEASE_SECONDS: ${MACHINE_LEASE_SECONDS:-90}
+      MACHINE_PARK_SECONDS: ${MACHINE_PARK_SECONDS:-300}
       NODE_OPTIONS: --max-old-space-size=${WORKER_HEAP_MB:-384}
     # Loopback-only status endpoint: unhealthy when a job run is stuck or the
     # worker is shutting down (failing jobs are reported by deploy/monitor).

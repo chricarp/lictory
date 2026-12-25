@@ -1,3 +1,7 @@
+import {
+  RemainingTasks,
+  StopTasks,
+} from "@lictory/platform/components/factory/stop-tasks";
 import { useMemo, useState } from "react";
 import {
   ArrowUpRight,
@@ -183,6 +187,9 @@ function SessionCard({
           />
         )}
       </div>
+      {detailed && session && session.openTaskCount > 0 && (
+        <RemainingTasks key={session.id} session={session} />
+      )}
       {root && !namedByChip && <p className="px-3 pb-2 font-medium">{title}</p>}
       <Progress
         sessionId={card.sessionId}
@@ -190,14 +197,17 @@ function SessionCard({
         // The request itself is shown; its title is not repeated as a step.
         asking={asks.length > 0}
       />
-      {status === "waiting" && session && !asks.length && (
-        <p className="flex items-center gap-1.5 border-t px-3 py-2 text-xs font-medium text-[color-mix(in_oklab,var(--warning)_70%,var(--foreground))]">
-          <Hand className="size-3.5 shrink-0" aria-hidden />
-          {decider === "you"
-            ? `${card.agentName} waits for your reply.`
-            : `${card.agentName} waits for ${firstName(decider)}’s reply.`}
-        </p>
-      )}
+      {status === "waiting" &&
+        session &&
+        !session.waitingForTasks &&
+        !asks.length && (
+          <p className="flex items-center gap-1.5 border-t px-3 py-2 text-xs font-medium text-[color-mix(in_oklab,var(--warning)_70%,var(--foreground))]">
+            <Hand className="size-3.5 shrink-0" aria-hidden />
+            {decider === "you"
+              ? `${card.agentName} waits for your reply.`
+              : `${card.agentName} waits for ${firstName(decider)}’s reply.`}
+          </p>
+        )}
       {status === "completed" && summary && (
         <p className="line-clamp-3 border-t px-3 py-2 text-muted-foreground">
           {summary}
@@ -278,6 +288,8 @@ function SessionControls({
 }) {
   const { organization, isAdmin } = useWorkspace();
   const [confirming, setConfirming] = useState(false);
+  const [stopTasks, setStopTasks] = useState(true);
+  const open = session.openTaskCount ?? 0;
   const canInterrupt =
     steer && agentSession.allows(session.status, "interrupt");
   const canCancel =
@@ -288,6 +300,9 @@ function SessionControls({
       await callCapability(name, {
         organizationId: organization.id,
         sessionId: session.id,
+        ...(name === "cancelAgentSession" &&
+          open > 0 &&
+          !stopTasks && { keepTasks: true }),
       });
       setConfirming(false);
     } catch (error) {
@@ -304,8 +319,15 @@ function SessionControls({
     return (
       <div className="flex basis-full flex-wrap items-center gap-2 border-t pt-1.5 text-xs">
         <span className="mr-auto">
-          Cancel {agentName}’s session? It ends; Retry starts it over.
+          Cancel {agentName}’s session? It ends now. Retry starts it over.
         </span>
+        {open > 0 && (
+          <StopTasks
+            open={open}
+            stopTasks={stopTasks}
+            onChange={setStopTasks}
+          />
+        )}
         <Button size="sm" variant="ghost" onClick={() => setConfirming(false)}>
           Keep it running
         </Button>
@@ -331,7 +353,14 @@ function SessionControls({
         </Button>
       )}
       {canCancel && (
-        <Button size="sm" variant="ghost" onClick={() => setConfirming(true)}>
+        <Button
+          size="sm"
+          variant="ghost"
+          onClick={() => {
+            setStopTasks(true);
+            setConfirming(true);
+          }}
+        >
           <CircleStop className="size-3.5" aria-hidden /> Cancel…
         </Button>
       )}

@@ -3,17 +3,12 @@ import { z } from "zod";
 import * as s from "@lictory/core/db/schema";
 import { recordAuditEvent } from "@lictory/core/domain/audit";
 import { DomainError } from "@lictory/core/domain/errors";
-import {
-  authorize,
-  isAdmin,
-  lock,
-  type Database,
-  type Tx,
-} from "@lictory/core/domain/service";
+import type { Database, Tx } from "@lictory/core/domain/service";
 import { assertPerson } from "@lictory/core/factory/authority";
 import type { SessionActor } from "@lictory/core/factory/sessions";
-import type { SessionRow } from "@lictory/core/factory/store";
+import { lockFactory, type SessionRow } from "@lictory/core/factory/store";
 
+export const LEAST_SECONDS = 5 * 60;
 export const taskLimits = z.object({
   total: z.int().min(0).max(100),
   parallel: z.int().min(1).max(50),
@@ -46,12 +41,12 @@ export async function configureTasks(
 ) {
   assertPerson(actor.agent, "managing task limits");
   return db.transaction(async (tx) => {
-    await lock(tx, organizationId);
-    if (!isAdmin(await authorize(tx, actor.userId, organizationId, "factory")))
-      throw new DomainError(
-        "forbidden",
-        "Only an organization administrator can manage task limits.",
-      );
+    await lockFactory(
+      tx,
+      actor.userId,
+      organizationId,
+      "Only an organization administrator can manage task limits.",
+    );
     if (!limits) return { limits: await limitsOf(tx, organizationId) };
     await tx
       .insert(s.organizationParts)
@@ -135,15 +130,33 @@ export async function availableTime(
   await tx.execute(
     sql`select pg_advisory_xact_lock(hashtextextended(${"task-time:" + rootSessionId},0))`,
   );
+  const time = await treeTime(
+    tx,
+    rootSessionId,
+    organizationId,
+    root.limits,
+    returning,
+  );
+  // A lead needs another turn after its children finish. Protect that turn
+  // even between the last child finishing and the worker waking the lead.
+  const q = s.agentSession;
+  const [others] = await tx
+    .select({
+      leads: sql<number>`count(*) filter (where ${q.openTaskCount} > 0 or ${q.taskWait} is not null or (${q.status} = 'queued' and ${q.nextReason} = 'tasks'))::int`,
+      queued: sql<number>`count(*) filter (where ${q.status} = 'queued')::int`,
+    })
+    .from(q)
+    .where(
+      and(
+        eq(q.organizationId, organizationId),
+        eq(q.rootSessionId, rootSessionId),
+        sql`${q.id} <> ${session.id} and ${q.status} not in ('completed','failed','canceled')`,
+      ),
+    );
   return {
-    ...(await treeTime(
-      tx,
-      rootSessionId,
-      organizationId,
-      root.limits,
-      returning,
-    )),
-    parallel: root.limits.parallel,
+    ...time,
+    free: time.free - others!.leads * LEAST_SECONDS,
+    queued: others!.queued,
   };
 }
 
@@ -154,12 +167,11 @@ export async function allowance(
 ) {
   const available = await availableTime(tx, session);
   if (!available) return requested;
-  const { left, free, reserved, parallel } = available;
-  if (left <= 0) return null;
-  if (free <= 0) return 0;
-  // Leave time for the other slots, including the lead after it wakes.
+  const { left, free, reserved, queued } = available;
+  if (left < LEAST_SECONDS) return null;
+  if (free < LEAST_SECONDS) return reserved ? 0 : null;
   return Math.min(
     requested,
-    Math.max(1, Math.floor(free / Math.max(1, parallel + 1 - reserved))),
+    Math.max(LEAST_SECONDS, Math.floor(free / (queued + 1))),
   );
 }

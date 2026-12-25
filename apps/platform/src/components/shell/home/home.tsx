@@ -205,9 +205,7 @@ function Home() {
   );
   const org = organization.slug;
   const setup = useSetup();
-  // Setting Lictory up is an administrator's job; a member's Home is their
-  // work.
-  const showSetup = isAdmin && setup.ready && !setup.complete;
+  const showSetup = (isAdmin || factory) && setup.ready && !setup.complete;
   const outsideProjects =
     !isAdmin && !directory.projectMembers.some((m) => m.userId === userId);
   // Projects I am a member of without any discipline: I can read and

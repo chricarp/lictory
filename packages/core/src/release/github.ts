@@ -46,7 +46,8 @@ export const deploymentPayloadSchema = z.object({
   runId: z.number(),
   // Registry namespace the images were pushed to (IMAGE_REGISTRY).
   registry: z.string(),
-  images: imagesSchema,
+  // Older deployments still supply the previous proxy assets.
+  images: imagesSchema.partial({ machine: true }),
   url: z.string().url(),
 });
 export type DeploymentPayload = z.infer<typeof deploymentPayloadSchema>;

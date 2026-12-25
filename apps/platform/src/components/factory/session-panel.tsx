@@ -1,6 +1,9 @@
+import { ParentTask, StartedTasks, TaskWait, TaskList } from "./session-tasks";
+import { RemainingTasks, StopTasks } from "./stop-tasks";
 import { CrewRail } from "./crew-rail";
 import { memberActions, memberKey } from "./crew";
 import {
+  Fragment,
   useCallback,
   useEffect,
   useMemo,
@@ -23,6 +26,7 @@ import {
   CollapsibleTrigger,
 } from "@ui-sdk/react/collapsible";
 import { callCapability } from "@lictory/core/capabilities/client";
+import type { Spend } from "@lictory/core/gateway/usage";
 import { agentSession } from "@lictory/core/contracts/state-machines";
 import {
   sessionTitle,
@@ -68,6 +72,7 @@ import {
   useFactory,
   useSessionEvents,
   useMembers,
+  useAgentTasks,
 } from "@lictory/platform/components/factory/store";
 import {
   TranscriptRow,
@@ -98,11 +103,12 @@ export function useSessionControls(session: SessionEntity) {
   const steer = canDecide(session, agent, userId);
   const allows = (step: Parameters<typeof agentSession.allows>[1]) =>
     agentSession.allows(session.status, step);
-  const act = (name: string, label: string) => async () => {
+  const act = async (name: string, label: string, keepTasks = false) => {
     try {
       await callCapability(name, {
         organizationId: organization.id,
         sessionId: session.id,
+        ...(keepTasks && { keepTasks: true }),
       });
     } catch (error) {
       toast({
@@ -123,19 +129,20 @@ export function useSessionControls(session: SessionEntity) {
     canStart,
     interrupt:
       steer && allows("interrupt")
-        ? act("interruptAgentSession", "Interrupting")
+        ? () => act("interruptAgentSession", "Interrupting")
         : undefined,
     cancel:
       (steer || isAdmin) && allows("cancel")
-        ? act("cancelAgentSession", "Canceling")
+        ? (keepTasks: boolean) =>
+            act("cancelAgentSession", "Canceling", keepTasks)
         : undefined,
     publish:
       steer && session.mayPublish && allows("publish")
-        ? act("publishAgentSession", "Publishing")
+        ? () => act("publishAgentSession", "Publishing")
         : undefined,
     retry:
       steer && allows("retry") && !underClaim
-        ? act("retryAgentSession", "Retrying")
+        ? () => act("retryAgentSession", "Retrying")
         : undefined,
     retryInQueue: steer && allows("retry") && underClaim,
     canContinue: canStart && allows("continue") && !session.continuedById,
@@ -153,6 +160,8 @@ export function ConfirmCancel({
   onClose: () => void;
 }) {
   const { cancel, underClaim, agent } = useSessionControls(session);
+  const [stopTasks, setStopTasks] = useState(true);
+  const open = session.openTaskCount ?? 0;
   if (!cancel) return null;
   return (
     <div
@@ -160,12 +169,17 @@ export function ConfirmCancel({
       className="flex shrink-0 flex-wrap items-center gap-2 border-b bg-destructive/5 px-4 py-2.5 text-[13px] sm:px-6"
     >
       <span className="mr-auto">
-        {session.agentCount > 1
-          ? "Stop the entire crew? This ends the task for every agent."
-          : underClaim
-            ? `Stop ${agent?.name ?? "the agent"}? It ends now and lets the item go.`
-            : `Stop ${agent?.name ?? "the agent"}? It ends now; Retry starts it over.`}
+        {open > 0
+          ? `Stop ${agent?.name ?? "the lead"}${session.agentCount > 1 ? " and its crew" : ""}?`
+          : session.agentCount > 1
+            ? "Stop the entire crew? This ends the task for every agent."
+            : underClaim
+              ? `Stop ${agent?.name ?? "the agent"}? It ends now and lets the item go.`
+              : `Stop ${agent?.name ?? "the agent"}? It ends now. Retry starts it over.`}
       </span>
+      {open > 0 && (
+        <StopTasks open={open} stopTasks={stopTasks} onChange={setStopTasks} />
+      )}
       <Button variant="ghost" onClick={onClose}>
         Keep it running
       </Button>
@@ -173,7 +187,7 @@ export function ConfirmCancel({
         variant="danger"
         onClick={() => {
           onClose();
-          void cancel();
+          void cancel(open > 0 && !stopTasks);
         }}
       >
         Stop
@@ -203,7 +217,7 @@ export function SessionPanel({
   actions?: ReactNode;
 }) {
   const { sessions, latest, reviews } = conversation;
-  const { agentById, runnerById } = useFactory();
+  const { agentById, runnerById, sessions: recent } = useFactory();
   const stateOf = useSessionStateOf();
   const agent = agentById.get(latest.agentId);
   const controls = useSessionControls(latest);
@@ -211,6 +225,7 @@ export function SessionPanel({
   const [archive, setArchive] = useState<string>();
   const showing = sessions.find((s) => s.id === archive) ?? latest;
   const earlier = showing !== latest;
+  const tasks = useAgentTasks(showing, recent);
   const { members, complete } = useMembers(
     showing.id,
     showing.agentCount > 1 || showing.generation > 1,
@@ -262,16 +277,24 @@ export function SessionPanel({
     (s) => s.approvals.length > 0,
   );
   const state = stateOf(latest, agent);
-  const silent = latest.status === "waiting" && !latest.approvals.length;
+  const taskWait = latest.status === "waiting" && !!latest.waitingForTasks;
+  const silent =
+    latest.status === "waiting" && !taskWait && !latest.approvals.length;
 
   return (
     <div className="@container/session flex h-full min-h-0 flex-col">
+      {showing.startedBySessionId && (
+        <ParentTask id={showing.startedBySessionId} task={showing} />
+      )}
       <SessionMeta
         session={latest}
         first={sessions[0]!}
         embedded={embedded}
         actions={actions}
       />
+      {showing.openTaskCount > 0 && (
+        <RemainingTasks key={showing.id} session={showing} />
+      )}
       {earlier && (
         <div className="flex items-center justify-between gap-2 border-b bg-muted/40 px-4 py-1 text-xs">
           <span>Earlier session · {relativeTime(showing.createdAt)}</span>
@@ -281,8 +304,15 @@ export function SessionPanel({
         </div>
       )}
       <div className="flex min-h-0 flex-1 flex-col @min-[680px]/session:flex-row">
-        {selected && (
+        {(!!selected || showing.taskCount > 0) && (
           <CrewRail
+            taskRows={<TaskList tasks={tasks} lead={showing} />}
+            workingTasks={
+              tasks.filter(
+                (task) =>
+                  task.status === "running" || task.status === "assigned",
+              ).length
+            }
             session={showing}
             members={members}
             selected={selected}
@@ -335,7 +365,8 @@ export function SessionPanel({
                         {index > 0 && session.parentSessionId && (
                           <Continued at={session.createdAt} />
                         )}
-                        {session !== showing && session.agentCount > 1 ? (
+                        {session !== showing &&
+                        (session.agentCount > 1 || session.taskCount > 0) ? (
                           <div className="space-y-2 rounded-xl border p-3 text-[13px]">
                             <p className="line-clamp-2 [overflow-wrap:anywhere]">
                               {session.prompt}
@@ -350,12 +381,19 @@ export function SessionPanel({
                               variant="secondary"
                               onClick={() => showSession(session.id)}
                             >
-                              View earlier crew · {session.agentCount} agents
+                              {session.agentCount > 1
+                                ? `View earlier crew · ${session.agentCount} agents`
+                                : `View earlier tasks · ${session.taskCount}`}
                             </Button>
                           </div>
                         ) : (
                           <SessionTranscript
                             session={session}
+                            tasks={
+                              session === showing && !history
+                                ? tasks
+                                : undefined
+                            }
                             member={session === showing ? selected : undefined}
                             members={session === showing ? members : undefined}
                             onSelect={choose}
@@ -434,6 +472,7 @@ export function SessionPanel({
                 );
               })}
               {!loading &&
+                !taskWait &&
                 !(latest.parked && latest.approvals.length > 0) &&
                 !latest.approvals.some(
                   (a) => selected && a.detail.memberId === selected.id,
@@ -808,8 +847,8 @@ function SessionMeta({
             {formatDuration(ran)}
           </span>
         )}
-        {session.usage && (
-          <span className="tabular-nums">{formatUsage(session.usage)}</span>
+        {!state.active && (
+          <SessionSpend key={session.id + session.status} session={session} />
         )}
         {itemKey && (
           <Link
@@ -992,7 +1031,45 @@ const textsOf = (
     }),
   );
 
+// What an ended session used, for those who may read it: administrators, who
+// asked for it and the agent's owner. Nothing until read or when unknown.
+function SessionSpend({ session }: { session: SessionEntity }) {
+  const { organization } = useWorkspace();
+  const [total, setTotal] = useState<Spend["total"]>();
+  const { id, createdAt } = session;
+  useEffect(() => {
+    let live = true;
+    callCapability<Spend>("getSpend", {
+      organizationId: organization.id,
+      sessionId: id,
+      group: "session",
+      from: new Date(
+        Math.max(Date.parse(createdAt), Date.now() - 365 * 86_400_000),
+      )
+        .toISOString()
+        .slice(0, 10),
+    }).then(
+      (spend) => live && setTotal(spend.total),
+      () => {},
+    );
+    return () => {
+      live = false;
+    };
+  }, [organization.id, id, createdAt]);
+  if (!total?.calls) return null;
+  return (
+    <span className="tabular-nums">
+      {formatUsage({
+        ...total,
+        turns: 0,
+        costUsd: total.unpriced ? undefined : (total.costUsd ?? undefined),
+      })}
+    </span>
+  );
+}
+
 function SessionTranscript({
+  tasks,
   member,
   members,
   onSelect,
@@ -1001,6 +1078,7 @@ function SessionTranscript({
 }: {
   session: SessionEntity;
   label: string;
+  tasks?: SessionEntity[];
   member?: Member;
   members?: readonly Member[];
   onSelect?: (m: Member) => void;
@@ -1027,6 +1105,19 @@ function SessionTranscript({
     () => transcriptItems(events, outcome),
     [events, outcome],
   );
+  const started = tasks?.[0]?.createdAt;
+  const startAt = started
+    ? transcript.findIndex(
+        (entry) =>
+          (entry.kind === "tool" ? entry.call : entry.event).createdAt >=
+          Date.parse(started),
+      )
+    : -1;
+  const launch = tasks?.length ? (
+    <li>
+      <StartedTasks tasks={tasks} />
+    </li>
+  ) : null;
   return (
     <>
       {truncated && (
@@ -1045,32 +1136,40 @@ function SessionTranscript({
           {member.kind === "lead" ? session.prompt : member.task}
         </p>
       )}
-      {member && complete && !events.length && (
+      {member && complete && !events.length && !tasks?.length && (
         <p className="text-center text-xs text-muted-foreground">
           {member.name} has no messages yet.
         </p>
       )}
       <ol aria-label={label} className="space-y-1">
-        {transcript.map((entry) => (
-          <li
+        {transcript.map((entry, i) => (
+          <Fragment
             key={
               entry.kind === "tool"
-                ? `t${entry.call.sequence}`
-                : `e${entry.event.sequence}`
+                ? "t" + entry.call.sequence
+                : "e" + entry.event.sequence
             }
-            className="[contain-intrinsic-size:auto_2rem] [content-visibility:auto]"
           >
-            <TranscriptRow
-              item={entry}
-              member={member}
-              members={members}
-              onSelect={onSelect}
-              session={session}
-              agent={agent}
-              memberName={memberName}
-            />
-          </li>
+            {i === startAt && launch}
+            <li className="[contain-intrinsic-size:auto_2rem] [content-visibility:auto]">
+              <TranscriptRow
+                item={entry}
+                member={member}
+                members={members}
+                onSelect={onSelect}
+                session={session}
+                agent={agent}
+                memberName={memberName}
+              />
+            </li>
+          </Fragment>
         ))}
+        {startAt === -1 && launch}
+        {tasks && session.status === "waiting" && session.waitingForTasks && (
+          <li>
+            <TaskWait session={session} />
+          </li>
+        )}
       </ol>
       {showsResult && (
         <Result

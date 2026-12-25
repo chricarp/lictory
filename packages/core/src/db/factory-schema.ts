@@ -21,7 +21,6 @@ import {
 } from "drizzle-orm/pg-core";
 import { organization, user } from "@lictory/core/db/auth-schema";
 import { project, team, workItem } from "@lictory/core/db/domain-schema";
-import { modelConnection } from "@lictory/core/db/model-schema";
 import type {
   ResponsibilityTrigger,
   StartedByResponsibility,
@@ -31,7 +30,6 @@ import type {
   SessionWait,
 } from "@lictory/core/factory/entities";
 import type { SessionCompletion } from "@lictory/core/factory/ports";
-import type { SessionUsage } from "@lictory/core/factory/protocol";
 import type { Cause } from "@lictory/machine-protocol/causes";
 import type {
   CodingTool,
@@ -112,10 +110,7 @@ export const agent = pgTable(
     harness: text("harness"),
     model: text("model"),
     // On a machine: whose model it uses. Null: the only connection that fits.
-    modelConnectionId: text("model_connection_id").references(
-      () => modelConnection.id,
-      { onDelete: "set null" },
-    ),
+    modelConnectionId: text("model_connection_id"),
     way: text("way").$type<Way>().notNull().default("solo"),
     mayStartTasks: boolean("may_start_tasks").notNull().default(false),
     crew: jsonb("crew").$type<string[]>().notNull().default([]),
@@ -491,11 +486,6 @@ export const agentSession = pgTable(
       { onDelete: "set null" },
     ),
     resultSummary: text("result_summary"),
-    // What each run consumed, as its harness reported it, keyed by the
-    // run's session token id (a run is one claim; a hosted session keeps
-    // its run across parking). Replaced, never added to, so a resent report
-    // counts once. Null until a harness reports usage.
-    usage: jsonb("usage").$type<Record<string, SessionUsage>>(),
     // The code pull request the session opened (owned by Code).
     pullRequestId: text("pull_request_id"),
     pullRequestUrl: text("pull_request_url"),

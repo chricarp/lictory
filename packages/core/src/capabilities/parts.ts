@@ -1,3 +1,4 @@
+import { modelForWork } from "@lictory/core/gateway/models";
 import { z } from "zod";
 import {
   defineCapability,
@@ -37,12 +38,18 @@ const setOrganizationParts = defineCapability({
         organization_id: input.organizationId,
         ...result.parts,
       });
-    return result;
+    return {
+      ...result,
+      needsModel:
+        result.parts.work &&
+        !(await modelForWork(ctx.db, input.organizationId)),
+    };
   },
 });
 
 const getFactoryWorkInProgress = defineCapability({
   name: "getFactoryWorkInProgress",
+  part: "factory",
   title: "Get the Factory's work in progress",
   description:
     "How many agent sessions are queued, working or waiting, which must end before the Factory is turned off.",

@@ -1,5 +1,4 @@
 import { z } from "zod";
-import type { Wait } from "./causes";
 
 // An agent joins a coding tool, a model, where its calls go and what it may do alone.
 
@@ -160,13 +159,6 @@ export const modelWires = [
 ] as const;
 export type ModelWire = (typeof modelWires)[number];
 
-/**
- * Who a model credential belongs to. Unattended and shared work may only use `workload` and
- * `private`: provider terms do not let a company share a person's subscription.
- */
-export const credentialKinds = ["workload", "private", "person"] as const;
-export type CredentialKind = (typeof credentialKinds)[number];
-
 export const modelProviders = [
   "anthropic",
   "openai",
@@ -307,52 +299,6 @@ export const modelEntry = z.object({
 });
 export type ModelEntry = z.infer<typeof modelEntry>;
 
-export const modelConnectionInput = z.object({
-  name: z.string().trim().min(1).max(80),
-  /** The provider, the kind and the coding tool of a connection never change: add another connection. */
-  provider: z.enum(modelProviders),
-  credentialKind: z.enum(credentialKinds),
-  /** For `plan` and `tool-token`: the coding tool it belongs to. */
-  codingTool: codingTool.nullable().default(null),
-  /** Which protocols the endpoint itself speaks. The gateway never translates between them. Empty: all the provider has, or for a server of one's own, what it turns out to speak. */
-  wires: z.array(z.enum(modelWires)).max(3).default([]),
-  baseUrl: z
-    .url({ protocol: /^https?$/ })
-    .max(500)
-    .nullable()
-    .default(null),
-  /** Write-only. Omitted on update keeps the stored one. */
-  secret: z.string().trim().min(1).max(8000).optional(),
-  /** The first is what a new agent uses. Empty: the best of those the provider lists. */
-  models: z.array(modelEntry).max(200).default([]),
-});
-export type ModelConnectionInput = z.input<typeof modelConnectionInput>;
-
-export type ModelConnectionView = {
-  id: string;
-  name: string;
-  credentialKind: CredentialKind;
-  /** Set for `person`. */
-  owner: { id: string; name: string } | null;
-  enabled: boolean;
-  /** Agents in use that name it. */
-  agents: number;
-  steps: ("update" | "test" | "enable" | "disable" | "remove")[];
-  /** Why the provider did not answer when it was last asked, or null. */
-  problem: string | null;
-  /** When it was last asked. Null: never, so nobody knows whether it works. */
-  checkedAt: string | null;
-  /** Null for a colleague's own connection, of which only the name is shown. */
-  settings: {
-    provider: ModelProvider;
-    codingTool: CodingTool | null;
-    wires: ModelWire[];
-    baseUrl: string | null;
-    hasSecret: boolean;
-    models: ModelEntry[];
-  } | null;
-};
-
 /**
  * `full-access`: works on its own; its container is the limit. `auto-accept-edits`: asks a person
  * before it runs a command. Questions of the agent reach a person either way.
@@ -360,33 +306,8 @@ export type ModelConnectionView = {
 export const runtimeModes = ["full-access", "auto-accept-edits"] as const;
 export type RuntimeMode = (typeof runtimeModes)[number];
 
-export const agentInput = z.object({
-  name: z.string().trim().min(1).max(80),
-  codingTool,
-  /** Left out: the only one there is that fits. */
-  connectionId: z.string().nullable().default(null),
-  /** Null: the first of its connection, or what a subscription calls its default. */
-  model: z.string().min(1).max(200).nullable().default(null),
-  /** Other agents this one may hand parts of a job to, each on its own model and connection. */
-  helpers: z.array(z.string().max(100)).max(8).default([]),
-  /** Coding tool options by the engine's option id, such as `effort`. */
-  options: z
-    .record(z.string().max(80), z.union([z.string().max(200), z.boolean()]))
-    .default({}),
-  runtimeMode: z.enum(runtimeModes).default("full-access"),
-  maxMinutes: z.number().int().min(1).max(1440).default(120),
-});
-export type AgentInput = z.infer<typeof agentInput>;
-
-export type AgentView = z.output<typeof agentInput> & {
-  id: string;
-  /** Joined by name, so a list needs no second request. */
-  connection: { id: string; name: string } | null;
-  /** The person whose own connection it uses. Only that person can start work with it. */
-  owner: { id: string; name: string } | null;
-  archived: boolean;
-  /** Why work cannot start with it now, for whoever asks. */
-  problem: string | null;
-  wait?: Wait | null;
-  steps: ("update" | "archive" | "restore")[];
-};
+/** Coding tool options by the engine's option id, such as `effort`. */
+export const toolOptions = z.record(
+  z.string().max(80),
+  z.union([z.string().max(200), z.boolean()]),
+);

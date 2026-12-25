@@ -52,6 +52,7 @@ export type AiProviderOverview = {
 
 // GET /api/admin/ai (domain/ai-settings.ts aiSettingsView).
 export type AiSettingsView = {
+  machines: boolean;
   source: "environment" | "console";
   editable: boolean;
   consoleAllowed: boolean;

@@ -11,7 +11,7 @@ export type SetupFacts = {
   parts: OrganizationParts;
   // The project new work goes to (the first active one), if any.
   project: { key: string } | null;
-  // Work items in the organization, archived or not.
+  // Proposals in the organization, archived or not.
   workItems: number;
   // Work whose specification somebody reviewed or agreed on.
   reviewed: number;
@@ -84,7 +84,9 @@ export function setupSteps(
   const model: SetupStep = {
     id: "model",
     title: "Connect a model",
-    detail: "Use a provider key or a coding plan",
+    detail: isAdmin
+      ? "Use a provider key or a coding plan"
+      : "Connect your own or ask an administrator to share one",
     done: facts.modelConnected,
     action: { label: "Connect", href: paths.settings(org, "models") },
   };

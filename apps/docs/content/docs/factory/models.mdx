@@ -8,6 +8,21 @@ can connect a provider for the organization. Anyone can add a personal
 connection. Only you can start and guide tasks on your personal connection.
 An administrator can see its name and remove it.
 
+## Choose the model for Litto and Work & Spaces
+
+Look for **Provided by this installation**. If available, this model serves
+Litto, reviews, summaries and agents in Lictory by default. Only an instance
+administrator can change it or allow agents on machines to use it.
+
+To use your own provider, connect a shared API key. An organization
+administrator can choose **Use for Litto and Work & Spaces** on that
+connection and select a model. Personal connections and coding plans stay
+with their owner or coding tool. You can switch back to the installation
+model here.
+
+When you turn on Work & Spaces without a model, Lictory opens Models so
+you can choose one. You can still open Factory and Organization settings.
+
 ## Use a provider key
 
 Choose the provider and paste its key. For a compatible server, choose
@@ -35,6 +50,16 @@ tool’s instructions in the terminal. Each machine keeps its own login.
 Choose **Refresh** to check its status. One task at a time
 can use that plan on each machine. **Sign out** ends access there and leaves
 other machines alone.
+
+You can also sign in from a terminal on the machine. Copy the command under
+your plan, or use its name in quotes. For example, for a plan named Studio Plus,
+run the following command and follow the prompts.
+
+```sh
+sudo lictory-machine sign-in 'Studio Plus'
+```
+
+Choose **Refresh** under the plan to see the login.
 
 ## Check, replace or remove
 

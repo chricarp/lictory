@@ -93,22 +93,13 @@ async function expireArchives(tx: Tx, organizationId: string) {
       and(eq(q.organizationId, organizationId), inArray(q.id, expiredRefs)),
     )
     .returning({ id: q.id });
-  if (refs.length)
-    await tx.delete(s.memberWork).where(
-      and(
-        eq(s.memberWork.organizationId, organizationId),
-        inArray(
-          s.memberWork.sessionId,
-          refs.map((r) => r.id),
-        ),
-      ),
-    );
   const expired = (
-    table: typeof s.sessionConversation | typeof s.sessionWork,
+    table:
+      typeof s.sessionConversation | typeof s.sessionWork | typeof s.memberWork,
   ) =>
     and(
       eq(table.organizationId, organizationId),
-      lt(table.createdAt, old),
+      "createdAt" in table ? lt(table.createdAt, old) : undefined,
       inArray(
         table.sessionId,
         tx
@@ -118,14 +109,19 @@ async function expireArchives(tx: Tx, organizationId: string) {
             and(
               done,
               // A completed session can still be waiting for Publish again.
-              table === s.sessionWork ? publishable : undefined,
+              table === s.sessionConversation ? undefined : publishable,
               sql`exists (select 1 from ${table} saved where saved.organization_id = ${organizationId}
-          and saved.session_id = ${q.id} and saved.created_at < ${old})`,
+          and saved.session_id = ${q.id} ${"createdAt" in table ? sql`and saved.created_at < ${old}` : sql``})`,
             ),
           )
           .limit(batch),
       ),
     );
+  // A local candidate may have no remote ref. Its age is the session's.
+  const members = await tx
+    .delete(s.memberWork)
+    .where(expired(s.memberWork))
+    .returning({ id: s.memberWork.sessionId });
   const conversations = await tx
     .delete(s.sessionConversation)
     .where(expired(s.sessionConversation))
@@ -152,6 +148,7 @@ async function expireArchives(tx: Tx, organizationId: string) {
   return {
     conversations: conversations.length,
     work: work.length,
+    members: members.length,
     refs: refs.length,
   };
 }
@@ -214,9 +211,9 @@ export async function expireMachineData(db: Database) {
         };
       });
       counts.leases += removed.leases;
-      counts.work += removed.work;
+      counts.work += removed.work + removed.members;
       counts.conversations += removed.conversations;
-      if (!Object.values(removed).includes(batch)) break;
+      if (Object.values(removed).every((n) => n < batch)) break;
     }
     await collectRefs(db, id);
   }

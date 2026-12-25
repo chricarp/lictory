@@ -81,7 +81,9 @@ export function useWorkStateOf(projectId: string) {
       // What needs a person first, then what works, then the newest.
       const conversation =
         conversations.find((c) =>
-          [...c.sessions, ...c.reviews].some((s) => s.status === "waiting"),
+          [...c.sessions, ...c.reviews].some(
+            (s) => s.status === "waiting" && !s.waitingForTasks,
+          ),
         ) ??
         conversations.find((c) => isActive(c.latest)) ??
         conversations[0];
@@ -119,13 +121,17 @@ export function useWorkStateOf(projectId: string) {
                 tone: "neutral",
               }
             : null,
-        agreed: item.committedRevisionId !== null && type.hasSpecification,
+        agreed:
+          organization.parts.work &&
+          item.committedRevisionId !== null &&
+          type.hasSpecification,
         conversation,
         change,
         heldBy: claim && !claim.agentSessionId ? claim.agentName : null,
-        question: claim?.waitingThreadIds.length
-          ? { from: claim.agentName, on: questionOn }
-          : null,
+        question:
+          organization.parts.work && claim?.waitingThreadIds.length
+            ? { from: claim.agentName, on: questionOn }
+            : null,
         agentName: (session) => agentOf(session)?.name ?? "The agent",
         mine,
         decider: (session) => decider(session, agentOf(session)),

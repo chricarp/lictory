@@ -2,13 +2,13 @@
 
 An organization uses one or both **parts** of Lictory:
 
-- **Work & Spaces** (`work`): proposals, specifications, reviews, boards,
+- **Work & Spaces** (`work`): proposals, specifications, reviews, planning,
   Spaces, Channels, direct messages and Litto.
 - **Factory** (`factory`): tasks for agents, agents, machines, code changes
   and automation.
 
 Each part is complete alone and at least one is on. Both use the same
-projects, members and work items, so switching a part never moves data. An
+projects, members, boards and work items, so switching a part never moves data. An
 organization administrator chooses, in the browser
 (`setOrganizationParts`). `organization_parts` holds the choice; no row means
 both are on. The vocabulary is in `packages/core/src/contracts/parts.ts`.
@@ -34,7 +34,8 @@ one place that asks:
   add a query for them on the write path.
 - Synchronized queries answer empty because a page may still be asking when
   the part goes off. A query does not compile until `queryParts` names its
-  part, or `null` when both use it.
+  part, or `null` when both use it. The shared organization and item queries
+  also filter rows that belong to only one part.
 - An agent works in one organization, so its tools, its instructions and its
   prompts leave out what is off. A person's token spans organizations: it
   lists every tool and gets the refusal, which says where to turn the part on.
@@ -81,5 +82,7 @@ back.
 - **An open page follows late.** zero-cache asks for queries again when the
   page reconnects and at its retransform interval, not when the parts
   change. A page that needs the rows at once has to reconnect.
+- **New capabilities need a part.** The parts test also lists the capabilities
+  that both parts use. Add one there only if it works with either part off.
 - **New kinds need a part.** A new command, notice or agent event that says
   nothing belongs to both parts and stays available in each.

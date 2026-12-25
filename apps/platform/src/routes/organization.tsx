@@ -47,7 +47,6 @@ import {
 import { RecoveryWatcher } from "@lictory/platform/components/workspace/recovery";
 import { PartGate } from "@lictory/platform/components/workspace/part-gate";
 import { SetupContext } from "@lictory/platform/components/workspace/finish-setup";
-import { InstanceSetupGate } from "@lictory/platform/components/workspace/instance-setup-gate";
 import { SpacesProvider } from "@lictory/platform/components/spaces/store";
 import { ReferencesProvider } from "@lictory/platform/components/references/data";
 import {
@@ -235,14 +234,7 @@ function OrganizationWorkspace({
     >
       <SpacesProvider>
         <ReferencesProvider>
-          {/* Work & Spaces opens once an instance administrator connects a
-              model. Setup asks what Lictory is used for first, and gates
-              the steps after it. */}
-          {hasDirectory && !(needsSetup || inSetup) ? (
-            <InstanceSetupGate>{content}</InstanceSetupGate>
-          ) : (
-            content
-          )}
+          {content}
           {ready && <ConnectionNotice />}
           <RecoveryWatcher />
         </ReferencesProvider>

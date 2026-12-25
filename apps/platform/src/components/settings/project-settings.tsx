@@ -66,7 +66,7 @@ const sections: readonly {
     id: "pull-requests",
     label: "Pull requests",
     group: "Work",
-    part: "factory",
+    part: "work",
   },
   { id: "labels", label: "Labels & milestones", group: "Work" },
   {
@@ -100,7 +100,7 @@ export function ProjectSettingsLayout({ children }: { children: ReactNode }) {
     )
     .map((s) => ({
       id: s.id,
-      label: s.label,
+      label: s.id === "labels" && !organization.parts.work ? "Labels" : s.label,
       group: s.group,
       href: paths.projectSettings(organization.slug, project.key, s.id),
     }));

@@ -33,58 +33,25 @@ const image = z
     "Use an image name such as registry.example.com/team/image:tag.",
   );
 
-const address = (
-  kind: string,
-  user: string,
-  password: string,
-  port: number,
-  name: string,
-) =>
-  `${kind}://${encodeURIComponent(user)}:${encodeURIComponent(password)}@127.0.0.1:${port}/${encodeURIComponent(name)}`;
-
-/** Services a job reaches on localhost. `gives` is what the setup command and the agent find in their environment. */
+/** Services a job reaches on localhost. */
 export const serviceKinds = {
   postgres: {
     label: "PostgreSQL",
     image: "postgres:17-alpine",
     port: 5432,
     environment: { POSTGRES_PASSWORD: "postgres" },
-    gives: (port, e) => {
-      const {
-        POSTGRES_USER: user = "postgres",
-        POSTGRES_PASSWORD: password = "",
-      } = e;
-      const name = e.POSTGRES_DB ?? user;
-      return {
-        DATABASE_URL: address("postgres", user, password, port, name),
-        PGHOST: "127.0.0.1",
-        PGPORT: String(port),
-        PGUSER: user,
-        PGPASSWORD: password,
-        PGDATABASE: name,
-      };
-    },
   },
   mysql: {
     label: "MySQL",
     image: "mysql:8.4",
     port: 3306,
     environment: { MYSQL_ROOT_PASSWORD: "mysql", MYSQL_DATABASE: "app" },
-    gives: (
-      port,
-      { MYSQL_ROOT_PASSWORD: password = "", MYSQL_DATABASE: name = "" },
-    ) => ({
-      MYSQL_URL: address("mysql", "root", password, port, name),
-      MYSQL_HOST: "127.0.0.1",
-      MYSQL_PWD: password,
-    }),
   },
   redis: {
     label: "Redis",
     image: "redis:8-alpine",
     port: 6379,
     environment: {},
-    gives: (port) => ({ REDIS_URL: `redis://127.0.0.1:${port}` }),
   },
 } as const satisfies Record<
   string,
@@ -93,10 +60,6 @@ export const serviceKinds = {
     image: string;
     port: number;
     environment: Record<string, string>;
-    gives: (
-      port: number,
-      environment: Record<string, string>,
-    ) => Record<string, string>;
   }
 >;
 export type ServiceKind = keyof typeof serviceKinds;
@@ -194,7 +157,11 @@ export const secretsIn = (value: string) =>
   [...value.matchAll(/\$\{([A-Z_][A-Z0-9_]*)\}/g)].map((m) => m[1]!);
 
 /** What an attempt gets of it. */
+export const withheldNotice =
+  "This project withholds secrets on personal machines. Use a shared machine or ask a project administrator to allow them.";
+
 export const assignedEnvironment = projectEnvironment.extend({
+  secretsWithheld: z.boolean().optional(),
   /** MCP servers that check for themselves what the agent may do, so that no person is asked first. */
   trusted: z.array(slug).default([]),
   secrets: z
@@ -208,17 +175,3 @@ export const assignedEnvironment = projectEnvironment.extend({
     .default([]),
 });
 export type AssignedEnvironment = z.infer<typeof assignedEnvironment>;
-
-/** What the setup command and the agent find in their environment about the services. */
-export const serviceVariables = (
-  services: ProjectService[],
-): Record<string, string> =>
-  Object.fromEntries(
-    services.flatMap((s) => {
-      if (s.kind === "image") return [];
-      const { port, environment, gives } = serviceKinds[s.kind];
-      return Object.entries<string>(
-        gives(s.port ?? port, { ...environment, ...s.environment }),
-      );
-    }),
-  );

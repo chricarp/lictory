@@ -359,13 +359,13 @@ const MAX_RESULTS = 30;
 // policy governs what agents claim on their own; a person may still start
 // one on any item, knowing what it reads.
 function WorksFrom({ item, agentName }: { item: WorkItem; agentName: string }) {
-  const { projects, directory } = useWorkspace();
+  const { projects, directory, organization } = useWorkspace();
   const verdict = useClaimability()(item);
   const project =
     projects.find((p) => p.id === item.projectId) ??
     directory.projects.find((p) => p.id === item.projectId);
   const key = project ? `${project.key}-${item.number}` : "the item";
-  const state = item.refinementState;
+  const state = organization.parts.work ? item.refinementState : null;
   const source =
     state === null
       ? `${key} as written`

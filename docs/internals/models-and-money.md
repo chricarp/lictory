@@ -1,14 +1,18 @@
 # Models and money
 
-How agents on machines get their models, and what they may spend. The code is
-in `packages/core/src/gateway`; the tables are in `db/model-schema.ts`.
-
 ## Model connections
 
-A connection is where an organization's agents get their models: a provider
-with a key, a model server of one's own, or a plan that somebody signed in to
-on a machine. It needs nothing from the installation: an organization with one
-connection runs agents while no AI provider is configured for Lictory itself.
+Organization settings lists the installation's model alongside the
+organization's connections. Each organization refers to that model by a
+scoped virtual connection ID. Only the server resolves its credentials.
+Machine access starts off and the gateway checks the installation's
+permission again on each call, including calls with outstanding grants.
+
+The selected shared key, if any, serves Litto, analysis, summaries and
+agents in Lictory. The SDK encodes requests and reads streams. The
+gateway chooses the target, pins its address, checks hosts and supplies
+the credential. The SDK cannot redirect a request to an address in its
+input. Each connection has its own outage breaker.
 
 - **An organization's connection** serves everyone's work. Administrators
   manage it.
@@ -21,7 +25,9 @@ connection runs agents while no AI provider is configured for Lictory itself.
   address needs the key again: otherwise whoever may edit the address could
   have the stored key sent to their own server.
 - **A plan's login stays on its machine.** Lictory knows a serial and a state.
-  A plan does one session at a time per machine.
+  A plan does one session at a time per machine. A machine lists only enabled
+  plans for tools it runs, shared plans plus its owner's on a personal machine.
+  A personal login on a shared machine goes through its owner's sign-in flow.
 
 An agent uses the connection its owner chose. Without a choice, look for a
 single compatible organization connection first. Only if none fits should
@@ -56,6 +62,19 @@ seconds and end at once when the attempt is revoked.
 A provider that fails several times, limits the rate or refuses the key pauses
 its connection for everyone; one session tries it again when the pause ends.
 
+## Shared usage
+
+The same budget admission and ledger cover machine calls and calls in
+Lictory. A short transaction reserves the cost before a provider request.
+Streaming needs no database write per token. Settlement releases the hold,
+writes the call and updates the daily total together. A lost process leaves
+a recoverable hold. A coding tool's running report lives only until its
+attempt ends and is counted once when there is no gateway measurement.
+
+Purpose distinguishes machine and hosted agents, Litto, analysis, summaries
+and older session reports. Older reports use the session date. Missing
+prices, people, projects and models stay unknown.
+
 ## Budgets
 
 A budget limits dollars, tokens or both per UTC day or month, for the
@@ -68,3 +87,7 @@ An unknown price is never zero. Under a cost budget, work whose price nobody
 knows waits and says which price is missing. Without one it runs, and reports
 count it as unpriced. The day's sums are written with each record, so budgets
 and reports cannot disagree, also after old records are gone.
+
+A coding tool reports cumulative usage. On readoption, raise the existing
+record and its original day's totals by the difference. A lead without a
+snapshot gets the part of the attempt total not covered by its helpers.

@@ -1,3 +1,4 @@
+import { configureApproval } from "@lictory/core/code/approval";
 import { configureTasks, taskLimits } from "@lictory/core/factory/task-limits";
 import {
   listAgentTasks,
@@ -7,7 +8,7 @@ import {
   memberChange,
   selectMemberChange,
 } from "@lictory/core/factory/machines/candidates";
-import { agentInput } from "@lictory/machine-protocol/profiles";
+import { runtimeModes, toolOptions } from "@lictory/machine-protocol/profiles";
 import { z } from "zod";
 import {
   defineCapability,
@@ -50,7 +51,7 @@ import {
   rememberNote,
 } from "@lictory/core/factory/memory";
 import { SESSION_LIMITS } from "@lictory/core/factory/entities";
-import { harnessIds, USAGE_DAYS } from "@lictory/core/factory/protocol";
+import { harnessIds } from "@lictory/core/factory/protocol";
 import {
   RESPONSIBILITY_MAX_PER_HOUR,
   responsibilityEvents,
@@ -81,7 +82,6 @@ import {
 } from "@lictory/core/factory/send-back";
 import { askPersonInput } from "@lictory/core/factory/hosted/conversation";
 import {
-  agentUsage,
   answerApproval,
   askPerson,
   cancelSession,
@@ -164,8 +164,8 @@ const agentFields = {
   harness: z.enum(harnessIds).nullable().optional(),
   model: z.string().trim().max(200).nullable().optional(),
   modelConnectionId: id.nullable().optional(),
-  toolOptions: agentInput.shape.options.removeDefault().optional(),
-  runtimeMode: agentInput.shape.runtimeMode.removeDefault().optional(),
+  toolOptions: toolOptions.optional(),
+  runtimeMode: z.enum(runtimeModes).optional(),
   maxWorkMinutes: z
     .number()
     .int()
@@ -694,16 +694,6 @@ const listSessionsCapability = defineCapability({
   async run(ctx, input) {
     return { sessions: await listSessions(ctx.db, actor(ctx), input) };
   },
-});
-
-const agentUsageCapability = defineCapability({
-  name: "getAgentUsage",
-  title: "Get agent usage",
-  description: `What an agent's sessions of the last ${USAGE_DAYS} days consumed, as their harnesses reported it: input tokens (cached input included), output tokens, turns, and a cost only when the harness priced every run. \`sessions\` counts every session in the window, \`reported\` those whose harness reported usage.`,
-  kind: "query",
-  surfaces: everywhere,
-  input: z.object({ organizationId, agentId }),
-  run: (ctx, input) => agentUsage(ctx.db, actor(ctx), input),
 });
 
 const getSessionCapability = defineCapability({
@@ -1278,9 +1268,39 @@ const runResponsibilityCapability = defineCapability({
 
 const taskSettings = {
   surfaces: webOnly,
-  humanOnly: { reason: "autonomy", where: "Organization settings → Factory" },
+  humanOnly: {
+    reason: "autonomy",
+    where: "Organization settings → Spend and budgets",
+  },
 } as const;
 const taskTools = [
+  defineCapability({
+    ...taskSettings,
+    name: "getFactoryApproval",
+    title: "Get the approval rule",
+    description: "Whether agent work requires another person's approval.",
+    kind: "query",
+    input: z.object({ organizationId }),
+    run: (ctx, input) =>
+      configureApproval(ctx.db, actor(ctx), input.organizationId),
+  }),
+  defineCapability({
+    ...taskSettings,
+    name: "setFactoryApproval",
+    title: "Set the approval rule",
+    description:
+      "Require a person who did not start or steer the agent to approve its work before merging.",
+    kind: "command",
+    idempotent: true,
+    input: z.object({ organizationId, required: z.boolean() }),
+    run: (ctx, input) =>
+      configureApproval(
+        ctx.db,
+        actor(ctx),
+        input.organizationId,
+        input.required,
+      ),
+  }),
   defineCapability({
     ...taskSettings,
     name: "getTaskLimits",
@@ -1313,11 +1333,39 @@ const taskTools = [
     input: z.object({
       organizationId,
       agentId,
-      prompt: z.string().trim().min(1).max(20000),
-      title: z.string().trim().min(1).max(120).optional(),
-      from: z.enum(["saved", "base"]).default("saved"),
-      pullRequest: z.boolean().default(false),
-      mutationId: z.uuid().optional(),
+      prompt: z
+        .string()
+        .trim()
+        .min(1)
+        .max(20000)
+        .describe(
+          "The whole task: goal, limits and how to check the result. The other agent does not see this conversation.",
+        ),
+      title: z
+        .string()
+        .trim()
+        .min(1)
+        .max(120)
+        .optional()
+        .describe("Name of the sub-item. Without it, the prompt names it."),
+      from: z
+        .enum(["saved", "base"])
+        .default("saved")
+        .describe(
+          "saved: start from this session's last saved work. base: start from the project's base branch.",
+        ),
+      pullRequest: z
+        .boolean()
+        .default(false)
+        .describe(
+          "true: the task opens its own pull request. false: you merge its branch into your work.",
+        ),
+      mutationId: z
+        .uuid()
+        .optional()
+        .describe(
+          "Your own id for this request. Send the same one again to retry without starting a second task.",
+        ),
     }),
     async run(ctx, { from, pullRequest, ...input }) {
       let outcome: MutationOutcome | undefined;
@@ -1356,8 +1404,18 @@ const taskTools = [
     surfaces: everywhere,
     input: z.object({
       organizationId,
-      mode: z.enum(["all", "next"]).default("all"),
-      timeoutSeconds: z.int().min(1).max(86400).default(3600),
+      mode: z
+        .enum(["all", "next"])
+        .default("all")
+        .describe(
+          "all: wait until every open task ends. next: wait until one more ends.",
+        ),
+      timeoutSeconds: z
+        .int()
+        .min(1)
+        .max(86400)
+        .default(3600)
+        .describe("Resume after this many seconds even if tasks still run."),
     }),
     run: (ctx, input) => waitForAgentTasks(ctx.db, actor(ctx), input),
   }),
@@ -1394,7 +1452,6 @@ export const factoryCapabilities = [
   revokeRunnerCapability,
   listSessionsCapability,
   getSessionCapability,
-  agentUsageCapability,
   sessionEventsCapability,
   memberChangeCapability,
   useMemberChangeCapability,

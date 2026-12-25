@@ -1,3 +1,4 @@
+import { requirePart } from "@lictory/core/domain/parts";
 import { lockAgentConnection } from "@lictory/core/gateway/connections";
 import { fitProblem, type ConnectionRow } from "@lictory/core/gateway/choice";
 import { wakeWaiting } from "@lictory/core/gateway/budgets";
@@ -83,7 +84,7 @@ function engineOf(
   const model = input.model === undefined ? current?.model : input.model;
   const none = {
     harness: null,
-    model: kind === "external" ? null : present(model),
+    model: kind === "runner" ? present(model) : null,
     defaultRunnerId: null,
     modelConnectionId: null,
     toolOptions: {},
@@ -147,6 +148,7 @@ async function validate(
 ) {
   const kind = input.kind ?? (current?.kind as AgentInput["kind"]);
   const { harness } = engineOf(kind, input, current);
+  if (kind === "hosted") await requirePart(tx, organizationId, "work");
   if (kind === "hosted" && input.defaultRunnerId)
     throw new DomainError(
       "validation",

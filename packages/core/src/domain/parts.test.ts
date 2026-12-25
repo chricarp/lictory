@@ -10,8 +10,13 @@ import {
   noEffects,
   type CapabilityError,
 } from "@lictory/core/capabilities/core";
+import { validateInvitationPlacement } from "@lictory/core/domain/invitation-placement";
 import { authenticateAccessToken } from "@lictory/core/capabilities/access-tokens";
-import { capabilitiesFor, invoke } from "@lictory/core/capabilities/registry";
+import {
+  capabilities,
+  capabilitiesFor,
+  invoke,
+} from "@lictory/core/capabilities/registry";
 import { postMessage } from "@lictory/core/channels/writer";
 import { PROTOCOL, type Command } from "@lictory/core/contracts/protocol";
 import { seedOrganization } from "@lictory/core/domain/organization";
@@ -118,6 +123,40 @@ const partOff = (error: CapabilityError) =>
 const domainPartOff = (error: { category: string; kind?: string }) =>
   error.category === "forbidden" && error.kind === "part_off";
 
+// Only these operations make sense in either part. Everything else must
+// name its part in the registry, including new workspace commands.
+void test("every capability declares a part or is explicitly shared", () => {
+  const shared = `
+    listOrganizations getWorkspace listWorkItems getWorkItem listLabels searchMembers
+    syncDirectory getAdministratorHealth createProject updateProject archiveProject
+    setProjectMember createWorkItem updateWorkItem rankWorkItem addRelation removeRelation
+    reorderWorkItem createLabel updateLabel archiveWorkItem updateSpecification
+    setProjectType createStatus updateStatus archiveStatus
+    listNotifications countUnreadNotifications getNotificationPreferences getWatching
+    markNotificationsRead archiveNotifications setNotificationPreferences resetNotificationPreferences
+    watchWorkItem listAttachments startAttachmentUpload finishAttachmentUpload removeAttachment
+    getAttachmentDownloadUrl setOrganizationLogo removeOrganizationLogo setOrganizationBrandColor
+    listAccessTokens createAccessToken revokeAccessToken getOrganizationSecurity
+    setTwoFactorRequirement resetMemberTwoFactor setOrganizationParts listAuditLog
+    requestOrganizationExport listOrganizationExports scheduleOrganizationDeletion
+    cancelOrganizationDeletion searchKnowledge listEventTypes listEvents waitForEvents
+    getAgentEventPolicy setAgentEventPolicy listEventSubscriptions createEventWebhook
+    updateEventWebhook setEventSubscriptionState deleteEventSubscription testEventWebhook
+    listHumanOnlyOperations
+    listModelConnections connectModel updateModelConnection removeModelConnection
+    checkModelConnection chooseWorkModel getSpend listBudgets setBudget removeBudget
+  `
+    .trim()
+    .split(/\s+/);
+  assert.deepEqual(
+    capabilities
+      .filter((c) => !c.part)
+      .map((c) => c.name)
+      .sort(),
+    shared.sort(),
+  );
+});
+
 void test("an organization uses both parts until an administrator chooses", async () => {
   const f = await fixture();
   const roster = await directory(db, f.ada, f.organizationId);
@@ -165,9 +204,47 @@ void test("without the Factory its operations are refused and its data stays", a
 void test("without Work & Spaces every member shapes plain work, and specifications are refused", async () => {
   const f = await fixture();
   await f.call(f.ada, "setOrganizationParts", { work: false, factory: true });
-  await assert.rejects(f.call(f.ada, "listChannels"), partOff);
+  for (const name of [
+    "listIntelligenceContext",
+    "listConnectors",
+    "listMilestones",
+    "listChannels",
+  ])
+    await assert.rejects(
+      f.call(
+        f.ada,
+        name,
+        name === "listMilestones" ? { projectId: f.projectId } : {},
+      ),
+      partOff,
+      name,
+    );
   await assert.rejects(f.call(f.ada, "listSpaces"), partOff);
   const roster = await directory(db, f.bo, f.organizationId);
+  await assert.rejects(
+    validateInvitationPlacement(db, f.ada, f.organizationId, {
+      projectId: f.projectId,
+      disciplineIds: [roster.disciplines[0]!.id],
+    }),
+    domainPartOff,
+  );
+  const agent = await f.agent();
+  await assert.rejects(
+    f.call(f.ada, "createResponsibility", {
+      agentId: agent.id,
+      title: "Review",
+      task: "Review the specification.",
+      trigger: { kind: "event", event: "specification.approved" },
+    }),
+    partOff,
+  );
+  const visible = await f.call<{ types: { hasSpecification: boolean }[] }>(
+    f.ada,
+    "getWorkspace",
+    {},
+  );
+  assert.ok(visible.types.length > 0);
+  assert.ok(visible.types.every((t) => !t.hasSpecification));
   const item = (hasSpecification: boolean): Command => ({
     type: "createWorkItem",
     projectId: f.projectId,
@@ -499,6 +576,27 @@ void test("specifications written before Work & Spaces was turned off hold nothi
   );
   await f.call(f.ada, "setOrganizationParts", { work: false, factory: true });
   await move();
+  await assert.rejects(
+    f.run(f.ada, {
+      type: "updateProject",
+      projectId: f.projectId,
+      estimateScale: "fibonacci",
+    }),
+    domainPartOff,
+  );
+  await assert.rejects(
+    f.run(f.ada, { type: "updateWorkItem", workItemId, estimate: 3 }),
+    domainPartOff,
+  );
+  await assert.rejects(
+    f.run(f.ada, {
+      type: "setProjectType",
+      projectId: f.projectId,
+      typeId: roster.types.find((t) => t.hasSpecification)!.id,
+      enabled: true,
+    }),
+    domainPartOff,
+  );
   await assert.rejects(
     f.run(f.ada, {
       type: "updateSpecification",

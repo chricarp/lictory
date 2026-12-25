@@ -1,10 +1,14 @@
-import { and, eq, isNull } from "drizzle-orm";
+import { lockFactory } from "@lictory/core/factory/store";
+import {
+  assertAgentOrganization,
+  assertAgentProject,
+} from "@lictory/core/factory/authority";
+import { and, eq, inArray, isNull, sql } from "drizzle-orm";
 import { PROTOCOL } from "@lictory/core/contracts/protocol";
 import * as s from "@lictory/core/db/schema";
 import { DomainError } from "@lictory/core/domain/errors";
 import {
   applyMutation,
-  lock,
   type Actor,
   type Database,
   type MutationOutcome,
@@ -67,9 +71,11 @@ export async function startTask(
     throw new DomainError("validation", "Tell the agent what to do.");
   const events: SessionThreadEvent[] = [];
   const result = await db.transaction(async (tx) => {
+    assertAgentOrganization(actor.agentScope, organizationId);
+    if (input.projectId) assertAgentProject(actor.agentScope, input.projectId);
     // The exclusive lock first: the item's command needs it, and a shared
     // lock taken before it would deadlock two tasks started at once.
-    await lock(tx, organizationId);
+    await lockFactory(tx, actor.userId, organizationId);
     const tree = delegate
       ? await leadOf(
           tx,
@@ -81,7 +87,9 @@ export async function startTask(
           organizationId,
         )
       : null;
-    const projectId = tree?.projectId ?? (await taskProject(tx, input));
+    const projectId =
+      tree?.projectId ??
+      (await taskProject(tx, input, actor.agentScope?.projectIds));
     const requester = tree?.root.requestedById ?? actor.userId;
     if (tree) {
       const [again] = await tx
@@ -184,15 +192,23 @@ export async function startTask(
   return result;
 }
 
-async function taskProject(tx: Tx, input: StartTaskInput) {
+async function taskProject(
+  tx: Tx,
+  input: StartTaskInput,
+  projectIds?: readonly string[] | null,
+) {
   if (input.projectId) return input.projectId;
   const active = await tx
     .select({ id: s.project.id, name: s.project.name })
     .from(s.project)
+    // An unknown agent is refused as such, when its session starts.
+    .leftJoin(s.agent, own(s.agent, input.organizationId, input.agentId))
     .where(
       and(
         eq(s.project.organizationId, input.organizationId),
         isNull(s.project.archivedAt),
+        sql`(${s.agent.projectIds} is null or ${s.project.id} = any(${s.agent.projectIds}))`,
+        projectIds ? inArray(s.project.id, [...projectIds]) : undefined,
       ),
     );
   const served = input.repositoryId

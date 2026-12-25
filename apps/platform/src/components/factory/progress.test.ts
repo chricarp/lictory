@@ -163,6 +163,9 @@ void test("the badge and Needs you count the same sessions, questions or not", (
     session("ccc", "waiting", { agentId: "scout" }),
     session("dddd", "waiting", { agentId: "scout", requestedById: "ben" }),
     session("eeeee", "running"),
+    session("lead", "waiting", {
+      waitingForTasks: { mode: "all", until: "2026-11-24T11:00:00Z" },
+    }),
   ];
   for (const userId of ["ada", "ben", "cy"]) {
     const badge = sessions.filter((s) => waitsOnMe(s, agents, userId));

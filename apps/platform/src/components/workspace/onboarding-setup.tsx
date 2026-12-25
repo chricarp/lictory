@@ -28,7 +28,6 @@ import {
   Steps,
   setupLabels,
 } from "@lictory/platform/components/workspace/onboarding-frame";
-import { InstanceSetupGate } from "@lictory/platform/components/workspace/instance-setup-gate";
 import { PartChoice } from "@lictory/platform/components/workspace/part-choice";
 import { ProjectFields } from "@lictory/platform/components/workspace/create-project";
 import {
@@ -188,9 +187,10 @@ export function OnboardingSetup({ canCreate = true }: { canCreate?: boolean }) {
     const results: InviteResult[] = [];
     const chosen = (recipient: string) =>
       draft.inviteDisciplines[recipient] ?? defaultInviteDiscipline;
-    const disciplines = recipients.some((r) => chosen(r))
-      ? await projectDisciplines(projectId)
-      : [];
+    const disciplines =
+      parts.work && recipients.some((r) => chosen(r))
+        ? await projectDisciplines(projectId)
+        : [];
     // Sequential keeps each Better Auth invitation and email attempt independent.
     for (const recipient of recipients) {
       try {
@@ -235,11 +235,15 @@ export function OnboardingSetup({ canCreate = true }: { canCreate?: boolean }) {
       sessionStorage.removeItem(storageKey);
       sessionStorage.removeItem(`${storageKey}:attempt`);
     } catch {}
-    // Setup ends on Home, whose checklist carries on where setup stops
-    // (the first proposal, or a machine and an agent). The organization
-    // layout keeps setup in place until it is told it is done.
+    // The organization layout keeps setup in place until navigation finishes.
     void navigator
-      .navigate({ href: paths.org(organization.slug), replace: true })
+      .navigate({
+        href:
+          parts.work && !directory.ai.connected
+            ? paths.settings(organization.slug, "models")
+            : paths.org(organization.slug),
+        replace: true,
+      })
       .finally(finishSetup);
   };
   const retryInvites = async () => {
@@ -509,20 +513,7 @@ export function OnboardingSetup({ canCreate = true }: { canCreate?: boolean }) {
       </form>
     </OnboardingFrame>
   );
-  // The choice comes before the model that one of the parts needs.
-  return position <= flow.indexOf(steps.parts) ? (
-    page
-  ) : (
-    <InstanceSetupGate
-      needed={parts.work}
-      onBack={() => {
-        setDirection(-1);
-        update({ step: steps.parts });
-      }}
-    >
-      {page}
-    </InstanceSetupGate>
-  );
+  return page;
 }
 
 const PARTS_HEADING = "setup-parts";

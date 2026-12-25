@@ -70,8 +70,8 @@ export function OrganizationWebhookPolicy() {
     <SettingsSection
       id="webhooks"
       icon={<Webhook />}
-      title="Agent event webhooks"
-      footer="Events carry identifiers and short titles, never specification text or messages. Changes apply to existing destinations at once."
+      title="Event webhooks"
+      footer="Events include identifiers and short titles. Changes apply to existing destinations at once."
     >
       <SettingsBody>
         <form

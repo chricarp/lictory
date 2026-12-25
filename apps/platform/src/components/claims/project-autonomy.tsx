@@ -277,29 +277,31 @@ export function ProjectAutonomy({
                 ))}
               </DropdownSelect>
             </label>
-            <label className="grid content-start gap-1.5 text-[13px] sm:col-span-2 sm:max-w-[calc(50%-0.5rem)]">
-              <span className="font-medium">Report to channel</span>
-              <DropdownSelect
-                disabled={!canEdit}
-                className="w-full"
-                aria-label="Report to channel"
-                value={draft.reportingChannelId ?? ""}
-                placeholder="None"
-                onValueChange={(value) =>
-                  set({ reportingChannelId: value ? value : null })
-                }
-              >
-                <DropdownSelectOption value="">None</DropdownSelectOption>
-                {reportable.map((channel) => (
-                  <DropdownSelectOption key={channel.id} value={channel.id}>
-                    #{channel.name}
-                  </DropdownSelectOption>
-                ))}
-              </DropdownSelect>
-              <span className="text-xs text-muted-foreground">
-                Session cards and agents’ questions
-              </span>
-            </label>
+            {organization.parts.work && (
+              <label className="grid content-start gap-1.5 text-[13px] sm:col-span-2 sm:max-w-[calc(50%-0.5rem)]">
+                <span className="font-medium">Report to channel</span>
+                <DropdownSelect
+                  disabled={!canEdit}
+                  className="w-full"
+                  aria-label="Report to channel"
+                  value={draft.reportingChannelId ?? ""}
+                  placeholder="None"
+                  onValueChange={(value) =>
+                    set({ reportingChannelId: value ? value : null })
+                  }
+                >
+                  <DropdownSelectOption value="">None</DropdownSelectOption>
+                  {reportable.map((channel) => (
+                    <DropdownSelectOption key={channel.id} value={channel.id}>
+                      #{channel.name}
+                    </DropdownSelectOption>
+                  ))}
+                </DropdownSelect>
+                <span className="text-xs text-muted-foreground">
+                  Session cards and agents’ questions
+                </span>
+              </label>
+            )}
           </div>
           {draft.level === "autopilot" && (
             <Field

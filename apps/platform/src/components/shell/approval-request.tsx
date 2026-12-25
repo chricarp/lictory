@@ -586,11 +586,6 @@ function Context({
       {!complete && !reason && !input && (
         <p className="text-xs text-muted-foreground">Loading what it did…</p>
       )}
-      {question && (
-        <p className="text-[13px] leading-5">
-          Nothing to approve: it names no command or file. Answer or deny it.
-        </p>
-      )}
       {(session.pullRequestId ?? session.pullRequestUrl) && (
         <p className="text-xs">
           {session.pullRequestId ? (
@@ -723,8 +718,14 @@ export function Decide({
   };
   const status = sent && (
     <span role="status" className="text-xs text-muted-foreground">
-      {sent === "approve" ? "Approved" : sent === "deny" ? "Denied" : "Sent"};
-      telling the agent…
+      {sent === "approve"
+        ? "Approved"
+        : sent === "deny"
+          ? question
+            ? "Dismissed"
+            : "Denied"
+          : "Sent"}
+      ; telling the agent…
     </span>
   );
   if (question)
@@ -762,9 +763,9 @@ export function Decide({
             variant="secondary"
             onClick={() => answer("deny")}
             disabled={sent !== null}
-            aria-label={`Deny: ${subject}`}
+            aria-label={`Dismiss: ${subject}`}
           >
-            <X className="size-3.5" aria-hidden /> Deny
+            <X className="size-3.5" aria-hidden /> Dismiss
           </Button>
           {status}
         </div>

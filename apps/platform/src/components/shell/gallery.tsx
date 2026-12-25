@@ -123,7 +123,6 @@ function fakeSession(
     workingCount: 1,
     attempts: 1,
     maxAttempts: 3,
-    usage: null,
     eventCount: 12,
     approvals: [],
     createdAt: minutesAgo(14),

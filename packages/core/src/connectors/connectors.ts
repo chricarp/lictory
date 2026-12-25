@@ -2,7 +2,8 @@ import { createHash, randomBytes } from "node:crypto";
 import { and, asc, eq, inArray, isNull, lt, or, sql } from "drizzle-orm";
 import * as s from "@lictory/core/db/schema";
 import { recordAuditEvent } from "@lictory/core/domain/audit";
-import { DomainError } from "@lictory/core/domain/errors";
+import { partOn } from "@lictory/core/domain/part-filter";
+import { DomainError, partOffError } from "@lictory/core/domain/errors";
 import {
   authorize,
   isAdmin,
@@ -261,12 +262,22 @@ async function viewsOf(
 // The organization's connectors, for any member: names, hosts and tools
 // (which systems agents may be given). Secrets never; URLs for
 // administrators only.
+async function authorizeConnectors(
+  db: Database | Tx,
+  userId: string,
+  organizationId: string,
+) {
+  const member = await authorize(db, userId, organizationId, "factory");
+  if (!member.parts.work) throw partOffError("work");
+  return member;
+}
+
 export async function listConnectors(
   db: Database,
   userId: string,
   organizationId: string,
 ) {
-  const membership = await authorize(db, userId, organizationId);
+  const membership = await authorizeConnectors(db, userId, organizationId);
   const rows = await db
     .select()
     .from(s.connector)
@@ -302,7 +313,7 @@ async function requireAdmin(
   userId: string,
   organizationId: string,
 ) {
-  const membership = await authorize(tx, userId, organizationId);
+  const membership = await authorizeConnectors(tx, userId, organizationId);
   if (!isAdmin(membership))
     throw new DomainError(
       "forbidden",
@@ -1014,6 +1025,8 @@ export async function refreshDueConnectors(
       .from(s.connector)
       .where(
         and(
+          partOn(s.connector.organizationId, "work"),
+          partOn(s.connector.organizationId, "factory"),
           eq(s.connector.enabled, true),
           or(
             isNull(s.connector.lastCheckedAt),
@@ -1096,7 +1109,7 @@ export async function listAgentConnectors(
   userId: string,
   input: { organizationId: string; agentId: string },
 ) {
-  await authorize(db, userId, input.organizationId);
+  await authorizeConnectors(db, userId, input.organizationId);
   const agent = await agentRow(db, input.organizationId, input.agentId);
   const rows = await db
     .select()
@@ -1163,7 +1176,7 @@ export async function setAgentConnectors(
   const wanted = [...new Set(input.connectorIds)];
   return db.transaction(async (tx) => {
     await lock(tx, input.organizationId);
-    await authorize(tx, userId, input.organizationId);
+    await authorizeConnectors(tx, userId, input.organizationId);
     const agent = await agentRow(tx, input.organizationId, input.agentId);
     if (agent.ownerId !== userId)
       throw new DomainError(

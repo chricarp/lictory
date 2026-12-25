@@ -51,9 +51,9 @@ const setMachineStateCapability = defineCapability({
 
 const listCodingAgentsCapability = defineCapability({
   name: "listCodingAgents",
-  title: "List coding agents on machines",
+  title: "List coding tools on machines",
   description:
-    "Claude Code, Codex and the other coding agents machines install: how each is updated, the version machines are to have, the vendor's newest, one that was stopped because a machine could not run it, and what each machine has.",
+    "Claude Code, Codex and the other coding tools machines install: how each is updated, the version machines are to have, the vendor's newest, one that was stopped because a machine could not run it, and what each machine has.",
   kind: "query",
   surfaces: everywhere,
   input: z.object({ organizationId }),
@@ -70,12 +70,12 @@ const listCodingAgentsCapability = defineCapability({
 
 const changeCodingAgentCapability = defineCapability({
   name: "changeCodingAgent",
-  title: "Change a coding agent's version",
+  title: "Change a coding tool's version",
   description:
     "`update` takes the vendor's newest now, `back` returns to the version before, `fix` stays on one version, `automatic` follows the vendor, `off` removes it. One machine runs a session with a new version before the others get it.",
   kind: "command",
   surfaces: webOnly,
-  humanOnly: { reason: "autonomy", where: `${machinesWhere} → Coding agents` },
+  humanOnly: { reason: "autonomy", where: `${machinesWhere} → Coding tools` },
   input: z.object({ organizationId, tool: codingTool, change: agentStep }),
   async run(ctx, input) {
     return {
@@ -121,7 +121,7 @@ const publishSessionCapability = defineCapability({
 const everyAgent = {
   kind: "command" as const,
   surfaces: webOnly,
-  humanOnly: { reason: "autonomy" as const, where: "Factory" },
+  humanOnly: { reason: "autonomy" as const, where: "Agents" },
   idempotent: true,
   input: z.object({ organizationId }),
 };

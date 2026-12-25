@@ -1,3 +1,9 @@
+import {
+  environmentState,
+  setAiState,
+} from "@lictory/core/ai/provider-settings";
+import { modelForWork } from "@lictory/core/gateway/models";
+import { getSpend } from "@lictory/core/gateway/usage";
 import type { AgentEntity } from "@lictory/core/factory/entities";
 import assert from "node:assert/strict";
 import { after, before, beforeEach, test } from "node:test";
@@ -37,7 +43,11 @@ import {
   type Answer,
 } from "@lictory/core/gateway/provider.test-helper";
 import { serveModels } from "@lictory/core/gateway/serve";
-import { endSignIn, reportSignIns } from "@lictory/core/gateway/sign-ins";
+import {
+  endSignIn,
+  plansFor,
+  reportSignIns,
+} from "@lictory/core/gateway/sign-ins";
 import type { SignInReport } from "@lictory/machine-protocol/sign-ins";
 
 // Connecting models, whose work they serve, and what an attempt gets of
@@ -487,6 +497,24 @@ const addPlan = async () => {
 };
 const adas = () => ({ requestedById: shop.ada });
 
+void test("members know when a shared plan is usable without seeing its account", async () => {
+  const {
+    connection: { id },
+  } = await run<One>("connectModel", {
+    ...plan,
+    personal: false,
+    codingTool: "codex",
+  });
+  assert.equal((await list(shop.bo))[0]!.signedIn, false);
+  await report([says(id)]);
+  const [shared] = await list(shop.bo);
+  assert.equal(shared!.signedIn, true);
+  assert.equal(shared!.signIns, null);
+  assert.ok(!JSON.stringify(shared).includes("ada@example.test"));
+  await run("signOutModelConnection", { connectionId: id });
+  assert.equal((await list(shop.bo))[0]!.signedIn, false);
+});
+
 void test("a person's own connection is a name to administrators, and nothing to colleagues", async () => {
   const { id } = await addPlan();
   await report([says(id)]);
@@ -740,5 +768,148 @@ void test("hiring and editing save a compatible tool and connection together, ne
   await rejects(
     run("updateAgent", { ...updates, modelConnectionId: foreign }, shop.ada),
     "not_found",
+  );
+});
+
+void test("the installation model is private, requires machine consent and never pools usage across organizations", async () => {
+  const other = await addShop(db);
+  setAiState(
+    environmentState({
+      LICTORY_AI_PROVIDER: "anthropic",
+      LICTORY_AI_MODEL: "big",
+      LICTORY_AI_BASE_URL: provider.url + "/v1",
+      LICTORY_AI_API_KEY: SECRET,
+    }),
+  );
+  try {
+    const [shared] = await list();
+    assert.ok(shared?.installation);
+    assert.equal(shared.enabled, false);
+    assert.equal(shared.settings, null);
+    assert.deepEqual(shared.steps, []);
+    assert.ok(!JSON.stringify(shared).includes(SECRET));
+    assert.ok(!JSON.stringify(shared).includes(provider.url));
+    await rejects(
+      run("removeModelConnection", { connectionId: shared.id }),
+      "not_found",
+    );
+    const agent = await addAgent(db, shop);
+    assert.ok("wait" in (await claim(db, shop, agent)).access);
+    await db
+      .insert(s.instanceAiSetting)
+      .values({ id: "instance", machines: true });
+    const access = (await claim(db, shop, agent)).access;
+    const key = keyOf(access);
+    assert.ok(!JSON.stringify(access).includes(SECRET));
+    provider.answer = json(
+      200,
+      {
+        type: "message",
+        usage: { input_tokens: 10, output_tokens: 2 },
+        content: [{ type: "text", text: provider.url + " " + SECRET }],
+      },
+      {
+        "x-ratelimit-remaining": "123",
+      },
+    );
+    const response = await ask(key);
+    assert.equal(response.status, 200);
+    const body = await response.text();
+    assert.ok(!body.includes(SECRET));
+    assert.ok(!body.includes(provider.url));
+    assert.equal(provider.seen[0]?.headers["x-api-key"], SECRET);
+    assert.equal(response.headers.get("x-ratelimit-remaining"), null);
+    assert.equal(
+      (
+        await getSpend(db, shop.owner, {
+          organizationId: shop.organizationId,
+          group: "purpose",
+        })
+      ).total.calls,
+      1,
+    );
+    assert.equal(
+      (
+        await getSpend(db, other.owner, {
+          organizationId: other.organizationId,
+          group: "purpose",
+        })
+      ).total.calls,
+      0,
+    );
+    await db.update(s.instanceAiSetting).set({ machines: false });
+    assert.equal((await ask(key)).status, 401);
+  } finally {
+    setAiState(undefined);
+    await db.delete(s.instanceAiSetting);
+  }
+});
+
+void test("only the administrator can choose a shared key of this organization for Work", async () => {
+  const shared = await connect();
+  const other = await addShop(db);
+  const foreign = await addConnection(db, other, provider.url);
+  const own = await addConnection(
+    db,
+    shop,
+    provider.url,
+    "anthropic-messages",
+    { ownerId: shop.owner },
+  );
+  const coding = await addConnection(db, shop, null, "anthropic-messages", {
+    provider: "plan",
+    codingTool: "codex",
+    secret: null,
+  });
+  const choose = (connectionId: string, user = shop.owner) =>
+    run("chooseWorkModel", { connectionId, model: "big" }, user);
+  await rejects(choose(own), "validation");
+  await rejects(choose(coding), "validation");
+  await rejects(choose(foreign), "not_found");
+  await rejects(choose(shared.id, shop.ada), "forbidden");
+  assert.equal(await modelForWork(db, shop.organizationId), null);
+  await choose(shared.id);
+  assert.equal((await modelForWork(db, shop.organizationId))?.id, shared.id);
+  assert.equal(await modelForWork(db, other.organizationId), null);
+  await rejects(
+    run("removeModelConnection", { connectionId: shared.id }),
+    "validation",
+  );
+  await rejects(
+    run("updateModelConnection", { connectionId: shared.id, enabled: false }),
+    "validation",
+  );
+});
+
+void test("machines list only usable plans in their scope", async () => {
+  const planFor = (
+    ownerId: string | null,
+    codingTool: "claude" | "codex" | "copilot",
+    enabled = true,
+  ) =>
+    addConnection(db, shop, null, "anthropic-messages", {
+      ownerId,
+      codingTool,
+      provider: "plan",
+      enabled,
+      secret: null,
+      wires: [],
+      models: [],
+    });
+  const shared = await planFor(null, "codex");
+  const mine = await planFor(shop.ada, "claude");
+  const theirs = await planFor(shop.bo, "claude");
+  await planFor(null, "codex", false);
+  await planFor(shop.ada, "copilot");
+  const runner = await machineRow();
+  const ids = async (ownerId: string | null) =>
+    (await plansFor(db, { ...runner, ownerId })).map((p) => p.id).sort();
+  assert.deepEqual(await ids(shop.ada), [shared, mine].sort());
+  assert.deepEqual(await ids(null), [shared]);
+  assert.deepEqual(
+    await db.transaction((tx) =>
+      reportSignIns(tx, { ...runner, ownerId: shop.ada }, [says(theirs)]),
+    ),
+    ["one"],
   );
 });

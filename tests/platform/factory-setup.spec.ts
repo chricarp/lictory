@@ -3,7 +3,7 @@ import { newPerson, seedWorkspace, signIn } from "../helpers/seed";
 import { seedRepository, seedMachine } from "../helpers/factory";
 import { seedModels } from "../helpers/model-settings";
 
-test("Home follows Factory setup through the first task and hides it from members", async ({
+test("Home follows Factory setup through the first task for members and administrators", async ({
   page,
   browser,
 }) => {
@@ -27,6 +27,16 @@ test("Home follows Factory setup through the first task and hides it from member
   await expect(setup.getByRole("listitem").first()).toContainText(
     "Connect a repository",
   );
+  const member = await newPerson(browser);
+  await signIn(member.page, w.users[1]!.email);
+  await member.page.goto(root);
+  const progress = member.page.getByRole("region", { name: "Set up Garden" });
+  await expect(progress.locator('[data-setup-step="code"]')).toContainText(
+    "An administrator sets this up",
+  );
+  await expect(
+    progress.locator('[data-setup-step="code"]').getByRole("link"),
+  ).toHaveCount(0);
   await seedRepository(w, "garden/web");
   await expect(setup).toContainText("1 of 4 done");
   await setup
@@ -34,21 +44,20 @@ test("Home follows Factory setup through the first task and hides it from member
     .filter({ hasText: "Connect a model" })
     .getByRole("link")
     .click();
-  await expect(page.getByText(/No models yet/)).toBeVisible();
+  await expect(page.getByText("In Lictory only")).toBeVisible();
   await seedModels(w, "anthropic-messages");
   await page.goto(root);
   await expect(setup).toContainText("2 of 4 done");
   await seedMachine(w, "Build machine");
   await expect(setup).toContainText("3 of 4 done");
-  const member = await newPerson(browser);
-  await signIn(member.page, w.users[1]!.email);
-  await member.page.goto(root);
+  await member.page.reload();
   await expect(
     member.page.getByRole("heading", { name: "What should we build?" }),
   ).toBeVisible();
+  await expect(progress).toContainText("3 of 4 done");
   await expect(
-    member.page.getByRole("region", { name: "Set up Garden" }),
-  ).toHaveCount(0);
+    progress.getByRole("link", { name: "Add an agent" }),
+  ).toBeVisible();
   await member.context.close();
   await setup.getByRole("link", { name: "Add an agent" }).click();
   await page.getByRole("button", { name: "Create agent" }).click();
@@ -64,7 +73,7 @@ test("Home follows Factory setup through the first task and hides it from member
   await expect(setup).toHaveCount(0);
 });
 
-test("Work alone leaves model, spend and environment settings out", async ({
+test("Work alone includes models and spend, and leaves environment settings out", async ({
   page,
 }) => {
   const w = await seedWorkspace({
@@ -74,17 +83,50 @@ test("Work alone leaves model, spend and environment settings out", async ({
     parts: { work: true, factory: false },
   });
   await signIn(page, w.owner.email);
-  for (const path of [
-    "/settings/models",
-    "/settings/spend",
-    "/ppr/settings/environment",
-  ]) {
-    await page.goto("/" + w.slug + path);
-    await expect(page.getByText("Factory is off")).toBeVisible();
-    await expect(
-      page.getByRole("link", {
-        name: /^(Models|Spend and budgets|Agents’ environment)$/,
-      }),
-    ).toHaveCount(0);
-  }
+  await page.goto("/" + w.slug + "/intelligence");
+  await expect(page.getByText("Draft a proposal")).toBeVisible();
+  await expect(page.getByText("What are agents working on?")).toHaveCount(0);
+  await page.goto("/" + w.slug + "/settings/models");
+  await expect(page.getByText("Used by Litto and Work & Spaces")).toBeVisible();
+  await page.goto("/" + w.slug + "/settings/spend");
+  await expect(page.getByText("Spend this month")).toBeVisible();
+  await page.goto("/" + w.slug + "/ppr/settings/environment");
+  await expect(page.getByText("Factory is off")).toBeVisible();
+  await expect(
+    page.getByRole("link", { name: "Agents’ environment" }),
+  ).toHaveCount(0);
+});
+
+test("an administrator can require independent approval and turn it off again", async ({
+  page,
+  browser,
+}) => {
+  const w = await seedWorkspace({
+    name: "Garden",
+    key: "GRN",
+    users: ["Ada", "Ben"],
+    parts: { work: false, factory: true },
+  });
+  const path = "/" + w.slug + "/settings/factory";
+  await signIn(page, w.owner.email);
+  await page.goto(path);
+  const name = "Someone else must approve work";
+  const rule = page.getByRole("switch", { name });
+  await expect(rule).not.toBeChecked();
+  await rule.click();
+  await expect(rule).toBeChecked();
+  await page.reload();
+  await expect(rule).toBeChecked();
+  await rule.click();
+  await expect(rule).not.toBeChecked();
+  const member = await newPerson(browser);
+  await signIn(member.page, w.users[1]!.email);
+  await member.page.goto(path);
+  await expect(
+    member.page.getByText(
+      /Only organization administrators can change approval rules/,
+    ),
+  ).toBeVisible();
+  await expect(member.page.getByRole("switch", { name })).toHaveCount(0);
+  await member.context.close();
 });

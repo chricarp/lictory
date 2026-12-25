@@ -79,6 +79,10 @@ async function roster(tx: Tx, lead: Lead, crew: CrewChoice[]) {
   }));
 }
 
+function leftOut(agent: Agent | undefined, why: string) {
+  return `${agent?.shared ? agent.name : "A crew member"} was left out. ${why}`;
+}
+
 function problem(
   member: Agent | undefined,
   lead: Lead,
@@ -88,10 +92,13 @@ function problem(
 ) {
   if (!member)
     return "Choose an agent in this organization whose owner is still a member.";
+  if (
+    !member.shared &&
+    (member.ownerId !== userId || member.ownerId !== lead.ownerId)
+  )
+    return "This agent is private to its owner. Choose a shared agent.";
   if (member.archivedAt || member.kind !== "runner" || !toolOf(member.harness))
     return `${member.name} cannot run on a machine. Choose an active coding agent.`;
-  if (!member.shared && member.ownerId !== userId)
-    return `${member.name} is private to its owner. Choose a shared agent.`;
   if (
     projectId !== undefined &&
     member.projectIds &&
@@ -115,6 +122,7 @@ export async function resolveCrew<C extends CrewChoice>(
   input: CrewInput<C>,
   projectId?: string | null,
   readOnly = false,
+  inherited?: string[],
 ) {
   const crew = input.crew ?? [];
   const way = input.way ?? (crew.length ? "crew" : "solo");
@@ -134,12 +142,22 @@ export async function resolveCrew<C extends CrewChoice>(
     throw invalid("Choose a lead that runs on a machine.");
   if (projectId === undefined && crew.some((c) => typeof c !== "string"))
     throw invalid("Choose a guest model when starting a task.");
+  const omitted = new Set<string>();
   for (const { choice, agent } of await roster(tx, lead, crew)) {
     if (typeof choice !== "string") continue;
     const why = problem(agent, lead, userId, projectId, readOnly);
-    if (why) throw invalid(why);
+    if (!why) continue;
+    if (!inherited) throw invalid(why);
+    omitted.add(choice);
+    inherited.push(leftOut(agent, why));
   }
-  return { crew, way };
+  const available = crew.filter(
+    (choice) => typeof choice !== "string" || !omitted.has(choice),
+  );
+  return {
+    crew: available,
+    way: omitted.size && !available.length ? ("solo" as const) : way,
+  };
 }
 
 type Granted = Exclude<ModelAccess, { wait: unknown }>;
@@ -244,9 +262,7 @@ export async function grantCrew(
       });
     } catch (error) {
       if (!(error instanceof CrewWait)) throw error;
-      missing.push(
-        `${agent?.name ?? "A crew member"} was left out. ${error.message}`,
-      );
+      missing.push(leftOut(agent, error.message));
       disabled.push({ id, harness: harness ?? toolOf(lead.harness)! });
     }
   }

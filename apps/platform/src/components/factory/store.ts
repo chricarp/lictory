@@ -1,3 +1,4 @@
+import { responsibilityEventMeta } from "@lictory/core/contracts/responsibilities";
 import { useMemo } from "react";
 import { useQuery } from "@rocicorp/zero/react";
 import { queries } from "@lictory/zero/queries";
@@ -23,6 +24,7 @@ const SESSION_WINDOW = 200;
 
 export function useFactoryDirectory() {
   const { organization } = useWorkspace();
+  const { work, factory } = organization.parts;
   const [rows, result] = useQuery(
     queries.factory({ organizationId: organization.id }),
   );
@@ -30,11 +32,23 @@ export function useFactoryDirectory() {
     const agents: AgentEntity[] = [];
     const runners: RunnerEntity[] = [];
     const responsibilities: ResponsibilityEntity[] = [];
-    for (const row of rows as readonly Row[])
-      if (row.type === "agent") agents.push(row.data as AgentEntity);
-      else if (row.type === "runner") runners.push(row.data as RunnerEntity);
-      else if (row.type === "responsibility")
-        responsibilities.push(row.data as ResponsibilityEntity);
+    for (const row of (factory ? rows : []) as readonly Row[])
+      if (row.type === "agent") {
+        const agent = row.data as AgentEntity;
+        if (work || (agent.kind !== "hosted" && agent.kind !== "intelligence"))
+          agents.push(agent);
+      } else if (row.type === "runner") {
+        const runner = row.data as RunnerEntity;
+        if (work || !runner.hosted) runners.push(runner);
+      } else if (row.type === "responsibility") {
+        const task = row.data as ResponsibilityEntity;
+        if (
+          work ||
+          task.trigger.kind !== "event" ||
+          responsibilityEventMeta[task.trigger.event].part !== "work"
+        )
+          responsibilities.push(task);
+      }
     responsibilities.sort((a, b) => a.createdAt.localeCompare(b.createdAt));
     agents.sort((a, b) => a.name.localeCompare(b.name));
     runners.sort((a, b) => a.name.localeCompare(b.name));
@@ -47,7 +61,7 @@ export function useFactoryDirectory() {
       responsibilities,
       complete: result.type === "complete",
     };
-  }, [rows, result.type]);
+  }, [rows, result.type, work, factory]);
 }
 
 export function useFactory() {
@@ -71,10 +85,11 @@ export function useFactory() {
   }, [directory, sessionRows, sessionsResult.type]);
 }
 
-export function useSession(sessionId: string) {
+export function useSession(sessionId: string, enabled = true) {
   const { organization } = useWorkspace();
   const [row, result] = useQuery(
     queries.factorySession({ organizationId: organization.id, sessionId }),
+    { enabled },
   );
   return {
     session: (row as Row | undefined)?.data as SessionEntity | undefined,
@@ -153,4 +168,47 @@ export function useMembers(sessionId: string, enabled = true) {
     [rows],
   );
   return { members, complete: result.type === "complete" };
+}
+
+// Older tasks can fall outside the recent sessions window. Nested tasks
+// may share the root item as a parent when the lead is itself a subtask.
+export function useAgentTasks(
+  lead: SessionEntity,
+  recent: readonly SessionEntity[],
+) {
+  const { organization, items } = useWorkspace();
+  const rootId = lead.rootSessionId ?? lead.id;
+  const count = lead.taskCount ?? 0;
+  const current = count
+    ? recent.filter((s) => s.startedBySessionId === lead.id)
+    : [];
+  const missing = current.length < count;
+  const { session: root } = useSession(rootId, missing && rootId !== lead.id);
+  const itemIds = missing
+    ? items
+        .filter(
+          (i) =>
+            i.parentId &&
+            (i.parentId === lead.workItemId ||
+              i.parentId === root?.workItemId) &&
+            !current.some((s) => s.workItemId === i.id),
+        )
+        .slice(0, 100)
+        .map((i) => i.id)
+    : [];
+  const [rows] = useQuery(
+    queries.workItemSessions({
+      organizationId: organization.id,
+      workItemIds: itemIds,
+    }),
+    { enabled: !!itemIds.length },
+  );
+  const tasks = new Map(current.map((s) => [s.id, s]));
+  for (const row of (rows ?? []) as readonly Row[]) {
+    const s = row.data as SessionEntity;
+    if (s.startedBySessionId === lead.id) tasks.set(s.id, s);
+  }
+  return [...tasks.values()].sort((a, b) =>
+    a.createdAt.localeCompare(b.createdAt),
+  );
 }

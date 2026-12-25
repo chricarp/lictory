@@ -33,6 +33,7 @@ import {
   saveChange,
   secretsFor,
 } from "@lictory/core/factory/machines/work";
+import { env } from "@lictory/core/lib/env";
 import { platformUrl } from "@lictory/core/lib/auth-base-url";
 import {
   INSTALLER_PATH,
@@ -232,15 +233,16 @@ export function machineRoutes() {
     );
     return manifest && releaseFile.parse(JSON.parse(manifest));
   };
-  app.get(INSTALLER_PATH, async (c) => {
+  const installer = async (c: Context, name: "install" | "docker") => {
     const bundle = await release();
     if (!bundle) return c.text("The machine program is not built.", 503);
-    const script = await readFile(`${dist}/install.sh`, "utf8");
+    const script = await readFile(`${dist}/${name}.sh`, "utf8");
     const values: Record<string, string> = {
       URL: platformUrl(),
       VERSION: bundle.version,
       SHA256: bundle.sha256,
       IMAGE: bundle.image,
+      SERVICE: env("LICTORY_MACHINE_SERVICE_IMAGE") ?? "",
     };
     return c.body(
       script.replace(/^([A-Z0-9]+)=@$/gm, (line, name: string) => {
@@ -252,7 +254,9 @@ export function machineRoutes() {
       200,
       { ...noStore, "Content-Type": "text/x-shellscript; charset=utf-8" },
     );
-  });
+  };
+  app.get(INSTALLER_PATH, (c) => installer(c, "install"));
+  app.get("/api/machine/docker.sh", (c) => installer(c, "docker"));
   app.get("/api/machine/releases/:file", async (c) => {
     const bundle = await release();
     if (!bundle || c.req.path !== bundlePath(bundle.version))
@@ -292,7 +296,7 @@ export function machineRoutes() {
     "/api/machine/v1/plans",
     limit(8 * 1024),
     by(async (machine) => ({
-      plans: await plansFor(db, machine.organizationId),
+      plans: await plansFor(db, machine),
     })),
   );
 
