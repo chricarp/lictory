@@ -11,12 +11,13 @@ import type { AddressInfo } from "node:net";
 // app's lib/desktop-bridge.ts does. Enough to prove the shell end to end without
 // starting the whole stack.
 
-const page = `<!doctype html>
+const page = (shift: boolean) => `<!doctype html>
 <html><head><meta charset="utf-8"><title>Fake Lictory</title></head>
 <body>
   <h1>Fake Lictory</h1>
   <p id="bridge"></p>
   <p id="navigated">none</p>
+  <p id="started"></p>
   <a id="external" href="https://example.com/docs">External docs</a>
   <a id="file" href="file:///etc/hosts">A file</a>
   <script>
@@ -24,10 +25,12 @@ const page = `<!doctype html>
     document.getElementById("bridge").textContent = bridge
       ? "bridge:" + bridge.platform + ":" + typeof bridge.notify
       : "no bridge";
+    // Like Shift, which reads a one-use token once, when it starts.
+    document.getElementById("started").textContent = location.hash;
     window.nodeVisible = typeof require + "/" + typeof process;
     if (bridge) {
-      // Like the web app's router: the URL follows.
-      bridge.onNavigate((path) => {
+      // Like the web app's router: the URL follows. Shift has no listener.
+      if (!${shift}) bridge.onNavigate((path) => {
         history.pushState({}, "", path);
         document.getElementById("navigated").textContent = path;
       });
@@ -37,14 +40,23 @@ const page = `<!doctype html>
 </body></html>`;
 
 // `shift`: the hub says it is Shift, at the origin the function returns for
-// its port; a liar names somebody else's.
-export type FakeServerOptions = { shift?: (port: number) => string };
+// its port; a liar names somebody else's. `redirect`: every address leads to
+// the same path there.
+export type FakeServerOptions = {
+  shift?: (port: number) => string;
+  redirect?: string;
+};
 
 function handle(
   request: IncomingMessage,
   response: ServerResponse,
-  { shift }: FakeServerOptions,
+  { shift, redirect }: FakeServerOptions,
 ) {
+  if (redirect) {
+    response.writeHead(302, { Location: `${redirect}${request.url}` });
+    response.end();
+    return;
+  }
   const json = (status: number, body: unknown) => {
     response.writeHead(status, { "Content-Type": "application/json" });
     response.end(JSON.stringify(body));
@@ -67,7 +79,7 @@ function handle(
   if (request.url?.startsWith("/api/"))
     return json(404, { error: "Not found" });
   response.writeHead(200, { "Content-Type": "text/html; charset=utf-8" });
-  response.end(page);
+  response.end(page(!!shift));
 }
 
 async function listen(port: number, options: FakeServerOptions) {

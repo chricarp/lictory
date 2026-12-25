@@ -32,8 +32,7 @@ function serverButton(server: ShellServer, current: ShellState) {
   // voice control can say what they see (WCAG 2.5.3).
   const product = current.bothProducts ? productNames[server.product] : null;
   const label = [
-    server.initials ? `${server.initials} ${server.name}` : server.name,
-    product,
+    server.initials ? `${server.initials} ${server.label}` : server.label,
     server.unread ? `${unread} unread` : null,
     server.shortcut ? shortcutLabel(current, server.shortcut) : null,
   ]

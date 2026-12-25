@@ -368,6 +368,7 @@ test("a Shift hub alone and beside Lictory, and one that lies", async () => {
   });
   // Says it is Shift, at a server that is not.
   const liar = await startFakeServer({ shift: () => lictory.origin });
+  const old = await startFakeServer({ redirect: lictory.origin });
   const hubOrigin = hub.origin.replace("127.0.0.1", "localhost");
   const userData = await mkdtemp(path.join(os.tmpdir(), "lictory-desktop-"));
   const app = await launch(userData, { LICTORY_DESKTOP_RUNNER: "1" });
@@ -436,16 +437,17 @@ test("a Shift hub alone and beside Lictory, and one that lies", async () => {
     ).toBeVisible();
     await expect(runner).toBeHidden();
 
-    // Both: each says which it is, and the runner offers only Lictory.
+    // Both: each says which it is, and the runner offers only Lictory, added
+    // where its old address leads.
     await switcher.getByRole("button", { name: "Add a server" }).click();
-    await connect(lictory.origin);
+    await connect(old.origin);
     await serverPage(app, lictory.origin);
     await expect(shell.locator(".server-product")).toHaveText([
       "Shift",
       "Lictory",
     ]);
     const shiftButton = switcher.getByRole("button", {
-      name: /^HF Harborline Freight, Shift, 3 unread/,
+      name: `HF Harborline Freight (Shift, ${new URL(hubOrigin).host}), 3 unread`,
     });
     await expect(shiftButton).toHaveAttribute(
       "title",
@@ -475,27 +477,40 @@ test("a Shift hub alone and beside Lictory, and one that lies", async () => {
       ),
     ).toEqual({ ok: false, error: "Choose one of your Lictory servers." });
 
-    // One-use tokens: not in the dialog for an unknown link, not on disk.
-    await app.evaluate(({ app: electronApp }) => {
-      electronApp.emit(
-        "second-instance",
-        {},
-        ["lictory", "lictory://127.0.0.1:1/connect?from=mail#token=secret"],
-        process.cwd(),
+    // One-use tokens: not in the dialog for an unknown link, not on disk, and
+    // a second one reaches a page that is already open.
+    const openLink = (link: string) =>
+      app.evaluate(
+        ({ app: electronApp }, argument) =>
+          void electronApp.emit(
+            "second-instance",
+            {},
+            ["lictory", argument],
+            process.cwd(),
+          ),
+        link,
       );
-    });
+    await openLink("lictory://127.0.0.1:1/connect?from=mail#token=secret");
     await expect
       .poll(async () => (await asked())[1])
       .toContain("A link to /connect?from=mail on http://127.0.0.1:1,");
-    await shiftButton.click();
-    await page.evaluate(() => history.pushState({}, "", "/setup#token=secret"));
+    for (const token of ["#token=secret-one", "#token=secret-two"]) {
+      await openLink(`lictory://${new URL(hubOrigin).host}/invite${token}`);
+      await expect(page.locator("#started")).toHaveText(token);
+    }
+    await expect(shiftButton).toHaveAttribute("aria-current", "page");
     const stored = () => readFile(path.join(userData, "servers.json"), "utf8");
-    await expect.poll(stored).toContain('"/setup"');
+    await expect.poll(stored).toContain('"/invite"');
     expect(await stored()).not.toContain("secret");
     expect((await asked()).join()).not.toContain("secret");
   } finally {
     await app.close();
-    await Promise.all([lictory.close(), hub.close(), liar.close()]);
+    await Promise.all([
+      lictory.close(),
+      hub.close(),
+      liar.close(),
+      old.close(),
+    ]);
     await rm(userData, { recursive: true, force: true });
   }
 });

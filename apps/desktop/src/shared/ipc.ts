@@ -107,7 +107,8 @@ export type ShellState = {
 
 export type AddServerResult =
   | { ok: true; serverId: string }
-  | { ok: false; error: string; detail?: string };
+  // `cancelled`: by the person, who needs no second message.
+  | { ok: false; error: string; detail?: string; cancelled?: true };
 
 export type RunnerCommand =
   | { action: "start" }

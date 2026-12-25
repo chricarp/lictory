@@ -49,6 +49,7 @@ import {
 import type { NetworkProblem } from "../shared/net-errors";
 import { mediaPrompt, type MediaKind } from "../shared/permissions";
 import { parseServerAddress, probeServer } from "../shared/server-address";
+import { probeFetch } from "./probe-fetch";
 import {
   addServer,
   hasBothProducts,
@@ -415,13 +416,15 @@ export class Shell {
       next.servers.some(
         (s, i) =>
           s.id !== this.servers.servers[i]?.id ||
-          s.name !== this.servers.servers[i]?.name,
+          s.name !== this.servers.servers[i]?.name ||
+          s.product !== this.servers.servers[i]?.product,
       );
     this.servers = next;
     if (options.save === "soon") this.options.stores.servers.writeSoon(next);
     else this.options.stores.servers.write(next);
     if (listChanged) {
       this.hooks?.menu();
+      this.hooks?.tray(this.totalUnread());
       this.hooks?.serversChanged(next);
     }
     this.layout();
@@ -480,16 +483,34 @@ export class Shell {
     return entry;
   }
 
+  // Counts what makes a server still being checked unwanted: another one is
+  // added, or the person goes elsewhere.
+  private adding = 0;
+
   async addServer(address: string): Promise<AddServerResult> {
     const parsed = parseServerAddress(address);
     if (!parsed.ok) return parsed;
+    const turn = ++this.adding;
+    const cancelled = {
+      ok: false,
+      error: "Not added.",
+      cancelled: true,
+    } as const;
     const probe = await this.probe(parsed.origin);
+    if (turn !== this.adding) return cancelled;
     if (!probe.ok) return probe;
-    if (probe.moved && !(await this.confirmMoved(parsed.origin, probe.origin)))
-      return {
-        ok: false,
-        error: `Not added. This Shift works only at ${probe.origin}.`,
-      };
+    if (
+      probe.moved &&
+      !this.servers.servers.some((s) => s.origin === probe.origin)
+    ) {
+      const confirmed = await this.confirmMoved(parsed.origin, probe.origin);
+      if (turn !== this.adding) return cancelled;
+      if (!confirmed)
+        return {
+          ...cancelled,
+          error: `Not added. This Shift works only at ${probe.origin}.`,
+        };
+    }
     let result;
     try {
       result = addServer(this.servers, {
@@ -530,18 +551,12 @@ export class Shell {
     const ses = electronSession.fromPartition("lictory-probe", {
       cache: false,
     });
-    return probeServer(origin, (url, init) =>
-      ses.fetch(url, {
-        signal: init.signal,
-        credentials: "omit",
-        cache: "no-store",
-        headers: { Accept: "application/json" },
-      }),
-    );
+    return probeServer(origin, probeFetch(ses));
   }
 
   select(id: string) {
     if (!this.servers.servers.some((s) => s.id === id)) return;
+    this.adding += 1;
     this.overlay = null;
     this.setServers(selectServer(this.servers, id), { save: "soon" });
     this.focusContent();
@@ -557,6 +572,7 @@ export class Shell {
   }
 
   showScreen(screen: "add-server" | "settings" | "server") {
+    this.adding += 1;
     this.overlay = screen === "server" ? null : screen;
     this.show();
     this.layout();
@@ -607,7 +623,7 @@ export class Shell {
       buttons: ["Remove", "Cancel"],
       defaultId: 1,
       cancelId: 1,
-      message: `Remove ${server.name}?`,
+      message: `Remove ${serverLabel(server, this.servers.servers)}?`,
       detail: "Signs you out of this server and removes its data from the app.",
     });
     if (response !== 0) return;
@@ -805,15 +821,19 @@ export class Shell {
     const server = this.servers.servers.find((s) => s.id === serverId);
     const key = `${serverId}:${notification.tag ?? randomUUID()}`;
     this.notifications.get(key)?.close();
+    // Several servers: name the one it came from. Only macOS has a subtitle.
+    const from =
+      this.servers.servers.length > 1 && server
+        ? serverLabel(server, this.servers.servers)
+        : undefined;
+    const mac = process.platform === "darwin";
     const native = new Notification({
       title: notification.title,
-      body: notification.body,
+      body: mac
+        ? notification.body
+        : [notification.body, from].filter(Boolean).join("\n"),
       silent: !this.settings.notificationSound,
-      // Several servers: name the one it came from.
-      subtitle:
-        this.servers.servers.length > 1 && server
-          ? serverLabel(server, this.servers.servers)
-          : undefined,
+      subtitle: mac ? from : undefined,
       icon: process.platform === "darwin" ? undefined : this.options.icon,
     });
     native.on("click", () => {
@@ -865,6 +885,7 @@ export class Shell {
     if (response !== 0) return;
     const added = await this.addServer(origin);
     if (!added.ok) {
+      if (added.cancelled) return;
       void dialog.showMessageBox(this.window, {
         type: "error",
         message: `${link.host} could not be added.`,

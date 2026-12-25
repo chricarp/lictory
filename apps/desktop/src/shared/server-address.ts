@@ -73,8 +73,8 @@ export type ProbeResult =
       origin: string;
       insecure: boolean;
       product: ServerProduct;
-      // The answer came from another address than the one asked, which said
-      // that this is its own: the person is told before it is added.
+      // The hub calls another host its own than the one asked: the person is
+      // told before it is added.
       moved: boolean;
     }
   // `detail`: the technical cause (a network error code), shown apart.
@@ -93,18 +93,31 @@ const isInsecure = (origin: string) => {
   return url.protocol === "http:" && !isLoopbackHost(url.hostname);
 };
 
+// Why a server may not send the app from one address to another: never from
+// HTTPS to plain HTTP, nor from another computer to this one.
+export function redirectRefusal(from: string, to: string) {
+  const [source, target] = [new URL(from), new URL(to)];
+  if (source.protocol === "https:" && target.protocol !== "https:")
+    return "unencrypted";
+  if (isLoopbackHost(target.hostname) && !isLoopbackHost(source.hostname))
+    return "loopback";
+  return null;
+}
+
 // The origin that answered and its JSON, or why the answer cannot be used.
 // The redirect target counts (http to https, an old domain to a new one),
-// never a downgrade from HTTPS to plain HTTP.
+// unless it is refused.
 function readResponse(
   requested: string,
   response: ProbeResponse,
 ): { origin: string; body: Record<string, unknown> | null } | Failure {
   const host = new URL(requested).host;
-  const origin = originOf(response.url) ?? requested;
-  if (requested.startsWith("https:") && !origin.startsWith("https:"))
+  const refused = redirectRefusal(requested, response.url);
+  if (refused)
     return failure(
-      `${host} redirected to an unencrypted address, which Lictory does not follow.`,
+      refused === "loopback"
+        ? `${host} redirected to an address on this computer, which Lictory does not follow.`
+        : `${host} redirected to an unencrypted address, which Lictory does not follow.`,
     );
   if (response.status >= 500)
     return failure(
@@ -114,7 +127,7 @@ function readResponse(
     response.status === 200 &&
     response.contentType?.toLowerCase().includes("application/json");
   return {
-    origin,
+    origin: new URL(response.url).origin,
     body: json && isRecord(response.body) ? response.body : null,
   };
 }
@@ -156,19 +169,19 @@ export function readShiftProbe(
   if ("error" in answer) return answer;
   const { origin: answered, body } = answer;
   if (body?.product !== "shift") return null;
+  // Shift sends a bare origin; anything else is not one of its hubs.
   const own = typeof body.origin === "string" ? originOf(body.origin) : null;
-  if (!own) return null;
+  if (!own || own !== body.origin) return null;
   const host = new URL(requested).host;
-  if (answered.startsWith("https:") && !own.startsWith("https:"))
+  const refused = redirectRefusal(answered, own);
+  if (refused)
     return failure(
-      `${host} says its address is ${own}, which is not encrypted. Ask your administrator to correct Shift's address.`,
+      `${host} says its address is ${own}, which ${refused === "loopback" ? "works only on the server itself" : "is not encrypted"}. Ask your administrator to correct Shift's address.`,
     );
-  if (
-    isLoopbackHost(new URL(own).hostname) &&
-    !isLoopbackHost(new URL(answered).hostname)
-  )
+  // Plain HTTP to another computer only when it was typed.
+  if (isInsecure(own) && !isInsecure(answered))
     return failure(
-      `${host} says its address is ${own}, which works only on the server itself. Ask your administrator to correct Shift's address.`,
+      `${host} says its address is ${own}, which is not encrypted. Enter that address to add it anyway.`,
     );
   return { answered, own };
 }
@@ -259,6 +272,6 @@ export async function probeServer(
     origin: own,
     insecure: isInsecure(own),
     product: "shift",
-    moved: own !== origin,
+    moved: new URL(own).host !== host,
   };
 }

@@ -101,14 +101,13 @@ void test("a server is Lictory when its session endpoint answers like one", () =
       moved: false,
     },
   );
-  // A downgrade is not.
-  assert.equal(
-    readProbe("https://lictory.example.com", {
-      ...response,
-      url: "http://lictory.example.com/api/session",
-    })?.ok,
-    false,
-  );
+  // A downgrade is not, nor the way back to this computer.
+  for (const [from, to] of [
+    ["https://lictory.example.com", "http://lictory.example.com/api/session"],
+    ["http://lictory.example.com", "http://127.0.0.1:3000/api/session"],
+    ["https://lictory.example.com", "https://localhost:3000/api/session"],
+  ] as const)
+    assert.equal(readProbe(from, { ...response, url: to })?.ok, false, to);
   for (const wrong of [
     { ...response, status: 404 },
     { ...response, contentType: "text/html" },
@@ -240,6 +239,18 @@ void test("a hub is added at the address it calls its own, once that answers", a
   });
   assert.match(loopback.error, /only on the server itself/);
   assert.equal(loopback.asked.length, 2);
+  // Plain HTTP to another computer is typed, never offered.
+  const local = "http://localhost:4800";
+  assert.match(
+    (await refused(local, { ...shiftHub(local, inside), ...shiftHub(inside) }))
+      .error,
+    /not encrypted\. Enter that address/,
+  );
+  // Shift sends a bare origin.
+  assert.match(
+    (await refused(own, shiftHub(own, `${own}/subpath`))).error,
+    /neither like Lictory nor like Shift/,
+  );
   // Another site is not Shift because somebody says so, nor is a chain of
   // hubs followed.
   for (const other of [
@@ -475,8 +486,9 @@ void test("one-use tokens in a link's fragment are never stored", () => {
   });
   assert.equal(state.servers[0]?.lastPath, "/setup?next=1");
   assert.equal(
-    updateServer(state, "aaaaaaaa-1", { lastPath: path }).servers[0]?.lastPath,
-    "/setup?next=1",
+    updateServer(state, "aaaaaaaa-1", { lastPath: "/invite#token=secret" })
+      .servers[0]?.lastPath,
+    "/invite",
   );
 });
 

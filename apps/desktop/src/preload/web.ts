@@ -26,7 +26,16 @@ ipcRenderer.on(WEB.navigate, (_event: IpcRendererEvent, path: unknown) => {
   if (!isInAppPath(path)) return;
   if (listeners.size) for (const listener of listeners) listener(path);
   // A page without the bridge listener (signed out, an error page) loads it.
-  else window.location.assign(path);
+  else {
+    const { pathname, search, hash } = new URL(path, window.location.href);
+    const samePage =
+      pathname === window.location.pathname &&
+      search === window.location.search;
+    window.location.assign(path);
+    // A new fragment alone loads nothing, and a page reads the one-use token
+    // in it only when it starts.
+    if (hash && samePage) window.location.reload();
+  }
 });
 
 const platform: DesktopPlatform =

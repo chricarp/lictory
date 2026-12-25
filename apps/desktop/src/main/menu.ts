@@ -227,7 +227,7 @@ export function installMenu(shell: Shell, options: { isDev: boolean }) {
       },
       { type: "separator" },
       {
-        label: `Remove ${server.name}…`,
+        label: `Remove ${serverLabel(server, shell.servers.servers)}…`,
         click: () => void shell.removeServer(server.id),
       },
     ]).popup({ window: shell.window });

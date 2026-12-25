@@ -62,14 +62,17 @@ workspace (`.dockerignore`), so they do not grow.
   a Shift hub answers with `"product": "shift"` and its own `origin`; other
   fields are ignored. Neither: the server is not added. A redirect to another
   HTTPS origin (the canonical address) is followed and that origin is
-  stored; a downgrade to HTTP is refused. The request runs in an empty,
+  stored; one to plain HTTP, or from another computer to this one, is refused
+  before its target is asked (`src/main/probe-fetch.ts`; Electron's own fetch
+  does not say which address answered). The request runs in an empty,
   in-memory session, so no server's cookies reach an address being checked.
   Plain HTTP to another computer is accepted only when typed explicitly.
 - **A hub's own address.** Shift accepts changes only from the origin it
   was set up with. When that differs from the address asked, the app probes
-  it too, adds it only if the hub there names the same origin, and first
-  tells the person in a native dialog. An origin that would leave HTTPS, or
-  that names the server's own loopback, is refused.
+  it too and adds it only if the hub there names the same origin. When the
+  host differs, a native dialog first tells the person. An origin that would
+  leave HTTPS, that names the server's own loopback, or that is plain HTTP on
+  another computer without having been typed is refused.
 - **Product** (`Server.product`; a file without it means Lictory). Anyone can
   claim to be either, so it is a label, never a permission: sender checks,
   partitions, the navigation allowlist and the bridge are the same for both.
@@ -98,7 +101,8 @@ workspace (`.dockerignore`), so they do not grow.
 - **Reopening.** Each server reopens at the last in-app path it showed; the
   window reopens where it was while that place is still on a display. A
   path's `#fragment` is never stored, nor shown in the dialog for an unknown
-  link: Shift's setup and invitation links carry one-use tokens in it.
+  link: Shift's setup and invitation links carry one-use tokens in it. The
+  page alone gets it, and starts anew when only the fragment changed.
 - **A server that cannot be loaded** shows an error screen instead of its
   view and is tried again after 5 seconds, then less and less often up to
   every minute, at once when the computer wakes up, and on **Try again** or

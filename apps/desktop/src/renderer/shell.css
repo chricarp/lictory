@@ -183,6 +183,13 @@ select {
   flex: 1;
   justify-content: center;
 }
+.topbar-server {
+  /* A long label gives way before the page's title does. */
+  flex-shrink: 4;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
 .topbar-page {
   font-weight: 500;
   overflow: hidden;
