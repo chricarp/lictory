@@ -10,6 +10,7 @@ import {
   enroll,
 } from "@lictory/core/factory/machines/enroll";
 import { heartbeat } from "@lictory/core/factory/machines/heartbeat";
+import { revokeRunner } from "@lictory/core/factory/runners";
 import {
   addAgent,
   addMachine,
@@ -221,8 +222,17 @@ void test("a session that has to wait says why and does not hold up the others",
     model: "nobody-has-this",
   });
   const waits = await start(db, world, { agentId: unfit.id });
+  const seed = await sessionOf(db, waits.id);
+  await db.insert(s.agentSession).values(
+    Array.from({ length: 499 }, () => {
+      const id = crypto.randomUUID();
+      return { ...seed, id, rootSessionId: id };
+    }),
+  );
   const next = await start(db, world);
-  assert.equal((await claim(db, world.first))?.job.id, next.id);
+  assert.match((await sessionOf(db, next.id)).waitingFor!.text, /machine/);
+  const given = await claim(db, world.first);
+  assert.equal(given?.job.id, next.id);
   const { waitingFor, status } = await sessionOf(db, waits.id);
   assert.equal(status, "queued");
   assert.equal(waitingFor?.on, "setup");
@@ -255,6 +265,11 @@ void test("a plan that is not signed in on one machine leaves the session to ano
   const { id } = await start(db, world, { agentId: agent.id });
   assert.equal(await claim(db, world.first), null);
   const now = await sessionOf(db, id);
+  const [shown] = await db
+    .select()
+    .from(s.factoryEntity)
+    .where(eq(s.factoryEntity.key, "session:" + id));
+  assert.equal(shown!.data.updatedAt, now.updatedAt.toISOString());
   assert.equal(now.waitingFor?.on, "sign_in", JSON.stringify(now.waitingFor));
   assert.equal(now.notBefore, null);
   await db.insert(s.machineSignIn).values({
@@ -571,3 +586,54 @@ void test("a finished or released attempt may say so again", async () => {
     .where(eq(s.sessionAttempt.sessionId, b.given.job.id));
   assert.equal(attempts.length, 1);
 });
+
+for (const step of ["revoke", "quarantine"] as const)
+  void test(`${step} waits for a heartbeat's attempts before locking the machine`, async () => {
+    const w = await addWorld(db);
+    await start(db, w);
+    const a = await run(db, w.first);
+    let change: Promise<unknown> | undefined;
+    try {
+      await db.transaction(async (tx) => {
+        await tx
+          .select()
+          .from(s.sessionAttempt)
+          .where(eq(s.sessionAttempt.id, a.given.attemptId))
+          .for("update");
+        const [self] = await tx.execute<{ pid: number }>(
+          sql`select pg_backend_pid() as pid`,
+        );
+        change =
+          step === "revoke"
+            ? revokeRunner(db, w.owner, w.organizationId, w.first.id)
+            : changeMachine(
+                db,
+                { userId: w.owner },
+                {
+                  organizationId: w.organizationId,
+                  runnerId: w.first.id,
+                  step,
+                },
+              );
+        const blocked = await until(
+          async () =>
+            (
+              await db.execute(
+                sql`select 1 from pg_stat_activity where datname=current_database() and ${self!.pid} = any(pg_blocking_pids(pid))`,
+              )
+            ).length,
+          (n) => n > 0,
+        );
+        assert.ok(blocked);
+        await db.transaction(async (other) => {
+          await other
+            .select()
+            .from(s.runner)
+            .where(eq(s.runner.id, w.first.id))
+            .for("no key update", { noWait: true });
+        });
+      });
+    } finally {
+      await change;
+    }
+  });

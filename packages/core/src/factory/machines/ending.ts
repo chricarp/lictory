@@ -1,4 +1,8 @@
-import { integrated } from "@lictory/core/factory/task-tree";
+import {
+  integrated,
+  unfinishedTasks,
+  waitAtEnd,
+} from "@lictory/core/factory/task-tree";
 import type { z } from "zod";
 import { agentSession } from "@lictory/core/contracts/state-machines";
 import { requireStep } from "@lictory/core/domain/errors";
@@ -154,12 +158,18 @@ export async function finished(
         ...kept,
         resultSummary: summary,
       };
-      // It asked a person with Lictory's own tool and ended its turn. What it
-      // made is safe, and the answer is its next message.
-      if (
-        input.outcome === "completed" &&
-        (session.taskWait || (await pendingApprovals(tx, session)))
-      ) {
+      const completed = input.outcome === "completed";
+      const asked = completed && (await pendingApprovals(tx, session));
+      if (completed && !asked && !session.taskWait) {
+        const taskWait = await waitAtEnd(
+          tx,
+          session,
+          held.createdAt,
+          input.mergedTaskHeads ?? [],
+        );
+        if (taskWait) session = await updateSession(tx, session, { taskWait });
+      }
+      if (completed && (session.taskWait || asked)) {
         requireStep(agentSession, session.status, "requeue");
         const used = await endAttempt(tx, session, held, "released", null, {
           keepRequests: true,
@@ -211,15 +221,28 @@ export async function finished(
         return;
       }
       requireStep(agentSession, session.status, "finish");
-      const error =
-        input.outcome === "failed"
-          ? input.error?.trim()
-            ? input.error
-            : "The agent stopped with an error."
-          : null;
+      const change = input.pushed;
+      const onHost =
+        input.outcome === "completed" &&
+        change !== null &&
+        !input.held &&
+        ["updated", "unchanged", undefined].includes(input.publication);
+      const warning = await unfinishedTasks(
+        tx,
+        session,
+        onHost ? input.mergedTaskHeads : [],
+      );
+      if (warning && completed)
+        said.resultSummary = [warning, summary].filter(Boolean).join("\n\n");
+      const failure = input.error?.trim()
+        ? input.error
+        : "The agent stopped with an error.";
+      const error = completed
+        ? null
+        : [warning, failure].filter(Boolean).join("\n\n");
       const eventSequence = await appendEvents(tx, session, [
-        ...(input.summary && input.summary !== session.resultSummary
-          ? [{ type: "summary" as const, data: { text: input.summary } }]
+        ...(said.resultSummary && said.resultSummary !== session.resultSummary
+          ? [{ type: "summary" as const, data: { text: said.resultSummary } }]
           : []),
         {
           type: "status",
@@ -231,12 +254,6 @@ export async function finished(
           },
         },
       ]);
-      const change = input.pushed;
-      const onHost =
-        input.outcome === "completed" &&
-        change !== null &&
-        !input.held &&
-        ["updated", "unchanged", undefined].includes(input.publication);
       const pendingPublication =
         onHost && (!session.startedBySessionId || session.taskPullRequest)
           ? await publication({ tx, session }, summary)

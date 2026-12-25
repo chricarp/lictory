@@ -63,6 +63,17 @@ export type SessionWait = {
   connectionId?: string;
 };
 
+// Why it is queued although a runner could run it, or held there.
+export const waitEntity = (wait: SessionWait | null) =>
+  wait
+    ? {
+        ...(wait.on && { on: wait.on }),
+        runnerId: wait.runnerId,
+        text: wait.text,
+        until: wait.until,
+      }
+    : null;
+
 // One version of an agent's steering (listAgentSteering).
 export type SteeringVersion = {
   version: number;
@@ -324,15 +335,7 @@ export function sessionEntity(
     // The steering version it received (null before briefings existed).
     steeringVersion: row.steeringVersion ?? null,
     status: row.status,
-    // Why it is queued although a runner could run it, or held there.
-    waitingFor: row.waitingFor
-      ? {
-          ...(row.waitingFor.on && { on: row.waitingFor.on }),
-          runnerId: row.waitingFor.runnerId,
-          text: row.waitingFor.text,
-          until: row.waitingFor.until,
-        }
-      : null,
+    waitingFor: waitEntity(row.waitingFor),
     readOnly: row.readOnly,
     title: row.title,
     prompt:
@@ -431,6 +434,7 @@ export type ResponsibilityEntity = ReturnType<typeof responsibilityEntity>;
 export function memberEntity(row: typeof s.sessionMember.$inferSelect) {
   const agent = { ...row.data };
   delete agent.usage;
+  if ("beforeLoss" in agent) delete agent.beforeLoss;
   return {
     type: "sessionMember" as const,
     sessionId: row.sessionId,

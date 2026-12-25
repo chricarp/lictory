@@ -162,10 +162,10 @@ assigned | running → (over its work limit) → failed
 
 Commands refuse with `requireStep`, the browser offers with `allows`, and
 capability descriptions take their state sentences from `rule`. A waiting
-session needs a decision, an answer or a message. The machine can return
-the attempt while a question waits. The session remains on the person’s
-list until someone answers. The next attempt receives that answer and can
-resume on a different machine.
+session needs a decision, an answer, a message or the results of its tasks.
+The machine can return the attempt while a question waits. The session
+remains on the person’s list until someone answers. The next attempt
+receives that answer and can resume on a different machine.
 
 Interrupt stops the agent's current turn; the agent keeps its work and waits for
 the next message (so the session shows as waiting on the person). Only a running
@@ -349,10 +349,14 @@ credentialless row for each organization that uses hosted agents.
   stays behind the answer, because some agents drop their question for it.
 - **A permission is granted once.** An answer the agent never heard carries
   over, and only to exactly the same request, if whoever gave it still may.
+  When a machine is lost, its open questions remain answerable. A replacement
+  gets the answers as context and must ask again for any permission granted
+  while the machine was away.
 - **Work the code host does not take is kept here** (`session_work`), and the
   next attempt starts from it. Publishing it again needs no agent and no
   model. Activity offers **Publish again** from the projected decision
-  about the last completed attempt. The command checks it again under
+  about the last completed attempt, unless a continuation has taken over.
+  The command checks it again under
   lock. Conversations and files are encrypted with the organization's key.
   A continuation may inherit its direct parent's conversation only for the
   same agent, repository, branch, task and access. Check personal connections
@@ -360,9 +364,10 @@ credentialless row for each organization that uses hosted agents.
   one, even after a switch to an organization connection. If the owner
   cannot be determined, begin a new conversation.
 - **Lock order**: organization (shared), work item and claim, session, agent,
-  attempt, machine. A heartbeat locks the attempts it renews in session
-  order before locking the machine. A claim
-  that has the machine already skips locked agents instead of waiting.
+  attempt, machine. Heartbeats, quarantine and revocation lock attempts in
+  session order before locking the machine. Quarantine and revocation exclude
+  new assignments and readoptions while taking those locks. A claim that
+  has the machine already skips locked agents instead of waiting.
 - **Lictory chooses the version of each coding agent.** A version no machine
   of the organization ran goes to one machine first. The others follow when a
   session there ended well, or after an hour. An agent that never begins with
@@ -452,17 +457,19 @@ inherits the lead's conversation or credentials.
 Follow `started_by_session_id` for the tree. `parent_session_id` means a
 continuation on the same branch. The board may also be shallower than the
 tree. A Subtask cannot contain another Subtask, so both sit under the root
-item. Completing a task supplies a branch. When the machine finds that
-task's head in the lead's commit, the pull request for that commit can
-supply evidence for both items. The usual Definition of Done still applies.
+item. Completing a task supplies a branch. The lead’s pull request can
+supply evidence for both items if its history includes the task or if
+every path the task changed has the same object and mode in the lead’s
+commit. The usual Definition of Done still applies.
 
 The root keeps the limits in effect at its start. Retries spend from the
 same allowance. Concurrent attempts reserve working time before dispatch
-and release the unused part when they end. The gateway still charges each
-agent and enforces the usual budgets.
+and release the unused part when they end. Open tasks leave the lead
+enough time for a turn to merge their results. The gateway still charges
+each agent and enforces the usual budgets.
 
-Register a wait for a fixed set of open children before telling the lead to
-end its turn. Parking saves the conversation, releases the lease and checks
+Register a wait for a fixed set of children when the lead asks to wait
+or ends its turn with tasks open. Parking releases the lease and checks
 those children again. A worker checks parked waits after a child ends or a
 deadline passes. Both paths consume the wait under the same session lock.
 A notification alone would lose a child that finished during the save.

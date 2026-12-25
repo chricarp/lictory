@@ -11,11 +11,16 @@ import {
   retrySession,
   sendSessionMessage,
 } from "@lictory/core/factory/sessions";
+import { stopAllAgents, resumeAgents } from "@lictory/core/factory/stop";
 import { claim } from "@lictory/core/factory/machines/claim";
 import { startTask } from "@lictory/core/factory/tasks";
 import { wakeTaskLeads } from "@lictory/core/factory/task-tree";
 import { defaults, configureTasks } from "@lictory/core/factory/task-limits";
-import { openDatabase } from "@lictory/core/gateway/gateway.test-helper";
+import {
+  addUser,
+  addProject,
+  openDatabase,
+} from "@lictory/core/gateway/gateway.test-helper";
 import {
   addWorld,
   addAgent,
@@ -23,7 +28,10 @@ import {
   removeCodeHost,
   run,
   attemptOf,
+  lose,
+  skipWait,
   sessionOf,
+  start as startSession,
   web,
   sha,
   REPOSITORY,
@@ -37,7 +45,7 @@ after(async () => {
   await database.close();
 });
 
-async function setup(limits = defaults) {
+async function setup(limits = defaults, maxWorkMinutes = 120) {
   const world = await addWorld(db);
   const { organizationId, owner, ada, agent, first } = world;
   const projectId = crypto.randomUUID();
@@ -58,6 +66,7 @@ async function setup(limits = defaults) {
   );
   await configureTasks(db, { userId: owner }, organizationId, limits);
   await updateAgent(db, owner, organizationId, agent.id, {
+    maxWorkMinutes,
     mayStartTasks: true,
   });
   const child = await addAgent(db, organizationId, ada, {
@@ -315,7 +324,7 @@ void test(
       organizationId,
       owner,
       ada,
-    } = await setup({ ...defaults, parallel: 1, workMinutes: 5 });
+    } = await setup({ ...defaults, parallel: 1, workMinutes: 15 }, 5);
     const task = await start();
     await configureTasks(db, { userId: owner }, organizationId, defaults);
     await db
@@ -334,7 +343,7 @@ void test(
     const b = await run(db, second);
     const lead = await attemptOf(db, a.given.attemptId);
     const child = await attemptOf(db, b.given.attemptId);
-    assert.equal(lead.allocatedSeconds! + child.allocatedSeconds!, 300);
+    assert.equal(lead.allocatedSeconds! + child.allocatedSeconds!, 600);
     await call("waitForAgentTasks");
     await a.release({ parked: true });
     await b.end("failed", { error: "Stopped." });
@@ -344,15 +353,23 @@ void test(
         .set({ deadline: new Date(0) })
         .where(eq(s.sessionAttempt.id, attempt.id));
     }
+    assert.equal(await wakeTaskLeads(db), 1);
+    const merge = await run(db, first);
+    assert.equal(merge.given.maxSeconds, 300);
+    await merge.release({ cause: "node" });
+    await db
+      .update(s.sessionAttempt)
+      .set({ deadline: new Date(0) })
+      .where(eq(s.sessionAttempt.id, merge.given.attemptId));
     await assert.rejects(
       retrySession(
         db,
         { userId: ada },
         { organizationId, sessionId: task.session.id },
       ),
-      /5 minutes/,
+      /15 minutes/,
     );
-    assert.equal(await wakeTaskLeads(db), 1);
+    await skipWait(db, session.id);
     assert.equal(await claim(db, first), null);
     const row = await sessionOf(db, session.id);
     assert.equal(row.status, "failed");
@@ -389,3 +406,198 @@ void test(
     );
   },
 );
+
+void test("project choices are only for members and only within the calling agent's scope", async () => {
+  const w = await addWorld(db);
+  const { organizationId, agent, owner } = w;
+  await addProject(db, organizationId, "Secret merger", owner);
+  const input = {
+    organizationId,
+    agentId: agent.id,
+    mutationId: crypto.randomUUID(),
+    prompt: "Fix rounding.",
+  };
+  await assert.rejects(
+    startTask(db, { userId: await addUser(db, "Visitor") }, input),
+    /not a member/,
+  );
+  const other = await addProject(db, organizationId, "Accounts", owner);
+  const agentScope = {
+    id: agent.id,
+    organizationId,
+    name: agent.name,
+    handle: agent.handle,
+    sessionId: null,
+    access: "write" as const,
+    projectIds: [w.projectId, other],
+  };
+  const scopedChoices = (error: Error) => {
+    assert.match(error.message, /Payments/);
+    assert.match(error.message, /Accounts/);
+    assert.doesNotMatch(error.message, /Secret merger/);
+    return true;
+  };
+  await assert.rejects(
+    startTask(db, { userId: owner, agentScope }, input),
+    scopedChoices,
+  );
+  await updateAgent(db, owner, organizationId, agent.id, {
+    projectIds: agentScope.projectIds,
+  });
+  await assert.rejects(startTask(db, { userId: owner }, input), scopedChoices);
+});
+
+void test(
+  "a full tree leaves other work for the same agent, then its parked lead frees the child",
+  { timeout: 20000 },
+  async () => {
+    const w = await setup({ ...defaults, parallel: 1, workMinutes: 11 });
+    const task = await w.start();
+    assert.equal(w.a.given.maxSeconds, 660);
+    const other = await startSession(db, w, { agentId: w.child.id }, w.ada);
+    assert.equal((await claim(db, w.second))?.job.id, other.id);
+    assert.match(
+      (await sessionOf(db, task.session.id)).waitingFor!.text,
+      /working time/,
+    );
+    await w.call("waitForAgentTasks");
+    await w.a.release({ parked: true });
+    assert.ok((await sessionOf(db, w.session.id)).parkedAt);
+    assert.equal((await claim(db, w.first))?.job.id, task.session.id);
+  },
+);
+
+void test("finishing with an open task parks the lead and reports work left unmerged", async () => {
+  const w = await setup();
+  const t = await w.start();
+  const b = await run(db, w.second);
+  await w.a.end("completed", {
+    summary: "Handed off.",
+    pushed: {
+      branch: w.a.given.repository.branch,
+      headSha: sha(2),
+      files: ["lead.ts"],
+    },
+    headSha: sha(2),
+    publication: "updated",
+  });
+  const parked = await sessionOf(db, w.session.id);
+  assert.ok(parked.parkedAt);
+  assert.equal(parked.pullRequestId, null);
+  assert.equal(parked.pendingPublication, null);
+  const branch = (await sessionOf(db, t.session.id)).branch!;
+  await b.end("completed", {
+    pushed: { branch, headSha: sha(3), files: ["totals.ts"] },
+    headSha: sha(3),
+    publication: "updated",
+  });
+  assert.equal(await wakeTaskLeads(db), 1);
+  const c = await run(db, w.first);
+  assert.equal(c.given.repository.branchSha, sha(2));
+  assert.match(c.given.job.prompt, /Fix tax/);
+  await c.end("completed", { summary: "Finished." });
+  const lead = await sessionOf(db, w.session.id);
+  assert.equal(lead.status, "completed");
+  assert.match(lead.resultSummary!, /not merged.*Fix tax/i);
+});
+
+void test("an ended lead names its open tasks and can still stop them", async () => {
+  for (const failed of [false, true]) {
+    const w = await setup({ ...defaults, wakes: failed ? 5 : 0 });
+    const t = await w.start();
+    await run(db, w.second);
+    if (failed)
+      await w.a.end("failed", { error: "Stopped.", cause: "time_limit" });
+    else await w.a.end("completed", { summary: "Done." });
+    const lead = await sessionOf(db, w.session.id);
+    assert.equal(lead.status, failed ? "failed" : "completed");
+    assert.match(lead.error ?? lead.resultSummary!, /Fix tax.*stop/is);
+    await cancelSession(
+      db,
+      { userId: w.ada },
+      { organizationId: w.organizationId, sessionId: w.session.id },
+    );
+    assert.equal((await sessionOf(db, t.session.id)).status, "canceled");
+    assert.equal((await sessionOf(db, w.session.id)).status, lead.status);
+  }
+});
+
+void test("unused parallel slots take no time and a parked lead keeps time to merge", async () => {
+  const solo = await setup({ ...defaults, workMinutes: 5, parallel: 50 });
+  assert.equal(solo.a.given.maxSeconds, 300);
+  const w = await setup({ ...defaults, workMinutes: 11, parallel: 50 });
+  await w.start();
+  await w.call("waitForAgentTasks");
+  await w.a.release({ parked: true });
+  const b = await run(db, w.second);
+  assert.ok(b.given.maxSeconds >= 300 && b.given.maxSeconds <= 360);
+  await db
+    .update(s.sessionAttempt)
+    .set({ deadline: new Date(0) })
+    .where(eq(s.sessionAttempt.id, b.given.attemptId));
+  await b.end("completed", { summary: "Finished." });
+  assert.equal(await wakeTaskLeads(db), 1);
+  assert.equal((await run(db, w.first)).given.maxSeconds, 300);
+});
+
+void test("a task wake after loss reports the last command without promising a save", async () => {
+  const w = await setup();
+  await w.start();
+  const b = await run(db, w.second);
+  await w.a.say("command", {
+    itemId: "c",
+    command: "deploy --prod",
+    output: "ok",
+    exitCode: 0,
+    status: "completed",
+  });
+  await w.call("waitForAgentTasks");
+  await lose(db, w.a.given.attemptId);
+  const events = await db
+    .select()
+    .from(s.agentSessionEvent)
+    .where(eq(s.agentSessionEvent.sessionId, w.session.id));
+  assert.doesNotMatch(JSON.stringify(events), /the work is saved/i);
+  await b.end("completed", { summary: "Done." });
+  assert.equal(await wakeTaskLeads(db), 1);
+  const { job } = (await run(db, w.first)).given;
+  for (const prompt of [job.prompt, job.continuation!]) {
+    assert.match(prompt, /machine.*lost/i);
+    assert.match(prompt, /deploy --prod/);
+  }
+});
+
+void test("the emergency stop clears a task wait before or after parking", async () => {
+  for (const parked of [false, true]) {
+    const w = await setup();
+    await w.start();
+    await w.call("waitForAgentTasks");
+    if (parked) await w.a.release({ parked: true });
+    await stopAllAgents(db, { userId: w.owner }, w.organizationId);
+    if (!parked) await w.a.release({});
+    await resumeAgents(db, { userId: w.owner }, w.organizationId);
+    const lead = await sessionOf(db, w.session.id);
+    assert.equal(lead.taskWait, null);
+    assert.equal(lead.parkedAt, null);
+    assert.equal(lead.status, "queued");
+  }
+});
+
+void test("two machines cannot spend the same minutes or the lead's reserve", async () => {
+  const w = await setup({ ...defaults, workMinutes: 14 });
+  const first = await w.start();
+  const second = await w.start(crypto.randomUUID(), w.agent.id);
+  await w.call("waitForAgentTasks");
+  await w.a.release({ parked: true });
+  const attempts = await Promise.all([claim(db, w.first), claim(db, w.second)]);
+  const claimed = attempts.filter((a) => a !== null);
+  assert.equal(claimed.length, 1);
+  assert.equal(claimed[0]!.maxSeconds, 300);
+  const waiting = [first, second].find(
+    (t) => t.session.id !== claimed[0]!.job.id,
+  )!;
+  assert.match(
+    (await sessionOf(db, waiting.session.id)).waitingFor!.text,
+    /working time/,
+  );
+});

@@ -30,11 +30,11 @@ import {
 import {
   authorize,
   isAdmin,
-  lock as lockOrganization,
   type Database,
   type Tx,
 } from "@lictory/core/domain/service";
 import {
+  assertAgentOrganization,
   assertAgentProject,
   assertPerson,
   type AgentScope,
@@ -79,6 +79,7 @@ import {
   resolveCrew,
   type CrewInput,
 } from "@lictory/core/factory/machines/crew";
+import { chooseConnection, connectionsOf } from "@lictory/core/gateway/choice";
 import { requireOwnCredential } from "@lictory/core/gateway/connections";
 import { type RunnerRow } from "@lictory/core/factory/runners";
 import {
@@ -96,7 +97,9 @@ import {
   continuationsOf,
   expireApprovals,
   factoryWrite,
+  retryableWrite,
   latestEvents,
+  lockFactory,
   lockSession,
   present,
   projectSession,
@@ -108,12 +111,11 @@ import {
 } from "@lictory/core/factory/store";
 import { sessionCardId, stableId } from "@lictory/core/factory/thread-ids";
 import { readChannelAccess } from "@lictory/core/channels/access";
-import { platformUrl } from "@lictory/core/lib/auth-base-url";
-import { paths as appPaths } from "@lictory/core/lib/paths";
 import { limitsOf } from "@lictory/core/factory/task-limits";
 import {
   checkReopen,
   descendants,
+  unfinishedTasks,
   leadOf,
 } from "@lictory/core/factory/task-tree";
 import { queueNotifications } from "@lictory/core/notifications/events";
@@ -316,18 +318,23 @@ export async function notifyAsked(
 
 // Runs a Factory write and publishes the thread events it produced after
 // the transaction committed.
-export async function writeAndPublish<T>(
-  db: Database,
-  organizationId: string,
-  write: (tx: Tx, publish: (event: SessionThreadEvent) => void) => Promise<T>,
-) {
-  const events: SessionThreadEvent[] = [];
-  const result = await factoryWrite(db, organizationId, (tx) =>
-    write(tx, (event) => events.push(event)),
-  );
-  for (const event of events) await publishSessionEvent(event);
-  return result;
-}
+const publishing =
+  (run: typeof factoryWrite) =>
+  async <T>(
+    db: Database,
+    organizationId: string,
+    write: (tx: Tx, publish: (event: SessionThreadEvent) => void) => Promise<T>,
+  ) => {
+    const { result, events } = await run(db, organizationId, async (tx) => {
+      const events: SessionThreadEvent[] = [];
+      const result = await write(tx, (event) => events.push(event));
+      return { result, events };
+    });
+    for (const event of events) await publishSessionEvent(event);
+    return result;
+  };
+export const writeAndPublish = publishing(factoryWrite);
+export const retryAndPublish = publishing(retryableWrite);
 
 // ------------------------------------------------------- person commands
 
@@ -458,6 +465,7 @@ export async function startSessionIn(
     // The caller chose the channel (the dispatcher's reporting channel, set
     // by a project administrator): the requester need not be a member.
     trustedChannel?: boolean;
+    inheritedCrew?: SessionRow["crew"];
     steeredBy?: string[];
     task?: {
       lead: SessionRow;
@@ -700,6 +708,7 @@ export async function startSessionIn(
             ),
           )
         : [];
+    const missing: string[] = [];
     const crew = await resolveCrew(
       tx,
       agent,
@@ -708,11 +717,22 @@ export async function startSessionIn(
         way:
           input.way ??
           (input.crew?.length && agent.way === "solo" ? "crew" : agent.way),
-        crew: input.way === "solo" ? [] : (input.crew ?? agent.crew),
+        crew:
+          input.way === "solo"
+            ? []
+            : (input.crew ?? options.inheritedCrew ?? agent.crew),
       },
       item?.projectId ?? null,
       input.readOnly,
+      input.crew === undefined ? missing : undefined,
     );
+    const model = hosted
+      ? null
+      : chooseConnection(
+          agent,
+          await connectionsOf(tx, organizationId),
+          actor.userId,
+        );
     const [row] = await tx
       .insert(s.agentSession)
       .values({
@@ -742,6 +762,16 @@ export async function startSessionIn(
         ],
         requestedRunnerId,
         status: "queued",
+        waitingFor: hosted
+          ? null
+          : {
+              ...(model && "problem" in model
+                ? { on: "setup" as const, text: model.problem.slice(0, 400) }
+                : { text: "Waiting for a machine to take this session." }),
+              runnerId: "",
+              until: null,
+              at: new Date().toISOString(),
+            },
         title,
         prompt,
         context: briefing.text,
@@ -852,6 +882,10 @@ export async function startSessionIn(
           ...(duty ? { responsibility: duty } : {}),
         },
       },
+      ...missing.map((message) => ({
+        type: "status" as const,
+        data: { phase: "crew", message },
+      })),
     ]);
     const session = await updateSession(tx, row!, {
       eventSequence: sequence,
@@ -1014,8 +1048,9 @@ export async function cancelSession(
   const events: SessionThreadEvent[] = [];
   const { organizationId, sessionId } = input;
   const result = await db.transaction(async (tx) => {
+    assertAgentOrganization(actor.agent, organizationId);
     // Exclude new descendants and finishers while walking the tree.
-    await lockOrganization(tx, organizationId);
+    await lockFactory(tx, actor.userId, organizationId);
     let session: SessionRow;
     if (byLead) {
       const { lead } = await leadOf(tx, actor, organizationId);
@@ -1029,22 +1064,19 @@ export async function cancelSession(
         })
       ).session;
     }
-    requireStep(agentSession, session.status, "cancel");
-    if (session.status === "canceled") return sessionEntity(session, []);
-    if (!input.keepTasks) {
-      for (const child of await descendants(tx, session)) {
-        const row = await lockSession(tx, organizationId, child.id);
-        if (row) await cancelOne(tx, row, actor, events, byLead);
-      }
+    const open = input.keepTasks ? [] : await descendants(tx, session);
+    if (!open.length) requireStep(agentSession, session.status, "cancel");
+    for (const child of open) {
+      const row = await lockSession(tx, organizationId, child.id);
+      if (row) await cancelOne(tx, row, actor, events, byLead);
     }
+    const current =
+      (await lockSession(tx, organizationId, sessionId)) ?? session;
     return sessionEntity(
-      await cancelOne(
-        tx,
-        (await lockSession(tx, organizationId, sessionId)) ?? session,
-        actor,
-        events,
-        byLead,
-      ),
+      agentSession.allows(current.status, "cancel") &&
+        current.status !== "canceled"
+        ? await cancelOne(tx, current, actor, events, byLead)
+        : current,
       [],
     );
   });
@@ -1486,7 +1518,7 @@ export async function continueSessionIn(
       organizationId,
       agentId: parent.agentId,
       way: input.way ?? parent.way,
-      crew: input.crew ?? parent.crew,
+      crew: input.crew,
       prompt: input.text,
       title: server.title ?? parent.title,
       workItemId: parent.workItemId,
@@ -1511,6 +1543,7 @@ export async function continueSessionIn(
     publish,
     {
       trustedChannel: Boolean(server.channel),
+      inheritedCrew: parent.crew,
       // The continuation quotes the earlier task and conversation, even
       // when that session never pushed or ran on a different machine.
       steeredBy: steeredBy(parent, parent.requestedById),
@@ -1550,6 +1583,7 @@ export async function answerApproval(
         and(
           eq(s.agentApproval.sessionId, session.id),
           eq(s.agentApproval.id, input.approvalId),
+          eq(s.agentApproval.organizationId, session.organizationId),
         ),
       )
       .for("update");
@@ -1560,6 +1594,29 @@ export async function answerApproval(
       );
     requireStep(agentApproval, approval.status, "answer");
     requireStep(agentSession, session.status, "answerApproval");
+    const a = s.sessionAttempt;
+    const [lost] =
+      onMachine(session) && !session.runnerId
+        ? await tx
+            .select({ runnerId: a.runnerId })
+            .from(a)
+            .where(
+              and(
+                eq(a.organizationId, session.organizationId),
+                eq(a.sessionId, session.id),
+                eq(a.generation, session.generation),
+                eq(a.state, "lost"),
+              ),
+            )
+        : [];
+    if (
+      session.status === "queued" &&
+      (!lost || approval.generation !== session.generation)
+    )
+      throw new DomainError(
+        "conflict",
+        "This request belongs to an earlier attempt.",
+      );
     await requireOwnCredential(tx, session, actor.userId);
     // A permission is approved or denied; a question (a request that names
     // no action) is answered in words or denied, never approved.
@@ -1589,7 +1646,7 @@ export async function answerApproval(
         decidedById: actor.userId,
         decidedAt: new Date(),
         note,
-        carried: session.parkedAt !== null,
+        carried: session.parkedAt !== null && !lost,
       })
       .where(eq(s.agentApproval.id, approval.id));
     const name = await memberName(tx, actor.userId);
@@ -1617,6 +1674,14 @@ export async function answerApproval(
       session.status === "waiting" && !(await pendingApprovals(tx, session));
     if (resume) requireStep(agentSession, session.status, "resume");
     const next = resume ? await answered(tx, session) : {};
+    if (lost && next.status === "queued")
+      next.waitingFor = {
+        on: "node",
+        text: "Waiting for a machine to resume the session.",
+        runnerId: lost.runnerId,
+        at: new Date().toISOString(),
+        until: null,
+      };
     const eventSequence = await appendEvents(tx, session, [
       {
         type: "approval_answer",
@@ -1626,6 +1691,18 @@ export async function answerApproval(
             ? approval.detail.memberId
             : undefined,
       },
+      ...(lost && permission && input.decision === "approve"
+        ? [
+            {
+              type: "status" as const,
+              data: {
+                phase: "approval",
+                message:
+                  "The machine is away. If another attempt starts, the agent must ask again for permission.",
+              },
+            },
+          ]
+        : []),
       ...(next.status
         ? [
             {
@@ -1994,7 +2071,13 @@ export async function ownerRemains(
     () => null,
   );
   if (owner) return true;
-  const error = `${agent.name}'s owner is no longer a member of the organization.`;
+  if (onMachine(session)) await expireApprovals(tx, session.id);
+  const error = [
+    await unfinishedTasks(tx, session),
+    `${agent.name}'s owner is no longer a member of the organization.`,
+  ]
+    .filter(Boolean)
+    .join("\n\n");
   const eventSequence = await appendEvents(tx, session, [
     { type: "error", data: { message: error } },
   ]);

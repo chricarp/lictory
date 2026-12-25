@@ -1,5 +1,6 @@
+import { restoreMembers } from "@lictory/core/factory/machines/members";
 import { availableTime } from "@lictory/core/factory/task-limits";
-import { wakeIfReady } from "@lictory/core/factory/task-tree";
+import { wakeIfReady, unfinishedTasks } from "@lictory/core/factory/task-tree";
 import {
   and,
   asc,
@@ -27,6 +28,7 @@ import {
 } from "@lictory/core/factory/machines/attempts";
 import {
   backoffMs,
+  clockRuns,
   hash,
   leaseEnd,
   live,
@@ -43,15 +45,17 @@ import {
   sessionRepositoryAddress,
   type SessionThreadEvent,
 } from "@lictory/core/factory/ports";
+import { lockAssignments } from "@lictory/core/factory/runners";
 import { repositoryName } from "@lictory/core/factory/protocol";
 import {
   notifyFinished,
   threadEvent,
-  writeAndPublish,
+  retryAndPublish as write,
 } from "@lictory/core/factory/sessions";
 import { signalFactory } from "@lictory/core/factory/signals";
 import {
   appendEvents,
+  expireApprovals,
   lockSession,
   projectSession,
   updateSession,
@@ -106,6 +110,14 @@ export async function moveSession(
   said: { phase: string; message?: string },
   publish: Publish,
 ) {
+  if (values.status === "failed") {
+    const warning = await unfinishedTasks(tx, session);
+    if (warning) {
+      const error = [warning, values.error].filter(Boolean).join("\n\n");
+      values = { ...values, error };
+      said = { ...said, message: error };
+    }
+  }
   const eventSequence = await appendEvents(tx, session, [
     { type: "status", data: { ...said, status: values.status } },
   ]);
@@ -153,7 +165,7 @@ export async function giveBack(
   const waiting = session.status === "waiting" || !!session.taskWait;
   const kept = await endAttempt(tx, session, held, how.state, how.text, {
     cause: how.cause,
-    keepRequests: waiting,
+    keepRequests: waiting || how.state === "lost",
   });
   if (waiting) return park(tx, { ...session, ...kept }, held, kept, publish);
 
@@ -248,6 +260,7 @@ export async function giveBack(
         ? `This was attempt ${recoveries} in a row to end that way`
         : `This session lost ${machines} machines within an hour`;
     const error = `${how.text} ${often}, so Lictory stopped. Retry when the cause is fixed.`;
+    await expireApprovals(tx, session.id);
     const row = await moveSession(
       tx,
       session,
@@ -328,8 +341,7 @@ export async function park(
       { ...values, status: "waiting", parkedAt: new Date(), runnerId: null },
       {
         phase: "parked",
-        message:
-          "Waiting for tasks. The work is saved and the machine is free.",
+        message: "Waiting for tasks. The machine is free.",
       },
       publish,
     );
@@ -343,7 +355,7 @@ export async function park(
         phase: "parked",
         status: "waiting",
         message:
-          "The work is saved and the machine is free. The agent goes on when somebody answers.",
+          "The machine is free. The agent goes on when somebody answers.",
       },
     },
   ]);
@@ -419,7 +431,7 @@ export async function recoverLostAttempts(
   let recovered = 0;
   for (const found of rows) {
     const { organizationId, sessionId } = found;
-    await writeAndPublish(db, organizationId, async (tx, publish) => {
+    const ended = await write(db, organizationId, async (tx, publish) => {
       const session = await lockSession(tx, organizationId, sessionId);
       const [still] = await tx
         .select()
@@ -442,13 +454,16 @@ export async function recoverLostAttempts(
         },
         publish,
       );
+      return true;
+    });
+    if (ended) {
       recovered++;
       logMachine("session_lost", {
         organizationId,
         sessionId,
         attemptId: found.id,
       });
-    });
+    }
   }
   return recovered;
 }
@@ -521,8 +536,9 @@ export async function reconcile(
   const again: { attemptId: string; sessionId: string }[] = [];
   for (const found of rows) {
     if (held.has(found.id)) continue;
-    await writeAndPublish(db, by.organizationId, async (tx, publish) => {
+    const adopted = await write(db, by.organizationId, async (tx, publish) => {
       const session = await lockSession(tx, by.organizationId, found.sessionId);
+      if (found.state === "lost") await lockAssignments(tx, by.id);
       const [now] = await tx
         .select()
         .from(a)
@@ -558,15 +574,32 @@ export async function reconcile(
         sql`select ${agentsMayWork(by.organizationId)} as may`,
       );
       if (!may!.may) return;
-      if (((await availableTime(tx, session, now.id))?.free ?? 0) < 0) return;
       requireStep(agentSession, session.status, "readopt");
       const state = session.parkedAt
         ? "waiting"
         : now.startedAt
           ? "running"
           : "assigned";
+      // The heartbeat committed before reconciliation. Revocation or
+      // quarantine may have crossed it.
+      const [runner] = await tx
+        .select({ state: s.runner.state })
+        .from(s.runner)
+        .where(
+          and(
+            own(s.runner, by.organizationId, by.id),
+            isNull(s.runner.revokedAt),
+          ),
+        )
+        .for("no key update");
+      if (!runner || !machine.allows(runner.state, "quarantine")) return;
+      if (((await availableTime(tx, session, now.id))?.free ?? 0) < 0) return;
       await saveAttempt(tx, now, {
         state,
+        ...(state === "running" &&
+          session.nextReason === "answer" &&
+          now.clockStoppedAt &&
+          clockRuns),
         endedAt: null,
         error: null,
         cause: null,
@@ -589,6 +622,7 @@ export async function reconcile(
         session,
         {
           status: state,
+          ...(await restoreMembers(tx, session)),
           runnerId: by.id,
           recoveries: Math.max(0, session.recoveries - 1),
           notBefore: null,
@@ -598,8 +632,9 @@ export async function reconcile(
         { phase: "readopted", message: `${by.name} is back with the work.` },
         publish,
       );
-      again.push({ attemptId: now.id, sessionId: session.id });
+      return { attemptId: now.id, sessionId: session.id };
     });
+    if (adopted) again.push(adopted);
   }
   return again;
 }
