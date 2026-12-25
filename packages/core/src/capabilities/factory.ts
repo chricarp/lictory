@@ -589,7 +589,14 @@ const createRunnerRegistrationCapability = defineCapability({
   kind: "command",
   surfaces: webOnly,
   humanOnly: { reason: "credentials", where: runnersWhere },
-  input: z.object({ organizationId, personal: z.boolean() }),
+  input: z.object({
+    organizationId,
+    personal: z.boolean(),
+    machine: z
+      .boolean()
+      .optional()
+      .describe("For `lictory-machine enroll` instead."),
+  }),
   async run(ctx, input) {
     assertPerson(ctx.principal.agent, "adding a runner");
     return createRunnerRegistration(

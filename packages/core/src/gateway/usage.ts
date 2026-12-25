@@ -1,0 +1,358 @@
+import { and, eq, inArray, or, sql, type SQL } from "drizzle-orm";
+import type { AnyPgColumn } from "drizzle-orm/pg-core";
+import * as s from "@lictory/core/db/schema";
+import { DomainError } from "@lictory/core/domain/errors";
+import {
+  authorize,
+  isAdmin,
+  type Database,
+  type Tx,
+} from "@lictory/core/domain/service";
+import { tokenCount, type SessionUsage } from "@lictory/core/factory/protocol";
+
+// What agents used. Every record is added to the day's sums in the same
+// transaction, so budgets and reports never disagree with the records.
+
+export type Spent = {
+  // All input, with what was read from and written to a cache.
+  inputTokens: number;
+  cachedInputTokens: number;
+  cacheWriteTokens: number;
+  outputTokens: number;
+  // Null: unknown.
+  costMicroUsd: number | null;
+};
+export type SpentBy = Pick<
+  typeof s.usageRecord.$inferSelect,
+  | "organizationId"
+  | "projectId"
+  | "agentId"
+  | "sessionId"
+  | "attemptId"
+  | "connectionId"
+  | "requestedById"
+  | "model"
+>;
+
+// Writes one record and its sums. False: this id is written down already.
+export async function recordUsage(
+  tx: Tx,
+  record: SpentBy &
+    Spent & {
+      id: string;
+      source: "gateway" | "harness";
+      estimated: boolean;
+      // What budgets count for it when its cost is unknown.
+      atMostMicroUsd: number;
+      createdAt?: Date;
+    },
+): Promise<boolean> {
+  const { atMostMicroUsd, createdAt = new Date(), ...values } = record;
+  const unpriced = record.costMicroUsd === null;
+  const unpricedMicroUsd = unpriced ? atMostMicroUsd : 0;
+  const [added] = await tx
+    .insert(s.usageRecord)
+    .values({ ...values, unpricedMicroUsd, createdAt })
+    .onConflictDoNothing()
+    .returning({ id: s.usageRecord.id });
+  if (!added) return false;
+  const sums = {
+    inputTokens: record.inputTokens,
+    cachedInputTokens: record.cachedInputTokens,
+    cacheWriteTokens: record.cacheWriteTokens,
+    outputTokens: record.outputTokens,
+    costMicroUsd: record.costMicroUsd ?? 0,
+    unpricedMicroUsd,
+    calls: 1,
+    unpriced: Number(unpriced),
+    estimated: Number(record.estimated),
+  };
+  await tx
+    .insert(s.usageTotal)
+    .values({
+      organizationId: record.organizationId,
+      day: createdAt.toISOString().slice(0, 10),
+      projectId: record.projectId,
+      agentId: record.agentId,
+      requestedById: record.requestedById,
+      model: record.model,
+      ...sums,
+    })
+    .onConflictDoUpdate({
+      target: [
+        s.usageTotal.organizationId,
+        s.usageTotal.day,
+        s.usageTotal.projectId,
+        s.usageTotal.agentId,
+        s.usageTotal.requestedById,
+        s.usageTotal.model,
+      ],
+      set: Object.fromEntries(
+        Object.entries(sums).map(([name, value]) => [
+          name,
+          sql`${s.usageTotal[name as keyof typeof sums]} + ${value}`,
+        ]),
+      ),
+    });
+  return true;
+}
+
+// ----------------------------------------------------------- for sessions
+
+// What the gateway counted for one attempt, in the shape sessions keep. Null:
+// no call passed it. The cost is left out when a part of it is unknown.
+export async function attemptUsage(
+  tx: Database | Tx,
+  organizationId: string,
+  attemptId: string,
+): Promise<SessionUsage | null> {
+  const [row] = await tx
+    .select({
+      calls: sql<number>`count(*)::int`,
+      input: sql`coalesce(sum(${s.usageRecord.inputTokens}), 0)`.mapWith(
+        Number,
+      ),
+      output: sql`coalesce(sum(${s.usageRecord.outputTokens}), 0)`.mapWith(
+        Number,
+      ),
+      cost: sql<
+        string | null
+      >`case when bool_and(${s.usageRecord.costMicroUsd} is not null) then sum(${s.usageRecord.costMicroUsd}) end`,
+      models: sql<string[]>`array_agg(distinct ${s.usageRecord.model})`,
+    })
+    .from(s.usageRecord)
+    .where(
+      and(
+        eq(s.usageRecord.organizationId, organizationId),
+        eq(s.usageRecord.attemptId, attemptId),
+        eq(s.usageRecord.source, "gateway"),
+      ),
+    );
+  if (!row?.calls) return null;
+  return {
+    inputTokens: row.input,
+    outputTokens: row.output,
+    turns: row.calls,
+    ...(row.models.length === 1 && row.models[0] && { model: row.models[0] }),
+    ...(row.cost !== null && { costUsd: Number(row.cost) / 1e6 }),
+  };
+}
+
+// What a coding tool says it used itself, for an attempt on a plan: no call
+// of it passed the gateway. Written once per attempt, without a cost: what a
+// plan's use is worth is the vendor's to say.
+export async function recordReportedUsage(
+  tx: Tx,
+  by: Omit<SpentBy, "attemptId" | "model"> & { attemptId: string },
+  usage: SessionUsage,
+): Promise<void> {
+  if (await attemptUsage(tx, by.organizationId, by.attemptId)) return;
+  const [inputTokens, outputTokens] = [
+    tokenCount(usage.inputTokens),
+    tokenCount(usage.outputTokens),
+  ];
+  if (!inputTokens && !outputTokens) return;
+  await recordUsage(tx, {
+    ...by,
+    id: `reported:${by.attemptId}`,
+    model: usage.model ?? null,
+    source: "harness",
+    inputTokens,
+    cachedInputTokens: 0,
+    cacheWriteTokens: 0,
+    outputTokens,
+    costMicroUsd: null,
+    atMostMicroUsd: 0,
+    estimated: false,
+  });
+}
+
+// ------------------------------------------------------------- for people
+
+export const spendGroups = [
+  "day",
+  "project",
+  "agent",
+  "person",
+  "model",
+  "session",
+] as const;
+export type SpendGroup = (typeof spendGroups)[number];
+export type SpendSums = {
+  inputTokens: number;
+  cachedInputTokens: number;
+  cacheWriteTokens: number;
+  outputTokens: number;
+  // What is known. Null: nothing is. `unpriced` counts the calls it leaves out.
+  costUsd: number | null;
+  calls: number;
+  unpriced: number;
+  // Calls that broke off before the provider said what they used.
+  estimated: number;
+};
+export type SpendRow = SpendSums & { key: string | null; label: string | null };
+export type Spend = {
+  from: string;
+  to: string;
+  group: SpendGroup;
+  // False: the reader's own work and agents only.
+  everyone: boolean;
+  rows: SpendRow[];
+  total: SpendSums;
+};
+
+const DAY = 86_400_000;
+const day = (at: number) => new Date(at).toISOString().slice(0, 10);
+const MAX_SESSIONS = 200;
+
+// Administrators read everyone's; others what they asked for themselves and
+// what the agents they own used.
+export async function getSpend(
+  db: Database,
+  userId: string,
+  query: {
+    organizationId: string;
+    group: SpendGroup;
+    from?: string;
+    to?: string;
+    projectId?: string;
+    agentId?: string;
+    sessionId?: string;
+  },
+): Promise<Spend> {
+  const { organizationId, group } = query;
+  const everyone = isAdmin(await authorize(db, userId, organizationId));
+  const to = query.to ?? day(Date.now());
+  const from = query.from ?? day(Date.parse(to) - 29 * DAY);
+  if (from > to || Date.parse(to) - Date.parse(from) > 366 * DAY)
+    throw new DomainError(
+      "validation",
+      "Choose a range of at most a year that ends after it starts.",
+    );
+  // Only the records know the session; the sums are enough for the rest.
+  const bySession = group === "session" || query.sessionId !== undefined;
+  const t = bySession ? s.usageRecord : s.usageTotal;
+  const keys: Record<SpendGroup, SQL<string | null>> = {
+    day: bySession
+      ? sql`(${s.usageRecord.createdAt} at time zone 'utc')::date::text`
+      : sql`${s.usageTotal.day}::text`,
+    project: sql`${t.projectId}`,
+    agent: sql`${t.agentId}`,
+    person: sql`${t.requestedById}`,
+    model: sql`${t.model}`,
+    session: sql`${s.usageRecord.sessionId}`,
+  };
+  const labels: Record<SpendGroup, SQL<string | null>> = {
+    day: sql`null::text`,
+    project: sql`max(${s.project.name})`,
+    agent: sql`max(${s.agent.name})`,
+    person: sql`max(${s.user.name})`,
+    model: sql`max(${t.model})`,
+    session: sql`max(${s.agentSession.title})`,
+  };
+  const sum = (column: AnyPgColumn) =>
+    sql`coalesce(sum(${column}), 0)`.mapWith(Number);
+  const count = (condition: SQL) =>
+    sql`count(*) filter (where ${condition})`.mapWith(Number);
+  const counts = bySession
+    ? {
+        calls: sql`count(*)`.mapWith(Number),
+        unpriced: count(sql`${s.usageRecord.costMicroUsd} is null`),
+        estimated: count(sql`${s.usageRecord.estimated}`),
+      }
+    : {
+        calls: sum(s.usageTotal.calls),
+        unpriced: sum(s.usageTotal.unpriced),
+        estimated: sum(s.usageTotal.estimated),
+      };
+  const mine = db
+    .select({ id: s.agent.id })
+    .from(s.agent)
+    .where(
+      and(
+        eq(s.agent.organizationId, organizationId),
+        eq(s.agent.ownerId, userId),
+      ),
+    );
+  const rows = await db
+    .select({
+      key: keys[group],
+      label: labels[group],
+      inputTokens: sum(t.inputTokens),
+      cachedInputTokens: sum(t.cachedInputTokens),
+      cacheWriteTokens: sum(t.cacheWriteTokens),
+      outputTokens: sum(t.outputTokens),
+      cost: sum(t.costMicroUsd),
+      ...counts,
+    })
+    .from(t)
+    .leftJoin(
+      s.project,
+      and(
+        eq(s.project.id, t.projectId),
+        eq(s.project.organizationId, organizationId),
+      ),
+    )
+    .leftJoin(
+      s.agent,
+      and(
+        eq(s.agent.id, t.agentId),
+        eq(s.agent.organizationId, organizationId),
+      ),
+    )
+    .leftJoin(s.user, eq(s.user.id, t.requestedById))
+    .leftJoin(
+      s.agentSession,
+      bySession
+        ? and(
+            eq(s.agentSession.id, s.usageRecord.sessionId),
+            eq(s.agentSession.organizationId, organizationId),
+          )
+        : sql`false`,
+    )
+    .where(
+      and(
+        eq(t.organizationId, organizationId),
+        bySession
+          ? sql`${s.usageRecord.createdAt} >= ${from}::date::timestamp at time zone 'utc'
+              and ${s.usageRecord.createdAt} < (${to}::date + 1)::timestamp at time zone 'utc'`
+          : sql`${s.usageTotal.day} between ${from}::date and ${to}::date`,
+        everyone
+          ? undefined
+          : or(eq(t.requestedById, userId), inArray(t.agentId, mine)),
+        query.projectId ? eq(t.projectId, query.projectId) : undefined,
+        query.agentId ? eq(t.agentId, query.agentId) : undefined,
+        query.sessionId
+          ? eq(s.usageRecord.sessionId, query.sessionId)
+          : undefined,
+      ),
+    )
+    .groupBy(sql`1`)
+    .orderBy(group === "day" ? sql`1` : sql`7 desc, 6 desc`)
+    .limit(group === "session" ? MAX_SESSIONS : 5000);
+  const shaped = rows.map(({ cost, ...row }): SpendRow => ({
+    ...row,
+    costUsd: row.calls > row.unpriced ? cost / 1e6 : null,
+  }));
+  const total = (key: Exclude<keyof SpendSums, "costUsd">) =>
+    shaped.reduce((n, row) => n + row[key], 0);
+  return {
+    from,
+    to,
+    group,
+    everyone,
+    rows: shaped,
+    total: {
+      inputTokens: total("inputTokens"),
+      cachedInputTokens: total("cachedInputTokens"),
+      cacheWriteTokens: total("cacheWriteTokens"),
+      outputTokens: total("outputTokens"),
+      calls: total("calls"),
+      unpriced: total("unpriced"),
+      estimated: total("estimated"),
+      costUsd: rows.some((r) => r.calls > r.unpriced)
+        ? rows.reduce((n, r) => n + r.cost, 0) / 1e6
+        : null,
+    },
+  };
+}

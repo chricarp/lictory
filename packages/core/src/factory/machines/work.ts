@@ -1,0 +1,507 @@
+import { createHash } from "node:crypto";
+import { and, count, desc, eq, inArray, isNotNull, sql } from "drizzle-orm";
+import type { z } from "zod";
+import { agentSession } from "@lictory/core/contracts/state-machines";
+import * as s from "@lictory/core/db/schema";
+import { DomainError, requireStep } from "@lictory/core/domain/errors";
+import type { Database, Tx } from "@lictory/core/domain/service";
+import {
+  invalid,
+  own,
+  saveAttempt,
+  type Machine,
+} from "@lictory/core/factory/machines/base";
+import {
+  withLease,
+  type Held,
+  type Lease,
+} from "@lictory/core/factory/machines/lease";
+import {
+  attemptsOf,
+  moveSession,
+} from "@lictory/core/factory/machines/recovery";
+import {
+  agentOf,
+  memberName,
+  steerable,
+  writeAndPublish,
+  type SessionActor,
+} from "@lictory/core/factory/sessions";
+import {
+  appendEvents,
+  projectSession,
+  updateSession,
+  type SessionRow,
+} from "@lictory/core/factory/store";
+import { resolveSessionWorkspace } from "@lictory/core/factory/ports";
+import { openBytes, sealBytes } from "@lictory/core/lib/credentials";
+import {
+  fileName,
+  filePath,
+  MAX_AGENT_FILES,
+  MAX_FILE,
+  MOST_AGENT_FILES,
+  type JobFile,
+} from "@lictory/machine-protocol/files";
+import type {
+  diffRequest,
+  finishRequest,
+  gitCredentialRequest,
+  gitCredentialResponse,
+  sessionRequest,
+  workRequest,
+} from "@lictory/machine-protocol/protocol";
+
+// What an agent made and what it knows, kept with Lictory: the change people
+// read, the commits a code host does not take, the files it hands over, and
+// its own conversation for the next attempt.
+
+type Body<T extends z.ZodType> = Omit<z.output<T>, "leaseToken">;
+
+// ---------------------------------------------------------- the change
+
+export const saveChange = (
+  db: Database,
+  by: Machine,
+  lease: Lease,
+  { base, head, files, truncated, patch }: Body<typeof diffRequest>,
+) =>
+  withLease(db, by, lease, async ({ tx, session, held }) => {
+    const values = {
+      attemptId: held.id,
+      base,
+      head,
+      files,
+      truncated,
+      patch,
+      updatedAt: sql`now()`,
+    };
+    await tx
+      .insert(s.sessionChange)
+      .values({
+        sessionId: session.id,
+        organizationId: session.organizationId,
+        ...values,
+      })
+      .onConflictDoUpdate({ target: s.sessionChange.sessionId, set: values });
+  });
+
+const workOf = (session: SessionRow) =>
+  and(
+    eq(s.sessionWork.organizationId, session.organizationId),
+    eq(s.sessionWork.sessionId, session.id),
+  );
+// The code host has the work, so nobody needs it here.
+export const dropWork = (tx: Tx, session: SessionRow) =>
+  tx
+    .delete(s.sessionWork)
+    .where(workOf(session))
+    .returning({ sessionId: s.sessionWork.sessionId });
+
+// Takes commits the code host did not. The next attempt starts from them.
+export const keepWork = (
+  db: Database,
+  by: Machine,
+  lease: Lease,
+  { base, head }: Body<typeof workRequest>,
+  bundle: Buffer,
+) =>
+  withLease(db, by, lease, async ({ tx, session, held }) => {
+    if (session.readOnly)
+      throw invalid("This session only reads. It has no work to keep.");
+    const values = {
+      attemptId: held.id,
+      base,
+      head,
+      bundle,
+      createdAt: sql`now()`,
+    };
+    await tx
+      .insert(s.sessionWork)
+      .values({
+        sessionId: session.id,
+        organizationId: session.organizationId,
+        ...values,
+      })
+      .onConflictDoUpdate({ target: s.sessionWork.sessionId, set: values });
+    await updateSession(tx, session, {
+      checkpointRef: null,
+      checkpointSha: head,
+      ...(head !== session.checkpointSha && { recoveries: 0 }),
+    });
+  });
+
+export const readWork = (db: Database, by: Machine, lease: Lease) =>
+  withLease(db, by, lease, async ({ tx, session }) => {
+    const [found] = await tx
+      .select({ bundle: s.sessionWork.bundle })
+      .from(s.sessionWork)
+      .where(workOf(session));
+    if (!found) throw invalid("Lictory no longer has this work.");
+    return Buffer.from(found.bundle);
+  });
+
+// Where the next attempt finds what the last one saved.
+export async function savedWork(tx: Tx, session: SessionRow) {
+  const [kept] = await tx
+    .select({ head: s.sessionWork.head })
+    .from(s.sessionWork)
+    .where(workOf(session));
+  return kept
+    ? { resumeRef: null, resumeSha: kept.head }
+    : { resumeRef: session.checkpointRef, resumeSha: session.checkpointSha };
+}
+
+// A continuation begins with what the session before it saved: a code host
+// may never have had it.
+export async function inheritWork(
+  tx: Tx,
+  session: SessionRow,
+): Promise<SessionRow> {
+  if (session.generation || !session.parentSessionId) return session;
+  const { organizationId } = session;
+  const [parent] = await tx
+    .select()
+    .from(s.agentSession)
+    .where(own(s.agentSession, organizationId, session.parentSessionId));
+  if (!parent || (!parent.checkpointSha && !parent.checkpointRef))
+    return session;
+  const [kept] = await tx.select().from(s.sessionWork).where(workOf(parent));
+  if (kept)
+    await tx
+      .insert(s.sessionWork)
+      .values({ ...kept, sessionId: session.id })
+      .onConflictDoNothing();
+  return updateSession(tx, session, {
+    baseSha: parent.baseSha,
+    checkpointRef: parent.checkpointRef,
+    checkpointSha: parent.checkpointSha,
+  });
+}
+
+// What the session's branch held when Lictory last looked. Null: nothing to
+// hold on to, or a person sent the session back since, who decides about the
+// branch as it is now.
+export async function lastBranch(
+  tx: Tx,
+  session: SessionRow,
+): Promise<string | null> {
+  if (session.nextReason === "retry" || session.nextReason === "follow_up")
+    return null;
+  const a = s.sessionAttempt;
+  const [last] = await tx
+    .select({
+      sha: sql<
+        string | null
+      >`case when ${a.publication} in ('updated', 'unchanged', 'emptied')
+        then coalesce(${a.headSha}, ${a.startSha}) else ${a.startSha} end`,
+    })
+    .from(a)
+    .where(and(attemptsOf(session), isNotNull(a.startedAt)))
+    .orderBy(desc(a.generation))
+    .limit(1);
+  return last?.sha ?? null;
+}
+
+// Notes what became of an attempt's work. Returns what the session keeps.
+export async function recordPublication(
+  { tx, session, held }: Pick<Held, "tx" | "session" | "held">,
+  input: Pick<
+    z.output<typeof finishRequest>,
+    "publication" | "headSha" | "held"
+  >,
+): Promise<Pick<Partial<SessionRow>, "checkpointSha">> {
+  const { publication = null, headSha = null, held: problem } = input;
+  await saveAttempt(tx, held, {
+    publication: problem ? "kept" : publication,
+    headSha,
+  });
+  if (problem || !publication || publication === "kept") return {};
+  // Its bundle was the only place of that commit.
+  return (await dropWork(tx, session)).length ? { checkpointSha: null } : {};
+}
+
+// ------------------------------------------------------- publish again
+
+// Whether publishing again could bring the code host something it does not
+// have. A failed capture may leave only an older checkpoint: that goes back
+// to the agent.
+export async function mayPublish(tx: Tx | Database, session: SessionRow) {
+  const [latest] = await tx
+    .select({
+      publication: s.sessionAttempt.publication,
+      state: s.sessionAttempt.state,
+    })
+    .from(s.sessionAttempt)
+    .where(and(attemptsOf(session), isNotNull(s.sessionAttempt.publication)))
+    .orderBy(desc(s.sessionAttempt.generation))
+    .limit(1);
+  return latest?.publication === "kept" && latest.state === "completed";
+}
+
+// Brings saved work to the code host again, without the agent.
+export const publishSessionAgain = (
+  db: Database,
+  actor: SessionActor,
+  input: { organizationId: string; sessionId: string },
+) =>
+  writeAndPublish(db, input.organizationId, async (tx, publish) => {
+    const { session } = await steerable(
+      tx,
+      actor,
+      input.organizationId,
+      input.sessionId,
+    );
+    requireStep(agentSession, session.status, "publish");
+    if (!(await mayPublish(tx, session)))
+      throw new DomainError(
+        "conflict",
+        "The code host has the newest work of this session already.",
+        undefined,
+        "invalid_state",
+      );
+    const name = await memberName(tx, actor.userId);
+    const row = await moveSession(
+      tx,
+      session,
+      {
+        status: "queued",
+        nextReason: "publish",
+        recoveries: 0,
+        notBefore: null,
+        error: null,
+        completedAt: null,
+      },
+      {
+        phase: "queued",
+        message: `${name} has the saved work published again.`,
+      },
+      publish,
+    );
+    return { sessionId: row.id, status: row.status };
+  });
+
+// -------------------------------------------------------- the code host
+
+// A short-lived credential for this session's repository only. Held by the
+// machine itself, never by the agent.
+export async function gitCredential(
+  db: Database,
+  by: Machine,
+  lease: Lease,
+  purpose: z.output<typeof gitCredentialRequest>["purpose"],
+): Promise<z.input<typeof gitCredentialResponse>> {
+  const found = await withLease(db, by, lease, async ({ tx, session }) => {
+    if (purpose === "publish" && session.readOnly)
+      throw invalid("This session only reads. It publishes nothing.");
+    return { ...session, ownerId: (await agentOf(tx, session)).ownerId };
+  });
+  // Outside the transaction: the code host may take its time.
+  const workspace = await resolveSessionWorkspace(found!).catch((error) => {
+    throw error instanceof DomainError ? invalid(error.message) : error;
+  });
+  return workspace?.auth ?? null;
+}
+
+// Which of these sessions are over, so that a machine short of room knows
+// whose files may go.
+export const endedSessions = (
+  db: Database,
+  by: Machine,
+  lease: Lease,
+  ids: string[],
+) =>
+  withLease(db, by, lease, async ({ tx, session }) => {
+    if (!ids.length) return [];
+    const rows = await tx
+      .select({ id: s.agentSession.id, status: s.agentSession.status })
+      .from(s.agentSession)
+      .where(
+        and(
+          eq(s.agentSession.organizationId, session.organizationId),
+          inArray(s.agentSession.id, ids),
+        ),
+      );
+    return rows
+      .filter((row) => !agentSession.allows(row.status, "cancel"))
+      .map((row) => row.id);
+  });
+
+// ----------------------------------------------------- the conversation
+
+const CONVERSATION = "session.conversation";
+const conversationOf = (session: SessionRow) =>
+  and(
+    eq(s.sessionConversation.organizationId, session.organizationId),
+    eq(s.sessionConversation.sessionId, session.id),
+  );
+
+// The agent's own files of its conversation, so that a later attempt goes on
+// where this one was. They hold whatever the agent saw. Nobody but the
+// session's next attempt reads them. An empty one takes back the last.
+export const keepConversation = (
+  db: Database,
+  by: Machine,
+  lease: Lease,
+  { inputSeq }: Body<typeof sessionRequest>,
+  archive: Buffer,
+) =>
+  withLease(db, by, lease, async ({ tx, session, held }) => {
+    if (!archive.length) {
+      await tx.delete(s.sessionConversation).where(conversationOf(session));
+      return;
+    }
+    const values = {
+      attemptId: held.id,
+      inputSequence: inputSeq,
+      archive: sealBytes(
+        session.organizationId,
+        CONVERSATION,
+        session.id,
+        archive,
+      ),
+      createdAt: sql`now()`,
+    };
+    await tx
+      .insert(s.sessionConversation)
+      .values({
+        sessionId: session.id,
+        organizationId: session.organizationId,
+        ...values,
+      })
+      .onConflictDoUpdate({
+        target: s.sessionConversation.sessionId,
+        set: values,
+      });
+  });
+
+// Up to where the kept conversation knows what people said. Null: there is
+// none.
+export async function conversationKnows(tx: Tx, session: SessionRow) {
+  const [kept] = await tx
+    .select({ inputSequence: s.sessionConversation.inputSequence })
+    .from(s.sessionConversation)
+    .where(conversationOf(session));
+  return kept?.inputSequence ?? null;
+}
+
+// Empty: nothing is kept.
+export const readConversation = (db: Database, by: Machine, lease: Lease) =>
+  withLease(db, by, lease, async ({ tx, session }) => {
+    const [kept] = await tx
+      .select({ archive: s.sessionConversation.archive })
+      .from(s.sessionConversation)
+      .where(conversationOf(session));
+    if (!kept) return Buffer.alloc(0);
+    try {
+      return openBytes(
+        session.organizationId,
+        CONVERSATION,
+        session.id,
+        kept.archive,
+      );
+    } catch {
+      // Another key, and no way back. The next attempt starts from the log.
+      throw invalid("What was kept cannot be opened with today's key.");
+    }
+  });
+
+// ------------------------------------------------------------ the files
+
+const FILE = "session.file";
+const fileOf = (organizationId: string, sessionId: string, id: string) =>
+  and(
+    own(s.sessionFile, organizationId, id),
+    eq(s.sessionFile.sessionId, sessionId),
+  );
+
+// What the agent of a running session hands to people.
+export const keepFile = (
+  db: Database,
+  by: Machine,
+  lease: Lease,
+  given: string,
+  content: Buffer,
+) =>
+  withLease(db, by, lease, async ({ tx, session }): Promise<JobFile> => {
+    const { organizationId } = session;
+    const f = s.sessionFile;
+    const mine = and(
+      eq(f.organizationId, organizationId),
+      eq(f.sessionId, session.id),
+    );
+    const name = fileName(given);
+    const digest = createHash("sha256").update(content).digest("hex");
+    const [same] = await tx
+      .select({ id: f.id, name: f.name })
+      .from(f)
+      .where(and(mine, eq(f.name, name), eq(f.digest, digest)));
+    if (same) return same;
+    if (!content.length) throw invalid(`${name} is empty.`);
+    if (content.length > MAX_FILE)
+      throw invalid(`Hand over files up to ${MAX_FILE / 2 ** 20} MB each.`);
+    const [all] = await tx
+      .select({
+        n: count(),
+        size: sql<number>`coalesce(sum(${f.size}), 0)::int`,
+      })
+      .from(f)
+      .where(mine);
+    if (
+      all!.n >= MOST_AGENT_FILES ||
+      all!.size + content.length > MAX_AGENT_FILES
+    )
+      throw invalid(
+        `A session keeps up to ${MOST_AGENT_FILES} files and ${MAX_AGENT_FILES / 2 ** 20} MB of its agent.`,
+      );
+    const id = crypto.randomUUID();
+    await tx.insert(f).values({
+      id,
+      organizationId,
+      sessionId: session.id,
+      name,
+      size: content.length,
+      digest,
+      content: sealBytes(organizationId, FILE, id, content),
+    });
+    const eventSequence = await appendEvents(tx, session, [
+      {
+        type: "status",
+        data: {
+          phase: "file",
+          message: `The agent handed over ${name}.`,
+          fileId: id,
+          name,
+          size: content.length,
+          path: filePath(session.id, id),
+        },
+      },
+    ]);
+    await projectSession(
+      tx,
+      await updateSession(tx, session, { eventSequence }),
+    );
+    return { id, name };
+  });
+
+export const openFile = (
+  organizationId: string,
+  file: { id: string; content: Buffer },
+) => openBytes(organizationId, FILE, file.id, file.content);
+
+// For the machine that runs the session.
+export const fileFor = (db: Database, by: Machine, lease: Lease, id: string) =>
+  withLease(db, by, lease, async ({ tx, session }) => {
+    const [found] = await tx
+      .select({ id: s.sessionFile.id, content: s.sessionFile.content })
+      .from(s.sessionFile)
+      .where(fileOf(session.organizationId, session.id, id));
+    if (!found) throw invalid("This session has no such file.");
+    return openFile(session.organizationId, found);
+  });
+
+// What every commit of an attempt says it came from.
+export const trailers = (facts: Record<string, string | null | undefined>) =>
+  Object.entries(facts).flatMap(([name, value]) =>
+    value ? [`${name}: ${value.replace(/\s+/g, " ").trim()}`] : [],
+  );

@@ -1152,3 +1152,110 @@ Delete a saved view: your own personal view, or a view shared with its project (
   "viewId": "2feedcfb-1e1e-474e-a7a4-19145bc6a8ea"
 }
 ```
+
+### `listCodingAgents`
+
+**List coding agents on machines.** Query (read tokens too)
+
+Claude Code, Codex and the other coding agents machines install: how each is updated, the version machines are to have, the vendor's newest, one that was stopped because a machine could not run it, and what each machine has.
+
+| Field            | Type   | Required | Description                                           |
+| ---------------- | ------ | -------- | ----------------------------------------------------- |
+| `organizationId` | string | Yes      | Exact organization id or slug from listOrganizations. |
+
+```json title="listCodingAgents arguments"
+{
+  "organizationId": "acme"
+}
+```
+
+### `getAgentSessionResult`
+
+**Get an agent session's change and files.** Query (read tokens too)
+
+What a session on a machine made: its change against the base branch (each file with its diff, `live` while the agent still works), the files the agent handed over, and whether its newest work still has to be published (`mayPublish`, see [publishAgentSession](/reference/mcp/work-items#publishagentsession)).
+
+| Field            | Type    | Required | Description                                           |
+| ---------------- | ------- | -------- | ----------------------------------------------------- |
+| `organizationId` | string  | Yes      | Exact organization id or slug from listOrganizations. |
+| `sessionId`      | string  | Yes      | Agent session id (see listAgentSessions).             |
+| `patch`          | boolean |          | Also the whole change as a patch for `git am`.        |
+
+```json title="getAgentSessionResult arguments"
+{
+  "organizationId": "acme",
+  "sessionId": "09724085-1664-4183-a554-bacab2816579"
+}
+```
+
+### `publishAgentSession`
+
+**Publish an agent session's saved work again.** Command · no retry key: read before repeating
+
+Bring work the code host did not take to its branch again, without the agent. Publish the saved work again while the agent session is completed (it becomes queued).
+
+| Field            | Type   | Required | Description                                           |
+| ---------------- | ------ | -------- | ----------------------------------------------------- |
+| `organizationId` | string | Yes      | Exact organization id or slug from listOrganizations. |
+| `sessionId`      | string | Yes      | Agent session id (see listAgentSessions).             |
+
+```json title="publishAgentSession arguments"
+{
+  "organizationId": "acme",
+  "sessionId": "09724085-1664-4183-a554-bacab2816579"
+}
+```
+
+### `listModelConnections`
+
+**List model connections.** Query (read tokens too)
+
+Where the organization's agents get their models: provider keys, model servers and signed-in plans, with their models, prices (dollars per million tokens) and what is wrong with each. Includes the caller's own connections; keys are never returned.
+
+| Field            | Type   | Required | Description                                           |
+| ---------------- | ------ | -------- | ----------------------------------------------------- |
+| `organizationId` | string | Yes      | Exact organization id or slug from listOrganizations. |
+
+```json title="listModelConnections arguments"
+{
+  "organizationId": "acme"
+}
+```
+
+### `listBudgets`
+
+**List budgets.** Query (read tokens too)
+
+What agents may spend per UTC day or month, what they have spent of it, and which agents wait because their price is unknown. Administrators see every budget, others those of their own agents.
+
+| Field            | Type   | Required | Description                                           |
+| ---------------- | ------ | -------- | ----------------------------------------------------- |
+| `organizationId` | string | Yes      | Exact organization id or slug from listOrganizations. |
+
+```json title="listBudgets arguments"
+{
+  "organizationId": "acme"
+}
+```
+
+### `getSpend`
+
+**Get spend.** Query (read tokens too)
+
+What agents used on machines: tokens, dollars and calls per day, project, agent, person, model or session, the last 30 days unless a range is given. Calls of unknown price are counted in `unpriced`, never as free. Administrators see everyone's, others what they started and what their own agents used.
+
+| Field            | Type                                                                | Required | Description                                           |
+| ---------------- | ------------------------------------------------------------------- | -------- | ----------------------------------------------------- |
+| `organizationId` | string                                                              | Yes      | Exact organization id or slug from listOrganizations. |
+| `group`          | `"day"`, `"project"`, `"agent"`, `"person"`, `"model"`, `"session"` |          | `session`: the 200 that cost most.                    |
+| `from`           | date                                                                |          | UTC day, YYYY-MM-DD.                                  |
+| `to`             | date                                                                |          | UTC day, YYYY-MM-DD.                                  |
+| `projectId`      | string                                                              |          | Project id (from getWorkspace).                       |
+| `agentId`        | string                                                              |          |                                                       |
+| `sessionId`      | string                                                              |          |                                                       |
+
+```json title="getSpend arguments"
+{
+  "organizationId": "acme"
+}
+```

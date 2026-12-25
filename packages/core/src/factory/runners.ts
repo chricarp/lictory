@@ -15,6 +15,7 @@ import {
 import { isFleet, runnerEntity } from "@lictory/core/factory/entities";
 import {
   LEASE_SECONDS,
+  RUNNER_PROTOCOL,
   REGISTRATION_TOKEN_PREFIX,
   harnessIds,
   RUNNER_CREDENTIAL_PREFIX,
@@ -53,7 +54,8 @@ export async function createRunnerRegistration(
   db: Database,
   userId: string,
   organizationId: string,
-  input: { personal: boolean },
+  // `machine`: for `lictory-machine`, not `lictory-runner`.
+  input: { personal: boolean; machine?: boolean },
   now = new Date(),
 ) {
   return factoryWrite(db, organizationId, async (tx) => {
@@ -70,6 +72,7 @@ export async function createRunnerRegistration(
         id: crypto.randomUUID(),
         organizationId,
         ownerId: input.personal ? userId : null,
+        protocol: input.machine ? 2 : 1,
         tokenHash: hash(token),
         prefix: token.slice(0, REGISTRATION_TOKEN_PREFIX.length + 6),
         createdById: userId,
@@ -84,6 +87,7 @@ export async function createRunnerRegistration(
       target: { type: "runner_registration", id: row!.id, label: row!.prefix },
       detail: {
         personal: input.personal,
+        ...(input.machine && { machine: true }),
         expiresAt: row!.expiresAt.toISOString(),
       },
     });
@@ -105,13 +109,19 @@ const refusals = {
   expired:
     "This registration token expired. Create a new one in Factory → Runners.",
   used: "This registration token was already used to register a runner. Create a new one in Factory → Runners.",
+  program:
+    "This registration token is for the other program: lictory-machine and lictory-runner each need their own. Create a new one in Factory → Runners.",
   creator:
     "The person who created this registration token can no longer add this runner. Create a new one in Factory → Runners.",
 };
 const refused = (why: keyof typeof refusals) =>
   new DomainError("forbidden", refusals[why], undefined, "revoked");
 
-async function registrationOf(db: Database, token: string) {
+export async function registrationOf(
+  db: Database,
+  token: string,
+  protocol: number,
+) {
   if (!token.startsWith(REGISTRATION_TOKEN_PREFIX) || token.length > 200)
     throw refused("unknown");
   const digest = hash(token);
@@ -124,6 +134,7 @@ async function registrationOf(db: Database, token: string) {
     !timingSafeEqual(Buffer.from(registration.tokenHash), Buffer.from(digest))
   )
     throw refused("unknown");
+  if (registration.protocol !== protocol) throw refused("program");
   return registration;
 }
 
@@ -163,7 +174,7 @@ export async function describeRegistration(
   token: string,
   now = new Date(),
 ) {
-  const registration = await registrationOf(db, token);
+  const registration = await registrationOf(db, token, RUNNER_PROTOCOL);
   if (registration.usedAt || registration.expiresAt <= now)
     throw refusal(registration, now);
   await requireCreator(db, registration);
@@ -175,13 +186,18 @@ export async function describeRegistration(
   };
 }
 
-// Exchanges a registration token for a runner credential, once.
-export async function registerRunner(
+// Exchanges a registration token for a credential, once, and creates the
+// runner that has it.
+export async function exchangeToken(
   db: Database,
-  request: z.infer<typeof registerRequest>,
+  token: string,
+  protocol: number,
+  prefix: string,
+  values: Pick<typeof s.runner.$inferInsert, "name"> &
+    Partial<typeof s.runner.$inferInsert>,
   now = new Date(),
 ) {
-  const registration = await registrationOf(db, request.token);
+  const registration = await registrationOf(db, token, protocol);
   return factoryWrite(db, registration.organizationId, async (tx) => {
     // Single use under concurrency: only one exchange claims the token.
     const [claimed] = await tx
@@ -197,27 +213,17 @@ export async function registerRunner(
       .returning();
     if (!claimed) throw refusal(registration, now);
     await requireCreator(tx, claimed);
-    const credential = secretFor(RUNNER_CREDENTIAL_PREFIX);
+    const credential = secretFor(prefix);
     const [row] = await tx
       .insert(s.runner)
       .values({
+        ...values,
         id: crypto.randomUUID(),
         organizationId: claimed.organizationId,
         ownerId: claimed.ownerId,
-        name: request.name,
+        protocol,
         credentialHash: hash(credential),
-        credentialPrefix: credential.slice(
-          0,
-          RUNNER_CREDENTIAL_PREFIX.length + 6,
-        ),
-        os: request.os,
-        arch: request.arch,
-        version: request.version,
-        hostname: request.hostname ?? "",
-        harnesses: request.harnesses,
-        labels: request.labels ?? [],
-        maxSessions: request.maxSessions,
-        isolation: request.isolation,
+        credentialPrefix: credential.slice(0, prefix.length + 6),
         lastSeenAt: now,
         createdById: claimed.createdById,
         registeredAt: now,
@@ -242,21 +248,54 @@ export async function registerRunner(
       },
     });
     return {
-      runnerId: row!.id,
-      organizationId: row!.organizationId,
-      organizationName: await organizationName(tx, row!.organizationId),
-      name: row!.name,
-      personal: Boolean(row!.ownerId),
+      row: row!,
       credential,
+      organizationName: await organizationName(tx, row!.organizationId),
     };
   });
 }
 
+export async function registerRunner(
+  db: Database,
+  request: z.infer<typeof registerRequest>,
+  now = new Date(),
+) {
+  const { row, credential, organizationName } = await exchangeToken(
+    db,
+    request.token,
+    RUNNER_PROTOCOL,
+    RUNNER_CREDENTIAL_PREFIX,
+    {
+      name: request.name,
+      os: request.os,
+      arch: request.arch,
+      version: request.version,
+      hostname: request.hostname ?? "",
+      harnesses: request.harnesses,
+      labels: request.labels ?? [],
+      maxSessions: request.maxSessions,
+      isolation: request.isolation,
+    },
+    now,
+  );
+  return {
+    runnerId: row.id,
+    organizationId: row.organizationId,
+    organizationName,
+    name: row.name,
+    personal: Boolean(row.ownerId),
+    credential,
+  };
+}
+
 // The runner a credential belongs to, while it is not revoked. A personal
 // runner stops working when its owner leaves the organization.
-export async function authenticateRunner(db: Database, secret: string) {
-  if (!secret.startsWith(RUNNER_CREDENTIAL_PREFIX) || secret.length > 200)
-    return null;
+export async function authenticateRunner(
+  db: Database,
+  secret: string,
+  prefix = RUNNER_CREDENTIAL_PREFIX,
+) {
+  if (!secret.startsWith(prefix) || secret.length > 200) return null;
   const digest = hash(secret);
   const [row] = await db
     .select()
@@ -484,6 +523,23 @@ export const revokeSelf = (db: Database, runner: RunnerRow, now = new Date()) =>
     if (current) await endRunner(tx, current, null, now);
   });
 
+// Ends the leases of a machine's attempts. What it still sends counts for
+// nothing, and recovery gives their sessions to another.
+export const endLeases = (
+  tx: Tx,
+  { organizationId, id }: Pick<RunnerRow, "organizationId" | "id">,
+) =>
+  tx
+    .update(s.sessionAttempt)
+    .set({ leaseExpiresAt: sql`now() - interval '1 second'` })
+    .where(
+      and(
+        eq(s.sessionAttempt.organizationId, organizationId),
+        eq(s.sessionAttempt.runnerId, id),
+        inArray(s.sessionAttempt.state, [...activeStatuses]),
+      ),
+    );
+
 async function endRunner(
   tx: Tx,
   current: RunnerRow,
@@ -508,9 +564,12 @@ async function endRunner(
       and(
         eq(s.agentSession.organizationId, organizationId),
         eq(s.agentSession.runnerId, id),
+        // A machine's lease is its attempt's.
+        eq(s.agentSession.generation, 0),
         inArray(s.agentSession.status, [...activeStatuses]),
       ),
     );
+  await endLeases(tx, row!);
   await projectRunner(tx, row!);
   await recordAuditEvent(tx, {
     organizationId,
@@ -649,7 +708,7 @@ export async function claimProbe(db: Database, runner: RunnerRow) {
         select 1 from ${s.agentSession} q
           join ${s.agent} a on a.id = q.agent_id
          where q.organization_id = ${runner.organizationId}
-           and q.status = 'queued'
+           and q.status = 'queued' and q.generation = 0
            and a.archived_at is null
            and (q.requested_runner_id is null or q.requested_runner_id = ${runner.id})
            and (${runner.ownerId}::text is null or a.owner_id = ${runner.ownerId})
@@ -664,7 +723,7 @@ export async function claimProbe(db: Database, runner: RunnerRow) {
                     + make_interval(secs => a.max_work_minutes * 60 - w.worked_seconds))
            from ${s.agentSession} w join ${s.agent} a on a.id = w.agent_id
           where w.organization_id = ${runner.organizationId}
-            and w.status in ('assigned', 'running') and w.waiting_for is null
+            and w.status in ('assigned', 'running') and w.waiting_for is null and w.generation = 0
             and a.kind = 'runner' and a.fleet_agent_id is null)
       ) - now()) * 1000 as due`,
   );

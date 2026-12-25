@@ -480,6 +480,32 @@ Ask a runner agent to work on a task. It is queued until a runner that may run t
 }
 ```
 
+### `startTask`
+
+**Start task.** Command · retry key `mutationId`
+
+Give an agent a task: creates a plain work item, in progress and assigned to you, and starts an agent session on it, together. `prompt` says what to do and becomes the item's description. Use [startAgentSession](/reference/mcp/factory#startagentsession) instead for an item that already exists. Without `projectId` the task goes to the only project the repository serves, or the only project; when there are more, it is refused with their names. Without `repositoryId` the project's default repository is used. Retrying with the same `mutationId` returns the same task.
+
+| Field            | Type           | Required | Description                                                |
+| ---------------- | -------------- | -------- | ---------------------------------------------------------- |
+| `organizationId` | string         | Yes      | Exact organization id or slug from listOrganizations.      |
+| `agentId`        | string         | Yes      | Agent id (see listAgents).                                 |
+| `prompt`         | string         | Yes      | What the agent should do.                                  |
+| `title`          | string         |          | The item's title; omitted: the prompt's first sentence.    |
+| `projectId`      | string or null |          | Project id (from getWorkspace).                            |
+| `repositoryId`   | string or null |          | A connected repository (see listCodeRepositories).         |
+| `baseBranch`     | string or null |          | Branch to start from; omitted: the default branch.         |
+| `mutationId`     | id             |          | A UUID to retry safely: the same id returns the same task. |
+
+```json title="startTask arguments"
+{
+  "organizationId": "acme",
+  "agentId": "c62cefd9-9018-4d1b-aa0f-9381d6549ff6",
+  "prompt": "Implement PAY-142 and open a pull request.",
+  "mutationId": "6f1d2c3b-8a9e-4f70-b1c2-d3e4f5a6b7c8"
+}
+```
+
 ### `sendAgentSessionMessage`
 
 **Send message to agent session.** Command · no retry key: read before repeating

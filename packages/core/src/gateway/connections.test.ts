@@ -1,0 +1,625 @@
+import assert from "node:assert/strict";
+import { after, before, beforeEach, test } from "node:test";
+import { and, eq, sql } from "drizzle-orm";
+import { noEffects, type Surface } from "@lictory/core/capabilities/core";
+import { invoke } from "@lictory/core/capabilities/registry";
+import * as s from "@lictory/core/db/schema";
+import type { Database } from "@lictory/core/domain/service";
+import { stopFactoryListener } from "@lictory/core/factory/signals";
+import { factoryWrite } from "@lictory/core/factory/store";
+import { closeGateway } from "@lictory/core/gateway/calls";
+import { refreshDueConnections } from "@lictory/core/gateway/checks";
+import {
+  forgetFormerMembers,
+  removeModelConnection,
+  requireOwnCredential,
+  setAgentModel,
+  type ModelConnectionView,
+} from "@lictory/core/gateway/connections";
+import {
+  addAgent,
+  addMachine,
+  addShop,
+  claim,
+  keyOf,
+  openDatabase,
+  SECRET,
+  waitOf,
+  type Shop,
+} from "@lictory/core/gateway/gateway.test-helper";
+import { revokeModelAccess } from "@lictory/core/gateway/grant";
+import {
+  bodies,
+  json,
+  openProvider,
+  type Answer,
+} from "@lictory/core/gateway/provider.test-helper";
+import { serveModels } from "@lictory/core/gateway/serve";
+import { endSignIn, reportSignIns } from "@lictory/core/gateway/sign-ins";
+import type { SignInReport } from "@lictory/machine-protocol/sign-ins";
+
+// Connecting models, whose work they serve, and what an attempt gets of
+// them. No AI provider of the installation is configured here: an
+// organization runs its agents with its own connection alone.
+
+let database: Awaited<ReturnType<typeof openDatabase>>;
+let provider: Awaited<ReturnType<typeof openProvider>>;
+let db: Database;
+let shop: Shop;
+// Lists two models, and answers whoever has the key.
+const works: Answer = (seen, response) =>
+  (seen.headers["x-api-key"] !== SECRET
+    ? json(401, {
+        error: { message: `no ${String(seen.headers["x-api-key"])}` },
+      })
+    : seen.path.startsWith("/v1/models")
+      ? json(200, { data: [{ id: "big", display_name: "Big" }, { id: "new" }] })
+      : json(200, bodies["anthropic-messages"]))(seen, response);
+before(async () => {
+  for (const name of Object.keys(process.env))
+    if (/^AI_|(OPENAI|ANTHROPIC|GOOGLE|OPENROUTER|MISTRAL).*KEY/.test(name))
+      Reflect.deleteProperty(process.env, name);
+  database = await openDatabase(process.env.SCHEMA_TEST_DATABASE_URL);
+  db = database.db;
+  provider = await openProvider(works);
+});
+after(async () => {
+  await closeGateway(db);
+  await stopFactoryListener();
+  await provider.close();
+  await database.close();
+});
+beforeEach(async () => {
+  shop = await addShop(db);
+  provider.seen.length = 0;
+  provider.answer = works;
+});
+
+const run = async <T>(
+  name: string,
+  input: object,
+  userId = shop.owner,
+  surface: Surface = "web",
+) =>
+  (await invoke(
+    { db, principal: { userId, surface }, effects: noEffects },
+    name,
+    { organizationId: shop.organizationId, ...input },
+  )) as T;
+type One = { connection: ModelConnectionView };
+const list = async (userId = shop.owner) =>
+  (
+    await run<{ connections: ModelConnectionView[] }>(
+      "listModelConnections",
+      {},
+      userId,
+    )
+  ).connections;
+const company = () => ({
+  name: "Company",
+  personal: false,
+  provider: "anthropic",
+  baseUrl: provider.url,
+  key: SECRET,
+  models: [{ id: "big", price: { input: 3, cachedInput: 0.3, output: 15 } }],
+});
+const plan = { name: "Ada's plan", personal: true, provider: "plan" };
+const connect = async (over: object = {}, userId = shop.owner) =>
+  (await run<One>("connectModel", { ...company(), ...over }, userId))
+    .connection;
+async function rejects(
+  promise: Promise<unknown>,
+  category: string,
+  pattern?: RegExp,
+) {
+  await assert.rejects(promise, (error: unknown) => {
+    const { category: is, message } = error as {
+      category?: string;
+      message: string;
+    };
+    assert.equal(is, category, message);
+    if (pattern) assert.match(message, pattern);
+    return true;
+  });
+}
+const stored = (id: string) =>
+  db
+    .select()
+    .from(s.modelConnection)
+    .where(eq(s.modelConnection.id, id))
+    .then(([row]) => row!);
+const ask = (key: string) =>
+  serveModels(
+    db,
+    new Request("https://lictory.example.test/v1/messages", {
+      method: "POST",
+      headers: { "x-api-key": key, "content-type": "application/json" },
+      body: JSON.stringify({ model: "big", max_tokens: 100 }),
+    }),
+    "anthropic-messages",
+  );
+
+void test("an organization runs an agent with nothing but its own connection", async () => {
+  const connection = await connect();
+  assert.deepEqual(
+    [connection.owner, connection.problem, connection.settings],
+    [
+      null,
+      null,
+      { baseUrl: provider.url, wires: ["anthropic-messages"], hasKey: true },
+    ],
+  );
+  assert.deepEqual(connection.models, [
+    {
+      id: "big",
+      label: null,
+      ownPrice: true,
+      price: { input: 3, cachedInput: 0.3, output: 15 },
+    },
+  ]);
+  // The agent names neither a connection nor a model.
+  const at = await claim(db, shop, await addAgent(db, shop));
+  assert.ok("key" in at.access);
+  assert.deepEqual(
+    { ...at.access, key: "" },
+    {
+      baseUrl: "https://lictory.example.test/api/machine/model",
+      key: "",
+      wires: ["anthropic-messages"],
+      hostsLimited: false,
+      model: "big",
+    },
+  );
+  assert.ok(!JSON.stringify(at.access).includes(SECRET));
+  assert.equal((await ask(keyOf(at.access))).status, 200);
+  await factoryWrite(db, shop.organizationId, (tx) =>
+    revokeModelAccess(tx, at.attemptId),
+  );
+  assert.equal((await ask(keyOf(at.access))).status, 401);
+});
+
+void test("a key goes in and never comes out", async () => {
+  const connection = await connect();
+  const input = { connectionId: connection.id };
+  const said = [
+    connection,
+    await list(),
+    await run("updateModelConnection", { ...input, name: "Renamed" }),
+    await run("checkModelConnection", input),
+    await db.select().from(s.auditEvent),
+    await db.select().from(s.modelConnection),
+  ];
+  assert.ok(!JSON.stringify(said).includes(SECRET));
+  assert.deepEqual(
+    (await list()).map((c) => [c.name, c.settings?.hasKey]),
+    [["Renamed", true]],
+  );
+});
+
+void test("what the provider refuses is not stored, and its reason is plain and without the key", async () => {
+  await assert.rejects(connect({ key: "sk-wrong-key" }), (error: Error) => {
+    assert.match(error.message, /Anthropic did not accept this/);
+    assert.ok(!error.message.includes("sk-wrong-key"));
+    return true;
+  });
+  assert.deepEqual(await list(), []);
+  const { id } = await connect();
+  await assert.rejects(
+    run("updateModelConnection", { connectionId: id, key: "sk-wrong-key" }),
+  );
+  // The old key stays until the provider accepts another.
+  assert.equal((await list())[0]!.problem, null);
+  provider.answer = json(401, { error: { message: "revoked" } });
+  const { connection } = await run<One>("checkModelConnection", {
+    connectionId: id,
+  });
+  assert.match(connection.problem!, /refused/);
+});
+
+void test("connections that stopped working are found without anybody asking", async () => {
+  const { id } = await connect();
+  await db
+    .update(s.modelConnection)
+    .set({ checkedAt: sql`now() - interval '30 days'` })
+    .where(eq(s.modelConnection.id, id));
+  provider.answer = json(401, { error: { message: "revoked" } });
+  const { claimed } = await refreshDueConnections(db, { limit: 10 });
+  assert.equal(claimed, 1);
+  assert.match((await list())[0]!.problem!, /refused/);
+  assert.equal((await refreshDueConnections(db, { limit: 10 })).claimed, 0);
+});
+
+void test("only administrators connect models for the organization, and only people do", async () => {
+  await rejects(connect({}, shop.ada), "forbidden", /administrators/);
+  const { id } = await connect();
+  provider.seen.length = 0;
+  const input = { connectionId: id };
+  for (const [name, over] of [
+    ["updateModelConnection", { name: "Mine now" }],
+    ["checkModelConnection", {}],
+    ["removeModelConnection", {}],
+  ] as const)
+    await rejects(run(name, { ...input, ...over }, shop.ada), "forbidden");
+  const [seen] = await list(shop.ada);
+  assert.deepEqual([seen!.settings, seen!.steps], [null, []]);
+  const stranger = (await addShop(db)).owner;
+  await assert.rejects(list(stranger));
+  await assert.rejects(run("removeModelConnection", input, stranger));
+  for (const surface of ["mcp", "agent"] as const)
+    await assert.rejects(
+      run("connectModel", company(), shop.owner, surface),
+      /person|people|web|Models/i,
+    );
+  assert.deepEqual(provider.seen, []);
+});
+
+void test("a stored key never follows a changed address", async () => {
+  const { id } = await connect();
+  const move = (baseUrl: string, key?: string) =>
+    run<One>("updateModelConnection", { connectionId: id, baseUrl, key });
+  await rejects(
+    move(provider.url.replace("127.0.0.1", "localhost")),
+    "validation",
+    /Enter the key again/,
+  );
+  await rejects(move(`${provider.url}/another-team`), "validation");
+  await move(`${provider.url}/`);
+  await move(provider.url.replace("127.0.0.1", "localhost"), SECRET);
+});
+
+const own = "openai-chat";
+for (const [what, over] of [
+  ["no key where one is needed", { key: undefined }],
+  ["a key with a line break", { key: "sk-a\nb" }],
+  [
+    "a metadata address",
+    {
+      provider: "self-hosted",
+      baseUrl: "http://169.254.169.254/v1",
+      wires: [own],
+    },
+  ],
+  [
+    "the same written as a number",
+    { provider: "self-hosted", baseUrl: "http://2852039166/", wires: [own] },
+  ],
+  [
+    "the same inside IPv6",
+    {
+      provider: "self-hosted",
+      baseUrl: "http://[::ffff:169.254.169.254]/",
+      wires: [own],
+    },
+  ],
+  ["a key in the address", { baseUrl: "https://user:pass@example.test" }],
+  ["a key over plain http", { baseUrl: "http://example.test" }],
+  ["a protocol the provider lacks", { wires: [own] }],
+  ["no address where one is needed", { provider: "azure", baseUrl: null }],
+  [
+    "a Google token sent elsewhere",
+    { provider: "vertex", baseUrl: "https://example.test" },
+  ],
+  [
+    "a personal plan for everyone",
+    {
+      provider: "plan",
+      key: undefined,
+      baseUrl: null,
+      models: [],
+      codingTool: "claude",
+    },
+  ],
+  [
+    "a pasted login of a plan",
+    {
+      ...plan,
+      codingTool: "claude",
+      baseUrl: null,
+      models: [],
+    },
+  ],
+  ["a model twice", { models: [{ id: "a" }, { id: "a" }] }],
+] as const)
+  void test(`connecting refuses ${what}`, async () => {
+    await rejects(connect(over), "validation");
+    assert.deepEqual(provider.seen, []);
+    assert.deepEqual(await list(), []);
+  });
+
+void test("private addresses need the installation's permission, and a person's own never has it", async () => {
+  provider.answer = (seen, response) =>
+    (seen.method === "GET"
+      ? json(200, { data: [] })
+      : json(200, bodies["openai-chat"]))(seen, response);
+  const internal = {
+    provider: "self-hosted",
+    wires: [own],
+    baseUrl: `${provider.url}/v1`,
+  };
+  await connect(internal);
+  provider.seen.length = 0;
+  const personal = { ...internal, personal: true, name: "Own" };
+  await rejects(connect(personal, shop.ada), "validation");
+  // A name that leads there is refused when it is looked up.
+  const named = {
+    ...internal,
+    name: "Named",
+    baseUrl: `http://localhost:${new URL(provider.url).port}/v1`,
+  };
+  await rejects(connect({ ...named, personal: true }, shop.ada), "validation");
+  process.env.MODELS_ALLOW_PRIVATE_NETWORKS = "false";
+  try {
+    await rejects(connect({ ...internal, name: "Again" }), "validation");
+    await rejects(connect(named), "validation");
+  } finally {
+    process.env.MODELS_ALLOW_PRIVATE_NETWORKS = "true";
+  }
+  assert.deepEqual(provider.seen, []);
+});
+
+void test("removal waits for the agents that name it, then forgets the key and frees the name", async () => {
+  const { id } = await connect();
+  const agent = await addAgent(db, shop);
+  const choose = (connectionId: string | null) =>
+    run("setAgentModel", { agentId: agent.id, connectionId, model: null });
+  await choose(id);
+  assert.deepEqual((await list())[0]!.agents, [
+    { id: agent.id, name: agent.name },
+  ]);
+  const at = await claim(db, shop, agent);
+  await rejects(
+    run("removeModelConnection", { connectionId: id }),
+    "conflict",
+    /Forge uses this connection/,
+  );
+  await rejects(connect(), "conflict", /name/);
+  await choose(null);
+  await run("removeModelConnection", { connectionId: id });
+  assert.equal((await stored(id)).secret, null);
+  // Work that still ran on it lost its model at once.
+  assert.equal((await ask(keyOf(at.access))).status, 401);
+  assert.deepEqual(await list(), []);
+  await connect();
+});
+
+void test("an agent and the removal of its connection never both succeed", async () => {
+  for (let i = 0; i < 5; i++) {
+    const { id } = await connect({ name: `C${i}` });
+    const agent = await addAgent(db, shop);
+    await Promise.allSettled([
+      setAgentModel(db, shop.owner, {
+        organizationId: shop.organizationId,
+        agentId: agent.id,
+        connectionId: id,
+        model: "big",
+      }),
+      removeModelConnection(db, shop.owner, {
+        organizationId: shop.organizationId,
+        connectionId: id,
+      }),
+    ]);
+    const using = await db
+      .select()
+      .from(s.agent)
+      .where(eq(s.agent.modelConnectionId, id));
+    assert.equal(using.length, (await stored(id)).removedAt ? 0 : 1);
+  }
+});
+
+void test("an agent gets what fits it, and says what it is missing", async () => {
+  const codex = await addAgent(db, shop, { harness: "codex" });
+  const wait = async (agent: typeof codex) => {
+    const { text, on, until } = waitOf((await claim(db, shop, agent)).access);
+    assert.deepEqual([on, until], ["setup", undefined]);
+    return text;
+  };
+  assert.match(await wait(codex), /Nothing connected has models for Codex/);
+  const { id } = await connect();
+  assert.match(await wait(codex), /Nothing connected has models for Codex/);
+  const claude = await addAgent(db, shop);
+  const choose = (over: object, userId = shop.owner) =>
+    run(
+      "setAgentModel",
+      { agentId: claude.id, connectionId: id, model: "big", ...over },
+      userId,
+    );
+  await rejects(choose({ agentId: codex.id }), "validation", /protocol/);
+  await rejects(choose({ model: "huge" }), "validation", /no model huge/);
+  await rejects(choose({}, shop.ada), "forbidden");
+  const neighbor = await addShop(db);
+  await rejects(
+    choose({ agentId: (await addAgent(db, neighbor)).id }),
+    "not_found",
+  );
+  // With two that fit, a person chooses.
+  await connect({ name: "Spare" });
+  assert.match(await wait(claude), /Company, Spare/);
+  await choose({});
+  assert.ok("key" in (await claim(db, shop, claude)).access === false);
+  const [chosen] = await db
+    .select()
+    .from(s.agent)
+    .where(eq(s.agent.id, claude.id));
+  assert.ok("key" in (await claim(db, shop, chosen!)).access);
+  // It cannot lose the model its agent uses, but it can be turned off.
+  await rejects(
+    run("updateModelConnection", {
+      connectionId: id,
+      models: [{ id: "small" }],
+    }),
+    "conflict",
+    /Forge would stop working/,
+  );
+  await run("updateModelConnection", { connectionId: id, enabled: false });
+  assert.match(await wait(chosen!), /Company is turned off/);
+  await run("updateModelConnection", { connectionId: id, enabled: true });
+  assert.ok("key" in (await claim(db, shop, chosen!)).access);
+});
+
+// ------------------------------------------------------ a person's own
+
+const machineRow = async (id = shop.runnerId) =>
+  (await db.select().from(s.runner).where(eq(s.runner.id, id)))[0]!;
+const says = (connectionId: string, over: Partial<SignInReport> = {}) => ({
+  connectionId,
+  serial: "one",
+  state: "signed_in" as const,
+  account: "ada@example.test",
+  until: null,
+  problem: null,
+  checkedAt: null,
+  ...over,
+});
+const report = async (reports: SignInReport[], runnerId = shop.runnerId) => {
+  const runner = await machineRow(runnerId);
+  return factoryWrite(db, shop.organizationId, (tx) =>
+    reportSignIns(tx, runner, reports),
+  );
+};
+const addPlan = async () => {
+  const { id } = (
+    await run<One>("connectModel", { ...plan, codingTool: "claude" }, shop.ada)
+  ).connection;
+  const agent = await addAgent(db, shop, { ownerId: shop.ada, shared: true });
+  return { id, agent };
+};
+const adas = () => ({ requestedById: shop.ada });
+
+void test("a person's own connection is a name to administrators, and nothing to colleagues", async () => {
+  const { id } = await addPlan();
+  await report([says(id)]);
+  const [seen] = await list();
+  assert.deepEqual(
+    [seen!.name, seen!.owner?.name, seen!.provider, seen!.settings],
+    [plan.name, "Ada", null, null],
+  );
+  assert.deepEqual(seen!.steps, ["sign_out", "remove"]);
+  assert.ok(!JSON.stringify(seen).includes("ada@example.test"));
+  assert.deepEqual(await list(shop.bo), []);
+  const input = { connectionId: id };
+  await rejects(
+    run("updateModelConnection", { ...input, enabled: false }),
+    "forbidden",
+  );
+  await rejects(run("removeModelConnection", input, shop.bo), "not_found");
+  const agent = await addAgent(db, shop);
+  await rejects(
+    run("setAgentModel", { ...input, agentId: agent.id, model: null }),
+    "not_found",
+  );
+  await run("removeModelConnection", input);
+  assert.deepEqual(await list(shop.ada), []);
+});
+
+void test("a plan runs where it is signed in, one session at a time, and only its owner's work", async () => {
+  const { id, agent } = await addPlan();
+  const waits = async (over: object = adas()) => {
+    const at = await claim(db, shop, agent, over);
+    const wait = waitOf(at.access);
+    await db
+      .update(s.sessionAttempt)
+      .set({ state: "failed", endedAt: new Date() })
+      .where(eq(s.sessionAttempt.id, at.attemptId));
+    return wait;
+  };
+  assert.equal((await waits()).on, "sign_in");
+  await report([says(id, { state: "checking" })]);
+  assert.equal((await waits()).on, "sign_in");
+  await report([says(id)]);
+  const first = await claim(db, shop, agent, adas());
+  assert.deepEqual(first.access, {
+    signIn: { connectionId: id, serial: "one" },
+    model: null,
+  });
+  assert.deepEqual(await waits(), {
+    on: "slot",
+    text: `Another session uses ${plan.name} on this machine. A plan does one at a time.`,
+    connectionId: id,
+  });
+  // Another machine is another sign-in.
+  const second = await addMachine(db, shop.organizationId, shop.owner);
+  await report([says(id, { serial: "two" })], second);
+  const there = await claim(db, { ...shop, runnerId: second }, agent, adas());
+  assert.ok("signIn" in there.access && there.access.signIn.serial === "two");
+
+  await db
+    .update(s.sessionAttempt)
+    .set({ state: "completed", endedAt: new Date() })
+    .where(eq(s.sessionAttempt.id, first.attemptId));
+  // Somebody else's work never gets it, nor what a colleague steered.
+  assert.equal((await waits({ requestedById: shop.owner })).on, "setup");
+  assert.match(
+    (await waits({ ...adas(), steeredBy: [shop.bo] })).text,
+    /one person's own connection|Nothing connected/,
+  );
+  await factoryWrite(db, shop.organizationId, (tx) =>
+    endSignIn(tx, shop.organizationId, shop.runnerId, id, "Refused"),
+  );
+  assert.match((await waits()).text, /ended\. Sign in again/);
+  // The machine may not know yet what a session found out.
+  await report([says(id)]);
+  assert.equal((await waits()).on, "sign_in");
+  await report([says(id, { serial: "three" })]);
+  assert.ok("signIn" in (await claim(db, shop, agent, adas())).access);
+});
+
+void test("a machine forgets a sign-in that was ended, and never adds one to another organization's plan", async () => {
+  const { id } = await addPlan();
+  assert.deepEqual(await report([says(id)]), []);
+  await run("signOutModelConnection", { connectionId: id }, shop.ada);
+  assert.equal((await list(shop.ada))[0]!.signIns![0]!.leaving, true);
+  assert.deepEqual(await report([says(id)]), ["one"]);
+  assert.deepEqual(await report([]), []);
+  assert.equal((await list(shop.ada))[0]!.signIns![0]!.state, "none");
+  assert.deepEqual(await report([says(id, { serial: "new" })]), []);
+  const neighbor = await addShop(db);
+  const theirs = await machineRow(neighbor.runnerId);
+  assert.deepEqual(
+    await factoryWrite(db, neighbor.organizationId, (tx) =>
+      reportSignIns(tx, theirs, [says(id, { serial: "x" })]),
+    ),
+    ["x"],
+  );
+  await run("removeModelConnection", { connectionId: id }, shop.ada);
+  assert.deepEqual(await report([says(id, { serial: "new" })]), ["new"]);
+});
+
+void test("nobody else directs work that runs on a person's own connection", async () => {
+  const { id, agent } = await addPlan();
+  await report([says(id)]);
+  const at = await claim(db, shop, agent, adas());
+  assert.ok("signIn" in at.access);
+  const steer = (userId: string) =>
+    db.transaction((tx) =>
+      requireOwnCredential(
+        tx,
+        {
+          id: at.sessionId,
+          organizationId: shop.organizationId,
+          agentId: agent.id,
+        },
+        userId,
+      ),
+    );
+  await steer(shop.ada);
+  await rejects(steer(shop.bo), "conflict", /one person's own connection/);
+  await rejects(steer(shop.owner), "conflict");
+});
+
+void test("a person's own connection ends with their membership", async () => {
+  const { id, agent } = await addPlan();
+  await report([says(id)]);
+  assert.equal(await forgetFormerMembers(db, { limit: 10 }), 0);
+  await db
+    .delete(s.member)
+    .where(
+      and(
+        eq(s.member.userId, shop.ada),
+        eq(s.member.organizationId, shop.organizationId),
+      ),
+    );
+  assert.equal(await forgetFormerMembers(db, { limit: 10 }), 1);
+  assert.ok((await stored(id)).removedAt);
+  assert.ok("wait" in (await claim(db, shop, agent, adas())).access);
+  assert.deepEqual(await report([says(id)]), ["one"]);
+});

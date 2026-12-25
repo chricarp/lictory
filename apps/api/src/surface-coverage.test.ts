@@ -31,6 +31,8 @@ const routeFiles = [
   "routes/events.ts",
   "routes/admin.ts",
   "routes/runner.ts",
+  "routes/machine.ts",
+  "routes/model-gateway.ts",
   "routes/code.ts",
   "routes/slack.ts",
 ].map((file) => join(api, file));

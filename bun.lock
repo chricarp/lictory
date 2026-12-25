@@ -47,6 +47,7 @@
       "dependencies": {
         "@hono/node-server": "2.1.11",
         "@lictory/core": "workspace:*",
+        "@lictory/machine-protocol": "workspace:*",
         "@lictory/zero": "workspace:*",
         "@rocicorp/zero": "1.13.0",
         "better-auth": "^1.7.31",
@@ -98,6 +99,15 @@
       "devDependencies": {
         "@types/mdx": "2.0.14",
         "wrangler": "4.173.1",
+      },
+    },
+    "apps/machine": {
+      "name": "@lictory/machine",
+      "version": "0.1.0",
+      "dependencies": {
+        "@lictory/machine-protocol": "workspace:*",
+        "ws": "8.23.1",
+        "zod": "^4.6.7",
       },
     },
     "apps/marketing": {
@@ -204,6 +214,7 @@
         "@firecrawl/anydoc": "^0.2.4",
         "@hocuspocus/common": "4.10.0",
         "@hocuspocus/server": "4.10.0",
+        "@lictory/machine-protocol": "workspace:*",
         "@noble/hashes": "2.0.1",
         "@opentelemetry/api-logs": "^0.222.0",
         "@opentelemetry/exporter-logs-otlp-http": "^0.222.0",
@@ -243,6 +254,13 @@
       "devDependencies": {
         "@hocuspocus/provider": "4.10.0",
         "fast-check": "^4.11.0",
+      },
+    },
+    "packages/machine-protocol": {
+      "name": "@lictory/machine-protocol",
+      "version": "0.0.0",
+      "dependencies": {
+        "zod": "^4.6.7",
       },
     },
     "packages/ui": {
@@ -725,6 +743,10 @@
     "@lictory/desktop": ["@lictory/desktop@workspace:apps/desktop"],
 
     "@lictory/docs": ["@lictory/docs@workspace:apps/docs"],
+
+    "@lictory/machine": ["@lictory/machine@workspace:apps/machine"],
+
+    "@lictory/machine-protocol": ["@lictory/machine-protocol@workspace:packages/machine-protocol"],
 
     "@lictory/marketing": ["@lictory/marketing@workspace:apps/marketing"],
 

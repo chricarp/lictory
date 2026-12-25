@@ -585,6 +585,14 @@ export const agentSession = stateMachine({
       automatic: true,
       refused: "This session is not held by a runner.",
     },
+    // Only for a machine that came back with the work nobody took over.
+    readopt: {
+      does: "Go on where its machine came back",
+      from: ["queued", "waiting"],
+      to: ["assigned", "running", "waiting"],
+      automatic: true,
+      refused: "Another machine has this session, or it is over.",
+    },
     overrun: {
       does: "Fail after working longer than its agent allows",
       from: ["assigned", "running"],
@@ -633,6 +641,13 @@ export const agentSession = stateMachine({
           ? "A completed session is history. Continue it in a new session instead."
           : "Only a failed or canceled session can be retried.",
     },
+    publish: {
+      does: "Publish the saved work again",
+      from: ["completed"],
+      to: "queued",
+      refused:
+        "Only work that is done and that the code host does not have can be published again. Retry a session that failed.",
+    },
     // The parent stays as it is: a new session, on its branch, carries on.
     continue: {
       does: "Continue in a new session on the same branch",
@@ -641,6 +656,40 @@ export const agentSession = stateMachine({
         state === "failed" || state === "canceled"
           ? "Only a completed session can be continued. Retry this one."
           : "Only a completed session can be continued. Message it while it is active.",
+    },
+  },
+});
+
+// What an administrator has a machine of the Factory do. Revoking it ends its
+// credential and is not a state.
+export const machine = stateMachine({
+  name: "machine",
+  states: {
+    active: "Takes sessions.",
+    draining: "Finishes what it has and takes nothing new.",
+    quarantined: "Lost what it had. Nothing it sends counts.",
+  },
+  steps: {
+    drain: {
+      does: "Drain",
+      from: ["active"],
+      to: "draining",
+      idempotent: true,
+      refused: "This machine is out of service. Put it back in service first.",
+    },
+    resume: {
+      does: "Put back in service",
+      from: ["draining", "quarantined"],
+      to: "active",
+      idempotent: true,
+      refused: "This machine is in service.",
+    },
+    quarantine: {
+      does: "Take out of service at once",
+      from: ["active", "draining"],
+      to: "quarantined",
+      idempotent: true,
+      refused: "This machine is out of service.",
     },
   },
 });
@@ -671,6 +720,13 @@ export const agentApproval = stateMachine({
       to: "expired",
       automatic: true,
       refused: "This request was already answered.",
+    },
+    reopen: {
+      does: "Ask again when the answer did not reach the agent",
+      from: ["approved", "denied", "answered"],
+      to: "pending",
+      automatic: true,
+      refused: "Nobody answered this request.",
     },
   },
 });
@@ -988,6 +1044,16 @@ export const statusColumns: Record<string, AnyStateMachine | StatusOwner> = {
     owner: "intelligence/chat/runs.ts",
   },
   agent_session_status: declared(agentSession),
+  "session_attempt.state": {
+    moves: "job",
+    owner:
+      "claimed, reported and ended in factory/machines, fenced by its lease",
+  },
+  "runner.state": declared(machine),
+  "machine_sign_in.state": {
+    moves: "consequence",
+    owner: "what a machine reports of its sign-ins, in gateway/sign-ins.ts",
+  },
   agent_approval_status: declared(agentApproval),
   slack_installation_status: {
     moves: "consequence",

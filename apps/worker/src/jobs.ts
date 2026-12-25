@@ -20,7 +20,15 @@ import { slackChatProvider } from "@lictory/core/channels/slack/provider";
 import { processAgentEventDeliveries } from "@lictory/core/agent-events/delivery";
 import { purgeAgentEvents } from "@lictory/core/agent-events/feed";
 import { processResponsibilities } from "@lictory/core/factory/responsibilities";
+import {
+  keepParkedClaims,
+  recoverLostAttempts,
+} from "@lictory/core/factory/machines/recovery";
+import { lookForVersions } from "@lictory/core/factory/machines/versions";
 import { refreshDueConnectors } from "@lictory/core/connectors/connectors";
+import { recoverCalls } from "@lictory/core/gateway/budgets";
+import { refreshDueConnections } from "@lictory/core/gateway/checks";
+import { forgetFormerMembers } from "@lictory/core/gateway/connections";
 import { dueWork, type DueKey } from "@lictory/core/jobs/due";
 import type { Job } from "@lictory/worker/supervisor";
 
@@ -102,6 +110,12 @@ const AGENT_EVENT_PURGE_MS = 60 * 60_000;
 // Leases last 90 seconds; checking twice a minute bounds the delay.
 const FACTORY_LEASE_INTERVAL_MS = 30_000;
 const FACTORY_LEASE_BATCH = 20;
+// Machines' leases last 90 seconds.
+const MACHINES_INTERVAL_MS = 15_000;
+const MACHINES_BATCH = 50;
+// A tool's versions are looked up every few hours; a new machine waits for
+// the first answer.
+const CODING_AGENTS_INTERVAL_MS = 60_000;
 // Code host webhooks and writes are woken by their signal; polling picks up
 // retries. Reconciliation runs often but only reads repositories that are
 // due (every ten minutes each, at once after a link).
@@ -120,6 +134,11 @@ const RESPONSIBILITIES_INTERVAL_MS = 15_000;
 // ten minutes spreads them out.
 const CONNECTOR_INTERVAL_MS = 10 * 60_000;
 const CONNECTOR_BATCH = 5;
+// Model connections are asked every six hours, or five minutes while one is
+// broken. A call's hold ends two minutes after its server died.
+const MODELS_INTERVAL_MS = 60_000;
+const MODEL_CALL_BATCH = 100;
+const MODEL_CONNECTION_BATCH = 5;
 
 export function workerJobs(
   db: Database,
@@ -379,6 +398,29 @@ export function workerJobs(
       },
     },
     {
+      // Machines (docs/internals/factory.md#machines): sessions whose machine
+      // went silent go back to the queue, and sessions that wait for a person
+      // without a machine keep their claim.
+      name: "machines",
+      due: due("machines"),
+      intervalMs: MACHINES_INTERVAL_MS,
+      async run() {
+        const recovered = await recoverLostAttempts(db, MACHINES_BATCH);
+        await keepParkedClaims(db);
+        return { more: recovered === MACHINES_BATCH, counts: { recovered } };
+      },
+    },
+    {
+      // The versions of the coding agents machines run, asked from their
+      // registry.
+      name: "coding-agents",
+      due: due("coding-agents"),
+      intervalMs: CODING_AGENTS_INTERVAL_MS,
+      async run() {
+        return { counts: { checked: await lookForVersions(db) } };
+      },
+    },
+    {
       // Slack sync (docs/internals/channels.md#slack): stored Events API
       // deliveries in, queued Lictory messages out, then bounded imports.
       name: "slack",
@@ -432,6 +474,35 @@ export function workerJobs(
         return {
           more: counts.claimed === CONNECTOR_BATCH && !stopping.aborted,
           counts,
+        };
+      },
+    },
+    {
+      // Models (docs/internals/models-and-money.md): calls whose server died
+      // are written down, old answers of providers are asked for again, and
+      // the keys of people who left are forgotten.
+      name: "models",
+      intervalMs: MODELS_INTERVAL_MS,
+      async run({ stopping }) {
+        const recovered = await recoverCalls(db, { limit: MODEL_CALL_BATCH });
+        const forgotten = await forgetFormerMembers(db, {
+          limit: MODEL_CONNECTION_BATCH,
+        });
+        const checked = stopping.aborted
+          ? { claimed: 0, failed: 0 }
+          : await refreshDueConnections(db, { limit: MODEL_CONNECTION_BATCH });
+        return {
+          more:
+            (recovered === MODEL_CALL_BATCH ||
+              forgotten === MODEL_CONNECTION_BATCH ||
+              checked.claimed === MODEL_CONNECTION_BATCH) &&
+            !stopping.aborted,
+          counts: {
+            recovered,
+            forgotten,
+            checked: checked.claimed,
+            checkFailures: checked.failed,
+          },
         };
       },
     },

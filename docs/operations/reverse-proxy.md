@@ -63,8 +63,9 @@ Requirements for the proxy in front:
   (at least for `/api/` and `/relay/`).
 - **Timeouts.** At least 300 s for reading responses and for idle
   connections: WebSockets stay open, AI streams can take minutes.
-- **Bodies.** Allow 12 MB request bodies; the gateway enforces the exact
-  per-route limits (2 MB by default, 10 MB for file relays).
+- **Bodies.** Allow 52 MB request bodies; the gateway enforces the exact
+  per-route limits (2 MB by default, 34 MB for model calls, 51 MB for the work
+  machines bring back).
 - **Client address.** Append the connecting client to `X-Forwarded-For`, or
   overwrite it. Set `CADDY_TRUSTED_PROXIES` to the address(es) your proxy
   connects from as the gateway sees them, and include any further proxy hop
@@ -110,7 +111,7 @@ server {
     ssl_certificate     /etc/nginx/tls/lictory.example.com.crt;  # your CA's certificate chain
     ssl_certificate_key /etc/nginx/tls/lictory.example.com.key;
 
-    client_max_body_size 12m;
+    client_max_body_size 52m;
 
     location / {
         proxy_pass http://lictory;

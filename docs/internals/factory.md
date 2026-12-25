@@ -590,6 +590,52 @@ Hosted sessions record each model step's tokens the same way. The session's
 summary shows the runs' sum; `getAgentUsage` sums an agent's sessions of the
 last 7 days.
 
+## Machines
+
+`lictory-machine` (`apps/machine/`) is the second kind of runner: it speaks
+the machine protocol (`packages/machine-protocol/`, routes under
+`/api/machine/v1`) and keeps a session alive across machines. The server side
+is `packages/core/src/factory/machines/`. A machine is a `runner` row with
+`protocol` 2 and enrolls with a registration made for machines; neither
+program takes the other's token or credential.
+
+- **A session is the work, an attempt is one machine working on it**
+  (`session_attempt`). Once a machine began a session (`generation` > 0) only
+  machines run it: its saved work and the numbering of its log are kept where
+  runners of the first protocol do not look. Their claim, lease recovery and
+  time limit leave such sessions alone.
+- **A lost attempt is not the end of its lease's story.** A machine that comes
+  back gets its attempt again while nobody else began, with the same token for
+  its agent. Only a newer attempt, a person who started the session anew, or
+  quarantine takes that away. While no API process could hear machines
+  (`machine_presence`), and for one lease after, silence counts for nothing.
+- **What passes by itself is waited for and never counts against a session**:
+  a code host or provider that is away, a restart, a full budget. Only losses
+  nobody can explain do, and more than three in a row stop it. The reason is
+  in `waiting_for`, so a queued session never waits silently. A plan that is
+  not signed in on one machine is no reason to keep the session from another.
+- **A session that waits for a person needs no machine.** The machine saves
+  the work and gives the session back (`parked_at`); the answer queues it
+  ahead of new ones, anywhere. A message sent while the agent asks something
+  stays behind the answer, because some agents drop their question for it.
+- **A permission is granted once.** An answer the agent never heard carries
+  over, and only to exactly the same request, if whoever gave it still may.
+- **Work the code host does not take is kept here** (`session_work`), and the
+  next attempt starts from it. Publishing it again needs no agent and no
+  model. Conversations and files are encrypted with the organization's key and
+  reach only the session's next attempt and, for files, its readers.
+- **Lock order**: organization (shared), work item and claim, session, agent,
+  attempt, machine. A heartbeat takes the machine first and then its
+  attempts, so nothing that holds an attempt may wait for the machine. A claim
+  that has the machine already skips locked agents instead of waiting.
+- **Lictory chooses the version of each coding agent.** A version no machine
+  of the organization ran goes to one machine first. The others follow when a
+  session there ended well, or after an hour. An agent that never begins with
+  a new version blames the version, not the session.
+
+The worker's `machines` job takes back what silent machines had and keeps the
+claims of parked sessions; `coding-agents` asks the npm registry for versions.
+
 ## Credential brokering and the workspace
 
 Model keys and code host credentials never live on a runner.

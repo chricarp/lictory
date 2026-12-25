@@ -42,6 +42,9 @@ export const harnessIds = [
   "codex",
   "opencode",
   "gemini",
+  // On a machine only.
+  "copilot",
+  "pi",
   "lictory",
 ] as const;
 export type HarnessId = (typeof harnessIds)[number];
@@ -50,6 +53,8 @@ export const harnessLabels: Record<HarnessId, string> = {
   codex: "Codex",
   opencode: "OpenCode",
   gemini: "Gemini CLI",
+  copilot: "GitHub Copilot",
+  pi: "Pi",
   lictory: "Lictory (built in)",
 };
 

@@ -101,6 +101,12 @@ export type SessionWorkspaceResolver = {
       repositoryUrl: string | null;
     },
   ): Promise<string | null>;
+  // That repository, when Lictory has a credential for it and so can push
+  // there. Null: only an address.
+  known(
+    tx: Tx,
+    session: Parameters<SessionWorkspaceResolver["address"]>[1],
+  ): Promise<{ id: string; defaultBranch: string } | null>;
 };
 
 const explicitRepository: SessionWorkspaceResolver = {
@@ -114,6 +120,7 @@ const explicitRepository: SessionWorkspaceResolver = {
         }
       : null,
   address: async (_tx, session) => session.repositoryUrl,
+  known: async () => null,
 };
 let workspaceResolver: SessionWorkspaceResolver = explicitRepository;
 
@@ -134,6 +141,9 @@ export function sessionRepositoryAddress(
 ) {
   return workspaceResolver.address(...input);
 }
+export const knownSessionRepository = (
+  ...input: Parameters<SessionWorkspaceResolver["known"]>
+) => workspaceResolver.known(...input);
 
 // A repository a person names in their own words when they ask an agent
 // (`@forge fix the retry in acme/payments`): the Code module says which of

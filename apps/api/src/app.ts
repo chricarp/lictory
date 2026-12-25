@@ -18,6 +18,8 @@ import { intelligenceRoutes } from "@lictory/api/routes/intelligence";
 import { documentRoutes, relayRoutes } from "@lictory/api/routes/public";
 import { DEFAULT_BODY_LIMIT, webRoutes } from "@lictory/api/routes/web";
 import { adminRoutes } from "@lictory/api/routes/admin";
+import { machineRoutes } from "@lictory/api/routes/machine";
+import { modelGatewayRoutes } from "@lictory/api/routes/model-gateway";
 import { runnerRoutes } from "@lictory/api/routes/runner";
 import { codeWebhookRoutes } from "@lictory/api/routes/code";
 import { slackRoutes } from "@lictory/api/routes/slack";
@@ -219,6 +221,10 @@ export function createApp(options: { draining?: () => boolean } = {}) {
 
   // The runner protocol: bearer runner credentials, its own body limits.
   app.route("/", runnerRoutes());
+  // The machine protocol: a machine's own credential, its own body limits.
+  app.route("/", machineRoutes());
+  // The model gateway: the attempt's own key, its own body limit.
+  app.route("/", modelGatewayRoutes());
   // Code host webhooks: their own body limit, signature authentication.
   app.route("/", codeWebhookRoutes());
   // Slack's Events API, interactivity and OAuth redirect: signed by Slack.

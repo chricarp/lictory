@@ -1,0 +1,269 @@
+// A scripted agent in the place of Claude Code: it speaks what the Claude
+// Agent SDK speaks with that program. It does what the ```steps block of its
+// prompt says, so drills decide what "the agent" does while everything around
+// it is real.
+import { execFileSync, spawnSync } from "node:child_process";
+import { randomUUID } from "node:crypto";
+import {
+  existsSync,
+  mkdirSync,
+  readFileSync,
+  writeFileSync,
+} from "node:fs";
+import { join } from "node:path";
+import { createInterface } from "node:readline";
+import { setTimeout as sleep } from "node:timers/promises";
+
+const args = process.argv.slice(2);
+if (args.includes("--version")) {
+  console.log("1.0.0 (scripted)");
+  process.exit(0);
+}
+if (args[0] === "auth") {
+  console.log(JSON.stringify({ loggedIn: true, authMethod: "scripted" }));
+  process.exit(0);
+}
+const option = (name) => {
+  const at = args.findIndex((a) => a === name || a.startsWith(`${name}=`));
+  if (at < 0) return null;
+  return args[at] === name ? args[at + 1] : args[at].slice(name.length + 1);
+};
+const sessionId =
+  option("--resume") ?? option("--session-id") ?? randomUUID();
+const model = option("--model") ?? process.env.ANTHROPIC_DEFAULT_OPUS_MODEL;
+const servers = JSON.parse(option("--mcp-config") ?? "{}").mcpServers ?? {};
+// It remembers its sessions in the folder the real one has for them.
+const memory = join(process.env.HOME, ".claude/projects/scripted");
+const file = join(memory, `${sessionId}.json`);
+const heard = existsSync(file) ? JSON.parse(readFileSync(file, "utf8")) : [];
+
+const send = (message) =>
+  process.stdout.write(
+    `${JSON.stringify({ session_id: sessionId, uuid: randomUUID(), parent_tool_use_id: null, ...message })}\n`,
+  );
+const asked = new Map();
+let canceled = false;
+const ask = (request) =>
+  new Promise((resolve) => {
+    const request_id = randomUUID();
+    asked.set(request_id, resolve);
+    process.stdout.write(
+      `${JSON.stringify({ type: "control_request", request_id, request })}\n`,
+    );
+  });
+const usage = { input_tokens: 0, output_tokens: 0 };
+const assistant = (content) =>
+  send({
+    type: "assistant",
+    message: {
+      id: `msg_${randomUUID()}`,
+      type: "message",
+      role: "assistant",
+      model,
+      content: [content],
+      stop_reason: null,
+      stop_sequence: null,
+      usage,
+    },
+  });
+const say = (text) => assistant({ type: "text", text });
+
+// One call to an MCP server the engine gives this agent.
+async function use(server, name, input) {
+  const { url, headers } = servers[server] ?? {};
+  if (!url) throw new Error(`The engine offers no tools of ${server}.`);
+  const answer = await fetch(url, {
+    method: "POST",
+    headers: {
+      "content-type": "application/json",
+      accept: "application/json, text/event-stream",
+      ...headers,
+    },
+    body: JSON.stringify({
+      jsonrpc: "2.0",
+      id: 1,
+      method: "tools/call",
+      params: { name, arguments: input },
+    }),
+  });
+  return answer.text();
+}
+
+// One call to the model through the gateway. Gives up over it after a few
+// tries, as coding agents do.
+async function think() {
+  for (let tries = 1; ; tries++) {
+    const answer = await fetch(
+      `${process.env.ANTHROPIC_BASE_URL}/v1/messages`,
+      {
+        method: "POST",
+        headers: {
+          authorization: `Bearer ${process.env.ANTHROPIC_AUTH_TOKEN}`,
+          "anthropic-version": "2023-06-01",
+          "content-type": "application/json",
+        },
+        body: JSON.stringify({
+          model,
+          max_tokens: 100,
+          messages: [{ role: "user", content: "Think." }],
+        }),
+      },
+    ).catch((error) => ({ ok: false, status: 0, text: () => error.message }));
+    const text = await answer.text();
+    if (answer.ok) return JSON.parse(text).content[0].text;
+    if (tries === 5 || answer.status === 402)
+      throw new Error(`API Error: ${answer.status} ${text}`);
+    await sleep(500 * tries);
+  }
+}
+
+// A command that needs a person's word.
+async function permitted(command) {
+  const id = `toolu_${randomUUID()}`;
+  const input = { command };
+  assistant({ type: "tool_use", id, name: "Bash", input });
+  const { behavior } = await ask({
+    subtype: "can_use_tool",
+    tool_name: "Bash",
+    input,
+    tool_use_id: id,
+    permission_suggestions: [],
+  });
+  const allowed = behavior === "allow";
+  const output = allowed
+    ? execFileSync("sh", ["-c", command], { encoding: "utf8" })
+    : "Nothing ran.";
+  send({
+    type: "user",
+    message: {
+      role: "user",
+      content: [
+        {
+          type: "tool_result",
+          tool_use_id: id,
+          content: output || "(no output)",
+          is_error: !allowed,
+        },
+      ],
+    },
+  });
+}
+
+async function turn(prompt) {
+  const steps = (text) =>
+    [...text.matchAll(/```steps\n([\s\S]*?)\n```/g)].at(-1);
+  // Told only to go on, it does again what it remembers.
+  const block =
+    steps(prompt) ??
+    (/continue\.(\s|<|$)/i.test(prompt) ? steps(heard.join("\n")) : null);
+  heard.push(prompt);
+  mkdirSync(memory, { recursive: true });
+  writeFileSync(file, JSON.stringify(heard));
+  if (!block) return say(`Heard: ${prompt.trim().slice(-200)}`);
+  // `{attempt}` tells apart what different attempts wrote.
+  const attempt = process.env.LICTORY_ATTEMPT ?? "none";
+  for (const step of JSON.parse(block[1])) {
+    if (canceled) return;
+    if (step.say) say(step.say);
+    if (step.model) say(await think());
+    if (step.write && !(step.once && existsSync(step.write)))
+      writeFileSync(step.write, step.text.replaceAll("{attempt}", attempt));
+    if (step.commit) {
+      execFileSync("git", ["add", "--all"]);
+      if (execFileSync("git", ["status", "--porcelain"]).length)
+        execFileSync("git", ["commit", "--quiet", "--message", step.commit]);
+    }
+    if (step.run) {
+      const { stdout, stderr } = spawnSync("sh", ["-c", step.run], {
+        encoding: "utf8",
+        timeout: 10_000,
+      });
+      say(`${stdout}${stderr}`);
+    }
+    // `{ use: "lictory", tool: "getAgentSession", with: {…} }`
+    if (step.use)
+      say(`${step.tool}: ${await use(step.use, step.tool, step.with ?? {})}`);
+    // Waits for a file the drill makes.
+    if (step.hold)
+      while (!existsSync(step.hold) && !canceled) await sleep(50);
+    if (step.request) await permitted(step.request);
+  }
+}
+
+const result = (more) =>
+  send({
+    type: "result",
+    duration_ms: 1,
+    duration_api_ms: 1,
+    num_turns: 1,
+    total_cost_usd: 0,
+    usage,
+    modelUsage: {},
+    permission_denials: [],
+    ...more,
+  });
+async function work(prompt) {
+  canceled = false;
+  send({
+    type: "system",
+    subtype: "init",
+    apiKeySource: "none",
+    claude_code_version: "1.0.0",
+    cwd: process.cwd(),
+    tools: ["Bash"],
+    mcp_servers: Object.keys(servers).map((name) => ({
+      name,
+      status: "connected",
+    })),
+    model,
+    permissionMode: "default",
+    slash_commands: [],
+    output_style: "default",
+    skills: [],
+    plugins: [],
+  });
+  try {
+    await turn(prompt);
+    if (canceled)
+      result({ subtype: "error_during_execution", is_error: true, errors: [] });
+    else result({ subtype: "success", is_error: false, result: "Done." });
+  } catch (error) {
+    say(error.message);
+    result({ subtype: "success", is_error: true, result: error.message });
+  }
+}
+
+let working = Promise.resolve();
+createInterface({ input: process.stdin })
+  .on("line", (line) => {
+    const message = JSON.parse(line);
+    if (message.type === "control_response") {
+      const { request_id, response } = message.response;
+      asked.get(request_id)?.(response ?? {});
+    } else if (message.type === "control_request") {
+      const { request_id, request } = message;
+      if (request.subtype === "interrupt") canceled = true;
+      const response =
+        request.subtype === "initialize"
+          ? {
+              commands: [],
+              agents: [],
+              models: [],
+              account: {},
+              output_style: "default",
+              available_output_styles: ["default"],
+            }
+          : {};
+      process.stdout.write(
+        `${JSON.stringify({ type: "control_response", response: { subtype: "success", request_id, response } })}\n`,
+      );
+    } else if (message.type === "user") {
+      const { content } = message.message;
+      const text =
+        typeof content === "string"
+          ? content
+          : content.map((part) => part.text ?? "").join("\n");
+      working = working.then(() => work(text));
+    }
+  })
+  .on("close", () => process.exit(0));

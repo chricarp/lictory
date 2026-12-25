@@ -729,7 +729,11 @@ export async function sessionRepository(
   const id = await chooseSessionRepository(db, session);
   if (!id) return null;
   const [row] = await db
-    .select({ id: s.codeRepository.id, cloneUrl: s.codeRepository.cloneUrl })
+    .select({
+      id: s.codeRepository.id,
+      cloneUrl: s.codeRepository.cloneUrl,
+      defaultBranch: s.codeRepository.defaultBranch,
+    })
     .from(s.codeRepository)
     .where(
       and(

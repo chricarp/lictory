@@ -180,6 +180,16 @@ const entities: { table: PgTable; omit?: string[] }[] = [
   { table: s.agentSessionEvent },
   { table: s.agentSessionInput },
   { table: s.agentApproval },
+  // Machines and models: attempts without their lease, changes, what models
+  // used and may cost, and connections without their keys. Commits a code
+  // host did not take, conversations and files are encrypted or binary, and
+  // stay with their session.
+  { table: s.sessionAttempt, omit: ["leaseHash"] },
+  { table: s.sessionChange },
+  { table: s.codingAgentVersion },
+  { table: s.modelConnection, omit: ["secret"] },
+  { table: s.budget },
+  { table: s.usageRecord },
   { table: s.invitation },
   { table: s.configurationAudit },
   { table: s.auditEvent },

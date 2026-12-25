@@ -33,6 +33,10 @@
     "packages/ui": {
       "project": ["src/**/*.{ts,tsx}"],
     },
+    "packages/machine-protocol": {
+      "entry": ["src/*.ts"],
+      "project": ["src/**/*.ts"],
+    },
     "packages/zero": {
       "entry": ["src/*.ts"],
       "project": ["src/**/*.ts"],
