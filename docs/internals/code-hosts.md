@@ -348,6 +348,13 @@ read it, so no surface says "No reviews" beside a recorded approval. When
 every approval is an agent's, the merge box says that no person has
 reviewed the code.
 
+An organization may require independent approval of agent work. It defaults
+off to preserve solo work and projects using a reviewer agent. Both approval
+and merge exclude the people who started or steered the agent. Merging needs
+a current independent human review in Lictory, even if the host says approved.
+Check again before sending a queued merge. Autopilot acts for its policy
+administrator and waits for that review.
+
 The Definition of Done counts, per pull request, approvals of the head
 commit from reviews recorded in Lictory (agent and person) and from the
 host's approving logins (mapped to the people who set them as their login).

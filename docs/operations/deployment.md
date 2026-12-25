@@ -530,6 +530,10 @@ several replicas depends on whether its state lives in PostgreSQL:
   process, so each replica allows a token or runner its full rate. Each replica LISTENs for presence and inbox signals, so an
   `/api/events` stream on one replica receives events caused by writes on
   another. Streams end after four minutes and reconnect to any replica.
+  For live workspaces and plan sign-in, set `LICTORY_MACHINE_TUNNELS` on
+  every machine to a comma-separated list of the direct URLs of all API
+  replicas. Each replica needs its own tunnel. A load balancer alone can
+  send the browser to a replica with no connection to the machine.
 - **`worker`: yes.** Jobs claim work through the database: notification email
   with `FOR UPDATE SKIP LOCKED` plus a lease, chat runs with `SKIP LOCKED`,
   AI runs with a lease taken under the organization lock, and automatic

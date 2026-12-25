@@ -483,3 +483,46 @@ void test("a coding tool's own count is taken once, and only where no call passe
     null,
   );
 });
+
+void test("higher cumulative reports after readoption charge the difference once, including money", async () => {
+  const at = await openAttempt(db, shop, provider.url);
+  const scope = {
+    organizationId: shop.organizationId,
+    projectId: shop.projectId,
+    agentId: at.agent.id,
+  };
+  const report = (n: number) =>
+    db.transaction((tx) =>
+      recordReportedUsage(
+        tx,
+        {
+          ...scope,
+          requestedById: shop.owner,
+          attemptId: at.attemptId,
+          sessionId: at.sessionId,
+          connectionId: at.connectionId,
+        },
+        { inputTokens: n, outputTokens: n / 2, turns: 1, costUsd: n / 1000 },
+      ),
+    );
+  await report(100);
+  await Promise.all([report(1000), report(500), report(1000)]);
+  await report(100);
+  for (const group of ["session", "day"] as const) {
+    const { total } = await getSpend(db, shop.owner, {
+      organizationId: shop.organizationId,
+      group,
+    });
+    assert.partialDeepStrictEqual(total, {
+      inputTokens: 1000,
+      outputTokens: 500,
+      costUsd: 1,
+      calls: 1,
+      unpriced: 0,
+    });
+  }
+  await set({ limitTokens: 1500 });
+  assert.ok(await budgetWait(db, scope, null));
+  await set({ limitUsd: 1, limitTokens: null });
+  assert.ok(await budgetWait(db, scope, null));
+});

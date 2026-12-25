@@ -1,3 +1,4 @@
+import { configureApproval } from "@lictory/core/code/approval";
 import { configureTasks, taskLimits } from "@lictory/core/factory/task-limits";
 import {
   listAgentTasks,
@@ -1281,6 +1282,33 @@ const taskSettings = {
   humanOnly: { reason: "autonomy", where: "Organization settings → Factory" },
 } as const;
 const taskTools = [
+  defineCapability({
+    ...taskSettings,
+    name: "getFactoryApproval",
+    title: "Get the approval rule",
+    description: "Whether agent work requires another person's approval.",
+    kind: "query",
+    input: z.object({ organizationId }),
+    run: (ctx, input) =>
+      configureApproval(ctx.db, actor(ctx), input.organizationId),
+  }),
+  defineCapability({
+    ...taskSettings,
+    name: "setFactoryApproval",
+    title: "Set the approval rule",
+    description:
+      "Require a person who did not start or steer the agent to approve its work before merging.",
+    kind: "command",
+    idempotent: true,
+    input: z.object({ organizationId, required: z.boolean() }),
+    run: (ctx, input) =>
+      configureApproval(
+        ctx.db,
+        actor(ctx),
+        input.organizationId,
+        input.required,
+      ),
+  }),
   defineCapability({
     ...taskSettings,
     name: "getTaskLimits",

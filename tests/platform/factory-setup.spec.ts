@@ -88,3 +88,37 @@ test("Work alone leaves model, spend and environment settings out", async ({
     ).toHaveCount(0);
   }
 });
+
+test("an administrator can require independent approval and turn it off again", async ({
+  page,
+  browser,
+}) => {
+  const w = await seedWorkspace({
+    name: "Garden",
+    key: "GRN",
+    users: ["Ada", "Ben"],
+    parts: { work: false, factory: true },
+  });
+  const path = "/" + w.slug + "/settings/factory";
+  await signIn(page, w.owner.email);
+  await page.goto(path);
+  const name = "Someone else must approve work";
+  const rule = page.getByRole("switch", { name });
+  await expect(rule).not.toBeChecked();
+  await rule.click();
+  await expect(rule).toBeChecked();
+  await page.reload();
+  await expect(rule).toBeChecked();
+  await rule.click();
+  await expect(rule).not.toBeChecked();
+  const member = await newPerson(browser);
+  await signIn(member.page, w.users[1]!.email);
+  await member.page.goto(path);
+  await expect(
+    member.page.getByText(
+      /Only organization administrators can change approval rules/,
+    ),
+  ).toBeVisible();
+  await expect(member.page.getByRole("switch", { name })).toHaveCount(0);
+  await member.context.close();
+});

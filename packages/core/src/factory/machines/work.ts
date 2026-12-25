@@ -404,6 +404,7 @@ export const secretsFor = (db: Database, by: Machine, lease: Lease) =>
       session,
       known?.id,
       held.secretIds,
+      by.ownerId,
     ).catch((error) => {
       throw error instanceof DomainError ? invalid(error.message) : error;
     });

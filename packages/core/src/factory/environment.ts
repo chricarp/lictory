@@ -9,7 +9,12 @@ import * as s from "@lictory/core/db/schema";
 import { recordAuditEvent } from "@lictory/core/domain/audit";
 import { requirePart } from "@lictory/core/domain/parts";
 import { DomainError } from "@lictory/core/domain/errors";
-import { lock, type Database, type Tx } from "@lictory/core/domain/service";
+import {
+  authorize,
+  lock,
+  type Database,
+  type Tx,
+} from "@lictory/core/domain/service";
 import { assertPerson, type AgentScope } from "@lictory/core/factory/authority";
 import { signalFactory } from "@lictory/core/factory/signals";
 import type { SessionRow } from "@lictory/core/factory/store";
@@ -61,6 +66,12 @@ const { shape } = projectEnvironment;
 
 // What an administrator sends. Whatever is left out stays as it is.
 export const environmentInput = z.object({
+  allowPersonalMachines: z
+    .boolean()
+    .optional()
+    .describe(
+      "Allow setup and agent secrets on personal machines for every repository in this project.",
+    ),
   setupCommand: z
     .string()
     .trim()
@@ -117,6 +128,19 @@ const secretsOf = (link: Link) =>
     eq(secret.projectId, link.projectId),
     eq(secret.repositoryId, link.repositoryId),
   );
+
+const projectOf = ({ organizationId, projectId }: Place) =>
+  and(
+    eq(s.project.organizationId, organizationId),
+    eq(s.project.id, projectId),
+  );
+async function personalAllowed(tx: Tx, place: Place) {
+  const [row] = await tx
+    .select({ allowed: s.project.allowPersonalMachines })
+    .from(s.project)
+    .where(projectOf(place));
+  return row?.allowed ?? false;
+}
 
 async function readSettings(tx: Database | Tx, link: Link) {
   const [row] = await tx.select().from(e).where(environmentOf(link));
@@ -221,6 +245,7 @@ export async function getProjectEnvironment(
       repositoryId,
       environment: {
         ...rest,
+        allowPersonalMachines: await personalAllowed(tx, link),
         ...environment,
         updatedAt: updatedAt?.toISOString() ?? null,
         secrets: secrets.map((one): ProjectSecretView => ({
@@ -247,6 +272,7 @@ async function change<T extends Record<string, unknown>>(
   assertPerson(actor.agent, "changing a project's environment");
   return db.transaction(async (tx) => {
     const { organizationId, projectId } = input;
+    await authorize(tx, actor.userId, organizationId, "factory");
     await lock(tx, organizationId);
     const access = await codeAccess(tx, actor.userId, organizationId);
     requireRepositoryLinker(access, projectId);
@@ -321,6 +347,12 @@ export const updateProjectEnvironment = (
   input: Place & { repositoryId?: string | undefined } & EnvironmentInput,
 ) =>
   change(db, actor, input, "project.environment_changed", async (tx, link) => {
+    if (input.allowPersonalMachines !== undefined) {
+      await tx
+        .update(s.project)
+        .set({ allowPersonalMachines: input.allowPersonalMachines })
+        .where(projectOf(link));
+    }
     const before = await readSettings(tx, link);
     const { image, services, mcpServers, skills, variables } = input;
     const scopes = await scopesOf(tx, link);
@@ -355,6 +387,9 @@ export const updateProjectEnvironment = (
       });
     // Names only: a value may be more than its author thought.
     return {
+      ...(input.allowPersonalMachines !== undefined && {
+        allowPersonalMachines: input.allowPersonalMachines,
+      }),
       setupCommand: row.setupCommand !== null,
       allowedHosts: row.allowedHosts?.length ?? null,
       image: environment.image !== null,
@@ -536,6 +571,7 @@ export async function environmentFor(
     "organizationId" | "projectId" | "agentId" | "readOnly"
   >,
   repositoryId: string | undefined,
+  { ownerId }: { ownerId: string | null },
 ): Promise<Given> {
   const link = repositoryId ? await linkOf(tx, session, repositoryId) : null;
   if (!link) return nothing();
@@ -543,7 +579,8 @@ export async function environmentFor(
     tx,
     link,
   );
-  if (!session.readOnly) {
+  const personal = ownerId !== null && !(await personalAllowed(tx, link));
+  if (!session.readOnly && !personal) {
     const secrets = await openSecrets(tx, link);
     return {
       setupCommand,
@@ -553,16 +590,17 @@ export async function environmentFor(
     };
   }
   // A session that only reads gets no secret, and nothing that needs one.
-  const [any] = await tx
+  const [configured] = await tx
     .select({ id: secret.id })
     .from(secret)
     .where(secretsOf(link))
     .limit(1);
   return {
-    setupCommand: any ? null : setupCommand,
+    setupCommand: session.readOnly && configured ? null : setupCommand,
     allowedHosts,
     environment: {
       ...environment,
+      ...(personal && configured && { secretsWithheld: true }),
       mcpServers: Object.fromEntries(
         Object.entries(environment.mcpServers).filter(
           ([, server]) => !values(server).flatMap(secretsIn).length,
@@ -586,12 +624,13 @@ export async function secretsOnceMore(
   >,
   repositoryId: string | undefined,
   ids: string[],
+  ownerId: string | null,
 ) {
   const link =
     ids.length && repositoryId && !session.readOnly
       ? await linkOf(tx, session, repositoryId)
       : null;
-  return link
+  return link && (ownerId === null || (await personalAllowed(tx, link)))
     ? (await openSecrets(tx, link, ids)).map(({ id, name, value }) => ({
         id,
         name,

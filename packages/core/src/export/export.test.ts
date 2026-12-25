@@ -227,6 +227,71 @@ void test(
     const w = await workspace("Retry payments");
     const foreign = await workspace("Foreign launch plans", "FOR");
 
+    const { organizationId, owner } = w;
+    const agentId = crypto.randomUUID();
+    const sessionId = crypto.randomUUID();
+    await db.insert(s.agent).values({
+      id: agentId,
+      organizationId,
+      ownerId: owner,
+      createdById: owner,
+      handle: "forge",
+      name: "Forge",
+      kind: "runner",
+    });
+    await db.insert(s.agentSession).values({
+      id: sessionId,
+      organizationId,
+      agentId,
+      requestedById: owner,
+      title: "Refunds",
+      prompt: "Fix rounding",
+    });
+    const member = {
+      organizationId,
+      sessionId,
+      generation: 1,
+      memberId: "helper",
+    };
+    await db.insert(s.sessionMember).values({
+      ...member,
+      data: {
+        id: member.memberId,
+        parentId: "lead",
+        name: "Tester",
+        kind: "crew",
+        codingTool: "codex",
+        model: null,
+        task: "Check rounding",
+        status: "done",
+        startedAt: new Date().toISOString(),
+        endedAt: null,
+        tokens: null,
+        isolated: true,
+        canStop: false,
+        canMessage: false,
+      },
+    });
+    await db.insert(s.memberWork).values({
+      ...member,
+      path: "tests",
+      branch: "candidate",
+      base: "base",
+      head: "head",
+      bundle: Buffer.from("commits"),
+      patch: "unpublished changes",
+    });
+    // The total's page key includes nullable dimensions.
+    await db.insert(s.usageTotal).values(
+      Array.from({ length: 501 }, (_, n) => ({
+        organizationId,
+        day: "2026-01-01",
+        agentId,
+        model: n ? String(n) : null,
+        calls: 1,
+      })),
+    );
+
     const requested = await requestOrganizationExport(
       db,
       w.owner,
@@ -259,6 +324,24 @@ void test(
       format: EXPORT_FORMAT,
       version: EXPORT_FORMAT_VERSION,
     });
+    for (const name of [
+      "session_member",
+      "member_work",
+      "session_work",
+      "session_file",
+      "session_conversation",
+      "usage_total",
+    ])
+      assert.ok(files.has(`entities/${name}.jsonl`), name);
+    assert.equal(jsonl(files, "session_member")[0]?.memberId, member.memberId);
+    const [saved] = jsonl(files, "member_work");
+    assert.ok(saved?.memberId === member.memberId);
+    for (const field of ["bundle", "patch", "files"])
+      assert.ok(!(field in saved));
+    assert.equal(
+      new Set(jsonl(files, "usage_total").map((row) => row.model)).size,
+      501,
+    );
     const revisions = jsonl(files, "specification_revision");
     assert.deepEqual(
       revisions

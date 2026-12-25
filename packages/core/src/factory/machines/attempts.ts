@@ -10,7 +10,7 @@ import {
   type Attempt,
 } from "@lictory/core/factory/machines/base";
 import { stopMembers, membersOf } from "@lictory/core/factory/machines/members";
-import { sumUsage } from "@lictory/core/factory/protocol";
+import type { SessionUsage } from "@lictory/core/factory/protocol";
 import { signalFactory } from "@lictory/core/factory/signals";
 import {
   expireApprovals,
@@ -278,9 +278,17 @@ export async function endAttempt(
     organizationId: session.organizationId,
     sessionId: session.id,
   });
-  const used = await attemptUsage(tx, session.organizationId, held.id);
-  if (held.plans.length && session.agentCount) {
-    const reports = [];
+  const by = {
+    organizationId: session.organizationId,
+    projectId: session.projectId,
+    sessionId: session.id,
+    agentId: session.agentId,
+    requestedById: session.requestedById,
+    attemptId: held.id,
+    connectionId: held.connectionId,
+  };
+  if (held.plans.length) {
+    let lead: (SessionUsage & { estimated?: boolean }) | undefined;
     for (const { data } of await membersOf(tx, session)) {
       const { usage, participantId } = data;
       const connectionId = participantId
@@ -288,69 +296,91 @@ export async function endAttempt(
         : held.connectionId;
       if (!usage || !connectionId || !held.plans.includes(connectionId))
         continue;
-      const by = {
-        participantId,
-        organizationId: session.organizationId,
-        projectId: session.projectId,
-        sessionId: session.id,
-        agentId:
-          participantId && session.crew.includes(participantId)
-            ? participantId
-            : session.agentId,
-        requestedById: session.requestedById,
-        attemptId: held.id,
-        connectionId,
-      };
       const measured = {
-        inputTokens: usage.inputTokens + usage.cachedInputTokens,
-        outputTokens: usage.outputTokens,
-        turns: 0,
+        ...machineUsage(usage),
         ...(data.model && { model: data.model }),
       };
-      await recordReportedUsage(tx, by, measured, data.id);
-      reports.push(measured);
+      if (data.kind === "lead") {
+        lead = measured;
+        continue;
+      }
+      await recordReportedUsage(
+        tx,
+        {
+          ...by,
+          participantId,
+          connectionId,
+          agentId:
+            participantId && session.crew.includes(participantId)
+              ? participantId
+              : session.agentId,
+        },
+        measured,
+        data.id,
+      );
     }
-    const total =
-      reports.length && sumUsage(used ? [used, ...reports] : reports);
-    if (total)
-      return { workingCount: 0, usage: { ...session.usage, [held.id]: total } };
+    // The total includes all unmetered threads. A member snapshot can
+    // arrive after that total, even on the next adoption of the lease.
+    if (held.connectionId && held.plans.includes(held.connectionId)) {
+      const all = held.reportedUsage;
+      if (all) {
+        const members = await attemptUsage(
+          tx,
+          session.organizationId,
+          held.id,
+          "members",
+        );
+        const inputTokens = all.inputTokens - (members?.inputTokens ?? 0);
+        const outputTokens = all.outputTokens - (members?.outputTokens ?? 0);
+        if (
+          !lead ||
+          inputTokens > lead.inputTokens ||
+          outputTokens > lead.outputTokens
+        )
+          lead = {
+            ...lead,
+            inputTokens: Math.max(inputTokens, lead?.inputTokens ?? 0),
+            outputTokens: Math.max(outputTokens, lead?.outputTokens ?? 0),
+            turns: 0,
+            estimated: true,
+          };
+      }
+      if (lead) await recordReportedUsage(tx, by, lead, null);
+    }
+  } else if (held.reportedUsage) {
+    await recordReportedUsage(tx, by, held.reportedUsage);
   }
-  if (used)
-    return { workingCount: 0, usage: { ...session.usage, [held.id]: used } };
-  // No call passed the gateway: what its coding tool said counts, once.
-  const said = session.usage?.[held.id];
-  if (said)
-    await recordReportedUsage(
-      tx,
-      {
-        organizationId: session.organizationId,
-        projectId: session.projectId,
-        agentId: session.agentId,
-        sessionId: session.id,
-        attemptId: held.id,
-        connectionId: held.plans[0] ?? null,
-        requestedById: session.requestedById,
-      },
-      said,
-    );
+  const total = await attemptUsage(tx, session.organizationId, held.id, "all");
+  if (total)
+    return { workingCount: 0, usage: { ...session.usage, [held.id]: total } };
   return { workingCount: 0 };
 }
 
-// What a coding tool says it used so far, for this attempt.
-export const reportedUsage = (
-  session: SessionRow,
-  held: Pick<Attempt, "id">,
-  usage: Usage,
-) => ({
-  usage: {
-    ...session.usage,
-    [held.id]: {
-      inputTokens: usage.inputTokens + usage.cachedInputTokens,
-      outputTokens: usage.outputTokens,
-      turns: 0,
-    },
-  },
+const machineUsage = (usage: Usage) => ({
+  inputTokens: usage.inputTokens + usage.cachedInputTokens,
+  outputTokens: usage.outputTokens,
+  turns: 0,
 });
+
+export function reportedUsage(
+  session: SessionRow,
+  held: Attempt,
+  usage: Usage,
+) {
+  const total = machineUsage(usage);
+  held.reportedUsage = {
+    ...total,
+    inputTokens: Math.max(
+      total.inputTokens,
+      held.reportedUsage?.inputTokens ?? 0,
+    ),
+    outputTokens: Math.max(
+      total.outputTokens,
+      held.reportedUsage?.outputTokens ?? 0,
+    ),
+  };
+  return { usage: { ...session.usage, [held.id]: held.reportedUsage } };
+}
 
 // Takes a session away from its agent. The agent stops at once and has no
 // model any more; its machine has two minutes to save the work, so nothing a

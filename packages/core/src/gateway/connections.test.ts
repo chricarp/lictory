@@ -37,7 +37,11 @@ import {
   type Answer,
 } from "@lictory/core/gateway/provider.test-helper";
 import { serveModels } from "@lictory/core/gateway/serve";
-import { endSignIn, reportSignIns } from "@lictory/core/gateway/sign-ins";
+import {
+  endSignIn,
+  plansFor,
+  reportSignIns,
+} from "@lictory/core/gateway/sign-ins";
 import type { SignInReport } from "@lictory/machine-protocol/sign-ins";
 
 // Connecting models, whose work they serve, and what an attempt gets of
@@ -740,5 +744,38 @@ void test("hiring and editing save a compatible tool and connection together, ne
   await rejects(
     run("updateAgent", { ...updates, modelConnectionId: foreign }, shop.ada),
     "not_found",
+  );
+});
+
+void test("machines list only usable plans in their scope", async () => {
+  const planFor = (
+    ownerId: string | null,
+    codingTool: "claude" | "codex" | "copilot",
+    enabled = true,
+  ) =>
+    addConnection(db, shop, null, "anthropic-messages", {
+      ownerId,
+      codingTool,
+      provider: "plan",
+      enabled,
+      secret: null,
+      wires: [],
+      models: [],
+    });
+  const shared = await planFor(null, "codex");
+  const mine = await planFor(shop.ada, "claude");
+  const theirs = await planFor(shop.bo, "claude");
+  await planFor(null, "codex", false);
+  await planFor(shop.ada, "copilot");
+  const runner = await machineRow();
+  const ids = async (ownerId: string | null) =>
+    (await plansFor(db, { ...runner, ownerId })).map((p) => p.id).sort();
+  assert.deepEqual(await ids(shop.ada), [shared, mine].sort());
+  assert.deepEqual(await ids(null), [shared]);
+  assert.deepEqual(
+    await db.transaction((tx) =>
+      reportSignIns(tx, { ...runner, ownerId: shop.ada }, [says(theirs)]),
+    ),
+    ["one"],
   );
 });

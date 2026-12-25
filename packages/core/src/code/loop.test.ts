@@ -1389,6 +1389,29 @@ void test("Autopilot merges once per head, attributed to the policy, and refuses
   assert.equal(refused.requested, false);
   assert.match((refused as { reason: string }).reason, /new commits/);
 
+  const rule = (required: boolean) =>
+    invoke(web(f.ada), "setFactoryApproval", {
+      organizationId: f.organizationId,
+      required,
+    });
+  await rule(true);
+  await assert.rejects(approve(moved), /started or steered/);
+  const waiting = await db.transaction(async (tx) => {
+    await lock(tx, f.organizationId);
+    return claimPorts().merges.requestMerge(tx, {
+      organizationId: f.organizationId,
+      projectId: f.projectId,
+      workItemId: story.workItemId,
+      pullRequestId: pr!.id,
+      headSha: moved,
+      policyVersion: 1,
+      authorizedById: f.bo,
+      idempotencyKey: "waiting",
+    });
+  });
+  assert.ok(!waiting.requested && waiting.waitingForApproval);
+  await rule(false);
+
   // Hawk approves the new head: Autopilot merges it, once.
   await approve(moved);
   const [merge] = await merges();
@@ -1899,4 +1922,53 @@ void test("while the Factory is off, code is mirrored but nothing is dispatched,
   assert.equal((await runDispatcher(db)).started, 1);
   assert.equal((await f.item(story.workItemId)).category, "done");
   assert.equal((await f.item(next.workItemId)).category, "started");
+});
+
+void test("independent approval covers steering, the current head and merging without checks", async () => {
+  const f = await factoryOnly();
+  await f.start();
+  const first = await implement(f, f.repos.pay);
+  const [pr] = await f.pullRequests();
+  assert.ok(pr);
+  const change = { pullRequestId: pr.id, expectedHeadSha: pr.headSha };
+  const review = (who: string) =>
+    f.call(who, "reviewCodePullRequest", { ...change, decision: "approve" });
+  const merge = (who: string) =>
+    f.call(who, "mergeCodePullRequest", { ...change, withoutChecks: true });
+  const rule = (who: string, required: boolean) =>
+    f.call(who, "setFactoryApproval", { required });
+  await assert.rejects(rule(f.cy, true), /administrator/);
+  await rule(f.ada, true);
+  await assert.rejects(review(f.cy), /started or steered/);
+  await assert.rejects(merge(f.bo), /started or steered/);
+  await review(f.bo);
+  await assert.rejects(merge(f.cy), /started or steered/);
+  // The host can already have an open pull request for the session's branch.
+  await db
+    .update(s.codePullRequest)
+    .set({ agentId: null, agentSessionId: null })
+    .where(eq(s.codePullRequest.id, pr.id));
+  await assert.rejects(review(f.cy), /started or steered/);
+  await db
+    .update(s.agentSession)
+    .set({ steeredBy: [f.cy, f.bo] })
+    .where(eq(s.agentSession.id, first.sessionId));
+  await assert.rejects(merge(f.ada), /started or steered/);
+  await assert.rejects(review(f.bo), /started or steered/);
+  await review(f.ada);
+  await merge(f.ada);
+  const queued = (await f.writes()).find((w) => w.kind === "merge");
+  assert.ok(queued);
+  await f.call(f.ada, "reviewCodePullRequest", {
+    ...change,
+    decision: "request_changes",
+  });
+  assert.equal(await f.outbox.send(f.organizationId, queued.id), "failed");
+  await review(f.ada);
+  await assert.rejects(
+    f.call(f.cy, "retryCodeWrite", { writeId: queued.id }),
+    /started or steered/,
+  );
+  await f.call(f.ada, "retryCodeWrite", { writeId: queued.id });
+  await rule(f.ada, false);
 });

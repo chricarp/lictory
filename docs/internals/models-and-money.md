@@ -21,7 +21,9 @@ connection runs agents while no AI provider is configured for Lictory itself.
   address needs the key again: otherwise whoever may edit the address could
   have the stored key sent to their own server.
 - **A plan's login stays on its machine.** Lictory knows a serial and a state.
-  A plan does one session at a time per machine.
+  A plan does one session at a time per machine. A machine lists only enabled
+  plans for tools it runs, shared plans plus its owner's on a personal machine.
+  A personal login on a shared machine goes through its owner's sign-in flow.
 
 An agent uses the connection its owner chose. Without a choice, look for a
 single compatible organization connection first. Only if none fits should
@@ -68,3 +70,7 @@ An unknown price is never zero. Under a cost budget, work whose price nobody
 knows waits and says which price is missing. Without one it runs, and reports
 count it as unpriced. The day's sums are written with each record, so budgets
 and reports cannot disagree, also after old records are gone.
+
+A coding tool reports cumulative usage. On readoption, raise the existing
+record and its original day's totals by the difference. A lead without a
+snapshot gets the part of the attempt total not covered by its helpers.

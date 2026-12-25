@@ -319,10 +319,12 @@ export async function takeEvents(
         on.session,
         reportedUsage(on.session, held, input.usage),
       );
-    if (fresh.length) {
-      await saveAttempt(tx, held, { acceptedSequence: acked });
-      await follow(on, fresh);
-    }
+    if (fresh.length || input.usage)
+      await saveAttempt(tx, held, {
+        acceptedSequence: acked,
+        reportedUsage: held.reportedUsage,
+      });
+    if (fresh.length) await follow(on, fresh);
     return { acked };
   });
   return result!;

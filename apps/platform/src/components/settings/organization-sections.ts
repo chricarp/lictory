@@ -74,6 +74,13 @@ export const organizationSettingsSections = [
     keywords: "mcp connectors tools agents analytics error tracking metrics",
   },
   {
+    id: "factory",
+    label: "Factory",
+    part: "factory",
+    group: "Safety",
+    keywords: "approve review merge agents tasks limits",
+  },
+  {
     id: "security",
     label: "Security",
     group: "Safety",

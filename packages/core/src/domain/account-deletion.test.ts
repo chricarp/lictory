@@ -186,6 +186,18 @@ const rowsOf = async (table: string, userId: string) => {
 void test("deleting an account with history anonymizes it and keeps the history", async () => {
   const f = await workspace();
   await personalData(f.authorId, f.organizationId);
+  const connectionId = crypto.randomUUID();
+  await db.insert(s.modelConnection).values({
+    id: connectionId,
+    organizationId: f.organizationId,
+    ownerId: f.authorId,
+    createdById: f.authorId,
+    name: "My model",
+    provider: "openai",
+    models: [],
+    wires: ["openai-chat"],
+    secret: "synthetic",
+  });
   const revisionsBefore = await db
     .select()
     .from(s.specificationRevision)
@@ -194,6 +206,12 @@ void test("deleting an account with history anonymizes it and keeps the history"
 
   const result = await deleteAccount(db, f.authorId);
   assert.deepEqual(result.organizationIds, [f.organizationId]);
+  const [removed] = await db
+    .select()
+    .from(s.modelConnection)
+    .where(eq(s.modelConnection.id, connectionId));
+  assert.equal(removed?.secret, null);
+  assert.ok(removed?.removedAt);
 
   // The account is a tombstone: name kept, everything that identifies or
   // reaches the person gone, never able to sign in again.

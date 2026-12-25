@@ -381,7 +381,8 @@ after an attempt ends. It preserves a lost attempt that can still return,
 including one whose clock stopped for a question. Keep the attempt itself
 for the history of whose connection paid for the conversation. Saved work
 and conversations expire after 180 days from both saving and session end.
-A live continuation or pending publication keeps them longer. A bundle that
+Crew bundles and patches expire with their session, even after their remote
+refs are gone. A live continuation or pending publication keeps them longer. A bundle that
 can still be published again stays until that is settled.
 
 ### Project environments
@@ -397,7 +398,9 @@ variables, commands and MCP definitions free of credentials. Use the
 encrypted secret store and refer to agent secrets by name in MCP settings.
 Setup with secrets runs on the linked repository's default branch before
 the machine restores other work. Letting the agent read a setup secret
-requires entering its value again.
+requires entering its value again. Personal machines receive neither setup
+nor agent secrets unless a project administrator explicitly permits them
+for the whole project. Apply the same rule to crash recovery.
 
 A claim binds the attempt to the secret versions it received. A machine
 recovering after a crash can obtain those versions only with a live lease,

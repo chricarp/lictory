@@ -1,3 +1,4 @@
+import { lock } from "@lictory/core/domain/service";
 import assert from "node:assert/strict";
 import { after, before, test } from "node:test";
 import { and, eq, inArray } from "drizzle-orm";
@@ -381,4 +382,56 @@ void test("a narrower agent scope takes effect before a queued session receives 
   assert.equal(given.environment.secrets.length, 1);
   await db.update(s.agent).set({ projectIds: [] }).where(agent);
   assert.deepEqual(await secretsFor(db, world.first, lease), []);
+});
+
+void test("personal machines get no setup or agent secret unless allowed for the project", async () => {
+  const { world, update, put, read } = await linkedWorld();
+  const machine = await addMachine(db, world.organizationId, world.owner, {
+    personal: true,
+  });
+  await put("API_KEY", { value: VALUE, scope: "agent" });
+  await put("NPM_TOKEN", { value: VALUE });
+  await update({ setupCommand: "npm ci", mcpServers: { tracker } });
+  await start(db, world);
+  const a = await run(db, machine);
+  assert.deepEqual(a.given.secretIds, []);
+  assert.deepEqual(a.given.environment.secrets, []);
+  assert.deepEqual(a.given.environment.mcpServers, {});
+  assert.equal(a.given.repository.setupCommand, "npm ci");
+  assert.equal(a.given.environment.secretsWithheld, true);
+  await update({ allowPersonalMachines: true });
+  assert.equal((await read()).environment.allowPersonalMachines, true);
+  assert.deepEqual(await secretsFor(db, machine, a.lease), []);
+  await a.end("completed");
+  await start(db, world);
+  const b = await run(db, machine);
+  assert.equal(b.given.secretIds.length, 2);
+  await update({ allowPersonalMachines: false });
+  assert.deepEqual(await secretsFor(db, machine, b.lease), []);
+  assert.ok(
+    (await audited(world, "project.environment_changed")).some(
+      (r) => r.detail?.allowPersonalMachines === true,
+    ),
+  );
+});
+
+void test("a stranger cannot wait on the organization lock to change an environment", async () => {
+  const { world } = await linkedWorld();
+  const stranger = await addUser(db, "Stranger");
+  await db.transaction(async (tx) => {
+    await lock(tx, world.organizationId);
+    const refused = assert.rejects(
+      calls(world, stranger).update({ allowPersonalMachines: true }),
+      { category: "forbidden" },
+    );
+    await Promise.race([
+      refused,
+      new Promise((_, reject) => {
+        setTimeout(
+          () => reject(new Error("Blocked by the organization lock")),
+          1000,
+        ).unref();
+      }),
+    ]);
+  });
 });

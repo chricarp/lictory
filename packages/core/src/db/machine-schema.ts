@@ -1,3 +1,4 @@
+import type { SessionUsage } from "@lictory/core/factory/protocol";
 import { sql } from "drizzle-orm";
 import {
   bigint,
@@ -97,6 +98,8 @@ export const sessionAttempt = pgTable(
     connectionId: text("connection_id"),
     // Only the versions it received may be opened again after a crash.
     secretIds: text("secret_ids").array().notNull().default([]),
+    // The machine total excludes gateway calls. Session totals include them after a loss.
+    reportedUsage: jsonb("reported_usage").$type<SessionUsage>(),
     crewTrouble: jsonb("crew_trouble")
       .$type<Record<string, Wait>>()
       .notNull()

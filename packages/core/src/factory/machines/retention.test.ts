@@ -75,6 +75,25 @@ void test("old leases and archives expire without taking a continuation's files 
   };
   const expired = await ended();
   const kept = await ended(true);
+  // A local bundle has no remote ref to collect.
+  await db
+    .update(s.agentSession)
+    .set({ refsExpiredThrough: 1 })
+    .where(eq(s.agentSession.id, expired.id));
+  await db.insert(s.memberWork).values(
+    [expired, kept].map(({ id }) => ({
+      organizationId,
+      sessionId: id,
+      generation: 1,
+      memberId: "helper",
+      path: "work",
+      branch: "candidate",
+      base: sha(1),
+      head: sha(2),
+      bundle: Buffer.from("commits"),
+      patch: "diff",
+    })),
+  );
   const parent = await ended();
   const live = await save();
   await continueSession(
@@ -90,8 +109,12 @@ void test("old leases and archives expire without taking a continuation's files 
   assert.deepEqual(await expireMachineData(db), {
     leases: 3,
     conversations: 2,
-    work: 1,
+    work: 2,
   });
+  assert.deepEqual(
+    (await db.select().from(s.memberWork)).map((r) => r.sessionId),
+    [kept.id],
+  );
   assert.equal((await attemptOf(db, expired.a.lease.attemptId)).leaseHash, "");
   assert.equal((await sessionOf(db, expired.id)).checkpointSha, null);
   assert.equal((await sessionOf(db, kept.id)).checkpointSha, sha(2));

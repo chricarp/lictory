@@ -1,3 +1,7 @@
+import {
+  requireIndependentApproval,
+  requireQueuedApproval,
+} from "@lictory/core/code/approval";
 import { createHash } from "node:crypto";
 import { and, desc, eq, inArray, isNull, sql } from "drizzle-orm";
 import * as s from "@lictory/core/db/schema";
@@ -1625,6 +1629,7 @@ export function createCodeService(
           requested: false;
           reason: string;
           category: DomainError["category"];
+          waitingForApproval?: boolean;
         }
     > {
       const { policy } = input;
@@ -1703,6 +1708,9 @@ export function createCodeService(
             requested: false,
             reason: error.message,
             category: error.category,
+            ...(error.kind === "awaiting_approval" && {
+              waitingForApproval: true,
+            }),
           };
         throw error;
       }
@@ -1750,6 +1758,8 @@ export function createCodeService(
             undefined,
             "stale_head",
           );
+        if (input.decision === "approve")
+          await requireIndependentApproval(tx, pullRequest, actor, "approve");
         const agentId = actor.agentScope?.id ?? null;
         if (agentId && pullRequest.agentId === agentId)
           throw new DomainError(
@@ -2191,6 +2201,8 @@ export function createCodeService(
           result: { unchanged: true, state: pullRequest.state },
           replayed: false,
         };
+      if (step === "merge")
+        await requireIndependentApproval(tx, pullRequest, actor, "merge");
       const built = await build(tx, pullRequest);
       if (built.reuseInFlight) {
         const [inFlight] = await tx
@@ -2254,6 +2266,7 @@ export function createCodeService(
           step === "retry" ? "retry writes" : "cancel writes",
         );
       requireStep(codeWriteMachine, write.status, step);
+      if (step === "retry") await requireQueuedApproval(tx, write, actor);
       if (step === "cancel" && write.status === "canceled")
         return writeView(write);
       const [updated] = await tx

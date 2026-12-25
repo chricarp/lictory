@@ -1,3 +1,5 @@
+import { requireQueuedApproval } from "@lictory/core/code/approval";
+import { DomainError } from "@lictory/core/domain/errors";
 import { and, asc, desc, eq, lt, or, sql } from "drizzle-orm";
 import * as s from "@lictory/core/db/schema";
 import { lock, type Database, type Tx } from "@lictory/core/domain/service";
@@ -91,7 +93,7 @@ export function createCodeOutbox(
     },
 
     async send(organizationId: string, writeId: string) {
-      const claimed = await db.transaction(async (tx) => {
+      const claimedWrite = await db.transaction(async (tx) => {
         await lock(tx, organizationId);
         const [write] = await tx
           .update(s.codeWrite)
@@ -125,9 +127,27 @@ export function createCodeOutbox(
             writeIds: [write.id],
             ...(write.workItemId ? { workItemIds: [write.workItemId] } : {}),
           });
-        return write;
+        // A retry can outlive the review or the policy that allowed it.
+        if (write) {
+          try {
+            await requireQueuedApproval(tx, write, {
+              userId: write.requestedById,
+              agentId: write.agentId,
+              agentSessionId: write.agentSessionId,
+            });
+          } catch (error) {
+            if (!(error instanceof DomainError)) throw error;
+            return {
+              write,
+              error: new CodeHostError("validation", error.message),
+            };
+          }
+        }
+        return { write, error: null };
       });
+      const { write: claimed, error } = claimedWrite;
       if (!claimed) return "skipped" as const;
+      if (error) return settle(claimed, null, error);
       const [context] = await db
         .select({ repository: s.codeRepository, connection: s.codeConnection })
         .from(s.codeRepository)

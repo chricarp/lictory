@@ -170,10 +170,67 @@ const noteFailure = (db: Database, grant: Grant, failure: Failure) =>
     logError("gateway.failure_not_noted", error),
   );
 
+// A provider may quote the request, down to a tool name, in its message.
+function emptyAccount(
+  { status, body }: Refused,
+  provider: Grant["connection"]["provider"],
+) {
+  if (status === 402) return true;
+  if (![400, 403, 429].includes(status)) return false;
+  try {
+    const { error } = JSON.parse(body) as {
+      error?: {
+        type?: string;
+        code?: string;
+        message?: string;
+        details?: { reason?: string; "@type"?: string }[];
+      };
+    };
+    if (!error) return false;
+    if (provider === "google" || provider === "vertex")
+      return (
+        Array.isArray(error.details) &&
+        error.details.some(
+          (detail) =>
+            detail?.["@type"] === "type.googleapis.com/google.rpc.ErrorInfo" &&
+            detail.reason === "BILLING_DISABLED",
+        )
+      );
+    if (provider === "anthropic")
+      return (
+        error.type === "billing_error" ||
+        (error.type === "invalid_request_error" &&
+          error.message ===
+            "Your credit balance is too low to access the Anthropic API. Please go to Plans & Billing to upgrade or purchase credits.")
+      );
+    return (
+      [error.code, error.type].some(
+        (code) =>
+          code === "insufficient_quota" ||
+          code === "billing_hard_limit_reached",
+      ) ||
+      error.message ===
+        "You exceeded your current quota, please check your plan and billing details." ||
+      error.message === "Billing hard limit has been reached."
+    );
+  } catch {
+    return false;
+  }
+}
+
 // What a refusal says about the provider. Null: it is about this request, and
 // the agent's to fix.
-function failureOf(refused: Refused, name: string): Failure | null {
-  const { status, headers, body } = refused;
+function failureOf(
+  refused: Refused,
+  { name, provider }: Grant["connection"],
+): Failure | null {
+  const { status, headers } = refused;
+  if (emptyAccount(refused, provider))
+    return {
+      cause: "provider",
+      text: `The account of ${name} has no credit left.`,
+      sure: true,
+    };
   if (status === 429) {
     const ms =
       Number(headers["retry-after-ms"]) ||
@@ -191,16 +248,6 @@ function failureOf(refused: Refused, name: string): Failure | null {
     return {
       cause: "provider",
       text: `${name} refuses its key. Somebody has to replace it.`,
-      sure: true,
-    };
-  // Vendors also say this with 400.
-  if (
-    status === 402 ||
-    /credit balance|insufficient_quota|billing/i.test(body.slice(0, 2000))
-  )
-    return {
-      cause: "provider",
-      text: `The account of ${name} has no credit left.`,
       sure: true,
     };
   if (status >= 500 || status === 408 || status === 403)
@@ -448,7 +495,7 @@ async function forward(
       }
       if (response.statusCode! >= 300) {
         await finish(false);
-        const failure = counting ? null : failureOf(refused, connection.name);
+        const failure = counting ? null : failureOf(refused, connection);
         if (failure) await noteFailure(db, grant, failure);
         if (response.statusCode === 401)
           await credentialRefused(db, connection);

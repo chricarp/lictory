@@ -171,6 +171,9 @@ export const project = pgTable(
     // Lictory Action: notify a pull request's author when it becomes ready
     // to merge.
     mergeReadyNotice: boolean("merge_ready_notice").default(true).notNull(),
+    allowPersonalMachines: boolean("allow_personal_machines")
+      .default(false)
+      .notNull(),
     createdById: actor("created_by_id"),
     createdAt: createdAt(),
     updatedAt: updatedAt(),

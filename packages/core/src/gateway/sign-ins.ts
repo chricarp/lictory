@@ -1,4 +1,4 @@
-import { and, asc, eq, inArray, isNull, ne, sql } from "drizzle-orm";
+import { and, asc, eq, inArray, isNull, ne, or, sql } from "drizzle-orm";
 import * as s from "@lictory/core/db/schema";
 import { recordAuditEvent } from "@lictory/core/domain/audit";
 import type { Database, Tx } from "@lictory/core/domain/service";
@@ -12,7 +12,7 @@ import type { SignInReport } from "@lictory/machine-protocol/sign-ins";
 
 type Runner = Pick<
   typeof s.runner.$inferSelect,
-  "id" | "organizationId" | "name"
+  "id" | "organizationId" | "name" | "ownerId" | "report"
 >;
 type Row = typeof s.machineSignIn.$inferSelect;
 
@@ -129,6 +129,12 @@ export async function reportSignIns(
             .where(
               and(
                 livePlans(organizationId),
+                runner.ownerId
+                  ? or(
+                      isNull(s.modelConnection.ownerId),
+                      eq(s.modelConnection.ownerId, runner.ownerId),
+                    )
+                  : undefined,
                 inArray(
                   s.modelConnection.id,
                   reports.map((r) => r.connectionId),
@@ -223,7 +229,7 @@ export const endSignIn = (
 // The plans somebody at the machine itself can sign in to.
 export async function plansFor(
   db: Database | Tx,
-  organizationId: string,
+  runner: Runner,
 ): Promise<{ id: string; name: string; tool: CodingTool }[]> {
   const rows = await db
     .select({
@@ -232,7 +238,22 @@ export async function plansFor(
       tool: s.modelConnection.codingTool,
     })
     .from(s.modelConnection)
-    .where(livePlans(organizationId))
+    .where(
+      and(
+        livePlans(runner.organizationId),
+        eq(s.modelConnection.enabled, true),
+        or(
+          isNull(s.modelConnection.ownerId),
+          runner.ownerId
+            ? eq(s.modelConnection.ownerId, runner.ownerId)
+            : undefined,
+        ),
+        inArray(
+          s.modelConnection.codingTool,
+          runner.report?.harnesses.map((h) => h.id) ?? [],
+        ),
+      ),
+    )
     .orderBy(asc(s.modelConnection.name));
   return rows.map((row) => ({ ...row, tool: row.tool! }));
 }
