@@ -18,6 +18,7 @@ import {
   harnessIds,
 } from "@lictory/core/factory/protocol";
 import { sessionLeasesRenewed } from "@lictory/core/factory/ports";
+import { inService } from "@lictory/core/factory/retired";
 import {
   factoryWrite,
   retryableWrite,
@@ -406,6 +407,7 @@ export async function listRunners(
       and(
         eq(s.runner.organizationId, organizationId),
         isNull(s.runner.revokedAt),
+        inService,
       ),
     )
     .orderBy(s.runner.name);
@@ -425,7 +427,6 @@ export async function ensureHostedRunnerIn(tx: Tx, organizationId: string) {
       organizationId,
       name: HOSTED_RUNNER_NAME,
       hosted: true,
-      protocol: null,
       credentialHash: null,
       credentialPrefix: "",
       maxSessions: capacity,

@@ -57,6 +57,7 @@ import {
   type SessionCompletion,
   type SessionThreadEvent,
 } from "@lictory/core/factory/ports";
+import { inService } from "@lictory/core/factory/retired";
 import { suggestBranchName } from "@lictory/core/code/keys";
 import {
   LEASE_SECONDS,
@@ -664,6 +665,7 @@ export async function startSessionIn(
             eq(s.runner.organizationId, organizationId),
             eq(s.runner.id, requestedRunnerId),
             isNull(s.runner.revokedAt),
+            inService,
           ),
         );
       if (!runner || runner.hosted)

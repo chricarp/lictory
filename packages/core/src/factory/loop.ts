@@ -36,6 +36,7 @@ import {
   setSessionThreadPublisher,
   type SessionThreadEvent,
 } from "@lictory/core/factory/ports";
+import { inService } from "@lictory/core/factory/retired";
 import {
   announceQuestion,
   postSessionMessage,
@@ -185,6 +186,7 @@ const claimAgents: ClaimAgentDirectory = {
             eq(s.runner.organizationId, organizationId),
             eq(s.runner.hosted, false),
             isNull(s.runner.revokedAt),
+            inService,
           ),
         )
     ).map(runnerEntity);

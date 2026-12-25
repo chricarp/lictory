@@ -775,6 +775,47 @@ void test("a stopping server lets answers finish, then writes down the calls it 
   assert.deepEqual(await db.select().from(s.modelCall), []);
 });
 
+void test("a stopping server keeps a new call until the others are done, then has it sent again", async () => {
+  provider.answer = stream(events["anthropic-messages"](), { everyMs: 25 });
+  const at = await openAt();
+  const order: string[] = [];
+  const first = (await call(at.key))
+    .text()
+    .then((text) => order.push(text.includes("Hello") ? "whole" : "cut"));
+  const closing = closeGateway(db, 5000);
+  const leaving = new AbortController();
+  const gone = call(at.key, undefined, {}, { signal: leaving.signal });
+  const late = call(at.key).then((answer) => {
+    order.push("late");
+    return answer;
+  });
+  leaving.abort();
+  assert.equal((await gone).status, 503);
+  const answer = await late;
+  await Promise.all([first, closing]);
+  assert.deepEqual(order, ["whole", "late"]);
+  assert.deepEqual(
+    [
+      answer.status,
+      answer.headers.get("retry-after"),
+      answer.headers.get("x-should-retry"),
+    ],
+    [503, "1", "true"],
+  );
+  assert.equal(provider.seen.length, 1);
+  assert.equal(await troubleOf(at), null);
+
+  // One that the provider had not begun to answer is sent again as well.
+  provider.answer = () => undefined;
+  const silent = call(at.key);
+  await until(
+    () => Promise.resolve(provider.seen),
+    (seen) => seen.length === 2,
+  );
+  await closeGateway(db);
+  assert.equal((await silent).status, 503);
+});
+
 void test("a server that died leaves an estimate, once across workers and late settlement", async () => {
   provider.answer = stream([], { end: "hang" });
   const at = await openAt();
@@ -883,6 +924,19 @@ void test("a request the provider does not like is the agent's to fix", async ()
     error: { message: "max_tokens is too large" },
   });
   for (let i = 0; i < 4; i++) await ask(at);
+  assert.equal(await downUntil(at), null);
+  assert.equal(await troubleOf(at), null);
+});
+
+void test("a call that Lictory refuses says nothing about its provider", async () => {
+  const at = await openAt();
+  process.env.MODELS_ALLOW_PRIVATE_NETWORKS = "false";
+  try {
+    for (let i = 0; i < 4; i++) assert.equal((await call(at.key)).status, 502);
+  } finally {
+    process.env.MODELS_ALLOW_PRIVATE_NETWORKS = "true";
+  }
+  assert.equal(provider.seen.length, 0);
   assert.equal(await downUntil(at), null);
   assert.equal(await troubleOf(at), null);
 });

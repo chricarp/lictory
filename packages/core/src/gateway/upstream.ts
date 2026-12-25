@@ -105,12 +105,15 @@ export type Target = {
 /** `sent`: the whole request left, so the provider may have worked, and charged, for it. */
 export class UpstreamError extends Error {
   readonly sent: boolean;
+  /** Lictory did not let it leave, so it says nothing about the provider. */
+  readonly refused: boolean = false;
   constructor(message: string, sent: boolean) {
     super(message);
     this.sent = sent;
   }
 }
 class AddressRefused extends UpstreamError {
+  override readonly refused = true;
   constructor(message: string) {
     super(message, false);
   }

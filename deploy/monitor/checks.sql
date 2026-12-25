@@ -81,7 +81,7 @@ UNION ALL
 SELECT 'runner', format('%s organization machine(s) offline for more than 10 min: %s (revoke a retired machine in Machines)',
                         count(*), string_agg(format('%s (last seen %s)', r.name, coalesce(r.last_seen_at, r.registered_at)), ', ' ORDER BY r.name))
 FROM runner r
-WHERE r.owner_id IS NULL AND r.revoked_at IS NULL
+WHERE r.owner_id IS NULL AND r.revoked_at IS NULL AND r.protocol = 2
   AND coalesce(r.last_seen_at, r.registered_at) < now() - interval '10 minutes'
 HAVING count(*) > 0
 UNION ALL

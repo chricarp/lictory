@@ -35,6 +35,7 @@ export async function openDatabase(
   await migrate(db, { migrationsFolder: "drizzle" });
   return {
     db,
+    url: url.toString(),
     async close() {
       await client.end();
       await admin`DROP DATABASE ${admin(name)}`;

@@ -418,9 +418,10 @@ The machine protocol, model gateway and workspace tunnels run in the API.
 On SIGTERM, readiness falls immediately. Compose allows the API four minutes
 (`SHUTDOWN_TIMEOUT_MS`) to finish streaming model replies and record usage.
 During that wait the API still accepts machine heartbeats and keeps workspace
-connections open. Then the listener closes, idle polls end and workspaces
+connections open. It keeps new model calls waiting and, when the open ones are
+done, has the coding tool send them again. Then the listener closes, idle polls end and workspaces
 reconnect through the new API. The engine keeps running on the machine.
-A normal restart needs no new turn or second model request.
+A normal restart needs no new turn, and no request reaches a provider twice.
 
 Keep the container stop grace period longer than the drain timeout (250 s
 by default). A forced stop, a provider stream that exceeds the grace period

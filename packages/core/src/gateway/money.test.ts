@@ -2,7 +2,9 @@ import { generateText, streamText } from "ai";
 import { workModel } from "@lictory/core/ai/work-model";
 import { chooseWorkModel } from "@lictory/core/gateway/connections";
 import assert from "node:assert/strict";
+import { execFileSync } from "node:child_process";
 import { after, before, beforeEach, test } from "node:test";
+import { fileURLToPath } from "node:url";
 import { and, eq, sql } from "drizzle-orm";
 import * as s from "@lictory/core/db/schema";
 import type { Database } from "@lictory/core/domain/service";
@@ -570,10 +572,19 @@ void test("Work connections use the gateway's address policy at call time", asyn
   });
   process.env.MODELS_ALLOW_PRIVATE_NETWORKS = "false";
   try {
-    await assert.rejects(
-      generateText({ model, prompt: "Hello", maxRetries: 0 }),
-    );
+    for (let i = 0; i < 4; i++)
+      await assert.rejects(
+        generateText({ model, prompt: "Hello", maxRetries: 0 }),
+      );
     assert.equal(provider.seen.length, 0);
+    // Lictory refused it, so it says nothing about the provider.
+    assert.deepEqual(
+      await db
+        .select()
+        .from(s.breaker)
+        .where(eq(s.breaker.organizationId, organizationId)),
+      [],
+    );
     assert.equal(
       (await getSpend(db, owner, { organizationId, group: "purpose" })).total
         .calls,
@@ -614,7 +625,7 @@ void test("a refused key pauses one connection across purposes and leaves anothe
       error: { message: "Key refused", type: "invalid_api_key" },
     });
     await assert.rejects(askFor("analysis"));
-    await assert.rejects(askFor("summary"), /provider is unavailable/);
+    await assert.rejects(askFor("summary"), /refuses its key/);
     assert.equal(provider.seen.length, 1);
     await select();
     provider.answer = json(200, bodies["openai-chat"]);
@@ -628,6 +639,113 @@ void test("a refused key pauses one connection across purposes and leaves anothe
     assert.equal(spend.rows[0]?.key, "summary");
   } finally {
     provider.answer = json(200, bodies["anthropic-messages"]);
+  }
+});
+
+void test("Lictory's own calls pause a connection by the rule of the machines' calls", async () => {
+  const { organizationId, owner } = shop;
+  const busy = { error: { message: "Later", type: "rate_limit_error" } };
+  try {
+    for (const [answer, calls, paused] of [
+      [json(403, { error: { message: "Moderated" } }), 1, false],
+      [json(403, { error: { message: "Moderated" } }), 3, true],
+      [json(429, busy), 1, false],
+      [json(429, busy, { "retry-after": "600" }), 1, true],
+      [json(400, { error: { message: "Too long" } }), 4, false],
+      [json(402, { error: { message: "Pay" } }), 1, true],
+      [
+        json(400, {
+          error: {
+            code: "insufficient_quota",
+            message: "No credit",
+            type: "insufficient_quota",
+          },
+        }),
+        1,
+        true,
+      ],
+      [json(503, {}), 2, false],
+      [json(503, {}), 3, true],
+    ] as const) {
+      const connectionId = await addConnection(
+        db,
+        shop,
+        provider.url,
+        "openai-chat",
+      );
+      await chooseWorkModel(db, owner, {
+        organizationId,
+        connectionId,
+        model: "big",
+      });
+      const { model } = await workModel({
+        db,
+        organizationId,
+        requestedById: owner,
+        purpose: "analysis",
+      });
+      provider.answer = answer;
+      provider.seen.length = 0;
+      for (let i = 0; i < calls; i++)
+        await assert.rejects(
+          generateText({ model, prompt: "Hello", maxRetries: 0 }),
+        );
+      assert.equal(provider.seen.length, calls);
+      const [row] = await db
+        .select()
+        .from(s.breaker)
+        .where(eq(s.breaker.key, connectionId));
+      const until = row?.until?.getTime() ?? 0;
+      assert.equal(until > 0, paused, row?.text);
+      if (row?.cause === "rate_limit" && paused)
+        assert.ok(until - Date.now() > 580_000);
+    }
+  } finally {
+    provider.answer = json(200, bodies["anthropic-messages"]);
+  }
+});
+
+void test("what sessions used before the ledger is copied to it once", async () => {
+  await addConnection(db, shop, provider.url);
+  const agent = await addAgent(db, shop);
+  const createdAt = new Date("2026-01-31T23:59:00Z");
+  const used = { inputTokens: 100, outputTokens: 10, turns: 1, model: "big" };
+  await claim(db, shop, agent, {
+    createdAt,
+    usage: {
+      one: { ...used, costUsd: 0.25 },
+      two: used,
+    },
+  });
+  await claim(db, shop, agent, { createdAt });
+  const backfill = fileURLToPath(
+    import.meta.resolve("../../../../scripts/backfills/session-usage.ts"),
+  );
+  for (let i = 0; i < 2; i++) {
+    execFileSync("bun", [backfill], {
+      env: {
+        ...process.env,
+        DATABASE_MIGRATION_TARGET: "test",
+        DATABASE_MIGRATION_URL: database.url,
+      },
+    });
+    const totals = await db
+      .select()
+      .from(s.usageTotal)
+      .where(eq(s.usageTotal.organizationId, shop.organizationId));
+    assert.deepEqual(
+      totals.map((t) => [
+        t.day,
+        t.purpose,
+        t.agentId,
+        t.inputTokens,
+        t.outputTokens,
+        t.costMicroUsd,
+        t.calls,
+        t.unpriced,
+      ]),
+      [["2026-01-31", "legacy", agent.id, 200, 20, 250_000, 2, 1]],
+    );
   }
 });
 

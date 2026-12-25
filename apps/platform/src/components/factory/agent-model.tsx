@@ -1,5 +1,6 @@
 import { useState } from "react";
 import type { AgentEntity, RunnerEntity } from "@lictory/core/factory/entities";
+import { harnessOf, toolOf } from "@lictory/core/factory/protocol";
 import type { ModelConnectionView } from "@lictory/core/gateway/connections";
 import {
   codingToolIds,
@@ -18,15 +19,11 @@ import {
 } from "@lictory/platform/components/settings/factory-fields";
 import { ModelForm } from "@lictory/platform/components/settings/model-form";
 
-const harnessOf = (tool: CodingTool) =>
-  tool === "claude" ? "claude-code" : tool;
 export const machineTools = codingToolIds.map((tool) => ({
   value: harnessOf(tool),
   label: codingTools[tool].label,
 }));
 const priority: CodingTool[] = ["claude", "codex", "opencode", "pi", "copilot"];
-const toolOf = (harness: string | null) =>
-  codingToolIds.find((t) => harnessOf(t) === harness);
 
 export function useAgentModel(
   agent: AgentEntity | null,

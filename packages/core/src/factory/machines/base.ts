@@ -3,13 +3,13 @@ import { and, eq, inArray, sql } from "drizzle-orm";
 import type { PgColumn } from "drizzle-orm/pg-core";
 import * as s from "@lictory/core/db/schema";
 import type { Tx } from "@lictory/core/domain/service";
-import type { HarnessId } from "@lictory/core/factory/protocol";
-import type { CodingTool } from "@lictory/machine-protocol/profiles";
 import {
   LEASE_SECONDS,
   PARK_SECONDS,
   type ProtocolErrorKind,
 } from "@lictory/machine-protocol/protocol";
+
+export { harnessOf, toolOf } from "@lictory/core/factory/protocol";
 
 // What the server side of a machine shares
 // (docs/internals/factory.md#machines).
@@ -18,13 +18,6 @@ export type Machine = typeof s.runner.$inferSelect & {
   report: NonNullable<(typeof s.runner.$inferSelect)["report"]>;
 };
 export type Attempt = typeof s.sessionAttempt.$inferSelect;
-
-// The same program under its two names: a machine's and an agent's.
-export const harnessOf = (tool: CodingTool): HarnessId =>
-  tool === "claude" ? "claude-code" : tool;
-const machineTools = ["claude", "codex", "copilot", "opencode", "pi"] as const;
-export const toolOf = (harness: string | null): CodingTool | null =>
-  machineTools.find((tool) => harnessOf(tool) === harness) ?? null;
 
 // Refused, in the machine protocol's own kinds.
 export class MachineError extends Error {

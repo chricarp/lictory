@@ -318,7 +318,7 @@ function tableRows(
     // Unlike the other tables, the unique dimensions include nulls. JSON
     // null sorts consistently on both sides of the page boundary.
     const u = s.usageTotal;
-    const key = sql`jsonb_build_array(${u.day},${u.projectId},${u.agentId},${u.requestedById},${u.model})`;
+    const key = sql`jsonb_build_array(${u.day},${u.projectId},${u.agentId},${u.requestedById},${u.model},${u.purpose})`;
     return keyset<string>(
       (after) =>
         tx
@@ -339,6 +339,7 @@ function tableRows(
           row.agentId,
           row.requestedById,
           row.model,
+          row.purpose,
         ]),
     );
   }

@@ -43,6 +43,7 @@ import {
   type ResponsibilityEntity,
 } from "@lictory/core/factory/entities";
 import { harnessLabels, type HarnessId } from "@lictory/core/factory/protocol";
+import { inService } from "@lictory/core/factory/retired";
 import {
   startSession,
   type SessionActor,
@@ -776,6 +777,7 @@ async function refusalReason(
         and(
           eq(s.runner.organizationId, agent.organizationId),
           isNull(s.runner.revokedAt),
+          inService,
           or(isNull(s.runner.ownerId), eq(s.runner.ownerId, agent.ownerId)),
         ),
       );

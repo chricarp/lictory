@@ -13,6 +13,7 @@ import {
 } from "@lictory/core/gateway/budgets";
 import {
   AttemptEnded,
+  Restarting,
   callsOf,
   gatewayTimes,
   grantOf,
@@ -20,6 +21,12 @@ import {
   type Grant,
 } from "@lictory/core/gateway/calls";
 import { credentialRefused } from "@lictory/core/gateway/checks";
+import {
+  brokeOff,
+  noAnswer,
+  refusal,
+  type Refused,
+} from "@lictory/core/gateway/failures";
 import { GATEWAY_KEY } from "@lictory/core/gateway/grant";
 import { isInstallation } from "@lictory/core/gateway/models";
 import { costOf, Meter, mostOf } from "@lictory/core/gateway/meter";
@@ -72,6 +79,12 @@ const ended = () =>
   new GatewayError(401, "authentication_error", new AttemptEnded().message);
 function asGatewayError(error: unknown, connection?: string): GatewayError {
   if (error instanceof GatewayError) return error;
+  // What every coding tool takes for "send it again".
+  if (error instanceof Restarting)
+    return new GatewayError(503, "api_error", error.message, {
+      "retry-after": "1",
+      "x-should-retry": "true",
+    });
   if (error instanceof AttemptEnded) return ended();
   if (error instanceof RequestProblem)
     return error.kind === "model"
@@ -170,94 +183,6 @@ const noteFailure = (db: Database, grant: Grant, failure: Failure) =>
   callFailed(db, grant, failure).catch((error: unknown) =>
     logError("gateway.failure_not_noted", error),
   );
-
-// A provider may quote the request, down to a tool name, in its message.
-function emptyAccount(
-  { status, body }: Refused,
-  provider: Grant["connection"]["provider"],
-) {
-  if (status === 402) return true;
-  if (![400, 403, 429].includes(status)) return false;
-  try {
-    const { error } = JSON.parse(body) as {
-      error?: {
-        type?: string;
-        code?: string;
-        message?: string;
-        details?: { reason?: string; "@type"?: string }[];
-      };
-    };
-    if (!error) return false;
-    if (provider === "google" || provider === "vertex")
-      return (
-        Array.isArray(error.details) &&
-        error.details.some(
-          (detail) =>
-            detail?.["@type"] === "type.googleapis.com/google.rpc.ErrorInfo" &&
-            detail.reason === "BILLING_DISABLED",
-        )
-      );
-    if (provider === "anthropic")
-      return (
-        error.type === "billing_error" ||
-        (error.type === "invalid_request_error" &&
-          error.message ===
-            "Your credit balance is too low to access the Anthropic API. Please go to Plans & Billing to upgrade or purchase credits.")
-      );
-    return (
-      [error.code, error.type].some(
-        (code) =>
-          code === "insufficient_quota" ||
-          code === "billing_hard_limit_reached",
-      ) ||
-      error.message ===
-        "You exceeded your current quota, please check your plan and billing details." ||
-      error.message === "Billing hard limit has been reached."
-    );
-  } catch {
-    return false;
-  }
-}
-
-// What a refusal says about the provider. Null: it is about this request, and
-// the agent's to fix.
-function failureOf(
-  refused: Refused,
-  { name, provider }: Grant["connection"],
-): Failure | null {
-  const { status, headers } = refused;
-  if (emptyAccount(refused, provider))
-    return {
-      cause: "provider",
-      text: `The account of ${name} has no credit left.`,
-      sure: true,
-    };
-  if (status === 429) {
-    const ms =
-      Number(headers["retry-after-ms"]) ||
-      Number(headers["retry-after"]) * 1000 ||
-      Date.parse(headers["retry-after"] ?? "") - Date.now();
-    return {
-      cause: "rate_limit",
-      text: `${name} limits how much it is used.`,
-      ...(ms > 0 && {
-        until: new Date(Date.now() + Math.min(ms, 86_400_000)),
-      }),
-    };
-  }
-  if (status === 401)
-    return {
-      cause: "provider",
-      text: `${name} refuses its key. Somebody has to replace it.`,
-      sure: true,
-    };
-  if (status >= 500 || status === 408 || status === 403)
-    return {
-      cause: "provider",
-      text: `${name} is not answering (${status}).`,
-    };
-  return null;
-}
 
 // Holds the most a call may use, and waits its turn when the budget has room
 // that calls in flight may still use.
@@ -359,6 +284,7 @@ async function forward(
       "Send the request body uncompressed.",
     );
 
+  await calls.admit(incoming.signal);
   const call = calls.begin(grant);
   const signal = AbortSignal.any([incoming.signal, call.end.signal]);
   const id = crypto.randomUUID();
@@ -394,10 +320,6 @@ async function forward(
   let timedOut = false;
   const silent = () =>
     timedOut || (signal.aborted && performance.now() - waiting >= 90_000);
-  const unavailable = (): Failure => ({
-    cause: "provider",
-    text: `${connection.name} is not answering.`,
-  });
   let told: Promise<void> | undefined;
   // Says once how the provider did, for the sessions that need it.
   const judge = (failed: boolean) =>
@@ -407,12 +329,7 @@ async function forward(
         ? noteFailure(
             db,
             grant,
-            silent()
-              ? { ...unavailable(), sure: true }
-              : {
-                  cause: "provider",
-                  text: `${connection.name} stopped in the middle of an answer.`,
-                },
+            silent() ? noAnswer(connection, true) : brokeOff(connection),
           )
         : callWorked(db, grant).catch((error: unknown) =>
             logError("gateway.success_not_noted", error),
@@ -505,7 +422,7 @@ async function forward(
       }
       if (response.statusCode! >= 300) {
         await finish(false);
-        const failure = counting ? null : failureOf(refused, connection);
+        const failure = counting ? null : refusal(refused, connection);
         if (failure) await noteFailure(db, grant, failure);
         if (response.statusCode === 401)
           await credentialRefused(db, connection);
@@ -529,11 +446,11 @@ async function forward(
   } catch (error) {
     // A provider that had the whole request may have worked on it.
     await finish(error instanceof UpstreamError && error.sent);
-    if (call.end.signal.aborted) throw ended();
+    if (call.end.signal.aborted) throw call.end.signal.reason;
     if (incoming.signal.aborted && !silent())
       throw new GatewayError(408, "timeout_error", "Nobody is waiting.");
-    if (error instanceof UpstreamError)
-      await noteFailure(db, grant, { ...unavailable(), sure: silent() });
+    if (error instanceof UpstreamError && !error.refused)
+      await noteFailure(db, grant, noAnswer(connection, silent()));
     if (
       error instanceof RequestProblem &&
       !["invalid", "model"].includes(error.kind)
@@ -634,11 +551,6 @@ async function forward(
   return new Response(body, { status: response.statusCode!, headers });
 }
 
-type Refused = {
-  status: number;
-  body: string;
-  headers: Record<string, string>;
-};
 // What the provider said, as it said it: coding tools recognize its wording
 // and try again without what it refused.
 async function refusedBy(

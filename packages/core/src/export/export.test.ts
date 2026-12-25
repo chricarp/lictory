@@ -281,13 +281,15 @@ void test(
       bundle: Buffer.from("commits"),
       patch: "unpublished changes",
     });
-    // The total's page key includes nullable dimensions.
+    // The total's page key includes nullable dimensions. The first row has no
+    // pair, so a page ends between two that differ only in their purpose.
     await db.insert(s.usageTotal).values(
-      Array.from({ length: 501 }, (_, n) => ({
+      Array.from({ length: 601 }, (_, n) => ({
         organizationId,
         day: "2026-01-01",
         agentId,
-        model: n ? String(n) : null,
+        model: n ? String(Math.ceil(n / 2)) : null,
+        purpose: n % 2 ? ("litto" as const) : ("machine" as const),
         calls: 1,
       })),
     );
@@ -339,8 +341,12 @@ void test(
     for (const field of ["bundle", "patch", "files"])
       assert.ok(!(field in saved));
     assert.equal(
-      new Set(jsonl(files, "usage_total").map((row) => row.model)).size,
-      501,
+      new Set(
+        jsonl(files, "usage_total").map((row) =>
+          [row.model, row.purpose].join(),
+        ),
+      ).size,
+      601,
     );
     const revisions = jsonl(files, "specification_revision");
     assert.deepEqual(

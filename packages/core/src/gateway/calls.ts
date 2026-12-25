@@ -150,6 +150,13 @@ export class AttemptEnded extends Error {
   }
 }
 
+// This process stops, and the next one answers.
+export class Restarting extends AttemptEnded {
+  constructor() {
+    super("Lictory is restarting. Try again in a moment.");
+  }
+}
+
 type Open = { grant: Grant; holdId: string | null; end: AbortController };
 
 // While there are calls it looks every few seconds, and at once when the
@@ -161,6 +168,7 @@ export class Calls {
   readonly #settling = new Set<Promise<void>>();
   readonly #told = new Set<string>();
   #idle: AbortController | undefined;
+  #closing: Promise<void> | undefined;
 
   constructor(db: Database) {
     this.#db = db;
@@ -169,6 +177,19 @@ export class Calls {
     let n = 0;
     for (const { grant } of this.#open) if (grant.attemptId === attemptId) n++;
     return n;
+  }
+  // Lets a call begin, unless this process stops. Then it waits here for the
+  // calls in flight, because coding tools try again for a few seconds only,
+  // and is told to come back when the next process is about to take over.
+  async admit(signal: AbortSignal): Promise<void> {
+    if (!this.#closing) return;
+    const gone = Promise.withResolvers<void>();
+    const leave = () => gone.resolve();
+    signal.addEventListener("abort", leave, { once: true });
+    if (signal.aborted) leave();
+    await Promise.race([this.#closing, gone.promise]);
+    signal.removeEventListener("abort", leave);
+    throw new Restarting();
   }
   // `end.signal` aborts when the attempt may no longer call. Close it when
   // the call is over.
@@ -286,12 +307,17 @@ export class Calls {
     this.#settling.add(done);
     return done.finally(() => this.#settling.delete(done));
   }
-  async close(graceMs: number): Promise<void> {
+  // Begins no new call, and gives those in flight time to end.
+  close(graceMs: number): Promise<void> {
+    return (this.#closing ??= this.#close(graceMs).finally(() => {
+      this.#closing = undefined;
+    }));
+  }
+  async #close(graceMs: number): Promise<void> {
     const until = performance.now() + graceMs;
     while (this.#open.size && performance.now() < until)
       await new Promise((resolve) => setTimeout(resolve, 50));
-    for (const call of this.#open)
-      call.end.abort(new AttemptEnded("Lictory is restarting."));
+    for (const call of this.#open) call.end.abort(new Restarting());
     // Ending a call begins its settlement in a later turn.
     await new Promise((resolve) => setImmediate(resolve));
     await Promise.all(this.#settling);
