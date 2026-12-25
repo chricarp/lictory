@@ -1,0 +1,308 @@
+import { and, asc, eq, gt, inArray, isNull, not, or, sql } from "drizzle-orm";
+import { agentSession } from "@lictory/core/contracts/state-machines";
+import * as s from "@lictory/core/db/schema";
+import { requireStep } from "@lictory/core/domain/errors";
+import type { Database, Tx } from "@lictory/core/domain/service";
+import {
+  clockRuns,
+  liveOf,
+  words,
+  type Attempt,
+} from "@lictory/core/factory/machines/base";
+import { signalFactory } from "@lictory/core/factory/signals";
+import {
+  expireApprovals,
+  revokeSessionTokens,
+  updateSession,
+  type SessionRow,
+} from "@lictory/core/factory/store";
+import { endProbe } from "@lictory/core/gateway/breaker";
+import { revokeModelAccess } from "@lictory/core/gateway/grant";
+import { attemptUsage, recordReportedUsage } from "@lictory/core/gateway/usage";
+import type { Cause } from "@lictory/machine-protocol/causes";
+import type { Usage } from "@lictory/machine-protocol/events";
+
+// What a session on a machine shares with every other session: its attempt
+// ends, and people's words wait for their turn. Only the parts that
+// `factory/sessions.ts` needs itself, so this imports nothing of it.
+
+type Session = Pick<SessionRow, "id" | "organizationId">;
+
+// A machine ran it, so its saved work and its log are read by machines only.
+export const onMachine = (session: Pick<SessionRow, "generation">) =>
+  session.generation > 0;
+
+const approvalsOf = (session: Session) =>
+  and(
+    eq(s.agentApproval.organizationId, session.organizationId),
+    eq(s.agentApproval.sessionId, session.id),
+  );
+const inputsOf = (session: Session) =>
+  and(
+    eq(s.agentSessionInput.organizationId, session.organizationId),
+    eq(s.agentSessionInput.sessionId, session.id),
+  );
+// It waits behind an answer: some agents drop their question for a message.
+export const isHeld = sql`${s.agentSessionInput.data} ? 'held'`;
+
+// Whether the agent still waits on a person's decision.
+export async function pendingApprovals(tx: Tx, session: Session) {
+  const [pending] = await tx
+    .select({ id: s.agentApproval.id })
+    .from(s.agentApproval)
+    .where(and(approvalsOf(session), eq(s.agentApproval.status, "pending")))
+    .limit(1);
+  return !!pending;
+}
+
+export type Said = { seq: number; text: string; from: string };
+
+// The answer to a question the agent asked with `askPerson`. No harness
+// waits for it, so it reaches the agent as words.
+export const answerText = (
+  title: string,
+  answer: { decision?: unknown; note?: unknown; byName?: unknown },
+) =>
+  `You asked: ${title}\n${typeof answer.byName === "string" ? answer.byName : "A person"} ${
+    answer.decision === "deny" ? "did not answer it" : "answered"
+  }${typeof answer.note === "string" ? `: ${answer.note}` : "."}`;
+
+// People's words to a session, the oldest first, after a sequence.
+export async function messagesAfter(
+  tx: Tx | Database,
+  session: Session,
+  after: number,
+): Promise<Said[]> {
+  const rows = await tx
+    .select({
+      seq: s.agentSessionInput.sequence,
+      kind: s.agentSessionInput.kind,
+      data: s.agentSessionInput.data,
+    })
+    .from(s.agentSessionInput)
+    .leftJoin(
+      s.agentApproval,
+      and(
+        approvalsOf(session),
+        sql`${s.agentSessionInput.data}->>'approvalId' = ${s.agentApproval.id}`,
+      ),
+    )
+    .where(
+      and(
+        inputsOf(session),
+        gt(s.agentSessionInput.sequence, after),
+        not(isHeld),
+        or(
+          eq(s.agentSessionInput.kind, "message"),
+          and(
+            eq(s.agentSessionInput.kind, "approval_answer"),
+            isNull(s.agentApproval.generation),
+          ),
+        ),
+      ),
+    )
+    .orderBy(asc(s.agentSessionInput.sequence));
+  return rows.map(({ seq, kind, data }) =>
+    kind === "message"
+      ? {
+          seq,
+          text: words(data.text),
+          from: words(data.authorName, "A person"),
+        }
+      : {
+          seq,
+          text: answerText(words(data.title), data),
+          from: words(data.byName, "A person"),
+        },
+  );
+}
+
+// Nothing is asked any more: what people said meanwhile goes to the agent,
+// behind their answer. Returns the session's last input.
+export async function deliverHeld(
+  tx: Tx,
+  session: SessionRow,
+  last = session.inputSequence,
+): Promise<number> {
+  const held = await tx
+    .select({
+      sequence: s.agentSessionInput.sequence,
+      data: s.agentSessionInput.data,
+    })
+    .from(s.agentSessionInput)
+    .where(and(inputsOf(session), isHeld))
+    .orderBy(asc(s.agentSessionInput.sequence));
+  if (!held.length || (await pendingApprovals(tx, session))) return last;
+  for (const { sequence, data } of held) {
+    const rest = { ...data };
+    delete rest.held;
+    await tx
+      .update(s.agentSessionInput)
+      .set({ sequence: ++last, data: rest })
+      .where(
+        and(inputsOf(session), eq(s.agentSessionInput.sequence, sequence)),
+      );
+  }
+  await signalFactory(tx, {
+    organizationId: session.organizationId,
+    sessionId: session.id,
+  });
+  return last;
+}
+
+// A person spoke: a session without a machine goes back to the queue, ahead
+// of new ones.
+export const woken = {
+  status: "queued",
+  nextReason: "answer",
+  notBefore: null,
+  parkedAt: null,
+  runnerId: null,
+} as const satisfies Partial<SessionRow>;
+
+// What a new message changes on a session of a machine, besides its inputs.
+// `asked`: the agent waits for an answer first.
+export function spoken(
+  session: SessionRow,
+  asked: boolean,
+): Partial<SessionRow> {
+  if (!onMachine(session) || asked) return {};
+  if (session.parkedAt) {
+    requireStep(agentSession, session.status, "requeue");
+    return woken;
+  }
+  // Only publishing was left. Now the agent has something to do.
+  return session.status === "queued" && session.nextReason === "publish"
+    ? { nextReason: "answer" }
+    : {};
+}
+
+// A person decided, and nothing else is asked: the agent works again.
+export async function answered(
+  tx: Tx,
+  session: SessionRow,
+): Promise<Partial<SessionRow>> {
+  if (session.parkedAt) return woken;
+  await tx
+    .update(s.sessionAttempt)
+    .set({ state: "running", ...clockRuns })
+    .where(and(liveOf(session), eq(s.sessionAttempt.state, "waiting")));
+  return { status: "running" };
+}
+
+// Whether answers this attempt never got are for the next one.
+export async function carry(
+  tx: Tx,
+  session: Session,
+  { generation, inputAcked }: Pick<Attempt, "generation" | "inputAcked">,
+  carried: boolean,
+) {
+  await tx
+    .update(s.agentApproval)
+    .set({ carried })
+    .where(
+      and(
+        approvalsOf(session),
+        eq(s.agentApproval.generation, generation),
+        inArray(s.agentApproval.status, ["approved", "denied", "answered"]),
+        sql`${s.agentApproval.id} in (select ${s.agentSessionInput.data}->>'approvalId' from ${s.agentSessionInput}
+          where ${inputsOf(session)} and ${s.agentSessionInput.kind} = 'approval_answer'
+            and ${s.agentSessionInput.sequence} > ${inputAcked})`,
+      ),
+    );
+}
+
+// Ends the live attempt of a locked session. Its machine learns at its next
+// request and can change nothing more. Returns what the session keeps of it.
+export async function endAttempt(
+  tx: Tx,
+  session: SessionRow,
+  held: Attempt,
+  state: "canceled" | "lost" | "released" | "completed" | "failed",
+  error: string | null = null,
+  {
+    cause = null,
+    keepRequests = false,
+  }: { cause?: Cause | null; keepRequests?: boolean } = {},
+): Promise<Pick<Partial<SessionRow>, "usage">> {
+  await tx
+    .update(s.sessionAttempt)
+    .set({ state, error, cause, endedAt: sql`now()` })
+    .where(and(liveOf(session), eq(s.sessionAttempt.id, held.id)));
+  // The gateway serves live attempts only. The keys of a lost one stay for a
+  // machine that comes back with it.
+  if (state !== "lost") await revokeModelAccess(tx, held.id);
+  await revokeSessionTokens(tx, session.id);
+  await endProbe(tx, session.organizationId, session.id);
+  // An answer crossed a machine's loss or a park. Only the same request again
+  // can use it.
+  if (state === "lost" || state === "released")
+    await carry(tx, session, held, true);
+  if (!keepRequests) await expireApprovals(tx, session.id);
+  // Its slot and its plans are free, and its long poll ends.
+  await signalFactory(tx, {
+    organizationId: session.organizationId,
+    sessionId: session.id,
+  });
+  const used = await attemptUsage(tx, session.organizationId, held.id);
+  if (used) return { usage: { ...session.usage, [held.id]: used } };
+  // No call passed the gateway: what its coding tool said counts, once.
+  const said = session.usage?.[held.id];
+  if (said)
+    await recordReportedUsage(
+      tx,
+      {
+        organizationId: session.organizationId,
+        projectId: session.projectId,
+        agentId: session.agentId,
+        sessionId: session.id,
+        attemptId: held.id,
+        connectionId: held.plans[0] ?? null,
+        requestedById: session.requestedById,
+      },
+      said,
+    );
+  return {};
+}
+
+// What a coding tool says it used so far, for this attempt.
+export const reportedUsage = (
+  session: SessionRow,
+  held: Pick<Attempt, "id">,
+  usage: Usage,
+) => ({
+  usage: {
+    ...session.usage,
+    [held.id]: {
+      inputTokens: usage.inputTokens + usage.cachedInputTokens,
+      outputTokens: usage.outputTokens,
+      turns: 0,
+    },
+  },
+});
+
+// Takes a session away from its agent. The agent stops at once and has no
+// model any more; its machine has two minutes to save the work, so nothing a
+// canceled session did is gone.
+export async function stopAttempt(tx: Tx, session: SessionRow) {
+  const [stopping] = await tx
+    .update(s.sessionAttempt)
+    .set({
+      stopping: true,
+      deadline: sql`clock_timestamp()`,
+      clockStoppedAt: null,
+    })
+    .where(liveOf(session))
+    .returning({ id: s.sessionAttempt.id });
+  if (stopping) await revokeModelAccess(tx, stopping.id);
+}
+
+// The attempt of a session that was taken away is over, and the session stays
+// as people left it.
+export async function stopped(tx: Tx, session: SessionRow, held: Attempt) {
+  // Somebody may have retried it meanwhile: its questions are not this one's.
+  const usage = await endAttempt(tx, session, held, "canceled", null, {
+    keepRequests: true,
+  });
+  return updateSession(tx, session, usage);
+}

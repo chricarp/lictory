@@ -18,6 +18,7 @@
     "incremental": true,
     "paths": {
       "@lictory/core/*": ["./packages/core/src/*"],
+      "@lictory/machine-protocol/*": ["./packages/machine-protocol/src/*"],
       "@lictory/ui/*": ["./packages/ui/src/*"],
       "@lictory/zero/*": ["./packages/zero/src/*"],
       "@lictory/marketing/*": ["./apps/marketing/src/*"],
@@ -26,7 +27,8 @@
       "@lictory/api/*": ["./apps/api/src/*"],
       "@lictory/worker/*": ["./apps/worker/src/*"],
       "@lictory/collaboration/*": ["./apps/collaboration/src/*"],
-      "@lictory/runner/*": ["./apps/runner/src/*"]
+      "@lictory/runner/*": ["./apps/runner/src/*"],
+      "@lictory/machine/*": ["./apps/machine/src/*"]
     }
   }
 }

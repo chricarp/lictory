@@ -593,6 +593,104 @@ Hosted sessions record each model step's tokens the same way. The session's
 summary shows the runs' sum; `getAgentUsage` sums an agent's sessions of the
 last 7 days.
 
+## Machines
+
+`lictory-machine` (`apps/machine/`) is the second kind of runner: it speaks
+the machine protocol (`packages/machine-protocol/`, routes under
+`/api/machine/v1`) and keeps a session alive across machines. The server side
+is `packages/core/src/factory/machines/`. A machine is a `runner` row with
+`protocol` 2 and enrolls with a registration made for machines; neither
+program takes the other's token or credential.
+
+- **A session is the work, an attempt is one machine working on it**
+  (`session_attempt`). Once a machine began a session (`generation` > 0) only
+  machines run it: its saved work and the numbering of its log are kept where
+  runners of the first protocol do not look. Their claim, lease recovery and
+  time limit leave such sessions alone.
+- **A lost attempt is not the end of its lease's story.** A machine that comes
+  back gets its attempt again while nobody else began, with the same token for
+  its agent. Only a newer attempt, a person who started the session anew, or
+  quarantine takes that away. While no API process could hear machines
+  (`machine_presence`), and for one lease after, silence counts for nothing.
+- **What passes by itself is waited for and never counts against a session**:
+  a code host or provider that is away, a restart, a full budget. Only losses
+  nobody can explain do, and more than three in a row stop it. The reason is
+  in `waiting_for`, so a queued session never waits silently. A plan that is
+  not signed in on one machine is no reason to keep the session from another.
+- **A session that waits for a person needs no machine.** The machine saves
+  the work and gives the session back (`parked_at`); the answer queues it
+  ahead of new ones, anywhere. A message sent while the agent asks something
+  stays behind the answer, because some agents drop their question for it.
+- **A permission is granted once.** An answer the agent never heard carries
+  over, and only to exactly the same request, if whoever gave it still may.
+- **Work the code host does not take is kept here** (`session_work`), and the
+  next attempt starts from it. Publishing it again needs no agent and no
+  model. Conversations and files are encrypted with the organization's key.
+  A continuation may inherit its direct parent's conversation only for the
+  same agent, repository, branch, task and access. Check personal connections
+  all the way up the chain. An earlier conversation can be inside a later
+  one, even after a switch to an organization connection. If the owner
+  cannot be determined, begin a new conversation.
+- **Lock order**: organization (shared), work item and claim, session, agent,
+  attempt, machine. A heartbeat takes the machine first and then its
+  attempts, so nothing that holds an attempt may wait for the machine. A claim
+  that has the machine already skips locked agents instead of waiting.
+- **Lictory chooses the version of each coding agent.** A version no machine
+  of the organization ran goes to one machine first. The others follow when a
+  session there ended well, or after an hour. An agent that never begins with
+  a new version blames the version, not the session.
+
+The worker's `machines` job takes back what silent machines had and keeps the
+claims of parked sessions; `coding-agents` asks the npm registry for versions.
+
+The machine program has a separate rollout. When the API has a verified
+machine build, it offers that version on heartbeat to machines that accept
+updates. Each organization tries it on one machine first, preferring idle
+machines. A reported failure or two silent trials pause the rollout.
+
+The worker expires lease hashes, assigned secret IDs and gateway keys a day
+after an attempt ends. It preserves a lost attempt that can still return,
+including one whose clock stopped for a question. Keep the attempt itself
+for the history of whose connection paid for the conversation. Saved work
+and conversations expire after 180 days from both saving and session end.
+A live continuation or pending publication keeps them longer. A bundle that
+can still be published again stays until that is settled.
+
+### Project environments
+
+An environment belongs to the link between a project and a repository.
+A session without a project may use it only when the repository serves one
+project and the agent may work there. A host list narrows the machine's own
+permission. A machine that cannot enforce it must leave the session queued.
+
+Only a project administrator signed in on the web may change setup or its
+inputs. Anyone who controls setup can read what it receives. Keep plain
+variables, commands and MCP definitions free of credentials. Use the
+encrypted secret store and refer to agent secrets by name in MCP settings.
+Setup with secrets runs on the linked repository's default branch before
+the machine restores other work. Letting the agent read a setup secret
+requires entering its value again.
+
+A claim binds the attempt to the secret versions it received. A machine
+recovering after a crash can obtain those versions only with a live lease,
+while the link, scope and versions still match. If one is gone, the machine
+cannot safely remove it from recovered work. Read-only and publication-only
+attempts receive no secrets. Audit the names on changes and handoffs, never
+the values.
+
+### Emergency stop
+
+An organization administrator can stop agents without changing the parts
+the organization uses. The directory records who stopped them and when.
+Revoke model and agent access immediately, but leave the machine enough of
+its lease to save work and return the session. A pending question survives.
+An answer can queue the next attempt while the stop is in effect.
+
+Check the stop under the organization lock wherever work can begin,
+including recovery, scheduled work and automatic merges. Any organization
+administrator can resume. Resuming releases the hold and leaves Factory,
+budgets, approvals and available slots in charge of when work starts.
+
 ## Credential brokering and the workspace
 
 Model keys and code host credentials never live on a runner.

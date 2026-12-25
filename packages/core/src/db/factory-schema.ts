@@ -15,6 +15,7 @@ import {
 } from "drizzle-orm/pg-core";
 import { organization, user } from "@lictory/core/db/auth-schema";
 import { project, team, workItem } from "@lictory/core/db/domain-schema";
+import { modelConnection } from "@lictory/core/db/model-schema";
 import type {
   ResponsibilityTrigger,
   StartedByResponsibility,
@@ -25,6 +26,12 @@ import type {
 } from "@lictory/core/factory/entities";
 import type { SessionCompletion } from "@lictory/core/factory/ports";
 import type { FleetReport, SessionUsage } from "@lictory/core/factory/protocol";
+import type { Cause } from "@lictory/machine-protocol/causes";
+import type {
+  CodingTool,
+  RuntimeMode,
+} from "@lictory/machine-protocol/profiles";
+import type { MachineReport } from "@lictory/machine-protocol/protocol";
 
 // The Factory: agents, the runners that execute their sessions and the
 // sessions themselves (docs/internals/factory.md). Domain rows here are never
@@ -98,6 +105,22 @@ export const agent = pgTable(
     // Runner agents: which harness runs them and with which model.
     harness: text("harness"),
     model: text("model"),
+    // On a machine: whose model it uses. Null: the only connection that fits.
+    modelConnectionId: text("model_connection_id").references(
+      () => modelConnection.id,
+      { onDelete: "set null" },
+    ),
+    // Its coding tool's own options, such as `effort`, and what it may do
+    // alone there: everything its container allows (`full-access`), or
+    // edits without commands (`auto-accept-edits`).
+    toolOptions: jsonb("tool_options")
+      .$type<Record<string, string | boolean>>()
+      .notNull()
+      .default({}),
+    runtimeMode: text("runtime_mode")
+      .$type<RuntimeMode>()
+      .notNull()
+      .default("full-access"),
     // Or the one agent of a fleet that runs it; harness and model are null.
     fleetAgentId: text("fleet_agent_id"),
     // The current steering: what its owner tells it with every session
@@ -140,6 +163,10 @@ export const agent = pgTable(
     check("agent_handle_format", sql`${t.handle} ~ '^[a-z][a-z0-9_]{2,29}$'`),
     check("agent_name_present", sql`length(trim(${t.name})) > 0`),
     check("agent_role_length", sql`length(${t.role}) <= 60`),
+    check(
+      "agent_runtime_mode",
+      sql`${t.runtimeMode} in ('full-access', 'auto-accept-edits')`,
+    ),
     check(
       "agent_session_limits",
       sql`${t.maxWorkMinutes} between 5 and 1440 and ${t.maxConcurrentSessions} between 1 and 20`,
@@ -225,6 +252,17 @@ export const agentMemoryNote = pgTable(
   ],
 );
 
+// What a machine has of one coding agent.
+export type MachineAgent = {
+  use: string | null;
+  since: string;
+  // The versions a session ended well with on this machine, the last first.
+  ran: string[];
+  previous: string | null;
+  // What it is on its way to.
+  next: string | null;
+};
+
 // A machine that executes agent sessions. Organization runners run any
 // eligible agent; personal runners (`owner_id`) only their owner's agents.
 // One `hosted` runner per organization is Lictory itself: its worker runs
@@ -265,6 +303,23 @@ export const runner = pgTable(
     // What a fleet behind this runner takes, as its last heartbeat said.
     // Null for a single machine.
     fleet: jsonb("fleet").$type<FleetReport>(),
+    // 1: `lictory-runner`. 2: `lictory-machine`, which runs each attempt of a
+    // session in a container of its own (docs/internals/factory.md#machines).
+    protocol: integer("protocol").notNull().default(1),
+    // A machine's own report, whole, and the versions of the coding agents
+    // its sessions get. Those its image brings are not among `agents`.
+    report: jsonb("report").$type<MachineReport>(),
+    agents: jsonb("agents")
+      .$type<Partial<Record<CodingTool, MachineAgent>>>()
+      .notNull()
+      .default({}),
+    // `draining`: it finishes what it has. `quarantined`: it lost that too.
+    state: text("state")
+      .$type<"active" | "draining" | "quarantined">()
+      .notNull()
+      .default("active"),
+    // It takes nothing now, for a reason of its own (`last_error`).
+    refusing: boolean("refusing").notNull().default(false),
     // Null only for the hosted runner, which Lictory creates.
     createdById: text("created_by_id").references(() => user.id),
     registeredAt: timestamp("registered_at", { withTimezone: true })
@@ -287,7 +342,15 @@ export const runner = pgTable(
       sql`(${t.hosted} and ${t.credentialHash} is null and ${t.ownerId} is null) or (not ${t.hosted} and ${t.credentialHash} is not null and ${t.createdById} is not null)`,
     ),
     check("runner_isolation", sql`${t.isolation} in ('host', 'container')`),
-    check("runner_max_sessions", sql`${t.maxSessions} between 1 and 64`),
+    check("runner_max_sessions", sql`${t.maxSessions} between 1 and 128`),
+    check(
+      "runner_state",
+      sql`${t.state} in ('active', 'draining', 'quarantined')`,
+    ),
+    check(
+      "runner_protocol",
+      sql`${t.protocol} in (1, 2) and (${t.protocol} = 1 or ${t.report} is not null)`,
+    ),
   ],
 );
 
@@ -302,6 +365,8 @@ export const runnerRegistration = pgTable(
       .references(() => organization.id, { onDelete: "cascade" }),
     // Set for a personal runner.
     ownerId: text("owner_id").references(() => user.id),
+    // Which program may use it (`runner.protocol`).
+    protocol: integer("protocol").notNull().default(1),
     tokenHash: text("token_hash").notNull(),
     prefix: text("prefix").notNull(),
     createdById: text("created_by_id")
@@ -319,8 +384,15 @@ export const runnerRegistration = pgTable(
   (t) => [
     uniqueIndex("runner_registration_token_idx").on(t.tokenHash),
     index("runner_registration_organization_idx").on(t.organizationId),
+    check("runner_registration_protocol", sql`${t.protocol} in (1, 2)`),
   ],
 );
+
+// Why a session's next attempt on a machine runs, and so what it is told
+// besides its task. `publish`: the agent is done, and only its saved work
+// has to reach the code host.
+export type SessionReason =
+  "start" | "retry" | "recovery" | "follow_up" | "answer" | "publish";
 
 // People are referenced without cascades: accounts are anonymized, never
 // deleted (docs/internals/account-deletion.md), and history keeps them.
@@ -457,6 +529,29 @@ export const agentSession = pgTable(
     inputCursor: integer("input_cursor").notNull().default(0),
     // The session-scoped Lictory access token issued to the current attempt.
     accessTokenId: text("access_token_id"),
+    // On machines (docs/internals/factory.md#machines). Every claim raises the
+    // generation: an older one can change nothing.
+    generation: integer("generation").notNull().default(0),
+    // Why the next attempt runs, and what it is told besides the task.
+    nextReason: text("next_reason")
+      .$type<SessionReason>()
+      .notNull()
+      .default("start"),
+    handoff: text("handoff"),
+    // The commit of the base branch it started from.
+    baseSha: text("base_sha"),
+    // The work saved last: its commit, and the ref on the code host that holds
+    // it. Without a ref Lictory itself has it (`session_work`).
+    checkpointRef: text("checkpoint_ref"),
+    checkpointSha: text("checkpoint_sha"),
+    // Attempts lost in a row, for no known reason and with nothing new saved.
+    recoveries: integer("recoveries").notNull().default(0),
+    // Waiting for a person without a machine, since then.
+    parkedAt: timestamp("parked_at", { withTimezone: true }),
+    // No machine is offered it before this time.
+    notBefore: timestamp("not_before", { withTimezone: true }),
+    // Why it failed.
+    cause: text("cause").$type<Cause>(),
     createdAt: timestamp("created_at", { withTimezone: true })
       .defaultNow()
       .notNull(),
@@ -487,6 +582,10 @@ export const agentSession = pgTable(
     uniqueIndex("agent_session_parent_unique")
       .on(t.parentSessionId)
       .where(sql`${t.status} not in ('failed', 'canceled')`),
+    check(
+      "agent_session_next_reason",
+      sql`${t.nextReason} in ('start', 'retry', 'recovery', 'follow_up', 'answer', 'publish')`,
+    ),
     check(
       "agent_session_attempts",
       sql`${t.maxAttempts} between 1 and 10 and ${t.attempts} >= 0`,
@@ -564,6 +663,11 @@ export const agentApproval = pgTable(
     title: text("title").notNull(),
     detail: jsonb("detail").$type<Record<string, unknown>>().notNull(),
     status: agentApprovalStatus("status").notNull().default("pending"),
+    // The attempt on a machine that asked. Null: a runner, or `askPerson`.
+    generation: integer("generation"),
+    // A person decided while no agent was there. The next attempt asks the
+    // same again and gets this answer, once.
+    carried: boolean("carried").notNull().default(false),
     decidedById: text("decided_by_id").references(() => user.id, {
       onDelete: "set null",
     }),

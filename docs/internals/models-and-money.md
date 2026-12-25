@@ -1,0 +1,70 @@
+# Models and money
+
+How agents on machines get their models, and what they may spend. The code is
+in `packages/core/src/gateway`; the tables are in `db/model-schema.ts`.
+
+## Model connections
+
+A connection is where an organization's agents get their models: a provider
+with a key, a model server of one's own, or a plan that somebody signed in to
+on a machine. It needs nothing from the installation: an organization with one
+connection runs agents while no AI provider is configured for Lictory itself.
+
+- **An organization's connection** serves everyone's work. Administrators
+  manage it.
+- **A person's own connection** serves only what that person starts and steers
+  alone, because provider terms do not let a company share it. Colleagues do
+  not see it; an administrator sees its name and can end it. It goes when its
+  owner leaves the organization.
+- **The key never comes back.** It is encrypted for its row, decrypted only to
+  call the provider, and taken out of everything a provider answers. A changed
+  address needs the key again: otherwise whoever may edit the address could
+  have the stored key sent to their own server.
+- **A plan's login stays on its machine.** Lictory knows a serial and a state.
+  A plan does one session at a time per machine.
+
+An agent uses the connection its owner chose. Without a choice, look for a
+single compatible organization connection first. Only if none fits should
+the requester's own connections count. Ambiguity needs a person to choose.
+Keep the gateway's choice of protocol in step with the coding tool on the
+machine. A connection can offer several, but the tool is configured for one.
+A failed connection never authorizes switching to a different one.
+
+## The gateway
+
+The coding tool in a sandbox gets a key of its own and the address
+`/api/machine/model`. The key is stored as a hash and works while its attempt
+does: a lease that holds, a deadline that has not passed, a machine that was
+not revoked, a connection that is on. Open streams are checked every few
+seconds and end at once when the attempt is revoked.
+
+- Bytes pass unchanged; usage is read beside them. A call that breaks off is
+  written down as an estimate, never as nothing.
+- A call's row in `model_call` is both its budget hold and the record a dead
+  server leaves behind. The worker's `models` job turns expired ones into
+  estimates.
+- A request that may have reached the provider is never sent again: it may
+  have been billed.
+- The address that was checked is the address that is connected to, and
+  redirects are refused. `MODELS_ALLOW_PRIVATE_NETWORKS` lets administrators'
+  connections reach a private network; a person's own never does.
+- Where an attempt's hosts are limited, tools that the provider would run on
+  the web itself are refused, because they would go around the limit.
+- A proxy in front of the API must neither buffer nor compress this path, and
+  must let requests of up to 32 MB through.
+
+A provider that fails several times, limits the rate or refuses the key pauses
+its connection for everyone; one session tries it again when the pause ends.
+
+## Budgets
+
+A budget limits dollars, tokens or both per UTC day or month, for the
+organization, one project or one agent. It holds before a call is made: what
+is spent and what calls in flight may still spend must be below every limit
+that applies. Near a limit calls take turns, so a budget is passed by at most
+one call.
+
+An unknown price is never zero. Under a cost budget, work whose price nobody
+knows waits and says which price is missing. Without one it runs, and reports
+count it as unpriced. The day's sums are written with each record, so budgets
+and reports cannot disagree, also after old records are gone.

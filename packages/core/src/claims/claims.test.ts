@@ -2030,6 +2030,23 @@ void test("Autopilot requests the merge once, attributed to the policy and its a
       pr("open", { approvals: [{ agentId: "lens", userId: null }] }),
     ],
   };
+  await db.insert(s.organizationParts).values({
+    organizationId: f.organizationId,
+    factory: true,
+    work: true,
+    agentsStoppedAt: new Date(),
+    agentsStoppedBy: f.ada,
+  });
+  await follow();
+  assert.equal(merges.length, 0, "an administrator stopped the agents");
+  const parts = eq(s.organizationParts.organizationId, f.organizationId);
+  await db
+    .update(s.organizationParts)
+    .set({ factory: false, agentsStoppedAt: null, agentsStoppedBy: null })
+    .where(parts);
+  await runDispatcher(db);
+  assert.equal(merges.length, 0, "Factory is off");
+  await db.update(s.organizationParts).set({ factory: true }).where(parts);
   await follow();
   await follow();
   await runDispatcher(db);

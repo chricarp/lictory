@@ -215,6 +215,13 @@ export const browserOperations: readonly BrowserOperation[] = [
     routes: ["GET /api/organizations/:id/exports/:exportId/archive"],
   },
   {
+    name: "downloadSessionFile",
+    title: "Download a file an agent handed over",
+    reason: "export",
+    where: "The session → Files",
+    routes: ["GET /api/factory/sessions/:id/files/:fileId"],
+  },
+  {
     name: "manageLittoChats",
     title: "Chat with Litto, or rename, stop or delete Litto conversations",
     reason: "conversation",
@@ -301,6 +308,59 @@ export const transportRoutes: Readonly<Record<string, string>> = {
     "Runner protocol: a runner shutting down returns the session to the queue.",
   "POST /api/runner/v1/sessions/:id/model":
     "Runner protocol: model calls of the built-in harness through the server's AI provider.",
+  // The machine protocol (docs/internals/factory.md#machines): machines
+  // authenticated with their own credential, not people or agents.
+  "POST /api/machine/v1/enroll":
+    "Machine protocol: exchanges a one-time registration token for a machine's credential.",
+  "POST /api/machine/v1/heartbeat":
+    "Machine protocol: heartbeat, leases and coding agent versions.",
+  "POST /api/machine/v1/plans":
+    "Machine protocol: the plans somebody at the machine can sign in to.",
+  "POST /api/machine/v1/claim":
+    "Machine protocol: long-poll for an agent session to run.",
+  "POST /api/machine/v1/attempts/:id/start":
+    "Machine protocol: the agent of a claimed session starts.",
+  "POST /api/machine/v1/attempts/:id/git-credential":
+    "Machine protocol: a short-lived credential for the session's repository.",
+  "POST /api/machine/v1/attempts/:id/secrets":
+    "Machine protocol: the secrets a session uses.",
+  "POST /api/machine/v1/attempts/:id/events":
+    "Machine protocol: session event batches.",
+  "POST /api/machine/v1/attempts/:id/inputs":
+    "Machine protocol: long-poll for steering inputs.",
+  "POST /api/machine/v1/attempts/:id/diff":
+    "Machine protocol: the session's change so far.",
+  "POST /api/machine/v1/attempts/:id/work":
+    "Machine protocol: keeps commits the code host did not take.",
+  "POST /api/machine/v1/attempts/:id/work/read":
+    "Machine protocol: reads those commits for the next attempt.",
+  "POST /api/machine/v1/attempts/:id/session":
+    "Machine protocol: keeps the agent's own conversation for the next attempt.",
+  "POST /api/machine/v1/attempts/:id/session/read":
+    "Machine protocol: reads that conversation.",
+  "POST /api/machine/v1/attempts/:id/files":
+    "Machine protocol: a file the agent hands over.",
+  "POST /api/machine/v1/attempts/:id/files/read":
+    "Machine protocol: reads such a file.",
+  "POST /api/machine/v1/attempts/:id/ended":
+    "Machine protocol: which sessions are over, so a machine can remove their files.",
+  "POST /api/machine/v1/attempts/:id/finish":
+    "Machine protocol: the session's result.",
+  "POST /api/machine/v1/attempts/:id/release":
+    "Machine protocol: gives the session back.",
+  // The model gateway (docs/internals/models-and-money.md): coding
+  // tools on machines, authenticated by their attempt's own key.
+  "POST /api/machine/model/v1/messages":
+    "Model gateway: a call in Anthropic's protocol.",
+  "POST /api/machine/model/v1/messages/count_tokens":
+    "Model gateway: counts a request's tokens.",
+  "POST /api/machine/model/v1/responses":
+    "Model gateway: a call in OpenAI's Responses protocol.",
+  "POST /api/machine/model/v1/chat/completions":
+    "Model gateway: a call in OpenAI's chat protocol.",
+  "GET /api/machine/model/v1/models":
+    "Model gateway: the models this attempt may use.",
+  "ALL /api/machine/model/*": "Model gateway: unknown path fallback.",
   "POST /api/code/webhooks/:connectionId":
     "Code host webhooks, authenticated by the host's signature (code/ingest.ts).",
   // Slack (docs/internals/channels.md#slack): requests Slack signs, and the

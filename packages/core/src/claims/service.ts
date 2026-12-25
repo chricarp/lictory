@@ -2324,6 +2324,7 @@ async function requestAutopilotMerge(
   roster: Roster,
   now: Date,
 ) {
+  if (roster.agentsStopped || roster.parts?.factory === false) return 0;
   const { entity } = evaluation;
   const [policy] = await tx
     .select()

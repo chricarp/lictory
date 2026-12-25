@@ -50,6 +50,8 @@ import {
   suggestHandles,
 } from "@lictory/core/lib/handles-server";
 import { attachmentsAvailable } from "@lictory/core/storage";
+import { readSessionFile } from "@lictory/core/factory/machines/results";
+import { imageType } from "@lictory/machine-protocol/files";
 import { emailConfigured } from "@lictory/core/lib/mailer";
 import { MAX_CONTEXT_DOCUMENT_SIZE } from "@lictory/core/intelligence/shared";
 import { PhotoError } from "@lictory/core/profile/image";
@@ -323,6 +325,33 @@ export function webRoutes() {
     } catch (error) {
       const e = toCapabilityError(error);
       return new Response(e.message, { status: httpStatus(e) });
+    }
+  });
+
+  // A file an agent handed to its session. Agents wrote it: only a few
+  // kinds of picture are shown, everything else is downloaded.
+  app.get("/api/factory/sessions/:id/files/:fileId", async (c) => {
+    try {
+      const user = await currentUser(c.req.raw);
+      if (!user)
+        throw new CapabilityError("unauthorized", "Sign in again to continue.");
+      const { name, content } = await readSessionFile(
+        db,
+        { userId: user.id },
+        { sessionId: c.req.param("id"), fileId: c.req.param("fileId") },
+      );
+      const type = imageType(name);
+      return new Response(new Uint8Array(content), {
+        headers: {
+          ...noStore,
+          "Content-Type": type ?? "application/octet-stream",
+          "Content-Disposition": `${type ? "inline" : "attachment"}; filename*=UTF-8''${encodeURIComponent(name)}`,
+          "Content-Security-Policy": "default-src 'none'; sandbox",
+          "X-Content-Type-Options": "nosniff",
+        },
+      });
+    } catch (error) {
+      return errorResponse(error);
     }
   });
 

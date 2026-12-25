@@ -52,6 +52,8 @@ Read these three first:
   which work agents may claim, leases, agent questions, the autonomy
   policy, evidence-based Done, the dispatcher and the ports the Factory and
   Code modules implement
+- [Models and money](./internals/models-and-money.md): model connections, the
+  model gateway, and budgets for agents on machines
 - [Agents at work](./internals/agents-at-work.md): roles, versioned steering,
   standing responsibilities, hosted agents, agent memory and remote MCP
   connectors

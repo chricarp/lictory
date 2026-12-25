@@ -7,6 +7,9 @@ import { closeDatabase, db } from "@lictory/core/db";
 import { refreshAiAvailability } from "@lictory/core/domain/ai";
 import { installCodeLoop } from "@lictory/core/code/loop";
 import { installFactoryLoop } from "@lictory/core/factory/loop";
+import { timing } from "@lictory/core/factory/machines/base";
+import { keepPresence } from "@lictory/core/factory/machines/recovery";
+import { closeGateway } from "@lictory/core/gateway/calls";
 import {
   refreshAiState,
   watchAiSettings,
@@ -106,6 +109,17 @@ void refreshAiAvailability(db).then(
     }),
 );
 
+// Machines are not blamed for the time no process could hear them.
+const heard = () =>
+  keepPresence(db).catch((error: unknown) =>
+    jsonLog("warn", "api.presence_failed", {
+      reason: error instanceof Error ? error.message : String(error),
+    }),
+  );
+void heard();
+// Well within the third of a lease after which Lictory counts as away.
+setInterval(() => void heard(), (timing.lease * 1000) / 9).unref();
+
 // SIGTERM: stop accepting, end event streams (clients reconnect elsewhere),
 // let running requests finish, then close analytics, LISTEN and the pool.
 async function shutdown(signal: string) {
@@ -123,6 +137,11 @@ async function shutdown(signal: string) {
   const deadline = Date.now() + DRAIN_MS;
   while (inflight > 0 && Date.now() < deadline)
     await new Promise((resolve) => setTimeout(resolve, 50));
+  // Model calls stream long after their response began, and what they used is
+  // written down when they end.
+  await closeGateway(db, Math.max(0, deadline - Date.now())).catch(
+    () => undefined,
+  );
   await Promise.race([closed, new Promise((r) => setTimeout(r, 1_000))]);
   await flushAnalytics().catch(() => undefined);
   await realtime.close().catch(() => undefined);

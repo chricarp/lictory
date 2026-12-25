@@ -43,6 +43,8 @@ export const dueKeys = [
   "agent-events",
   "responsibilities",
   "factory-leases",
+  "machines",
+  "coding-agents",
   "slack",
   "connectors",
   "schedules",
@@ -209,7 +211,28 @@ const branches: Record<DueKey, ReturnType<typeof sql>> = {
         + make_interval(secs => a.max_work_minutes * 60 - s.worked_seconds))
       from agent_session s join agent a on a.id = s.agent_id
       where s.status in ('assigned', 'running') and s.waiting_for is null
-        and a.kind = 'runner' and a.fleet_agent_id is null)`)})`,
+        and s.generation = 0 and a.kind = 'runner' and a.fleet_agent_id is null)`)})`,
+  // factory/machines/recovery.ts recoverLostAttempts and keepParkedClaims:
+  // while a session waits without a machine, its claim is renewed every
+  // interval.
+  machines: sql`least(
+    ${until(sql`(
+      select min(lease_expires_at) from session_attempt
+      where state in ('assigned', 'running', 'waiting'))`)},
+    ${now0(sql`select 1 from agent_session
+      where status = 'waiting' and parked_at is not null`)})`,
+  // factory/machines/versions.ts lookForVersions.
+  "coding-agents": sql`least(
+    ${until(sql`(
+      select min(v.next_check_at) from coding_agent_version v
+      where v.mode <> 'off' and exists (
+        select 1 from runner r
+        where r.organization_id = v.organization_id
+          and r.protocol = 2 and r.revoked_at is null))`)},
+    ${now0(sql`select 1 from runner r
+      where r.protocol = 2 and r.revoked_at is null and not exists (
+        select 1 from coding_agent_version v
+        where v.organization_id = r.organization_id)`)})`,
   // channels/slack: inbound claimEvents and processSlackBackfills,
   // outbound claim (now()).
   slack: sql`least(

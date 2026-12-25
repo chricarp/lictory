@@ -61,6 +61,12 @@ import {
   runnerEntity,
   runnerWait,
 } from "@lictory/core/factory/entities";
+import {
+  onMachine,
+  pendingApprovals,
+  spoken,
+  stopAttempt,
+} from "@lictory/core/factory/machines/attempts";
 import { signalFactory } from "@lictory/core/factory/signals";
 import {
   appendEvents,
@@ -510,12 +516,14 @@ async function tellSession(
   if (seen) return false;
   const sequence = session.inputSequence + 1;
   const data = { text, key, authorId: byId, authorName: "Lictory" };
+  // An agent on a machine that waits for an answer hears it first.
+  const asked = onMachine(session) && (await pendingApprovals(tx, session));
   await tx.insert(s.agentSessionInput).values({
     organizationId: session.organizationId,
     sessionId: session.id,
     sequence,
     kind: "message",
-    data,
+    data: asked ? { ...data, held: true } : data,
     createdById: byId,
   });
   const eventSequence = await appendEvents(tx, session, [
@@ -526,6 +534,7 @@ async function tellSession(
     { type: "user_message", data },
   ]);
   const row = await updateSession(tx, session, {
+    ...spoken(session, asked),
     inputSequence: sequence,
     eventSequence,
     steeredBy: steeredBy(session, byId, ...people),
@@ -861,8 +870,10 @@ const resumer = (): SessionResumer => ({
       ]);
       await expireApprovals(tx, session.id);
       await revokeSessionTokens(tx, session.id);
+      await stopAttempt(tx, session);
       const row = await updateSession(tx, session, {
         status: "canceled",
+        notBefore: null,
         eventSequence,
         completedAt: new Date(),
       });

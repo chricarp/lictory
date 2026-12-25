@@ -49,6 +49,9 @@ import {
 } from "@lictory/core/capabilities/workspace";
 import { factoryCapabilities } from "@lictory/core/capabilities/factory";
 import { connectorCapabilities } from "@lictory/core/capabilities/connectors";
+import { environmentCapabilities } from "@lictory/core/capabilities/environment";
+import { machineCapabilities } from "@lictory/core/capabilities/machines";
+import { modelCapabilities } from "@lictory/core/capabilities/models";
 import {
   assertAgentOrganization,
   assertAgentProject,
@@ -88,6 +91,9 @@ export const capabilities: readonly AnyCapability[] = [
   ...inPart("factory", claimCapabilities),
   ...inPart("factory", factoryCapabilities),
   ...inPart("factory", connectorCapabilities),
+  ...inPart("factory", machineCapabilities),
+  ...inPart("factory", environmentCapabilities),
+  ...inPart("factory", modelCapabilities),
   ...inPart("work", channelCapabilities),
   ...inPart("factory", codeCapabilities),
   ...inPart("work", slackCapabilities),
@@ -626,7 +632,10 @@ export async function invoke(
   let outcome = "ok";
   let failure: CapabilityError | null = null;
   try {
-    if (!capability)
+    if (
+      !capability ||
+      (capability.humanOnly && (ctx.principal.tokenId || ctx.principal.agent))
+    )
       throw (
         humanOnlyError(name) ??
         new CapabilityError("unavailable", `Unknown operation “${name}”.`)

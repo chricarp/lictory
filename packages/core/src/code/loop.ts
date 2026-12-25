@@ -143,6 +143,7 @@ function workspaceResolver(
       await refuseForeignRepository(tx, session);
       return session.repositoryUrl;
     },
+    known: sessionRepository,
   };
 }
 

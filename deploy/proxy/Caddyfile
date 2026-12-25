@@ -144,8 +144,21 @@
 		@context path_regexp context ^/api/organizations/[^/]+/intelligence-context
 		@chat path /api/intelligence/chat
 		@relay path /relay/*
+		# What agents say to their models, and what machines bring back: work,
+		# conversations, files and long reports. The rest of the machine
+		# protocol is small.
+		@model path /api/machine/model/*
+		@machineWork path /api/machine/v1/attempts/*/diff /api/machine/v1/attempts/*/work
+		@machineConversation path /api/machine/v1/attempts/*/session
+		@machineFile path /api/machine/v1/attempts/*/files
+		@machineEvents path /api/machine/v1/attempts/*/events
+		@machineFinish path /api/machine/v1/attempts/*/finish
 		@otherBody {
 			not path /api/mcp /api/mcp/* /api/profile/photo /api/intelligence/chat /relay/*
+			not path /api/machine/model/*
+			not path /api/machine/v1/attempts/*/diff /api/machine/v1/attempts/*/work
+			not path /api/machine/v1/attempts/*/session /api/machine/v1/attempts/*/files
+			not path /api/machine/v1/attempts/*/events /api/machine/v1/attempts/*/finish
 			not path_regexp ^/api/organizations/[^/]+/(logo/|intelligence-context)
 		}
 		# Limits sit slightly above the application limits (multipart overhead);
@@ -168,12 +181,30 @@
 		request_body @relay {
 			max_size 10MB
 		}
+		request_body @model {
+			max_size 34MB
+		}
+		request_body @machineWork {
+			max_size 51MB
+		}
+		request_body @machineConversation {
+			max_size 34MB
+		}
+		request_body @machineFile {
+			max_size 11MB
+		}
+		request_body @machineEvents {
+			max_size 5MB
+		}
+		request_body @machineFinish {
+			max_size 9MB
+		}
 		request_body @otherBody {
 			max_size 2MB
 		}
 
 		# Compression waits for a minimum length, which would hold back streams.
-		@compressible not path /api/events /api/events/* /api/intelligence/chat /api/mcp /api/mcp/* /relay/*
+		@compressible not path /api/events /api/events/* /api/intelligence/chat /api/mcp /api/mcp/* /api/machine/* /relay/*
 		encode @compressible zstd gzip
 		import api_upstream
 	}

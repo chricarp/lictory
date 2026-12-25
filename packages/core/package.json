@@ -27,6 +27,7 @@
     "@firecrawl/anydoc": "^0.2.4",
     "@hocuspocus/common": "4.10.0",
     "@hocuspocus/server": "4.10.0",
+    "@lictory/machine-protocol": "workspace:*",
     "@noble/hashes": "2.0.1",
     "@opentelemetry/api-logs": "^0.222.0",
     "@opentelemetry/exporter-logs-otlp-http": "^0.222.0",

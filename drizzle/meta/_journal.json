@@ -596,6 +596,20 @@
       "when": 1798198982078,
       "tag": "0084_session_work_items",
       "breakpoints": true
+    },
+    {
+      "idx": 85,
+      "version": "7",
+      "when": 1798202590137,
+      "tag": "0085_machines",
+      "breakpoints": true
+    },
+    {
+      "idx": 86,
+      "version": "7",
+      "when": 1798206585896,
+      "tag": "0086_project_environment",
+      "breakpoints": true
     }
   ]
 }

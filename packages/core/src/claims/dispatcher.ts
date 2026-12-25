@@ -543,8 +543,8 @@ export async function runDispatcher(
         );
         result.completed += followed.completed;
         result.merges += followed.merges;
-        // With the Factory off, claims still expire but nothing starts.
-        if (roster.parts?.factory === false)
+        // With the Factory off or stopped, claims still expire but nothing starts.
+        if (roster.agentsStopped || roster.parts?.factory === false)
           return { followUps: [], reservations: [] };
         // Follow-ups and new work draw on one count of the sessions each
         // agent can still take; claimed work goes first.

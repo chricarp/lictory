@@ -10,6 +10,7 @@ import {
   repositoryName,
   sumUsage,
 } from "@lictory/core/factory/protocol";
+import type { Wait } from "@lictory/machine-protocol/causes";
 
 // The Factory's synchronized projections (`factory_entity.data`), as the
 // browser reads them. Built only from these functions, so credentials and
@@ -65,6 +66,10 @@ export type SessionWait = WorkWait & {
   at: string;
   // The runner gave it back: it is not offered there again before this.
   notBefore?: string;
+  // On a machine: what kind of thing it waits for, since when, and whose.
+  on?: Wait["on"];
+  since?: string;
+  connectionId?: string;
 };
 
 // One version of an agent's steering (listAgentSteering).
@@ -115,6 +120,9 @@ export function agentEntity(row: AgentRow) {
     kind: row.kind,
     harness: row.harness as HarnessId | null,
     model: row.model,
+    // The model connection its owner chose; null: any that fits. Absent on
+    // projections written before connections existed.
+    modelConnectionId: row.modelConnectionId as string | null | undefined,
     // The one agent of a fleet it points at (`FleetReport`): the fleet
     // decides harness, model and limits, and runs this one or none.
     fleetAgentId: row.fleetAgentId,
@@ -164,6 +172,18 @@ export function runnerEntity(row: RunnerRow) {
         : null,
     // What a fleet takes; null for a single machine.
     fleet: row.fleet ?? null,
+    // Set for `lictory-machine`: what an administrator had it do, whether it
+    // takes work, and the versions of its coding agents.
+    machine: row.report
+      ? {
+          state: row.state,
+          refusing: row.refusing,
+          agents: row.agents,
+          cpus: row.report.cpus,
+          memoryMb: row.report.memoryMb,
+          freeDiskMb: row.report.freeDiskMb,
+        }
+      : null,
     registeredAt: row.registeredAt.toISOString(),
     revokedAt: iso(row.revokedAt),
   };

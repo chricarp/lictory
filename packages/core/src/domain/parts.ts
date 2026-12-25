@@ -1,4 +1,5 @@
 import { and, eq, inArray, or, sql } from "drizzle-orm";
+import type { PgColumn } from "drizzle-orm/pg-core";
 import {
   allParts,
   partIds,
@@ -58,6 +59,30 @@ export async function organizationsWithPartOff(
           eq(s.organizationParts.factory, false),
         ),
       ),
+    );
+}
+
+// Whether Factory is on and nobody stopped all agents. Read
+// under the organization's lock, by everything that lets one begin.
+export const agentsMayWork = (organizationId: string | PgColumn) =>
+  sql`not exists (select 1 from ${s.organizationParts} stopped
+    where stopped.organization_id = ${organizationId} and (not stopped.factory or stopped.agents_stopped_at is not null))`;
+
+export async function requireAgentsMayWork(tx: Tx, organizationId: string) {
+  const [row] = await tx
+    .select({
+      factory: s.organizationParts.factory,
+      stopped: s.organizationParts.agentsStoppedAt,
+    })
+    .from(s.organizationParts)
+    .where(eq(s.organizationParts.organizationId, organizationId));
+  if (row?.factory === false) throw partOffError("factory");
+  if (row?.stopped)
+    throw new DomainError(
+      "conflict",
+      "An administrator stopped all agents. Ask an administrator to resume them before starting work.",
+      undefined,
+      "agents_stopped",
     );
 }
 
