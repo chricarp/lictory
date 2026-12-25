@@ -65,9 +65,11 @@ export function OrganizationModels() {
       icon={<KeyRound />}
       title="Model connections"
       description={
-        factory
-          ? "Shared API keys can serve both Lictory and agents on machines."
-          : "Litto, reviews and summaries use the model you choose here."
+        !factory
+          ? "Litto, reviews and summaries use the model you choose here."
+          : organization.parts.work
+            ? "Shared API keys can serve both Lictory and agents on machines."
+            : "What agents on machines think with. Lictory keeps the keys."
       }
       action={
         <Button
@@ -243,31 +245,30 @@ function Connection({
         </div>
       </div>
       <InlineError>{error ?? c.problem ?? undefined}</InlineError>
-      {c.workModel && (
+      {organization.parts.work && c.workModel && (
         <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-xs">
           <Check className="size-3.5" aria-hidden />
           <span>Used by Litto and Work &amp; Spaces</span>
           <span className="text-muted-foreground">{c.workModel}</span>
         </div>
       )}
-      {isAdmin && c.canServeWork && (!c.workModel || c.models.length > 1) && (
-        <Button
-          size="sm"
-          variant={
-            organization.parts.work && !directory.ai.connected
-              ? "primary"
-              : "secondary"
-          }
-          onClick={() => {
-            setModel(c.workModel ?? c.models[0]?.id ?? "");
-            setChoosing(true);
-          }}
-        >
-          {c.workModel
-            ? "Change model for Work & Spaces"
-            : "Use for Litto and Work & Spaces"}
-        </Button>
-      )}
+      {organization.parts.work &&
+        isAdmin &&
+        c.canServeWork &&
+        (!c.workModel || c.models.length > 1) && (
+          <Button
+            size="sm"
+            variant={directory.ai.connected ? "secondary" : "primary"}
+            onClick={() => {
+              setModel(c.workModel ?? c.models[0]?.id ?? "");
+              setChoosing(true);
+            }}
+          >
+            {c.workModel
+              ? "Change model for Work & Spaces"
+              : "Use for Litto and Work & Spaces"}
+          </Button>
+        )}
       {choosing && (
         <SettingsDialog
           title="Choose a model for Work & Spaces"

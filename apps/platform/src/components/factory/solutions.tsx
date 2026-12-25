@@ -1,5 +1,5 @@
-import { useEffect, useState } from "react";
-import { Check, ChevronDown, ChevronRight } from "lucide-react";
+import { useEffect, useState, type ReactNode } from "react";
+import { Check } from "lucide-react";
 import {
   callCapability,
   CapabilityRequestError,
@@ -15,6 +15,7 @@ import { splitDiff } from "@lictory/platform/lib/patch";
 import { PatchView } from "@lictory/platform/components/code/patch-view";
 import { AgentAvatar } from "@lictory/platform/components/identity/actor";
 import { useWorkspace } from "@lictory/platform/components/workspace/provider";
+import { useModelLabel } from "./agent-model";
 import { Elapsed } from "./crew-rail";
 import { useFactory, useMembers } from "./store";
 import { useSessionControls } from "./session-panel";
@@ -45,6 +46,11 @@ function Checks({ checks }: { checks: Solution["checks"] }) {
   );
 }
 
+// A guest is already called "Second solution".
+const isSolution = (name: string) => /solution$/i.test(name);
+const solutionOf = (name: string) =>
+  isSolution(name) ? name : `${name}’s solution`;
+
 function Detail({
   change,
   choose,
@@ -56,8 +62,13 @@ function Detail({
   return (
     <div className="space-y-2 py-2">
       <div className="flex flex-wrap items-center justify-between gap-2">
-        <span className="min-w-0 truncate font-mono text-xs text-muted-foreground">
-          {change.branch} · {change.head.slice(0, 8)}
+        <span className="min-w-0 text-[13px]">
+          <strong className="font-semibold">
+            {solutionOf(change.member.name)}
+          </strong>{" "}
+          <span className="text-muted-foreground">
+            It is not in this task’s change.
+          </span>
         </span>
         {choose && (
           <Button size="sm" onClick={() => choose(change)}>
@@ -118,21 +129,58 @@ function Detail({
 }
 
 export function Solutions({
-  standalone,
-  session,
+  sessions,
   merged,
   onOpen,
+  children,
+}: {
+  // The conversation, oldest first.
+  sessions: SessionEntity[];
+  merged: boolean;
+  onOpen: (id: string) => void;
+  // The task's own change.
+  children: ReactNode;
+}) {
+  const several = sessions.filter((s) => s.agentCount > 1);
+  const session =
+    several.findLast((s) => s.way === "compare") ?? several.at(-1);
+  return session ? (
+    <Compared
+      key={session.id + ":" + session.generation}
+      session={session}
+      later={sessions.slice(sessions.indexOf(session) + 1)}
+      merged={merged}
+      onOpen={onOpen}
+    >
+      {children}
+    </Compared>
+  ) : (
+    children
+  );
+}
+
+function Compared({
+  session,
+  later,
+  merged,
+  onOpen,
+  children,
 }: {
   session: SessionEntity;
+  later: SessionEntity[];
   merged: boolean;
-  standalone: boolean;
   onOpen: (id: string) => void;
+  children: ReactNode;
 }) {
   const { organization } = useWorkspace();
-  const { steer, canMessage, canContinue } = useSessionControls(session);
+  // An earlier choice continued the session: its newest one takes the next.
+  const { steer, canMessage, canContinue } = useSessionControls(
+    later.at(-1) ?? session,
+  );
   const { agentById } = useFactory();
+  const modelLabel = useModelLabel();
   const { members } = useMembers(session.id);
-  const [list, setList] = useState<Solution[]>([]);
+  const [saved, setSaved] = useState<Map<string, Solution>>(new Map());
   const [selected, select] = useState<string>();
   const [confirm, setConfirm] = useState<Solution>();
   const [busy, setBusy] = useState(false);
@@ -141,16 +189,17 @@ export function Solutions({
   const organizationId = organization.id,
     sessionId = session.id,
     generation = session.generation;
-  // In a two-agent comparison the lead's solution is the task diff below.
+  const candidates = members.filter(
+    (m) => m.generation === generation && (m.kind === "lead" || m.isolated),
+  );
+  // One other solution makes a comparison. In a crew, one other copy is a
+  // helper's part of the work.
   const minimum = session.way === "compare" ? 1 : 2;
   const snapshots = JSON.stringify(
-    members
-      .filter((m) => m.generation === generation && m.isolated)
-      .map((m) => [m.id, m.status, m.endedAt]),
+    candidates.map((m) => [m.id, m.status, m.endedAt]),
   );
   useEffect(() => {
     const ids = (JSON.parse(snapshots) as [string][]).map(([id]) => id);
-    if (ids.length < minimum) return;
     let live = true;
     void Promise.all(
       ids.map(async (memberId) => {
@@ -171,7 +220,9 @@ export function Solutions({
       (all) => {
         if (live) {
           setError(undefined);
-          setList(all.filter((c) => c !== null));
+          setSaved(
+            new Map(all.flatMap((c) => (c ? [[c.member.id, c] as const] : []))),
+          );
         }
       },
       (e: Error) => {
@@ -186,7 +237,6 @@ export function Solutions({
     sessionId,
     generation,
     snapshots,
-    minimum,
     session.status,
     session.saved,
     revision,
@@ -210,123 +260,165 @@ export function Solutions({
       setBusy(false);
     }
   }
-  if (error)
-    return (
-      <div role="alert" className="p-3 text-xs">
-        {error}{" "}
-        <Button size="sm" onClick={() => retry((r) => r + 1)}>
-          Try again
-        </Button>
-      </div>
-    );
-  if (list.length < minimum) return null;
   const decision = session.resultSummary?.match(
     /^Selected (\S+) because (.+)$/im,
   );
-  const chosen = list.find((c) => c.branch === decision?.[1]);
-  const inspecting = list.find((c) => c.member.id === selected);
+  const others = candidates.filter((m) => m.kind !== "lead" && saved.has(m.id));
+  const chosen = others.find((m) => saved.get(m.id)?.branch === decision?.[1]);
+  // A lead which took over another solution has none of its own left.
+  const list = [
+    ...candidates.filter((m) => m.kind === "lead" && !chosen),
+    ...others,
+  ];
+  // What people asked for last is in the task, else what the lead chose.
+  const asked = later
+    .filter((s) => s.status !== "failed" && s.status !== "canceled")
+    .map((s) =>
+      list.find((m) => {
+        const head = saved.get(m.id)?.head;
+        return !!head && s.prompt.includes(head);
+      }),
+    )
+    .findLast(Boolean);
+  const current = asked ?? chosen ?? list.find((m) => m.kind === "lead");
+  const shown = list.find((m) => m.id === selected) ?? current;
+  const other = shown !== current && shown ? saved.get(shown.id) : undefined;
   return (
-    <section
-      aria-label="Solutions"
-      className={cn(
-        "border-b px-4 py-3 sm:px-6",
-        !standalone && "shrink-0 overflow-y-auto",
-        !standalone && (inspecting ? "max-h-[78%]" : "max-h-[48%]"),
-      )}
-    >
-      <div className="mx-auto max-w-4xl space-y-2">
-        <h2 className="text-[13px] font-semibold">
-          {list.length === 1 ? (
-            "Compare with the lead’s change"
+    <>
+      {(!!error || others.length >= minimum) && (
+        <section
+          aria-label="Solutions"
+          className="max-h-[48%] shrink-0 overflow-y-auto border-b px-4 py-3 sm:px-6"
+        >
+          {error ? (
+            <div role="alert" className="text-xs">
+              {error}{" "}
+              <Button size="sm" onClick={() => retry((r) => r + 1)}>
+                Try again
+              </Button>
+            </div>
           ) : (
-            <>
-              Solutions{" "}
-              <span className="ml-1 text-muted-foreground">{list.length}</span>
-            </>
-          )}
-        </h2>
-        {chosen && (
-          <p className="text-[13px] leading-5 [overflow-wrap:anywhere]">
-            The lead chose{" "}
-            <strong className="font-medium">{chosen.member.name}</strong>{" "}
-            because {decision?.[2]}
-          </p>
-        )}
-        <div className="divide-y rounded-xl border">
-          {list.map((c) => {
-            const { member: m, files } = c;
-            const open = inspecting === c;
-            return (
-              <div key={m.id}>
-                <button
-                  type="button"
-                  className="flex w-full items-center gap-2 rounded-lg px-3 py-2 text-left text-xs focus-ring-inset outline-none hover:bg-muted/50 aria-expanded:bg-muted/50"
-                  aria-expanded={open}
-                  onClick={() => select(open ? undefined : m.id)}
-                >
-                  <AgentAvatar
-                    agent={agentById.get(m.participantId ?? "") ?? m}
-                    size={20}
-                  />
-                  <span className="flex min-w-0 flex-1 flex-wrap items-center gap-x-4 gap-y-1">
-                    <span className="min-w-0 flex-1 basis-36">
-                      <span className="flex items-center gap-2">
-                        <span className="truncate text-[13px] font-semibold">
-                          {m.name}
+            <div className="space-y-2">
+              <h2 className="text-[13px] font-semibold">
+                Solutions{" "}
+                <span className="ml-1 text-muted-foreground">
+                  {list.length}
+                </span>
+              </h2>
+              {chosen && (
+                <p className="text-[13px] leading-5 [overflow-wrap:anywhere]">
+                  The lead chose{" "}
+                  <strong className="font-medium">{chosen.name}</strong> because{" "}
+                  {decision?.[2]}
+                </p>
+              )}
+              <div className="divide-y overflow-hidden rounded-xl border">
+                {list.map((m) => {
+                  const c = saved.get(m.id);
+                  const files = c?.files ?? [];
+                  const pressed = m === shown;
+                  return (
+                    <button
+                      key={m.id}
+                      type="button"
+                      aria-pressed={pressed}
+                      disabled={!c && m !== current}
+                      className="flex w-full items-center gap-2.5 px-3 py-2 text-left text-xs focus-ring-inset outline-none hover:bg-muted/50 aria-pressed:bg-muted"
+                      onClick={() => select(m.id)}
+                    >
+                      <span
+                        aria-hidden
+                        className={cn(
+                          "size-3.5 shrink-0 rounded-full border-muted-foreground",
+                          pressed ? "border-4 border-primary" : "border",
+                        )}
+                      />
+                      <AgentAvatar
+                        agent={
+                          agentById.get(
+                            m.kind === "lead"
+                              ? session.agentId
+                              : (m.participantId ?? ""),
+                          ) ?? m
+                        }
+                        size={20}
+                      />
+                      <span className="flex min-w-0 flex-1 flex-wrap items-center gap-x-4 gap-y-1">
+                        <span className="min-w-0 flex-1 basis-36">
+                          <span className="flex items-center gap-2">
+                            <span className="truncate text-[13px] font-semibold">
+                              {m.name}
+                            </span>
+                            {m.kind === "lead" && (
+                              <span className="text-muted-foreground">
+                                Lead
+                              </span>
+                            )}
+                            {m === current && (
+                              <StatusChip icon={<Check />} tone="success">
+                                In this task
+                              </StatusChip>
+                            )}
+                          </span>
+                          <span className="block truncate text-muted-foreground">
+                            {m.model ? modelLabel(m.model) : m.codingTool}
+                          </span>
                         </span>
-                        {c === chosen && (
-                          <StatusChip icon={<Check />} tone="success">
-                            Chosen
-                          </StatusChip>
+                        {c ? (
+                          <>
+                            <span className="flex w-32 gap-1.5 tabular-nums">
+                              {files.length}{" "}
+                              {files.length === 1 ? "file" : "files"}{" "}
+                              <span className="text-success">
+                                +
+                                {files.reduce((sum, f) => sum + f.additions, 0)}
+                              </span>{" "}
+                              <span className="text-destructive">
+                                −
+                                {files.reduce((sum, f) => sum + f.deletions, 0)}
+                              </span>
+                            </span>
+                            <span className="w-20">
+                              <Checks checks={c.checks} />
+                            </span>
+                            <span className="flex w-32 justify-between gap-2 text-muted-foreground">
+                              <Elapsed member={m} />
+                              {price(c.costMicroUsd)}
+                            </span>
+                          </>
+                        ) : (
+                          <span className="text-muted-foreground">
+                            Nothing saved yet
+                          </span>
                         )}
                       </span>
-                      <span className="block truncate text-muted-foreground">
-                        {m.model ?? m.codingTool}
-                      </span>
-                    </span>
-                    <span className="flex w-32 gap-1.5 tabular-nums">
-                      {files.length} {files.length === 1 ? "file" : "files"}{" "}
-                      <span className="text-success">
-                        +{files.reduce((sum, f) => sum + f.additions, 0)}
-                      </span>{" "}
-                      <span className="text-destructive">
-                        −{files.reduce((sum, f) => sum + f.deletions, 0)}
-                      </span>
-                    </span>
-                    <span className="w-20">
-                      <Checks checks={c.checks} />
-                    </span>
-                    <span className="flex w-32 justify-between gap-2 text-muted-foreground">
-                      <Elapsed member={m} />
-                      {price(c.costMicroUsd)}
-                    </span>
-                  </span>
-                  {open ? (
-                    <ChevronDown className="size-4" aria-hidden />
-                  ) : (
-                    <ChevronRight className="size-4" aria-hidden />
-                  )}
-                </button>
-                {open && (
-                  <div className="px-3">
-                    <Detail
-                      change={c}
-                      choose={
-                        !merged && steer && (canMessage || canContinue)
-                          ? setConfirm
-                          : undefined
-                      }
-                    />
-                  </div>
-                )}
+                    </button>
+                  );
+                })}
               </div>
-            );
-          })}
+            </div>
+          )}
+        </section>
+      )}
+      {other && (
+        <div className="min-h-0 flex-1 overflow-y-auto px-4 py-2 sm:px-6">
+          <Detail
+            change={other}
+            choose={
+              !merged && steer && (canMessage || canContinue)
+                ? setConfirm
+                : undefined
+            }
+          />
         </div>
+      )}
+      {/* Kept while another solution shows: a review may be half written. */}
+      <div className={cn("flex min-h-0 flex-1 flex-col", other && "hidden")}>
+        {children}
       </div>
       {confirm && (
         <Dialog
-          title={`Use ${confirm.member.name}’s solution?`}
+          title={`Use ${isSolution(confirm.member.name) ? `the ${confirm.member.name.toLowerCase()}` : solutionOf(confirm.member.name)}?`}
           onClose={() => setConfirm(undefined)}
           footer={
             <>
@@ -343,10 +435,10 @@ export function Solutions({
             {canContinue ? "This starts another session with the lead. " : ""}
             The lead will be asked to bring this solution into the task branch
             and run the project’s checks. You’ll still review the final change
-            before merging.
+            before merging, and can choose another solution until then.
           </p>
         </Dialog>
       )}
-    </section>
+    </>
   );
 }

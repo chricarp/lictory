@@ -79,6 +79,7 @@ export type WorkChange = Pick<
   | "reviewDecision"
   | "reviews"
   | "hostCreatedAt"
+  | "agentSessionId"
 >;
 
 export type WorkFacts<
@@ -190,6 +191,14 @@ export function workState<S extends WorkSession, C extends WorkChange>(
   if (stopped && !mergedSince && !(over && !change))
     return stoppedState(stopped, facts);
 
+  // A task another agent started hands its result to that agent, whose pull
+  // request then names this item too: one change, one review.
+  if (
+    latest?.startedBySessionId &&
+    change?.state === "open" &&
+    !parts.some((s) => s.id === change.agentSessionId)
+  )
+    return finishedState(latest, facts);
   if (change?.state === "open")
     return reviewing
       ? {
@@ -400,7 +409,11 @@ function finishedState<S extends WorkSession>(
   facts: WorkFacts<S>,
 ): WorkState {
   const name = facts.agentName(session);
-  const turn = facts.mine(session) ? "you" : "others";
+  const turn = session.startedBySessionId
+    ? "nobody"
+    : facts.mine(session)
+      ? "you"
+      : "others";
   const place = { tab: "activity" as const, sessionId: session.id };
   if (facts.opening)
     return {

@@ -185,10 +185,14 @@ function Author({ pr }: { pr: CodePullRequestEntity }) {
 function HeadFacts({ pr }: { pr: CodePullRequestEntity }) {
   return (
     <>
-      <span className="whitespace-nowrap max-sm:hidden">
-        <span aria-hidden>· </span>head{" "}
-        <code className="font-mono text-xs">{shortSha(pr.headSha)}</code>
-      </span>
+      {/* Lictory keeps this change itself: there is nowhere to look a commit
+          up. */}
+      {pr.provider !== "lictory" && (
+        <span className="whitespace-nowrap max-sm:hidden">
+          <span aria-hidden>· </span>commit{" "}
+          <code className="font-mono text-xs">{shortSha(pr.headSha)}</code>
+        </span>
+      )}
       <span className="whitespace-nowrap">
         <span aria-hidden className="max-sm:hidden">
           ·{" "}

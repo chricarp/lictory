@@ -380,6 +380,7 @@ void test("a guest uses the lead's budget and a saved candidate is kept across c
   const a = await run(db, w.first);
   const guest = a.given.profile.helpers[0]!;
   assert.equal((await grantOf(db, guest.gateway!.key))!.agentId, w.agent.id);
+  assert.deepEqual([guest.name, guest.model], ["Second solution", "small"]);
   const member = {
     id: "builder",
     path: "example/one",
@@ -407,6 +408,14 @@ void test("a guest uses the lead's budget and a saved candidate is kept across c
     files: [],
     truncated: false,
   });
+  await a.say("agent", person("lead", "lead"));
+  await saveChange(db, w.first, a.lease, {
+    base: sha(1),
+    head: sha(3),
+    patch: "lead patch",
+    files: [],
+    truncated: false,
+  });
   await a.say("command", {
     agent: { id: "builder", name: "Guest" },
     itemId: "one",
@@ -429,6 +438,20 @@ void test("a guest uses the lead's budget and a saved candidate is kept across c
   const [tree] = b.given.repository.worktrees!;
   assert.equal(tree!.head, change.head);
   assert.deepEqual(await readWork(db, w.second, b.lease, tree), bundle);
+  // The lead's own solution stays one of them, and the newest session takes
+  // every later choice.
+  await b.end("completed");
+  const own = { ...input, memberId: "lead" };
+  assert.equal((await memberChange(db, actor, own)).patch, "lead patch");
+  const back = await selectMemberChange(db, actor, own);
+  const c = await run(db, w.second);
+  assert.equal(c.given.job.id, back.sessionId);
+  assert.ok(c.given.job.prompt.includes(sha(3)));
+  await c.end("completed");
+  const again = await selectMemberChange(db, actor, input);
+  assert.ok(
+    ![sessionId, next.sessionId, back.sessionId].includes(again.sessionId),
+  );
 });
 
 void test("a refused member plan leaves the lead connected and records the member's reported usage", async () => {

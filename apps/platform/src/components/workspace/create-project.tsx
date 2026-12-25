@@ -65,7 +65,7 @@ export function ProjectFields({
         </label>
       </div>
       <p id={id} className="mt-2 text-xs text-muted-foreground">
-        Items become{" "}
+        Work is numbered{" "}
         <span className="font-mono text-foreground">{sample}-1</span>,{" "}
         <span className="font-mono text-foreground">{sample}-2</span>. The key
         is permanent.

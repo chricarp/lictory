@@ -299,7 +299,7 @@ const getSpendCapability = defineCapability({
   name: "getSpend",
   title: "Get spend",
   description:
-    "Model usage in Lictory and on machines. Tokens, dollars and calls by purpose, day, project, agent, person, model or session, the last 30 days unless a range is given. Calls of unknown price are counted in `unpriced`, never as free. Administrators see everyone's, others what they started and what their own agents used.",
+    "Model usage in Lictory and on machines. Tokens, dollars and calls by purpose, day, project, agent, person, model, session or task, the last 30 days unless a range is given. Calls of unknown price are counted in `unpriced`, never as free. Administrators see everyone's, others what they started and what their own agents used.",
   kind: "query",
   surfaces: everywhere,
   input: z.object({
@@ -307,12 +307,18 @@ const getSpendCapability = defineCapability({
     group: z
       .enum(spendGroups)
       .default("day")
-      .describe("`session`: the 200 that cost most."),
+      .describe("`session` and `task`: the 200 that cost most."),
     from: day.optional(),
     to: day.optional(),
     projectId: id.optional(),
     agentId: id.optional().describe("Limit spend to this agent."),
     sessionId: id.optional().describe("Limit spend to this session."),
+    tasks: z
+      .boolean()
+      .optional()
+      .describe(
+        "With `sessionId`: also the sessions that continue it and every task they started.",
+      ),
   }),
   run: (ctx, input) => getSpend(ctx.db, ctx.principal.userId, input),
 });

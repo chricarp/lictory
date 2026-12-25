@@ -366,8 +366,15 @@ credentialless row for each organization that uses hosted agents.
 - **Lock order**: organization (shared), work item and claim, session, agent,
   attempt, machine. Heartbeats, quarantine and revocation lock attempts in
   session order before locking the machine. Quarantine and revocation exclude
-  new assignments and readoptions while taking those locks. A claim that
-  has the machine already skips locked agents instead of waiting.
+  new assignments and readoptions while taking those locks.
+- **A claim looks without locks and tries each session by itself.** One
+  transaction over the whole queue would hold the machine's row, and its
+  heartbeat, as long as the queue is. Sessions which wait for the same
+  reason are asked about once and get it together. A claim looks at a few
+  places and sessions, and the machine's next one goes on behind them, so
+  blocked sessions never hide one that can run. Where it stopped is only in
+  the process's memory: another process starts at the top. Whatever a claim
+  read while it looked, it checks again under the session's lock.
 - **Lictory chooses the version of each coding agent.** A version no machine
   of the organization ran goes to one machine first. The others follow when a
   session there ended well, or after an hour. An agent that never begins with
@@ -434,7 +441,8 @@ The engine owns delegation and its thread tree. Thread IDs address steering
 and identify whose log to read, including after recovery. A crew member’s
 provider instance instead follows its agent ID so a missing member can never
 hand its conversation to the next agent on the list. A guest uses the lead’s
-budget and its own model. Native subagents belong to the coding tool.
+budget and its own model, and is named after what it does, never after the
+model. Native subagents belong to the coding tool.
 
 All of them share the session’s authority, sandbox, clock and one machine
 slot. A question pauses work only when nobody else is working. There is no
@@ -445,7 +453,9 @@ crew to have one owner. A narrower agent cannot join a session that can edit.
 An isolated worktree starts from a commit. Its drafts need their own
 checkpoints alongside the main one, restored before the engine starts.
 A candidate’s checks describe that solution. Only checks run again in the
-lead’s checkout count as evidence for the final change.
+lead’s checkout count as evidence for the final change. The lead’s own solution
+is the session’s saved change; what people chose last is known from the prompt
+of the session it started, which names the commit.
 
 ### Tasks across machines
 
@@ -617,7 +627,7 @@ the earlier thread quoted between delimiters as information, never
 instruction; private conversations are not copied into a session every
 member can read in the Factory. The harness receives the task, then the
 context (after the agent's [briefing](#role-home-steering-and-memory)); the transcript shows the task as the person's message and the
-context as a folded "Context Forge received" event (`context`), so no text
+context as a folded "What Forge was told" event (`context`), so no text
 is attributed to someone who did not write it. A message linking exactly one
 work item in the agent's scope names it, and a repository it names
 (`acme/payments` or its address) that the Code module mirrors, for that

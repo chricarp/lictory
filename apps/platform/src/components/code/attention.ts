@@ -39,9 +39,9 @@ export type CodePullRequestAttention<
  * - open non-draft pull requests requesting their review (by linked code host
  *   login) that they have not already reviewed on the current head in Lictory;
  * - open non-draft agent pull requests owned by them, or in a Build project
- *   where they may merge, whose required checks are green with no merge
- *   blocker (Autopilot-governed pull requests merge automatically and do not
- *   wait here).
+ *   where they may merge, with no merge blocker; a repository without
+ *   checks has none to wait for (Autopilot-governed pull requests merge
+ *   automatically and do not wait here).
  */
 export function codePullRequestAttention<PR extends CodePullRequestCandidate>({
   pullRequests,
@@ -109,7 +109,7 @@ export function codePullRequestAttention<PR extends CodePullRequestCandidate>({
       out.push({ pullRequest: pr, reason: "review_requested" });
       continue;
     }
-    if (pr.checks.state !== "success" || blockers.length) continue;
+    if (blockers.length) continue;
 
     out.push({ pullRequest: pr, reason: "ready_to_merge" });
   }

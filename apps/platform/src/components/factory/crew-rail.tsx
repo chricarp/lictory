@@ -14,6 +14,7 @@ import { StatusChip, StatusDot } from "@lictory/ui/status-chip";
 import { toast } from "@lictory/ui/toast";
 import { AgentAvatar } from "@lictory/platform/components/identity/actor";
 import { useWorkspace } from "@lictory/platform/components/workspace/provider";
+import { useModelLabel } from "./agent-model";
 import { useFactoryDirectory, useMembers } from "./store";
 import { formatDuration } from "./overview-blocks";
 import {
@@ -146,6 +147,7 @@ export function CrewRail({
 }) {
   const { organization } = useWorkspace();
   const { agentById } = useFactoryDirectory();
+  const modelLabel = useModelLabel(members.length > 0);
   const [open, setOpen] = useState(false);
   const [pending, setPending] = useState<string>();
   const generation = session.generation ?? 0;
@@ -253,12 +255,15 @@ export function CrewRail({
                   </span>
                 </span>
                 <span
-                  className="block truncate text-muted-foreground"
+                  className="block truncate text-muted-foreground empty:hidden"
                   title={m.model ?? m.codingTool}
                 >
-                  {m.model ?? m.codingTool}
-                  {m.tokens !== null &&
-                    ` · ${m.tokens.toLocaleString()} tokens`}
+                  {[
+                    m.model ? modelLabel(m.model) : m.codingTool,
+                    m.tokens !== null && `${m.tokens.toLocaleString()} tokens`,
+                  ]
+                    .filter(Boolean)
+                    .join(" · ")}
                 </span>
                 <span className="block truncate" title={m.task}>
                   {m.task}

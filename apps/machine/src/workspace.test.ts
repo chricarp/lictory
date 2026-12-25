@@ -1840,7 +1840,7 @@ void test("the change shows every kind of file, and its patch gives the same fil
     previousPath: "old name.txt",
     additions: 1,
     deletions: 1,
-    patch: /\+six/,
+    patch: /^@@ [^]*\+six/,
   });
   assert.partialDeepStrictEqual(by["gone.txt"], {
     status: "deleted",

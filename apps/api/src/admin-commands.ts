@@ -22,6 +22,7 @@ import {
 } from "@lictory/core/domain/ai-settings";
 import { setOrganizationParts } from "@lictory/core/domain/parts";
 import { createRunnerRegistration } from "@lictory/core/factory/runners";
+import { createSampleProject } from "@lictory/core/factory/sample";
 import { closeDatabase, db } from "@lictory/core/db";
 import * as s from "@lictory/core/db/schema";
 import {
@@ -310,6 +311,7 @@ async function run(command: string, parsed: Parsed): Promise<Result> {
           factory: true,
           work: false,
         });
+        await createSampleProject(db, result.user.id, result.organization.id);
         const registration = await createRunnerRegistration(
           db,
           result.user.id,

@@ -79,6 +79,7 @@ import {
   appendEvents,
   expireApprovals,
   projectSession,
+  retryableWrite,
   updateSession,
   type SessionRow,
 } from "@lictory/core/factory/store";
@@ -183,161 +184,329 @@ class Waits extends Error {
 }
 const setup = (text: string): Wait => ({ on: "setup", text });
 
-// Hands the machine the next session it can run, or null.
-export const claim = (db: Database, by: Machine): Promise<Assignment | null> =>
-  retryAndPublish(db, by.organizationId, async (tx, publish) => {
-    const [self] = (await tx
-      .select()
-      .from(s.runner)
-      .where(own(s.runner, by.organizationId, by.id))) as Machine[];
-    if (!self || !accepts(self)) return null;
-    if ((await liveOn(tx, self)) >= self.report.slots) return null;
-    const queue = await tx
-      .select({
-        id: q.id,
-        agentId: q.agentId,
-        requestedById: q.requestedById,
-        nextReason: q.nextReason,
-        name: s.agent.name,
-        harness: s.agent.harness,
-        model: s.agent.model,
-        modelConnectionId: s.agent.modelConnectionId,
-        setup: sql<
-          string | null
-        >`case when ${q.waitingFor}->>'on' = 'setup' and exists (
-          select 1 from ${s.member} m where m.organization_id = ${q.organizationId}
-            and m.user_id = ${s.agent.ownerId}) then ${q.waitingFor}->>'text' end`,
-      })
-      .from(q)
-      .innerJoin(s.agent, own(s.agent, q.organizationId, q.agentId))
-      .where(and(takes(self), isDue, free, agentHasRoom(by.organizationId)))
-      .orderBy(...urgency);
-    // Only the lead's model and plan are common to every session of a
-    // requester. A project, crew, repository or tree can block just one.
-    const blocked = new Set<string>();
-    let connections: Awaited<ReturnType<typeof connectionsOf>> | undefined;
-    let current: Machine | null = null;
-    for (const next of queue) {
-      const key = `${next.agentId} ${next.requestedById}`;
-      if (next.nextReason !== "publish") {
-        if (blocked.has(key)) continue;
-        // Recheck the model before skipping a setup wait. A connection
-        // change can make the oldest session runnable immediately.
-        if (next.setup) {
-          connections ??= await connectionsOf(tx, by.organizationId);
-          const choice = chooseConnection(
-            next,
-            connections,
-            next.requestedById,
-          );
-          if (
-            "problem" in choice &&
-            choice.problem.slice(0, 400) === next.setup
-          )
-            continue;
-        }
-      }
-      const [session] = await tx
-        .select()
-        .from(q)
-        .where(
-          and(
-            own(q, by.organizationId, next.id),
-            eq(q.status, "queued"),
-            isDue,
-            free,
-          ),
+// What one claim asks about, at most: places it reads and sessions it tries.
+const LOOKS = 20;
+// Where a claim that reached LOOKS stopped: the sessions its machine looked at
+// already. The next claim goes on behind them, so a session that can run is
+// found behind any number that cannot. Another process starts at the top.
+const walks = new Map<string, Set<string>>();
+export const stoppedEarly = (by: Pick<Machine, "id">) => walks.has(by.id);
+
+// Hands the machine the next session it can run, or null. It locks nothing
+// while it looks. Each session it tries has a transaction of its own, so no
+// heartbeat and no other machine waits for the whole queue.
+export async function claim(
+  db: Database,
+  by: Machine,
+): Promise<Assignment | null> {
+  const seen = walks.get(by.id) ?? new Set<string>();
+  walks.delete(by.id);
+  const [self] = (await db
+    .select()
+    .from(s.runner)
+    .where(own(s.runner, by.organizationId, by.id))) as Machine[];
+  if (!self || !accepts(self)) return null;
+  if ((await liveOn(db, self)) >= self.report.slots) return null;
+  const queue: Queued[] = await db
+    .select({
+      id: q.id,
+      organizationId: q.organizationId,
+      agentId: q.agentId,
+      requestedById: q.requestedById,
+      nextReason: q.nextReason,
+      projectId: q.projectId,
+      repositoryId: q.repositoryId,
+      repositoryUrl: q.repositoryUrl,
+      branch: q.branch,
+      readOnly: q.readOnly,
+      way: q.way,
+      crew: q.crew,
+      steeredBy: q.steeredBy,
+      waitingFor: q.waitingFor,
+      byPerson: sql<boolean>`${q.startedByPolicy} is null and ${q.startedByResponsibility} is null`,
+      // What it did, inherits or shares with other tasks can block it alone.
+      alone: sql<boolean>`${q.generation} > 0 or ${q.parentSessionId} is not null
+        or ${q.startedBySessionId} is not null or ${q.taskLimits} is not null`,
+      name: s.agent.name,
+      harness: s.agent.harness,
+      model: s.agent.model,
+      modelConnectionId: s.agent.modelConnectionId,
+      projectIds: s.agent.projectIds,
+      owned: sql<boolean>`exists (
+        select 1 from ${s.member} m where m.organization_id = ${q.organizationId}
+          and m.user_id = ${s.agent.ownerId})`,
+    })
+    .from(q)
+    .innerJoin(s.agent, own(s.agent, q.organizationId, q.agentId))
+    .where(and(takes(self), isDue, free, agentHasRoom(by.organizationId)))
+    .orderBy(...urgency);
+  // Sessions that differ in nothing the reason depends on wait together.
+  const hold = async (wait: Wait, same: (other: Queued) => boolean) => {
+    const all = queue.filter((n) => n.nextReason !== "publish" && same(n));
+    const ids = all.filter((n) => !stands(n.waitingFor, self, wait));
+    if (ids.length)
+      await retryableWrite(db, by.organizationId, (tx) =>
+        writeWait(
+          tx,
+          by.organizationId,
+          sql`id in ${ids.map((n) => n.id)}`,
+          waitOf(self, wait),
+          askAgain(wait),
+        ),
+      );
+    for (const { id } of all) seen.add(id);
+  };
+  let connections: Awaited<ReturnType<typeof connectionsOf>> | undefined;
+  const open = new Set<string>();
+  let looks = 0;
+  for (const next of queue) {
+    if (seen.has(next.id)) continue;
+    if (looks >= LOOKS) {
+      walks.set(by.id, seen);
+      return null;
+    }
+    seen.add(next.id);
+    const publishes = next.nextReason === "publish";
+    // An owner who left ends the session, whatever else it waits for.
+    if (!publishes && next.owned) {
+      // Recheck the model before skipping a setup wait. A connection change
+      // can make the oldest session runnable immediately.
+      if (next.waitingFor?.on === "setup") {
+        connections ??= await connectionsOf(db, by.organizationId);
+        const choice = chooseConnection(next, connections, next.requestedById);
+        if (
+          "problem" in choice &&
+          choice.problem.slice(0, 400) === next.waitingFor.text
         )
-        .for("update", { skipLocked: true });
-      if (!session) continue;
-      requireStep(agentSession, session.status, "assign");
-      // Claims of one agent's sessions take turns here, so machines never
-      // exceed its limit together. Whoever has the machine already waits for
-      // nobody.
-      const [agent] = await tx
-        .select()
-        .from(s.agent)
-        .where(own(s.agent, by.organizationId, session.agentId))
-        .for("no key update", current ? { skipLocked: true } : {});
-      if (!agent || agent.archivedAt) continue;
-      const [working] = await tx
-        .select({ n: count() })
-        .from(q)
-        .where(
-          and(
-            eq(q.organizationId, by.organizationId),
-            eq(q.agentId, agent.id),
-            sql`${q.status} in ${SLOT_STATUSES}`,
-          ),
-        );
-      if (working!.n >= agent.maxConcurrentSessions) continue;
-      if (!(await ownerRemains(tx, session, agent, publish))) continue;
-      if (!current) {
-        // The machine after the session. Its room and its versions are
-        // checked again under its lock.
-        await lockAssignments(tx, by.id);
-        const [row] = (await tx
-          .select()
-          .from(s.runner)
-          .where(own(s.runner, by.organizationId, by.id))
-          .for("no key update")) as Machine[];
-        if (!row || !accepts(row)) return null;
-        current = await settleNow(tx, row);
-        if ((await liveOn(tx, current)) >= current.report.slots) return null;
+          continue;
       }
-      const tool = toolOf(agent.harness);
-      if (!tool || !current.report.harnesses.some((h) => h.id === tool))
-        continue;
-      if (session.nextReason !== "publish" && queue.length > 1) {
-        connections ??= await connectionsOf(tx, by.organizationId);
-        const choice = chooseConnection(
-          agent,
-          connections,
-          session.requestedById,
-        );
-        if ("problem" in choice) {
-          blocked.add(key);
-          await waits(tx, current, session, setup(choice.problem), true);
+      const place = placeKey(next);
+      if (!open.has(place)) {
+        looks++;
+        const wait = await db.transaction((tx) => closed(tx, self, next));
+        if (wait) {
+          await hold(wait, (n) => n.owned && placeKey(n) === place);
           continue;
         }
-      }
-      const on = current;
-      try {
-        // One that has to wait leaves nothing behind.
-        return await tx.transaction((inner) =>
-          assign(inner, on, session, agent, tool, publish),
-        );
-      } catch (error) {
-        if (error instanceof OutOfTime) {
-          await expireApprovals(tx, session.id);
-          const failed = await moveSession(
-            tx,
-            session,
-            {
-              status: "failed",
-              error: error.message,
-              completedAt: new Date(),
-              waitingFor: null,
-              taskWait: null,
-            },
-            { phase: "failed", message: error.message },
-            publish,
-          );
-          await notifyFinished(tx, failed);
-          continue;
-        }
-        if (error instanceof CrewWait) {
-          await waits(tx, on, session, setup(error.message));
-          continue;
-        }
-        if (!(error instanceof Waits)) throw error;
-        const plan = error.wait.on === "sign_in" || error.wait.on === "slot";
-        if (plan) blocked.add(key);
-        await waits(tx, on, session, error.wait, plan);
+        open.add(place);
       }
     }
+    looks++;
+    const { given, full, wait } = await retryAndPublish(
+      db,
+      by.organizationId,
+      (tx, publish) => take(tx, self, next.id, publish),
+    );
+    if (given || full) return given ?? null;
+    if (!wait || publishes) continue;
+    // The lead's model and plan are common to every session of a requester.
+    // A project, crew, repository or tree can block just one.
+    if (wait.model)
+      for (const n of queue) {
+        if (
+          n.nextReason !== "publish" &&
+          n.agentId === next.agentId &&
+          n.requestedById === next.requestedById
+        )
+          seen.add(n.id);
+      }
+    else {
+      const like = likeOf(next);
+      await hold(wait.why, (n) => n.id !== next.id && likeOf(n) === like);
+    }
+  }
+  return null;
+}
+
+// Hands the machine this session, or says why it waits.
+type Taken = {
+  given?: Assignment;
+  // The machine takes nothing now.
+  full?: true;
+  wait?: { why: Wait; model: boolean };
+};
+async function take(
+  tx: Tx,
+  by: Machine,
+  id: string,
+  publish: Publish,
+): Promise<Taken> {
+  const [found] = await tx
+    .select({ session: q })
+    .from(q)
+    .innerJoin(s.agent, own(s.agent, q.organizationId, q.agentId))
+    .where(and(own(q, by.organizationId, id), takes(by), isDue, free))
+    .for("update", { of: q, skipLocked: true });
+  if (!found) return {};
+  const { session } = found;
+  requireStep(agentSession, session.status, "assign");
+  // Claims of one agent's sessions take turns here, so machines never exceed
+  // its limit together.
+  const [agent] = await tx
+    .select()
+    .from(s.agent)
+    .where(own(s.agent, by.organizationId, session.agentId))
+    .for("no key update");
+  if (!agent || agent.archivedAt) return {};
+  const [working] = await tx
+    .select({ n: count() })
+    .from(q)
+    .where(
+      and(
+        eq(q.organizationId, by.organizationId),
+        eq(q.agentId, agent.id),
+        sql`${q.status} in ${SLOT_STATUSES}`,
+      ),
+    );
+  if (working!.n >= agent.maxConcurrentSessions) return {};
+  if (!(await ownerRemains(tx, session, agent, publish))) return {};
+  // The machine after the session. Its room and its versions are checked
+  // again under its lock.
+  await lockAssignments(tx, by.id);
+  const [row] = (await tx
+    .select()
+    .from(s.runner)
+    .where(own(s.runner, by.organizationId, by.id))
+    .for("no key update")) as Machine[];
+  if (!row || !accepts(row)) return { full: true };
+  const on = await settleNow(tx, row);
+  if ((await liveOn(tx, on)) >= on.report.slots) return { full: true };
+  const tool = toolOf(agent.harness);
+  if (!tool || !on.report.harnesses.some((h) => h.id === tool)) return {};
+  if (session.nextReason !== "publish") {
+    const choice = chooseConnection(
+      agent,
+      await connectionsOf(tx, by.organizationId),
+      session.requestedById,
+    );
+    if ("problem" in choice) {
+      const why = setup(choice.problem);
+      await waits(tx, on, session, why, true);
+      return { wait: { why, model: true } };
+    }
+  }
+  try {
+    // One that has to wait leaves nothing behind.
+    return {
+      given: await tx.transaction((inner) =>
+        assign(inner, on, session, agent, tool, publish),
+      ),
+    };
+  } catch (error) {
+    if (error instanceof OutOfTime) {
+      await expireApprovals(tx, session.id);
+      const failed = await moveSession(
+        tx,
+        session,
+        {
+          status: "failed",
+          error: error.message,
+          completedAt: new Date(),
+          waitingFor: null,
+          taskWait: null,
+        },
+        { phase: "failed", message: error.message },
+        publish,
+      );
+      await notifyFinished(tx, failed);
+      return {};
+    }
+    const why =
+      error instanceof Waits
+        ? error.wait
+        : error instanceof CrewWait
+          ? setup(error.message)
+          : null;
+    if (!why) throw error;
+    const model = why.on === "sign_in" || why.on === "slot";
+    await waits(tx, on, session, why, model);
+    return { wait: { why, model } };
+  }
+}
+
+type Queued = Pick<
+  SessionRow,
+  | "id"
+  | "organizationId"
+  | "agentId"
+  | "requestedById"
+  | "nextReason"
+  | "projectId"
+  | "repositoryId"
+  | "repositoryUrl"
+  | "branch"
+  | "readOnly"
+  | "way"
+  | "crew"
+  | "steeredBy"
+  | "waitingFor"
+> &
+  Pick<
+    AgentRow,
+    "name" | "harness" | "model" | "modelConnectionId" | "projectIds"
+  > & { alone: boolean; byPerson: boolean; owned: boolean };
+// Everything `closed` reads of a session.
+const placeKey = (n: Queued) =>
+  JSON.stringify([
+    n.agentId,
+    n.projectId,
+    n.repositoryId,
+    n.repositoryUrl,
+    !n.branch,
+    n.readOnly,
+  ]);
+// Everything `assign` reads of a session before it can have to wait. One
+// that ran, continues another or shares a task's time is like no other.
+const likeOf = (n: Queued) =>
+  n.alone
+    ? n.id
+    : JSON.stringify([
+        placeKey(n),
+        n.requestedById,
+        n.way,
+        n.crew,
+        n.steeredBy,
+        n.byPerson,
+      ]);
+
+// Why no session like this one can work in its place on this machine.
+async function closed(tx: Tx, by: Machine, next: Queued) {
+  try {
+    requireScope(next, next);
+    const { known } = await placeOf(tx, next);
+    await surroundings(tx, by, next, known?.id);
     return null;
-  });
+  } catch (error) {
+    if (error instanceof Waits) return error.wait;
+    throw error;
+  }
+}
+
+// The reason a session already has says it, or another machine's stands.
+const stands = (
+  before: SessionWait | null,
+  by: Machine,
+  { text, until }: Wait,
+) =>
+  before !== null &&
+  ((before.text === text.slice(0, 400) && before.until === (until ?? null)) ||
+    (!!before.runnerId &&
+      before.runnerId !== by.id &&
+      Date.now() - Date.parse(before.at) < REASON_MS));
+
+const waitOf = (by: Machine, wait: Wait): SessionWait => ({
+  text: wait.text.slice(0, 400),
+  until: wait.until ?? null,
+  runnerId: by.id,
+  at: new Date().toISOString(),
+  on: wait.on,
+  since: wait.since ?? new Date().toISOString(),
+  ...(wait.connectionId && { connectionId: wait.connectionId }),
+});
+// Nobody has to ask before then. A plan that is not signed in, or in use, on
+// this machine may be free on another.
+const askAgain = ({ until, on }: Wait) =>
+  until && on !== "sign_in" && on !== "slot" ? new Date(until) : null;
 
 // A queued session never waits silently.
 async function waits(
@@ -347,60 +516,53 @@ async function waits(
   wait: Wait,
   sameModel = false,
 ) {
-  const before = session.waitingFor;
-  const until = wait.until ?? null;
-  const group = sameModel && !until && session.nextReason !== "publish";
-  if (
-    !group &&
-    before &&
-    ((before.text === wait.text && before.until === until) ||
-      (before.runnerId &&
-        before.runnerId !== by.id &&
-        Date.now() - Date.parse(before.at) < REASON_MS))
-  )
-    return;
-  const waitingFor: SessionWait = {
-    text: wait.text.slice(0, 400),
-    until,
-    runnerId: by.id,
-    at: new Date().toISOString(),
-    on: wait.on,
-    since: wait.since ?? new Date().toISOString(),
-    ...(wait.connectionId && { connectionId: wait.connectionId }),
-  };
+  const group = sameModel && !wait.until && session.nextReason !== "publish";
+  if (!group && stands(session.waitingFor, by, wait)) return;
+  const waitingFor = waitOf(by, wait);
   if (group) {
-    // Update only the wait field in both rows, in one round trip. A machine
-    // may already be assigning another session of this agent.
-    const projected = {
-      waitingFor: waitEntity(waitingFor),
-      updatedAt: waitingFor.at,
-    };
-    await tx.execute(sql`with queued as (
-      select id from agent_session where organization_id = ${session.organizationId}
-        and agent_id = ${session.agentId} and requested_by_id = ${session.requestedById}
-        and (requested_runner_id is null or requested_runner_id = ${by.id}) and ${free}
-        and status = 'queued' and next_reason <> 'publish' and (not_before is null or not_before < now())
+    // A machine may already be assigning another session of this agent.
+    await writeWait(
+      tx,
+      session.organizationId,
+      sql`agent_id = ${session.agentId} and requested_by_id = ${session.requestedById}
+        and (requested_runner_id is null or requested_runner_id = ${by.id}) and next_reason <> 'publish'
         and waiting_for->>'text' is distinct from ${waitingFor.text}
-        and (coalesce(waiting_for->>'runnerId','') in ('',${by.id}) or (waiting_for->>'at')::timestamptz < now() - make_interval(secs => ${REASON_MS / 1000}))
-      for update skip locked
-    ), changed as (
-      update agent_session set waiting_for = ${JSON.stringify(waitingFor)}::jsonb, updated_at = ${waitingFor.at}::timestamptz
-      where organization_id = ${session.organizationId} and id in (select id from queued) returning id
-    ) update factory_entity set data = data || ${JSON.stringify(projected)}::jsonb, updated_at = ${waitingFor.at}::timestamptz
-      where organization_id = ${session.organizationId} and key in (select 'session:' || id from changed)`);
+        and (coalesce(waiting_for->>'runnerId','') in ('',${by.id}) or (waiting_for->>'at')::timestamptz < now() - make_interval(secs => ${REASON_MS / 1000}))`,
+      waitingFor,
+    );
     return;
   }
+  const notBefore = askAgain(wait);
   await projectSession(
     tx,
     await updateSession(tx, session, {
       waitingFor,
-      // Nobody has to ask before then. A plan that is not signed in, or in
-      // use, on this machine may be free on another.
-      ...(until &&
-        wait.on !== "sign_in" &&
-        wait.on !== "slot" && { notBefore: new Date(until) }),
+      ...(notBefore && { notBefore }),
     }),
   );
+}
+// Only the wait, in both rows of each session, in one round trip.
+async function writeWait(
+  tx: Tx,
+  organizationId: string,
+  which: ReturnType<typeof sql>,
+  waitingFor: SessionWait,
+  notBefore: Date | null = null,
+) {
+  const projected = {
+    waitingFor: waitEntity(waitingFor),
+    updatedAt: waitingFor.at,
+  };
+  await tx.execute(sql`with queued as (
+      select id from agent_session where organization_id = ${organizationId} and ${which} and ${free}
+        and status = 'queued' and (not_before is null or not_before < now())
+      for update skip locked
+    ), changed as (
+      update agent_session set waiting_for = ${JSON.stringify(waitingFor)}::jsonb, updated_at = ${waitingFor.at}::timestamptz,
+        not_before = coalesce(${notBefore?.toISOString() ?? null}::timestamptz, not_before)
+      where organization_id = ${organizationId} and id in (select id from queued) returning id
+    ) update factory_entity set data = data || ${JSON.stringify(projected)}::jsonb, updated_at = ${waitingFor.at}::timestamptz
+      where organization_id = ${organizationId} and key in (select 'session:' || id from changed)`);
 }
 
 // People's input up to here has reached an agent of this session.
@@ -418,8 +580,26 @@ async function heard(tx: Tx, session: SessionRow) {
   return last?.acked ?? 0;
 }
 
+function requireScope(
+  { projectId }: Pick<SessionRow, "projectId">,
+  { projectIds }: Pick<AgentRow, "projectIds">,
+) {
+  if (projectId && projectIds && !projectIds.includes(projectId))
+    throw new Waits(
+      setup(
+        "This agent can no longer work in this project. Ask its owner to change its scope.",
+      ),
+    );
+}
+
 // Where it works, or why it cannot.
-async function placeOf(tx: Tx, session: SessionRow) {
+async function placeOf(
+  tx: Tx,
+  session: Pick<
+    SessionRow,
+    "organizationId" | "projectId" | "repositoryId" | "repositoryUrl" | "branch"
+  >,
+) {
   const { url, refused } = await assignedRepository(tx, session);
   if (refused) throw new Waits(setup(refused));
   if (!url || !session.branch)
@@ -436,7 +616,10 @@ async function placeOf(tx: Tx, session: SessionRow) {
 async function surroundings(
   tx: Tx,
   by: Machine,
-  session: SessionRow,
+  session: Pick<
+    SessionRow,
+    "organizationId" | "projectId" | "agentId" | "readOnly"
+  >,
   repositoryId: string | undefined,
 ) {
   const given = await environmentFor(tx, session, repositoryId, by).catch(
@@ -502,16 +685,7 @@ async function assign(
   publish: Publish,
 ): Promise<Assignment> {
   const { organizationId } = queued;
-  if (
-    queued.projectId &&
-    agent.projectIds &&
-    !agent.projectIds.includes(queued.projectId)
-  )
-    throw new Waits(
-      setup(
-        "This agent can no longer work in this project. Ask its owner to change its scope.",
-      ),
-    );
+  requireScope(queued, agent);
   const { url, known, branch } = await placeOf(tx, queued);
   const down =
     !known?.held &&
@@ -623,6 +797,9 @@ async function assign(
     agents: Object.fromEntries(agents.map((a) => [a.id, a.version])),
     secretIds: around.secretIds,
     leaseHash: hash(leaseToken),
+    // By the lease's clock: `reconcile` tells by the two that nobody renewed
+    // it, also after a claim that took long.
+    createdAt: sql`clock_timestamp()`,
     leaseExpiresAt: leaseEnd(),
     allocatedSeconds: maxSeconds,
     deadline,

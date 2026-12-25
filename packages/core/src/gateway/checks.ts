@@ -11,6 +11,7 @@ import {
   checkOpenRouterKey,
   endpointOf,
   listModels,
+  NOT_COMPATIBLE,
   spokenWires,
   type Endpoint,
 } from "@lictory/core/gateway/providers";
@@ -27,9 +28,20 @@ import {
 
 const ASK_MS = 45_000;
 
+const isLocal = (host: string) =>
+  /^(?:localhost|127\.[\d.]+|\[::1\])$/.test(host);
+
 // What a refusal says, or the error itself when it is ours.
-function said(error: unknown): string {
-  if (error instanceof UpstreamError) return error.message;
+function said(error: unknown, { baseUrl }: Endpoint): string {
+  if (error instanceof UpstreamError) {
+    if (error.sent || error.refused) return error.message;
+    const here = baseUrl && isLocal(new URL(baseUrl).hostname);
+    return `Lictory could not reach it. ${error.message} ${
+      here
+        ? "Here localhost is the computer or container Lictory runs in. Enter the address the model server has from there."
+        : "Check the address and that the server is running."
+    }`;
+  }
   if (error instanceof Error && error.name === "TimeoutError")
     return `It did not answer within ${ASK_MS / 1000} seconds. A server that still loads its model needs longer.`;
   throw error;
@@ -73,7 +85,7 @@ export async function askProvider(
     if (!wire)
       return {
         ...found,
-        problem: "No model server answers there. Check the address.",
+        problem: NOT_COMPATIBLE,
       };
     if (!found.models.length)
       found.models = choose(offered ?? [], endpoint.provider === "self-hosted");
@@ -87,7 +99,7 @@ export async function askProvider(
     if (thorough) await askOnce(endpoint, wire, first.id, signal());
     return { ...found, problem: null };
   } catch (error) {
-    return { ...found, problem: said(error) };
+    return { ...found, problem: said(error, endpoint) };
   }
 }
 

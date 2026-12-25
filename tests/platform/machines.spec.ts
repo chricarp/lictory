@@ -62,7 +62,12 @@ test("connect exactly this machine, take it out of service, put it back and remo
   expect(result.ok()).toBe(true);
   await expect(dialog.getByText("Atlas is connected.")).toBeVisible();
   await expect(command).toHaveCount(0);
-  await dialog.getByRole("link", { name: "View machine" }).click();
+  // Models are still missing here: the way on leads back to the set-up.
+  await expect(
+    dialog.getByRole("link", { name: "Continue set-up" }),
+  ).toHaveAttribute("href", `/${seeded.slug}`);
+  await page.keyboard.press("Escape");
+  await page.getByRole("link", { name: /Atlas/ }).click();
   await expect(page.getByRole("heading", { name: "Atlas" })).toBeVisible();
   const tools = page.getByRole("region", { name: "Coding tools" });
   await expect(tools.getByRole("listitem")).toContainText(

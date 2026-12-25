@@ -7,6 +7,7 @@ import { CommandBlock } from "@lictory/ui/command-block";
 import { Dialog } from "@lictory/ui/dialog";
 import { RadioCards } from "@lictory/platform/components/spaces/dialog";
 import { factoryPaths } from "@lictory/platform/components/factory/paths";
+import { useSetup } from "@lictory/platform/components/shell/home/setup-checklist";
 import { useWorkspace } from "@lictory/platform/components/workspace/provider";
 import { Link } from "@lictory/platform/lib/navigation";
 
@@ -56,15 +57,7 @@ export function ConnectMachine({
             {registration ? "Close" : "Cancel"}
           </Button>
           {connected ? (
-            <Button
-              render={
-                <Link
-                  href={factoryPaths.machine(organization.slug, connected.id)}
-                />
-              }
-            >
-              View machine
-            </Button>
+            <NextStep machineId={connected.id} />
           ) : (
             !registration && (
               <Button disabled={pending} onClick={create}>
@@ -149,6 +142,27 @@ export function ConnectMachine({
         </p>
       )}
     </Dialog>
+  );
+}
+
+// What the machine was connected for comes next: the rest of the set-up, or
+// the machine itself once everything stands.
+function NextStep({ machineId }: { machineId: string }) {
+  const { organization } = useWorkspace();
+  const { steps, ready } = useSetup();
+  const org = organization.slug;
+  if (!ready) return null;
+  const left = steps.some(
+    (s) => !s.done && ["code", "model", "task"].includes(s.id),
+  );
+  return (
+    <Button
+      render={
+        <Link href={left ? `/${org}` : factoryPaths.machine(org, machineId)} />
+      }
+    >
+      {left ? "Continue set-up" : "View machine"}
+    </Button>
   );
 }
 

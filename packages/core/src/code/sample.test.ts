@@ -271,6 +271,7 @@ void test("two merges from the same base cannot replace each other, and removal 
     s.sessionChange,
     s.sessionWork,
     s.workItem,
+    s.notificationEvent,
   ]) {
     assert.equal(
       (await db.select().from(table).where(eq(table.organizationId, org)))

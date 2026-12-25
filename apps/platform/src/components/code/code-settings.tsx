@@ -44,6 +44,7 @@ import {
   SettingsSection,
 } from "@lictory/platform/components/workspace/settings-section";
 import { useCodeHosts } from "@lictory/platform/components/code/store";
+import { isLocalAddress } from "@lictory/platform/lib/local-address";
 import {
   message,
   hostLabels as providerLabels,
@@ -125,6 +126,7 @@ export function CodeHostSettings() {
               linkable={linkable}
               onReplace={() => setConnecting({ replace: c })}
               onWebhook={setWebhook}
+              webhookShown={webhook?.connectionId === c.id}
             />
           ))}
         </SettingsList>
@@ -145,6 +147,34 @@ function Copyable({ label, value }: { label: string; value: string }) {
       <span className="text-xs text-muted-foreground">{label}</span>
       <CopyValue label={label} value={value} />
     </div>
+  );
+}
+
+// A host on the internet delivers nothing to an address of this computer or
+// a private network.
+function OutOfReach({
+  connection,
+  address,
+}: {
+  connection: CodeConnectionEntity;
+  address: string;
+}) {
+  if (
+    connection.lastWebhookAt ||
+    !isLocalAddress(address) ||
+    isLocalAddress(connection.baseUrl)
+  )
+    return null;
+  const host = providerLabels[connection.provider];
+  return (
+    <p className="flex items-start gap-1.5 text-xs leading-5 text-warning">
+      <CircleAlert aria-hidden className="mt-[3px] size-3.5 shrink-0" />
+      <span>
+        {host} cannot reach {new URL(address).host} from the internet. Until
+        Lictory has a public address, it reads your repositories every ten
+        minutes instead.
+      </span>
+    </p>
   );
 }
 
@@ -173,6 +203,9 @@ function WebhookDetails({
         </Button>
       </div>
       <Copyable label="Webhook URL" value={result.webhookUrl} />
+      {connection && (
+        <OutOfReach connection={connection} address={result.webhookUrl} />
+      )}
       {result.webhookSecret && (
         <Copyable label="Webhook secret" value={result.webhookSecret} />
       )}
@@ -199,7 +232,10 @@ function ConnectionRow({
   linkable,
   onReplace,
   onWebhook,
+  webhookShown,
 }: {
+  // Its webhook is shown above, with the secret.
+  webhookShown: boolean;
   connection: CodeConnectionEntity;
   repositories: CodeRepositoryEntity[];
   canEdit: boolean;
@@ -209,6 +245,7 @@ function ConnectionRow({
 }) {
   const { organization } = useWorkspace();
   const refusal = webhookRefusal(connection);
+  const address = `${window.location.origin}${connection.webhookPath}`;
   const [error, setError] = useState<string>();
   const [confirming, setConfirming] = useState(false);
   const [linking, setLinking] = useState(false);
@@ -323,12 +360,10 @@ function ConnectionRow({
       {connection.lastError && (
         <p className="text-xs text-destructive">{connection.lastError}</p>
       )}
-      {canEdit && (
+      {canEdit && !webhookShown && (
         <>
-          <Copyable
-            label="Webhook URL"
-            value={`${window.location.origin}${connection.webhookPath}`}
-          />
+          <Copyable label="Webhook URL" value={address} />
+          <OutOfReach connection={connection} address={address} />
           {!connection.lastWebhookAt && (
             <Collapsible>
               <CollapsibleTrigger className="rounded-sm text-xs font-medium text-muted-foreground hover:text-foreground">

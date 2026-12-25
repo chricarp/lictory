@@ -208,6 +208,13 @@ void test("an approval request names the exact action it asks for", () => {
     { kind: "command", text: "bun run db:migrate" },
   );
   assert.deepEqual(
+    approvalAction({
+      tool: "command",
+      input: { kind: "command", request: "npm audit" },
+    }),
+    { kind: "command", text: "npm audit" },
+  );
+  assert.deepEqual(
     approvalAction({ tool: "Write", input: { file_path: "CHANGES.md" } }),
     { kind: "file", tool: "Write", text: "CHANGES.md" },
   );

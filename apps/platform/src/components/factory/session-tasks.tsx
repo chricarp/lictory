@@ -189,7 +189,7 @@ export function TaskWait({ session }: { session: SessionEntity }) {
               : `Waiting for ${n} ${n === 1 ? "task" : "tasks"}`}
           .
         </strong>{" "}
-        No machine is in use.
+        It uses no machine meanwhile.
       </span>
     </p>
   );

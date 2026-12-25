@@ -165,6 +165,27 @@ export async function resolveCrew<C extends CrewChoice>(
   };
 }
 
+// A guest has no name of its own: it is called after what it does, the same
+// in the briefing, the transcript and the list of solutions.
+const ordinals = [
+  "Second",
+  "Third",
+  "Fourth",
+  "Fifth",
+  "Sixth",
+  "Seventh",
+  "Eighth",
+  "Ninth",
+];
+export function guestName(way: Way, position: number, taken: Set<string>) {
+  if (way === "compare") return `${ordinals[position]} solution`;
+  const name = way === "review" ? "Reviewer" : "Crew member";
+  let unique = name;
+  for (let n = 2; taken.has(unique); n++) unique = `${name} ${n}`;
+  taken.add(unique);
+  return unique;
+}
+
 type Granted = Exclude<ModelAccess, { wait: unknown }>;
 export function modelProfile(access: Granted | null) {
   return {
@@ -208,13 +229,17 @@ export async function grantCrew(
   const helpers: Assignment["profile"]["helpers"] = [];
   const disabled: NonNullable<Assignment["profile"]["disabled"]> = [];
   const missing: string[] = [];
-  for (const { choice, id, agent: stored } of members) {
+  const taken = new Set([
+    lead.name,
+    ...members.flatMap((m) => (m.agent ? [m.agent.name] : [])),
+  ]);
+  for (const [position, { choice, id, agent: stored }] of members.entries()) {
     const agent =
       typeof choice === "string"
         ? stored
         : {
             ...lead,
-            name: choice.model.slice(0, 80),
+            name: guestName(session.way, position, taken),
             role: "Guest",
             description: "",
             instructions: "",

@@ -125,6 +125,14 @@
     line-height: inherit;
   }
 
+  /* Words with a tooltip stay part of the sentence they are in: the
+     stylesheet dresses every trigger as a button. */
+  span[data-slot="tooltip-trigger"] {
+    background: none;
+    color: inherit;
+    font: inherit;
+  }
+
   /* 3. Page elements. The stylesheet also dresses plain `code`, `kbd` and
      `hr`; the application's typography owns those. */
   code,

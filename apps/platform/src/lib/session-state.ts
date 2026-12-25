@@ -203,7 +203,8 @@ export function sessionState(
       label: "Waiting for tasks",
       tone: "info",
       glyph: "queued",
-      meaning: "The lead will resume when its wait ends. No machine is in use.",
+      meaning:
+        "The lead will resume when its wait ends. It uses no machine meanwhile.",
       active: true,
       needsPerson: false,
     };

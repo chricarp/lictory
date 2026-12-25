@@ -814,18 +814,22 @@ function ChangesTab({
     changes.find((c) => c.id === view.change) ??
     changes.find((c) => c.id === state.changeId) ??
     changes[0];
-  const solutionSession =
-    work.conversations
-      .flatMap((c) => c.sessions)
-      .find((s) => s.id === change?.agentSessionId) ?? view.target;
-  const solutions = solutionSession && solutionSession.agentCount > 1 && (
+  const conversationOf = (id: string | null | undefined) =>
+    work.conversations.find((c) => c.sessions.some((s) => s.id === id));
+  // Several agents may have solved the task: people switch between them.
+  const withSolutions = (own: ReactNode) => (
     <Solutions
-      standalone={!change}
-      key={solutionSession.id + ":" + solutionSession.generation}
-      session={solutionSession}
+      sessions={
+        (
+          conversationOf(change?.agentSessionId) ??
+          conversationOf(view.target?.id)
+        )?.sessions ?? []
+      }
       merged={change?.state === "merged"}
       onOpen={(id) => view.setTab("activity", { session: id })}
-    />
+    >
+      {own}
+    </Solutions>
   );
   const latest = view.target;
   const checkpoint =
@@ -846,22 +850,18 @@ function ChangesTab({
     ) : null;
   if (!change)
     return work.complete ? (
-      <div className="min-h-0 flex-1 overflow-y-auto">
-        {solutions}
+      withSolutions(
         <Centered>
           {checkpoint ?? (
-            <EmptyState
-              illustration="drafts"
-              title={solutions ? "No pull request yet" : "No changes yet"}
-            >
+            <EmptyState illustration="drafts" title="No changes yet">
               An agent&apos;s work shows here once it opens a pull request. So
               does any pull request that names{" "}
               {identifier(project, item.number)}.
             </EmptyState>
           )}
           <div className="mx-auto max-w-sm">{code}</div>
-        </Centered>
-      </div>
+        </Centered>,
+      )
     ) : (
       <LoadingState label="Loading the changes" />
     );
@@ -884,30 +884,31 @@ function ChangesTab({
           </DropdownSelect>
         </Switcher>
       )}
-      {solutions}
-      <div className="min-h-0 flex-1">
-        <PullRequestPanel
-          key={change.id}
-          pr={change}
-          workItem={item}
-          aside={about}
-          footer={
-            <>
-              {checkpoint ??
-                (change.provider === "lictory" && change.agentSessionId && (
-                  <SessionResult
-                    key={change.headSha}
-                    sessionId={change.agentSessionId}
-                    attachmentsFor={change.headSha}
-                  />
-                ))}
-              {code}
-            </>
-          }
-          seed={change.id === state.changeId ? seed : null}
-          onSentBack={onSentBack}
-        />
-      </div>
+      {withSolutions(
+        <div className="min-h-0 flex-1">
+          <PullRequestPanel
+            key={change.id}
+            pr={change}
+            workItem={item}
+            aside={about}
+            footer={
+              <>
+                {checkpoint ??
+                  (change.provider === "lictory" && change.agentSessionId && (
+                    <SessionResult
+                      key={change.headSha}
+                      sessionId={change.agentSessionId}
+                      attachmentsFor={change.headSha}
+                    />
+                  ))}
+                {code}
+              </>
+            }
+            seed={change.id === state.changeId ? seed : null}
+            onSentBack={onSentBack}
+          />
+        </div>,
+      )}
     </>
   );
 }

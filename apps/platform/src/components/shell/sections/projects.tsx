@@ -7,6 +7,7 @@ import {
 import {
   BookOpenCheck,
   ChevronRight,
+  ChevronsUpDown,
   CircleCheckBig,
   FilePenLine,
   FolderKanban,
@@ -169,6 +170,12 @@ function ProjectSwitcher({
                 <span className="min-w-0 flex-1 truncate font-medium">
                   {project?.name ?? "Choose project"}
                 </span>
+                {projects.length > 1 && (
+                  <ChevronsUpDown
+                    aria-hidden
+                    className="size-3.5 shrink-0 text-muted-foreground"
+                  />
+                )}
               </>
             )}
           </button>

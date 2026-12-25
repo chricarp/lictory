@@ -846,6 +846,7 @@ void test("codePullRequestAttention surfaces green unblocked agent PRs for owner
       [myAgentPr.id, "ready_to_merge"],
       [buildPr.id, "ready_to_merge"],
       [unlinkedBuildPr.id, "ready_to_merge"],
+      [checksNone.id, "ready_to_merge"],
       [bothReviewAndReady.id, "review_requested"],
     ],
   );

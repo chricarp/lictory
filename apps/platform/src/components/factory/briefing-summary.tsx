@@ -7,7 +7,7 @@ import type {
 } from "@lictory/core/factory/entities";
 import { useWorkspace } from "@lictory/platform/components/workspace/provider";
 
-// What a session's briefing carried, as its "Context received" event
+// What a session's briefing carried, as its "What Forge was told" row
 // records it: the role and home, the steering version, the exact Context
 // entry versions and which memory notes (by id). The notes' text is read
 // through listAgentMemory, so only the agent's owner and administrators
@@ -25,11 +25,11 @@ export function isBriefing(value: unknown): value is SessionBriefingRecord {
 
 const plural = (n: number, word: string) => `${n} ${word}${n === 1 ? "" : "s"}`;
 
-// One line: "Developer · steering v3 · 2 Context entries · 4 notes".
+// One line: "Developer · 2 Context entries · 4 notes". The opened row says
+// which version of the steering it had.
 export function briefingLine(briefing: SessionBriefingRecord) {
   return [
     briefing.role,
-    briefing.steeringVersion > 0 && `steering v${briefing.steeringVersion}`,
     briefing.context.length &&
       (briefing.context.length === 1
         ? "1 Context entry"

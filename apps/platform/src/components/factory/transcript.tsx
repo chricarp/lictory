@@ -95,6 +95,18 @@ export function transcriptItems(
       files.push({ id: str(data.fileId), name: str(data.name) });
       continue;
     }
+    // The summary is the agent's last message: its words are shown once.
+    if (event.type === "summary") {
+      const last = items.findLastIndex(
+        (i) => i.kind === "event" && i.event.type === "message",
+      );
+      const said = items[last];
+      if (
+        said?.kind === "event" &&
+        str((said.event.data as Data).text).trim() === str(data.text).trim()
+      )
+        items.splice(last, 1);
+    }
     if (event.type === "summary" && files.length) {
       items.push({ kind: "event", event, files });
       files = [];
@@ -256,7 +268,7 @@ export const TranscriptRow = memo(function TranscriptRow({
     }
     case "context": {
       // What Lictory told the agent besides a person's words: its briefing
-      // (role, steering version, Context, memory), where it was asked and
+      // (role, Context, memory), where it was asked and
       // the quoted conversation, or a policy's task. Lictory's text, never
       // shown as anyone's message.
       const summary =
@@ -265,7 +277,7 @@ export const TranscriptRow = memo(function TranscriptRow({
       return (
         <Fold
           icon={<Info />}
-          title={`Context ${agent?.name ?? "the agent"} received`}
+          title={`What ${agent?.name ?? "the agent"} was told`}
           sans
           detail={
             summary ? (

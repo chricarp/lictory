@@ -190,6 +190,11 @@ async function turn(prompt) {
     writeFileSync("combined.txt", "Together.");
     return;
   }
+  // A new process for an earlier conversation first gets its history, whose
+  // steps count only if it has to go on with them.
+  const [now, history] = prompt.startsWith("Context handoff")
+    ? [prompt.split("\nUser message:\n").at(-1), prompt]
+    : [prompt, null];
   const planner = (element, update) => ({
     write: "index.html",
     text: readFileSync("index.html", "utf8")
@@ -199,13 +204,13 @@ async function turn(prompt) {
         "    " + update + '\n    document.querySelector("#length")',
       ),
   });
-  const sample = prompt.includes("walk planner overstates")
+  const sample = now.includes("walk planner overstates")
     ? [
         { model: true },
         { run: "sed -i s/Math.round/Math.floor/ daylight.js" },
         { say: "Fixed the extra hour." },
       ]
-    : prompt.includes("last hour of daylight begins")
+    : now.includes("last hour of daylight begins")
       ? [
           { model: true },
           planner(
@@ -226,7 +231,7 @@ async function turn(prompt) {
           { hold: "/shift/tmp/reviewed" },
           { say: "Reviewed." },
         ]
-      : prompt.includes("fraction of a day spent")
+      : now.includes("fraction of a day spent")
         ? [
             { model: true },
             planner(
@@ -253,9 +258,12 @@ async function turn(prompt) {
           ]
         : null;
   const block =
-    steps(prompt) ??
+    steps(now) ??
     (sample ? [null, JSON.stringify(sample)] : null) ??
-    (/continue\.(\s|<|$)/i.test(prompt) ? steps(heard.join("\n")) : null);
+    (history && /continuing\.(\s|$)/i.test(now) ? steps(history) : null) ??
+    (/continue\.(\s|<|$)/i.test(now)
+      ? steps(history ?? heard.join("\n"))
+      : null);
   heard.push(prompt);
   mkdirSync(memory, { recursive: true });
   writeFileSync(file, JSON.stringify(heard));

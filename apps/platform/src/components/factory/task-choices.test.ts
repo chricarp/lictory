@@ -145,11 +145,13 @@ void test("the last choice is offered again, and a pick wins over it", () => {
 void test("the project on the page decides before the last choice", () => {
   const choices = taskChoices({
     ...base,
+    agents: [agent("sample", { projectIds: ["p1"] }), agent("dev")],
     repositories: [repository("api", ["p1"]), repository("web", ["p2"])],
     projects: [project("p1"), project("p2")],
-    last: { repositoryId: "api", projectId: "p1" },
+    last: { agentId: "sample", repositoryId: "api", projectId: "p1" },
     contextProjectId: "p2",
   });
+  assert.equal(choices.agent?.id, "dev");
   assert.equal(choices.repository?.id, "web");
   assert.equal(choices.project?.id, "p2");
 });

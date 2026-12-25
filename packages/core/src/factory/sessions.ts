@@ -2811,13 +2811,26 @@ export async function recordSessionPullRequest(
 ) {
   const session = await lockSession(tx, input.organizationId, input.sessionId);
   if (!session || session.pullRequestId) return null;
+  const [continued] = session.parentSessionId
+    ? await tx
+        .select({ pullRequestId: s.agentSession.pullRequestId })
+        .from(s.agentSession)
+        .where(
+          and(
+            eq(s.agentSession.organizationId, input.organizationId),
+            eq(s.agentSession.id, session.parentSessionId),
+          ),
+        )
+    : [];
+  const verb =
+    continued?.pullRequestId === input.pullRequestId ? "Updated" : "Opened";
   const eventSequence = await appendEvents(tx, session, [
     {
       type: "status",
       data: {
         phase: "pull_request",
         status: session.status,
-        message: `Opened pull request #${input.number}: ${input.title}`,
+        message: `${verb} pull request #${input.number}: ${input.title}`,
         url: input.url,
         pullRequestId: input.pullRequestId,
       },

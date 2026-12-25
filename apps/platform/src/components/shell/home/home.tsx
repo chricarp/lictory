@@ -117,7 +117,7 @@ function Home() {
   const waiting = useWaitingOnYou();
   const unread = useUnread()[organization.id] ?? 0;
   const claimability = useClaimability();
-  const { sessions: known, agentById } = useFactory();
+  const { sessions: known, agents, agentById } = useFactory();
   const sessions = factory ? known : noSessions;
   const { index } = useSpaces();
   const listed = useMemo(
@@ -158,7 +158,13 @@ function Home() {
     [items, projects, delivery, userId, sessions, listed, work],
   );
   const setup = useSetup();
-  const sample = factory && isAdmin && setup.sample;
+  const sample =
+    factory &&
+    isAdmin &&
+    projects.some(
+      (p) => !p.archivedAt && setup.sample?.projectIds.includes(p.id),
+    ) &&
+    setup.sample;
   // The sample's card already offers its own tasks.
   const sampleProjectId = sample ? sample.projectIds[0] : undefined;
   const ready = useMemo(
@@ -342,8 +348,9 @@ function Home() {
       <HomePage>
         <div className="mx-auto flex w-full max-w-3xl flex-col gap-4 px-4 pt-8 pb-12 sm:px-6 lg:pt-14">
           {outside ||
-            ((!sample ||
-              setup.steps.some((s) => s.id === "code" && s.done)) && (
+            // The sample brings the first agent; before that nobody could
+            // take a task of one's own.
+            ((!sample || agents.some((a) => !a.archivedAt)) && (
               <div className="mb-4">
                 <h2
                   id={TASK_HEADING}

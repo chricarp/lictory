@@ -25,7 +25,7 @@ export function message(e: unknown) {
 // after switching organizations, projects or repositories.
 export function useSettingsQuery<T>(
   name: string,
-  input: Record<string, string | undefined> = {},
+  input: Record<string, string | boolean | undefined> = {},
   enabled = true,
 ) {
   const { organization, userId } = useWorkspace();
@@ -42,7 +42,7 @@ export function useSettingsQuery<T>(
     let active = true;
     void callCapability<T>(
       name,
-      JSON.parse(body) as Record<string, string>,
+      JSON.parse(body) as Record<string, string | boolean>,
     ).then(
       (data) => {
         if (active) setResult({ key, data });

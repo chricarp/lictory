@@ -41,6 +41,7 @@ import { Button } from "@lictory/ui/button";
 import { toast } from "@lictory/ui/toast";
 import { Link } from "@lictory/platform/lib/navigation";
 import { sessionWait } from "@lictory/platform/lib/session-state";
+import { useSettingsQuery } from "@lictory/platform/components/settings/factory-fields";
 import { useWorkspace } from "@lictory/platform/components/workspace/provider";
 import {
   ApprovalRequest,
@@ -67,6 +68,7 @@ import {
 import {
   formatDuration,
   formatUsage,
+  sessionDuration,
 } from "@lictory/platform/components/factory/overview-blocks";
 import {
   useFactory,
@@ -288,7 +290,7 @@ export function SessionPanel({
       )}
       <SessionMeta
         session={latest}
-        first={sessions[0]!}
+        sessions={sessions}
         embedded={embedded}
         actions={actions}
       />
@@ -759,12 +761,6 @@ function Asks({
           <Hand className="size-3.5" aria-hidden />
           {steer ? "Waiting on you" : stateLabel}
         </p>
-        {session.parked && (
-          <p className="text-xs text-muted-foreground">
-            The machine is free for other tasks. After an answer, this task
-            returns to the queue.
-          </p>
-        )}
         {session.approvals.map((approval) => (
           <ApprovalRequest
             key={approval.id}
@@ -787,12 +783,13 @@ function Asks({
 // part scrolled out of sight.
 function SessionMeta({
   session,
-  first,
+  sessions,
   embedded,
   actions,
 }: {
   session: SessionEntity;
-  first: SessionEntity;
+  // The conversation, oldest first.
+  sessions: SessionEntity[];
   embedded: boolean;
   actions?: ReactNode;
 }) {
@@ -806,7 +803,11 @@ function SessionMeta({
     ? runnerById.get(session.runnerId)
     : undefined;
   const state = stateOf(session, agent);
-  const ran = useSessionDuration(session);
+  const first = sessions[0]!;
+  const running = useSessionDuration(session);
+  const ran = state.active
+    ? running
+    : sessions.reduce((sum, s) => sum + (sessionDuration(s) ?? 0), 0) || null;
   const itemKey = embedded ? undefined : itemKeyOf(session.workItemId);
   return (
     <div className="flex shrink-0 items-center border-b">
@@ -848,7 +849,10 @@ function SessionMeta({
           </span>
         )}
         {!state.active && (
-          <SessionSpend key={session.id + session.status} session={session} />
+          <SessionSpend
+            key={[session.id, session.status, session.openTaskCount].join()}
+            sessions={sessions}
+          />
         )}
         {itemKey && (
           <Link
@@ -1031,39 +1035,48 @@ const textsOf = (
     }),
   );
 
-// What an ended session used, for those who may read it: administrators, who
-// asked for it and the agent's owner. Nothing until read or when unknown.
-function SessionSpend({ session }: { session: SessionEntity }) {
-  const { organization } = useWorkspace();
-  const [total, setTotal] = useState<Spend["total"]>();
-  const { id, createdAt } = session;
-  useEffect(() => {
-    let live = true;
-    callCapability<Spend>("getSpend", {
-      organizationId: organization.id,
-      sessionId: id,
-      group: "session",
-      from: new Date(
-        Math.max(Date.parse(createdAt), Date.now() - 365 * 86_400_000),
-      )
-        .toISOString()
-        .slice(0, 10),
-    }).then(
-      (spend) => live && setTotal(spend.total),
-      () => {},
-    );
-    return () => {
-      live = false;
-    };
-  }, [organization.id, id, createdAt]);
-  if (!total?.calls) return null;
+// What an ended conversation and the tasks it started used, for those who may
+// read it: administrators, who asked for it and the agent's owner. An owner
+// may not read what other people's agents used on the tasks, so to them only
+// the conversation counts. Nothing until read or when unknown.
+function SessionSpend({ sessions }: { sessions: SessionEntity[] }) {
+  const { userId, isAdmin } = useWorkspace();
+  const first = sessions[0]!;
+  // Spend is read for a year at most.
+  const [from] = useState(() =>
+    new Date(
+      Math.max(Date.parse(first.createdAt), Date.now() - 365 * 86_400_000),
+    )
+      .toISOString()
+      .slice(0, 10),
+  );
+  const { data } = useSettingsQuery<Spend>("getSpend", {
+    sessionId: first.id,
+    tasks: true,
+    group: "session",
+    from,
+  });
+  const whole = isAdmin || sessions.every((s) => s.requestedById === userId);
+  const rows = data?.rows.filter(
+    (row) => whole || sessions.some((s) => s.id === row.key),
+  );
+  if (!rows?.length) return null;
+  const sum = (of: (row: Spend["rows"][number]) => number) =>
+    rows.reduce((n, row) => n + of(row), 0);
+  const tasks = whole
+    ? sessions.reduce((n, s) => n + (s.taskCount ?? 0), 0)
+    : 0;
   return (
     <span className="tabular-nums">
       {formatUsage({
-        ...total,
+        inputTokens: sum((r) => r.inputTokens),
+        outputTokens: sum((r) => r.outputTokens),
         turns: 0,
-        costUsd: total.unpriced ? undefined : (total.costUsd ?? undefined),
+        costUsd: rows.some((r) => r.unpriced || r.costUsd === null)
+          ? undefined
+          : sum((r) => r.costUsd ?? 0),
       })}
+      {tasks > 0 && ` with ${tasks} ${tasks === 1 ? "task" : "tasks"}`}
     </span>
   );
 }

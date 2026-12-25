@@ -1242,17 +1242,18 @@ Daily or monthly model budgets across Lictory and machines, how much is spent, a
 
 **Get spend.** Query (read tokens too)
 
-Model usage in Lictory and on machines. Tokens, dollars and calls by purpose, day, project, agent, person, model or session, the last 30 days unless a range is given. Calls of unknown price are counted in `unpriced`, never as free. Administrators see everyone's, others what they started and what their own agents used.
+Model usage in Lictory and on machines. Tokens, dollars and calls by purpose, day, project, agent, person, model, session or task, the last 30 days unless a range is given. Calls of unknown price are counted in `unpriced`, never as free. Administrators see everyone's, others what they started and what their own agents used.
 
-| Field            | Type                                                                             | Required | Description                                           |
-| ---------------- | -------------------------------------------------------------------------------- | -------- | ----------------------------------------------------- |
-| `organizationId` | string                                                                           | Yes      | Exact organization id or slug from listOrganizations. |
-| `group`          | `"purpose"`, `"day"`, `"project"`, `"agent"`, `"person"`, `"model"`, `"session"` |          | `session`: the 200 that cost most.                    |
-| `from`           | date                                                                             |          | UTC day, YYYY-MM-DD.                                  |
-| `to`             | date                                                                             |          | UTC day, YYYY-MM-DD.                                  |
-| `projectId`      | string                                                                           |          | Project id (from getWorkspace).                       |
-| `agentId`        | string                                                                           |          | Limit spend to this agent.                            |
-| `sessionId`      | string                                                                           |          | Limit spend to this session.                          |
+| Field            | Type                                                                                       | Required | Description                                                                       |
+| ---------------- | ------------------------------------------------------------------------------------------ | -------- | --------------------------------------------------------------------------------- |
+| `organizationId` | string                                                                                     | Yes      | Exact organization id or slug from listOrganizations.                             |
+| `group`          | `"purpose"`, `"day"`, `"project"`, `"agent"`, `"person"`, `"model"`, `"session"`, `"task"` |          | `session` and `task`: the 200 that cost most.                                     |
+| `from`           | date                                                                                       |          | UTC day, YYYY-MM-DD.                                                              |
+| `to`             | date                                                                                       |          | UTC day, YYYY-MM-DD.                                                              |
+| `projectId`      | string                                                                                     |          | Project id (from getWorkspace).                                                   |
+| `agentId`        | string                                                                                     |          | Limit spend to this agent.                                                        |
+| `sessionId`      | string                                                                                     |          | Limit spend to this session.                                                      |
+| `tasks`          | boolean                                                                                    |          | With `sessionId`: also the sessions that continue it and every task they started. |
 
 ```json title="getSpend arguments"
 {

@@ -25,6 +25,21 @@ export const machineTools = codingToolIds.map((tool) => ({
 }));
 const priority: CodingTool[] = ["claude", "codex", "opencode", "pi", "copilot"];
 
+// What people call a model, where a connection names it; otherwise its id.
+export function useModelLabel(enabled = true) {
+  const { data } = useSettingsQuery<{ connections: ModelConnectionView[] }>(
+    "listModelConnections",
+    {},
+    enabled,
+  );
+  const labels = new Map(
+    data?.connections.flatMap((c) =>
+      c.models.flatMap((m) => (m.label ? [[m.id, m.label] as const] : [])),
+    ),
+  );
+  return (id: string) => labels.get(id) ?? id;
+}
+
 export function useAgentModel(
   agent: AgentEntity | null,
   enabled: boolean,
