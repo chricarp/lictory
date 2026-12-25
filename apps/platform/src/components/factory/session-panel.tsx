@@ -1050,7 +1050,7 @@ function SessionSpend({ session }: { session: SessionEntity }) {
         .slice(0, 10),
     }).then(
       (spend) => live && setTotal(spend.total),
-      () => {},
+      () => undefined,
     );
     return () => {
       live = false;
