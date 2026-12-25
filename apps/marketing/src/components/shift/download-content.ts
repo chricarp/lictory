@@ -46,7 +46,7 @@ export const shiftCheck = {
   checksums:
     "For lictory-shift.tar.gz and try.sh, with SHA256SUMS in the same folder. On a Mac write shasum -a 256 instead of sha256sum:",
   attestation:
-    "With attestation.json in the same folder. It covers every other file; change the name to check one:",
+    "With gh 2.102 or newer and attestation.json in the same folder. It covers every other file; change the name to check one:",
 } as const;
 
 const code = (command: string) => `\`\`\`sh\n${command}\n\`\`\``;
