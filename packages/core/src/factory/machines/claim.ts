@@ -47,6 +47,7 @@ import {
 } from "@lictory/core/factory/machines/prompt";
 import {
   attemptsOf,
+  moveSession,
   type Publish,
 } from "@lictory/core/factory/machines/recovery";
 import {
@@ -78,6 +79,8 @@ import {
   updateSession,
   type SessionRow,
 } from "@lictory/core/factory/store";
+import { allowance } from "@lictory/core/factory/task-limits";
+import { taskBranches } from "@lictory/core/factory/task-tree";
 import {
   grantCrew,
   CrewWait,
@@ -112,7 +115,7 @@ const isDue = or(isNull(q.notBefore), lt(q.notBefore, sql`now()`));
 // Whom a person just answered goes first, and what has begun goes on before
 // anything new begins.
 const urgency = [
-  sql`case when ${q.nextReason} = 'answer' then 0 else 1 end`,
+  sql`case when ${q.nextReason} in ('answer','tasks') then 0 else 1 end`,
   sql`${q.generation} = 0`,
   asc(q.createdAt),
   asc(q.id),
@@ -169,6 +172,7 @@ export async function machineProbe(db: Database, by: Machine) {
 }
 
 // Why a session cannot run here now.
+class OutOfTime extends Error {}
 class Waits extends Error {
   constructor(readonly wait: Wait) {
     super(wait.text);
@@ -238,7 +242,7 @@ export const claim = (db: Database, by: Machine): Promise<Assignment | null> =>
           .select()
           .from(s.runner)
           .where(own(s.runner, by.organizationId, by.id))
-          .for("update")) as Machine[];
+          .for("no key update")) as Machine[];
         if (!row || !accepts(row)) return null;
         current = await settleNow(tx, row);
         if ((await liveOn(tx, current)) >= current.report.slots) return null;
@@ -256,6 +260,22 @@ export const claim = (db: Database, by: Machine): Promise<Assignment | null> =>
           assign(inner, on, session, agent, tool, publish),
         );
       } catch (error) {
+        if (error instanceof OutOfTime) {
+          await moveSession(
+            tx,
+            session,
+            {
+              status: "failed",
+              error: error.message,
+              completedAt: new Date(),
+              waitingFor: null,
+              taskWait: null,
+            },
+            { phase: "failed", message: error.message },
+            publish,
+          );
+          continue;
+        }
         if (error instanceof CrewWait) {
           await waits(tx, on, session, setup(error.message));
           continue;
@@ -484,10 +504,17 @@ async function assign(
   const attemptId = crypto.randomUUID();
   const generation = session.generation + 1;
   const leaseToken = newSecret("lease_");
-  const maxSeconds = Math.max(
-    LEAST_SECONDS,
-    agent.maxWorkMinutes * 60 - session.workedSeconds,
+  const maxSeconds = await allowance(
+    tx,
+    session,
+    Math.max(LEAST_SECONDS, agent.maxWorkMinutes * 60 - session.workedSeconds),
   );
+  if (maxSeconds === null)
+    throw new OutOfTime("This task tree has reached its working time limit.");
+  if (maxSeconds < 1)
+    throw new Waits(
+      setup("Waiting for another task to release its unused working time."),
+    );
   const deadline = new Date(Date.now() + maxSeconds * 1000);
   const [before] = await tx
     .select({ id: s.sessionAttempt.id })
@@ -512,6 +539,7 @@ async function assign(
     secretIds: around.secretIds,
     leaseHash: hash(leaseToken),
     leaseExpiresAt: leaseEnd(),
+    allocatedSeconds: maxSeconds,
     deadline,
     inputCursor: session.inputSequence,
     prompted,
@@ -607,10 +635,20 @@ async function assign(
     .where(eq(s.organization.id, organizationId));
   const base = platformUrl().replace(/\/+$/, "");
   const sessionUrl = `${base}${paths.factorySession(organization!.slug, row.id)}`;
-  const guidance = sessionInstructions({
-    instructions: await steeringText(tx, agent, session.steeringVersion),
-    readOnly: session.readOnly,
-  });
+  const guidance = [
+    sessionInstructions({
+      instructions: await steeringText(tx, agent, session.steeringVersion),
+      readOnly: session.readOnly,
+    }),
+    session.startedBySessionId && !session.taskPullRequest
+      ? "Your lead will review and merge your branch. Leave opening the pull request to the lead."
+      : "",
+    agent.mayStartTasks && session.workItemId && !session.readOnly
+      ? `In organization ${organizationId} you may start a separate task with Lictory's startAgentTask, choosing a machine agent from listAgents. It starts from your last saved work or the base. Use listAgentTasks and stopAgentTask for your own tasks. To release this machine call waitForAgentTasks and end your turn. On return review the results and merge the branches you choose from origin, then check the combined change.`
+      : "",
+  ]
+    .filter(Boolean)
+    .join("\n\n");
   const model = access?.model ?? agent.model;
   return {
     attemptId,
@@ -660,6 +698,7 @@ async function assign(
       // Without a credential of its own nothing can be pushed there.
       ...(!known && { patchOnly: true }),
       ...saved,
+      tasks: await taskBranches(tx, session),
       worktrees: publishOnly ? [] : await savedTrees(tx, session),
       branchSha,
       setupCommand: around.setupCommand,

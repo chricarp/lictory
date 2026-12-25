@@ -187,6 +187,7 @@ export async function deliverHeld(
 export const woken = {
   status: "queued",
   nextReason: "answer",
+  taskWait: null,
   notBefore: null,
   parkedAt: null,
   runnerId: null,
@@ -359,6 +360,8 @@ export async function stopAttempt(tx: Tx, session: SessionRow) {
     .update(s.sessionAttempt)
     .set({
       stopping: true,
+      // Preserve time already worked before shortening the deadline.
+      allocatedSeconds: sql`greatest(0, allocated_seconds - greatest(0, floor(extract(epoch from deadline - coalesce(clock_stopped_at, clock_timestamp())))))`,
       deadline: sql`clock_timestamp()`,
       clockStoppedAt: null,
     })

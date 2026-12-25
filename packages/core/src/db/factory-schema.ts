@@ -1,3 +1,4 @@
+import type { TaskLimits } from "@lictory/core/factory/task-limits";
 import type {
   Way,
   SessionAgent,
@@ -116,6 +117,7 @@ export const agent = pgTable(
       { onDelete: "set null" },
     ),
     way: text("way").$type<Way>().notNull().default("solo"),
+    mayStartTasks: boolean("may_start_tasks").notNull().default(false),
     crew: jsonb("crew").$type<string[]>().notNull().default([]),
     // Its coding tool's own options, such as `effort`, and what it may do
     // alone there: everything its container allows (`full-access`), or
@@ -399,7 +401,7 @@ export const runnerRegistration = pgTable(
 // besides its task. `publish`: the agent is done, and only its saved work
 // has to reach the code host.
 export type SessionReason =
-  "start" | "retry" | "recovery" | "follow_up" | "answer" | "publish";
+  "start" | "retry" | "recovery" | "follow_up" | "answer" | "tasks" | "publish";
 
 // People are referenced without cascades: accounts are anonymized, never
 // deleted (docs/internals/account-deletion.md), and history keeps them.
@@ -540,6 +542,22 @@ export const agentSession = pgTable(
     // generation: an older one can change nothing.
     way: text("way").$type<Way>().notNull().default("solo"),
     crew: jsonb("crew").$type<CrewChoice[]>().notNull().default([]),
+    startedBySessionId: text("started_by_session_id"),
+    rootSessionId: text("root_session_id"),
+    integratedItems: text("integrated_items").array().notNull().default([]),
+    taskDepth: integer("task_depth").notNull().default(0),
+    taskLimits: jsonb("task_limits").$type<TaskLimits>(),
+    taskWakes: integer("task_wakes").notNull().default(0),
+    taskCount: integer("task_count").notNull().default(0),
+    openTaskCount: integer("open_task_count").notNull().default(0),
+    taskWait: jsonb("task_wait").$type<{
+      ids: string[];
+      mode: "all" | "next";
+      until: string;
+    }>(),
+    taskPullRequest: boolean("task_pull_request").notNull().default(false),
+    refsExpiredThrough: integer("refs_expired_through").notNull().default(0),
+    refsRemovedThrough: integer("refs_removed_through").notNull().default(0),
     agentCount: integer("agent_count").notNull().default(0),
     workingCount: integer("working_count").notNull().default(0),
     generation: integer("generation").notNull().default(0),
@@ -574,6 +592,15 @@ export const agentSession = pgTable(
     completedAt: timestamp("completed_at", { withTimezone: true }),
   },
   (t) => [
+    index("agent_session_tasks_idx")
+      .on(t.organizationId, t.startedBySessionId)
+      .where(sql`${t.startedBySessionId} is not null`),
+    index("agent_session_root_idx")
+      .on(t.organizationId, t.rootSessionId)
+      .where(sql`${t.rootSessionId} is not null`),
+    index("agent_session_task_wait_idx")
+      .on(t.parkedAt)
+      .where(sql`${t.taskWait} is not null`),
     index("agent_session_publication_idx")
       .on(t.publicationDueAt)
       .where(sql`${t.publicationDueAt} is not null`),
@@ -595,7 +622,7 @@ export const agentSession = pgTable(
       .where(sql`${t.status} not in ('failed', 'canceled')`),
     check(
       "agent_session_next_reason",
-      sql`${t.nextReason} in ('start', 'retry', 'recovery', 'follow_up', 'answer', 'publish')`,
+      sql`${t.nextReason} in ('start', 'retry', 'recovery', 'follow_up', 'answer', 'tasks', 'publish')`,
     ),
     check(
       "agent_session_attempts",

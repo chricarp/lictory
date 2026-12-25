@@ -51,6 +51,7 @@ type AgentRow = typeof s.agent.$inferSelect;
 export const MAX_STEERING = 8000;
 
 export type AgentInput = {
+  mayStartTasks?: boolean;
   way?: Way;
   crew?: string[];
   name: string;
@@ -433,6 +434,7 @@ export async function insertAgent(
       ownerId: userId,
       createdById: userId,
       kind: input.kind,
+      mayStartTasks: input.mayStartTasks,
       ...crew,
       ...engine,
       ...(input.kind === "runner" &&
@@ -610,6 +612,7 @@ export async function updateAgent(
       .set({
         ...home,
         ...crew,
+        mayStartTasks: changes.mayStartTasks,
         ...(changes.role !== undefined && { role: changes.role.trim() }),
         kind,
         ...engine,
@@ -669,6 +672,9 @@ export async function updateAgent(
         }),
         ...(row!.runtimeMode !== current.runtimeMode && {
           runtimeMode: row!.runtimeMode,
+        }),
+        ...(changes.mayStartTasks !== undefined && {
+          mayStartTasks: row!.mayStartTasks,
         }),
         ...(crew && { way: crew.way, crew: crew.crew }),
         ...(kind !== current.kind

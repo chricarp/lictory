@@ -224,6 +224,14 @@ export const assignment = z.object({
     shared: z.boolean().optional(),
     /** Start here instead of the base branch: what an earlier attempt left on the host. */
     resumeRef: z.string().nullable(),
+    tasks: z
+      .array(
+        z.object({
+          branch: z.string(),
+          head: z.string().regex(/^[0-9a-f]{40,64}$/),
+        }),
+      )
+      .optional(),
     worktrees: z
       .array(
         memberTree.extend({
@@ -377,7 +385,10 @@ export const inputsRequest = leased.extend({
   after: z.number().int().nonnegative(),
   wait: z.number().int().min(0).max(MAX_POLL_SECONDS).default(MAX_POLL_SECONDS),
 });
-export const inputsResponse = z.object({ inputs: z.array(jobInput) });
+export const inputsResponse = z.object({
+  parkForTasks: z.boolean().optional(),
+  inputs: z.array(jobInput),
+});
 
 export const finishRequest = leased.extend({
   outcome: z.enum(["completed", "failed"]),
@@ -399,6 +410,7 @@ export const finishRequest = leased.extend({
       files: z.array(z.string().max(1000)).max(3000),
     })
     .nullable(),
+  mergedTaskHeads: z.array(commit).max(100).optional(),
   /** Absent when it failed before there was anything to publish. */
   publication: z.enum(publications).optional(),
   /** The work's own head, wherever it is now. */

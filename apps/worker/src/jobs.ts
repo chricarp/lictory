@@ -24,6 +24,7 @@ import {
   keepParkedClaims,
   recoverLostAttempts,
 } from "@lictory/core/factory/machines/recovery";
+import { wakeTaskLeads } from "@lictory/core/factory/task-tree";
 import { expireMachineData } from "@lictory/core/factory/machines/retention";
 import { lookForVersions } from "@lictory/core/factory/machines/versions";
 import { refreshDueConnectors } from "@lictory/core/connectors/connectors";
@@ -408,6 +409,7 @@ export function workerJobs(
       async run() {
         const recovered = await recoverLostAttempts(db, MACHINES_BATCH);
         await keepParkedClaims(db);
+        await wakeTaskLeads(db);
         return { more: recovered === MACHINES_BATCH, counts: { recovered } };
       },
     },

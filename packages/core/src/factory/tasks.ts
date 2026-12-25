@@ -15,7 +15,9 @@ import {
   type SessionThreadEvent,
 } from "@lictory/core/factory/ports";
 import type { CrewInput } from "@lictory/core/factory/machines/crew";
-import { startSessionIn } from "@lictory/core/factory/sessions";
+import { checkRoom, leadOf } from "@lictory/core/factory/task-tree";
+import { own, toolOf } from "@lictory/core/factory/machines/base";
+import { derivedId, startSessionIn } from "@lictory/core/factory/sessions";
 import { typeLevels } from "@lictory/core/lib/work-items";
 
 // A Factory task (docs/internals/parts.md#a-task-is-a-work-item): one plain
@@ -53,6 +55,11 @@ export async function startTask(
   actor: Actor,
   input: StartTaskInput,
   effects: { applied?(outcome: MutationOutcome): void } = {},
+  delegate?: {
+    from: "saved" | "base";
+    pullRequest: boolean;
+    tokenId?: string | null;
+  },
 ) {
   const { organizationId, mutationId } = input;
   const prompt = input.prompt.trim();
@@ -63,11 +70,52 @@ export async function startTask(
     // The exclusive lock first: the item's command needs it, and a shared
     // lock taken before it would deadlock two tasks started at once.
     await lock(tx, organizationId);
-    const projectId = await taskProject(tx, input);
-    const { typeId, statusId } = await taskPlace(tx, organizationId, projectId);
+    const tree = delegate
+      ? await leadOf(
+          tx,
+          {
+            userId: actor.userId,
+            agent: actor.agentScope,
+            tokenId: delegate.tokenId,
+          },
+          organizationId,
+        )
+      : null;
+    const projectId = tree?.projectId ?? (await taskProject(tx, input));
+    const requester = tree?.root.requestedById ?? actor.userId;
+    if (tree) {
+      const [again] = await tx
+        .select()
+        .from(s.agentSession)
+        .where(own(s.agentSession, organizationId, derivedId(mutationId)));
+      if (
+        again &&
+        (again.startedBySessionId !== tree.lead.id ||
+          again.agentId !== input.agentId ||
+          again.prompt !== prompt ||
+          again.workItemId !== mutationId)
+      )
+        throw new DomainError("conflict", "This task id is already used.");
+      if (!again) await checkRoom(tx, tree);
+      const [agent] = await tx
+        .select()
+        .from(s.agent)
+        .where(own(s.agent, organizationId, input.agentId));
+      if (agent?.kind !== "runner" || !toolOf(agent.harness))
+        throw new DomainError(
+          "validation",
+          "Choose an agent that runs on a machine.",
+        );
+    }
+    const { typeId, statusId, parentId } = await taskPlace(
+      tx,
+      organizationId,
+      projectId,
+      tree ? [tree.workItemId, tree.root.workItemId!] : [],
+    );
     const { workItemId } = await applyMutation(
       tx,
-      actor,
+      { ...actor, userId: requester },
       {
         protocol: PROTOCOL,
         id: mutationId,
@@ -78,18 +126,18 @@ export async function startTask(
           // The mutation's own id, so a retry names the same item.
           workItemId: mutationId,
           typeId,
-          parentId: null,
+          parentId,
           title: input.title?.trim() ? input.title.trim() : taskTitle(prompt),
           description: prompt,
           statusId,
-          assigneeId: actor.userId,
+          assigneeId: requester,
         },
       },
       effects,
     ).then(() => ({ workItemId: mutationId }));
     const session = await startSessionIn(
       tx,
-      { userId: actor.userId, agent: actor.agentScope ?? null },
+      { userId: requester, agent: actor.agentScope ?? null },
       {
         organizationId,
         agentId: input.agentId,
@@ -97,11 +145,28 @@ export async function startTask(
         way: input.way,
         prompt,
         workItemId,
-        repositoryId: input.repositoryId ?? null,
-        baseBranch: input.baseBranch ?? null,
+        repositoryId: tree
+          ? tree.lead.repositoryId
+          : (input.repositoryId ?? null),
+        repositoryUrl: tree?.lead.repositoryUrl,
+        baseBranch: tree ? tree.lead.baseBranch : (input.baseBranch ?? null),
         mutationId,
       },
       (event) => events.push(event),
+      tree && delegate
+        ? {
+            task: {
+              lead: tree.lead,
+              root: tree.root,
+              from: delegate.from,
+              pullRequest: delegate.pullRequest,
+            },
+            steeredBy: [
+              ...(tree.root.steeredBy ?? []),
+              ...(tree.lead.steeredBy ?? []),
+            ],
+          }
+        : {},
     );
     const [item] = await tx
       .select({ number: s.workItem.number, key: s.project.key })
@@ -158,7 +223,12 @@ async function taskProject(tx: Tx, input: StartTaskInput) {
 }
 
 // The plain type and the in-progress status a task gets in its project.
-async function taskPlace(tx: Tx, organizationId: string, projectId: string) {
+async function taskPlace(
+  tx: Tx,
+  organizationId: string,
+  projectId: string,
+  parents: string[],
+) {
   const types = await tx
     .select({
       id: s.workItemType.id,
@@ -178,8 +248,43 @@ async function taskPlace(tx: Tx, organizationId: string, projectId: string) {
       ),
     )
     .orderBy(s.workItemType.position);
+  // A Task can contain Subtasks, but a Subtask cannot contain another.
+  // Keep nested work under the root item when its immediate parent is a leaf.
+  let parentId: string | null = null;
+  let ceiling = Infinity;
+  for (const id of new Set(parents)) {
+    const [item] = await tx
+      .select({ level: s.workItemType.level })
+      .from(s.workItem)
+      .innerJoin(
+        s.workItemType,
+        own(s.workItemType, organizationId, s.workItem.typeId),
+      )
+      .where(
+        and(
+          own(s.workItem, organizationId, id),
+          eq(s.workItem.projectId, projectId),
+          isNull(s.workItem.archivedAt),
+        ),
+      );
+    if (
+      item &&
+      types.some(
+        (t) => !t.hasSpecification && !t.archivedAt && t.level < item.level,
+      )
+    ) {
+      ceiling = item.level;
+      parentId = id;
+      break;
+    }
+  }
+  if (parents.length && !parentId)
+    throw new DomainError(
+      "validation",
+      "Enable a plain type below the lead's work item, such as Subtask.",
+    );
   const plain = types
-    .filter((t) => !t.hasSpecification && !t.archivedAt)
+    .filter((t) => t.level < ceiling && !t.hasSpecification && !t.archivedAt)
     .sort(
       (a, b) =>
         Math.abs(a.level - typeLevels.task) -
@@ -208,5 +313,5 @@ async function taskPlace(tx: Tx, organizationId: string, projectId: string) {
       "validation",
       "This project has no in-progress status. Add one in the project's settings → Workflow.",
     );
-  return { typeId: plain.id, statusId: status.id };
+  return { typeId: plain.id, statusId: status.id, parentId };
 }

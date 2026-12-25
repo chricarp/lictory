@@ -1,3 +1,4 @@
+import { integrated } from "@lictory/core/factory/task-tree";
 import type { z } from "zod";
 import { agentSession } from "@lictory/core/contracts/state-machines";
 import { requireStep } from "@lictory/core/domain/errors";
@@ -157,7 +158,7 @@ export async function finished(
       // made is safe, and the answer is its next message.
       if (
         input.outcome === "completed" &&
-        (await pendingApprovals(tx, session))
+        (session.taskWait || (await pendingApprovals(tx, session)))
       ) {
         requireStep(agentSession, session.status, "requeue");
         const used = await endAttempt(tx, session, held, "released", null, {
@@ -236,9 +237,10 @@ export async function finished(
         change !== null &&
         !input.held &&
         ["updated", "unchanged", undefined].includes(input.publication);
-      const pendingPublication = onHost
-        ? await publication({ tx, session }, summary)
-        : null;
+      const pendingPublication =
+        onHost && (!session.startedBySessionId || session.taskPullRequest)
+          ? await publication({ tx, session }, summary)
+          : null;
       const now = new Date();
       const row = await updateSession(
         tx,
@@ -247,9 +249,12 @@ export async function finished(
           ...said,
           ...used,
           status: input.outcome,
+          taskWait: null,
           error,
           cause,
           recoveries: 0,
+          ...(onHost &&
+            (await integrated(tx, session, input.mergedTaskHeads ?? []))),
           headSha: onHost ? change.headSha : null,
           pendingPublication,
           publicationDueAt: pendingPublication ? now : null,
@@ -261,7 +266,7 @@ export async function finished(
       await projectSession(tx, row);
       await notifyFinished(tx, row);
       publish(threadEvent(row, "status"));
-      return onHost ? row : undefined;
+      return pendingPublication ? row : undefined;
     },
     endedByItself,
   );
@@ -290,7 +295,7 @@ export const released = (
           keepRequests: true,
         });
         // Whoever spoke while it was being saved had it going again.
-        if (session.status === "waiting")
+        if (session.status === "waiting" || session.taskWait)
           return park(tx, session, held, kept, publish);
         await moveSession(
           tx,

@@ -480,27 +480,32 @@ void test("files the agent wrote keep the engine's sandbox", async () => {
   assert.ok(String(policies).includes("default-src 'self'"));
 });
 
-void test("a database that stops answering ends every workspace", async () => {
-  let hangs = false;
-  const db = new Proxy(hub.db, {
-    get: (target, key) =>
-      hangs && key === "select"
-        ? () => {
-            const never: unknown = new Proxy(() => undefined, {
-              get: (_, k) => (k === "then" ? () => undefined : never),
-              apply: () => never,
-            });
-            return never;
-          }
-        : (Reflect.get(target, key, target) as unknown),
-  });
-  const { socket } = await open({ hub: { ...hub, db } });
-  const ws = await socket();
-  hangs = true;
-  const from = performance.now();
-  await once(ws, "close");
-  assert.ok(performance.now() - from < 10_000);
-});
+void test(
+  "a database that stops answering ends every workspace",
+  { timeout: 15_000 },
+  async () => {
+    let hangs = false;
+    const db = new Proxy(hub.db, {
+      get: (target, key) =>
+        hangs && key === "select"
+          ? () => {
+              const never: unknown = new Proxy(() => undefined, {
+                get: (_, k) => (k === "then" ? () => undefined : never),
+                apply: () => never,
+              });
+              return never;
+            }
+          : (Reflect.get(target, key, target) as unknown),
+    });
+    const { socket } = await open({ hub: { ...hub, db } });
+    const sockets = await Promise.all([socket(), socket()]);
+    const closed = Promise.all(sockets.map((ws) => once(ws, "close")));
+    hangs = true;
+    const from = performance.now();
+    await closed;
+    assert.ok(performance.now() - from < 10_000);
+  },
+);
 
 void test("the API can stop while tunnels and workspaces are open", async () => {
   const { server, socket } = await open();

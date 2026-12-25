@@ -1,3 +1,5 @@
+import { availableTime } from "@lictory/core/factory/task-limits";
+import { wakeIfReady } from "@lictory/core/factory/task-tree";
 import {
   and,
   asc,
@@ -148,7 +150,7 @@ export async function giveBack(
   if (held.stopping || !agentSession.allows(session.status, "requeue"))
     return void (await stopped(tx, session, held));
   requireStep(agentSession, session.status, "requeue");
-  const waiting = session.status === "waiting";
+  const waiting = session.status === "waiting" || !!session.taskWait;
   const kept = await endAttempt(tx, session, held, how.state, how.text, {
     cause: how.cause,
     keepRequests: waiting,
@@ -312,10 +314,26 @@ export async function park(
     await moveSession(
       tx,
       session,
-      { ...values, ...woken },
+      { ...values, ...woken, taskWait: null },
       { phase: "requeued" },
       publish,
     );
+    return;
+  }
+  if (session.taskWait) {
+    requireStep(agentSession, session.status, "wait");
+    const parked = await moveSession(
+      tx,
+      session,
+      { ...values, status: "waiting", parkedAt: new Date(), runnerId: null },
+      {
+        phase: "parked",
+        message:
+          "Waiting for tasks. The work is saved and the machine is free.",
+      },
+      publish,
+    );
+    await wakeIfReady(tx, parked, publish);
     return;
   }
   const eventSequence = await appendEvents(tx, session, [
@@ -525,6 +543,7 @@ export async function reconcile(
           publish,
         );
       if (
+        !!session.taskWait ||
         !sameHash(now.leaseHash, hash(claimed.leaseToken)) ||
         now.generation !== session.generation ||
         !agentSession.allows(session.status, "readopt") ||
@@ -539,6 +558,7 @@ export async function reconcile(
         sql`select ${agentsMayWork(by.organizationId)} as may`,
       );
       if (!may!.may) return;
+      if (((await availableTime(tx, session, now.id))?.free ?? 0) < 0) return;
       requireStep(agentSession, session.status, "readopt");
       const state = session.parkedAt
         ? "waiting"

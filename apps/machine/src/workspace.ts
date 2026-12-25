@@ -87,6 +87,8 @@ git config lfs.transfer.maxRetries 1
 git fetch --quiet --no-tags "$bundle" "+$ours/*:refs/machine/in/*" "+$ours/tags/*:refs/tags/*"
 rm -f "$bundle"
 git update-ref "refs/remotes/origin/$base" refs/machine/in/base
+git for-each-ref --format='%(refname:strip=4) %(objectname)' refs/machine/in/tasks |
+while read -r name sha; do git update-ref "refs/remotes/origin/$name" "$sha"; done
 `;
 /** Git LFS turns pointers into files during the checkout, from what is here already. */
 const LARGE_FILES = `
@@ -335,6 +337,7 @@ export async function chooseStart(
 
 export type Pushed = { branch: string; headSha: string; files: string[] };
 export type Outcome = {
+  mergedTaskHeads?: string[];
   publication: Publication;
   pushed: Pushed | null;
   headSha: string;
@@ -540,7 +543,18 @@ export class Workspace {
     const mirror = this.#mirror;
     const host = await this.#host("read");
     const merged = `refs/heads/${this.#work.repository.setupBranch ?? baseBranch}`;
-    const names = [base, own, merged, ...(resumeRef ? [resumeRef] : [])];
+    const tasks = (this.#work.repository.tasks ?? []).map((t) => ({
+      ...t,
+      from: "refs/heads/" + t.branch,
+      name: "tasks/" + t.branch,
+    }));
+    const names = [
+      base,
+      own,
+      merged,
+      ...tasks.map((t) => t.from),
+      ...(resumeRef ? [resumeRef] : []),
+    ];
     const { defaultBranch, refs } = await mirror.look(host, names, signal);
     if (
       !this.#work.job.readOnly &&
@@ -567,6 +581,7 @@ export class Workspace {
       { from: base, name: "base" },
       { from: own, name: "branch" },
       { from: merged, name: "own" },
+      ...tasks.filter((t) => refs.get(t.from) === t.head),
       ...(intact ? [{ from: resumeRef, name: "resume" }] : []),
     ].filter((r) => refs.has(r.from));
     await mirror.fetch(
@@ -582,6 +597,15 @@ export class Workspace {
     const found = wanted.map((r) => r.name);
     const at = async (name: string) =>
       found.includes(name) ? mirror.resolve(`${this.#ours}/${name}`) : null;
+    for (const task of tasks) {
+      const fetched = await at(task.name);
+      if (fetched && fetched !== task.head)
+        throw this.#lost("A task branch changed while it was being fetched.");
+      if (!fetched)
+        this.#say(
+          `The task branch ${task.branch} moved or was deleted. Its recorded result was not imported.`,
+        );
+    }
     await mirror.keep(baseBranch, (await at("base"))!);
     const saved = `${this.#ours}/resume`;
     if (resumeSha && !resumeRef) {
@@ -1171,7 +1195,9 @@ export class Workspace {
     const trailers = this.#work.job.trailers ?? [];
     const sha = await this.#mirror.stamp(
       taken,
-      [...known, `--glob=${this.#ours}/tags/*`],
+      // Published task commits already carry their own agent's trailers.
+      // Restamping them would erase the merge evidence and its authorship.
+      [...known, `--glob=${this.#ours}/tags/*`, `--glob=${this.#ours}/tasks/*`],
       trailers,
       this.#stamped,
     );
@@ -1567,9 +1593,15 @@ export class Workspace {
             `Cannot check the new commit of submodule ${path}. Check it out from its host and retry.`,
           );
       }
+    const mergedTaskHeads: string[] = [];
+    for (const task of this.#work.repository.tasks ?? []) {
+      if (await mirror.contains(headSha, task.head).catch(() => false))
+        mergedTaskHeads.push(task.head);
+    }
     await this.#push(headSha);
     await this.#sayNames(headSha);
     return {
+      ...(mergedTaskHeads.length && { mergedTaskHeads }),
       publication: headSha === branch ? "unchanged" : "updated",
       headSha,
       pushed: { branch: this.#work.repository.branch, headSha, files },

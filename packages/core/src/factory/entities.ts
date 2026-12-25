@@ -121,6 +121,7 @@ export function agentEntity(row: AgentRow) {
     harness: row.harness as HarnessId | null,
     model: row.model,
     way: row.way,
+    mayStartTasks: row.mayStartTasks,
     crew: row.crew,
     // The model connection its owner chose; null: any that fits. Absent on
     // projections written before connections existed.
@@ -423,6 +424,13 @@ export function sessionEntity(
     way: row.way,
     crew: row.crew,
     generation: row.generation,
+    startedBySessionId: row.startedBySessionId,
+    rootSessionId: row.rootSessionId ?? row.id,
+    taskCount: row.taskCount,
+    openTaskCount: row.openTaskCount,
+    waitingForTasks: row.taskWait
+      ? { mode: row.taskWait.mode, until: row.taskWait.until }
+      : null,
     agentCount: row.agentCount,
     workingCount: row.workingCount,
     id: row.id,
