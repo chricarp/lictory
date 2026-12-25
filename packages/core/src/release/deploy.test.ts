@@ -31,7 +31,7 @@ function release(version: string) {
     `LICTORY_VERSION=${version}`,
     "LICTORY_GIT_SHA=local",
     "LICTORY_CHANNEL=stable",
-    ...["API", "MARKETING", "PROXY", "MIGRATE", "OPS"].map(
+    ...["API", "MARKETING", "PROXY", "MIGRATE", "OPS", "MACHINE"].map(
       (key) =>
         `${key}_IMAGE=example.test/lictory-${key.toLowerCase()}:${version}`,
     ),

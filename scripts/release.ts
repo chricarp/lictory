@@ -105,11 +105,15 @@ async function journaledBuild(
       payload.manifestHash === fingerprint(manifest) &&
       payload.registry === registry,
   );
-  if (!match) return undefined;
+  if (!match?.payload.images.machine) return undefined;
+  const images = assertImages(
+    imagesSchema.parse(match.payload.images),
+    registry,
+  );
   return {
-    id: imagesId(match.payload.images),
+    id: imagesId(images),
     url: match.payload.url,
-    images: assertImages(match.payload.images, registry),
+    images,
   };
 }
 

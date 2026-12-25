@@ -8,11 +8,10 @@ choice:
 - optionally, a **speech-to-text model** for dictation in the Litto composer.
 
 Either can be a cloud service or an open-weight model your company runs on
-its own hardware. The language model is required: until one is connected,
-every organization shows a setup screen ("Connect an AI model" for instance
-administrators, "Lictory is being set up" for everyone else), and
-`lictory ai check` and `lictory doctor` fail. Every organization of the
-installation uses it.
+its own hardware. Work & Spaces needs the installation’s language model.
+Factory runs without it. Each organization chooses models for its agents in
+Organization settings → Models. With no installation model, `lictory doctor`
+warns and `lictory ai check` reports the missing connection.
 
 This runbook covers choosing, connecting and checking providers. How Lictory
 uses the model, and the guarantees around it, are in

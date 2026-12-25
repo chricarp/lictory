@@ -7,7 +7,7 @@ import {
   memberChange,
   selectMemberChange,
 } from "@lictory/core/factory/machines/candidates";
-import { agentInput } from "@lictory/machine-protocol/profiles";
+import { runtimeModes, toolOptions } from "@lictory/machine-protocol/profiles";
 import { z } from "zod";
 import {
   defineCapability,
@@ -164,8 +164,8 @@ const agentFields = {
   harness: z.enum(harnessIds).nullable().optional(),
   model: z.string().trim().max(200).nullable().optional(),
   modelConnectionId: id.nullable().optional(),
-  toolOptions: agentInput.shape.options.removeDefault().optional(),
-  runtimeMode: agentInput.shape.runtimeMode.removeDefault().optional(),
+  toolOptions: toolOptions.optional(),
+  runtimeMode: z.enum(runtimeModes).optional(),
   maxWorkMinutes: z
     .number()
     .int()

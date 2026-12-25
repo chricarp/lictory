@@ -527,10 +527,10 @@ void test(
     // Nine counted steps, then an uncounted "Next steps" (not "[10/9]").
     assert.match(first.stdout, /== \[9\/9\] First administrator/);
     assert.match(first.stdout, /^== Next steps$/m);
-    // No model in the environment: connecting one comes before inviting people.
+    // The model step applies only to Work & Spaces.
     assert.match(
       first.stdout,
-      /2\. Connect an AI model: sudo lictory ai setup .*\n.*\n\s*3\. Open the admin console/,
+      /2\. For Work & Spaces, connect an AI model: sudo lictory ai setup .*\n.*\n\s*3\. Open the admin console/,
     );
 
     const secret = /^BETTER_AUTH_SECRET=.*$/m.exec(created)![0];
@@ -922,7 +922,7 @@ void test("lictory ai setup saves the settings and reports what the server saved
   // The summary is the save's answer, not an earlier command's output.
   assert.match(setup.stdout, /Mistral \(cloud\) · model mistral-small-latest/);
 
-  // Without a connected model the check fails: Lictory is not set up yet.
+  // The explicit AI check requires a model even when Factory can run.
   const check = f.lictory(["ai", "check"], { FAKE_ADMINS: "1" });
   assert.equal(check.status, 1);
   assert.match(check.stderr, /No AI model is connected.*sudo lictory ai setup/);
@@ -1521,6 +1521,7 @@ void test(
     const f = bootstrapped(t);
     const installed = f.lictory([...acmeInstall]);
     assert.equal(installed.status, 0, installed.stderr + installed.stdout);
+    stubAdministration(f);
     const text = f.lictory(["doctor"]);
     const json = f.lictory(["doctor", "--json"]);
     // The fake deploy.sh reports no services, so both fail the same way.
@@ -1543,6 +1544,14 @@ void test(
       text.stdout,
       new RegExp(
         `${report.failures} failure\\(s\\), ${report.warnings} warning\\(s\\)`,
+      ),
+    );
+    assert.ok(
+      report.checks.some(
+        (check) =>
+          check.status === "warn" &&
+          check.message.includes("Factory machines can run without") &&
+          check.message.includes("Work & Spaces"),
       ),
     );
     assert.ok(

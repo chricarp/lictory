@@ -22,9 +22,17 @@ test("connect exactly this machine, take it out of service, put it back and remo
   ).toHaveAttribute("aria-current", "page");
   await page.getByRole("link", { name: "Connect a machine" }).click();
   const dialog = page.getByRole("dialog");
+  await dialog.getByText("A Linux server", { exact: true }).click();
+  await expect(
+    dialog.getByRole("radio", { name: /For everyone/ }),
+  ).toBeChecked();
+  await dialog.getByText("This computer (Docker)", { exact: true }).click();
+  await expect(
+    dialog.getByRole("radio", { name: /Only for me/ }),
+  ).toBeChecked();
   await dialog.getByRole("button", { name: "Show command" }).click();
   const command = dialog.getByLabel("Install and connect");
-  await expect(command).toContainText("/api/machine/install.sh");
+  await expect(command).toContainText("/api/machine/docker.sh | sh -s --");
   const token = (await command.textContent())?.match(/lrt_[\w-]+/)?.[0];
   expect(!!token).toBe(true);
   await expect(dialog.getByText(/works once for one hour/)).toBeVisible();

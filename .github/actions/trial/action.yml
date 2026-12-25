@@ -55,6 +55,12 @@ runs:
           echo "mail-url=http://localhost:$mail"
           echo "mail-password=$mail_password"
         } >> "$GITHUB_OUTPUT"
+    - name: Check the connected machine on releases that include it
+      shell: bash
+      run: |
+        if grep -q '^MACHINE_IMAGE=' "$RUNNER_TEMP/lictory-try/.env"; then
+          docker exec lictory-try-machine node /opt/lictory/machine.mjs doctor
+        fi
     - name: Install the browser
       shell: bash
       run: bunx playwright install --with-deps --only-shell chromium
@@ -87,9 +93,14 @@ runs:
       run: |
         set -euo pipefail
         [ -d "$LICTORY_TRY_DIR" ] || exit 0
-        (cd "$LICTORY_TRY_DIR" && docker compose -p lictory-try down --volumes --rmi all)
-        rm -rf "$LICTORY_TRY_DIR"
+        if [ -x "$LICTORY_TRY_DIR/trial" ]; then
+          "$LICTORY_TRY_DIR/trial" remove
+        else
+          rm -rf "$LICTORY_TRY_DIR"
+        fi
         left=$(docker ps -aq --filter label=com.docker.compose.project=lictory-try)
         [ -z "$left" ] || { echo "Containers of the trial remain: $left" >&2; exit 1; }
         left=$(docker volume ls -q --filter label=com.docker.compose.project=lictory-try)
         [ -z "$left" ] || { echo "Volumes of the trial remain: $left" >&2; exit 1; }
+        [ -z "$(docker ps -aq --filter label=sh.lictory.machine.install=lictory-try-machine)" ]
+        [ -z "$(docker volume ls -q --filter label=sh.lictory.machine.install=lictory-try-machine)" ]

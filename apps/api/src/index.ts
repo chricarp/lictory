@@ -23,6 +23,7 @@ import { env, envInteger } from "@lictory/core/lib/env";
 import { mailTransportSummary } from "@lictory/core/lib/mailer";
 import { storageConfiguration } from "@lictory/core/storage";
 import { createApp } from "@lictory/api/app";
+import { closeLongPolls } from "@lictory/api/long-poll";
 import { closeEventStreams } from "@lictory/api/routes/events";
 
 // The Lictory API on Node: Better Auth, capabilities, MCP, Zero's query and
@@ -80,14 +81,21 @@ try {
   process.exit(1);
 }
 
-let draining = false;
+let phase: "serving" | "draining" | "closing" = "serving";
 let inflight = 0;
-const app = createApp({ draining: () => draining });
+const app = createApp({ draining: () => phase !== "serving" });
 
 const server = workspaceServer(
   installation(db),
   requestSession,
   getRequestListener(async (request, env) => {
+    // A client can send another request on a keep-alive socket after
+    // server.close(). It must not reach the database while the pool closes.
+    if (phase === "closing")
+      return Response.json(
+        { error: { kind: "unavailable", message: "Lictory is restarting." } },
+        { status: 503, headers: { connection: "close", "retry-after": "1" } },
+      );
     inflight++;
     try {
       return await app.fetch(request, env);
@@ -125,27 +133,33 @@ const heard = () =>
   );
 void heard();
 // Well within the third of a lease after which Lictory counts as away.
-setInterval(() => void heard(), (timing.lease * 1000) / 9).unref();
+const presence = setInterval(
+  () => void heard(),
+  (timing.lease * 1000) / 9,
+).unref();
 
-// SIGTERM: stop accepting, end event streams (clients reconnect elsewhere),
-// let running requests finish, then close analytics, LISTEN and the pool.
+// Stop advertising readiness first. A streaming call still needs the machine
+// to renew its lease, and its workspace tunnel to stay open.
 async function shutdown(signal: string) {
-  if (draining) return;
-  draining = true;
+  if (phase !== "serving") return;
+  phase = "draining";
   jsonLog("info", "api.shutdown", { signal, inflight });
   const forced = setTimeout(() => {
     jsonLog("error", "api.shutdown_timeout", { inflight });
     process.exit(1);
   }, DRAIN_MS + 5_000);
   forced.unref();
+  const deadline = Date.now() + DRAIN_MS;
+  await closeGateway(db, DRAIN_MS).catch(() => undefined);
+  phase = "closing";
+  clearInterval(presence);
+  closeLongPolls();
   const closed = new Promise<void>((resolve) => server.close(() => resolve()));
   closeEventStreams();
   if ("closeIdleConnections" in server) server.closeIdleConnections();
-  const deadline = Date.now() + DRAIN_MS;
   while (inflight > 0 && Date.now() < deadline)
     await new Promise((resolve) => setTimeout(resolve, 50));
-  // Model calls stream long after their response began, and what they used is
-  // written down when they end.
+  // A request already in flight may have started a call as the listener closed.
   await closeGateway(db, Math.max(0, deadline - Date.now())).catch(
     () => undefined,
   );

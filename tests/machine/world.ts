@@ -23,6 +23,7 @@ import * as lictory from "./lictory";
 
 // The engine image that is on this computer. Without one there are no drills.
 export const image = process.env.LICTORY_E2E_IMAGE;
+const service = process.env.LICTORY_E2E_MACHINE_IMAGE;
 let PREFIX = "";
 let tag = "";
 const file = (path: string) => fileURLToPath(new URL(path, import.meta.url));
@@ -47,8 +48,11 @@ export async function buildWith(prefix: string) {
   program = mkdtempSync(join(tmpdir(), "one-machine-program-"));
   run("bun", [file("../../apps/machine/scripts/build.ts"), program, image!]);
 
-  execFileSync("docker", ["build", "--quiet", "--tag", tag, "-"], {
-    input: `FROM ${image}
+  if (process.env.LICTORY_E2E_SCRIPTED_IMAGE)
+    docker("tag", process.env.LICTORY_E2E_SCRIPTED_IMAGE, tag);
+  else
+    execFileSync("docker", ["build", "--quiet", "--tag", tag, "-"], {
+      input: `FROM ${image}
 COPY --chmod=0444 <<'CREW' /opt/crew-agent.mjs
 ${readFileSync(file("crew-agent.mjs"), "utf8")}
 CREW
@@ -60,8 +64,8 @@ COPY --chmod=0755 <<'SCRIPT' /usr/local/bin/claude
 exec node /opt/agent.mjs "$@"
 SCRIPT
 `,
-    stdio: ["pipe", "ignore", "pipe"],
-  });
+      stdio: ["pipe", "ignore", "pipe"],
+    });
   await lictory.build(program);
 }
 // Removes what only these drills made.
@@ -142,6 +146,105 @@ export async function openWorld({ leaseSeconds = 12, parkSeconds = 300 } = {}) {
     assert.ok(
       run("node", [cli, "--help"]).includes(`lictory-machine ${version}`),
     );
+    if (service) {
+      // The API and fake git server only listen on loopback. On Linux the
+      // machine can share that network. Attempts still have no network.
+      const container = `${prefix}-machine-${name}`;
+      const state = container + "-state";
+      const settings = Object.entries(env)
+        .filter(
+          ([key]) =>
+            key.startsWith("LICTORY_MACHINE_") && key !== "LICTORY_MACHINE_DIR",
+        )
+        .map(([key, value]) => `--env=${key}=${value}`);
+      const args = [
+        "--network=host",
+        "--env=LICTORY_MACHINE_DIR=/machine",
+        "--init",
+        ...settings,
+        "--mount=type=bind,src=" +
+          env.DOCKER_HOST.replace(/^unix:\/\//, "") +
+          ",dst=/var/run/docker.sock",
+        "--mount=type=volume,src=" + state + ",dst=/machine",
+      ];
+      const invite = await server.invite();
+      const join = spawn(
+        "docker",
+        [
+          "run",
+          "--rm",
+          "-i",
+          "--name",
+          container + "-join",
+          ...args,
+          service,
+          "connect",
+          "--url",
+          server.url,
+          "--token-stdin",
+        ],
+        { stdio: ["pipe", "ignore", "pipe"] },
+      );
+      join.stdin.end(invite);
+      let failure = "";
+      join.stderr.on("data", (chunk) => (failure += String(chunk)));
+      await until(() => join.exitCode !== null, 60_000);
+      assert.equal(join.exitCode, 0, failure);
+      docker("create", "--name", container, ...args, service, "start");
+      const inspect = (field: string) =>
+        docker("inspect", "--format={{.State." + field + "}}", container);
+      const ended = () => inspect("Running") === "false";
+      const exec = (...command: string[]) =>
+        docker("exec", container, ...command);
+      const start = async () => {
+        docker("start", container);
+        await until(() => {
+          if (ended()) throw new Error(docker("logs", container));
+          return exec("node", "/opt/lictory/machine.mjs", "status").includes(
+            "Runs (process",
+          );
+        }, 60_000);
+      };
+      const kill = (signal: NodeJS.Signals) => {
+        if (signal === "SIGSTOP") docker("pause", container);
+        else if (signal === "SIGCONT") docker("unpause", container);
+        else docker("kill", "--signal=" + signal, container);
+      };
+      onTestFinished(() => {
+        if (process.env.LICTORY_E2E_LOG) console.log(docker("logs", container));
+        if (inspect("Paused") === "true") kill("SIGCONT");
+        docker("rm", "-fv", container);
+      });
+      await start();
+      const credential = (
+        JSON.parse(exec("cat", "/machine/machine.json")) as {
+          credential: string;
+        }
+      ).credential;
+      return {
+        start,
+        kill,
+        ended,
+        credential: () => credential,
+        exitCode: () => Number(inspect("ExitCode")),
+        doctor: () =>
+          promisify(execFile)("docker", [
+            "exec",
+            container,
+            "node",
+            "/opt/lictory/machine.mjs",
+            "doctor",
+          ]),
+        leases: () =>
+          lines(exec("ls", "/machine/leases")).map(
+            (file) =>
+              JSON.parse(exec("cat", "/machine/leases/" + file)) as {
+                attemptId: string;
+                leaseToken: string;
+              },
+          ),
+      };
+    }
     await promisify(execFile)(
       "node",
       [cli, "connect", "--url", server.url, "--token", await server.invite()],
@@ -234,6 +337,8 @@ export async function openWorld({ leaseSeconds = 12, parkSeconds = 300 } = {}) {
           `name=^/${prefix}-`,
           "--filter",
           "status=running",
+          "--filter",
+          "label=sh.lictory.machine.attempt",
         ),
       ),
     // A checkpoint that has this file, by what Lictory knows: only that one is

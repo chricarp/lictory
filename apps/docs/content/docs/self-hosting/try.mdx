@@ -4,8 +4,9 @@ description: Run Lictory on your own computer with one command, on Linux, macOS 
 ---
 
 One command runs a complete Lictory on your computer at `http://localhost`,
-with its own database and an inbox for the email it sends. Everything stays
-in one folder; no root, DNS or server needed.
+with a database, an inbox for email and a personal [machine](/factory/machines)
+for Factory. Docker stores the images and data volumes. The trial saves
+settings and passwords in `~/lictory-try`.
 
 <Callout type="warn" title="For evaluation, not production">
   The trial serves plain HTTP on your computer only, keeps its generated secrets
@@ -20,8 +21,9 @@ in one folder; no root, DNS or server needed.
   Microsoft Store) with Docker Desktop's WSL integration turned on.
 - **Linux:** [Docker Engine](https://docs.docker.com/engine/install/) with the
   Compose plugin, usable by your user (the `docker` group, or rootless Docker).
-- Docker Compose 2.24 or newer, about 2 GB of memory for Docker and 5 GB of
-  free disk: the images take about 3 GB.
+- Docker Compose 2.24 or newer. Allow 6 GB of memory and at least 10 GB of
+  free disk for the server, machine, engine and one task. Large repositories
+  and builds take more space.
 - **A language model**, for Work & Spaces: an API key for a cloud provider
   (OpenAI, Anthropic, Google, Azure, Bedrock…) or a local model server (Ollama,
   LM Studio, vLLM) to connect after sign-in.
@@ -42,8 +44,10 @@ The command:
 3. Generates every secret into `~/lictory-try/.env`.
 4. Starts PostgreSQL, applies the migrations, starts realtime sync and the
    application, and waits until it answers.
-5. Creates the first administrator and an organization, then prints how to
-   sign in:
+5. Creates the first administrator and organization. Downloads the machine
+   and engine images and connects a personal machine. The machine can
+   control Docker. Agents run in separate containers without the socket.
+   The command prints how to sign in.
 
 ```text
 Lictory 0.27.0 is running: http://localhost
@@ -53,7 +57,8 @@ Lictory 0.27.0 is running: http://localhost
   Email inbox    http://localhost:8025   (Mailpit: invitations and every other email)
                  user lictory, password 5d0a…
   Admin console  http://localhost/admin
-  AI model       http://localhost/admin/ai   (connect one before anything else: a cloud key, or Ollama on this computer)
+  Factory        Choose your agents’ models in Organization settings > Models.
+  Work & Spaces  Connect a model at http://localhost/admin/ai, then turn on Work & Spaces in Organization settings > General.
 ```
 
 The inbox has its own user and password (`LICTORY_TRY_MAIL_PASSWORD` in
@@ -67,14 +72,12 @@ prints it.
 
 Sign in with the printed email and password.
 
-1. **Create your organization and first project:** choose your handle and answer
-   what you will use Lictory for. [Getting started](/getting-started) has a path
-   for each answer.
-2. **Connect a language model** (for Work & Spaces): when Lictory asks, open
-   **Admin console → AI providers** (`http://localhost/admin/ai`), choose a cloud
-   provider or a local model such as Ollama, run **Test before saving**, then
-   **Save** ([AI providers](/self-hosting/ai-providers)). The Factory alone needs
-   none.
+1. **Try Factory.** Choose your handle, open **Machines** and check that
+   **This computer** is connected. Choose a coding plan or model connection
+   in **Organization settings → Models**. No installation model is required.
+2. **Add Work & Spaces.** In **Admin console → AI providers**, connect
+   [a language model](/self-hosting/ai-providers). Then open **Organization
+   settings → General** and turn on **Work & Spaces**.
 3. **Invite people:** invitations land in the Mailpit inbox; open the link in
    another browser (or a private window) to join as that person.
 
@@ -97,8 +100,8 @@ To remove everything:
 ~/lictory-try/trial remove
 ```
 
-This deletes the database with everything you created, the downloaded
-images and the folder. The script runs Compose with the trial's own project
+This deletes the machine, database, data volumes and folder. Docker keeps
+cached images that other projects can use. The script runs Compose with the trial's own project
 (`-p lictory-try`) and ignores `COMPOSE_FILE` and other Compose settings your
 shell exports, so it never acts on another project.
 
@@ -107,15 +110,16 @@ shell exports, so it never acts on another project.
 Set these before `sh` in the command, for example
 `curl -fsSL … | LICTORY_TRY_PORT=8080 sh`:
 
-| Variable                 | Default             | Meaning                                            |
-| ------------------------ | ------------------- | -------------------------------------------------- |
-| `LICTORY_TRY_PORT`       | 80, else 8080…      | Port of `http://localhost`                         |
-| `LICTORY_TRY_MAIL_PORT`  | 8025, else 8026…    | Port of the Mailpit inbox                          |
-| `LICTORY_TRY_DIR`        | `~/lictory-try`     | Folder of the trial                                |
-| `LICTORY_VERSION`        | newest stable       | A specific release, such as `0.27.0`, or a nightly |
-| `LICTORY_ADMIN_EMAIL`    | `admin@example.com` | The first administrator's email                    |
-| `LICTORY_ADMIN_PASSWORD` | generated           | Their password (10 to 64 characters, no spaces)    |
-| `LICTORY_ORGANIZATION`   | `Evaluation`        | The organization they own                          |
+| Variable                 | Default             | Meaning                                                                         |
+| ------------------------ | ------------------- | ------------------------------------------------------------------------------- |
+| `LICTORY_TRY_PORT`       | 80, else 8080…      | Port of `http://localhost`                                                      |
+| `LICTORY_TRY_MAIL_PORT`  | 8025, else 8026…    | Port of the Mailpit inbox                                                       |
+| `LICTORY_TRY_PROJECT`    | `lictory-try`       | Use a separate name such as `lictory-try-demo` with a separate folder and ports |
+| `LICTORY_TRY_DIR`        | `~/lictory-try`     | Folder of the trial                                                             |
+| `LICTORY_VERSION`        | newest stable       | A specific release, such as `0.27.0`, or a nightly                              |
+| `LICTORY_ADMIN_EMAIL`    | `admin@example.com` | The first administrator's email                                                 |
+| `LICTORY_ADMIN_PASSWORD` | generated           | Their password (10 to 64 characters, no spaces)                                 |
+| `LICTORY_ORGANIZATION`   | `Evaluation`        | The organization they own                                                       |
 
 Other settings, such as single sign-on or an attachment bucket, go into
 `~/lictory-try/.env` ([configuration](/self-hosting/configuration)); run

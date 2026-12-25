@@ -33,6 +33,7 @@ import {
   saveChange,
   secretsFor,
 } from "@lictory/core/factory/machines/work";
+import { env } from "@lictory/core/lib/env";
 import { platformUrl } from "@lictory/core/lib/auth-base-url";
 import {
   INSTALLER_PATH,
@@ -232,15 +233,19 @@ export function machineRoutes() {
     );
     return manifest && releaseFile.parse(JSON.parse(manifest));
   };
-  app.get(INSTALLER_PATH, async (c) => {
+  app.on("GET", [INSTALLER_PATH, "/api/machine/docker.sh"], async (c) => {
     const bundle = await release();
     if (!bundle) return c.text("The machine program is not built.", 503);
-    const script = await readFile(`${dist}/install.sh`, "utf8");
+    const script = await readFile(
+      `${dist}/${c.req.path === INSTALLER_PATH ? "install" : "docker"}.sh`,
+      "utf8",
+    );
     const values: Record<string, string> = {
       URL: platformUrl(),
       VERSION: bundle.version,
       SHA256: bundle.sha256,
       IMAGE: bundle.image,
+      SERVICE: env("LICTORY_MACHINE_SERVICE_IMAGE") ?? "",
     };
     return c.body(
       script.replace(/^([A-Z0-9]+)=@$/gm, (line, name: string) => {
