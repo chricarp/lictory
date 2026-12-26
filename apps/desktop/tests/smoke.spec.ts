@@ -90,6 +90,7 @@ async function serverPage(app: ElectronApplication, origin: string) {
 
 test("connect to a server, use the bridge and deep links, reopen", async () => {
   const server = await startFakeServer();
+  const second = await startFakeServer();
   const userData = await mkdtemp(path.join(os.tmpdir(), "lictory-desktop-"));
   let app = await launch(userData);
   try {
@@ -112,7 +113,7 @@ test("connect to a server, use the bridge and deep links, reopen", async () => {
       )
       .toBe(true);
     await axe(shell, "welcome");
-    // No servers yet, so no rail: the address field, then Connect.
+    // The address field, then Connect.
     await expectNamedTabStops(shell, [/^Server address$/, /^Connect$/]);
 
     // An address that is not a server, then the fake Lictory server.
@@ -164,11 +165,11 @@ test("connect to a server, use the bridge and deep links, reopen", async () => {
         )
         .not.toBe("auto");
 
-    // Its badge (3) shows on its button in the switcher.
-    const switcher = shell.getByRole("navigation", { name: "Servers" });
-    await expect(
-      switcher.getByRole("button", { name: /3 unread/ }),
-    ).toHaveAttribute("aria-current", "page");
+    // The page has the whole window under the top bar: no server bar beside
+    // it. The app's window and the page have the same width.
+    expect(await page.evaluate(() => window.innerWidth)).toBe(
+      await shell.evaluate(() => window.innerWidth),
+    );
 
     // The organization the person uses there names the server.
     await page.evaluate(() =>
@@ -178,17 +179,62 @@ test("connect to a server, use the bridge and deep links, reopen", async () => {
         }
       ).lictoryDesktop?.setOrganizationName?.("Harborline Freight"),
     );
-    const named = switcher.getByRole("button", { name: /Harborline Freight/ });
-    await expect(named).toHaveText(/^HF/);
-    // Read out as the initials shown, the name and the badge in words.
-    await expect(named).toHaveAccessibleName(
-      /^HF Harborline Freight, 3 unread/,
-    );
-    await axe(shell, "server rail with a named server and its badge");
+    // The page asks for the list of servers, which has its name and badge.
+    const pageOpens = (screen: "showServers" | "showSettings") =>
+      page.evaluate(
+        (name) =>
+          (
+            window as { lictoryDesktop?: Record<string, () => void> }
+          ).lictoryDesktop?.[name]?.(),
+        screen,
+      );
+    await pageOpens("showServers");
+    const servers = shell.getByRole("heading", { name: "Servers" });
+    await expect(servers).toBeVisible();
+    const named = shell.getByRole("button", { name: /^Harborline Freight/ });
+    await expect(named).toHaveAccessibleName(/3 unread/);
+    await expect(named).toHaveAttribute("aria-current", "true");
+    await axe(shell, "servers");
     await expectNamedTabStops(shell, [
-      /^HF Harborline Freight, 3 unread/,
-      /^Add a server$/,
-      /^Settings$/,
+      /^Back$/,
+      /^Harborline Freight/,
+      /^More for Harborline Freight$/,
+      /^Add a server…$/,
+    ]);
+    await shell.getByRole("button", { name: "Back" }).click();
+    await expect(servers).toBeHidden();
+
+    // A second server opens in front; news on the first one shows in the top
+    // bar while there is some, and leads back to it.
+    await pageOpens("showServers");
+    await shell.getByRole("button", { name: "Add a server…" }).click();
+    await axe(shell, "add a server");
+    await shell.getByLabel("Server address").fill(second.origin);
+    await shell.getByRole("button", { name: "Connect" }).click();
+    await serverPage(app, second.origin);
+    const elsewhere = shell.getByRole("button", {
+      name: "Harborline Freight 3 unread",
+    });
+    await expect(elsewhere).toBeVisible();
+    await axe(shell, "news on another server");
+    // Only the page in front may open the app's screens.
+    await pageOpens("showSettings");
+    await elsewhere.click();
+    await expect(shell.locator(".topbar-page")).toHaveText("Fake Lictory");
+    await expect(elsewhere).toBeHidden();
+    await expect(shell.getByRole("heading", { name: "Settings" })).toBeHidden();
+    // The menu lists both, with the one in front marked.
+    const serversMenu = await app.evaluate(({ Menu }) =>
+      Menu.getApplicationMenu()
+        ?.items.find((item) => item.label === "Servers")
+        ?.submenu?.items.filter((item) => item.type !== "separator")
+        .map((item) => (item.checked ? `[${item.label}]` : item.label)),
+    );
+    expect(serversMenu).toEqual([
+      "[Harborline Freight]",
+      second.host,
+      "All Servers…",
+      "Add Server…",
     ]);
 
     // The View menu lists each command once; ⌘+ is a hidden alias of ⌘=.
@@ -307,20 +353,15 @@ test("connect to a server, use the bridge and deep links, reopen", async () => {
     await cdp.detach();
 
     // Settings open over the server and close with Escape.
-    await switcher.getByRole("button", { name: "Settings" }).click();
-    await expect(
-      shell.getByRole("heading", { name: "Settings" }),
-    ).toBeVisible();
-    await expect(shell.getByText(server.origin)).toBeVisible();
+    await pageOpens("showSettings");
+    const settings = shell.getByRole("heading", { name: "Settings" });
+    await expect(settings).toBeVisible();
     await axe(shell, "settings");
-    await switcher.getByRole("button", { name: "Add a server" }).click();
-    await expect(
-      shell.getByRole("heading", { name: "Add a server" }),
-    ).toBeVisible();
-    await axe(shell, "add a server");
-    await switcher.getByRole("button", { name: "Settings" }).click();
+    await shell.getByRole("button", { name: "Manage servers…" }).click();
+    await expect(shell.getByText(second.host)).toBeVisible();
     await shell.keyboard.press("Escape");
-    await expect(shell.getByRole("heading", { name: "Settings" })).toBeHidden();
+    await expect(servers).toBeHidden();
+    await expect(settings).toBeHidden();
 
     // The server goes away: an error screen, then back with Try again.
     await server.stop();
@@ -355,6 +396,7 @@ test("connect to a server, use the bridge and deep links, reopen", async () => {
   } finally {
     await app.close();
     await server.close();
+    await second.close();
     await rm(userData, { recursive: true, force: true });
   }
 });

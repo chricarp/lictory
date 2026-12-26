@@ -28,9 +28,13 @@ export interface DesktopBridge {
   // Called when the shell navigates the page (deep link, notification click,
   // tray menu). Returns a function that stops listening.
   onNavigate(listener: (path: string) => void): () => void;
-  // Names the server in the app's switcher after the person's organization
+  // Names the server in the app's list after the person's organization
   // there (null: none, or several). Optional: older apps lack it.
   setOrganizationName?(name: string | null): void;
+  // Open the app's own screens: its servers (switch, add, remove) and its
+  // settings. The page learns nothing about the other servers.
+  showServers?(): void;
+  showSettings?(): void;
 }
 
 declare global {

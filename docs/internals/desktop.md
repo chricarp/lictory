@@ -2,8 +2,8 @@
 
 `apps/desktop` (`@lictory/desktop`) is an Electron shell around the web app
 of one or more Lictory servers. Lictory is self-hosted, so the app ships
-with no server: the person adds the servers their teams use, like Slack
-workspaces, and switches between them on the left. It adds what a browser
+with no server: the person adds the one their team uses, and can add more.
+It adds what a browser
 tab cannot do well: native notifications, a dock or taskbar badge,
 `lictory://` links, a tray icon, launch at login, keyboard shortcuts,
 and updates.
@@ -16,9 +16,9 @@ the server as in a browser.
 
 One window per installation (a second launch focuses it):
 
-- **The shell page**, the window's base layer: the top bar, the server
-  switcher on the left and the app's own screens (welcome, add a server,
-  settings, a server that cannot be loaded). It is the app's own code,
+- **The shell page**, the window's base layer: the top bar and the app's own
+  screens (welcome, servers, add a server, settings, a server that cannot be
+  loaded). It is the app's own code,
   served from `lictory-app://shell/`.
 - **One view per server** (a `WebContentsView`) over the content area. Only
   the active server's view is visible; the others stay loaded so their
@@ -63,10 +63,18 @@ workspace (`.dockerignore`), so they do not grow.
 - **Names.** A server is first named after its host. Once its page reports
   the organization the person uses there (the bridge's
   `setOrganizationName`, sent when they belong to exactly one), the
-  switcher, menus and notifications use that name and its initials ("HF"
-  for Harborline Freight) instead of "LO" for `localhost`. A name the person
+  servers screen, menus and notifications use that name. A name the person
   chose is kept; without a single organization the name goes back to the
   host.
+- **Switching.** Most people have one server, so nothing in the window is
+  reserved for several. The servers screen lists, opens, adds and removes
+  them. It opens from the page (the organization menu and the sign-in page,
+  through the bridge's `showServers`), the Servers menu, settings and the
+  screen of a server that cannot be loaded. The menu bar must stay a way in
+  of its own: a page can be an older version without the bridge's method, or
+  not load at all. Windows shows no menu bar with our title bar, so there the
+  top bar has a button for it. News on a server that is not in front shows in
+  the top bar only while there is some.
 - **Stored files** (user data directory): `servers.json` (origins, names,
   the reported organization, order, last path, zoom), `settings.json` and
   `window.json`. The shell
@@ -166,11 +174,13 @@ The preload (`src/preload/web.ts`) implements exactly that shape.
   tag replace each other.
 - `setBadge` sets that server's count. The dock (macOS), taskbar overlay
   (Windows, drawn as a red disc with the count) and launcher badge (Linux
-  desktops that show one) carry the sum over servers; each server's button
-  in the switcher and its tray menu entry carry its own.
+  desktops that show one) carry the sum over servers; each server's row on
+  the servers screen and its tray menu entry carry its own.
 - `onNavigate` delivers paths from deep links, notification clicks and the
   tray. A page that has not registered a listener (signed out, an error
   page) is loaded at the path instead.
+- `showServers` and `showSettings` open the app's own screens, only for the
+  server in front. The page learns nothing about the other servers.
 - `setOrganizationName` names the server after the person's organization
   (see Servers); the web app sends it once memberships have loaded, so the
   name never flips to the host while they load.
@@ -197,8 +207,7 @@ in the signed-in layout by `components/app/desktop-connector.tsx`):
   count them). Everything is still forwarded as native notifications.
 - `onNavigate` paths go through the router only when they are pages of the
   app: other origins and the account flows are refused.
-- The page is a view under the window's top bar and beside the server
-  switcher, so it declares no drag regions and leaves no room for window
+- The page is a view under the window's top bar, so it declares no drag regions and leaves no room for window
   buttons.
 - New notifications become native ones. The first read only records what
   is there (starting the app never replays the inbox), and later reads
@@ -372,7 +381,7 @@ changes the app, with the same workflow releases use:
 - `apps/desktop/tests/smoke.spec.ts` runs the built app with Playwright's
   Electron support against a fake Lictory server: the bundled font, adding a
   server (and refusing wrong ones in plain words), the bridge without
-  Node.js, the badge, the organization's name in the switcher, native
+  Node.js, the badge, the servers screen and menu with two servers, native
   notifications (shown while working elsewhere, not repeated for the page in
   front), a deep link, links that leave the app, the offline top bar
   (network emulation), settings, an unavailable server and reopening, with

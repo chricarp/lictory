@@ -2,7 +2,7 @@ import { readFile } from "node:fs/promises";
 import path from "node:path";
 import { protocol, session } from "electron";
 
-// The shell page (server switcher, welcome, settings) is served from the
+// The shell page (top bar, servers, settings) is served from the
 // app's own files under lictory-app://shell/, a standard secure scheme, rather
 // than file://: it gets a real origin for its content security policy, and
 // file:// keeps no extra privileges (the GrantFileProtocolExtraPrivileges

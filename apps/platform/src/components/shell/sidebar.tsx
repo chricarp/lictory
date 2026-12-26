@@ -1,5 +1,6 @@
 import { useRef, useSyncExternalStore } from "react";
 import {
+  AppWindow,
   Check,
   ChevronsUpDown,
   LogOut,
@@ -7,6 +8,7 @@ import {
   PanelLeftOpen,
   Plus,
   Search,
+  Server,
   Settings,
   ShieldCheck,
   ShieldUser,
@@ -27,6 +29,7 @@ import {
   MenuTrigger,
 } from "@lictory/ui/menu";
 import { PersonAvatar } from "@lictory/platform/components/identity/actor";
+import { desktop } from "@lictory/platform/lib/desktop";
 import { Link, usePathname, useRouter } from "@lictory/platform/lib/navigation";
 import {
   useSessionState,
@@ -207,11 +210,13 @@ export function Sidebar({
 }
 
 // The organization I am in, with switching, its settings and creating
-// another. The rail beside the full sidebar switches with one click; this
-// menu also works in the compact sidebar and on phones.
+// another, and the desktop app's servers. For people in several organizations
+// the rail beside the full sidebar switches with one click; this menu also
+// works in the compact sidebar and on phones.
 function OrganizationMenu({ compact }: { compact: boolean }) {
   const { organization, directory } = useWorkspace();
   const router = useRouter();
+  const app = desktop();
   const sessionUser = useSessionState().session?.user;
   return (
     <Menu>
@@ -237,7 +242,9 @@ function OrganizationMenu({ compact }: { compact: boolean }) {
             {/* Beside the rail (wide windows) the name is enough. */}
             <OrganizationMark
               organization={organization}
-              className="min-[96rem]:hidden"
+              className={cn(
+                directory.organizations.length > 1 && "min-[96rem]:hidden",
+              )}
             />
             <span className="truncate">{organization.name}</span>
           </>
@@ -288,6 +295,15 @@ function OrganizationMenu({ compact }: { compact: boolean }) {
             Create organization
           </MenuItem>
         )}
+        {app?.showServers && (
+          <>
+            <MenuSeparator className="mx-0" />
+            <MenuItem onSelect={() => app.showServers?.()}>
+              <Server className="size-3.5" aria-hidden />
+              Servers…
+            </MenuItem>
+          </>
+        )}
       </MenuContent>
     </Menu>
   );
@@ -307,6 +323,7 @@ function AccountMenu({
   // Instance policy for the menu (the server enforces it either way).
   const sessionUser = useSessionState().session?.user;
   const privacyItem = useRef<HTMLDivElement>(null);
+  const app = desktop();
   return (
     <Menu>
       <MenuTrigger
@@ -369,6 +386,12 @@ function AccountMenu({
             >
               <ShieldUser className="size-3.5 text-muted-foreground" /> Admin
               console
+            </MenuItem>
+          )}
+          {app?.showSettings && (
+            <MenuItem onSelect={() => app.showSettings?.()}>
+              <AppWindow className="size-3.5 text-muted-foreground" /> Desktop
+              app settings
             </MenuItem>
           )}
           {analyticsConfigured() && (

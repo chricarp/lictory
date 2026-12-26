@@ -40,7 +40,6 @@
   /* The web app's card edge (@lictory/ui styles.css --shadow-border). */
   --shadow-border:
     inset 0 0 0 1px rgb(17 18 20 / 0.07), 0 1px 2px -1px rgb(17 18 20 / 0.06);
-  --rail: 68px;
   --top: 40px;
   --radius: 10px;
   font-family: Geist, ui-sans-serif, sans-serif, system-ui;
@@ -133,7 +132,7 @@ select {
 
 .layout {
   display: grid;
-  grid-template-columns: var(--rail) 1fr;
+  grid-template-columns: minmax(0, 1fr);
   grid-template-rows: var(--top) 1fr;
   height: 100vh;
 }
@@ -141,11 +140,10 @@ select {
 /* Top bar: draggable, with the window controls of macOS (left) and Windows
    (right, drawn by the system) kept clear. */
 .topbar {
-  grid-column: 1 / -1;
   display: flex;
   align-items: center;
   gap: 8px;
-  padding: 0 12px 0 calc(var(--rail) + 4px);
+  padding: 0 8px;
   -webkit-app-region: drag;
   user-select: none;
   border-bottom: 1px solid var(--border);
@@ -207,6 +205,27 @@ select {
   white-space: nowrap;
 }
 
+/* Unread activity on a server that is not in front. */
+.topbar-elsewhere {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  height: 26px;
+  max-width: 220px;
+  padding: 0 6px 0 10px;
+  border: 0;
+  border-radius: 13px;
+  background: var(--accent);
+  font-size: 12px;
+  font-weight: 500;
+  cursor: default;
+}
+.topbar-elsewhere-name {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
 .icon-button {
   display: grid;
   place-items: center;
@@ -247,77 +266,13 @@ select {
   }
 }
 
-/* The server switcher. */
-.rail {
-  display: flex;
-  flex-direction: column;
-  justify-content: space-between;
-  align-items: center;
-  padding: 4px 0 10px;
-  min-height: 0;
-}
-.rail-servers {
-  list-style: none;
-  margin: 0;
-  padding: 6px 0;
-  display: flex;
-  flex-direction: column;
-  gap: 10px;
-  overflow-y: auto;
-  scrollbar-width: none;
-}
-.server {
-  position: relative;
-  display: grid;
-  place-items: center;
-  width: 40px;
-  height: 40px;
-  margin: 0 14px;
-  padding: 0;
-  border: 0;
-  border-radius: var(--radius);
-  /* 4.5:1 or more for the white initials at every hue. */
-  background: hsl(var(--hue) 45% 32%);
-  color: #fff;
-  font-weight: 600;
-  font-size: 14px;
-  letter-spacing: 0.02em;
-  cursor: default;
-  transition: border-radius 120ms ease;
-}
-.server::before {
-  content: "";
-  position: absolute;
-  left: -14px;
-  width: 4px;
-  height: 0;
-  border-radius: 0 4px 4px 0;
-  background: var(--foreground);
-  transition: height 120ms ease;
-}
-.server:hover::before {
-  height: 12px;
-}
-.server[aria-current="page"]::before {
-  height: 28px;
-}
-/* The bar beside it marks the server in front (and aria-current names it). */
-.server[aria-current="page"] {
-  border-radius: 12px;
-}
-.server-item {
-  position: relative;
-}
-.server-badge {
-  position: absolute;
-  top: -5px;
-  right: 7px;
-  pointer-events: none;
-  /* The web app's own count pill (its compact sidebar), so the window has
-     one badge language. */
+/* The web app's own count pill (its sidebar), so the window has one badge
+   language. */
+.count {
+  flex: none;
   min-width: 16px;
   height: 16px;
-  padding: 0 4px;
+  padding: 0 5px;
   border-radius: 8px;
   background: var(--primary);
   color: var(--primary-foreground);
@@ -326,38 +281,6 @@ select {
   font-variant-numeric: tabular-nums;
   text-align: center;
   line-height: 16px;
-  box-shadow: 0 0 0 2px var(--shell);
-}
-.rail-actions {
-  display: flex;
-  flex-direction: column;
-  gap: 6px;
-}
-.rail-action {
-  display: grid;
-  place-items: center;
-  width: 40px;
-  height: 40px;
-  border: 1px dashed var(--input);
-  border-radius: var(--radius);
-  background: transparent;
-  color: var(--muted-foreground);
-  cursor: default;
-}
-.rail-action + .rail-action {
-  border-style: solid;
-  border-color: transparent;
-}
-.rail-action:hover,
-.rail-action[aria-current="page"] {
-  background: var(--accent);
-  color: var(--foreground);
-}
-@media (prefers-reduced-motion: reduce) {
-  .server,
-  .server::before {
-    transition: none;
-  }
 }
 
 /* Local screens fill the content area, where servers' views go. */
@@ -365,7 +288,6 @@ select {
   min-width: 0;
   min-height: 0;
   background: var(--background);
-  border-top-left-radius: 8px;
   overflow: auto;
 }
 .screen {
@@ -630,19 +552,61 @@ h3 {
 .server-list {
   list-style: none;
   margin: 0;
-  padding-left: 0;
-  padding-right: 0;
-  display: grid;
-  gap: 12px;
+  padding: 0 6px;
+  border-radius: 12px;
+  background: var(--card);
+  box-shadow: var(--shadow-border);
 }
 .server-row {
   display: flex;
   align-items: center;
-  justify-content: space-between;
-  gap: 16px;
+  gap: 4px;
+  padding: 6px 0;
 }
-.server-row-text {
+.server-row + .server-row {
+  border-top: 1px solid var(--border);
+}
+.server-open {
+  display: flex;
+  flex: 1;
+  align-items: center;
+  gap: 10px;
   min-width: 0;
+  min-height: 44px;
+  padding: 4px 8px;
+  border: 0;
+  border-radius: 8px;
+  background: transparent;
+  text-align: left;
+  cursor: default;
+}
+.server-open:hover {
+  background: var(--muted);
+}
+.server-row .icon-button {
+  color: var(--foreground);
+}
+.server-text {
+  flex: 1;
+  min-width: 0;
+}
+.server-name,
+.server-host {
+  display: block;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.server-name {
+  font-weight: 500;
+}
+.server-host,
+.server-note {
+  color: var(--muted-foreground);
+  font-size: 12px;
+}
+.server-note {
+  flex: none;
 }
 .log:empty::before {
   content: "Nothing yet.";

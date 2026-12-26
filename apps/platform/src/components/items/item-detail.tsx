@@ -438,8 +438,11 @@ export function ItemDetail({
           Math.min(chosenDiscussionsWidth, discussionsRoom),
         );
   const setListAside = list?.setAside;
-  // A diff needs the width too.
-  const reading = tabs.tab === "changes" && work.changes.length > 0;
+  // A diff needs the width too, and so does a workspace, which has one beside
+  // its conversation.
+  const reading =
+    (tabs.tab === "changes" && work.changes.length > 0) ||
+    tabs.tab === "workspace";
   useEffect(() => {
     setListAside?.(listAside || reading);
   }, [setListAside, listAside, reading]);

@@ -54,6 +54,12 @@ const bridge: DesktopBridge = {
       typeof name === "string" ? name.slice(0, 200) : null,
     );
   },
+  showServers() {
+    ipcRenderer.send(WEB.showScreen, "servers");
+  },
+  showSettings() {
+    ipcRenderer.send(WEB.showScreen, "settings");
+  },
   onNavigate(listener: (path: string) => void) {
     if (typeof listener !== "function") return () => undefined;
     listeners.add(listener);

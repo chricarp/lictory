@@ -4,6 +4,7 @@ import {
   BaseWindow,
   dialog,
   ipcMain,
+  Menu,
   nativeImage,
   nativeTheme,
   Notification,
@@ -32,9 +33,12 @@ import {
   serverForLink,
 } from "../shared/deep-link";
 import {
+  LOCAL_SCREENS,
+  PAGE_SCREENS,
   SHELL,
   WEB,
   type AddServerResult,
+  type LocalScreen,
   type Screen,
   type ShellServer,
   type ShellState,
@@ -50,7 +54,6 @@ import { mediaPrompt, type MediaKind } from "../shared/permissions";
 import { parseServerAddress, probeServer } from "../shared/server-address";
 import {
   addServer,
-  initials,
   moveServer,
   nameFromOrganization,
   removeServer,
@@ -74,14 +77,12 @@ import {
   type WindowState,
 } from "../shared/window-state";
 
-// The one window: the shell page (server switcher, top bar and local
-// screens) as its base layer, and each server's page in its own view over
-// the content area. Owns the servers list, badges and notifications.
+// The one window: the shell page (top bar and local screens) as its base
+// layer, and each server's page in its own view below the top bar. Owns the servers list, badges and notifications.
 
 type Store<T> = ReturnType<typeof createJsonStore<T>>;
 
-export const RAIL_WIDTH = 68;
-export const TOP_BAR = 40;
+const TOP_BAR = 40;
 
 export type ShellOptions = {
   isDev: boolean;
@@ -109,9 +110,6 @@ export type ShellHooks = {
   installUpdate(): void;
 };
 
-const hueOf = (text: string) =>
-  [...text].reduce((hash, c) => (hash * 31 + c.charCodeAt(0)) >>> 0, 7) % 360;
-
 // A page without a title of its own (loading, Chromium's error page) is
 // titled with its address by Chromium: the server's name reads better.
 function pageTitle(contents: WebContents, server: Server) {
@@ -136,7 +134,7 @@ export class Shell {
     string,
     { attempt: number; timer: NodeJS.Timeout | null }
   >();
-  private overlay: "add-server" | "settings" | null = null;
+  private overlay: LocalScreen | null = null;
   private notifications = new Map<string, Notification>();
   private allowNotification = createRateLimiter();
   private pendingLinks: string[] = [];
@@ -313,9 +311,9 @@ export class Shell {
     for (const [id, entry] of this.views) {
       const visible = screen.kind === "server" && id === this.servers.activeId;
       entry.view.setBounds({
-        x: RAIL_WIDTH,
+        x: 0,
         y: TOP_BAR,
-        width: Math.max(0, width - RAIL_WIDTH),
+        width,
         height: Math.max(0, height - TOP_BAR),
       });
       entry.view.setVisible(visible);
@@ -356,8 +354,6 @@ export class Shell {
         name: s.name,
         origin: s.origin,
         host: new URL(s.origin).host,
-        initials: initials(s.name),
-        hue: hueOf(s.origin),
         unread: this.unread.get(s.id) ?? 0,
         loading: this.loading.has(s.id),
         offline: this.offline.has(s.id),
@@ -518,7 +514,7 @@ export class Shell {
     this.setServers(moveServer(this.servers, id, offset));
   }
 
-  showScreen(screen: "add-server" | "settings" | "server") {
+  showScreen(screen: LocalScreen | "server") {
     this.overlay = screen === "server" ? null : screen;
     this.show();
     this.layout();
@@ -866,13 +862,17 @@ export class Shell {
     );
     on(SHELL.selectServer, (serverId) => this.select(id(serverId)));
     on(SHELL.serverMenu, (serverId) => this.serverMenu?.(id(serverId)));
-    on(SHELL.showScreen, (screen) => {
-      if (
-        screen === "add-server" ||
-        screen === "settings" ||
-        screen === "server"
-      )
-        this.showScreen(screen);
+    on(SHELL.showScreen, (value) => {
+      const screen = LOCAL_SCREENS.find((s) => s === value);
+      if (screen || value === "server") this.showScreen(screen ?? "server");
+    });
+    on(SHELL.appMenu, (x, y) => {
+      if (this.window && Number.isFinite(x) && Number.isFinite(y))
+        Menu.getApplicationMenu()?.popup({
+          window: this.window,
+          x: Math.round(Number(x)),
+          y: Math.round(Number(y)),
+        });
     });
     on(SHELL.retry, (serverId) => this.retry(id(serverId)));
     on(SHELL.removeServer, (serverId) => void this.removeServer(id(serverId)));
@@ -907,9 +907,15 @@ export class Shell {
       const next = nameFromOrganization(this.servers, entry.server.id, name);
       if (next !== this.servers) this.setServers(next);
     });
+    // Only the page in front: one in the background never covers it.
+    ipcMain.on(WEB.showScreen, (event, value: unknown) => {
+      const screen = PAGE_SCREENS.find((s) => s === value);
+      if (screen && fromServer(event) === this.activeView())
+        this.showScreen(screen);
+    });
   }
 
-  // Set by the menu module: the native menu of a server in the switcher.
+  // Set by the menu module: the native menu of a server in the list.
   serverMenu: ((serverId: string) => void) | null = null;
 
   private viewFor(contents: WebContents) {

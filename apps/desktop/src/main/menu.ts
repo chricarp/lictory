@@ -9,8 +9,8 @@ import type { Shell } from "./shell";
 const DOCS_URL = "https://docs.lictory.com/basics/desktop";
 const ISSUES_URL = "https://github.com/chricarp/lictory/issues";
 
-// The application menu with the standard shortcuts. ⌘1…⌘9 switch servers
-// (Ctrl on Windows and Linux); ⌘K is listed but left to the page, which owns
+// The application menu with the standard shortcuts, and the servers in one of
+// its own. ⌘1…⌘9 switch servers (Ctrl on Windows and Linux); ⌘K is listed but left to the page, which owns
 // its command palette; developer tools exist only in development builds.
 export function installMenu(shell: Shell, options: { isDev: boolean }) {
   const mac = process.platform === "darwin";
@@ -57,12 +57,6 @@ export function installMenu(shell: Shell, options: { isDev: boolean }) {
     {
       label: "File",
       submenu: [
-        {
-          label: "Add Server…",
-          accelerator: "CmdOrCtrl+Shift+N",
-          click: () => shell.showScreen("add-server"),
-        },
-        { type: "separator" },
         ...(mac
           ? [{ role: "close" } satisfies MenuItemConstructorOptions]
           : [
@@ -155,12 +149,26 @@ export function installMenu(shell: Shell, options: { isDev: boolean }) {
           registerAccelerator: false,
           click: () => shell.openPalette(),
         },
+      ],
+    },
+    {
+      label: "Servers",
+      submenu: [
+        ...servers,
         ...(servers.length
           ? [
               { type: "separator" } satisfies MenuItemConstructorOptions,
-              ...servers,
+              {
+                label: "All Servers…",
+                click: () => shell.showScreen("servers"),
+              } satisfies MenuItemConstructorOptions,
             ]
           : []),
+        {
+          label: "Add Server…",
+          accelerator: "CmdOrCtrl+Shift+N",
+          click: () => shell.showScreen("add-server"),
+        },
       ],
     },
     mac
@@ -195,7 +203,7 @@ export function installMenu(shell: Shell, options: { isDev: boolean }) {
   ];
   Menu.setApplicationMenu(Menu.buildFromTemplate(template));
 
-  // Right-click on a server in the switcher.
+  // The actions of one server in the list.
   shell.serverMenu = (serverId) => {
     const index = shell.servers.servers.findIndex((s) => s.id === serverId);
     const server = shell.servers.servers[index];

@@ -128,8 +128,6 @@ export function renderSettings(initial: ShellState, api: ShellApi) {
     "Download the newest version",
   );
 
-  const serverList = h("ul", { class: "server-list" });
-
   const version = h("p", { class: "hint" });
 
   const element = h(
@@ -143,7 +141,28 @@ export function renderSettings(initial: ShellState, api: ShellApi) {
       sound.row,
     ),
     section("Window and startup", login.row, tray.row),
-    section("Servers", serverList),
+    section(
+      "Servers",
+      h(
+        "div",
+        { class: "setting" },
+        h(
+          "span",
+          { class: "setting-text" },
+          h("span", { class: "setting-label" }, "Your Lictory servers"),
+          h("span", { class: "hint" }, "Switch, add or remove one"),
+        ),
+        h(
+          "button",
+          {
+            type: "button",
+            class: "button",
+            on: { click: () => api.showScreen("servers") },
+          },
+          "Manage servers…",
+        ),
+      ),
+    ),
     section(
       "Updates",
       updateStatus,
@@ -187,44 +206,6 @@ export function renderSettings(initial: ShellState, api: ShellApi) {
       u.status === "checking" || u.status === "downloading";
     installButton.hidden = u.status !== "ready";
     releases.hidden = !unsupported && u.status !== "error";
-
-    serverList.replaceChildren(
-      ...state.servers.map((server) =>
-        h(
-          "li",
-          { class: "server-row" },
-          h(
-            "span",
-            { class: "server-row-text" },
-            h("span", { class: "setting-label" }, server.name),
-            h("span", { class: "hint" }, server.origin),
-          ),
-          h(
-            "button",
-            {
-              type: "button",
-              class: "button",
-              "aria-label": `Remove ${server.name}`,
-              on: { click: () => api.removeServer(server.id) },
-            },
-            "Remove…",
-          ),
-        ),
-      ),
-      h(
-        "li",
-        {},
-        h(
-          "button",
-          {
-            type: "button",
-            class: "button",
-            on: { click: () => api.showScreen("add-server") },
-          },
-          "Add a server…",
-        ),
-      ),
-    );
 
     version.textContent = `Lictory ${state.version} · ${state.platform === "darwin" ? "macOS" : state.platform === "win32" ? "Windows" : "Linux"}`;
   }

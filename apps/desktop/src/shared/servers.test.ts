@@ -15,7 +15,6 @@ import {
 import {
   addServer,
   emptyServers,
-  initials,
   moveServer,
   nameFromOrganization,
   normalizeServers,
@@ -330,7 +329,6 @@ void test("a server is named after its organization unless the person named it",
     " Harborline\nFreight ",
   );
   assert.equal(named.servers[0]?.name, "Harborline Freight");
-  assert.equal(initials(named.servers[0].name), "HF");
   // Unchanged: the same state, so nothing is written.
   assert.equal(
     nameFromOrganization(named, "aaaaaaaa-1", "Harborline Freight"),
@@ -355,14 +353,4 @@ void test("a server is named after its organization unless the person named it",
       ?.organization,
     "Harborline Freight",
   );
-});
-
-void test("switcher initials", () => {
-  assert.equal(initials("Acme Payments"), "AP");
-  assert.equal(initials("lictory.example.com"), "LE");
-  assert.equal(initials("acme.com"), "AC");
-  // Addresses without a name to abbreviate get the server glyph instead.
-  assert.equal(initials("localhost:3000"), "");
-  assert.equal(initials("127.0.0.1:5001"), "");
-  assert.equal(initials("[::1]:3000"), "");
 });

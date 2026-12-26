@@ -32,8 +32,9 @@ row.
 
 - **The organization rail** lists every organization the person belongs to,
   with a dot when another organization has unread notifications, and a way to
-  create one when the instance allows it. One organization is the common case
-  and reads as the app's anchor. The rail appears on wide windows (96rem and
+  create one when the instance allows it. One organization is the common case:
+  there is no rail then, and the organization menu creates another. The rail
+  appears on wide windows (96rem and
   up) beside the full sidebar and in the phone drawer. On laptops its 48px go
   to the work instead: at 1280 to 1440px they decide whether an item's review
   rail fits beside its discussions, and the organization menu at the top of
@@ -172,7 +173,7 @@ owner, `lib/desktop-bridge.ts` (mounted once in the signed-in layout; see
   account flows are refused.
 - **The title bar is the desktop app's.** Its window draws a 40px top bar
   (with the macOS window buttons, or the Windows controls it overlays) and
-  the server switcher, and shows the page in a view below and beside them.
+  shows the page in a view below it.
   The page therefore leaves no room for window buttons and declares no drag
   regions; `PageHeader` is an ordinary header.
 - ⌘1 to ⌘9 belong to the desktop app, which switches servers with them;
