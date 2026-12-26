@@ -559,30 +559,31 @@ Agent sessions waiting on you (you started the session or own the agent): one en
 
 **Start agent.** Command · retry key `mutationId`
 
-Ask an agent to do a task. Hosted agents work in Lictory. Coding agents wait for a repository and an available machine. `prompt` says what to do; `workItemId` names the work item (its key becomes the default branch), which moves to In Progress, yours if nobody has it, when its scope is agreed; `repositoryUrl` (https or ssh, no credentials) and `baseBranch` say where the code is. You need to own the agent or the agent must be shared. With `channelId` (and optionally `threadRootMessageId`) the session's live card, its approval requests and the agent's answers are posted in that thread, and replies there by you, the agent's owner, members of its project or an organization administrator steer it; you must be able to post in the channel. Retrying with the same `mutationId` returns the same session.
+Ask an agent to do a task. Hosted agents work in Lictory. Coding agents wait for a repository and an available machine. `prompt` says what to do; `workItemId` names the work item, which the agent then reads as its task, with `prompt` in addition (its key becomes the default branch), which moves to In Progress, yours if nobody has it, when its scope is agreed; `repositoryUrl` (https or ssh, no credentials) and `baseBranch` say where the code is. You need to own the agent or the agent must be shared. With `channelId` (and optionally `threadRootMessageId`) the session's live card, its approval requests and the agent's answers are posted in that thread, and replies there by you, the agent's owner, members of its project or an organization administrator steer it; you must be able to post in the channel. Retrying with the same `mutationId` returns the same session.
 
-| Field                 | Type                                        | Required | Description                                                                                                                                     |
-| --------------------- | ------------------------------------------- | -------- | ----------------------------------------------------------------------------------------------------------------------------------------------- |
-| `way`                 | `"solo"`, `"crew"`, `"compare"`, `"review"` |          | How to work on the task. Choose solo for the lead alone, crew for delegation, compare for independent solutions or review for a second opinion. |
-| `crew`                | list of string or object                    |          | Other agents the lead can call. Give agent IDs from listAgents or guest configurations with a coding tool and model.                            |
-| `organizationId`      | string                                      | Yes      | Exact organization id or slug from listOrganizations.                                                                                           |
-| `agentId`             | string                                      | Yes      | Agent id (see listAgents).                                                                                                                      |
-| `prompt`              | string                                      | Yes      | What the agent should do.                                                                                                                       |
-| `title`               | string                                      |          | Session title; omitted: the work item's title or the prompt's first line.                                                                       |
-| `workItemId`          | string or null                              |          | Work item id, or its key such as PAY-142 (listWorkItems shows both).                                                                            |
-| `repositoryUrl`       | string or null                              |          | Repository to work in (https or ssh, no credentials in the URL).                                                                                |
-| `baseBranch`          | string or null                              |          | Branch to start from; omitted: the repository's default branch.                                                                                 |
-| `branch`              | string or null                              |          | Branch the agent works on; omitted: derived from the work item key, or the agent's handle.                                                      |
-| `runnerId`            | string or null                              |          | Machine to run on (listRunners); omitted: the agent's default machine, or any machine that may run it.                                          |
-| `channelId`           | string or null                              |          | Channel id (from listChannels).                                                                                                                 |
-| `threadRootMessageId` | string or null                              |          | Message whose thread in channelId the session posts in; omitted: a new thread.                                                                  |
-| `mutationId`          | id                                          |          | Idempotency key. Retrying with the same value returns the same session.                                                                         |
+| Field                 | Type                                        | Required | Description                                                                                                                                                                                                                        |
+| --------------------- | ------------------------------------------- | -------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `way`                 | `"solo"`, `"crew"`, `"compare"`, `"review"` |          | How to work on the task. Choose solo for the lead alone, crew for delegation, compare for independent solutions or review for a second opinion.                                                                                    |
+| `crew`                | list of string or object                    |          | Other agents the lead can call. Give agent IDs from listAgents or guest configurations with a coding tool and model.                                                                                                               |
+| `organizationId`      | string                                      | Yes      | Exact organization id or slug from listOrganizations.                                                                                                                                                                              |
+| `agentId`             | string                                      | Yes      | Agent id (see listAgents).                                                                                                                                                                                                         |
+| `prompt`              | string                                      |          | What the agent should do. With `workItemId` the item is the task: say only what to add, or nothing.                                                                                                                                |
+| `model`               | object                                      |          | A model for this work alone, with the coding tool that speaks to it, from listModelConnections: an enabled organization connection or your own. The agent keeps its role, instructions and access. Omitted: the agent's own model. |
+| `files`               | list of string                              |          | Files the agent gets with your words: ids from uploadAgentFile. Only for agents that work on a machine.                                                                                                                            |
+| `title`               | string                                      |          | Session title; omitted: the work item's title or the prompt's first line.                                                                                                                                                          |
+| `workItemId`          | string or null                              |          | Work item id, or its key such as PAY-142 (listWorkItems shows both).                                                                                                                                                               |
+| `repositoryUrl`       | string or null                              |          | Repository to work in (https or ssh, no credentials in the URL).                                                                                                                                                                   |
+| `baseBranch`          | string or null                              |          | Branch to start from; omitted: the repository's default branch.                                                                                                                                                                    |
+| `branch`              | string or null                              |          | Branch the agent works on; omitted: derived from the work item key, or the agent's handle.                                                                                                                                         |
+| `runnerId`            | string or null                              |          | Machine to run on (listRunners); omitted: the agent's default machine, or any machine that may run it.                                                                                                                             |
+| `channelId`           | string or null                              |          | Channel id (from listChannels).                                                                                                                                                                                                    |
+| `threadRootMessageId` | string or null                              |          | Message whose thread in channelId the session posts in; omitted: a new thread.                                                                                                                                                     |
+| `mutationId`          | id                                          |          | Idempotency key. Retrying with the same value returns the same session.                                                                                                                                                            |
 
 ```json title="startAgentSession arguments"
 {
   "organizationId": "acme",
   "agentId": "c62cefd9-9018-4d1b-aa0f-9381d6549ff6",
-  "prompt": "Implement PAY-142 and open a pull request.",
   "mutationId": "6f1d2c3b-8a9e-4f70-b1c2-d3e4f5a6b7c8"
 }
 ```
@@ -593,18 +594,20 @@ Ask an agent to do a task. Hosted agents work in Lictory. Coding agents wait for
 
 Give an agent a task: creates a plain work item, in progress and assigned to you, and starts an agent session on it, together. `prompt` says what to do and becomes the item's description. Use [startAgentSession](/reference/mcp/factory#startagentsession) instead for an item that already exists. Without `projectId` the task goes to the only project the repository serves, or the only project; when there are more, it is refused with their names. Without `repositoryId` the project's default repository is used. Retrying with the same `mutationId` returns the same task.
 
-| Field            | Type                                        | Required | Description                                                                                                                                     |
-| ---------------- | ------------------------------------------- | -------- | ----------------------------------------------------------------------------------------------------------------------------------------------- |
-| `way`            | `"solo"`, `"crew"`, `"compare"`, `"review"` |          | How to work on the task. Choose solo for the lead alone, crew for delegation, compare for independent solutions or review for a second opinion. |
-| `crew`           | list of string or object                    |          | Other agents the lead can call. Give agent IDs from listAgents or guest configurations with a coding tool and model.                            |
-| `organizationId` | string                                      | Yes      | Exact organization id or slug from listOrganizations.                                                                                           |
-| `agentId`        | string                                      | Yes      | Agent id (see listAgents).                                                                                                                      |
-| `prompt`         | string                                      | Yes      | What the agent should do.                                                                                                                       |
-| `title`          | string                                      |          | The item's title; omitted: the prompt's first sentence.                                                                                         |
-| `projectId`      | string or null                              |          | Project id (from getWorkspace).                                                                                                                 |
-| `repositoryId`   | string or null                              |          | A connected repository (see listCodeRepositories).                                                                                              |
-| `baseBranch`     | string or null                              |          | Branch to start from; omitted: the default branch.                                                                                              |
-| `mutationId`     | id                                          |          | A UUID to retry safely: the same id returns the same task.                                                                                      |
+| Field            | Type                                        | Required | Description                                                                                                                                                                                                                        |
+| ---------------- | ------------------------------------------- | -------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `way`            | `"solo"`, `"crew"`, `"compare"`, `"review"` |          | How to work on the task. Choose solo for the lead alone, crew for delegation, compare for independent solutions or review for a second opinion.                                                                                    |
+| `crew`           | list of string or object                    |          | Other agents the lead can call. Give agent IDs from listAgents or guest configurations with a coding tool and model.                                                                                                               |
+| `organizationId` | string                                      | Yes      | Exact organization id or slug from listOrganizations.                                                                                                                                                                              |
+| `agentId`        | string                                      | Yes      | Agent id (see listAgents).                                                                                                                                                                                                         |
+| `prompt`         | string                                      | Yes      | What the agent should do.                                                                                                                                                                                                          |
+| `model`          | object                                      |          | A model for this work alone, with the coding tool that speaks to it, from listModelConnections: an enabled organization connection or your own. The agent keeps its role, instructions and access. Omitted: the agent's own model. |
+| `files`          | list of string                              |          | Files the agent gets with your words: ids from uploadAgentFile. Only for agents that work on a machine.                                                                                                                            |
+| `title`          | string                                      |          | The item's title; omitted: the prompt's first sentence.                                                                                                                                                                            |
+| `projectId`      | string or null                              |          | Project id (from getWorkspace).                                                                                                                                                                                                    |
+| `repositoryId`   | string or null                              |          | A connected repository (see listCodeRepositories).                                                                                                                                                                                 |
+| `baseBranch`     | string or null                              |          | Branch to start from; omitted: the default branch.                                                                                                                                                                                 |
+| `mutationId`     | id                                          |          | A UUID to retry safely: the same id returns the same task.                                                                                                                                                                         |
 
 ```json title="startTask arguments"
 {
@@ -621,18 +624,57 @@ Give an agent a task: creates a plain work item, in progress and assigned to you
 
 Send a steering message to the lead of a session you started, whose agent you own or whose project you are a member of; organization administrators can too. An agent only steers sessions of the person it works for. Pass a memberId from [getAgentSession](/reference/mcp/factory#getagentsession) to reach just that thread if canMessage is true. Send a message to the agent while the agent session is queued, assigned, running or waiting.
 
-| Field            | Type   | Required | Description                                            |
-| ---------------- | ------ | -------- | ------------------------------------------------------ |
-| `memberId`       | string |          | Thread ID of a crew member, listed by getAgentSession. |
-| `organizationId` | string | Yes      | Exact organization id or slug from listOrganizations.  |
-| `sessionId`      | string | Yes      | Agent session id (see listAgentSessions).              |
-| `text`           | string | Yes      | The message to the agent.                              |
+| Field            | Type           | Required | Description                                                                                             |
+| ---------------- | -------------- | -------- | ------------------------------------------------------------------------------------------------------- |
+| `memberId`       | string         |          | Thread ID of a crew member, listed by getAgentSession.                                                  |
+| `organizationId` | string         | Yes      | Exact organization id or slug from listOrganizations.                                                   |
+| `sessionId`      | string         | Yes      | Agent session id (see listAgentSessions).                                                               |
+| `text`           | string         | Yes      | The message to the agent. It may be empty with `files`.                                                 |
+| `files`          | list of string |          | Files the agent gets with your words: ids from uploadAgentFile. Only for agents that work on a machine. |
 
 ```json title="sendAgentSessionMessage arguments"
 {
   "organizationId": "acme",
   "sessionId": "09724085-1664-4183-a554-bacab2816579",
   "text": "text"
+}
+```
+
+### `uploadAgentFile`
+
+**Attach a file for an agent.** Command · no retry key: read before repeating
+
+Upload a file to give an agent with your words: pass its id in `files` of [startAgentSession](/reference/mcp/factory#startagentsession), [startTask](/reference/mcp/factory#starttask), [sendAgentSessionMessage](/reference/mcp/factory#sendagentsessionmessage) or [continueAgentSession](/reference/mcp/factory#continueagentsession). Until then only you have it, and after a day it is deleted. Up to 10 MB a file; 10 files and 20 MB at once. The agent finds it on its machine, outside the repository.
+
+| Field            | Type   | Required | Description                                           |
+| ---------------- | ------ | -------- | ----------------------------------------------------- |
+| `organizationId` | string | Yes      | Exact organization id or slug from listOrganizations. |
+| `name`           | string | Yes      | The file's name.                                      |
+| `contentBase64`  | string | Yes      | The file's bytes, base64.                             |
+
+```json title="uploadAgentFile arguments"
+{
+  "organizationId": "acme",
+  "name": "payments",
+  "contentBase64": "contentBase64"
+}
+```
+
+### `removeAgentFile`
+
+**Remove an attached file.** Command · safe to repeat · destructive
+
+Delete a file you uploaded with [uploadAgentFile](/reference/mcp/factory#uploadagentfile) and did not send yet. What an agent already got stays with its session.
+
+| Field            | Type   | Required | Description                                           |
+| ---------------- | ------ | -------- | ----------------------------------------------------- |
+| `organizationId` | string | Yes      | Exact organization id or slug from listOrganizations. |
+| `fileId`         | string | Yes      |                                                       |
+
+```json title="removeAgentFile arguments"
+{
+  "organizationId": "acme",
+  "fileId": "b914340e-db22-43b0-a8d4-903bc9f20556"
 }
 ```
 
@@ -705,6 +747,8 @@ Ask for more work after a session completed: a new session for the same agent, w
 | `organizationId` | string                                      | Yes      | Exact organization id or slug from listOrganizations.                                                                                           |
 | `sessionId`      | string                                      | Yes      | Agent session id (see listAgentSessions).                                                                                                       |
 | `text`           | string                                      | Yes      | What the agent should do next.                                                                                                                  |
+| `model`          | object or null                              |          | Another model for the new session, as in startAgentSession. Null: the agent's own. Omitted: the model of the earlier session.                   |
+| `files`          | list of string                              |          | Files the agent gets with your words: ids from uploadAgentFile. Only for agents that work on a machine.                                         |
 | `mutationId`     | id                                          |          | Idempotency key. Retrying with the same value returns the same session.                                                                         |
 
 ```json title="continueAgentSession arguments"

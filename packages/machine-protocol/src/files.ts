@@ -11,6 +11,10 @@ export const MAX_START_FILES = 20 * 2 ** 20;
 /** What agents hand to one job, of that. */
 export const MAX_AGENT_FILES = 25 * 2 ** 20;
 export const MOST_AGENT_FILES = 50;
+/** What people send to one job, and what one person may have waiting to be sent. */
+export const MAX_PEOPLE_FILES = MAX_JOB_FILES - MAX_AGENT_FILES;
+export const MOST_PEOPLE_FILES = 50;
+export const MOST_MESSAGE_FILES = 10;
 
 /** What a browser may show. Anything else is only downloaded: it could be a page. */
 const images: Record<string, string> = {
@@ -39,4 +43,20 @@ export const fileLinks = () =>
     `\\[([\\p{L}\\p{N}_][\\p{L}\\p{N}._-]{0,99})\\]\\(/api/factory/sessions/([\\w-]+)/files/([\\w-]+)\\)`,
     "gu",
   );
+/** A person's words and, apart, the files `withFiles` put behind them. */
+export function splitFiles(text: string) {
+  const links = fileLinks();
+  const files: { id: string; jobId: string; name: string }[] = [];
+  const lines = text.trimEnd().split("\n");
+  for (let line = lines.at(-1); line !== undefined; line = lines.at(-1)) {
+    links.lastIndex = 0;
+    const [link, name, jobId, id] = links.exec(line) ?? [];
+    if (!link || link !== line) break;
+    files.unshift({ id: id!, jobId: jobId!, name: name! });
+    lines.pop();
+  }
+  return { text: lines.join("\n").trimEnd(), files };
+}
+export const withFiles = (text: string, links: string) =>
+  [text, links].filter(Boolean).join("\n\n");
 export type JobFile = { id: string; name: string };

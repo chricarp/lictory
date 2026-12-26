@@ -494,7 +494,7 @@ void test("a machine that cannot do the job gives it back", async () => {
   assert.notEqual(a.running.problem, null);
 });
 
-void test("files of a message are in the sandbox before the agent starts, and only this job's", async () => {
+void test("files of a message are in the sandbox before the agent starts, and only those Lictory gives this job", async () => {
   const picture = Buffer.from([0x89, 0, 255, 10]);
   const asked: string[] = [];
   let found: Buffer | null = null;
@@ -503,6 +503,7 @@ void test("files of a message are in the sandbox before the agent starts, and on
     lictory: {
       file: async (id) => {
         asked.push(id);
+        if (id === "fil2") throw new LictoryError("invalid", "Not here.");
         return picture;
       },
     },
@@ -524,7 +525,36 @@ void test("files of a message are in the sandbox before the agent starts, and on
   });
   await a.running.run();
   assert.deepEqual(found, picture);
-  assert.deepEqual(asked, ["fil1"]);
+  assert.deepEqual(asked, ["fil1", "fil2"]);
+});
+
+void test("pictures go with the words only to a model that reads them", async () => {
+  const png = Buffer.concat([
+    Buffer.from("89504e470d0a1a0a", "hex"),
+    Buffer.alloc(8),
+  ]);
+  for (const pictures of [true, false]) {
+    let seen: Parameters<Engine["start"]> | undefined;
+    quietAgent(async (...given) => {
+      seen = given;
+      throw new Error("Started.");
+    });
+    const a = attempt({
+      profile: { pictures },
+      prompt: ["screen.png", "notes.txt"]
+        .map((name) => fileLink("job1", { id: name.slice(0, 3), name }))
+        .join("\n"),
+      lictory: {
+        file: async (id) => (id === "scr" ? png : Buffer.from("Notes.")),
+      },
+    });
+    await a.running.run();
+    matches(seen![1], /files\/scr\/screen\.png[^]*files\/not\/notes\.txt/);
+    assert.deepEqual(
+      seen![5]!.map((p) => [p.name, p.type]),
+      pictures ? [["screen.png", "image/png"]] : [],
+    );
+  }
 });
 
 void test("what the agent hands over is kept once, without a secret, a link or what is too large", async () => {

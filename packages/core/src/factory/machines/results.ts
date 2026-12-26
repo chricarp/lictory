@@ -1,4 +1,4 @@
-import { and, asc, eq } from "drizzle-orm";
+import { and, asc, eq, isNull } from "drizzle-orm";
 import { agentSession } from "@lictory/core/contracts/state-machines";
 import * as s from "@lictory/core/db/schema";
 import { DomainError } from "@lictory/core/domain/errors";
@@ -50,6 +50,7 @@ export async function sessionResult(
         and(
           eq(s.sessionFile.organizationId, session.organizationId),
           eq(s.sessionFile.sessionId, session.id),
+          isNull(s.sessionFile.uploadedById),
         ),
       )
       .orderBy(asc(s.sessionFile.createdAt)),

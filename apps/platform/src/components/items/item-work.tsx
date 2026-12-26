@@ -547,7 +547,7 @@ function NextAction({
               onClose={() => setStarting(false)}
               workItemId={item.id}
               agentId={session?.agentId}
-              prompt={session?.prompt}
+              again={session ?? undefined}
             />
           )}
         </>

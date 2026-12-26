@@ -7,6 +7,7 @@ import type { z } from "zod";
 import { agentSession } from "@lictory/core/contracts/state-machines";
 import { requireStep } from "@lictory/core/domain/errors";
 import type { Database } from "@lictory/core/domain/service";
+import { asChosen } from "@lictory/core/factory/chosen-model";
 import {
   endAttempt,
   messagesAfter,
@@ -137,7 +138,11 @@ export async function finished(
         );
       const blamed =
         input.neverBegan &&
-        (await blameVersion(tx, held, (await agentOf(tx, session)).harness));
+        (await blameVersion(
+          tx,
+          held,
+          asChosen(await agentOf(tx, session), session).harness,
+        ));
       if (blamed)
         return giveBack(
           tx,
@@ -337,7 +342,11 @@ export const released = (
         input.neverBegan &&
         !held.trouble &&
         !(input.cause && passes(input.cause)) &&
-        (await blameVersion(tx, held, (await agentOf(tx, session)).harness));
+        (await blameVersion(
+          tx,
+          held,
+          asChosen(await agentOf(tx, session), session).harness,
+        ));
       await giveBack(
         tx,
         session,

@@ -2,6 +2,7 @@ import { createHash, randomBytes, timingSafeEqual } from "node:crypto";
 import { and, asc, eq, gt, inArray, isNull, sql } from "drizzle-orm";
 import { organization } from "@lictory/core/db/auth-schema";
 import * as s from "@lictory/core/db/schema";
+import { sessionHarness } from "@lictory/core/factory/chosen-model";
 import { recordAuditEvent } from "@lictory/core/domain/audit";
 import { DomainError, partOffError } from "@lictory/core/domain/errors";
 import {
@@ -475,9 +476,10 @@ export async function ensureHostedRunner(db: Database, organizationId: string) {
   );
 }
 
-export function runs(runner: RunnerRow, as: "a" | "agent") {
+// For a query over `agent_session` and `agent`.
+export function runs(runner: RunnerRow) {
   const known = harnessIds.filter((id) =>
     runner.harnesses.some((h) => h.id === id),
   );
-  return sql`(${sql.raw(`"${as}"."harness"`)} = any(${sql.param(known)}::text[]))`;
+  return sql`(${sessionHarness} = any(${sql.param(known)}::text[]))`;
 }

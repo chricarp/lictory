@@ -41,6 +41,7 @@ export async function startSessionOnItem(
       { userId: actor.userId, agent: actor.agentScope ?? null },
       input,
       (event) => events.push(event),
+      { onItem: true },
     );
     if (
       !session.readOnly &&

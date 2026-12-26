@@ -73,7 +73,9 @@ export const guest = z.object({
     .optional(),
   connectionId: z.string().min(1).max(100).optional(),
 });
-export type CrewChoice = string | z.infer<typeof guest>;
+/** A model with the coding tool that speaks to it: a guest's, or a person's choice for one task. */
+export type ModelChoice = z.infer<typeof guest>;
+export type CrewChoice = string | ModelChoice;
 export const memberId = z.string().min(1).max(500);
 export const sessionAgent = z.object({
   id: memberId,

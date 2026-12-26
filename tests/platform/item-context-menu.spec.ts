@@ -242,8 +242,8 @@ test("item menu: Start agent… opens the shell's session dialog with the item's
     .getByRole("menuitem", { name: "Start agent…" })
     .click();
   const dialog = page.getByRole("dialog", { name: "Start agent" });
-  await expect(dialog.getByLabel("What should it do?")).toHaveValue(
-    "Work on IMA-1: Add idempotency header.",
+  await expect(dialog.getByRole("region", { name: "Task" })).toContainText(
+    "IMA-1Add idempotency header",
   );
   await expect(page).toHaveURL(/\/items$/);
   await dialog.getByRole("button", { name: "Cancel" }).click();

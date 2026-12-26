@@ -1,3 +1,4 @@
+import { isDeepStrictEqual } from "node:util";
 import {
   and,
   asc,
@@ -16,6 +17,7 @@ import { DomainError, requireStep } from "@lictory/core/domain/errors";
 import { agentsMayWork } from "@lictory/core/domain/parts";
 import type { Database, Tx } from "@lictory/core/domain/service";
 import { steeringText } from "@lictory/core/factory/agents";
+import { asChosen, sessionHarness } from "@lictory/core/factory/chosen-model";
 import {
   SLOT_STATUSES,
   waitEntity,
@@ -134,7 +136,7 @@ const takes = (by: Machine) =>
     eq(q.status, "queued"),
     agentsMayWork(by.organizationId),
     eq(s.agent.kind, "runner"),
-    runs(by, "agent"),
+    runs(by),
     isNull(s.agent.archivedAt),
     or(isNull(q.requestedRunnerId), eq(q.requestedRunnerId, by.id)),
     by.ownerId ? eq(s.agent.ownerId, by.ownerId) : undefined,
@@ -207,7 +209,7 @@ export async function claim(
     .where(own(s.runner, by.organizationId, by.id))) as Machine[];
   if (!self || !accepts(self)) return null;
   if ((await liveOn(db, self)) >= self.report.slots) return null;
-  const queue: Queued[] = await db
+  const queued: Queued[] = await db
     .select({
       id: q.id,
       organizationId: q.organizationId,
@@ -221,6 +223,7 @@ export async function claim(
       readOnly: q.readOnly,
       way: q.way,
       crew: q.crew,
+      chosenModel: q.chosenModel,
       steeredBy: q.steeredBy,
       waitingFor: q.waitingFor,
       byPerson: sql<boolean>`${q.startedByPolicy} is null and ${q.startedByResponsibility} is null`,
@@ -240,6 +243,7 @@ export async function claim(
     .innerJoin(s.agent, own(s.agent, q.organizationId, q.agentId))
     .where(and(takes(self), isDue, free, agentHasRoom(by.organizationId)))
     .orderBy(...urgency);
+  const queue = queued.map((n) => asChosen(n, n));
   // Sessions that differ in nothing the reason depends on wait together.
   const hold = async (wait: Wait, same: (other: Queued) => boolean) => {
     const all = queue.filter((n) => n.nextReason !== "publish" && same(n));
@@ -306,7 +310,8 @@ export async function claim(
         if (
           n.nextReason !== "publish" &&
           n.agentId === next.agentId &&
-          n.requestedById === next.requestedById
+          n.requestedById === next.requestedById &&
+          isDeepStrictEqual(n.chosenModel, next.chosenModel)
         )
           seen.add(n.id);
       }
@@ -342,12 +347,13 @@ async function take(
   requireStep(agentSession, session.status, "assign");
   // Claims of one agent's sessions take turns here, so machines never exceed
   // its limit together.
-  const [agent] = await tx
+  const [its] = await tx
     .select()
     .from(s.agent)
     .where(own(s.agent, by.organizationId, session.agentId))
     .for("no key update");
-  if (!agent || agent.archivedAt) return {};
+  if (!its || its.archivedAt) return {};
+  const agent = asChosen(its, session);
   const [working] = await tx
     .select({ n: count() })
     .from(q)
@@ -438,6 +444,7 @@ type Queued = Pick<
   | "readOnly"
   | "way"
   | "crew"
+  | "chosenModel"
   | "steeredBy"
   | "waitingFor"
 > &
@@ -465,6 +472,7 @@ const likeOf = (n: Queued) =>
         n.requestedById,
         n.way,
         n.crew,
+        n.chosenModel,
         n.steeredBy,
         n.byPerson,
       ]);
@@ -525,6 +533,7 @@ async function waits(
       tx,
       session.organizationId,
       sql`agent_id = ${session.agentId} and requested_by_id = ${session.requestedById}
+        and chosen_model is not distinct from ${session.chosenModel && JSON.stringify(session.chosenModel)}::jsonb
         and (requested_runner_id is null or requested_runner_id = ${by.id}) and next_reason <> 'publish'
         and waiting_for->>'text' is distinct from ${waitingFor.text}
         and (coalesce(waiting_for->>'runnerId','') in ('',${by.id}) or (waiting_for->>'at')::timestamptz < now() - make_interval(secs => ${REASON_MS / 1000}))`,
@@ -979,6 +988,7 @@ async function assign(
       ...modelProfile(access),
       name: agent.name,
       way: session.way,
+      ...(access?.pictures && { pictures: true }),
       helpers,
       disabled,
       missing,
@@ -1000,7 +1010,7 @@ async function assign(
 export const waitingWork = (tx: Tx, organizationId: string) =>
   tx
     .select({
-      harness: s.agent.harness,
+      harness: sessionHarness,
       ownerId: s.agent.ownerId,
       requestedRunnerId: q.requestedRunnerId,
       waitingFor: q.waitingFor,

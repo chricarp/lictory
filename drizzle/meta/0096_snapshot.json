@@ -1,5 +1,5 @@
 {
-  "id": "595f0977-2f4c-4594-8a41-99a82820cb8d",
+  "id": "d04db1ae-968d-412a-bad4-72199f6ebf2d",
   "prevId": "8a513b8c-4001-4be6-82fa-8bd548461bc3",
   "version": "7",
   "dialect": "postgresql",
@@ -3468,13 +3468,6 @@
           "primaryKey": false,
           "notNull": true,
           "default": "'member'"
-        },
-        "terminal_access": {
-          "name": "terminal_access",
-          "type": "boolean",
-          "primaryKey": false,
-          "notNull": true,
-          "default": false
         },
         "created_at": {
           "name": "created_at",
@@ -16541,6 +16534,12 @@
           "primaryKey": false,
           "notNull": true
         },
+        "chosen_model": {
+          "name": "chosen_model",
+          "type": "jsonb",
+          "primaryKey": false,
+          "notNull": false
+        },
         "context": {
           "name": "context",
           "type": "text",
@@ -19854,7 +19853,13 @@
           "name": "session_id",
           "type": "text",
           "primaryKey": false,
-          "notNull": true
+          "notNull": false
+        },
+        "uploaded_by_id": {
+          "name": "uploaded_by_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
         },
         "name": {
           "name": "name",
@@ -19912,6 +19917,35 @@
             }
           ],
           "isUnique": true,
+          "where": "\"session_file\".\"uploaded_by_id\" is null",
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        },
+        "session_file_unsent_idx": {
+          "name": "session_file_unsent_idx",
+          "columns": [
+            {
+              "expression": "organization_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "uploaded_by_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "created_at",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "where": "\"session_file\".\"session_id\" is null",
           "concurrently": false,
           "method": "btree",
           "with": {}
@@ -19935,12 +19969,26 @@
           "columnsTo": ["id"],
           "onDelete": "cascade",
           "onUpdate": "no action"
+        },
+        "session_file_uploaded_by_id_user_id_fk": {
+          "name": "session_file_uploaded_by_id_user_id_fk",
+          "tableFrom": "session_file",
+          "tableTo": "user",
+          "columnsFrom": ["uploaded_by_id"],
+          "columnsTo": ["id"],
+          "onDelete": "no action",
+          "onUpdate": "no action"
         }
       },
       "compositePrimaryKeys": {},
       "uniqueConstraints": {},
       "policies": {},
-      "checkConstraints": {},
+      "checkConstraints": {
+        "session_file_owner": {
+          "name": "session_file_owner",
+          "value": "\"session_file\".\"session_id\" is not null or \"session_file\".\"uploaded_by_id\" is not null"
+        }
+      },
       "isRLSEnabled": false
     },
     "public.session_work": {

@@ -8,6 +8,7 @@ import {
   Cpu,
   Pencil,
   Plus,
+  TriangleAlert,
   Users,
   X,
 } from "lucide-react";
@@ -18,6 +19,7 @@ import {
   MAX_CREW,
   ways,
   type CrewChoice,
+  type ModelChoice,
   type Way,
 } from "@lictory/machine-protocol/events";
 import { codingTools } from "@lictory/machine-protocol/profiles";
@@ -25,13 +27,11 @@ import { Button } from "@lictory/ui/button";
 import { Dialog } from "@lictory/ui/dialog";
 import { Picker, Popover, type PickerOption } from "@lictory/ui/popover";
 import { AgentAvatar } from "@lictory/platform/components/identity/actor";
-import {
-  Field,
-  useSettingsQuery,
-} from "@lictory/platform/components/settings/factory-fields";
+import { Field } from "@lictory/platform/components/settings/factory-fields";
 import { Panel } from "@lictory/platform/components/shell/panel";
 import { useWorkspace } from "@lictory/platform/components/workspace/provider";
 import { machineTools, modelLabels } from "./agent-model";
+import { offerOf, usableConnections, type ModelOffer } from "./model-choices";
 import { useFactoryDirectory } from "./store";
 
 export type Plan = { way: Way; crew: CrewChoice[] };
@@ -113,21 +113,21 @@ function How({ plan, onChange }: { plan: Plan; onChange: (way: Way) => void }) {
   );
 }
 
-type Option = PickerOption<string> & { choice: CrewChoice };
+// The model connections, read once for the crew and the lead's own model.
+export type Connections = {
+  data?: { connections: ModelConnectionView[] };
+  error?: string;
+};
+export type Option = PickerOption<string> & { choice: CrewChoice };
 const keyOf = (choice: CrewChoice) => JSON.stringify(choice);
 export function useCrewOptions(
   lead: AgentEntity | undefined,
   plan: Plan,
   projectId?: string,
-  models = false,
+  query?: Connections,
 ) {
   const { agents } = useFactoryDirectory();
   const { userId } = useWorkspace();
-  const query = useSettingsQuery<{ connections: ModelConnectionView[] }>(
-    "listModelConnections",
-    {},
-    models,
-  );
   const options: Option[] = agents
     .filter(
       (a) =>
@@ -148,43 +148,118 @@ export function useCrewOptions(
       hint: a.model ?? a.role ?? undefined,
       icon: <AgentAvatar agent={a} size={16} />,
     }));
-  if (models)
-    for (const c of query.data?.connections ?? []) {
-      if (!c.enabled || !c.provider || (c.owner && c.owner.id !== userId))
-        continue;
-      for (const tool of c.compatibleTools)
-        for (const model of c.provider === "plan"
-          ? [{ id: "", label: c.name }]
-          : c.models) {
-          const choice = {
-            codingTool: tool,
-            model: model.id,
-            connectionId: c.id,
-          };
-          options.push({
-            choice,
-            value: keyOf(choice),
-            label: model.label ?? model.id,
-            hint: `${codingTools[tool].label} · ${c.provider === "plan" ? "Enter a model" : c.name}`,
-            keywords: model.id,
-            icon: <Cpu aria-hidden className="size-3.5" />,
-          });
-        }
-    }
+  for (const c of usableConnections(query?.data?.connections ?? [], userId))
+    for (const tool of c.compatibleTools)
+      for (const model of c.provider === "plan"
+        ? [{ id: "", label: c.name }]
+        : c.models) {
+        const choice = {
+          codingTool: tool,
+          model: model.id,
+          connectionId: c.id,
+        };
+        options.push({
+          choice,
+          value: keyOf(choice),
+          label: model.label ?? model.id,
+          hint: `${codingTools[tool].label} · ${c.provider === "plan" ? "Enter a model" : c.name}`,
+          keywords: model.id,
+          icon: <Cpu aria-hidden className="size-3.5" />,
+        });
+      }
   const chosen = new Set(plan.crew.map(keyOf));
-  return { options: options.filter((o) => !chosen.has(o.value)), query };
+  return options.filter((o) => !chosen.has(o.value));
 }
 
-// A coding plan has no model catalog. Ask for the model before adding it.
+const DEFAULT_MODEL = "";
+
+// The model for this work: the agent's own unless the person picks another
+// one that is available to them, listed by whose it is.
+export function ModelPick({
+  value,
+  own,
+  offers,
+  loading,
+  onChange,
+}: {
+  // Null: the agent's own.
+  value: ModelChoice | null;
+  own: { label: string | null; problem?: string };
+  offers: ModelOffer[];
+  loading: boolean;
+  onChange: (choice: ModelChoice | null) => void;
+}) {
+  const offer = value ? offerOf(offers, value) : undefined;
+  const ownName = `Agent’s default${own.label ? ` · ${own.label}` : ""}`;
+  // A plan lists no models: the one the person named.
+  const chosen = value && (offer?.choice.model ? offer.label : value.model);
+  return (
+    <Popover
+      className="max-w-[calc(100vw-1rem)]"
+      width={322}
+      trigger={(props) => (
+        <Button
+          {...props}
+          type="button"
+          variant="secondary"
+          size="sm"
+          className="max-w-full"
+          aria-label={`Model: ${chosen ?? ownName}`}
+        >
+          <span className="text-muted-foreground">Model</span>
+          <span className="truncate">{chosen ?? own.label ?? "Default"}</span>
+          {!value && own.problem && (
+            <TriangleAlert aria-hidden className="size-3 text-warning" />
+          )}
+          <ChevronDown aria-hidden className="size-3" />
+        </Button>
+      )}
+    >
+      <Picker
+        value={value ? keyOf(offer?.choice ?? value) : DEFAULT_MODEL}
+        placeholder="Search models"
+        loading={loading}
+        options={[
+          {
+            value: DEFAULT_MODEL,
+            label: ownName,
+            hint: own.problem && "Unavailable",
+          },
+          ...offers.map((o) => ({
+            value: keyOf(o.choice),
+            label: o.label,
+            keywords: o.choice.model,
+            hint: o.otherTool
+              ? `with ${codingTools[o.choice.codingTool].label}`
+              : undefined,
+            group: o.connection.owner
+              ? `${o.connection.name} (yours)`
+              : o.connection.name,
+          })),
+        ]}
+        onSelect={(picked) =>
+          onChange(
+            offers.find((o) => keyOf(o.choice) === picked)?.choice ?? null,
+          )
+        }
+      />
+    </Popover>
+  );
+}
+
+// A coding plan has no model catalog. Ask for the model before using it.
 export function PlanModel({
   draft,
   crew,
+  action,
   onAdd,
   onClose,
 }: {
-  draft: Exclude<CrewChoice, string>;
+  draft: ModelChoice;
+  // Already chosen.
   crew: CrewChoice[];
-  onAdd: (choice: CrewChoice) => void;
+  action: string;
+  onAdd: (choice: ModelChoice) => void;
   onClose: () => void;
 }) {
   const [value, setValue] = useState("");
@@ -204,7 +279,7 @@ export function PlanModel({
             disabled={!choice.model || duplicate}
             onClick={() => onAdd(choice)}
           >
-            Add to crew
+            {action}
           </Button>
         </>
       }
@@ -296,7 +371,9 @@ export function TaskHow({
   plan: Plan;
   onChange: (plan: Plan) => void;
   add: (choice: CrewChoice) => void;
-} & ReturnType<typeof useCrewOptions>) {
+  options: Option[];
+  query: Connections;
+}) {
   const modelLabel = modelLabels(query.data?.connections);
   return (
     <>
@@ -438,7 +515,7 @@ function EditCrew({
   const [crew, setCrew] = useState(agent.crew ?? []);
   const [way, setWay] = useState(agent.way ?? "solo");
   const plan = { way, crew };
-  const { options } = useCrewOptions(agent, plan);
+  const options = useCrewOptions(agent, plan);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string>();
   const problem = missingCrew(plan)?.replace(" or model", "");

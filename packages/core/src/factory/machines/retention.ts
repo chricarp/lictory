@@ -46,6 +46,18 @@ async function expireKeys(tx: Tx, organizationId: string) {
   return ids.length;
 }
 
+// What people attached and never sent.
+const expireUnsent = (tx: Tx, organizationId: string) =>
+  tx
+    .delete(s.sessionFile)
+    .where(
+      and(
+        eq(s.sessionFile.organizationId, organizationId),
+        isNull(s.sessionFile.sessionId),
+        lt(s.sessionFile.createdAt, sql`now() - interval '1 day'`),
+      ),
+    );
+
 async function expireArchives(tx: Tx, organizationId: string) {
   const old = sql`now() - interval '180 days'`;
   const done = and(
@@ -205,6 +217,7 @@ export async function expireMachineData(db: Database) {
       const removed = await db.transaction(async (tx) => {
         // A continuation can start between selecting and deleting its parent's files.
         await lock(tx, id);
+        await expireUnsent(tx, id);
         return {
           leases: await expireKeys(tx, id),
           ...(await expireArchives(tx, id)),

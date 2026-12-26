@@ -217,7 +217,7 @@ export const browserOperations: readonly BrowserOperation[] = [
   },
   {
     name: "downloadSessionFile",
-    title: "Download a file an agent handed over",
+    title: "Download a file of an agent session",
     reason: "export",
     where: "The session → Files",
     routes: ["GET /api/factory/sessions/:id/files/:fileId"],

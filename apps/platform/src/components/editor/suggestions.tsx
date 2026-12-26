@@ -120,12 +120,12 @@ export function suggestionExtension(
     char: string;
     allowSpaces?: boolean;
     title: string;
-    empty: string;
+    empty: string | (() => string);
     store: MenuStore;
     items: (query: string) => MenuItem[];
   },
 ) {
-  const { store } = options;
+  const { store, empty } = options;
   return Extension.create({
     name,
     addProseMirrorPlugins() {
@@ -143,7 +143,7 @@ export function suggestionExtension(
               store.attach(props.editor);
               store.set({
                 title: options.title,
-                empty: options.empty,
+                empty: typeof empty === "string" ? empty : empty(),
                 items: props.items,
                 index: 0,
                 rect: props.clientRect?.() ?? null,
@@ -153,7 +153,7 @@ export function suggestionExtension(
             onUpdate: (props) =>
               store.set({
                 title: options.title,
-                empty: options.empty,
+                empty: typeof empty === "string" ? empty : empty(),
                 items: props.items,
                 index: 0,
                 rect: props.clientRect?.() ?? null,

@@ -19,14 +19,22 @@ import {
   sessionOf,
 } from "@lictory/core/factory/machines/machines.test-helper";
 import type { NodeEvent } from "@lictory/machine-protocol/events";
+import type { CodingTool } from "@lictory/machine-protocol/profiles";
 import type { Assignment } from "@lictory/machine-protocol/protocol";
 import { withDb, type Seeded } from "./seed";
 
 // Drive the machine side of a browser conversation through the same operations
 // as the HTTP routes. Each step opens its own database connection.
-export async function machineFor(seeded: Seeded, codeHost = false) {
+export async function machineFor(
+  seeded: Seeded,
+  codeHost = false,
+  tools: CodingTool[] = [],
+) {
   const machine = await withDb((db) =>
-    connectMachine(db, seeded.organizationId, seeded.owner.id, { codeHost }),
+    connectMachine(db, seeded.organizationId, seeded.owner.id, {
+      codeHost,
+      tools,
+    }),
   );
   const step = <T>(fn: Parameters<typeof withDb<T>>[0]) =>
     withDb(async (db) => {

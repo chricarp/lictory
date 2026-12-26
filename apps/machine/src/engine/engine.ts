@@ -18,6 +18,7 @@ import { EngineClient, EngineRefused } from "@lictory/machine/engine/client";
 import { harnessSetup, type Setup } from "@lictory/machine/engine/harness";
 import { Members, type Thread } from "@lictory/machine/engine/members";
 import { busy } from "@lictory/machine/engine/leftovers";
+import type { Picture } from "@lictory/machine/engine/pictures";
 import {
   packSession,
   unpackSession,
@@ -87,7 +88,11 @@ const ended = (exit: Exit, output: string) => {
 };
 
 /** Agents' conversations from an earlier attempt, and what to say to go on with them. */
-export type Kept = { archive: Buffer; prompt: string };
+export type Kept = {
+  archive: Buffer;
+  prompt: string;
+  pictures?: Picture[];
+};
 /** A turn that ends in failure this soon after them did not get far with them. */
 const RESUMED_MS = 120_000;
 /** The same for every attempt of a job, so its conversations can go on. */
@@ -350,6 +355,7 @@ export class Engine {
     shared: Record<string, string>,
     signal: AbortSignal,
     kept: Kept | null = null,
+    pictures: Picture[] = [],
   ) {
     const { paths, engine } = this.#sandbox;
     const reach = <A extends AssignedAgent>(agent: A): A => ({
@@ -497,7 +503,11 @@ export class Engine {
         workspaceStrategy: { type: "root" },
         initialMessage: {
           text: [prompt, setup.briefing].filter(Boolean).join("\n\n"),
-          attachments: [],
+          attachments: await this.#attach(
+            this.#threadId,
+            randomUUID(),
+            pictures,
+          ),
         },
       });
       this.#read(this.#threadId);
@@ -557,6 +567,8 @@ export class Engine {
         [kept.prompt, setup.briefing].filter(Boolean).join("\n\n"),
         `lictory:${work.attemptId}:start`,
         { modelSelection },
+        undefined,
+        kept.pictures,
       );
       this.#about = about;
     } catch {
@@ -823,12 +835,38 @@ export class Engine {
     }
   }
 
+  /** Pictures as the engine names them. Without them the text still says where the files are. */
+  async #attach(threadId: string, messageId: string, pictures: Picture[]) {
+    if (!pictures.length) return [];
+    try {
+      const { attachments } = (await this.#client!.call(
+        "assets.persistChatAttachments",
+        {
+          threadId,
+          messageId,
+          attachments: pictures.map(({ name, type, content }) => ({
+            type: "image",
+            name,
+            mimeType: type,
+            sizeBytes: content.length,
+            dataUrl: `data:${type};base64,${content.toString("base64")}`,
+          })),
+        },
+      )) as { attachments: unknown[] };
+      return attachments;
+    } catch (error) {
+      if (!(error instanceof EngineRefused)) throw error;
+      return [];
+    }
+  }
+
   /** Reaches a working agent in its turn when the harness can, and starts the next turn otherwise. */
   async message(
     text: string,
     id: string = randomUUID(),
     more: object = {},
     memberId?: string,
+    pictures: Picture[] = [],
   ): Promise<void> {
     const thread = this.#threads.get(memberId ?? this.#threadId);
     if (
@@ -845,12 +883,14 @@ export class Engine {
         after: lastRun?.ordinal ?? 0,
         until: performance.now() + 15_000,
       });
+    const messageId = `${id}:message`;
+    const attachments = await this.#attach(thread.id, messageId, pictures);
     await this.#command(thread.id, {
       type: "message.dispatch",
       commandId: id,
-      messageId: `${id}:message`,
+      messageId,
       text,
-      attachments: [],
+      attachments,
       dispatchMode:
         memberId && activeRun?.status === "running" && thread.steer
           ? { type: "steer_active", targetRunId: activeRun.id }

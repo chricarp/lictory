@@ -16,6 +16,7 @@ import { platformUrl } from "@lictory/core/lib/auth-base-url";
 import type { Wait } from "@lictory/machine-protocol/causes";
 import {
   pastGateway,
+  type CodingTool,
   type ModelWire,
 } from "@lictory/machine-protocol/profiles";
 
@@ -48,9 +49,23 @@ export type ModelAccess =
       wires: ModelWire[];
       hostsLimited: boolean;
       model: string;
+      pictures: boolean;
     }
   // With the plan its machine is signed in to; no call passes Lictory.
-  | { signIn: { connectionId: string; serial: string }; model: string | null };
+  | {
+      signIn: { connectionId: string; serial: string };
+      model: string | null;
+      pictures: boolean;
+    };
+
+// A model that reads no pictures refuses the whole turn, and every one after
+// it. Only these vendors' own models are known to read them; any other agent
+// gets a picture as a file.
+const pictures = ({ provider }: ConnectionRow, tool: CodingTool) =>
+  (provider === "anthropic" ||
+    provider === "openai" ||
+    pastGateway(provider)) &&
+  (tool === "claude" || tool === "codex");
 
 export const GATEWAY_KEY = "lictorymodel_";
 export const GATEWAY_PATH = "/api/machine/model";
@@ -119,7 +134,7 @@ export async function grantModelAccess(
     requestedById,
   );
   if ("problem" in choice) return setup(choice.problem);
-  const { connection, wire, model } = choice;
+  const { connection, tool, wire, model } = choice;
   if (
     (input.mixedOwners ||
       (connection.ownerId &&
@@ -191,6 +206,7 @@ export async function grantModelAccess(
     return {
       signIn: { connectionId: connection.id, serial: taken.serial },
       model,
+      pictures: pictures(connection, tool),
     };
   }
   const key = `${GATEWAY_KEY}${randomBytes(32).toString("base64url")}`;
@@ -212,6 +228,7 @@ export async function grantModelAccess(
     wires: [wire!],
     hostsLimited,
     model: model!,
+    pictures: pictures(connection, tool),
   };
 }
 

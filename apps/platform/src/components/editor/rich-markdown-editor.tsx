@@ -234,6 +234,8 @@ const RichMarkdownEditor = forwardRef<
     className,
     containerClassName,
     references = true,
+    moreReferences,
+    atMenu,
     ...aria
   },
   ref,
@@ -268,6 +270,8 @@ const RichMarkdownEditor = forwardRef<
     mentions,
     resolver,
     fileContext,
+    moreReferences,
+    atMenu,
     placeholder: placeholderText,
   });
   useEffect(() => {
@@ -280,6 +284,8 @@ const RichMarkdownEditor = forwardRef<
       mentions,
       resolver,
       fileContext,
+      moreReferences,
+      atMenu,
       placeholder: placeholderText,
     };
   });
@@ -328,6 +334,7 @@ const RichMarkdownEditor = forwardRef<
         (entry): entry is [string, string] => typeof entry[1] === "string",
       ),
     ),
+    ...(autoFocus ? { "data-autofocus": "" } : {}),
     "data-markdown-editor": "",
   };
   const attributesKey = JSON.stringify(attributes);
@@ -367,11 +374,24 @@ const RichMarkdownEditor = forwardRef<
           ? [
               suggestionExtension("workItemMenu", {
                 char: "#",
-                title: "Work items",
-                empty: "No matching work items",
+                title: moreReferences ? "Add context" : "Work items",
+                empty: moreReferences
+                  ? "Nothing matches"
+                  : "No matching work items",
                 store: menus.items,
-                items: (query) =>
-                  workItemItems(query, latest.current.resolver.items()),
+                items: (query) => {
+                  const items = workItemItems(
+                    query,
+                    latest.current.resolver.items(),
+                  );
+                  const more = latest.current.moreReferences?.(query);
+                  return more
+                    ? [
+                        ...items.map((i) => ({ ...i, group: "Work items" })),
+                        ...more,
+                      ]
+                    : items;
+                },
               }),
               suggestionExtension("pageMenu", {
                 char: "[[",
@@ -385,7 +405,18 @@ const RichMarkdownEditor = forwardRef<
             ]
           : []),
         // Only fields that mention offer "@"; elsewhere it is just text.
-        ...(hasMentions
+        ...(atMenu
+          ? [
+              suggestionExtension("mentionMenu", {
+                char: "@",
+                title: atMenu.title,
+                empty: () => latest.current.atMenu?.empty() ?? "",
+                store: menus.people,
+                items: (query) => latest.current.atMenu?.items(query) ?? [],
+              }),
+            ]
+          : []),
+        ...(hasMentions && !atMenu
           ? [
               suggestionExtension("mentionMenu", {
                 char: "@",

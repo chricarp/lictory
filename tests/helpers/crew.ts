@@ -29,9 +29,10 @@ export async function crewStory() {
   const reviewer = await seedAgent(w, "Reviewer");
   const machine = await seedMachine(w, "Atlas");
   await seedModels(w);
+  const plan = crypto.randomUUID();
   await withDb((db) =>
     db.insert(s.modelConnection).values({
-      id: crypto.randomUUID(),
+      id: plan,
       organizationId,
       ownerId: owner.id,
       createdById: owner.id,
@@ -40,6 +41,15 @@ export async function crewStory() {
       codingTool: "codex",
       models: [],
       wires: [],
+    }),
+  );
+  await withDb((db) =>
+    db.insert(s.machineSignIn).values({
+      organizationId,
+      connectionId: plan,
+      runnerId: machine.id,
+      serial: crypto.randomUUID(),
+      state: "signed_in",
     }),
   );
   const crew = [builder.id, tester.id, reviewer.id];

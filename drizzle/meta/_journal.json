@@ -677,8 +677,15 @@
     {
       "idx": 96,
       "version": "7",
-      "when": 1798278220838,
-      "tag": "0096_terminal_access",
+      "when": 1798277858037,
+      "tag": "0096_chosen_model_and_files",
+      "breakpoints": true
+    },
+    {
+      "idx": 97,
+      "version": "7",
+      "when": 1798282146651,
+      "tag": "0097_terminal_access",
       "breakpoints": true
     }
   ]

@@ -32,9 +32,12 @@ same field is on **Home** under **What should we build?**.
    the title.
 2. Check the agent, the repository and, if you have several, the project.
    Lictory remembers your last choice.
-3. For [agents working together](/factory/crew), open **How** or type `@`
+3. To use another model this time, open the model beside the agent. **Agent's
+   default** keeps the one the agent is set to. See
+   [a model for one task](/factory/models#choose-a-model-for-one-task).
+4. For [agents working together](/factory/crew), open **How** or type `@`
    to add an agent or model. Leave **One agent** selected to work alone.
-4. Choose **Start** (`Ctrl Enter` / `⌘ Enter`).
+5. Press `Enter` or choose **Start**. `Shift Enter` starts a new line.
 
 The task gets a key (`PAY-12`), is in progress and assigned to you, and opens on
 **Activity**. If something is missing (a machine, a repository, an agent), the
@@ -44,11 +47,27 @@ the task waits and starts when one is.
 You can use your own agents and those shared with the organization. A shared
 agent still acts as its owner.
 
+### Add what the agent should know
+
+Type `#` to point to a work item, a page or a channel. For one thread, paste
+its link. Paste files or pictures, drop them on the field, or choose **Attach
+files**: up to 10 files of 10 MB each, 20 MB together. The agent gets them on
+its machine, beside the repository, so they never end up in the change. A model
+that reads pictures also sees them directly.
+
+What you wrote stays in this browser until you start. **Activity** shows your
+words and files first, as your message.
+
+An agent that works in Lictory takes your words, but no files.
+
 ### Work that already exists
 
 Open the work item and choose **Start agent**, also in its menu on a list or
-the board. You say what to do and choose the repository and base branch. If the item's scope is agreed, it
-moves to In Progress, and is assigned to you when nobody has it.
+the board. The item is the task: the agent reads its description or
+specification. You can start without a word, or add in the field below what is
+not in the item, with files if you like. Agent, model, repository and base
+branch are in the same place. If the item's scope is agreed, it moves to
+In Progress, and is assigned to you when nobody has it.
 
 To talk to an agent without a work item, choose the start button beside it on
 **Agents**, or [mention it in a channel](/channels#ask-an-agent). A coding
@@ -100,15 +119,19 @@ in **Activity**. Lictory sends the saved work without running the agent again.
 
 - **While the agent works**, your message reaches it when its current step ends.
 - **After it finished**, **Ask Forge for more…** continues on the same branch and
-  the same pull request.
+  the same pull request. You can pick another model for it.
+
+Files and `#` work here too. The line above the conversation names the model
+that does the work.
 
 More is in the menu above the conversation:
 
 - **Interrupt, and let me say something** stops the current step. The agent
   keeps its work and waits for you.
 - **Stop** (next to the title) ends the session for good, after you confirm.
-- **Retry** runs a failed or stopped session again, with the messages you sent.
-  **Change the task…** lets you say it differently first.
+- **Retry** runs a failed or stopped session again, with the same model and the
+  messages and files you sent. **Change the task…** lets you say it differently
+  or choose another model first.
 
 The members of the session's project can steer it, and so can the person who
 started it, the agent's owner and organization administrators. Only the person

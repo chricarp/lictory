@@ -179,6 +179,7 @@ void test("an organization runs an agent with nothing but its own connection", a
       key: "",
       wires: ["anthropic-messages"],
       hostsLimited: false,
+      pictures: true,
       model: "big",
     },
   );
@@ -608,6 +609,7 @@ void test("a plan runs where it is signed in, one session at a time, and only it
   const first = await claim(db, shop, agent, adas());
   assert.deepEqual(first.access, {
     signIn: { connectionId: id, serial: "one" },
+    pictures: true,
     model: null,
   });
   assert.deepEqual(await waits(), {

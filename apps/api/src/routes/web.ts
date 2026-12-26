@@ -51,7 +51,7 @@ import {
 } from "@lictory/core/lib/handles-server";
 import { attachmentsAvailable } from "@lictory/core/storage";
 import { readSessionFile } from "@lictory/core/factory/machines/results";
-import { imageType } from "@lictory/machine-protocol/files";
+import { imageType, MAX_FILE } from "@lictory/machine-protocol/files";
 import { emailConfigured } from "@lictory/core/lib/mailer";
 import { MAX_CONTEXT_DOCUMENT_SIZE } from "@lictory/core/intelligence/shared";
 import { PhotoError } from "@lictory/core/profile/image";
@@ -328,7 +328,7 @@ export function webRoutes() {
     }
   });
 
-  // A file an agent handed to its session. Agents wrote it: only a few
+  // A file of a session. Agents and people wrote it: only a few
   // kinds of picture are shown, everything else is downloaded.
   app.get("/api/factory/sessions/:id/files/:fileId", async (c) => {
     try {
@@ -354,6 +354,31 @@ export function webRoutes() {
       return errorResponse(error);
     }
   });
+
+  app.post(
+    "/api/factory/files",
+    limit(MAX_FILE, `Files can be up to ${MAX_FILE / MB} MB each.`),
+    async (c) => {
+      try {
+        return json(
+          await invokeForWeb(
+            c.req.raw,
+            "uploadAgentFile",
+            {
+              organizationId: c.req.query("organizationId"),
+              name: c.req.query("name"),
+              contentBase64: Buffer.from(await c.req.arrayBuffer()).toString(
+                "base64",
+              ),
+            },
+            { write: true },
+          ),
+        );
+      } catch (error) {
+        return errorResponse(error);
+      }
+    },
+  );
 
   // GET ?handle=x checks availability; without it, returns suggestions.
   const signInForHandle = () =>

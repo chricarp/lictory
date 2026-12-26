@@ -444,6 +444,26 @@ hand its conversation to the next agent on the list. A guest uses the lead’s
 budget and its own model, and is named after what it does, never after the
 model. Native subagents belong to the coding tool.
 
+### A person's model, words and files
+
+Without a choice, a session resolves its model from the agent at every claim,
+so a change to the agent takes effect. A person's choice is stored on the
+session instead, with the coding tool it needs, and passes to the sessions that
+retry or continue it. `chosen-model.ts` is the one place that checks it: once
+for the person who chooses, and again at each claim, because the connection can
+have been removed since. There is no fallback. A session that quietly ran on
+another model would spend someone else's money and mislead the reviewer.
+
+The model of a running session cannot change. Its gateway key is issued for one
+attempt and one model, so a change would need a new attempt behind the person's
+back. They can choose again when the finished session continues.
+
+Files are private to the person who uploaded them until they are sent with a
+message. After that they belong to the session and the ones that follow it. A
+machine asks for each file with its lease; the file goes outside the checkout so
+that it cannot be committed. The words refer to files by link only, never with
+their contents.
+
 All of them share the session’s authority, sandbox, clock and one machine
 slot. A question pauses work only when nobody else is working. There is no
 isolation between their credentials. Each gateway key limits the attempt,

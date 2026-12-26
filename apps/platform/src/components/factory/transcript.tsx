@@ -1,4 +1,8 @@
-import { filePath, type JobFile } from "@lictory/machine-protocol/files";
+import {
+  filePath,
+  splitFiles,
+  type JobFile,
+} from "@lictory/machine-protocol/files";
 import { Handoff } from "./crew-rail";
 import { memo, useMemo, type ReactNode } from "react";
 import {
@@ -44,6 +48,7 @@ import {
   briefingLine,
   isBriefing,
 } from "@lictory/platform/components/factory/briefing-summary";
+import { SentFiles } from "@lictory/platform/components/factory/agent-files";
 import { sentBackParts } from "@lictory/platform/components/factory/sent-back";
 import {
   AgentAvatar,
@@ -169,6 +174,43 @@ function Downloads({
   );
 }
 
+// What a person told an agent: their words, the lines of a change they are
+// about, and the files that came with them.
+export function PersonWords({ text }: { text: string }) {
+  const { text: said, files } = splitFiles(text);
+  const { words, lines } = sentBackParts(said);
+  return (
+    <>
+      {words && (
+        <Markdown
+          source={words}
+          answer
+          // Line breaks count, also in words that were not written as Markdown.
+          className="text-[13px] leading-6 [overflow-wrap:anywhere] [&_br]:hidden [&_li]:whitespace-pre-line [&_p]:my-2 [&_p]:whitespace-pre-line"
+        />
+      )}
+      {lines.length > 0 && (
+        <ul
+          aria-label="The lines this is about"
+          className="mt-2 space-y-1.5 border-t pt-2 text-xs leading-5"
+        >
+          {lines.map(({ where, quote }, index) => (
+            <li key={index}>
+              <span className="block wrap-anywhere text-muted-foreground">
+                {where}
+              </span>
+              {quote && (
+                <code className="block font-mono wrap-anywhere">{quote}</code>
+              )}
+            </li>
+          ))}
+        </ul>
+      )}
+      <SentFiles files={files} />
+    </>
+  );
+}
+
 export const TranscriptRow = memo(function TranscriptRow({
   item,
   member,
@@ -227,7 +269,6 @@ export const TranscriptRow = memo(function TranscriptRow({
   switch (event.type) {
     case "user_message": {
       const name = str(data.authorName) || memberName(str(data.authorId));
-      const { words, lines } = sentBackParts(str(data.text));
       return (
         <div className="flex justify-end gap-2 py-1">
           <div className="max-w-[85%] rounded-2xl rounded-tr-md bg-muted px-3.5 py-2">
@@ -235,28 +276,7 @@ export const TranscriptRow = memo(function TranscriptRow({
               {name}
               {str(data.viaAgent) && ` via ${str(data.viaAgent)}`}
             </div>
-            <div className="text-[13px] leading-6 whitespace-pre-wrap">
-              {words}
-            </div>
-            {lines.length > 0 && (
-              <ul
-                aria-label="The lines this is about"
-                className="mt-2 space-y-1.5 border-t pt-2 text-xs leading-5"
-              >
-                {lines.map(({ where, quote }, index) => (
-                  <li key={index}>
-                    <span className="block wrap-anywhere text-muted-foreground">
-                      {where}
-                    </span>
-                    {quote && (
-                      <code className="block font-mono wrap-anywhere">
-                        {quote}
-                      </code>
-                    )}
-                  </li>
-                ))}
-              </ul>
-            )}
+            <PersonWords text={str(data.text)} />
           </div>
           <PersonAvatar
             person={{ id: str(data.authorId) || name, name }}
@@ -267,6 +287,13 @@ export const TranscriptRow = memo(function TranscriptRow({
       );
     }
     case "context": {
+      // Given an item without a word: who gave it, not a message.
+      if (data.source === "item")
+        return (
+          <Line emphasis icon={<Play />}>
+            {str(data.summary)}
+          </Line>
+        );
       // What Lictory told the agent besides a person's words: its briefing
       // (role, Context, memory), where it was asked and
       // the quoted conversation, or a policy's task. Lictory's text, never
