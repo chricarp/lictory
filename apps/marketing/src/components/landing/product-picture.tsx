@@ -20,14 +20,14 @@ export const workspacePictures: Pictures = {
   light: {
     src: "/pictures/workspace.webp",
     width: 1920,
-    height: 1101,
+    height: 1100,
     alt: "The Workspace of a task: the lead agent Forge with Reviewer and Tester below it, Forge’s conversation, and the changes it made to two files",
     phone: { src: "/pictures/workspace-phone.webp", width: 952, height: 1430 },
   },
   dark: {
     src: "/pictures/workspace-dark.webp",
     width: 1920,
-    height: 1101,
+    height: 1100,
     alt: "The Workspace tab of a work item: the conversation of the lead agent Forge, who handed two parts to other agents, beside the files it changed",
     phone: {
       src: "/pictures/workspace-phone-dark.webp",
