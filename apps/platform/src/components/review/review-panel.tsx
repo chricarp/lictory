@@ -376,12 +376,15 @@ export function RequestReview({
     (r) =>
       r.projectId === item.projectId && !r.archivedAt && r.capabilities.review,
   );
-  const [roleId, setRoleId] = useState<string | undefined>(
-    () =>
-      reviewerRoles.find(
-        (r) => r.userIds.length > 0 && !r.userIds.includes(userId),
-      )?.id ?? reviewerRoles[0]?.id,
-  );
+  // Until someone picks, the suggestion follows the directory: this mounts
+  // with the page, before everyone's disciplines have synced.
+  const [pickedRoleId, setRoleId] = useState<string>();
+  const roleId =
+    pickedRoleId ??
+    reviewerRoles.find(
+      (r) => r.userIds.length > 0 && !r.userIds.includes(userId),
+    )?.id ??
+    reviewerRoles[0]?.id;
   const [reviewer, setReviewer] = useState<string>("any");
   const [required, setRequired] = useState(true);
   const [error, setError] = useState<string>();
@@ -615,6 +618,7 @@ export function RequestReview({
                       ]}
                       value={reviewer}
                       onSelect={(v) => {
+                        setRoleId(roleId);
                         setReviewer(v);
                         closeReviewer();
                       }}

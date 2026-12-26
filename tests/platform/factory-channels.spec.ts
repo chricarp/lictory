@@ -107,11 +107,11 @@ test("a person asks an agent in a channel, steers it and approves in the thread 
     kind: "Write",
     file_path: "CHANGES.md",
   });
-  // The session's card may repeat its latest words.
+  // The session's card repeats its latest words after "Last step:".
   await expect(
     panel
       .getByRole("paragraph")
-      .filter({ hasText: "Got it: Mention the v2 API." }),
+      .filter({ hasText: /^Got it: Mention the v2 API\.$/ }),
   ).toBeVisible();
 
   // It asks for approval. The session's card holds the request, with its
