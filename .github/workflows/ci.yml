@@ -300,7 +300,7 @@ jobs:
       - uses: ./.github/actions/trial
 
   # Every client download a release publishes, built the way releases build
-  # it (the same reusable workflow): the runner for every target, the
+  # it (the same reusable workflow): the machine program, the
   # desktop app on macOS, Windows and Linux for each architecture, unsigned,
   # and the whole set checked against the release contract. A nightly-shaped
   # version, because the version injection accepts only release versions.

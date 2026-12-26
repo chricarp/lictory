@@ -2,7 +2,7 @@
 
 Lictory is self-hosted software. Installations store sensitive organizational
 knowledge: unreleased plans, architecture, security reviews and code host,
-runner, Slack and AI credentials. We take reports seriously.
+machine, Slack and AI credentials. We take reports seriously.
 
 ## Supported versions
 
@@ -29,7 +29,7 @@ for this repository. Do not open a public issue, pull request or discussion.
 
 Include what is affected, the version, how to reproduce it, and the impact you
 observed. Cross-organization data access, authorization bypasses,
-authentication flaws and exposure of code host, runner, Slack or AI credentials
+authentication flaws and exposure of code host, machine, Slack or AI credentials
 are the most valuable reports. Never include real credentials or other people's
 data in a report.
 
