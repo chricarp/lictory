@@ -489,7 +489,11 @@ test("a person starts an agent in place from the claim panel, palette, queue and
   const peekStart = peek.getByRole("button", { name: "Start agent" });
   await peekStart.click();
   await expect(task).toContainText(expectedTask);
-  // Escape closes only the dialog, leaving the peek open and restoring focus.
+  // Escape closes only the dialog, leaving the peek open and restoring focus,
+  // also from the text field once its editor has loaded.
+  await expect(
+    dialog.getByRole("textbox", { name: /^Add anything/ }),
+  ).toHaveAttribute("contenteditable", "true");
   await page.keyboard.press("Escape");
   await expect(dialog).toHaveCount(0);
   await expect(peek).toBeVisible();

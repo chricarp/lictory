@@ -445,7 +445,19 @@ const RichMarkdownEditor = forwardRef<
             (latest.current.mentions ?? []).filter((m) => m.handle),
         }),
       ],
-      editorProps: { attributes },
+      editorProps: {
+        attributes,
+        handleDOMEvents: {
+          // ProseMirror takes every Escape for itself. With nothing written
+          // and nothing to leave, it belongs to the dialog around the field.
+          keydown: (_, event) =>
+            event.key === "Escape" &&
+            !event.isComposing &&
+            !latest.current.onEscape &&
+            !menuOpen() &&
+            !emitted.current.trim(),
+        },
+      },
       onUpdate: ({ editor: e, transaction }) => {
         if (!transaction.docChanged) return;
         const next = markdownOf(e.state.doc, sourceRef.current);
