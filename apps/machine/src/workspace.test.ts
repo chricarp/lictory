@@ -925,7 +925,9 @@ void test("setup with secrets runs what the project's base branch has, and the w
     await a.workspace.prepare(signal);
     let seen: string[] = [];
     await a.workspace.setup(async () => {
-      seen = readdirSync(a.dir).filter((name) => name !== ".git");
+      seen = readdirSync(a.dir)
+        .filter((name) => name !== ".git")
+        .sort();
       a.write("node_modules/x.js", "installed");
       // The work has this path, and it wins.
       a.write("done.txt", "from setup");
