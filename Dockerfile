@@ -22,7 +22,7 @@
 ARG PREVIOUS_PROXY_IMAGE=no-previous-assets
 # The engine whose page the API serves as a session's live workspace: the image
 # that machines run (apps/machine/src/release.ts; a test holds both together).
-ARG ENGINE_IMAGE=ghcr.io/chricarp/lictory-shift-engine:0.1.1@sha256:5fa7f13cb9b3bbed5b1e38ff25b0034d3f683837bf75788d230f90a237557028
+ARG ENGINE_IMAGE=ghcr.io/chricarp/lictory-engine:0.1.17-a5902c459bc5@sha256:88e0da4d1aa5e88fd1b08bf2e4cb8f010cda26ada2d8aafd85878a956ef08246
 
 FROM --platform=$BUILDPLATFORM oven/bun:1.4.5-slim@sha256:b780593f3e10918cbdaec3d5a08d52224b9198069a65eb47812085c2ec007643 AS bun
 
