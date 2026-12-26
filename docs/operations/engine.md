@@ -42,8 +42,8 @@ Set `LICTORY_MACHINE_IMAGE=lictory-engine:dev` for a machine that should use it.
    commit. It writes the digest where machines (`apps/machine/src/release.ts`)
    and the API image (`Dockerfile`) read it.
 
-The domain tests fail until the pinned image is the one of the folder, so a
-change cannot merge without its image. Machines download a new engine with their
+CI fails until the pinned image is the one of the folder
+(`bun run engine:pin --check`), so a change cannot merge without its image. Machines download a new engine with their
 next update; sessions that run keep theirs.
 
 `gh attestation verify oci://ghcr.io/chricarp/lictory-engine@<digest> --repo chricarp/lictory`

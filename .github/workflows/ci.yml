@@ -188,6 +188,9 @@ jobs:
       - name: Formatting, unused code and PR assets
         if: matrix.check.group == 'other'
         run: bun run check:rest
+      - name: The pinned engine was built from this engine/
+        if: matrix.check.group == 'other'
+        run: bun run engine:pin --check
       - name: Schema changes have committed migrations
         if: matrix.check.group == 'other'
         run: bun run db:check

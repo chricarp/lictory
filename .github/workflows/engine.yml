@@ -3,8 +3,8 @@ name: Engine
 # The image that sessions run in and the page of their live workspace, built
 # from T3 Code and what engine/ adds (docs/operations/engine.md). A push that
 # changes engine/ tries and publishes the image under a tag that names the
-# folder's content. Nothing uses it until a commit pins its digest, and the
-# domain tests fail while the pinned image is not the one of this folder.
+# folder's content. Nothing uses it until a commit pins its digest, and CI's
+# static checks fail while the pinned image is not the one of this folder.
 # Once a week, what the pinned image contains is looked up in the advisories
 # known by then.
 on:
