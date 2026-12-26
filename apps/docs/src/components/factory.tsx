@@ -23,7 +23,7 @@ const loopStages = [
   {
     name: "Claim & build",
     actor: "Agent on a machine",
-    detail: "Claims agreed work, edits in a worktree, opens a PR",
+    detail: "Takes agreed work, builds it in a container, opens a PR",
   },
   {
     name: "Checks & merge",
@@ -103,12 +103,13 @@ const workplaces = [
   {
     name: "In Lictory",
     touches: "Work items, pages, channels, code host issues and connectors",
-    needs: "Nothing to install — uses the instance's language model",
+    needs: "Nothing to install; uses the same model as Litto",
     forJobs: "Issue triager, Planner, Analyst, On-call, Scribe",
   },
   {
     name: "On a machine",
-    touches: "A git worktree, shell commands, code branches and pull requests",
+    touches:
+      "A copy of the code, shell commands, code branches and pull requests",
     needs: "lictory-machine with Docker or Podman and a model connection",
     forJobs: "Developer, Reviewer and repository automation",
   },

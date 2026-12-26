@@ -26,7 +26,7 @@ accepts it.
 - **Context.** Administrators write the vocabulary, rules and conventions every
   review and session should follow ([Intelligence context](/ai/context)).
 - **Agents' model, context and memory.** Agents that work in Lictory run on the
-  instance's language model. Every agent session is briefed with the Context of
+  same model as Litto. Every agent session is briefed with the Context of
   its project and team and with its own memory ([agents](/factory/agents)).
 - **Dictation.** Speak into Litto's composer whenever a speech-to-text model is
   configured.
@@ -51,7 +51,9 @@ own.
 
 Instance administrators connect a language model once during installation, in
 **Admin console → AI providers**, with `sudo lictory ai setup`, or through
-environment variables ([AI providers](/self-hosting/ai-providers)). Until a
+environment variables ([AI providers](/self-hosting/ai-providers)). An
+organization administrator can use the organization's own provider key instead
+([models](/factory/models#choose-the-model-for-litto-and-work--spaces)). Until a
 model is connected, members of an organization with Work & Spaces see **Lictory
 is being set up** and instance administrators see a link to connect one.
 
@@ -81,12 +83,12 @@ Retry in a few minutes.** or **The AI provider rejected the configured
 credentials. Ask an administrator to check LICTORY_AI_API_KEY.** — and a
 **Retry** action.
 
-Proposals, specifications, reviews, delivery, Spaces and agents on machines that
-use external harnesses keep working; human decisions never wait on a model call.
+Proposals, specifications, reviews, delivery, Spaces and agents on machines with
+a model of their own keep working. Human decisions never wait on a model call.
 
 ## What to watch for
 
-- **Content goes only to your configured provider.** Never to another vendor
+- **Content goes only to the provider you connected.** Never to another vendor
   and never as a fallback. See
   [what reaches the provider](/ai/context#what-reaches-the-ai-provider).
 - **Findings are not facts.** Check the quoted evidence before acting; use

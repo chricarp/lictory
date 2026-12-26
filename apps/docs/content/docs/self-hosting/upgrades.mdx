@@ -43,14 +43,14 @@ server, `/srv/lictory/production/current/release.env` is the active one).
 Set the release and the workflow that published it:
 
 ```sh
-version=0.25.0
+version=0.29.0
 workflow=release.yml  # nightly.yml for a nightly
 ref=refs/heads/main   # refs/heads/release/X.Y for a nightly of a maintenance branch
 
 images=
 curl -fsSL -o "lictory-$version.env" \
   "https://github.com/chricarp/lictory/releases/download/v$version/release.env" &&
-  images=$(sed -nE 's/^(API|PROXY|MIGRATE|OPS)_IMAGE=//p' "lictory-$version.env")
+  images=$(sed -nE 's/^(API|PROXY|MIGRATE|OPS|MACHINE)_IMAGE=//p' "lictory-$version.env")
 
 # With cosign (no GitHub account needed)
 (set -e; for image in ${images:?release.env lists no images}; do

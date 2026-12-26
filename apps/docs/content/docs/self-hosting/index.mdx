@@ -30,6 +30,9 @@ PostgreSQL, zero-cache and the collaboration service sit on an internal
 network with no route to or from the internet; they and migrations reach
 an external database over TLS instead. Only the proxy publishes ports (80 and 443).
 
+Coding agents don't run on this server. They run on [machines](/factory/machines)
+you connect: other computers with Docker, which reach the server over HTTPS.
+
 ## Requirements
 
 - A Linux host with **Docker Engine** and the **Docker Compose v2** plugin,

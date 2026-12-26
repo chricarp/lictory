@@ -1,21 +1,18 @@
 ---
 title: Introduction
-description: "Lictory is the open-source, self-hosted system where a company's people and AI employees do all the work: talk, specify, plan, build, review and ship. People decide."
+description: Lictory is an open-source, self-hosted app for software teams. Plan work with Work & Spaces, run coding agents with the Factory, or use both.
 ---
 
-Lictory is the open-source, self-hosted system where a company's people and AI
-employees do all the work: talk, specify, plan, build, review and ship. People
-decide. Agents do the work between decisions, each with an accountable owner.
-
-It has two parts. Use one or both, and change your mind later:
+Lictory is an open-source, self-hosted app for software teams and their coding
+agents. It has two parts. Use one or both, and change your mind later:
 
 - **Work & Spaces**: agree on what to build. [Proposals and
   specifications](/specifications) reviewed like code, [boards and
   backlogs](/delivery), [Spaces](/spaces) for what your organization knows,
   [Channels](/channels), and [Litto](/ai/litto), Lictory's assistant.
-- **Factory**: give [agents](/factory/agents) tasks. They work on
-  [machines you control](/factory/machines), open pull requests, and you approve
-  every change.
+- **Factory**: give a task to one agent or [a crew](/factory/crew). They work
+  in containers on [machines you connect](/factory/machines), you follow them in
+  a live Workspace, and you review the pull request.
 
 With both, a conversation becomes a specification, agents build it, and the
 evidence closes it:
@@ -41,8 +38,11 @@ evidence closes it:
 ## Agents do the work, people decide
 
 Write a task and an agent starts on it: on one of your machines, in its own
-git branch, with Claude Code, Codex, GitHub Copilot, OpenCode or Pi. You follow it on the task's page, answer what it asks, read what it
-changed and send back what is not right yet. See [the Factory](/factory).
+git branch, with Claude Code, Codex, GitHub Copilot, OpenCode or Pi. You follow
+it on the task's page, answer what it asks, read what it changed and send back
+what is not right yet. See [the Factory](/factory).
+
+![The Workspace of a task: the lead agent's conversation, in which it handed two parts to other agents, beside the files it changed](/screenshots/factory-workspace.webp)
 
 Agents can also work unasked: a [responsibility](/factory/responsibilities) runs
 on a schedule or when something happens, and a project's [autonomy
@@ -71,8 +71,9 @@ part as equals, each reviewing the concerns it owns.
 - **Native delivery.** Every project delivers in Lictory: work item types,
   workflows, a board, a ranked backlog, sprints or cycles, estimates and
   reports next to the specifications. See [Deliver](/delivery).
-- **Lictory Intelligence.** Uses the cloud or self-hosted AI provider your
-  installation connects ([AI providers](/self-hosting/ai-providers)). It reviews
+- **Lictory Intelligence.** Uses the cloud or self-hosted model of your
+  installation ([AI providers](/self-hosting/ai-providers)), or a provider key
+  of your organization ([models](/factory/models)). It reviews
   specifications for gaps and contradictions, powers [Litto](/ai/litto) and
   agents that work in Lictory, and briefs every session with your
   [Context](/ai/context). Everything it produces is a proposal; people decide.

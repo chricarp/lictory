@@ -22,7 +22,7 @@ export function llmsIndex() {
 
 > ${site.description}
 
-Lictory is the open-source, self-hosted system where a company’s people and AI employees do all the work: talk, specify, plan, build, review and ship. People decide. Use Work & Spaces for discussions, specifications, planning and shared knowledge. Use the Factory to run coding agents on your machines. With both, follow one work item from proposal to merged code. Every page below is also available as Markdown at its URL with \`.md\` appended; all of them together are in [llms-full.txt](${absoluteUrl("/llms-full.txt")}).
+Lictory is an open-source, self-hosted app for software teams and their coding agents. It has two parts, used alone or together. Work & Spaces is for discussions, specifications, planning and shared knowledge. The Factory gives tasks to one coding agent or a crew, in containers on machines you connect. With both, one work item goes from proposal to merged code. People decide. Every page below is also available as Markdown at its URL with \`.md\` appended; all of them together are in [llms-full.txt](${absoluteUrl("/llms-full.txt")}).
 
 ${index}
 

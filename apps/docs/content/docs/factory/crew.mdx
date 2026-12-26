@@ -41,6 +41,8 @@ started a subagent, send instructions through its parent. Questions name
 who asked. Answer in the request itself so the answer goes to the right
 place. Other agents can keep working while one waits.
 
+![Activity of a task: Forge handed parts to Reviewer and Tester; the Crew list on the right shows the three agents at work, each with its model and Stop](/screenshots/factory-crew.webp)
+
 **Stop** beside a name interrupts that agent’s work when the tool allows it.
 **Stop all** by the task title ends the session for everyone after you confirm.
 The requester and the lead’s owner can guide a session. A personal connection
@@ -113,7 +115,9 @@ choose **Restore defaults**, then **Save limits**.
 Open **Workspace** while the task runs on a machine to follow the conversation
 and see its files and changes as they are there. Choose **Open in its own tab**
 for more room. In the desktop app it is **Open full size**, and Back returns to
-the task.
+the task. On a phone it is one column.
+
+![The Workspace tab of a task: Forge's conversation on the left, the two files it changed on the right, with Keep open for an hour and Open full size above](/screenshots/factory-workspace.webp)
 
 Every member of the task’s project can open it and write to the agent, and so
 can organization administrators. What someone writes is on record under their
@@ -126,6 +130,9 @@ because a terminal can do whatever the agent can.
 
 Choose **Keep open for an hour** before the agent finishes if you need more
 time. Choose **Close when the agent finishes** to undo that request.
+
+The workspace is built on [T3 Code](https://github.com/pingdotgg/t3code), an
+open source app for coding agents. You don't need to install it.
 
 ## Access and cost
 
