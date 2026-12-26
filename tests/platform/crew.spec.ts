@@ -115,26 +115,30 @@ test("the task composer adds an agent and a connected model without sending the 
   await signIn(page, w.owner.email);
   await page.goto("/" + w.slug);
   const form = page.locator("[data-task-composer]");
-  const field = form.locator("textarea");
+  const field = form.getByRole("textbox");
+  const crew = page.getByRole("listbox", { name: "Add to crew" });
   await form.getByRole("button", { name: /^How:/ }).click();
   await page.getByRole("button", { name: /Several try/ }).click();
   await expect(form.getByText(/at least one other/)).toBeVisible();
-  await field.fill("Check ranking. @rev");
-  await expect(form.getByRole("option", { name: /Reviewer/ })).toBeVisible();
+  await field.click();
+  await expect(form.locator("[data-markdown-editor]")).toBeFocused();
+  await field.pressSequentially("Check ranking. @rev");
+  await expect(crew.getByRole("option", { name: /Reviewer/ })).toBeVisible();
   await field.press("Enter");
-  await expect(field).toHaveValue("Check ranking. ");
+  await expect(field).toHaveText(/^Check ranking\.\s*$/);
+  await expect(form.getByText("Reviewer", { exact: true })).toBeVisible();
   await field.pressSequentially("@studio");
-  await form
+  await crew
     .getByRole("option", { name: /Studio Fast/ })
     .first()
     .click();
-  await expect(field).toHaveValue("Check ranking. ");
+  await expect(field).toHaveText(/^Check ranking\.\s*$/);
   await field.pressSequentially("@personal");
-  await form.getByRole("option", { name: /Personal plan/ }).click();
+  await crew.getByRole("option", { name: /Personal plan/ }).click();
   const model = page.getByRole("dialog", { name: /Choose a model/ });
   await model.getByLabel("Model", { exact: true }).fill("plan-fast");
   await model.getByRole("button", { name: "Add to crew" }).click();
-  await expect(field).toHaveValue("Check ranking. ");
+  await expect(field).toHaveText(/^Check ranking\.\s*$/);
   const started = page.waitForRequest(/\/startTask$/);
   await form.getByRole("button", { name: "Start", exact: true }).click();
   expect((await started).postDataJSON()).toMatchObject({

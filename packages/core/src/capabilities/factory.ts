@@ -8,6 +8,15 @@ import {
   memberChange,
   selectMemberChange,
 } from "@lictory/core/factory/machines/candidates";
+import {
+  removeSessionFile,
+  uploadSessionFile,
+} from "@lictory/core/factory/session-files";
+import {
+  MAX_FILE,
+  MAX_START_FILES,
+  MOST_MESSAGE_FILES,
+} from "@lictory/machine-protocol/files";
 import { runtimeModes, toolOptions } from "@lictory/machine-protocol/profiles";
 import { z } from "zod";
 import {
@@ -139,6 +148,18 @@ const crewFields = {
       "Other agents the lead can call. Give agent IDs from listAgents or guest configurations with a coding tool and model.",
     ),
 };
+const modelField = guest
+  .optional()
+  .describe(
+    "A model for this work alone, with the coding tool that speaks to it, from listModelConnections: an enabled organization connection or your own. The agent keeps its role, instructions and access. Omitted: the agent's own model.",
+  );
+const filesField = z
+  .array(id)
+  .max(MOST_MESSAGE_FILES)
+  .optional()
+  .describe(
+    "Files the agent gets with your words: ids from uploadAgentFile. Only for agents that work on a machine.",
+  );
 const agentFields = {
   mayStartTasks: z.boolean().optional(),
   way: crewFields.way,
@@ -800,7 +821,7 @@ const startSessionCapability = defineCapability({
   name: "startAgentSession",
   title: "Start agent",
   description:
-    "Ask an agent to do a task. Hosted agents work in Lictory. Coding agents wait for a repository and an available machine. `prompt` says what to do; `workItemId` names the work item (its key becomes the default branch), which moves to In Progress, yours if nobody has it, when its scope is agreed; `repositoryUrl` (https or ssh, no credentials) and `baseBranch` say where the code is. You need to own the agent or the agent must be shared. With `channelId` (and optionally `threadRootMessageId`) the session's live card, its approval requests and the agent's answers are posted in that thread, and replies there by you or the agent's owner steer it; you must be able to post in the channel. Retrying with the same `mutationId` returns the same session.",
+    "Ask an agent to do a task. Hosted agents work in Lictory. Coding agents wait for a repository and an available machine. `prompt` says what to do; `workItemId` names the work item, which the agent then reads as its task, with `prompt` in addition (its key becomes the default branch), which moves to In Progress, yours if nobody has it, when its scope is agreed; `repositoryUrl` (https or ssh, no credentials) and `baseBranch` say where the code is. You need to own the agent or the agent must be shared. With `channelId` (and optionally `threadRootMessageId`) the session's live card, its approval requests and the agent's answers are posted in that thread, and replies there by you or the agent's owner steer it; you must be able to post in the channel. Retrying with the same `mutationId` returns the same session.",
   kind: "command",
   surfaces: everywhere,
   idempotent: true,
@@ -808,7 +829,15 @@ const startSessionCapability = defineCapability({
     ...crewFields,
     organizationId,
     agentId,
-    prompt: z.string().min(1).max(20_000).describe("What the agent should do."),
+    prompt: z
+      .string()
+      .max(20_000)
+      .default("")
+      .describe(
+        "What the agent should do. With `workItemId` the item is the task: say only what to add, or nothing.",
+      ),
+    model: modelField,
+    files: filesField,
     title: z
       .string()
       .max(200)
@@ -908,6 +937,8 @@ const startTaskCapability = defineCapability({
     organizationId,
     agentId,
     prompt: z.string().min(1).max(20_000).describe("What the agent should do."),
+    model: modelField,
+    files: filesField,
     title: z
       .string()
       .max(240)
@@ -957,9 +988,53 @@ const sendMessageCapability = defineCapability({
     memberId: memberId.optional(),
     organizationId,
     sessionId,
-    text: z.string().min(1).max(8000).describe("The message to the agent."),
+    text: z
+      .string()
+      .max(8000)
+      .describe("The message to the agent. It may be empty with `files`."),
+    files: filesField,
   }),
   run: (ctx, input) => sendSessionMessage(ctx.db, actor(ctx), input),
+});
+
+const uploadFileCapability = defineCapability({
+  name: "uploadAgentFile",
+  title: "Attach a file for an agent",
+  description: `Upload a file to give an agent with your words: pass its id in \`files\` of startAgentSession, startTask, sendAgentSessionMessage or continueAgentSession. Until then only you have it, and after a day it is deleted. Up to ${MAX_FILE / 2 ** 20} MB a file; ${MOST_MESSAGE_FILES} files and ${MAX_START_FILES / 2 ** 20} MB at once. The agent finds it on its machine, outside the repository.`,
+  kind: "command",
+  surfaces: everywhere,
+  input: z.object({
+    organizationId,
+    name: z.string().min(1).max(500).describe("The file's name."),
+    contentBase64: z
+      .string()
+      .max(Math.ceil(MAX_FILE / 3) * 4)
+      .describe("The file's bytes, base64."),
+  }),
+  run: (ctx, { contentBase64, ...input }) =>
+    uploadSessionFile(ctx.db, ctx.principal.userId, {
+      ...input,
+      content: Buffer.from(contentBase64, "base64"),
+    }),
+});
+
+const removeFileCapability = defineCapability({
+  name: "removeAgentFile",
+  title: "Remove an attached file",
+  description:
+    "Delete a file you uploaded with uploadAgentFile and did not send yet. What an agent already got stays with its session.",
+  kind: "command",
+  surfaces: everywhere,
+  destructive: true,
+  idempotent: true,
+  input: z.object({ organizationId, fileId: id }),
+  async run(ctx, { organizationId, fileId }) {
+    await removeSessionFile(ctx.db, ctx.principal.userId, {
+      organizationId,
+      id: fileId,
+    });
+    return { removed: true };
+  },
 });
 
 const interruptCapability = defineCapability({
@@ -1023,6 +1098,12 @@ const continueCapability = defineCapability({
       .min(1)
       .max(20_000)
       .describe("What the agent should do next."),
+    model: modelField
+      .nullable()
+      .describe(
+        "Another model for the new session, as in startAgentSession. Null: the agent's own. Omitted: the model of the earlier session.",
+      ),
+    files: filesField,
     mutationId: z
       .uuid()
       .optional()
@@ -1474,6 +1555,8 @@ export const factoryCapabilities = [
   startSessionCapability,
   startTaskCapability,
   sendMessageCapability,
+  uploadFileCapability,
+  removeFileCapability,
   interruptCapability,
   cancelCapability,
   retryCapability,

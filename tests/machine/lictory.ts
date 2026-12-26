@@ -25,7 +25,10 @@ import { createRunnerRegistration } from "@lictory/core/factory/runners";
 import {
   answerApproval,
   continueSession,
+  sendSessionMessage,
 } from "@lictory/core/factory/sessions";
+import { uploadSessionFile } from "@lictory/core/factory/session-files";
+import { startSessionOnItem } from "@lictory/core/factory/start-on-item";
 import { startTask } from "@lictory/core/factory/tasks";
 import { setBudget } from "@lictory/core/gateway/budgets";
 import {
@@ -336,6 +339,18 @@ export async function openLictory({
       .from(s.agentSessionEvent)
       .where(own(s.agentSessionEvent, id))
       .orderBy(asc(s.agentSessionEvent.sequence));
+  const upload = async (files: Record<string, Buffer>) => {
+    const ids = [];
+    for (const [name, content] of Object.entries(files)) {
+      const file = await uploadSessionFile(db, owner, {
+        organizationId,
+        name,
+        content,
+      });
+      ids.push(file.id);
+    }
+    return ids;
+  };
   return {
     url,
     db,
@@ -420,6 +435,71 @@ export async function openLictory({
         },
       );
       return session.id;
+    },
+    // Gives the agent an item, as a person does: with another model, a few
+    // words and files.
+    async give(
+      title: string,
+      steps: object[],
+      files: Record<string, Buffer>,
+      model: string,
+    ) {
+      const [type] = await db
+        .select({ id: s.workItemType.id })
+        .from(s.workItemType)
+        .where(eq(s.workItemType.organizationId, organizationId));
+      const workItemId = crypto.randomUUID();
+      await executeMutation(
+        db,
+        { userId: owner },
+        {
+          protocol: PROTOCOL,
+          id: crypto.randomUUID(),
+          organizationId,
+          command: {
+            type: "createWorkItem",
+            projectId,
+            workItemId,
+            typeId: type!.id,
+            parentId: null,
+            title,
+            description: "",
+          },
+        },
+      );
+      const session = await startSessionOnItem(
+        db,
+        { userId: owner },
+        {
+          organizationId,
+          agentId: agent.id,
+          workItemId,
+          prompt: prompt(steps),
+          model: {
+            codingTool: "claude",
+            model,
+            connectionId: agent.modelConnectionId!,
+          },
+          files: await upload(files),
+        },
+      );
+      return session.id;
+    },
+    async tell(
+      sessionId: string,
+      steps: object[],
+      files: Record<string, Buffer>,
+    ) {
+      await sendSessionMessage(
+        db,
+        { userId: owner },
+        {
+          organizationId,
+          sessionId,
+          text: prompt(steps),
+          files: await upload(files),
+        },
+      );
     },
     async continue(sessionId: string, steps: object[]) {
       const session = await continueSession(

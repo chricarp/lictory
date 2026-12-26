@@ -17,13 +17,13 @@ import {
   QueryState,
   useSettingsQuery,
 } from "@lictory/platform/components/settings/factory-fields";
+import { toolPriority as priority } from "./model-choices";
 import { ModelForm } from "@lictory/platform/components/settings/model-form";
 
 export const machineTools = codingToolIds.map((tool) => ({
   value: harnessOf(tool),
   label: codingTools[tool].label,
 }));
-const priority: CodingTool[] = ["claude", "codex", "opencode", "pi", "copilot"];
 
 // What people call a model, where a connection names it; otherwise its id.
 export function modelLabels(

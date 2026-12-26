@@ -43,8 +43,8 @@ test("a Factory starts a task from one sentence, with nothing of Work & Spaces i
   const composer = page.locator("[data-task-composer]");
   await expect(composer.getByText("forge/shop")).toBeVisible();
   await expect(composer.getByText("Smith")).toBeVisible();
-  await expect(field).toHaveValue("Let customers download their invoices.");
-  await field.press("ControlOrMeta+Enter");
+  await expect(field).toHaveText("Let customers download their invoices.");
+  await field.press("Enter");
   await expect(page).toHaveURL(/\/frg\/items\/frg-1\?tab=activity/i);
   await expect(
     page.getByRole("heading", {

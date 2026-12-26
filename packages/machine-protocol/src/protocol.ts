@@ -268,6 +268,8 @@ export const assignment = z.object({
   profile: assignedAgent.extend({
     name: z.string().optional(),
     way: z.enum(ways).optional(),
+    /** Its model reads pictures, so those a person gives go with their words, not only as files. */
+    pictures: z.boolean().optional(),
     missing: z.array(z.string()).optional(),
     disabled: z.array(z.object({ id: z.string(), harness })).optional(),
     runtimeMode: z.enum(runtimeModes),

@@ -47,6 +47,7 @@ import {
 import { signOut } from "@lictory/core/gateway/sign-ins";
 import { networkOf, urlProblem } from "@lictory/core/gateway/upstream";
 import { derivedCredentialsKeyInProduction } from "@lictory/core/lib/credentials";
+import type { ModelChoice } from "@lictory/machine-protocol/events";
 import { priceOf } from "@lictory/machine-protocol/prices";
 import {
   codingToolIds,
@@ -1088,7 +1089,12 @@ export function setAgentModel(
 export async function requireOwnCredential(
   tx: Tx,
   // Without `id`: one that is only about to start.
-  session: { id?: string; organizationId: string; agentId: string },
+  session: {
+    id?: string;
+    organizationId: string;
+    agentId: string;
+    chosenModel: ModelChoice | null;
+  },
   userId: string,
 ): Promise<void> {
   const [found] = await tx
@@ -1101,7 +1107,7 @@ export async function requireOwnCredential(
         isNotNull(s.modelConnection.ownerId),
         ne(s.modelConnection.ownerId, userId),
         sql`(exists (select 1 from ${s.agent} where ${s.agent.id} = ${session.agentId}
-              and ${s.agent.modelConnectionId} = ${s.modelConnection.id})
+              and ${s.modelConnection.id} = ${session.chosenModel ? (session.chosenModel.connectionId ?? null) : s.agent.modelConnectionId})
           or exists (select 1 from ${s.gatewayKey} where ${s.gatewayKey.sessionId} = ${session.id ?? null}
               and ${s.gatewayKey.connectionId} = ${s.modelConnection.id})
           or exists (select 1 from ${s.sessionAttempt} where ${s.sessionAttempt.sessionId} = ${session.id ?? null}

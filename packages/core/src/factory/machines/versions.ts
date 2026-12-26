@@ -42,6 +42,7 @@ import {
   ONLINE_SECONDS,
   type MachineReport,
 } from "@lictory/machine-protocol/protocol";
+import { sessionHarness } from "@lictory/core/factory/chosen-model";
 
 // Which version of each coding agent a machine's next session gets. Lictory
 // decides, and machines hold what it names. A version no machine of the
@@ -336,7 +337,7 @@ async function prove(tx: Tx, self: Self, agents: Agents) {
     )
     .innerJoin(
       sql`jsonb_to_recordset(${JSON.stringify(facts)}::jsonb) as t(tool text, harness text, version text, since timestamptz)`,
-      sql`${s.agent.harness} = t.harness and ${s.sessionAttempt.agents}->>t.tool = t.version and ${s.sessionAttempt.endedAt} >= t.since`,
+      sql`${sessionHarness} = t.harness and ${s.sessionAttempt.agents}->>t.tool = t.version and ${s.sessionAttempt.endedAt} >= t.since`,
     )
     .where(
       and(

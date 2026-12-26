@@ -329,7 +329,7 @@ export async function wakeWaiting(
         gt(s.agentSession.notBefore, sql`now()`),
         connectionId
           ? sql`(${s.agentSession.waitingFor}->>'connectionId' = ${connectionId} or exists (select 1 from ${s.agent} where ${s.agent.id} = ${s.agentSession.agentId}
-              and coalesce(${s.agent.modelConnectionId}, ${connectionId}) = ${connectionId}))`
+              and coalesce(${s.agentSession.chosenModel}->>'connectionId', ${s.agent.modelConnectionId}, ${connectionId}) = ${connectionId}))`
           : undefined,
       ),
     );

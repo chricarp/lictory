@@ -14,6 +14,7 @@ import {
   withDb,
 } from "../helpers/seed";
 import { clientAddress } from "../helpers/client-address";
+import { fillMarkdown } from "../helpers/editor";
 import { seedModels } from "../helpers/model-settings";
 import { createAgent } from "@lictory/core/factory/agents";
 
@@ -227,8 +228,8 @@ test("a person starts an agent from an item, told what it works from and that th
   await page.getByRole("tab", { name: "Activity" }).click();
   await page.getByRole("button", { name: /Forge.*Start/ }).click();
 
-  // The dialog has the item filled in, prefills an editable task and says what
-  // the agent reads: a draft, which agents would not take on their own.
+  // The item is the task, and the dialog says what the agent reads: a draft,
+  // which agents would not take on their own. A person may add to it.
   const start = page.getByRole("dialog", { name: "Start agent" });
   const worksFrom = start.locator("[data-works-from]");
   await expect(worksFrom).toContainText(
@@ -237,12 +238,17 @@ test("a person starts an agent from an item, told what it works from and that th
   await expect(worksFrom).toContainText(
     "Agents would not take it on their own",
   );
-  const taskField = start.getByLabel("What should it do?");
-  await expect(taskField).toHaveValue("Work on STW-1: Partial refunds.");
+  await expect(start.getByRole("region", { name: "Task" })).toContainText(
+    "STW-1Partial refunds",
+  );
   await expect(
     start.getByRole("button", { name: "Start", exact: true }),
   ).toBeEnabled();
-  await taskField.fill("Sketch the endpoint.");
+  await fillMarkdown(
+    start,
+    "Add anything the agent should know (optional)",
+    "Sketch the endpoint.",
+  );
   await start.getByRole("button", { name: "Start", exact: true }).click();
   // The session opens in the item's Activity.
   await expect(page).toHaveURL(/\/stw\/items\/STW-1\?tab=activity&session=/i);
@@ -409,10 +415,10 @@ test("a person starts an agent in place from the claim panel, palette, queue and
   });
 
   await signIn(page, seeded.owner.email);
-  const expectedTask = "Work on INP-1: Add idempotency header.";
+  const expectedTask = "INP-1Add idempotency header";
 
   // 1. Item page claim panel: compact "Start agent" opens the dialog in place
-  // with the task prefilled, and Cancel returns focus to the button.
+  // with the item as the task, and Cancel returns focus to the button.
   const itemUrl = seeded.itemPath(1);
   await page.goto(itemUrl);
   const claim = page.getByRole("region", { name: "Agent claim" });
@@ -420,9 +426,8 @@ test("a person starts an agent in place from the claim panel, palette, queue and
   const claimStart = claim.getByRole("button", { name: "Start agent" });
   await claimStart.click();
   const dialog = page.getByRole("dialog", { name: "Start agent" });
-  await expect(dialog.getByLabel("What should it do?")).toHaveValue(
-    expectedTask,
-  );
+  const task = dialog.getByRole("region", { name: "Task" });
+  await expect(task).toContainText(expectedTask);
   await expect(
     dialog.getByRole("button", { name: "Start", exact: true }),
   ).toBeEnabled();
@@ -446,9 +451,7 @@ test("a person starts an agent in place from the claim panel, palette, queue and
   const palette = page.getByRole("dialog", { name: "Command palette" });
   await palette.getByRole("combobox", { name: "Search" }).fill("Start agent");
   await palette.getByRole("option", { name: "Start agent on INP-1" }).click();
-  await expect(dialog.getByLabel("What should it do?")).toHaveValue(
-    expectedTask,
-  );
+  await expect(task).toContainText(expectedTask);
   await expect(page).toHaveURL(new RegExp(`${itemUrl}$`));
   await dialog.getByRole("button", { name: "Cancel" }).click();
   await expect(dialog).toHaveCount(0);
@@ -471,9 +474,7 @@ test("a person starts an agent in place from the claim panel, palette, queue and
   await row.hover();
   const queueStart = row.getByRole("button", { name: "Start agent" });
   await queueStart.click();
-  await expect(dialog.getByLabel("What should it do?")).toHaveValue(
-    expectedTask,
-  );
+  await expect(task).toContainText(expectedTask);
   await expect(page).toHaveURL(new RegExp(`${queueUrl}$`));
   await dialog.getByRole("button", { name: "Cancel" }).click();
   await expect(dialog).toHaveCount(0);
@@ -487,9 +488,7 @@ test("a person starts an agent in place from the claim panel, palette, queue and
   await expect(peek).toBeVisible();
   const peekStart = peek.getByRole("button", { name: "Start agent" });
   await peekStart.click();
-  await expect(dialog.getByLabel("What should it do?")).toHaveValue(
-    expectedTask,
-  );
+  await expect(task).toContainText(expectedTask);
   // Escape closes only the dialog, leaving the peek open and restoring focus.
   await page.keyboard.press("Escape");
   await expect(dialog).toHaveCount(0);
@@ -499,9 +498,12 @@ test("a person starts an agent in place from the claim panel, palette, queue and
   await peekStart.click();
   await expect(dialog).toBeVisible();
   // Clicking inside the dialog must not dismiss the peek underneath.
-  await dialog.getByLabel("What should it do?").click();
+  await dialog.getByRole("textbox", { name: /^Add anything/ }).click();
   await expect(peek).toBeVisible();
   await dialog.getByRole("button", { name: "Start", exact: true }).click();
   await expect(page).toHaveURL(/\/items\/INP-1\?tab=activity&session=/i);
-  await expect(page.getByText(expectedTask).first()).toBeVisible();
+  // Given without a word, Activity says who gave it.
+  await expect(
+    page.getByText(/ gave Forge INP-1: Add idempotency header/),
+  ).toBeVisible();
 });

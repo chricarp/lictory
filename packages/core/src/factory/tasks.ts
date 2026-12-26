@@ -22,6 +22,8 @@ import type { CrewInput } from "@lictory/core/factory/machines/crew";
 import { checkRoom, leadOf } from "@lictory/core/factory/task-tree";
 import { own, toolOf } from "@lictory/core/factory/machines/base";
 import { derivedId, startSessionIn } from "@lictory/core/factory/sessions";
+import { firstLine } from "@lictory/core/factory/title";
+import type { ModelChoice } from "@lictory/machine-protocol/events";
 import { typeLevels } from "@lictory/core/lib/work-items";
 
 // A Factory task (docs/internals/parts.md#a-task-is-a-work-item): one plain
@@ -34,6 +36,9 @@ export type StartTaskInput = CrewInput & {
   organizationId: string;
   agentId: string;
   prompt: string;
+  // For this work alone. Omitted: the agent's own.
+  model?: ModelChoice | null;
+  files?: string[];
   title?: string;
   // Omitted: the only project the repository serves, or the only project.
   projectId?: string | null;
@@ -46,7 +51,7 @@ const TITLE_MAX = 120;
 
 // The first sentence of what the person asked, as the item's title.
 export function taskTitle(prompt: string) {
-  const line = prompt.trim().split("\n")[0]!.replace(/\s+/g, " ");
+  const line = firstLine(prompt);
   const sentence = /^.{8,}?[.!?](?=\s|$)/.exec(line)?.[0] ?? line;
   const title = sentence.replace(/[.]$/, "");
   if (title.length <= TITLE_MAX) return title;
@@ -152,6 +157,8 @@ export async function startTask(
         crew: input.crew,
         way: input.way,
         prompt,
+        model: input.model,
+        files: input.files,
         workItemId,
         repositoryId: tree
           ? tree.lead.repositoryId

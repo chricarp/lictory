@@ -44,6 +44,8 @@ const send = (message) =>
   );
 const asked = new Map();
 let canceled = false;
+// Pictures that came with the prompt itself.
+let pictures = [];
 const ask = (request) =>
   new Promise((resolve) => {
     const request_id = randomUUID();
@@ -278,6 +280,11 @@ async function turn(prompt) {
       ).act({ step, prompt, say, server: servers["t3-code"], usage });
     if (step.fail) throw new Error(step.fail);
     if (step.say) say(step.say);
+    // `{ tell: true }`: what it was started with and told.
+    if (step.tell)
+      say(
+        `Model ${model}. Pictures: ${pictures.join(", ") || "none"}. Told: ${prompt}`,
+      );
     if (step.recall) {
       // The engine can resume the native thread or replay its history into
       // a fresh CLI process. Only the earlier task contained this code.
@@ -398,7 +405,18 @@ createInterface({ input: process.stdin })
         typeof content === "string"
           ? content
           : content.map((part) => part.text ?? "").join("\n");
-      working = working.then(() => work(text));
+      const seen =
+        typeof content === "string"
+          ? []
+          : content.flatMap(({ type, source }) =>
+              type === "image"
+                ? `${source.media_type} of ${Buffer.from(source.data, "base64").length} bytes`
+                : [],
+            );
+      working = working.then(() => {
+        pictures = seen;
+        return work(text);
+      });
     }
   })
   .on("close", () => process.exit(0));

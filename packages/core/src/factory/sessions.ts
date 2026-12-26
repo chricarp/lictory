@@ -78,6 +78,14 @@ import {
 } from "@lictory/core/factory/machines/crew";
 import { chooseConnection, connectionsOf } from "@lictory/core/gateway/choice";
 import { requireOwnCredential } from "@lictory/core/gateway/connections";
+import { asChosen, resolveModel } from "@lictory/core/factory/chosen-model";
+import { filesToSend } from "@lictory/core/factory/session-files";
+import type { ModelChoice } from "@lictory/machine-protocol/events";
+import {
+  fileLink,
+  splitFiles,
+  withFiles,
+} from "@lictory/machine-protocol/files";
 import { type RunnerRow } from "@lictory/core/factory/runners";
 import {
   answered,
@@ -106,6 +114,7 @@ import {
   updateSession,
   type SessionRow,
 } from "@lictory/core/factory/store";
+import { firstLine } from "@lictory/core/factory/title";
 import { sessionCardId, stableId } from "@lictory/core/factory/thread-ids";
 import { readChannelAccess } from "@lictory/core/channels/access";
 import { limitsOf } from "@lictory/core/factory/task-limits";
@@ -339,6 +348,10 @@ export type StartSessionInput = CrewInput & {
   organizationId: string;
   agentId: string;
   prompt: string;
+  // A model for this work alone. Omitted: the agent's own.
+  model?: ModelChoice | null;
+  // What the person attached (`uploadSessionFile`).
+  files?: string[];
   title?: string;
   workItemId?: string | null;
   repositoryUrl?: string | null;
@@ -396,6 +409,7 @@ async function assertCanStart(
   tx: Tx,
   userId: string,
   agent: typeof s.agent.$inferSelect,
+  chosenModel: ModelChoice | null,
 ) {
   if (agent.archivedAt)
     throw new DomainError(
@@ -433,10 +447,29 @@ async function assertCanStart(
   if (agent.kind === "hosted") await requireWorkModel(tx, agent.organizationId);
   await requireOwnCredential(
     tx,
-    { organizationId: agent.organizationId, agentId: agent.id },
+    { organizationId: agent.organizationId, agentId: agent.id, chosenModel },
     userId,
   );
 }
+
+function takesFiles(agent: typeof s.agent.$inferSelect) {
+  if (agent.kind === "hosted")
+    throw new DomainError(
+      "validation",
+      `${agent.name} works in Lictory and cannot open files. Remove them, or choose an agent that works on a machine.`,
+    );
+}
+
+// Told to an agent that is given an item, next to the person's own words.
+const aboutItem = (item: { key: string; title: string }, words: string) =>
+  [
+    `This work is about the work item ${item.key}: ${item.title}`,
+    `Before you start, read it with Lictory's tools: its description, specification, acceptance criteria and discussions.`,
+    words &&
+      "What the person wrote above comes in addition. Where it does not say what to do, the item is the task.",
+  ]
+    .filter(Boolean)
+    .join("\n");
 
 export async function startSession(
   db: Database,
@@ -462,7 +495,10 @@ export async function startSessionIn(
     // The caller chose the channel (the dispatcher's reporting channel, set
     // by a project administrator): the requester need not be a member.
     trustedChannel?: boolean;
+    // The item is the task, and the prompt only what the person adds.
+    onItem?: boolean;
     inheritedCrew?: SessionRow["crew"];
+    inheritedModel?: ModelChoice | null;
     steeredBy?: string[];
     task?: {
       lead: SessionRow;
@@ -526,11 +562,16 @@ export async function startSessionIn(
       );
     if (!agent)
       throw new DomainError("not_found", "This agent does not exist.");
-    await assertCanStart(tx, actor.userId, agent);
-    const prompt = input.prompt.trim();
-    if (!prompt)
+    const chosenModel = input.model
+      ? await resolveModel(tx, agent, actor.userId, input.model)
+      : input.model === undefined
+        ? (options.inheritedModel ?? null)
+        : null;
+    await assertCanStart(tx, actor.userId, agent, chosenModel);
+    const words = input.prompt.trim();
+    if (!words && !(options.onItem && input.workItemId))
       throw new DomainError("validation", "Tell the agent what to do.");
-    if (prompt.length > MAX_PROMPT)
+    if (words.length > MAX_PROMPT)
       throw new DomainError(
         "validation",
         `Keep the instructions under ${MAX_PROMPT.toLocaleString("en")} characters; link to the work item or a page for the rest.`,
@@ -583,6 +624,20 @@ export async function startSessionIn(
     } else if (actor.agent?.projectIds) assertAgentProject(actor.agent, null);
     const repositoryUrl = present(input.repositoryUrl);
     const hosted = agent.kind === "hosted";
+    if (input.files?.length) takesFiles(agent);
+    const files = await filesToSend(
+      tx,
+      actor.userId,
+      { organizationId, id: sessionId },
+      input.files,
+    );
+    const said = withFiles(words, files.links);
+    const prompt = words
+      ? said
+      : withFiles(
+          `Work on ${item!.key}: ${item!.title.replace(/[.]$/, "")}.`,
+          files.links,
+        );
     if (hosted && !parts.work) throw partOffError("work");
     if (
       hosted &&
@@ -687,11 +742,15 @@ export async function startSessionIn(
     const title = (
       present(input.title) ??
       item?.title ??
-      prompt.split("\n")[0]!
+      firstLine(words)
     ).slice(0, 200);
     // What Lictory tells the agent besides the task: its briefing, then
     // the caller's context. Recorded with exactly what it carried.
-    const context = present(input.context);
+    const context = present(
+      [options.onItem && item && aboutItem(item, words), input.context]
+        .filter(Boolean)
+        .join("\n\n"),
+    );
     const briefing = await composeBriefing(tx, {
       agent,
       item: item ? { projectId: item.projectId, teamId: item.teamId } : null,
@@ -728,7 +787,7 @@ export async function startSessionIn(
     const model = hosted
       ? null
       : chooseConnection(
-          agent,
+          asChosen(agent, { chosenModel }),
           await connectionsOf(tx, organizationId),
           actor.userId,
         );
@@ -773,6 +832,7 @@ export async function startSessionIn(
             : null,
         title,
         prompt,
+        chosenModel,
         context: briefing.text,
         steeringVersion: briefing.record.steeringVersion,
         briefing: briefing.record,
@@ -791,6 +851,7 @@ export async function startSessionIn(
         maxAttempts: input.maxAttempts ?? 3,
       })
       .returning();
+    await files.take();
     if (
       task?.from === "saved" &&
       task.lead.checkpointSha &&
@@ -841,14 +902,23 @@ export async function startSessionIn(
               ...told,
             },
           }
-        : {
-            type: "user_message",
-            data: {
-              text: prompt,
-              authorId: actor.userId,
-              authorName: requester,
+        : said
+          ? {
+              type: "user_message",
+              data: {
+                text: said,
+                authorId: actor.userId,
+                authorName: requester,
+              },
+            }
+          : {
+              type: "context",
+              data: {
+                source: "item",
+                summary: `${requester} gave ${agent.name} ${item!.key}: ${item!.title}`,
+                text: prompt,
+              },
             },
-          },
       ...((context || briefing.substantive) && !policy && !duty && !task
         ? [
             {
@@ -903,6 +973,7 @@ export async function sendSessionMessage(
     organizationId: string;
     sessionId: string;
     text: string;
+    files?: string[];
     memberId?: string;
   },
 ) {
@@ -922,15 +993,17 @@ export async function sendSessionMessageIn(
     sessionId: string;
     text: string;
     memberId?: string;
+    files?: string[];
     // Where the message came from, recorded with it ("in #payments").
     source?: { channelId: string; messageId: string } | null;
     // Kept with the input, so its caller recognizes a repeated call.
     mutationId?: string;
   },
 ) {
-  const text = input.text.trim();
-  if (!text) throw new DomainError("validation", "Write a message.");
-  if (text.length > MAX_MESSAGE)
+  const words = input.text.trim();
+  if (!words && !input.files?.length)
+    throw new DomainError("validation", "Write a message.");
+  if (words.length > MAX_MESSAGE)
     throw new DomainError(
       "validation",
       `Keep messages under ${MAX_MESSAGE.toLocaleString("en")} characters.`,
@@ -945,6 +1018,10 @@ export async function sendSessionMessageIn(
     requireStep(agentSession, session.status, "sendMessage");
     await requireOwnCredential(tx, session, actor.userId);
     const target = await targetMember(tx, session, input.memberId, "message");
+    if (input.files?.length) takesFiles(await agentOf(tx, session));
+    const files = await filesToSend(tx, actor.userId, session, input.files);
+    await files.take();
+    const text = withFiles(words, files.links);
     const authorName = await memberName(tx, actor.userId);
     const asked =
       onMachine(session) &&
@@ -1168,7 +1245,7 @@ export async function retrySession(
         "conflict",
         `The ${session.startedByPolicy?.level === "autopilot" ? "Autopilot" : "Build"} policy dispatched this session. Retry it in the project's Factory queue to dispatch the item again.`,
       );
-    await assertCanStart(tx, actor.userId, agent);
+    await assertCanStart(tx, actor.userId, agent, session.chosenModel);
     // A continuation that failed or was canceled while the session it
     // continues was continued again: two runs would push to one branch.
     if (session.parentSessionId) {
@@ -1299,6 +1376,33 @@ const clip = (text: string, max: number) =>
     "earlier-session>",
   );
 
+// Cutting a long text must not lose the files that were sent with it.
+function quoted(text: string) {
+  const { text: words, files } = splitFiles(text);
+  return {
+    text: words,
+    links: files.map((f) => fileLink(f.jobId, f)).join("\n"),
+  };
+}
+
+async function itemName(tx: Tx, organizationId: string, workItemId: string) {
+  const [row] = await tx
+    .select({
+      key: s.project.key,
+      number: s.workItem.number,
+      title: s.workItem.title,
+    })
+    .from(s.workItem)
+    .innerJoin(s.project, eq(s.project.id, s.workItem.projectId))
+    .where(
+      and(
+        eq(s.workItem.organizationId, organizationId),
+        eq(s.workItem.id, workItemId),
+      ),
+    );
+  return row ? `${row.key}-${row.number}: ${row.title}` : null;
+}
+
 // What a continuation is told about the session it continues: the earlier
 // task, the agent's summary and the last messages, quoted as information.
 async function continuedContext(
@@ -1306,6 +1410,10 @@ async function continuedContext(
   parent: SessionRow,
   agent: typeof s.agent.$inferSelect,
 ) {
+  const task = quoted(parent.prompt);
+  const item = parent.workItemId
+    ? await itemName(tx, parent.organizationId, parent.workItemId)
+    : null;
   const messages = (
     await tx
       .select({
@@ -1335,7 +1443,10 @@ async function continuedContext(
           : typeof data.authorName === "string"
             ? data.authorName
             : "A person";
-      return [`${author}: ${clip(text, CONTINUED_MESSAGE)}`];
+      const said = quoted(text);
+      return [
+        `${author}: ${withFiles(clip(said.text, CONTINUED_MESSAGE), said.links)}`,
+      ];
     });
   // What it asked last, if the session ended before anyone answered (a
   // runner that completed anyway): kept, so the question is not lost.
@@ -1358,7 +1469,8 @@ async function continuedContext(
     "",
     ...EARLIER_BEGINS,
     "Task:",
-    clip(parent.prompt, CONTINUED_TASK),
+    ...(item ? [clip(item, CONTINUED_TASK)] : []),
+    withFiles(clip(task.text, CONTINUED_TASK), task.links),
     "",
     "Your summary when it completed:",
     parent.resultSummary?.trim()
@@ -1420,6 +1532,9 @@ type ContinueSessionInput = {
   organizationId: string;
   sessionId: string;
   text: string;
+  // Omitted: the model of the earlier session. Null: the agent's own.
+  model?: ModelChoice | null;
+  files?: string[];
   mutationId?: string;
 } & CrewInput;
 
@@ -1444,7 +1559,16 @@ export async function continueSessionIn(
   if (!parent) throw notFound();
   assertAgentProject(actor.agent, parent.projectId);
   const agent = await agentOf(tx, parent);
-  await assertCanStart(tx, actor.userId, agent);
+  await assertCanStart(
+    tx,
+    actor.userId,
+    agent,
+    input.model
+      ? await resolveModel(tx, agent, actor.userId, input.model)
+      : input.model === null
+        ? null
+        : parent.chosenModel,
+  );
   const sessionId =
     server.sessionId ??
     (input.mutationId ? derivedId(input.mutationId) : crypto.randomUUID());
@@ -1518,6 +1642,8 @@ export async function continueSessionIn(
       agentId: parent.agentId,
       way: input.way ?? parent.way,
       crew: input.crew,
+      model: input.model,
+      files: input.files,
       prompt: input.text,
       title: server.title ?? parent.title,
       workItemId: parent.workItemId,
@@ -1543,6 +1669,7 @@ export async function continueSessionIn(
     {
       trustedChannel: Boolean(server.channel),
       inheritedCrew: parent.crew,
+      inheritedModel: parent.chosenModel,
       // The continuation quotes the earlier task and conversation, even
       // when that session never pushed or ran on a different machine.
       steeredBy: steeredBy(parent, parent.requestedById),
@@ -1878,11 +2005,11 @@ export async function getSession(
           ),
         )
     ).map(memberEntity),
-    session: sessionEntity(
-      session,
-      approvals,
-      await continuationOf(db, session),
-    ),
+    session: {
+      ...sessionEntity(session, approvals, await continuationOf(db, session)),
+      // All of it: whoever starts it again must not lose the end.
+      prompt: session.prompt,
+    },
     events: events.map((e) => ({
       sequence: e.sequence,
       memberId: e.memberId,

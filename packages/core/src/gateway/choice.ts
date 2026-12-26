@@ -83,11 +83,31 @@ export function fitProblem(
 
 const byName = (list: ConnectionRow[]) => list.map((c) => c.name).join(", ");
 
+type Chooser = Pick<
+  AgentRow,
+  "name" | "harness" | "model" | "modelConnectionId"
+>;
+
+// `chosen`: a person chose this model for the one task, so nothing changed at
+// the agent helps it.
+export function chooseConnection(
+  agent: Chooser & { chosen?: boolean },
+  connections: readonly ConnectionRow[],
+  forUserId: string | null,
+): Choice {
+  const choice = choose(agent, connections, forUserId);
+  return agent.chosen && "problem" in choice
+    ? {
+        problem: `${choice.problem} It was chosen for this task alone: start the task again with another model.`,
+      }
+    : choice;
+}
+
 // `forUserId`: whose work it is. Their own connections count when the
 // organization has none that fits, and the installation's model when neither
 // has: turning it on must not make a choice of theirs ambiguous.
-export function chooseConnection(
-  agent: Pick<AgentRow, "name" | "harness" | "model" | "modelConnectionId">,
+function choose(
+  agent: Chooser,
   connections: readonly ConnectionRow[],
   forUserId: string | null,
 ): Choice {

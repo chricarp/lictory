@@ -3,6 +3,7 @@ import type {
   Way,
   SessionAgent,
   CrewChoice,
+  ModelChoice,
 } from "@lictory/machine-protocol/events";
 import { sql } from "drizzle-orm";
 import {
@@ -458,6 +459,8 @@ export const agentSession = pgTable(
     title: text("title").notNull(),
     // The task in the words of whoever gave it (a person, or the policy).
     prompt: text("prompt").notNull(),
+    // The model a person chose for this work, instead of the agent's own.
+    chosenModel: jsonb("chosen_model").$type<ModelChoice>(),
     // What Lictory told the agent besides the task (where it was asked, the
     // conversation quoted as information). The harness receives it after
     // the task; the transcript shows it as Lictory's, never as a person's.

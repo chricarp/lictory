@@ -9,11 +9,14 @@ import {
   ComboboxItemIndicator,
   ComboboxList,
 } from "@ui-sdk/react/combobox";
-import { Textarea } from "@ui-sdk/react/textarea";
 import { callCapability } from "@lictory/core/capabilities/client";
-import type { SessionEntity } from "@lictory/core/factory/entities";
+import {
+  promptIsCut,
+  type SessionEntity,
+} from "@lictory/core/factory/entities";
+import { splitFiles } from "@lictory/machine-protocol/files";
 import type { WorkItem } from "@lictory/core/contracts/protocol";
-import { identifier, refinementMeta } from "@lictory/core/lib/work-items";
+import { refinementMeta } from "@lictory/core/lib/work-items";
 import { cn } from "@lictory/core/lib/utils";
 import { Button } from "@lictory/ui/button";
 import { Dialog } from "@lictory/ui/dialog";
@@ -26,52 +29,96 @@ import { Input, inputClass } from "@lictory/ui/input";
 import { popupContainer } from "@lictory/ui/popup";
 import { Link, useRouter } from "@lictory/platform/lib/navigation";
 import { useWorkspace } from "@lictory/platform/components/workspace/provider";
-import { engineLabel } from "@lictory/platform/components/factory/labels";
-import { WORKS_IN_LICTORY } from "@lictory/platform/components/factory/agent-workplace";
+import { AgentAvatar } from "@lictory/platform/components/identity/actor";
+import { useAgentFiles } from "@lictory/platform/components/factory/agent-files";
+import {
+  Chip,
+  useAgentSetup,
+} from "@lictory/platform/components/factory/agent-setup";
+import {
+  canSend,
+  ChatField,
+  useDraftText,
+} from "@lictory/platform/components/factory/chat-field";
+import { useItemKey } from "@lictory/platform/components/factory/parts";
 import { factoryPaths } from "@lictory/platform/components/factory/paths";
 import { useFactory } from "@lictory/platform/components/factory/store";
+import {
+  QueryState,
+  useSettingsQuery,
+} from "@lictory/platform/components/settings/factory-fields";
 import { useCodeHosts } from "@lictory/platform/components/code/store";
 import { useClaimability } from "@lictory/platform/components/claims/claims";
 import {
   chosenRepository,
   claimabilityNotice,
   DEFAULT,
-  defaultWorkItemPrompt,
   OTHER,
   repositoryChoices,
   startableAgents,
+  wordsOf,
 } from "@lictory/platform/components/factory/start-session-defaults";
 
 export { startableAgents };
 
 // Start an agent session: which agent, what to do, and optionally the work
 // item and the repository (one linked to the item's project, picked by
-// name, or any address). The server checks who may start it.
+// name, or any address). With an item, the item is the task and the words
+// come in addition. The server checks who may start it.
 
-export function StartSessionDialog({
-  onClose,
-  agentId: initialAgent,
-  workItemId: initialItem,
-  prompt: initialPrompt,
-}: {
+const MAX_PROMPT = 20_000;
+
+type StartSession = {
   onClose: () => void;
   agentId?: string;
   workItemId?: string;
-  // Starting again what an earlier session was asked.
-  prompt?: string;
-}) {
-  const { organization, userId, items, projects, directory } = useWorkspace();
-  const { agents, runners } = useFactory();
+  // Starts again what this session was asked, as it was asked.
+  again?: SessionEntity;
+};
+
+export function StartSessionDialog(props: StartSession) {
+  const { again, onClose } = props;
+  const cut = !!again && promptIsCut(again.prompt);
+  const whole = useSettingsQuery<{ session: SessionEntity }>(
+    "getAgentSession",
+    { sessionId: again?.id },
+    cut,
+  );
+  if (!cut) return <StartSessionForm {...props} />;
+  if (whole.data)
+    return <StartSessionForm {...props} again={whole.data.session} />;
+  return (
+    <Dialog title="Start agent" onClose={onClose}>
+      <QueryState query={whole} label="Loading the task" />
+    </Dialog>
+  );
+}
+
+function StartSessionForm({
+  onClose,
+  agentId: initialAgent,
+  workItemId: initialItem,
+  again,
+}: StartSession) {
+  const { organization, userId, items } = useWorkspace();
+  const { agents } = useFactory();
+  const itemKeyOf = useItemKey();
   const router = useRouter();
   const startable = startableAgents(agents, userId);
-  const [agentId, setAgentId] = useState<string | null>(initialAgent ?? null);
-  // null until the person edits it (or starts from an earlier prompt), so
-  // opening for a work item prefills the task and stays ready to start.
-  const [draftPrompt, setDraftPrompt] = useState<string | null>(
-    initialPrompt ?? null,
+  const [agentId, setAgentId] = useState<string | null>(
+    again?.agentId ?? initialAgent ?? null,
   );
   const [workItemId, setWorkItemId] = useState<string | null>(
     initialItem ?? null,
+  );
+  const draftKey = `start:${organization.id}:${userId}:${again?.id ?? initialItem ?? ""}`;
+  const [text, setText, forget] = useDraftText(
+    draftKey,
+    again ? wordsOf(again.prompt, itemKeyOf(again.workItemId)) : "",
+  );
+  const files = useAgentFiles(
+    draftKey,
+    again && splitFiles(again.prompt).files,
   );
   const { repositories } = useCodeHosts();
   // A linked repository (by id), the project's default, or an address;
@@ -83,24 +130,12 @@ export function StartSessionDialog({
   const [pending, setPending] = useState(false);
   const [mutationId] = useState(() => crypto.randomUUID());
   const ids = {
-    prompt: useId(),
+    error: useId(),
     repository: useId(),
     base: useId(),
-    agent: useId(),
   };
 
   const item = workItemId ? items.find((i) => i.id === workItemId) : undefined;
-  const itemProject = item
-    ? (projects.find((p) => p.id === item.projectId) ??
-      directory.projects.find((p) => p.id === item.projectId))
-    : undefined;
-  const autoPrompt = item
-    ? defaultWorkItemPrompt(
-        itemProject ? identifier(itemProject, item.number) : undefined,
-        item.title,
-      )
-    : "";
-  const prompt = draftPrompt ?? autoPrompt;
   const effectiveAgentId = agentId ?? startable[0]?.id ?? "";
   const choices = useMemo(
     () => repositoryChoices(repositories, item?.projectId ?? null),
@@ -117,10 +152,27 @@ export function StartSessionDialog({
     repositoryUrl,
   );
   const chosen = startable.find((a) => a.id === effectiveAgentId);
-  // A hosted agent works in Lictory itself: it has no repository.
+  // A hosted agent works in Lictory itself: it has no repository and no
+  // machine to put files on.
   const hosted = chosen?.kind === "hosted";
+  const sending = hosted ? undefined : files;
+  const setup = useAgentSetup(chosen, {
+    projectId: item?.projectId,
+    again: again && {
+      agentId: again.agentId,
+      way: again.way ?? "solo",
+      crew: again.crew ?? [],
+      model: again.chosenModel,
+    },
+  });
+  const canStart =
+    !pending &&
+    !!chosen &&
+    !setup.problem &&
+    (!!item || !!text.trim()) &&
+    canSend(text, MAX_PROMPT, sending);
   const submit = async () => {
-    if (pending || !effectiveAgentId || !prompt.trim()) return;
+    if (!canStart) return;
     setPending(true);
     setError(null);
     try {
@@ -129,13 +181,18 @@ export function StartSessionDialog({
         {
           organizationId: organization.id,
           agentId: effectiveAgentId,
-          prompt,
+          prompt: text.trim(),
+          ...setup.input,
+          ...(sending?.ids.length ? { files: sending.ids } : {}),
           workItemId,
           repositoryUrl: hosted ? null : chosenUrl || null,
           baseBranch: hosted ? null : baseBranch.trim() || null,
           mutationId,
         },
       );
+      setup.remember();
+      forget();
+      sending?.clear();
       onClose();
       router.push(factoryPaths.session(organization.slug, session.id));
     } catch (e) {
@@ -154,98 +211,93 @@ export function StartSessionDialog({
           <Button variant="ghost" onClick={onClose}>
             Cancel
           </Button>
-          <Button
-            type="submit"
-            disabled={pending || !effectiveAgentId || !prompt.trim()}
-          >
+          <Button type="submit" disabled={!canStart}>
             {pending ? "Starting…" : "Start"}
           </Button>
         </>
       }
     >
       <div className="space-y-4">
-        <div className="space-y-1.5">
-          <label htmlFor={ids.agent} className="text-[13px] font-medium">
-            Agent
-          </label>
-          {startable.length ? (
-            <DropdownSelect
-              id={ids.agent}
-              value={effectiveAgentId}
-              onValueChange={setAgentId}
-              size="lg"
-              className="w-full"
-            >
-              {startable.map((agent) => (
-                <DropdownSelectOption
-                  key={agent.id}
-                  value={agent.id}
-                  label={agent.name}
-                >
-                  <span className="truncate">
-                    {agent.avatar ? `${agent.avatar} ` : ""}
-                    {agent.name}
-                  </span>
-                  <span className="ml-auto pl-3 text-xs text-muted-foreground">
-                    {agent.kind === "hosted"
-                      ? WORKS_IN_LICTORY
-                      : engineLabel(agent, runners)}
-                  </span>
-                </DropdownSelectOption>
-              ))}
-            </DropdownSelect>
-          ) : (
-            <div className="flex items-center justify-between gap-3 rounded-lg border border-dashed px-3 py-2 text-[13px] text-muted-foreground">
-              <span>No agent you can start.</span>
-              <Button
-                size="sm"
-                variant="outline"
-                render={
-                  <Link
-                    href={
-                      workItemId
-                        ? factoryPaths.newAgentFor(
-                            organization.slug,
-                            workItemId,
-                          )
-                        : factoryPaths.newAgent(organization.slug)
-                    }
-                    onClick={onClose}
-                  />
-                }
-              >
-                Add an agent
-              </Button>
-            </div>
-          )}
-        </div>
-        <div className="space-y-1.5">
-          <label htmlFor={ids.prompt} className="text-[13px] font-medium">
-            What should it do?
-          </label>
-          <Textarea
-            id={ids.prompt}
-            data-autofocus
-            value={prompt}
-            onChange={(event) => setDraftPrompt(event.target.value)}
-            rows={5}
-            maxLength={20_000}
-            placeholder="e.g. Implement the refund endpoint described in PAY-142, with tests."
-            className={cn(
-              inputClass,
-              "h-auto min-h-28 resize-y py-2.5 text-[14px] leading-6",
-            )}
-            onKeyDown={(event) => {
-              if (event.key === "Enter" && (event.metaKey || event.ctrlKey)) {
-                event.preventDefault();
-                void submit();
-              }
-            }}
-          />
-        </div>
-        <WorkItemPicker value={workItemId} onChange={setWorkItemId} />
-        {item && (
+        {item && initialItem ? (
+          <ItemTask item={item} agentName={chosen?.name ?? "The agent"} />
+        ) : (
+          <WorkItemPicker value={workItemId} onChange={setWorkItemId} />
+        )}
+        {item && !initialItem && (
           <WorksFrom item={item} agentName={chosen?.name ?? "The agent"} />
+        )}
+        {startable.length ? (
+          <div>
+            <ChatField
+              value={text}
+              onValueChange={setText}
+              files={sending}
+              atMenu={setup.atMenu}
+              onSubmit={() => void submit()}
+              label={
+                item
+                  ? "Add anything the agent should know (optional)"
+                  : "What should it do?"
+              }
+              describedBy={error || setup.problem ? ids.error : undefined}
+              placeholder={
+                item
+                  ? "Add anything the agent should know (optional)"
+                  : "What should it do?"
+              }
+              maxLength={MAX_PROMPT}
+              autoFocus
+              disabled={pending}
+              minHeight="6rem"
+            >
+              <Chip
+                label="Agent"
+                value={effectiveAgentId}
+                onChange={setAgentId}
+                options={startable.map((a) => ({
+                  value: a.id,
+                  label: a.name,
+                  icon: <AgentAvatar agent={a} size={16} />,
+                }))}
+              />
+              {setup.row}
+            </ChatField>
+            {setup.problem ? (
+              <p
+                id={ids.error}
+                role="alert"
+                className="mt-2 px-1 text-[13px] text-destructive"
+              >
+                {setup.problem}
+              </p>
+            ) : (
+              setup.notice && (
+                <p className="mt-2 px-1 text-xs text-muted-foreground">
+                  {setup.notice}
+                </p>
+              )
+            )}
+          </div>
+        ) : (
+          <div className="flex items-center justify-between gap-3 rounded-lg border border-dashed px-3 py-2 text-[13px] text-muted-foreground">
+            <span>No agent you can start.</span>
+            <Button
+              size="sm"
+              variant="outline"
+              render={
+                <Link
+                  href={
+                    workItemId
+                      ? factoryPaths.newAgentFor(organization.slug, workItemId)
+                      : factoryPaths.newAgent(organization.slug)
+                  }
+                  onClick={onClose}
+                />
+              }
+            >
+              Add an agent
+            </Button>
+          </div>
         )}
         {/* A long repository name truncates; it never pushes the base
             branch past the dialog's edge. */}
@@ -348,7 +400,11 @@ export function StartSessionDialog({
           </div>
         )}
         {error && (
-          <p role="alert" className="text-[13px] text-destructive">
+          <p
+            id={setup.problem ? undefined : ids.error}
+            role="alert"
+            className="text-[13px] text-destructive"
+          >
             {error}
           </p>
         )}
@@ -359,7 +415,22 @@ export function StartSessionDialog({
 
 const MAX_RESULTS = 30;
 
-// A work item of the workspace, found by key or title.
+// The item as the task, with what the agent reads of it.
+function ItemTask({ item, agentName }: { item: WorkItem; agentName: string }) {
+  const key = useItemKey()(item.id);
+  return (
+    <section aria-label="Task" className="space-y-2">
+      <p className="flex items-baseline gap-2 text-[14px] leading-6 font-medium">
+        <span className="shrink-0 font-mono text-xs font-normal text-muted-foreground">
+          {key}
+        </span>
+        <span className="min-w-0 wrap-anywhere">{item.title}</span>
+      </p>
+      <WorksFrom item={item} agentName={agentName} />
+    </section>
+  );
+}
+
 // What the agent will work from, said before it starts: the item it reads
 // with Lictory's tools (its approved specification, or the text as it is
 // now), and whether agents would take it by themselves. The readiness
@@ -404,6 +475,7 @@ function WorksFrom({ item, agentName }: { item: WorkItem; agentName: string }) {
   );
 }
 
+// A work item of the workspace, found by key or title.
 function WorkItemPicker({
   value,
   onChange,

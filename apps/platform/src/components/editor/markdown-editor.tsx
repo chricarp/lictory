@@ -9,6 +9,7 @@ import {
 import { cn } from "@lictory/core/lib/utils";
 import type { FileContext } from "@lictory/platform/components/items/file-upload";
 import type { Mentionable } from "@lictory/platform/components/editor/commands";
+import type { MenuItem } from "@lictory/platform/components/editor/suggestions";
 import type RichMarkdownEditor from "@lictory/platform/components/editor/rich-markdown-editor";
 
 export type { Mentionable };
@@ -55,6 +56,15 @@ export type MarkdownEditorProps = {
   containerClassName?: string;
   // "#", "[[" and decision pickers (default on).
   references?: boolean;
+  // What "#" offers after the work items (pages, channels).
+  moreReferences?: (query: string) => MenuItem[];
+  // What "@" offers instead of `mentions`: choices that do something else
+  // than mention someone. Fixed for the life of the field.
+  atMenu?: {
+    title: string;
+    empty: () => string;
+    items: (query: string) => MenuItem[];
+  };
   // Chat composers: Enter sends (Shift+Enter breaks the line; lists and
   // code blocks keep Enter for themselves). Mod+Enter always submits.
   enterSubmits?: boolean;
@@ -200,6 +210,7 @@ const PlainMarkdownField = forwardRef<
         onPointerEnter={onActivate}
         disabled={disabled}
         autoFocus={autoFocus}
+        data-autofocus={autoFocus ? "" : undefined}
         // Height comes from minHeight (one line for a composer at rest).
         rows={1}
         placeholder={placeholder}

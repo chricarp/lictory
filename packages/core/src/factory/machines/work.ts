@@ -1,8 +1,18 @@
 import { createHash } from "node:crypto";
-import { and, count, desc, eq, inArray, isNotNull, sql } from "drizzle-orm";
+import {
+  and,
+  count,
+  desc,
+  eq,
+  inArray,
+  isNotNull,
+  isNull,
+  sql,
+} from "drizzle-orm";
 import type { z } from "zod";
 import { agentSession } from "@lictory/core/contracts/state-machines";
 import * as s from "@lictory/core/db/schema";
+import { asChosen } from "@lictory/core/factory/chosen-model";
 import { membersOf } from "@lictory/core/factory/machines/members";
 import { recordAuditEvent } from "@lictory/core/domain/audit";
 import { DomainError, requireStep } from "@lictory/core/domain/errors";
@@ -640,23 +650,36 @@ function sameWork(session: SessionRow, parent: SessionRow) {
   );
 }
 
+// A session and those before it.
+const chainOf = ({ id, organizationId }: SessionRow) => sql`
+  with recursive chain(id, parent_id) as (
+    select id, parent_session_id from ${s.agentSession}
+      where organization_id = ${organizationId} and id = ${id}
+    union
+    select a.id, a.parent_session_id from ${s.agentSession} a
+      join chain on a.id = chain.parent_id
+      where a.organization_id = ${organizationId}
+  ) select id from chain`;
+
 // Whether a session may go on in the conversation of the one it continues:
 // the same agent on the same work, with the same right to write. What
 // somebody's own model connection paid for goes on for that person only, and
 // a conversation holds those before it.
 async function mayInherit(tx: Tx, session: SessionRow, parent: SessionRow) {
   if (!sameWork(session, parent)) return false;
+  // Another coding tool cannot read it.
+  const [agent] = await tx
+    .select({ harness: s.agent.harness })
+    .from(s.agent)
+    .where(own(s.agent, session.organizationId, session.agentId));
+  if (
+    !agent ||
+    asChosen(agent, session).harness !== asChosen(agent, parent).harness
+  )
+    return false;
   const [foreign] = await tx.execute(sql`
-    with recursive chain(id, parent_id) as (
-      select id, parent_session_id from ${s.agentSession}
-        where organization_id = ${parent.organizationId} and id = ${parent.id}
-      union
-      select a.id, a.parent_session_id from ${s.agentSession} a
-        join chain on a.id = chain.parent_id
-        where a.organization_id = ${parent.organizationId}
-    )
     select 1 from ${s.sessionAttempt} t
-      join chain on chain.id = t.session_id
+      join (${chainOf(parent)}) chain on chain.id = t.session_id
       cross join lateral (select t.connection_id as id union all select value from jsonb_each_text(t.crew_connections)) granted
       left join ${s.modelConnection} c
         on c.id = granted.id and c.organization_id = t.organization_id
@@ -717,13 +740,7 @@ export const readConversation = (db: Database, by: Machine, lease: Lease) =>
 
 // ------------------------------------------------------------ the files
 
-const FILE = "session.file";
-const fileOf = (organizationId: string, sessionId: string, id: string) =>
-  and(
-    own(s.sessionFile, organizationId, id),
-    eq(s.sessionFile.sessionId, sessionId),
-  );
-
+export const SESSION_FILE = "session.file";
 // What the agent of a running session hands to people.
 export const keepFile = (
   db: Database,
@@ -738,6 +755,7 @@ export const keepFile = (
     const mine = and(
       eq(f.organizationId, organizationId),
       eq(f.sessionId, session.id),
+      isNull(f.uploadedById),
     );
     const name = fileName(given);
     const digest = createHash("sha256").update(content).digest("hex");
@@ -771,7 +789,7 @@ export const keepFile = (
       name,
       size: content.length,
       digest,
-      content: sealBytes(organizationId, FILE, id, content),
+      content: sealBytes(organizationId, SESSION_FILE, id, content),
     });
     // A crew displays a separate transcript per member. Files belong to
     // the whole session, so show the handover in the lead's conversation.
@@ -803,15 +821,21 @@ export const keepFile = (
 export const openFile = (
   organizationId: string,
   file: { id: string; content: Buffer },
-) => openBytes(organizationId, FILE, file.id, file.content);
+) => openBytes(organizationId, SESSION_FILE, file.id, file.content);
 
 // For the machine that runs the session.
 export const fileFor = (db: Database, by: Machine, lease: Lease, id: string) =>
   withLease(db, by, lease, async ({ tx, session }) => {
+    // What a session continues is quoted to it, with the files people gave.
     const [found] = await tx
       .select({ id: s.sessionFile.id, content: s.sessionFile.content })
       .from(s.sessionFile)
-      .where(fileOf(session.organizationId, session.id, id));
+      .where(
+        and(
+          own(s.sessionFile, session.organizationId, id),
+          sql`${s.sessionFile.sessionId} in (${chainOf(session)})`,
+        ),
+      );
     if (!found) throw invalid("This session has no such file.");
     return openFile(session.organizationId, found);
   });

@@ -17,6 +17,7 @@ import {
   GitPullRequest,
   Hand,
   History,
+  SendHorizontal,
   Server,
   SquareTerminal,
 } from "lucide-react";
@@ -30,10 +31,13 @@ import type { Spend } from "@lictory/core/gateway/usage";
 import { agentSession } from "@lictory/core/contracts/state-machines";
 import {
   sessionTitle,
+  toolIn,
   waitsForRunner,
+  type AgentEntity,
   type SessionEntity,
   type SessionMemberEntity as Member,
 } from "@lictory/core/factory/entities";
+import { splitFiles } from "@lictory/machine-protocol/files";
 import { paths } from "@lictory/core/lib/paths";
 import { cn } from "@lictory/core/lib/utils";
 import { absoluteTime, relativeTime } from "@lictory/core/lib/work-items";
@@ -52,11 +56,20 @@ import {
   AgentActor,
   AgentAvatar,
 } from "@lictory/platform/components/identity/actor";
-import { Composer } from "@lictory/platform/components/channels/composer";
+import { useAgentFiles } from "@lictory/platform/components/factory/agent-files";
+import { useModelLabel } from "@lictory/platform/components/factory/agent-model";
+import { useAgentSetup } from "@lictory/platform/components/factory/agent-setup";
+import {
+  canSend,
+  ChatField,
+  useDraftText,
+} from "@lictory/platform/components/factory/chat-field";
 import { useAnnounceSession } from "@lictory/platform/components/factory/announce";
 import { factoryPaths } from "@lictory/platform/components/factory/paths";
 import { engineLabel } from "@lictory/platform/components/factory/labels";
 import { WORKS_IN_LICTORY } from "@lictory/platform/components/factory/agent-workplace";
+import type { MarkdownEditorHandle } from "@lictory/platform/components/editor/markdown-editor";
+import { canWrite } from "@lictory/platform/data/connection";
 import type { Conversation } from "@lictory/platform/components/factory/conversation";
 import {
   MiddleTruncate,
@@ -77,6 +90,7 @@ import {
   useAgentTasks,
 } from "@lictory/platform/components/factory/store";
 import {
+  PersonWords,
   TranscriptRow,
   transcriptItems,
 } from "@lictory/platform/components/factory/transcript";
@@ -371,7 +385,7 @@ export function SessionPanel({
                         (session.agentCount > 1 || session.taskCount > 0) ? (
                           <div className="space-y-2 rounded-xl border p-3 text-[13px]">
                             <p className="line-clamp-2 [overflow-wrap:anywhere]">
-                              {session.prompt}
+                              {splitFiles(session.prompt).text}
                             </p>
                             {session.resultSummary && (
                               <p className="line-clamp-3 [overflow-wrap:anywhere] text-muted-foreground">
@@ -502,7 +516,7 @@ export function SessionPanel({
           onClose={() => setStartingAgain(false)}
           agentId={latest.agentId}
           workItemId={latest.workItemId ?? undefined}
-          prompt={latest.prompt}
+          again={latest}
         />
       )}
     </div>
@@ -631,7 +645,6 @@ function Footer({
   over?: string;
   onChangeTask: () => void;
 }) {
-  const { organization } = useWorkspace();
   const name = member?.name ?? controls.agent?.name ?? "the agent";
   const { retry } = controls;
   const recipient = member
@@ -668,56 +681,18 @@ function Footer({
       </p>
     );
 
-  if (canMessage || (canContinue && !over)) {
-    const input = { organizationId: organization.id, sessionId: session.id };
+  if (canMessage || (canContinue && !over))
     return (
-      <div className="shrink-0 border-t bg-background pt-3">
-        <Composer
-          key={member ? memberKey(member) : session.id}
-          draftKey={`${organization.id}:session:${session.id}${member ? ":" + memberKey(member) : ""}`}
-          organizationId={organization.id}
-          label={member ? `Message ${name}` : "Message the agent"}
-          placeholder={
-            !canMessage
-              ? `Ask ${name} for more…`
-              : member
-                ? `Message ${name}…`
-                : session.status === "queued"
-                  ? "Add instructions before it starts…"
-                  : session.status === "waiting" && !session.approvals.length
-                    ? `${name} is waiting for your next message…`
-                    : `Steer ${name}…`
-          }
-          mentions={[]}
-          references={false}
-          maxLength={8000}
-          hint={
-            member
-              ? `To ${name} · Enter to send`
-              : "Enter to send · Shift+Enter for a new line"
-          }
-          onSend={(text) =>
-            void callCapability(
-              canMessage ? "sendAgentSessionMessage" : "continueAgentSession",
-              canMessage
-                ? { ...input, text, ...(recipient && { memberId: recipient }) }
-                : { ...input, text, mutationId: crypto.randomUUID() },
-            ).catch((error: unknown) =>
-              toast({
-                type: "error",
-                title: "The message was not sent",
-                description: (error as Error).message,
-              }),
-            )
-          }
-          autoFocus={
-            !member && session.status === "waiting" && !session.approvals.length
-          }
-          className="mx-auto max-w-3xl px-4 sm:mx-auto sm:px-6"
-        />
-      </div>
+      <SessionField
+        key={member ? memberKey(member) : session.id}
+        session={session}
+        agent={controls.agent}
+        member={member}
+        recipient={recipient ?? undefined}
+        name={name}
+        continues={!canMessage}
+      />
     );
-  }
   const line =
     session.status === "completed" && over
       ? over
@@ -733,6 +708,132 @@ function Footer({
           <Button variant="ghost" onClick={onChangeTask}>
             Change the task…
           </Button>
+        )}
+      </div>
+    </div>
+  );
+}
+
+const MAX_MESSAGE = 8000;
+
+// The field at the end of a conversation: it steers the agent while it
+// works, and gives it more to do once it finished, then also with another
+// model.
+function SessionField({
+  session,
+  agent,
+  member,
+  recipient,
+  name,
+  continues,
+}: {
+  session: SessionEntity;
+  agent: AgentEntity | undefined;
+  member?: Member;
+  recipient?: string;
+  name: string;
+  continues: boolean;
+}) {
+  const { organization, connection } = useWorkspace();
+  const draftKey = `${organization.id}:session:${session.id}${member ? `:${memberKey(member)}` : ""}`;
+  const [text, setText, forget, restore] = useDraftText(draftKey);
+  const files = useAgentFiles(draftKey);
+  // An agent that works in Lictory has no machine to put files on.
+  const sending = agent?.kind === "runner" ? files : undefined;
+  const setup = useAgentSetup(agent, {
+    ready: continues,
+    again: {
+      agentId: session.agentId,
+      way: session.way ?? "solo",
+      crew: session.crew ?? [],
+      model: session.chosenModel,
+    },
+  });
+  const words = text.trim();
+  const ready =
+    // Files alone are a message; more work needs saying what.
+    (!!words || (!continues && !!sending?.files.length)) &&
+    canSend(text, MAX_MESSAGE, sending) &&
+    canWrite(connection);
+  const editor = useRef<MarkdownEditorHandle>(null);
+  const send = async () => {
+    if (!ready) return;
+    const sent = sending?.files ?? [];
+    const input = {
+      organizationId: organization.id,
+      sessionId: session.id,
+      text: words,
+      ...(sending?.ids.length && { files: sending.ids }),
+    };
+    forget();
+    if (sent.length) files.clear();
+    requestAnimationFrame(() => editor.current?.focus());
+    try {
+      if (continues)
+        await callCapability("continueAgentSession", {
+          ...input,
+          ...(setup.supports && { model: setup.model }),
+          mutationId: crypto.randomUUID(),
+        });
+      else
+        await callCapability("sendAgentSessionMessage", {
+          ...input,
+          ...(recipient && { memberId: recipient }),
+        });
+    } catch (error) {
+      restore(words);
+      if (sent.length) files.restore(sent);
+      toast({
+        type: "error",
+        title: "The message was not sent",
+        description: (error as Error).message,
+      });
+    }
+  };
+  return (
+    <div className="shrink-0 border-t bg-background py-3">
+      <div className="mx-auto max-w-3xl px-4 sm:px-6">
+        <ChatField
+          ref={editor}
+          value={text}
+          onValueChange={setText}
+          files={sending}
+          onSubmit={() => void send()}
+          label={member ? `Message ${name}` : "Message the agent"}
+          placeholder={
+            continues
+              ? `Ask ${name} for more…`
+              : member
+                ? `Message ${name}…`
+                : session.status === "queued"
+                  ? "Add instructions before it starts…"
+                  : session.status === "waiting" && !session.approvals.length
+                    ? `${name} is waiting for your next message…`
+                    : `Steer ${name}…`
+          }
+          maxLength={MAX_MESSAGE}
+          autoFocus={
+            !member && session.status === "waiting" && !session.approvals.length
+          }
+          minHeight="2.25rem"
+          action={
+            <Button
+              type="button"
+              size="icon"
+              aria-label="Send message"
+              disabled={!ready}
+              onClick={() => void send()}
+            >
+              <SendHorizontal className="size-3.5" aria-hidden />
+            </Button>
+          }
+        >
+          {setup.modelPick}
+        </ChatField>
+        {setup.notice && (
+          <p className="mt-2 px-1 text-xs text-muted-foreground">
+            {setup.notice}
+          </p>
         )}
       </div>
     </div>
@@ -809,6 +910,11 @@ function SessionMeta({
     ? running
     : sessions.reduce((sum, s) => sum + (sessionDuration(s) ?? 0), 0) || null;
   const itemKey = embedded ? undefined : itemKeyOf(session.workItemId);
+  const { members } = useMembers(session.id, agent?.kind === "runner");
+  const model =
+    session.chosenModel?.model ??
+    members.findLast((m) => m.kind === "lead")?.model;
+  const modelLabel = useModelLabel(!!model);
   return (
     <div className="flex shrink-0 items-center border-b">
       <div
@@ -874,8 +980,13 @@ function SessionMeta({
               </Meta>
             )}
             {agent && (
-              <Meta className={cn(embedded && "max-sm:hidden")}>
-                {engineLabel(agent, runner ? [runner] : [])}
+              <Meta
+                className={cn(
+                  embedded && !session.chosenModel && "max-sm:hidden",
+                )}
+              >
+                {model && `${modelLabel(model)} · `}
+                {engineLabel({ harness: toolIn(session, agent) })}
               </Meta>
             )}
           </>
@@ -1145,9 +1256,13 @@ function SessionTranscript({
         </div>
       )}
       {member && !truncated && (
-        <p className="mb-4 ml-auto w-fit max-w-[90%] rounded-2xl rounded-tr-md bg-muted px-3.5 py-2 text-[13px] leading-5 [overflow-wrap:anywhere] whitespace-pre-wrap">
-          {member.kind === "lead" ? session.prompt : member.task}
-        </p>
+        <div className="mb-4 ml-auto w-fit max-w-[90%] rounded-2xl rounded-tr-md bg-muted px-3.5 py-2 text-[13px] leading-5 [overflow-wrap:anywhere] whitespace-pre-wrap">
+          {member.kind === "lead" ? (
+            <PersonWords text={session.prompt} />
+          ) : (
+            member.task
+          )}
+        </div>
       )}
       {member && complete && !events.length && !tasks?.length && (
         <p className="text-center text-xs text-muted-foreground">

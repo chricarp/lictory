@@ -254,13 +254,18 @@ export const sessionConversation = pgTable("session_conversation", {
   createdAt: at("created_at").defaultNow().notNull(),
 });
 
-// A file an agent handed to its session. Ciphertext.
+// A file an agent handed to its session, or a person gave with their words.
+// Ciphertext. A person's waits without a session until they send it.
 export const sessionFile = pgTable(
   "session_file",
   {
     id: text("id").primaryKey(),
     organizationId: org(),
-    sessionId: session(),
+    sessionId: text("session_id").references(() => agentSession.id, {
+      onDelete: "cascade",
+    }),
+    // Null: the agent's.
+    uploadedById: text("uploaded_by_id").references(() => user.id),
     name: text("name").notNull(),
     size: integer("size").notNull(),
     // Its machine may send it twice.
@@ -269,7 +274,16 @@ export const sessionFile = pgTable(
     createdAt: at("created_at").defaultNow().notNull(),
   },
   (t) => [
-    uniqueIndex("session_file_digest_idx").on(t.sessionId, t.name, t.digest),
+    uniqueIndex("session_file_digest_idx")
+      .on(t.sessionId, t.name, t.digest)
+      .where(sql`${t.uploadedById} is null`),
+    index("session_file_unsent_idx")
+      .on(t.organizationId, t.uploadedById, t.createdAt)
+      .where(sql`${t.sessionId} is null`),
+    check(
+      "session_file_owner",
+      sql`${t.sessionId} is not null or ${t.uploadedById} is not null`,
+    ),
   ],
 );
 

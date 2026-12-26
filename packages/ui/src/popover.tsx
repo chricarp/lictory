@@ -15,12 +15,16 @@ import {
 import {
   Command,
   CommandEmpty,
+  CommandGroup,
+  CommandGroupLabel,
   CommandInput,
   CommandItem,
   CommandList,
 } from "@ui-sdk/react/command";
 import {
   Listbox,
+  ListboxGroup,
+  ListboxGroupLabel,
   ListboxItem,
   ListboxItemIndicator,
 } from "@ui-sdk/react/listbox";
@@ -137,6 +141,8 @@ export type PickerOption<T extends string> = {
   hint?: string;
   icon?: ReactNode;
   keywords?: string;
+  // A heading the option is listed under; options of one group are adjacent.
+  group?: string;
 };
 
 type PickerProps<T extends string> = {
@@ -176,6 +182,19 @@ function OptionRow<T extends string>({ option }: { option: PickerOption<T> }) {
       )}
     </>
   );
+}
+
+const groupClass = "px-2 pt-2 pb-1 text-xs font-semibold text-muted-foreground";
+
+// Options in the order given, those of one group under its heading.
+function grouped<T extends string>(options: PickerOption<T>[]) {
+  const groups: { name?: string; options: PickerOption<T>[] }[] = [];
+  for (const option of options) {
+    const last = groups.at(-1);
+    if (last && last.name === option.group) last.options.push(option);
+    else groups.push({ name: option.group, options: [option] });
+  }
+  return groups;
 }
 
 // An option's value may be an empty string, which a list cannot key on.
@@ -293,6 +312,23 @@ function SearchList<T extends string>({
     onEndReached,
     count: options.length,
   });
+  const row = (option: PickerOption<T>) => (
+    <CommandItem
+      key={option.value}
+      value={key(option.value)}
+      label={option.label}
+      keywords={[option.keywords, option.hint, option.group].filter(
+        (word): word is string => Boolean(word),
+      )}
+      aria-checked={selected.has(option.value)}
+      className={dropdownItemClass}
+    >
+      <OptionRow option={option} />
+      {selected.has(option.value) && (
+        <Check className="size-3.5 shrink-0 text-primary" aria-hidden />
+      )}
+    </CommandItem>
+  );
   return (
     <Command
       className="flex min-h-0 flex-col"
@@ -325,23 +361,18 @@ function SearchList<T extends string>({
         <CommandEmpty className="text-center text-xs text-muted-foreground data-empty:px-2 data-empty:py-3">
           {loading ? "Searching…" : emptyText}
         </CommandEmpty>
-        {options.map((option) => (
-          <CommandItem
-            key={option.value}
-            value={key(option.value)}
-            label={option.label}
-            keywords={[option.keywords, option.hint].filter(
-              (word): word is string => Boolean(word),
-            )}
-            aria-checked={selected.has(option.value)}
-            className={dropdownItemClass}
-          >
-            <OptionRow option={option} />
-            {selected.has(option.value) && (
-              <Check className="size-3.5 shrink-0 text-primary" aria-hidden />
-            )}
-          </CommandItem>
-        ))}
+        {grouped(options).map((group) =>
+          group.name === undefined ? (
+            group.options.map(row)
+          ) : (
+            <CommandGroup key={`group:${group.name}`}>
+              <CommandGroupLabel className={groupClass}>
+                {group.name}
+              </CommandGroupLabel>
+              {group.options.map(row)}
+            </CommandGroup>
+          ),
+        )}
         {hasMore && (
           <div
             ref={endRef}
@@ -383,6 +414,19 @@ function PlainList<T extends string>({
     count: options.length,
   });
   const current = [...selected].map(key);
+  const row = (option: PickerOption<T>) => (
+    <ListboxItem
+      key={option.value}
+      value={key(option.value)}
+      label={option.label}
+      className={dropdownItemClass}
+    >
+      <OptionRow option={option} />
+      <ListboxItemIndicator>
+        <Check className="size-3.5 shrink-0 text-primary" aria-hidden />
+      </ListboxItemIndicator>
+    </ListboxItem>
+  );
   return (
     <>
       {options.length === 0 && (
@@ -418,19 +462,18 @@ function PlainList<T extends string>({
         }}
         className={cn(listClass, options.length === 0 && "hidden")}
       >
-        {options.map((option) => (
-          <ListboxItem
-            key={option.value}
-            value={key(option.value)}
-            label={option.label}
-            className={dropdownItemClass}
-          >
-            <OptionRow option={option} />
-            <ListboxItemIndicator>
-              <Check className="size-3.5 shrink-0 text-primary" aria-hidden />
-            </ListboxItemIndicator>
-          </ListboxItem>
-        ))}
+        {grouped(options).map((group) =>
+          group.name === undefined ? (
+            group.options.map(row)
+          ) : (
+            <ListboxGroup key={`group:${group.name}`}>
+              <ListboxGroupLabel className={groupClass}>
+                {group.name}
+              </ListboxGroupLabel>
+              {group.options.map(row)}
+            </ListboxGroup>
+          ),
+        )}
         {hasMore && (
           <div
             ref={sentinelRef}

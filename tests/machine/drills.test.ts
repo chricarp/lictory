@@ -169,6 +169,59 @@ void describe("a session on a machine", suite, () => {
   );
 
   drill(
+    "gives an item to an agent with a person's model, words and files",
+    async () => {
+      const world = await openWorld();
+      await world.machine("first");
+      const picture = Buffer.from(
+        "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==",
+        "base64",
+      );
+      const secret = `limit-${crypto.randomUUID()}`;
+      const id = await world.give(
+        "Round refunds to cents",
+        [
+          { tell: true },
+          { model: true },
+          { run: "cat /shift/files/*/limits.txt" },
+          { hold: GATE },
+        ],
+        { "limits.txt": Buffer.from(secret), "screen.png": picture },
+        "small",
+      );
+      await world.reach(id, async () =>
+        (await world.said(id)).includes(secret),
+      );
+      const talk = await world.said(id);
+      // Its model was started with the choice, and so was the gateway's call.
+      contains(talk, "Model small.");
+      assert.equal(world.provider.seen[0]!.body.model, "small");
+      contains(talk, "PAY-1: Round refunds to cents");
+      contains(talk, `Pictures: image/png of ${picture.length} bytes`);
+      assert.match(talk, /\/shift\/files\/[\w-]+\/screen\.png/);
+      assert.ok(!talk.includes("](/api/factory/sessions/"));
+
+      // A message while it works brings its own files.
+      await world.tell(
+        id,
+        [{ run: "cat /shift/files/*/more.txt" }, { say: "Read it." }],
+        { "more.txt": Buffer.from("later-words") },
+      );
+      await world.pass(id, GATE);
+      await world.reach(id, async () =>
+        (await world.said(id)).includes("later-words"),
+      );
+      await world.completed(id);
+      assert.equal((await world.session(id)).chosenModel?.model, "small");
+
+      // The work goes on with the same model.
+      const next = await world.continue(id, [{ tell: true }]);
+      await world.completed(next);
+      contains(await world.said(next), "Model small.");
+    },
+  );
+
+  drill(
     "loses nothing when its machine is killed, and another goes on from the checkpoint",
     async () => {
       const world = await openWorld({ leaseSeconds: 6 });

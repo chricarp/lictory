@@ -63,8 +63,10 @@ export function useSettingsQuery<T>(
 
 export function QueryState({
   query,
+  label = "Loading settings",
 }: {
   query: { error?: string; reload: () => void };
+  label?: string;
 }) {
   return query.error ? (
     <div className="flex items-center gap-3">
@@ -74,7 +76,7 @@ export function QueryState({
       </Button>
     </div>
   ) : (
-    <LoadingState label="Loading settings" />
+    <LoadingState label={label} />
   );
 }
 

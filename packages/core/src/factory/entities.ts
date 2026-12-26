@@ -1,7 +1,12 @@
 import type * as s from "@lictory/core/db/schema";
 import type { HarnessId, Isolation } from "@lictory/core/factory/protocol";
-import { ONLINE_SECONDS } from "@lictory/core/factory/protocol";
+import { harnessOf, ONLINE_SECONDS } from "@lictory/core/factory/protocol";
 import type { Wait } from "@lictory/machine-protocol/causes";
+import {
+  fileLink,
+  splitFiles,
+  withFiles,
+} from "@lictory/machine-protocol/files";
 
 // The Factory's synchronized projections (`factory_entity.data`), as the
 // browser reads them. Built only from these functions, so credentials and
@@ -208,6 +213,15 @@ export function runnerOnline(
   return now - Date.parse(runner.lastSeenAt) < RUNNER_ONLINE_MS;
 }
 
+// The coding tool of this work: the chosen model's, or else the agent's own.
+export const toolIn = (
+  session: Partial<Pick<SessionEntity, "chosenModel">>,
+  agent: Pick<AgentEntity, "harness">,
+) =>
+  session.chosenModel
+    ? harnessOf(session.chosenModel.codingTool)
+    : agent.harness;
+
 export function runnerCanRun(
   runner: Pick<
     RunnerEntity,
@@ -219,7 +233,8 @@ export function runnerCanRun(
     > | null;
   },
   agent: Pick<AgentEntity, "kind" | "harness" | "ownerId" | "archivedAt">,
-  session: Pick<SessionEntity, "requestedRunnerId">,
+  session: Pick<SessionEntity, "requestedRunnerId"> &
+    Partial<Pick<SessionEntity, "chosenModel">>,
   now = Date.now(),
 ) {
   return (
@@ -228,7 +243,7 @@ export function runnerCanRun(
     runnerOnline(runner, now) &&
     runner.machine?.state === "active" &&
     !runner.machine.refusing &&
-    runner.harnesses.some((h) => h.id === agent.harness) &&
+    runner.harnesses.some((h) => h.id === toolIn(session, agent)) &&
     (!session.requestedRunnerId || session.requestedRunnerId === runner.id) &&
     (!runner.ownerId || runner.ownerId === agent.ownerId)
   );
@@ -236,7 +251,7 @@ export function runnerCanRun(
 
 export function waitsForRunner(
   session: Pick<SessionEntity, "status" | "requestedRunnerId"> &
-    Partial<Pick<SessionEntity, "waitingFor">>,
+    Partial<Pick<SessionEntity, "waitingFor" | "chosenModel">>,
   agent:
     | Pick<AgentEntity, "kind" | "harness" | "ownerId" | "archivedAt">
     | undefined,
@@ -301,6 +316,18 @@ export function approvalEntity(row: ApprovalRow) {
 export type ApprovalEntity = ReturnType<typeof approvalEntity>;
 
 const PROMPT_PREVIEW = 4000;
+// Long words are cut; the files sent with them stay named.
+function preview(prompt: string) {
+  if (prompt.length <= PROMPT_PREVIEW) return prompt;
+  const { text, files } = splitFiles(prompt);
+  return withFiles(
+    text.length > PROMPT_PREVIEW ? `${text.slice(0, PROMPT_PREVIEW)}…` : text,
+    files.map((f) => fileLink(f.jobId, f)).join("\n"),
+  );
+}
+// Whether the entity holds only the beginning of what the session was asked.
+export const promptIsCut = (prompt: string) =>
+  splitFiles(prompt).text.length > PROMPT_PREVIEW;
 
 export function sessionEntity(
   row: SessionRow,
@@ -313,6 +340,8 @@ export function sessionEntity(
     type: "session" as const,
     way: row.way,
     crew: row.crew,
+    // The model a person chose for this work, instead of the agent's own.
+    chosenModel: row.chosenModel,
     generation: row.generation,
     startedBySessionId: row.startedBySessionId,
     rootSessionId: row.rootSessionId ?? row.id,
@@ -341,10 +370,7 @@ export function sessionEntity(
     waitingFor: waitEntity(row.waitingFor),
     readOnly: row.readOnly,
     title: row.title,
-    prompt:
-      row.prompt.length > PROMPT_PREVIEW
-        ? `${row.prompt.slice(0, PROMPT_PREVIEW)}…`
-        : row.prompt,
+    prompt: preview(row.prompt),
     workItemId: row.workItemId,
     projectId: row.projectId,
     repositoryUrl: row.repositoryUrl,
