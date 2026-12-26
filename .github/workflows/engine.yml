@@ -1,0 +1,190 @@
+name: Engine
+
+# The image that sessions run in and the page of their live workspace, built
+# from T3 Code and what engine/ adds (docs/operations/engine.md). A push that
+# changes engine/ tries and publishes the image under a tag that names the
+# folder's content. Nothing uses it until a commit pins its digest, and the
+# domain tests fail while the pinned image is not the one of this folder.
+# Once a week, what the pinned image contains is looked up in the advisories
+# known by then.
+on:
+  push:
+    paths: ["engine/**", ".github/workflows/engine.yml"]
+  schedule:
+    - cron: "17 5 * * 1"
+  workflow_dispatch:
+
+permissions: {}
+
+concurrency:
+  group: engine-${{ github.ref }}-${{ github.event_name }}
+  cancel-in-progress: false
+
+env:
+  IMAGE: ghcr.io/chricarp/lictory-engine
+
+jobs:
+  plan:
+    name: Name the image
+    # Dependabot's token cannot publish: run this workflow on its branch.
+    if: >-
+      github.repository == 'chricarp/lictory' &&
+      github.event_name != 'schedule' && github.actor != 'dependabot[bot]'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      packages: read
+    outputs:
+      tag: ${{ steps.name.outputs.tag }}
+      missing: ${{ steps.name.outputs.missing }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ github.token }}
+      - id: name
+        run: |
+          version=$(jq -r '.tag | ltrimstr("v")' engine/upstream.json)
+          tag="$version-$(git rev-parse HEAD:engine | cut -c1-12)"
+          missing=true
+          if docker buildx imagetools inspect "$IMAGE:$tag" >/dev/null 2>&1; then missing=false; fi
+          printf 'tag=%s\nmissing=%s\n' "$tag" "$missing" | tee -a "$GITHUB_OUTPUT"
+
+  build:
+    name: Build for ${{ matrix.architecture }}
+    needs: plan
+    if: needs.plan.outputs.missing == 'true'
+    strategy:
+      matrix:
+        include:
+          - architecture: amd64
+            runner: ubuntu-24.04
+          - architecture: arm64
+            runner: ubuntu-24.04-arm
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 45
+    permissions:
+      contents: read
+      packages: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      # The image takes more room than a hosted runner has free. Nothing here
+      # uses these.
+      - run: sudo rm -rf /usr/local/lib/android /usr/share/dotnet /opt/ghc /usr/local/.ghcup /opt/hostedtoolcache/CodeQL
+      - uses: ./.github/actions/setup
+        with:
+          bun-cache: "false"
+      - run: npm install --global pnpm@12.26.0
+      - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
+      - uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ github.token }}
+      - run: >-
+          bun run engine "$IMAGE:$TAG-$ARCHITECTURE" --push
+          --sbom=true --provenance=mode=max
+          --label "org.opencontainers.image.source=https://github.com/$GITHUB_REPOSITORY"
+          --label "org.opencontainers.image.revision=$GITHUB_SHA"
+        env:
+          TAG: ${{ needs.plan.outputs.tag }}
+          ARCHITECTURE: ${{ matrix.architecture }}
+
+  # Whole sessions with a scripted agent, on a real machine program.
+  try:
+    name: Run sessions in it (${{ matrix.drill }})
+    needs: [plan, build]
+    strategy:
+      fail-fast: false
+      matrix:
+        drill: [sample, crew, tasks, drills]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    permissions:
+      contents: read
+      packages: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/services
+      - uses: ./.github/actions/setup
+      - uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ github.token }}
+      - env:
+          TAG: ${{ needs.plan.outputs.tag }}
+          DRILL: ${{ matrix.drill }}
+        run: |
+          export LICTORY_E2E_IMAGE="$IMAGE:$TAG-amd64"
+          docker pull --quiet "$LICTORY_E2E_IMAGE"
+          node --import tsx --test "tests/machine/$DRILL.test.ts"
+
+  publish:
+    name: Publish for both architectures
+    needs: [plan, build, try]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      packages: write
+      id-token: write
+      attestations: write
+    steps:
+      - uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ github.token }}
+      - id: join
+        env:
+          TAG: ${{ needs.plan.outputs.tag }}
+        run: |
+          docker buildx imagetools create --tag "$IMAGE:$TAG" "$IMAGE:$TAG-amd64" "$IMAGE:$TAG-arm64"
+          digest=$(docker buildx imagetools inspect "$IMAGE:$TAG" --format '{{.Manifest.Digest}}')
+          echo "digest=$digest" >> "$GITHUB_OUTPUT"
+          # shellcheck disable=SC2016 # Markdown, not a command
+          printf 'Pin it with `bun run engine:pin %s:%s@%s`.\n' "$IMAGE" "$TAG" "$digest" | tee -a "$GITHUB_STEP_SUMMARY"
+      - uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6 # v4.2.2
+        with:
+          subject-name: ${{ env.IMAGE }}
+          subject-digest: ${{ steps.join.outputs.digest }}
+          push-to-registry: "true"
+          # Storage records exist only for organization-owned repositories.
+          create-storage-record: "false"
+
+  advisories:
+    name: Known advisories (${{ matrix.architecture }})
+    if: >-
+      github.repository == 'chricarp/lictory' &&
+      (github.event_name == 'schedule' || github.event_name == 'workflow_dispatch')
+    strategy:
+      fail-fast: false
+      matrix:
+        architecture: [amd64, arm64]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      # The build put a list of its contents into the image. A fix that exists
+      # for a serious advisory is ours to take.
+      - env:
+          PLATFORM: linux/${{ matrix.architecture }}
+        run: |
+          image=$(sed -n 's/^ARG ENGINE_IMAGE=//p' Dockerfile)
+          docker buildx imagetools inspect "$image" --format "{{ json (index .SBOM \"$PLATFORM\").SPDX }}" > "$RUNNER_TEMP/sbom.json"
+          docker run --rm --volume "$RUNNER_TEMP:/in:ro" \
+            anchore/grype:v0.124.0@sha256:4a04a5aa499cf7b31034a7a64adc098d642ab35b76535db878503dfacf8e9a77 \
+            sbom:/in/sbom.json --only-fixed --fail-on high

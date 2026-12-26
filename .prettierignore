@@ -10,6 +10,7 @@ coverage
 # Generated
 next-env.d.ts
 bun.lock
+engine/pnpm-lock.yaml
 skills-lock.json
 *.tsbuildinfo
 

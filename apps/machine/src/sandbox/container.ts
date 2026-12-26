@@ -279,7 +279,7 @@ export function containerHost(input: {
     // Before anything is made: it may be gone.
     const installed = await store.mounts(agents);
     const name = nameOf(attemptId);
-    const paths = pathsIn("/shift");
+    const paths = pathsIn("/lictory");
     const network = old ? "none" : await connect(attemptId, egress !== null);
     if (!old)
       await call([
@@ -297,7 +297,7 @@ export function containerHost(input: {
       TMPDIR: paths.tmp,
       LICTORY_ATTEMPT: attemptId,
       LICTORY_CONTAINER: "1",
-      ...(authorities && trusting("/shift/ca.pem")),
+      ...(authorities && trusting("/lictory/ca.pem")),
     };
     const command = (recover = old) => [
       runtime,
@@ -308,7 +308,7 @@ export function containerHost(input: {
       ...confined,
       ...labels(attemptId),
       `--network=${recover ? "none" : network}`,
-      `--mount=type=volume,src=${name},dst=/shift`,
+      `--mount=type=volume,src=${name},dst=/lictory`,
       ...Object.entries(inside).map(([k, v]) => `--env=${k}=${v}`),
       // By name only: a proxy address may hold a password.
       ...(recover
@@ -341,7 +341,7 @@ export function containerHost(input: {
     if (authorities && !old) {
       // A small image may have no public authorities, or keep them elsewhere. Then it gets those of Node.
       const write =
-        "f=/etc/ssl/certs/ca-certificates.crt; if [ -s $f ]; then cat $f - > /shift/ca.pem; else exit 3; fi";
+        "f=/etc/ssl/certs/ca-certificates.crt; if [ -s $f ]; then cat $f - > /lictory/ca.pem; else exit 3; fi";
       const put = (script: string, stdin: string) =>
         run([runtime, "exec", "--interactive", name, "sh", "-c", script], {
           env,
@@ -351,7 +351,7 @@ export function containerHost(input: {
       let { code, stderr } = await put(write, authorities);
       if (code === 3)
         ({ code, stderr } = await put(
-          "cat > /shift/ca.pem",
+          "cat > /lictory/ca.pem",
           [...rootCertificates, authorities].join("\n"),
         ));
       if (code !== 0) throw new Error(stderr.trim());
@@ -581,7 +581,7 @@ export function containerHost(input: {
         );
       if (held.stdout.trim() === "0")
         throw new Error(
-          `Sessions would run as root in ${config.LICTORY_MACHINE_IMAGE}. End its Dockerfile with USER shift.`,
+          `Sessions would run as root in ${config.LICTORY_MACHINE_IMAGE}. End its Dockerfile with USER lictory.`,
         );
     },
     async open(attemptId, egress = null, needs = null, agents = []) {
@@ -650,7 +650,7 @@ export function containerHost(input: {
           `--label=${mine}`,
           "--network=none",
           // A home to write to, as in a job. Some agents do not even name their version without one.
-          "--volume=/shift",
+          "--volume=/lictory",
           config.LICTORY_MACHINE_IMAGE,
           ...argv,
         ],

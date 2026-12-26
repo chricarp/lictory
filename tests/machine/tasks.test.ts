@@ -79,7 +79,7 @@ void describe("Tasks on separate machines", { skip: !image }, () => {
         w.startTask(name, [
           { write: name, text: name },
           { commit: "Make " + name },
-          { hold: "/shift/tmp/go" },
+          { hold: "/lictory/tmp/go" },
           { say: "Built " + name },
         ]);
       const code = "remember-" + crypto.randomUUID();
@@ -104,7 +104,7 @@ void describe("Tasks on separate machines", { skip: !image }, () => {
       const tasks = await w.children(id);
       assert.equal(new Set(tasks.map((t) => t.runnerId)).size, 2);
       assert.equal((await w.session(id)).runnerId, null);
-      for (const child of tasks) await w.pass(child.id, "/shift/tmp/go");
+      for (const child of tasks) await w.pass(child.id, "/lictory/tmp/go");
       await w.finished(id);
       assert.ok((await w.said(id)).includes("I remember " + code));
       assert.deepEqual(
@@ -149,7 +149,7 @@ void describe("Tasks on separate machines", { skip: !image }, () => {
       const w = await setup();
       const failure = await w.task([
         w.startTask("Broken", [
-          { hold: "/shift/tmp/fail" },
+          { hold: "/lictory/tmp/fail" },
           { fail: "Broken rounding." },
         ]),
         w.wait,
@@ -159,10 +159,10 @@ void describe("Tasks on separate machines", { skip: !image }, () => {
         async () => !!(await w.session(failure)).parkedAt,
         50000,
       );
-      await w.pass((await w.children(failure))[0]!.id, "/shift/tmp/fail");
+      await w.pass((await w.children(failure))[0]!.id, "/lictory/tmp/fail");
       await w.finished(failure);
       const handoff = await w.said(failure);
-      const task = w.startTask("Long task", [{ hold: "/shift/tmp/never" }]);
+      const task = w.startTask("Long task", [{ hold: "/lictory/tmp/never" }]);
       const id = await w.task([task, task, w.wait]);
       await w.reach(id, async () => !!(await w.session(id)).parkedAt, 50000);
       await cancelSession(w.db, w.actor, {

@@ -11,6 +11,7 @@ import { readdir, readFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
+import { fileURLToPath } from "node:url";
 import {
   GitHubFixture,
   images,
@@ -748,6 +749,18 @@ void test("the workspace's page comes from the engine that machines run", async 
     "utf8",
   );
   assert.equal(/^ARG ENGINE_IMAGE=(.*)$/m.exec(dockerfile)?.[1], ENGINE_IMAGE);
+});
+
+void test("the pinned engine is the one that engine/ describes", () => {
+  const content = execFileSync("git", ["rev-parse", "HEAD:engine"], {
+    cwd: fileURLToPath(new URL("../../../../", import.meta.url)),
+    encoding: "utf8",
+  }).slice(0, 12);
+  assert.match(
+    ENGINE_IMAGE,
+    new RegExp(`^ghcr\\.io/chricarp/lictory-engine:[\\d.]+-${content}@sha256:`),
+    "Publish and pin it: docs/operations/engine.md",
+  );
 });
 
 void test("pull requests get layered checks behind one required Verify gate", () => {

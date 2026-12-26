@@ -142,7 +142,7 @@ function attempt(over: {
       repository: {
         cloneUrl: repo.url,
         baseBranch: "main",
-        branch: "shift/pay-1",
+        branch: "lictory/pay-1",
         resumeRef: over.resume?.(repo) ?? null,
         setupCommand: over.setup ?? null,
         setupBranch: over.setupBranch,
@@ -440,7 +440,7 @@ void describe("a secret in the agent's work", () => {
       pushed: null,
     });
     assert.match(end.error ?? "", /API_KEY.*notes\.md/s);
-    assert.equal(a.repo.has("refs/heads/shift"), "");
+    assert.equal(a.repo.has("refs/heads/lictory"), "");
     lacks(everything(a), "0123456789");
     contains(everything(a), "+key=${API_KEY}");
     contains(everything(a), "+work");
@@ -472,7 +472,7 @@ void describe("a secret in the agent's work", () => {
     assert.partialDeepStrictEqual(a.ends, [
       ["finish", { outcome: "completed", pushed: {} }],
     ]);
-    assert.equal(git(a.repo.bare, "show", "shift/pay-1:notes.md"), "clean");
+    assert.equal(git(a.repo.bare, "show", "lictory/pay-1:notes.md"), "clean");
     lacks(everything(a), "0123456789");
   });
 });
@@ -651,7 +651,7 @@ void describe("a machine's own sign-in", () => {
       back.mock.calls.map((c) => c.arguments),
       [[login("sk-renewed-0123456789"), false]],
     );
-    assert.equal(a.repo.has("refs/heads/shift/pay-1"), "");
+    assert.equal(a.repo.has("refs/heads/lictory/pay-1"), "");
   });
 
   void test("that its vendor refuses says so to the machine", async () => {
@@ -1019,7 +1019,7 @@ void test("the work carries the name its agent gave it, and the summary goes wit
     ["finish", { title: "Round every line", summary: "Changed refund.ts." }],
   ]);
   assert.equal(
-    git(a.repo.bare, "log", "-1", "--format=%s", "shift/pay-1"),
+    git(a.repo.bare, "log", "-1", "--format=%s", "lictory/pay-1"),
     "Round every line",
   );
 });

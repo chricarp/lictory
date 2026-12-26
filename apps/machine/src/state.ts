@@ -233,7 +233,7 @@ export class State {
   async measure(host: Pick<SandboxHost, "probe">): Promise<void> {
     this.#sampleAfter = Infinity;
     const { code, stdout, stderr } = await host
-      .probe(["df", "-Pk", "/shift"])
+      .probe(["df", "-Pk", "/lictory"])
       .catch((error: Error) => ({
         code: 1,
         stdout: "",

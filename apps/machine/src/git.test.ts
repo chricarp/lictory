@@ -41,8 +41,8 @@ void test("a credential reaches the host and no argument list or file", async ()
   assert.equal(defaultBranch, "main");
   const sha = refs.get("refs/heads/main")!;
   await mirror.fetch(host, main, sha, signal);
-  await mirror.push(host, sha, "refs/heads/shift/pay-1", null, signal);
-  assert.equal(repo.has("refs/heads/shift/pay-1"), sha);
+  await mirror.push(host, sha, "refs/heads/lictory/pay-1", null, signal);
+  assert.equal(repo.has("refs/heads/lictory/pay-1"), sha);
 
   assert.equal(
     lists.some((l) => l.includes(host.url)),
@@ -79,23 +79,23 @@ void test("a push only moves a branch that is where it was", async () => {
   const mirror = new Mirror(join(folder(), "copy.git"));
   const base = repo.has("refs/heads/main");
   await mirror.fetch(host, main, base, signal);
-  const theirs = repo.commit("shift/pay-1", "theirs.txt", "1");
+  const theirs = repo.commit("lictory/pay-1", "theirs.txt", "1");
   // They made the branch, moved it, and removed it: each time ours is refused.
   assert.equal(
-    await mirror.push(host, base, "refs/heads/shift/pay-1", null, signal),
+    await mirror.push(host, base, "refs/heads/lictory/pay-1", null, signal),
     false,
   );
   assert.equal(
-    await mirror.push(host, base, "refs/heads/shift/pay-1", base, signal),
+    await mirror.push(host, base, "refs/heads/lictory/pay-1", base, signal),
     false,
   );
-  assert.equal(repo.has("refs/heads/shift/pay-1"), theirs);
-  git(repo.bare, "update-ref", "-d", "refs/heads/shift/pay-1");
+  assert.equal(repo.has("refs/heads/lictory/pay-1"), theirs);
+  git(repo.bare, "update-ref", "-d", "refs/heads/lictory/pay-1");
   assert.equal(
-    await mirror.push(host, base, "refs/heads/shift/pay-1", theirs, signal),
+    await mirror.push(host, base, "refs/heads/lictory/pay-1", theirs, signal),
     false,
   );
-  assert.equal(repo.has("refs/heads/shift/pay-1"), "");
+  assert.equal(repo.has("refs/heads/lictory/pay-1"), "");
 });
 
 void test("a push whose answer got lost counts, one the host refused does not", async () => {
@@ -111,12 +111,12 @@ void test("a push whose answer got lost counts, one the host refused does not", 
   const mirror = new Mirror(join(folder(), "copy.git"));
   const base = repo.has("refs/heads/main");
   await mirror.fetch(host, main, base, signal);
-  await mirror.push(host, base, "refs/heads/shift/pay-1", null, signal);
-  assert.equal(repo.has("refs/heads/shift/pay-1"), base);
+  await mirror.push(host, base, "refs/heads/lictory/pay-1", null, signal);
+  assert.equal(repo.has("refs/heads/lictory/pay-1"), base);
   lose = false;
   git(repo.bare, "config", "http.receivepack", "false");
   await assert.rejects(
-    mirror.push(host, base, "refs/heads/shift/pay-2", null, signal),
+    mirror.push(host, base, "refs/heads/lictory/pay-2", null, signal),
   );
 });
 
@@ -143,7 +143,7 @@ void test(
     await assert.rejects(mirror.fetch(host, main, base, signal), failed);
     // Whether a push arrived is not asked of a host that says nothing.
     const push = () =>
-      mirror.push(host, base, "refs/heads/shift/pay-1", null, signal);
+      mirror.push(host, base, "refs/heads/lictory/pay-1", null, signal);
     await assert.rejects(push(), failed);
     assert.equal(pushes, 1);
     silent = false;

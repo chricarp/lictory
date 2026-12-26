@@ -47,14 +47,18 @@ void describe("A crew in one engine", { skip: !image }, () => {
               { model: true },
               { write: "built.txt", text: "Built" },
               { commit: "Build" },
-              { run: "git branch --show-current > /shift/tmp/built" },
-              { hold: "/shift/tmp/build" },
+              { run: "git branch --show-current > /lictory/tmp/built" },
+              { hold: "/lictory/tmp/build" },
             ],
-            [{ crew: "child" }, { model: true }, { hold: "/shift/tmp/never" }],
+            [
+              { crew: "child" },
+              { model: true },
+              { hold: "/lictory/tmp/never" },
+            ],
           ],
         },
-        { hold: "/shift/tmp/merge" },
-        { run: 'git merge --no-edit "$(cat /shift/tmp/built)"' },
+        { hold: "/lictory/tmp/merge" },
+        { run: 'git merge --no-edit "$(cat /lictory/tmp/built)"' },
         { say: "Integrated the builder." },
       ]);
       const members = () =>
@@ -96,7 +100,7 @@ void describe("A crew in one engine", { skip: !image }, () => {
         sessionId: id,
         memberId: (await find("Reviewer")).id,
       });
-      await w.pass(id, "/shift/tmp/build");
+      await w.pass(id, "/lictory/tmp/build");
       await w.reach(
         id,
         async () =>
@@ -108,7 +112,7 @@ void describe("A crew in one engine", { skip: !image }, () => {
           ),
         25000,
       );
-      await w.pass(id, "/shift/tmp/merge");
+      await w.pass(id, "/lictory/tmp/merge");
       await w.completed(id);
       assert.equal((await find("Reviewer")).status, "stopped");
       assert.ok((await find("Builder")).tokens);
@@ -149,13 +153,13 @@ void describe("A crew in one engine", { skip: !image }, () => {
             [
               { crew: "child" },
               { write: "solution.txt", text: "{attempt}" },
-              { hold: "/shift/tmp/never" },
+              { hold: "/lictory/tmp/never" },
             ],
           ],
           recover: true,
         },
         { write: "alternative.txt", text: "lead" },
-        { hold: "/shift/tmp/compare" },
+        { hold: "/lictory/tmp/compare" },
         {
           run: 'set -e; dir=$(git worktree list --porcelain | sed -n "s/^worktree //p" | tail -1); test -s alternative.txt; test -s "$dir/solution.txt"; rm alternative.txt; git -C "$dir" add solution.txt; git -C "$dir" commit -m Candidate; git merge --no-edit "$(git -C "$dir" rev-parse HEAD)"; test -s solution.txt',
         },
@@ -174,7 +178,7 @@ void describe("A crew in one engine", { skip: !image }, () => {
       await until(() => !w.containers().length, 25_000);
       await w.machine("restore");
       await w.reach(id, async () => (await w.attempts(id)).length === 2);
-      await w.pass(id, "/shift/tmp/compare");
+      await w.pass(id, "/lictory/tmp/compare");
       await w.completed(id);
       const [lost, won] = await w.attempts(id);
       assert.deepEqual([lost!.state, won!.state], ["lost", "completed"]);
@@ -220,7 +224,7 @@ void describe("A crew in one engine", { skip: !image }, () => {
             ],
           ],
         },
-        { hold: "/shift/tmp/reviewed" },
+        { hold: "/lictory/tmp/reviewed" },
         { write: "rounding.txt", text: "nearest" },
         { say: "Fixed rounding. No open findings." },
       ]);
@@ -232,7 +236,7 @@ void describe("A crew in one engine", { skip: !image }, () => {
             String(e.data.text).includes("Round to nearest"),
         ),
       );
-      await w.pass(id, "/shift/tmp/reviewed");
+      await w.pass(id, "/lictory/tmp/reviewed");
       await w.completed(id);
       assert.equal(await w.file(id, "rounding.txt"), "nearest");
     },
@@ -266,14 +270,16 @@ void describe("A crew in one engine", { skip: !image }, () => {
             { write, text: "{attempt}" },
             {
               hold:
-                write === "other.txt" ? "/shift/tmp/reply" : "/shift/tmp/never",
+                write === "other.txt"
+                  ? "/lictory/tmp/reply"
+                  : "/lictory/tmp/never",
             },
           ]),
           isolateAll: true,
           recover: true,
         },
         { write: "lead.txt", text: "{attempt}", once: true },
-        { hold: "/shift/tmp/end" },
+        { hold: "/lictory/tmp/end" },
         { say: "The healthy drafts are here." },
       ]);
       const own = (table: typeof s.memberWork | typeof s.sessionConversation) =>
@@ -313,10 +319,10 @@ void describe("A crew in one engine", { skip: !image }, () => {
       const saved = await trees();
       const bad = saved.find((t) => t.patch?.includes("broken.txt"))!;
       const healthy = saved.filter((t) => t !== bad);
-      const folder = (path: string) => "/shift/engine/worktrees/" + path;
+      const folder = (path: string) => "/lictory/engine/worktrees/" + path;
       await w.inside(
         id,
-        `echo damaged > '${folder(bad.path)}/.git'; echo newer > /shift/workspace/new.txt; for dir in ${healthy.map((t) => "'" + folder(t.path) + "'").join(" ")}; do echo later > "$dir/later"; done`,
+        `echo damaged > '${folder(bad.path)}/.git'; echo newer > /lictory/workspace/new.txt; for dir in ${healthy.map((t) => "'" + folder(t.path) + "'").join(" ")}; do echo later > "$dir/later"; done`,
       );
       await sendSessionMessage(
         db,
@@ -329,7 +335,7 @@ void describe("A crew in one engine", { skip: !image }, () => {
           text: later,
         },
       );
-      await w.pass(id, "/shift/tmp/reply");
+      await w.pass(id, "/lictory/tmp/reply");
       await w.reach(id, async () => (await w.said(id)).includes(later));
       await w.reach(
         id,
@@ -348,16 +354,16 @@ void describe("A crew in one engine", { skip: !image }, () => {
           id,
           async () =>
             (await w.attempts(id)).at(-1)?.machine === name &&
-            (await w.inside(id, "cat /shift/engine/kept.json")).includes(
+            (await w.inside(id, "cat /lictory/engine/kept.json")).includes(
               "thread",
             ),
         );
         assert.equal(
-          await w.inside(id, "cat /shift/workspace/lead.txt"),
+          await w.inside(id, "cat /lictory/workspace/lead.txt"),
           original,
         );
         assert.equal(
-          await w.inside(id, "cat /shift/workspace/new.txt"),
+          await w.inside(id, "cat /lictory/workspace/new.txt"),
           "newer",
         );
         for (const t of healthy) {
@@ -375,7 +381,7 @@ void describe("A crew in one engine", { skip: !image }, () => {
         }
         const history = await w.inside(
           id,
-          "cat /shift/home/.claude/projects/scripted/*",
+          "cat /lictory/home/.claude/projects/scripted/*",
         );
         assert.ok(history.includes(code));
         assert.ok(history.includes(later));
@@ -407,7 +413,7 @@ void describe("A crew in one engine", { skip: !image }, () => {
       await w.reach(id, async () =>
         (await w.told(id)).includes("saved commit could not be read"),
       );
-      await w.pass(id, "/shift/tmp/end");
+      await w.pass(id, "/lictory/tmp/end");
       await w.completed(id);
       assert.deepEqual(
         (await w.attempts(id)).map((t) => t.state),

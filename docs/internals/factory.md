@@ -779,8 +779,7 @@ comes out of it, and those bytes share Lictory's origin:
   API nor another session.
 - No cookie and no authorization of Lictory's enters the tunnel, and no
   `Set-Cookie` leaves it. The machine pairs with the engine locally.
-- The client's storage is kept per tab and session (`brand/boot.js` in the
-  engine's repository), away from Lictory's own. Signing out clears it.
+- The client's storage is kept per tab and session (`engine/brand/boot.js`), away from Lictory's own. Signing out clears it.
 
 The sign-in cookie says who asks. `access.ts` decides on every request, and
 again each second for whatever stays open: a person who signs out, leaves the

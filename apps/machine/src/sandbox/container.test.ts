@@ -50,15 +50,15 @@ void test(
     const attemptId = id();
     const s = await host.open(attemptId);
     try {
-      const pre = "/shift/check.mjs";
+      const pre = "/lictory/check.mjs";
       await s.run(["sh", "-c", "cat > " + pre], {
         stdin:
-          'import {writeFileSync} from "node:fs";writeFileSync("/shift/seen",JSON.stringify([process.env.COREPACK_ENABLE_DOWNLOAD_PROMPT,process.env.LICTORY_CONTAINER,process.env.LICTORY_ATTEMPT]));process.exit(0)',
+          'import {writeFileSync} from "node:fs";writeFileSync("/lictory/seen",JSON.stringify([process.env.COREPACK_ENABLE_DOWNLOAD_PROMPT,process.env.LICTORY_CONTAINER,process.env.LICTORY_ATTEMPT]));process.exit(0)',
       });
       await s.start(() => [], {}, pre);
       await s.ended;
       assert.deepEqual(
-        JSON.parse((await s.run(["cat", "/shift/seen"])).stdout),
+        JSON.parse((await s.run(["cat", "/lictory/seen"])).stdout),
         ["0", null, attemptId],
       );
     } finally {
@@ -73,16 +73,16 @@ void test(
   async () => {
     const s = await host.open(id());
     try {
-      const pre = "/shift/lictory.mjs";
+      const pre = "/lictory/lictory.mjs";
       await s.run(["sh", "-c", "cat > " + pre], {
         stdin: `import {spawn} from "node:child_process";
-          spawn("sh",["-c","until [ -e /shift/go ]; do sleep 0.1; done"],{detached:true,stdio:"ignore"});
+          spawn("sh",["-c","until [ -e /lictory/go ]; do sleep 0.1; done"],{detached:true,stdio:"ignore"});
           await new Promise(()=>setTimeout(()=>{},60000))`,
       });
       await s.start(() => [], {}, pre);
       const look = busy(s);
       await eventually(async () => assert.equal(await look(false), true));
-      await s.run(["touch", "/shift/go"]);
+      await s.run(["touch", "/lictory/go"]);
       await eventually(
         async () => assert.equal(await look(false), false),
         10_000,
@@ -379,7 +379,7 @@ void test(
     const own = `one-machine-test-${id()}`;
     const install = `printf '#!/bin/sh\\necho 1.2.3\\n' > /usr/local/bin/pi && chmod +x /usr/local/bin/pi`;
     execFileSync("docker", ["build", "--quiet", `--tag=${own}`, "-"], {
-      input: `FROM ${image}\nUSER root\nRUN ${install}\nUSER shift\n`,
+      input: `FROM ${image}\nUSER root\nRUN ${install}\nUSER lictory\n`,
     });
     const its = node({ LICTORY_MACHINE_IMAGE: own });
     try {

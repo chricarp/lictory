@@ -24,6 +24,8 @@ and [coding agent / MCP guide](https://docs.lictory.com/integrations/agents).
 - [Feature map](./internals/feature-map.md): each workspace module's route,
   browser specs and seed helpers (generated), and the command that opens it
   against a disposable database
+- [The engine](./operations/engine.md): the image sessions run in, built from
+  T3 Code: change it, publish it, upgrade it
 - [Third-party notices](../THIRD_PARTY_NOTICES.md): bundled materials and dependency reports
 
 ## Internals

@@ -13,24 +13,24 @@ import { codingToolIds } from "@lictory/machine-protocol/profiles";
 import type { RunResult } from "@lictory/machine/proc";
 
 /** Where Lictory's image has the engine and a Node for it, all in one folder. */
-export const TOOLS = "/opt/shift";
+export const TOOLS = "/opt/lictory";
 /** Where jobs find each coding agent the machine installed. Lictory's image has these folders, empty and theirs. */
 export const AGENTS = "/opt/agents";
 const agentPath = codingToolIds.map((id) => `${AGENTS}/${id}/bin`).join(":");
 
 /** The user jobs run as, for programs that ask the system instead of the environment. */
-const USER = "shift:x:10001:10001::/shift/home:/bin/sh";
-const GROUP = "shift:x:10001:";
+const USER = "lictory:x:10001:10001::/lictory/home:/bin/sh";
+const GROUP = "lictory:x:10001:";
 /**
  * Nothing in here runs a program of the image: that happens only in a confined job. Folders its tools
  * write to go to the home folder, since the rest is read-only.
  */
 const recipe = (image: string) => `FROM ${image}
 COPY passwd group /etc/
-COPY --chown=10001:10001 --chmod=0700 home /shift
-ENV PATH="${agentPath}:\${PATH:-/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin}:${TOOLS}/bin" COREPACK_ENABLE_DOWNLOAD_PROMPT=0 GOPATH=/shift/home/go CARGO_HOME=/shift/home/.cargo MAVEN_CONFIG=
+COPY --chown=10001:10001 --chmod=0700 home /lictory
+ENV PATH="${agentPath}:\${PATH:-/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin}:${TOOLS}/bin" COREPACK_ENABLE_DOWNLOAD_PROMPT=0 GOPATH=/lictory/home/go CARGO_HOME=/lictory/home/.cargo MAVEN_CONFIG=
 USER 10001:10001
-WORKDIR /shift
+WORKDIR /lictory
 ENTRYPOINT []
 `;
 

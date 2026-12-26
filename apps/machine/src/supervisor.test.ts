@@ -308,7 +308,7 @@ const assignment = (n: number, cloneUrl: string) => ({
   repository: {
     cloneUrl,
     baseBranch: "main",
-    branch: "shift/pay-1",
+    branch: "lictory/pay-1",
     resumeRef: null,
     setupCommand: null,
   },

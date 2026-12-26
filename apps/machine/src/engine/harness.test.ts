@@ -27,7 +27,7 @@ const nothing = assignedEnvironment.parse({});
 const gateway = (
   ...wires: NonNullable<Assignment["profile"]["gateway"]>["wires"]
 ) => ({
-  baseUrl: "https://shift.example.test/gateway",
+  baseUrl: "https://lictory.example.test/gateway",
   key: KEY,
   wires,
 });

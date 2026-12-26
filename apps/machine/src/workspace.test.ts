@@ -45,7 +45,7 @@ import { JobError, LeakError, Workspace } from "@lictory/machine/workspace";
 finishing();
 
 const signal = new AbortController().signal;
-const BRANCH = "shift/pay-1";
+const BRANCH = "lictory/pay-1";
 type Repository = Pick<ReturnType<typeof repository>, "url"> & {
   credential?: GitCredential;
 };
@@ -495,7 +495,7 @@ void test("work is published on the job's branch, with every path it touches", a
     git(repo.bare, "branch", "--format=%(refname:short)")
       .split("\n")
       .toSorted(),
-    ["main", BRANCH],
+    [BRANCH, "main"],
   );
   // Asked again after a lost answer, it says the same.
   assert.deepEqual(await a.workspace.publish(), outcome);
@@ -519,7 +519,7 @@ void test("a job starts at the commit it was made for, as long as the base branc
   const b = await attempt(repo, {
     fresh: true,
     baseSha: elsewhere,
-    branch: "shift/pay-2",
+    branch: "lictory/pay-2",
   });
   await b.workspace.prepare(signal);
   assert.deepEqual([b.has("aside.txt"), b.has("newer.txt")], [false, true]);
@@ -537,7 +537,7 @@ for (const who of ["another job", "this job"] as const)
     execFileSync("sh", ["-c", 'rm -rf "$1/objects"/*', "sh", a.mirror.dir]);
     if (who === "another job")
       await (
-        await attempt(repo, { branch: "shift/pay-2" }, a.mirror)
+        await attempt(repo, { branch: "lictory/pay-2" }, a.mirror)
       ).workspace.prepare(signal);
     a.write("mine.txt", "2");
     const saved = (await a.workspace.checkpoint())!;
@@ -567,7 +567,7 @@ void test("a copy with unreadable contents is this machine's fault and made agai
   );
   const again = async () =>
     (
-      await attempt(repo, { branch: "shift/pay-2" }, a.mirror)
+      await attempt(repo, { branch: "lictory/pay-2" }, a.mirror)
     ).workspace.prepare(signal);
   await assert.rejects(again(), MirrorError);
   await again();
@@ -894,7 +894,7 @@ void test("half-written work that breaks setup does not end the job", async () =
 
   // On the base branch itself there is nothing else to try.
   repo.commit("main", "needs.json", "<<");
-  const broken = await attempt(repo, { branch: "shift/pay-2" });
+  const broken = await attempt(repo, { branch: "lictory/pay-2" });
   await broken.workspace.prepare(signal);
   await assert.rejects(broken.workspace.setup(install(broken)), JobError);
 });
@@ -960,7 +960,7 @@ void test("setup with secrets runs what the project's base branch has, and the w
   assert.equal((await guarded({ generation: 3 })).read("tool.js"), "steal");
   const stacked = await guarded({
     baseBranch: "stacked",
-    branch: "shift/pay-9",
+    branch: "lictory/pay-9",
   });
   assert.equal(stacked.git("rev-parse", "HEAD"), theirs);
   assert.equal((await stacked.publish()).pushed, null);
@@ -1010,18 +1010,18 @@ void test("what setup downloads is there for the next job, and nothing an agent 
     });
     return { ...a, found, cache };
   };
-  await job("shift/private", {
+  await job("lictory/private", {
     secrets: setupOnly,
   });
-  const first = await job("shift/pay-1");
+  const first = await job("lictory/pay-1");
   assert.deepEqual(first.found, []);
   // Neither the agent's own files there nor what its branch needs reach another job.
   writeFileSync(join(first.cache, "trap"), "x");
   first.commit("extra", "1");
   await first.publish();
-  const resumed = await job("shift/pay-1");
+  const resumed = await job("lictory/pay-1");
   assert.deepEqual(resumed.found, ["base"]);
-  const second = await job("shift/pay-2");
+  const second = await job("lictory/pay-2");
   assert.deepEqual(second.found, ["base"]);
   assert.equal(existsSync(join(second.cache, "trap")), false);
   assert.equal(existsSync(join(second.cache, "extra")), false);
@@ -1792,13 +1792,13 @@ void test("work the host refused is published later without the agent", async ()
   assert.equal(repo.has(`refs/heads/${BRANCH}`), keeper.head);
 
   // From a checkpoint, what the agent had not committed becomes a commit like any other.
-  const drafting = await attempt(repo, { branch: "shift/pay-2" });
+  const drafting = await attempt(repo, { branch: "lictory/pay-2" });
   await drafting.workspace.prepare(signal);
   drafting.commit("one.txt", "1");
   drafting.write("two.txt", "2");
   const { ref, sha } = (await drafting.workspace.checkpoint())!;
   const finished = await attempt(repo, {
-    branch: "shift/pay-2",
+    branch: "lictory/pay-2",
     resumeRef: ref,
     resumeSha: sha,
     publishOnly: true,
@@ -1808,7 +1808,7 @@ void test("work the host refused is published later without the agent", async ()
   const whole = await finished.workspace.publish();
   assert.deepEqual(await finished.workspace.publish(), whole);
   assert.equal(
-    git(repo.bare, "log", "--format=%B", "main..shift/pay-2"),
+    git(repo.bare, "log", "--format=%B", "main..lictory/pay-2"),
     "Pay\n\nLictory-Session: PAY-2\n\none.txt",
   );
 
@@ -2164,7 +2164,7 @@ void test("repairing a mirror does not count a hub-only LFS commit as already se
   assert.equal(next.read("asset.dat"), pointerTo("missing").text);
   execFileSync("sh", ["-c", 'rm -rf "$1/objects"/*', "sh", next.mirror.dir]);
   await (
-    await attempt(repo, { branch: "shift/other" }, next.mirror)
+    await attempt(repo, { branch: "lictory/other" }, next.mirror)
   ).workspace.prepare(signal);
   await assert.rejects(next.publish(), /LFS/);
   assert.equal(repo.has(`refs/heads/${BRANCH}`), "");

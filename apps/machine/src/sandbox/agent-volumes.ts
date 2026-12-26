@@ -203,7 +203,7 @@ export function agentVolumes(input: {
           throw new Broken(`It does not install. ${said(made)}`);
         const starts = await confined(
           // A home to write to, as in a job.
-          ["--network=none", "--volume=/shift", mount(id, volume, true)],
+          ["--network=none", "--volume=/lictory", mount(id, volume, true)],
           [program, "--version"],
           { timeoutMs: 60_000 },
         );

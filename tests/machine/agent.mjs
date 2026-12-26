@@ -176,7 +176,7 @@ async function turn(prompt) {
       .map((name) => readFileSync(join(memory, name), "utf8"))
       .join("\n");
     if (
-      !existsSync("/shift/engine/kept.json") ||
+      !existsSync("/lictory/engine/kept.json") ||
       !earlier.includes("waitForAgentTasks")
     )
       throw new Error("The earlier conversation was lost.");
@@ -225,12 +225,12 @@ async function turn(prompt) {
               [
                 { crew: "child" },
                 { model: true },
-                { run: "node --test && touch /shift/tmp/reviewed" },
+                { run: "node --test && touch /lictory/tmp/reviewed" },
               ],
             ],
             review: true,
           },
-          { hold: "/shift/tmp/reviewed" },
+          { hold: "/lictory/tmp/reviewed" },
           { say: "Reviewed." },
         ]
       : now.includes("fraction of a day spent")
@@ -250,11 +250,11 @@ async function turn(prompt) {
                     'document.querySelector("progress").value = total;',
                   ),
                   { commit: "Try progress" },
-                  { run: "touch /shift/tmp/compared" },
+                  { run: "touch /lictory/tmp/compared" },
                 ],
               ],
             },
-            { hold: "/shift/tmp/compared" },
+            { hold: "/lictory/tmp/compared" },
             { commit: "Show time in the sun" },
             { say: "Kept the meter." },
           ]

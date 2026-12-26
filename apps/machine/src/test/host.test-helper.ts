@@ -62,7 +62,7 @@ export function docker(): { path: string; away: string } {
 if [ -e '${away}' ]; then echo "Cannot connect to the Docker daemon." >&2; exit 1; fi
 case "$*" in
   version*) echo 29.0.0 ;;
-  *" df "*) echo "/dev/disk 999999999 1 999999998 1% /shift" ;;
+  *" df "*) echo "/dev/disk 999999999 1 999999998 1% /lictory" ;;
   *" id "*) echo 1000 ;;
   *" --version") echo 1.0.0 ;;
 esac

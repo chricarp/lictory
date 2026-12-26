@@ -5,7 +5,8 @@
     "*.mjs",
     "scripts/**/*.ts",
     "tests/**/*.ts",
-    "deploy/cloudflare/**/*.ts"
+    "deploy/cloudflare/**/*.ts",
+    "engine/*.ts"
   ],
   "exclude": ["node_modules", "apps", "packages"]
 }

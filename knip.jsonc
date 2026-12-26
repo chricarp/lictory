@@ -12,6 +12,7 @@
         "deploy/docker/*.mjs",
         "deploy/docker/src/*.test.mjs",
         "deploy/cloudflare/src/worker.ts",
+        "engine/brand/build.mjs",
         "deploy/cloudflare/src/*.test.ts",
         "better-auth.config.ts",
       ],
@@ -21,6 +22,7 @@
         "tests/**/*.ts",
         "deploy/**/*.mjs",
         "deploy/cloudflare/**/*.ts",
+        "engine/*.ts",
       ],
     },
     "packages/core": {

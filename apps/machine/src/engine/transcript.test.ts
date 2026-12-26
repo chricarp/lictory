@@ -57,7 +57,7 @@ function open(
       checkpoint: () => {
         saved.push(log.length);
       },
-      workspace: "/shift/workspace",
+      workspace: "/lictory/workspace",
       partial: (text) => text,
       item: whole,
       changed: () => undefined,
@@ -192,7 +192,7 @@ void test("text is partial until its message is whole", () => {
 
 void test("changed files carry the lines the engine knows, and no number it does not", async () => {
   const change = item("file_change", {
-    fileName: "/shift/workspace/a.ts",
+    fileName: "/lictory/workspace/a.ts",
     operation: "edit",
   });
   const patch =
@@ -518,7 +518,7 @@ void test("a question that takes several answers says so, and gets them as a lis
 
 void test("an edit that did not work is written once, with the coding tool's reason", async () => {
   const change = item("file_change", {
-    fileName: "/shift/workspace/a.ts",
+    fileName: "/lictory/workspace/a.ts",
     operation: "edit",
     status: "failed",
   } as never);

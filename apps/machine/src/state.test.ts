@@ -19,7 +19,7 @@ void test("admission uses the smaller of the machine and volume filesystems", as
     isolation: "container" as const,
     probe: async () => ({
       code: 0,
-      stdout: "/dev/test 2048 1024 1024 50% /shift",
+      stdout: "/dev/test 2048 1024 1024 50% /lictory",
       stderr: "",
     }),
   };

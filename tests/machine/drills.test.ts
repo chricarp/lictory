@@ -20,7 +20,7 @@ import { build, clear, image, openWorld } from "./world";
 //
 // LICTORY_E2E_IMAGE=<engine image> node --import tsx --test tests/machine/drills.test.ts
 
-const GATE = "/shift/tmp/gate";
+const GATE = "/lictory/tmp/gate";
 // Two parts, each signed by the attempt that wrote it, with a gate between.
 const parts = [
   { write: "part-1.txt", text: "{attempt}\n", once: true },
@@ -77,7 +77,7 @@ void describe("a session on a machine", suite, () => {
       );
       const seen = await world.inside(
         id,
-        "cat /proc/[0-9]*/environ /proc/[0-9]*/cmdline 2>/dev/null | tr '\\0' '\\n'; grep -rasI '' /shift /tmp /home 2>/dev/null; git -C /shift/workspace config --list --show-origin; env",
+        "cat /proc/[0-9]*/environ /proc/[0-9]*/cmdline 2>/dev/null | tr '\\0' '\\n'; grep -rasI '' /lictory /tmp /home 2>/dev/null; git -C /lictory/workspace config --list --show-origin; env",
       );
       // The agent's own environment was among it.
       assert.ok(seen.includes("ANTHROPIC_AUTH_TOKEN=lictorymodel_"));
@@ -152,7 +152,7 @@ void describe("a session on a machine", suite, () => {
       await world.saved(next, "next.txt");
       // A fallback to a new thread can also carry a summary of the last
       // task. Check the original engine conversation was unpacked too.
-      assert.ok(await world.inside(next, "cat /shift/engine/kept.json"));
+      assert.ok(await world.inside(next, "cat /lictory/engine/kept.json"));
       await world.pass(next, GATE);
       await world.completed(next);
       const errors = (await world.events(next)).filter(
@@ -183,7 +183,7 @@ void describe("a session on a machine", suite, () => {
         [
           { tell: true },
           { model: true },
-          { run: "cat /shift/files/*/limits.txt" },
+          { run: "cat /lictory/files/*/limits.txt" },
           { hold: GATE },
         ],
         { "limits.txt": Buffer.from(secret), "screen.png": picture },
@@ -198,13 +198,13 @@ void describe("a session on a machine", suite, () => {
       assert.equal(world.provider.seen[0]!.body.model, "small");
       contains(talk, "PAY-1: Round refunds to cents");
       contains(talk, `Pictures: image/png of ${picture.length} bytes`);
-      assert.match(talk, /\/shift\/files\/[\w-]+\/screen\.png/);
+      assert.match(talk, /\/lictory\/files\/[\w-]+\/screen\.png/);
       assert.ok(!talk.includes("](/api/factory/sessions/"));
 
       // A message while it works brings its own files.
       await world.tell(
         id,
-        [{ run: "cat /shift/files/*/more.txt" }, { say: "Read it." }],
+        [{ run: "cat /lictory/files/*/more.txt" }, { say: "Read it." }],
         { "more.txt": Buffer.from("later-words") },
       );
       await world.pass(id, GATE);
@@ -345,7 +345,7 @@ void describe("a session on a machine", suite, () => {
       const machine = await world.machine("first", {
         LICTORY_MACHINE_CHECKPOINT_SECONDS: "600",
       });
-      const late = "/shift/tmp/late";
+      const late = "/lictory/tmp/late";
       const id = await world.task([
         { write: "early.txt", text: "{attempt}\n", once: true },
         { hold: late },
@@ -356,7 +356,7 @@ void describe("a session on a machine", suite, () => {
       await world.saved(id, "early.txt");
       await world.pass(id, late);
       await until(async () =>
-        (await world.inside(id, "ls /shift/workspace")).includes("late.txt"),
+        (await world.inside(id, "ls /lictory/workspace")).includes("late.txt"),
       );
       machine.kill("SIGKILL");
       await until(machine.ended);

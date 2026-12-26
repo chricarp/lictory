@@ -92,7 +92,7 @@ if (output && fixture)
           timeout: 20000,
         }).trim();
       let bin = "/opt/engine/apps/server/dist/bin.mjs";
-      const data = "/shift/data";
+      const data = "/lictory/data";
       const cli = (...args: string[]) =>
         docker("exec", name, "node", bin, ...args, "--base-dir", data);
       const write = (path: string, text: string) =>
@@ -128,7 +128,7 @@ if (output && fixture)
           "DO_NOT_TRACK=1",
           "-p",
           "127.0.0.1::3773",
-          process.env.WORKSPACE_IMAGE ?? "lictory-engine:space",
+          process.env.WORKSPACE_IMAGE ?? "lictory-engine:dev",
           "sleep",
           "150",
         );
@@ -142,7 +142,7 @@ if (output && fixture)
             "if [ -f " + bin + " ]; then echo yes; fi",
           )
         )
-          bin = "/opt/shift/engine/apps/server/dist/bin.mjs";
+          bin = "/opt/lictory/engine/apps/server/dist/bin.mjs";
         const user = docker("exec", name, "id", "-u");
         docker(
           "exec",
@@ -151,9 +151,9 @@ if (output && fixture)
           name,
           "sh",
           "-ec",
-          "mkdir -p /shift /opt/agents/copilot; chown " +
+          "mkdir -p /lictory /opt/agents/copilot; chown " +
             user +
-            " /shift /opt/agents/copilot",
+            " /lictory /opt/agents/copilot",
         );
 
         const address = "http://" + docker("port", name, "3773/tcp");
@@ -162,7 +162,7 @@ if (output && fixture)
           name,
           "sh",
           "-ec",
-          "cd /shift; mkdir -p home data/userdata/themes workspace; cd workspace; git init -q; git config user.name Reviewer; git config user.email reviewer@example.test; echo 'export const cents = (price: number) => price * 100;' > totals.ts; git add .;git commit -qm Initial",
+          "cd /lictory; mkdir -p home data/userdata/themes workspace; cd workspace; git init -q; git config user.name Reviewer; git config user.email reviewer@example.test; echo 'export const cents = (price: number) => price * 100;' > totals.ts; git add .;git commit -qm Initial",
         );
         const { settings, selection } = harnessSetup(
           {
@@ -216,7 +216,7 @@ if (output && fixture)
           "--base-dir",
           data,
           "--no-browser",
-          "/shift/workspace",
+          "/lictory/workspace",
         );
         await eventually(async () => {
           assert.ok((await fetch(address + "/.well-known/t3/environment")).ok);
@@ -250,7 +250,7 @@ if (output && fixture)
             projectId,
             commandId: crypto.randomUUID(),
             title: "Payments",
-            workspaceRoot: "/shift/workspace",
+            workspaceRoot: "/lictory/workspace",
           }),
         });
         await project.body?.cancel();
@@ -397,7 +397,7 @@ if (output && fixture)
               name,
               "sh",
               "-c",
-              "test -e /tmp/read-totals && cat /shift/workspace/totals.ts",
+              "test -e /tmp/read-totals && cat /lictory/workspace/totals.ts",
             ),
             /Math.round/,
           ),

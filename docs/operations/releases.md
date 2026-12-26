@@ -338,10 +338,9 @@ job attaches them to the draft before it publishes:
 | `Lictory-mac-universal.dmg`, `Lictory-windows-setup.exe`, `Lictory-linux-{x64,arm64}.AppImage`, `lictory_{amd64,arm64}.deb`            | Copies of the installers above, without the version              |
 | `SHA256SUMS`, `SHA256SUMS.sigstore.json`                                                                                               | The publish job                                                  |
 
-Before releasing, publish the engine image for the supported architectures,
-sign it, and pin the published index digest in `apps/machine/src/release.ts`.
-The engine is built in its own repository. The API image includes the
-installer template, archive and manifest under `/app/apps/machine/dist`.
+The release uses the engine image that its source pins by digest. Changes to
+`engine/` publish and pin a new one before they merge
+([The engine](./engine.md)). The API image includes the installer template, archive and manifest under `/app/apps/machine/dist`.
 Connect machines through the server's `/api/machine/install.sh` so they
 receive its exact build. Check the digest in the manifest against the signed
 engine before promotion.
