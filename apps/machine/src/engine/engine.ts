@@ -6,6 +6,7 @@ import { createHash, randomUUID } from "node:crypto";
 import { setTimeout as sleep } from "node:timers/promises";
 import { projectVariables } from "@lictory/machine/environment";
 import type { NodeEventType, Usage } from "@lictory/machine-protocol/events";
+import { told } from "@lictory/machine-protocol/told";
 import type {
   AssignedAgent,
   Assignment,
@@ -502,7 +503,7 @@ export class Engine {
         interactionMode: "default",
         workspaceStrategy: { type: "root" },
         initialMessage: {
-          text: [prompt, setup.briefing].filter(Boolean).join("\n\n"),
+          text: [prompt, told(setup.briefing)].filter(Boolean).join("\n\n"),
           attachments: await this.#attach(
             this.#threadId,
             randomUUID(),
@@ -564,7 +565,7 @@ export class Engine {
       this.#resuming = false;
       this.#afresh = { until: performance.now() + RESUMED_MS, start: afresh };
       await this.message(
-        [kept.prompt, setup.briefing].filter(Boolean).join("\n\n"),
+        [kept.prompt, told(setup.briefing)].filter(Boolean).join("\n\n"),
         `lictory:${work.attemptId}:start`,
         { modelSelection },
         undefined,

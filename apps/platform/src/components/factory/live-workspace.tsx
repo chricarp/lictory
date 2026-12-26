@@ -3,6 +3,7 @@ import { ExternalLink } from "lucide-react";
 import { callCapability } from "@lictory/core/capabilities/client";
 import type { SessionEntity } from "@lictory/core/factory/entities";
 import { Button, buttonClass } from "@lictory/ui/button";
+import { desktop } from "@lictory/platform/lib/desktop";
 import { useWorkspace } from "@lictory/platform/components/workspace/provider";
 
 type Access = {
@@ -104,7 +105,8 @@ export function LiveWorkspace({
           className={buttonClass({ size: "sm", variant: "ghost" })}
         >
           <ExternalLink className="size-3.5" aria-hidden />
-          Open in its own tab
+          {/* The desktop app has no tabs: Back returns to the item. */}
+          {desktop() ? "Open full size" : "Open in its own tab"}
         </a>
       </div>
       {error && (

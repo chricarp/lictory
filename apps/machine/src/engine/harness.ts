@@ -314,7 +314,7 @@ export function harnessSetup(
   environment: AssignedEnvironment,
 ): Setup {
   const { driver } = harnesses[profile.harness];
-  const lead = agentSetup(profile, driver);
+  const lead = agentSetup(profile, driver, profile.name);
   const instance = (id: string) =>
     "crew-" + createHash("sha256").update(id).digest("hex").slice(0, 20);
   const helpers = profile.helpers.map((h) => ({

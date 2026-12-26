@@ -382,7 +382,7 @@ function WorkHeader({
         </div>
         <div
           className={cn(
-            "mt-1 -mb-px [&_[role=tablist]]:border-b-0",
+            "mt-1 -mb-px [&_[role=tablist]]:shadow-none",
             view.live &&
               "max-sm:[&_[role=tab]]:px-1.5 max-sm:[&_[role=tab]_svg]:hidden",
           )}

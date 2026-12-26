@@ -105,6 +105,10 @@ type Props = {
   linkSession?: boolean;
   // Show the work item (off where the surrounding card already names it).
   linkItem?: boolean;
+  // Show the branch and the machine (off where a line above names them).
+  place?: boolean;
+  // Keeps Approve and Deny in sight while the request scrolls.
+  pinned?: boolean;
   // Inside another card (a channel's session card): no card of its own.
   embedded?: boolean;
   // Replaces the server call (the design gallery's examples).
@@ -431,6 +435,8 @@ function Context({
   runner,
   linkSession,
   linkItem,
+  place = true,
+  pinned = false,
   compact,
   onDecide,
 }: Props & { linkSession: boolean; linkItem: boolean }) {
@@ -476,7 +482,7 @@ function Context({
   return (
     <div className="mt-3 space-y-3 text-[13px]">
       {reason && <p className="leading-5">{reason}</p>}
-      <dl className="grid grid-cols-[auto_minmax(0,1fr)] gap-x-3 gap-y-1.5 text-xs">
+      <dl className="grid grid-cols-[auto_minmax(0,1fr)] gap-x-3 gap-y-1.5 text-xs empty:hidden">
         {/* A session started for an item carries the item's title. */}
         {linkSession &&
           !(linkItem && item && project && item.title === session.title) && (
@@ -507,12 +513,12 @@ function Context({
           </Fact>
         )}
         {/* A branch exists only in a repository. */}
-        {session.branch && (
+        {place && session.branch && (
           <Fact label="Branch" icon={<GitBranch />}>
             <span className="truncate font-mono">{session.branch}</span>
           </Fact>
         )}
-        {runner && (
+        {place && runner && (
           <Fact label="Machine" icon={<Server />}>
             <span className="truncate">{runner.name}</span>
           </Fact>
@@ -648,6 +654,7 @@ function Context({
           subject={approval.title}
           // Opened in a list to be answered: the cursor goes there.
           autoFocus={compact}
+          pinned={pinned}
           onDecide={onDecide}
         />
       ) : (
@@ -716,6 +723,7 @@ export function Decide({
   agentName,
   subject,
   autoFocus,
+  pinned = false,
   onDecide,
 }: {
   sessionId: string;
@@ -725,6 +733,7 @@ export function Decide({
   // The request's title.
   subject: string;
   autoFocus?: boolean;
+  pinned?: boolean;
   onDecide?: (
     decision: "approve" | "deny" | "answer",
     note?: string,
@@ -817,7 +826,13 @@ export function Decide({
       </form>
     );
   return (
-    <div className="flex flex-wrap items-center gap-2 pt-1">
+    <div
+      className={cn(
+        "flex flex-wrap items-center gap-2 pt-1",
+        pinned &&
+          "sticky -bottom-3 -mx-4 -mb-4 rounded-b-xl bg-card px-4 pt-3 pb-4",
+      )}
+    >
       <Button
         onClick={() => answer("approve")}
         disabled={sent !== null}

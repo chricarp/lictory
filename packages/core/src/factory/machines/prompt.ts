@@ -13,6 +13,7 @@ import * as s from "@lictory/core/db/schema";
 import type { Tx } from "@lictory/core/domain/service";
 import { asksPermission } from "@lictory/core/factory/entities";
 import { words } from "@lictory/core/factory/machines/base";
+import { told } from "@lictory/machine-protocol/told";
 import { withoutEarlierSession } from "@lictory/core/factory/quotes";
 import type { Said } from "@lictory/core/factory/machines/attempts";
 import type { SessionRow } from "@lictory/core/factory/store";
@@ -72,16 +73,18 @@ export const continuation = (
   { activity, messages, answers }: News,
 ) =>
   joined([
-    session.nextReason === "tasks" && session.handoff,
-    session.nextReason === "recovery" &&
-      "You were interrupted. Check the branch before continuing.",
-    session.nextReason === "retry" &&
-      session.handoff &&
-      `You stopped: ${cut(session.handoff, 2000)}`,
-    activity,
+    told(
+      session.nextReason === "tasks" && session.handoff,
+      session.nextReason === "recovery" &&
+        "You were interrupted. Check the branch before continuing.",
+      session.nextReason === "retry" &&
+        session.handoff &&
+        `You stopped: ${cut(session.handoff, 2000)}`,
+      activity,
+    ),
     section("answers", answers.map(answered), MAX_MESSAGES),
     section("messages", said(messages), MAX_MESSAGES),
-    session.nextReason !== "recovery" && "Continue.",
+    told(session.nextReason !== "recovery" && "Continue."),
   ]);
 
 // The same when it goes on in the conversation of the session before this
@@ -93,12 +96,11 @@ export const nextTask = (
   news: News,
 ) =>
   joined([
-    guidance,
-    "This is your next task, on the same branch.",
+    told(guidance, "This is your next task, on the same branch."),
     session.prompt,
-    withoutEarlierSession(session.context),
+    told(withoutEarlierSession(session.context)),
     session.nextReason === "start"
-      ? news.activity
+      ? told(news.activity)
       : continuation(session, news),
     session.nextReason === "start" &&
       section("messages", said(news.messages), MAX_MESSAGES),
@@ -147,22 +149,25 @@ export function firstPrompt(
     publish: null,
   }[session.nextReason];
   return joined([
-    guidance,
-    session.context
-      ? `${session.prompt}\n\n---\n${session.context}`
-      : session.prompt,
-    session.generation > 0 &&
-      session.resultSummary &&
-      `<earlier_result>\n${cut(session.resultSummary, 8000)}\n</earlier_result>`,
-    activity,
+    told(guidance),
+    session.prompt,
+    told(
+      session.context,
+      session.generation > 0 &&
+        session.resultSummary &&
+        `<earlier_result>\n${cut(session.resultSummary, 8000)}\n</earlier_result>`,
+      activity,
+    ),
     section("answers", answers.map(answered), MAX_MESSAGES),
     section("messages", said(messages), MAX_MESSAGES),
-    earlier,
-    !session.readOnly &&
-      session.branch &&
-      (session.startedBySessionId && !session.taskPullRequest
-        ? `Commit on ${session.branch}. Lictory pushes this branch for your lead to merge. Do not push or open a pull request.`
-        : `You are on branch ${session.branch}. Commit your work here. Lictory pushes the branch and opens the pull request, so do neither.`),
+    told(
+      earlier,
+      !session.readOnly &&
+        session.branch &&
+        (session.startedBySessionId && !session.taskPullRequest
+          ? `Commit on ${session.branch}. Lictory pushes this branch for your lead to merge. Do not push or open a pull request.`
+          : `You are on branch ${session.branch}. Commit your work here. Lictory pushes the branch and opens the pull request, so do neither.`),
+    ),
   ]);
 }
 

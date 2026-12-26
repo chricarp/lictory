@@ -168,13 +168,13 @@ export function PullRequestTabs({
     <ScrollStrip>
       <TabsList
         aria-label={label}
-        className="flex [scrollbar-width:none] gap-1 overflow-x-auto border-b"
+        className="flex gap-1 overflow-x-auto overflow-y-hidden shadow-[inset_0_-1px_var(--border)]"
       >
         {tabs.map((t) => (
           <TabsTab
             key={t.value}
             value={t.value}
-            className="relative -mb-px inline-flex h-9 shrink-0 items-center gap-1.5 border-b-2 border-transparent px-2.5 text-[13px] whitespace-nowrap text-muted-foreground focus-ring-inset transition-colors outline-none hover:text-foreground data-selected:border-foreground data-selected:font-medium data-selected:text-foreground [&_svg]:size-3.5"
+            className="relative inline-flex h-9 shrink-0 items-center gap-1.5 border-b-2 border-transparent px-2.5 text-[13px] whitespace-nowrap text-muted-foreground focus-ring-inset transition-colors outline-none hover:text-foreground data-selected:border-foreground data-selected:font-medium data-selected:text-foreground [&_svg]:size-3.5"
           >
             {t.icon}
             {t.label}

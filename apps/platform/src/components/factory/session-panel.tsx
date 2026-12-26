@@ -874,6 +874,8 @@ function Asks({
             runner={runner}
             linkSession={false}
             linkItem={false}
+            place={false}
+            pinned
           />
         ))}
       </div>
