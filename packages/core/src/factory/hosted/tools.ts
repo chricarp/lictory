@@ -51,6 +51,7 @@ export const toolFamilies = {
       "updateProject",
       "archiveProject",
       "setProjectMember",
+      "setTerminalAccess",
       "setProjectType",
       "createTeam",
       "updateTeam",

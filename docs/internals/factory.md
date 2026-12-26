@@ -126,8 +126,8 @@ another agent's. A session-scoped token (`access_token.agent_session_id`) also
 stops when its session leaves the active states and expires after a day.
 
 Agents never decide for people in the Factory: answering an approval request
-is a `decision` that only the session's requester or the agent's owner may
-take, and an agent principal (including the session's own token) is refused
+is a `decision` of the [people who may steer](#who-may-steer) the session,
+and an agent principal (including the session's own token) is refused
 even when its owner could answer. A session token cannot start a session directly. The
 [task tools](#tasks-across-machines) are the only exception.
 
@@ -282,7 +282,7 @@ can do with a request depends on whether it names its action
   refuses `approve`. The answer reaches the harness as a non-grant: Claude
   Code hears it as a denial carrying the person's words.
 
-Only the session’s requester or the agent’s owner may decide. A coding
+Whoever [may steer](#who-may-steer) the session decides. A coding
 agent can also use `askPerson` with its session token. Lictory owns that
 request, so the machine cannot withdraw it. The answer reaches the agent as
 a message and never grants permission. Hosted agents use `ask_person`.
@@ -645,8 +645,8 @@ starts nothing.
 
 **Replies.** A reply in a live session's thread is a steering message
 (`sendSessionMessageIn`, recorded with its channel message) only when its
-author wrote it themselves and is the session's requester or the agent's
-owner. Every other reply stays conversation and never reaches the agent.
+author wrote it themselves and [may steer](#who-may-steer) the session.
+Every other reply stays conversation and never reaches the agent.
 
 **What the thread shows.** The thread is the place people act, so it shows
 only what they need; the full log stays in the Factory. In the channel
@@ -666,13 +666,13 @@ waits on someone reads differently from a quiet thread:
   waits for;
 - while the agent waits for a message rather than a decision, the card
   says so ("Forge waits for your next message: reply in this thread"); a
-  reply from the person who started it or the agent's owner is that
+  reply from someone who may steer it is that
   message;
 - an **approval card** per request, where it was asked, so the thread reads
   in order. It is one line naming the request. While it is pending and the
   browser can read the session, the session's card holds the request (what
-  is asked, where, the evidence, then Approve and Deny for the requester
-  and the owner), and the line says where to answer instead of repeating
+  is asked, where, the evidence, then Approve and Deny for whoever may
+  steer it), and the line says where to answer instead of repeating
   it; without the session (for MCP readers and people who cannot read the
   Factory) the line carries Approve and Deny itself, calling
   `answerAgentApproval`. Once answered it stays in place as the record of
@@ -720,33 +720,69 @@ they change in place without a revision.
   `sendSessionMessageIn` run the same commands inside a caller's transaction
   that holds the organization lock.
 
+## Who may steer
+
+Two rules, and `sessions.ts` holds both. **Steering** (messages, answers,
+interrupting, the live workspace) is for the members of the session's project,
+its requester, the agent's owner and organization administrators (`canSteer`).
+**Answering for it** (retry, publish) stays with the requester and the owner,
+who also get its "Waiting on you"; administrators may cancel (`answersFor`).
+An agent that steers another agent's session is held to the narrow rule.
+
+An agent acts with its owner's access, so steering it borrows that access. The
+owner of a **shared** agent has agreed to this. A private agent has not been
+shared with anybody: from the moment a colleague steers its session, the
+session reaches its project and nothing else (`projectScope`, for hosted tools
+and session tokens alike). `steered_by` names everyone who did, which
+also keeps them from approving the agent's change.
+
 ## Live workspaces
 
-Treat the engine as a page controlled by the agent. Give each session its
-own host on a separate site (`WORKSPACE_DOMAIN`). Sibling domains of the
-platform share cookie authority. The platform and the workspace both allow
-only the exact platform origin to frame the entry pages. Use a sandbox with
-`allow-forms allow-scripts allow-same-origin` and no top navigation. Always
-offer a separate tab with no opener. That works even where embedded cookies
-are blocked, and on a plain HTTP evaluation network.
+The page belongs to Lictory and only its data comes from the sandbox. The API
+serves the engine's web client as static files below `/_workspace/app/`, and
+each session's page and data below `/_workspace/<session>/`
+(`workspaces/client.ts`, `server.ts`). The client comes out of the engine image
+that machines run, in a stage of the Dockerfile or with
+`bun run workspace:client` in a checkout. It speaks one version of the engine's
+interface, so a machine with another version is told to update instead.
 
-Ask `sessionWorkspace` from the web with the current login. Availability is
-personal and lease-dependent, so it cannot be published on a shared session
-row. Mint a fresh address for each frame or tab. Only the platform can check
-the login cookie. A redirect carries the ticket in a fragment to the platform,
-which checks it and posts a single-use entry to the workspace. Its HttpOnly
-cookie identifies that login and lease. The machine pairs with the engine
-locally. Neither side gets the other's cookies. The database holds grants so
-successive requests can reach different API replicas. Each machine must open
-a tunnel to **each** replica via `LICTORY_MACHINE_TUNNELS`. A load balancer
-alone cannot route a request to the process holding that socket.
+This makes the tunnel the trust boundary. The agent can write every byte that
+comes out of it, and those bytes share Lictory's origin:
 
-The engine is inside the agent's trust boundary. A user with a terminal has
+- Nothing from the tunnel may run. Every answer carries a sandboxing policy
+  without scripts and without an origin, `nosniff`, and a content type that is
+  no script or stylesheet. Requests that a browser makes for a script, worker
+  or stylesheet are refused. HTML the agent wrote is therefore shown without
+  its scripts.
+- The page itself runs scripts only from `/_workspace/app/`, and may only
+  connect to its own session. A hole in the client reaches neither Lictory's
+  API nor another session.
+- No cookie and no authorization of Lictory's enters the tunnel, and no
+  `Set-Cookie` leaves it. The machine pairs with the engine locally.
+- The client's storage is kept per tab and session (`brand/boot.js` in the
+  engine's repository), away from Lictory's own. Signing out clears it.
+
+The sign-in cookie says who asks. `access.ts` decides on every request, and
+again each second for whatever stays open: a person who signs out, leaves the
+project or loses the machine's lease loses the stream too. Writes and
+WebSockets need Lictory's own `Origin`. Each machine must open a tunnel to
+**each** API replica via `LICTORY_MACHINE_TUNNELS`. A load balancer alone
+cannot route a request to the process holding that socket.
+
+**Terminal access** is a permission of a project's member
+(`project_member.terminal_access`); administrators always have it. A terminal
+is the agent's own power without its record, so who may only talk to the agent
+does not get one. Lictory refuses every terminal call, and every write below
+`.git` since a hook there is a shell too. The engine is paired without its
+terminal scope as well, which also hides the terminal in the client. Changing
+the permission resets the person's streams.
+
+The engine is inside the agent's trust boundary. A person with a terminal has
 the same access as the agent. Keep repository publishing, network limits,
-model credentials and budgets outside. The browser policy records changes
-before forwarding them. Terminal use is recorded without keystrokes or
+model credentials and budgets outside. The browser policy (`policy.ts`) records
+changes before forwarding them. Terminal use is recorded without keystrokes or
 output. A workspace message belongs to the session history and may be
 needed on retry. Its attempt already received it through the tunnel, so
 exclude it from delivery to that attempt. Keep-open requests expire with
-the attempt. Plan sign-in uses a separate socket on the platform and needs
-no workspace domain. Its terminal bytes stay out of the session and audit log.
+the attempt. Plan sign-in uses a separate socket. Its terminal bytes stay out
+of the session and audit log.

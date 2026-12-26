@@ -107,7 +107,12 @@ void test("setup configures the first project from explicit choices and records 
   assert.equal(roster.teams.length, 0);
   assert.ok(roster.statuses.some((x) => x.projectId === project.id));
   assert.deepEqual(roster.projectMembers, [
-    { projectId: project.id, userId: f.userId, role: "admin" },
+    {
+      projectId: project.id,
+      userId: f.userId,
+      role: "admin",
+      terminalAccess: false,
+    },
   ]);
   assert.deepEqual(
     roster.disciplines.find((d) => d.name === "Product")?.userIds,

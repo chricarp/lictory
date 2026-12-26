@@ -184,8 +184,10 @@ export function useWorkTab(work: ItemWork, focusScreen: boolean) {
     work.conversation
   )?.latest;
   const access = useWorkspaceAccess(work.enabled ? target : undefined);
-  const configured = access?.configured ?? access?.available;
   const asked = tabs.find((t) => t === params.get("tab"));
+  // Only work on a machine has one.
+  const live =
+    access?.available === true || !!target?.runnerId || asked === "workspace";
   const [opened, setOpened] = useState<WorkTab | null>(
     focusScreen ? "overview" : null,
   );
@@ -218,7 +220,7 @@ export function useWorkTab(work: ItemWork, focusScreen: boolean) {
     session,
     target,
     access,
-    configured,
+    live,
     change: params.get("change"),
   };
 }
@@ -381,7 +383,7 @@ function WorkHeader({
         <div
           className={cn(
             "mt-1 -mb-px [&_[role=tablist]]:border-b-0",
-            view.configured &&
+            view.live &&
               "max-sm:[&_[role=tab]]:px-1.5 max-sm:[&_[role=tab]_svg]:hidden",
           )}
         >
@@ -396,7 +398,7 @@ function WorkHeader({
                 icon: <FileDiff />,
                 count: open,
               },
-              ...(view.configured
+              ...(view.live
                 ? [
                     {
                       value: "workspace",

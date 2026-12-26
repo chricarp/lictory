@@ -421,7 +421,7 @@ void test("people in linked channels address agents by the Factory's rule; Slack
   assert.doesNotMatch(session!.context ?? "", /vendor secret rotation/);
 });
 
-void test("replies steer only for the requester and the owner; approvals only they answer", async () => {
+void test("without a project replies steer only for the requester and the owner, and only they answer approvals", async () => {
   const f = await fixture();
   await invoke(web(f.ada), "updateAgent", {
     organizationId: f.organizationId,
@@ -454,6 +454,28 @@ void test("replies steer only for the requester and the owner; approvals only th
     ["Keep the old column for a release.", "And add an index."],
   );
   assert.equal((await assignment.inputs()).length, 2);
+  // In a project of theirs, a colleague's reply reaches the agent too.
+  await db
+    .insert(s.projectMember)
+    .values({
+      organizationId: f.organizationId,
+      projectId: f.projectId,
+      userId: f.cy,
+      role: "member",
+    })
+    .onConflictDoNothing();
+  const inProject = (projectId: string | null) =>
+    db
+      .update(s.agentSession)
+      .set({ projectId })
+      .where(eq(s.agentSession.id, session!.id));
+  await inProject(f.projectId);
+  await f.post(f.cy, "Mind the archive.", { threadRootId: root });
+  await inProject(null);
+  assert.deepEqual(
+    (await f.inputs(session!.id)).map((i) => i.createdById),
+    [f.bo, f.ada, f.cy],
+  );
   // The agent answers the steering: its reply reaches the thread as the
   // agent via Ada; its progress chatter does not.
   await assignment.say("message", { itemId: "1", text: "Keeping the column." });

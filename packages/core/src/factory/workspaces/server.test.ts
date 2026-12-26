@@ -26,19 +26,28 @@ import {
 } from "@lictory/machine-protocol/workspaces";
 import { startTunnels } from "@lictory/machine/tunnel";
 import { eventually } from "@lictory/machine/test/check.test-helper";
-import { member, agentSessionEvent as jobEvent } from "@lictory/core/db/schema";
+import {
+  auditEvent,
+  agentSessionEvent as jobEvent,
+  member,
+  projectMember,
+} from "@lictory/core/db/schema";
 import { newSecret } from "@lictory/core/factory/machines/base";
 import { workspaceFixture } from "@lictory/core/factory/workspaces/workspace.test-helper";
+import type { Installation } from "@lictory/core/factory/workspaces/access";
 import {
-  exchange,
-  type Installation,
-} from "@lictory/core/factory/workspaces/access";
+  pagePolicy,
+  untrusted,
+  workspaceClient,
+} from "@lictory/core/factory/workspaces/client";
+import { opensShell } from "@lictory/core/factory/workspaces/policy";
 import { workspaceServer } from "@lictory/core/factory/workspaces/server";
-const { hub, setup } = await workspaceFixture(
+const { hub, setup, signedIn, colleague } = await workspaceFixture(
   process.env.SCHEMA_TEST_DATABASE_URL,
 );
 
-const auth = async () => null;
+/** What anybody in the workspace may read of the engine. */
+const read = "/api/orchestration/read";
 const ending: (() => void)[] = [];
 afterEach(() => {
   for (const end of ending.splice(0).toReversed()) end();
@@ -58,12 +67,16 @@ async function open(
   over: {
     hub?: Installation;
     through?: (port: number) => Promise<number>;
+    /** Somebody of the project who did not start it, with a terminal or without. */
+    member?: { terminal: boolean };
   } = {},
 ) {
-  const { person, job, credential, given, enter } = await setup();
-  const entry = await enter();
-  const cookie =
-    "lictory.workspace=" + (await exchange(hub, job.id, entry, "entry"));
+  const { world, person: owner, as, job, credential, given } = await setup();
+  const person = over.member
+    ? await as(await colleague(world, "member", over.member.terminal))
+    : owner;
+  const cookie = "login=" + person.loginId;
+  const base = "/_workspace/" + job.id;
 
   const reached: string[] = [];
   const engine = createServer((req, res) => {
@@ -72,12 +85,12 @@ async function open(
       return void res.end();
     }
     reached.push(req.method + " " + req.url);
-    if (req.url === "/")
-      res.setHeader("content-security-policy", "frame-ancestors 'none'");
     if (req.url === "/api/assets/x/page.html") {
       res.setHeader("content-security-policy", "sandbox allow-scripts");
       res.setHeader("content-type", "text/html");
     }
+    if (req.url === "/api/assets/x/evil.js")
+      res.setHeader("content-type", "text/javascript");
     req.resume();
     req.on("end", () => res.end("ok"));
   });
@@ -98,15 +111,19 @@ async function open(
     }),
   );
   const enginePort = await listen(engine);
-  const server = workspaceServer(over.hub ?? hub, auth, (_, res) =>
+  const server = workspaceServer(over.hub ?? hub, signedIn, (_, res) =>
     res.end("console"),
   );
   const port = await listen(server);
   const ended = new AbortController();
+  const paired: boolean[] = [];
   const attempt = {
     engine: {
       address: "http://127.0.0.1:" + enginePort,
-      pair: async () => ({ credential: newSecret("sample") }),
+      pair: async (_ttl: number, terminal: boolean) => {
+        paired.push(terminal);
+        return { credential: newSecret("sample") };
+      },
     },
     workspaceSignal: ended.signal,
   };
@@ -119,8 +136,8 @@ async function open(
     },
   );
   ending.push(stop);
-  const origin = "http://" + job.id + ".localhost";
-  const headers = { host: job.id + ".localhost", cookie };
+  const origin = hub.platform;
+  const headers = { host: "localhost", cookie };
   const call = (
     method: string,
     path: string,
@@ -133,7 +150,7 @@ async function open(
           host: "127.0.0.1",
           port,
           method,
-          path,
+          path: path.startsWith("/_workspace/") ? path : base + path,
           headers: { ...headers, ...more },
         },
         resolve,
@@ -141,9 +158,9 @@ async function open(
         .on("error", reject)
         .end(body),
     );
-  const socket = async (from: string | null = origin) => {
-    const ws = new WebSocket("ws://127.0.0.1:" + port + "/ws", {
-      headers: { ...headers, ...(from && { origin: from }) },
+  const socket = async (from: string | null = origin, as = cookie) => {
+    const ws = new WebSocket("ws://127.0.0.1:" + port + base + "/ws", {
+      headers: { ...headers, cookie: as, ...(from && { origin: from }) },
     });
     ws.on("error", () => undefined);
     ending.push(() => ws.terminate());
@@ -151,10 +168,14 @@ async function open(
     return ws;
   };
   await eventually(async () =>
-    assert.equal((await call("GET", "/")).resume().statusCode, 200),
+    assert.equal((await call("GET", read)).resume().statusCode, 200),
   );
   reached.length = 0;
   return {
+    world,
+    as,
+    base,
+    paired,
     person,
     job,
     credential,
@@ -191,9 +212,24 @@ void test("the engine gets one request for each that was allowed", async () => {
     { origin: "http://other.localhost" },
     { origin, "service-worker": "script" },
     { origin, "sec-fetch-site": "cross-site" },
+    { origin, "sec-fetch-site": "same-site" },
+    ...[
+      "script",
+      "style",
+      "worker",
+      "sharedworker",
+      "serviceworker",
+      "object",
+      "embed",
+      "manifest",
+    ].map((dest) => ({ origin, "sec-fetch-dest": dest })),
   ];
   for (const headers of foreign)
-    assert.equal((await call("GET", "/", headers)).resume().statusCode, 403);
+    assert.equal(
+      (await call("GET", read, headers)).resume().statusCode,
+      403,
+      JSON.stringify(headers),
+    );
   assert.equal(
     (await call("POST", "/api/auth/websocket-ticket")).resume().statusCode,
     403,
@@ -202,7 +238,7 @@ void test("the engine gets one request for each that was allowed", async () => {
     "POST /api/projects/mutate HTTP/1.1\r\nHost: x\r\nContent-Length: 0\r\n\r\n";
   const smuggled = await call(
     "GET",
-    "/first",
+    read,
     { "content-length": String(second.length) },
     Buffer.from(second),
   );
@@ -212,19 +248,216 @@ void test("the engine gets one request for each that was allowed", async () => {
     ["POST", "/api/auth/pairing-token"],
     ["POST", "/api/attachments/upload/../../projects/mutate"],
     ["POST", "/api/attachments/upload/%2e%2e/%2e%2e/projects/mutate"],
-    ["DELETE", "/"],
-    ["GET", "//evil.test/"],
-    ["GET", "/\\evil.test/"],
+    ["DELETE", read],
+    ["GET", "/api//evil.test/"],
+    ["GET", "/api/\\evil.test/"],
     ["GET", "/mcp/up/x"],
     ["GET", "/%61pi/connect/link-state"],
-    ["GET", "http://evil.test/"],
+    ["GET", "/API/connect/link-state"],
   ])
     assert.equal(
       (await call(method!, path!, { origin })).resume().statusCode,
       403,
       path,
     );
+  // What is no data is the page, never the engine's word.
+  for (const path of ["/", "/%", "//evil.test/", "/x/../api/projects"])
+    (await call("GET", path)).resume();
+  assert.equal((await call("POST", "/", { origin })).resume().statusCode, 405);
   assert.deepEqual(reached, []);
+});
+
+void test("the page is Lictory's own, and the machine's bytes are never one", async () => {
+  const { call, job, port, reached } = await open();
+  const body = async (r: IncomingMessage) => {
+    let text = "";
+    for await (const part of r) text += part;
+    return text;
+  };
+  const page = await call("GET", "/any/route?x=1");
+  assert.equal(page.statusCode, 200);
+  const policy = String(page.headers["content-security-policy"]);
+  assert.match(await body(page), /<p>Workspace/);
+  assert.match(policy, /script-src http:\/\/localhost\/_workspace\/app\/ /);
+  assert.ok(
+    !/script-src[^;]*'(?:self|unsafe-inline|unsafe-eval)'/.test(policy),
+  );
+  assert.match(policy, /default-src 'none'/);
+  assert.match(policy, /frame-ancestors http:\/\/localhost(?:;|$)/);
+  // It talks to this session and to no other place, Lictory's own API included.
+  const connect = /connect-src ([^;]*)/.exec(policy)![1]!.split(" ");
+  assert.ok(connect.length > 3);
+  for (const source of connect)
+    assert.match(
+      source,
+      new RegExp(
+        `^(?:(?:http|ws)://localhost/_workspace/(?:app|${job.id})/|data:|blob:)`,
+      ),
+    );
+  assert.deepEqual(reached, []);
+
+  const script = await call("GET", "/_workspace/app/assets/app.js", {
+    cookie: "",
+  });
+  assert.equal(script.statusCode, 200);
+  assert.match(String(script.headers["content-type"]), /javascript/);
+  assert.equal(await body(script), "app()");
+  for (const path of [
+    "/_workspace/app/index.html",
+    "/_workspace/app/../../package.json",
+    "/_workspace/app/%2e%2e/package.json",
+    "/_workspace/app/.env",
+    "/_workspace/app/assets",
+    "/_workspace/app/assets//app.js",
+  ])
+    assert.equal((await call("GET", path)).resume().statusCode, 404, path);
+
+  const evil = await call("GET", "/api/assets/x/evil.js");
+  assert.match(String(evil.headers["content-type"]), /^text\/plain/);
+  for (const answer of [evil, await call("GET", "/api/assets/x/page.html")]) {
+    const policies = String(
+      answer.resume().headers["content-security-policy"],
+    ).split(", ");
+    const ours = policies.at(-1)!;
+    assert.match(ours, /^sandbox; default-src 'none';/);
+    assert.ok(!/allow-|script-src/.test(ours));
+    assert.equal(answer.headers["x-content-type-options"], "nosniff");
+    assert.equal(answer.headers["cache-control"], "no-store");
+    assert.equal(answer.headers["set-cookie"], undefined);
+  }
+  // Everything that is not a workspace goes on to Lictory.
+  const rest = await fetch(`http://127.0.0.1:${port}/api/assets/x`);
+  assert.equal(await rest.text(), "console");
+});
+
+void test("a page for each person who cannot be let in, and nothing for their programs", async () => {
+  const { call, world, as, reached, base, socket } = await open();
+  const answer = async (cookie: string, path: string) => {
+    const r = await call("GET", path, { cookie });
+    let text = "";
+    for await (const part of r) text += part;
+    return {
+      status: r.statusCode,
+      text,
+      policy: r.headers["content-security-policy"],
+    };
+  };
+  const out = await answer("", "/");
+  assert.equal(out.status, 401);
+  assert.ok(
+    out.text.includes(`/sign-in?callbackUrl=${encodeURIComponent(base + "/")}`),
+  );
+  assert.equal((await answer("", read)).status, 401);
+  const outsider = await as(await colleague(world, null));
+  const other = await setup();
+  for (const who of [outsider, other.person]) {
+    const cookie = "login=" + who.loginId;
+    const refusal = await answer(cookie, "/");
+    assert.equal(refusal.status, 403);
+    assert.ok(!refusal.text.includes("<script"));
+    assert.match(String(refusal.policy), /default-src 'none'/);
+    assert.equal((await answer(cookie, read)).status, 403);
+    await assert.rejects(socket(undefined, cookie));
+  }
+  assert.deepEqual(reached, []);
+});
+
+void test("without the permission no terminal, and it goes at once when taken away", async () => {
+  const { socket, heard, person, paired, job } = await open({
+    member: { terminal: true },
+  });
+  const refused = async (ws: WebSocket, tag: string, payload = {}) => {
+    const answer = once(ws, "message");
+    ws.send(rpc(90, tag, payload));
+    return String((await answer)[0]);
+  };
+  const before = await socket();
+  before.send(rpc(1, "terminal.open"));
+  await eventually(() => assert.equal(heard.length, 1));
+  assert.deepEqual(paired, [true]);
+  const closed = once(before, "close");
+  await hub.db
+    .update(projectMember)
+    .set({ terminalAccess: false })
+    .where(eq(projectMember.userId, person.userId));
+  await closed;
+  heard.length = 0;
+  const after = await socket();
+  for (const [tag, payload] of [
+    ["terminal.open", {}],
+    ["terminal.attach", {}],
+    ["terminal.write", {}],
+    ["terminal.observe", {}],
+    ["subscribeTerminalMetadata", {}],
+    ["projects.writeFile", { relativePath: "x/../.git/hooks/pre-commit" }],
+  ] as const)
+    assert.match(await refused(after, tag, payload), /Failure/, tag);
+  assert.match(await refused(after, "server.getConfig"), /Success/);
+  assert.match(
+    await refused(after, "projects.writeFile", { relativePath: "a.ts" }),
+    /Success/,
+  );
+  assert.deepEqual(
+    heard.map((m) => m.tag),
+    ["server.getConfig", "projects.writeFile"],
+  );
+  // The engine holds the same line for whatever gets past Lictory.
+  assert.deepEqual(paired, [true, false]);
+  const audit = await hub.db
+    .select({ action: auditEvent.action, detail: auditEvent.detail })
+    .from(auditEvent)
+    .where(eq(auditEvent.targetId, job.id));
+  assert.deepEqual(
+    audit
+      .filter((e) => e.action === "agent_session.workspace_opened")
+      .map((e) => (e.detail as { terminal: boolean }).terminal)
+      .sort(),
+    [false, true],
+  );
+});
+
+void test("somebody taken out of the project loses what they have open", async () => {
+  const { socket, call, person } = await open({ member: { terminal: false } });
+  const ws = await socket();
+  const closed = once(ws, "close");
+  await hub.db
+    .delete(projectMember)
+    .where(eq(projectMember.userId, person.userId));
+  await closed;
+  for (const path of ["/", read])
+    assert.equal((await call("GET", path)).resume().statusCode, 403);
+});
+
+void test("what counts as a shell, a page and a script", () => {
+  for (const path of [
+    ".git/hooks/pre-commit",
+    "sub/.GIT/config",
+    "a\\.git\\config",
+    ".git",
+    ".git./hooks/x",
+  ])
+    assert.ok(opensShell("projects.writeFile", { relativePath: path }), path);
+  for (const path of [".github/workflows/ci.yml", ".gitignore", "git/x"])
+    assert.ok(!opensShell("projects.writeFile", { relativePath: path }), path);
+  const typeOf = (type?: string) =>
+    untrusted(type ? [["content-type", type]] : [], hub.platform).find(
+      ([k]) => k === "content-type",
+    )?.[1];
+  for (const type of [
+    undefined,
+    "text/javascript",
+    "application/ecmascript; charset=utf-8",
+    "text/css",
+    "application/wasm",
+    "text/html, text/javascript",
+  ])
+    assert.equal(typeOf(type), "text/plain; charset=utf-8", type);
+  assert.equal(typeOf("image/png"), "image/png");
+  const client = workspaceClient()!;
+  assert.notEqual(
+    pagePolicy(hub.platform, "a", client),
+    pagePolicy(hub.platform, "b", client),
+  );
 });
 
 void test("a person's calls stay inside the job", async () => {
@@ -409,7 +642,11 @@ void test("a broken machine harms only its own streams", async () => {
     (id) => [frame(f.head, id, head(101))],
     (id) => [frame(f.head, id, head(700))],
     (id) => [
-      frame(f.head, id, head(200, [["content-type", "a\r\nset-cookie: x=1"]])),
+      frame(
+        f.head,
+        id,
+        head(200, [["content-disposition", "a\r\nset-cookie: x=1"]]),
+      ),
     ],
     (id) => [
       frame(f.head, id + 1, head(200)),
@@ -422,7 +659,7 @@ void test("a broken machine harms only its own streams", async () => {
       for (const b of replies[0]!(data.readUInt32BE(1))) node.send(b);
   });
   for (; replies.length; replies.shift()) {
-    const answer = await call("GET", "/");
+    const answer = await call("GET", read);
     assert.equal(answer.resume().statusCode, 502);
     assert.equal(answer.headers["set-cookie"], undefined);
   }
@@ -432,7 +669,7 @@ void test("a broken machine harms only its own streams", async () => {
     frame(f.head, id, head(200)),
     ...Array.from({ length: 40 }, () => frame(f.data, id, piece)),
   ]);
-  const flooded = await call("GET", "/");
+  const flooded = await call("GET", read);
   await pause(500);
   let received = 0;
   flooded.on("data", (chunk: Buffer) => (received += chunk.length));
@@ -443,7 +680,7 @@ void test("a broken machine harms only its own streams", async () => {
     frame(f.end, id),
     frame(f.data, id, "late"),
   ];
-  assert.equal((await call("GET", "/")).resume().statusCode, 200);
+  assert.equal((await call("GET", read)).resume().statusCode, 200);
   await assert.rejects(socket());
 });
 
@@ -459,25 +696,18 @@ void test("one person cannot use up a machine's connections", async () => {
   let opened = 0;
   node.on("message", (data: Buffer) => (opened += Number(data[0] === f.open)));
   const waiting = Array.from({ length: maxPersonStreams }, () =>
-    call("GET", "/"),
+    call("GET", read),
   );
   for (const w of waiting) w.catch(() => undefined);
   await eventually(() => assert.equal(opened, maxPersonStreams));
-  assert.equal((await call("GET", "/")).resume().statusCode, 503);
+  assert.equal((await call("GET", read)).resume().statusCode, 503);
 });
 
-void test("files the agent wrote keep the engine's sandbox", async () => {
+void test("files the agent wrote keep the engine's sandbox too", async () => {
   const { call } = await open();
-  const app = (await call("GET", "/")).resume().headers[
-    "content-security-policy"
-  ];
-  assert.ok(String(app).includes("frame-ancestors http://localhost"));
-  assert.ok(!String(app).includes("frame-ancestors 'none'"));
   const page = await call("GET", "/api/assets/x/page.html");
   const policies = page.resume().headers["content-security-policy"];
-  assert.ok(String(policies).includes("sandbox allow-scripts"));
-  assert.ok(String(policies).includes("frame-ancestors http://localhost"));
-  assert.ok(String(policies).includes("default-src 'self'"));
+  assert.ok(String(policies).startsWith("sandbox allow-scripts, sandbox;"));
 });
 
 void test(
@@ -530,8 +760,7 @@ void test("a request with an upgrade nobody offers is answered", async () => {
 });
 
 void test("two API replicas reach the same attempt, isolate headers and make progress past a stalled download", async () => {
-  const { job, given, credential, enter } = await setup();
-  const cookie = await exchange(hub, job.id, await enter(), "entry");
+  const { job, given, credential, person } = await setup();
   const listen = async (s: Server) => {
     s.listen(0, "127.0.0.1");
     await once(s, "listening");
@@ -547,7 +776,7 @@ void test("two API replicas reach the same attempt, isolate headers and make pro
       res.end();
       return;
     }
-    if (req.url === "/long") {
+    if (req.url === "/api/orchestration/long") {
       const chunk = Buffer.alloc(64 * 1024);
       const fill = () => {
         while (!res.destroyed && res.write(chunk)) {}
@@ -576,7 +805,7 @@ void test("two API replicas reach the same attempt, isolate headers and make pro
   });
   const address = await listen(engine);
   const replicas = [1, 2].map(() =>
-    workspaceServer(hub, auth, () => {
+    workspaceServer(hub, signedIn, () => {
       throw new Error("Reached the console");
     }),
   );
@@ -592,14 +821,14 @@ void test("two API replicas reach the same attempt, isolate headers and make pro
     attempt: (id) => (id === given.attemptId ? attempt : null),
     signIns: { terminal: () => Promise.reject(new Error()) },
   });
-  const read = (index: number, path = "/", origin?: string) =>
+  const ask = (index: number, path = read, origin?: string) =>
     new Promise<IncomingMessage>((resolve, reject) => {
       get(
-        urls[index]! + path,
+        urls[index]! + "/_workspace/" + job.id + path,
         {
           headers: {
-            host: job.id + ".localhost",
-            cookie: "lictory.workspace=" + cookie + "; extra=test",
+            host: "localhost",
+            cookie: "login=" + person.loginId + "; extra=test",
             authorization: "Bearer test",
             "x-user": "fake",
             "x-forwarded-for": "192.0.2.1",
@@ -612,7 +841,7 @@ void test("two API replicas reach the same attempt, isolate headers and make pro
   try {
     for (const index of [0, 1]) {
       for (let tries = 0; ; tries++) {
-        const res = await read(index);
+        const res = await ask(index);
         if (res.statusCode === 503 && tries < 100) {
           res.resume();
           await new Promise((r) => setTimeout(r, 25));
@@ -630,11 +859,11 @@ void test("two API replicas reach the same attempt, isolate headers and make pro
       }
     }
     assert.equal(issued, 1);
-    const forbidden = await read(0, "/", "http://other.localhost");
+    const forbidden = await ask(0, read, "http://other.localhost");
     assert.equal(forbidden.statusCode, 403);
     forbidden.resume();
-    const slow = await read(0, "/long");
-    const fast = await read(0);
+    const slow = await ask(0, "/api/orchestration/long");
+    const fast = await ask(0);
     assert.equal(fast.statusCode, 200);
     fast.resume();
     slow.destroy();

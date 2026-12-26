@@ -20,6 +20,9 @@
 # lazy-load their chunks during and after a deploy. Release automation passes
 # the currently deployed proxy image; the default carries no assets.
 ARG PREVIOUS_PROXY_IMAGE=no-previous-assets
+# The engine whose page the API serves as a session's live workspace: the image
+# that machines run (apps/machine/src/release.ts; a test holds both together).
+ARG ENGINE_IMAGE=ghcr.io/chricarp/lictory-shift-engine:0.1.1@sha256:5fa7f13cb9b3bbed5b1e38ff25b0034d3f683837bf75788d230f90a237557028
 
 FROM --platform=$BUILDPLATFORM oven/bun:1.4.5-slim@sha256:b780593f3e10918cbdaec3d5a08d52224b9198069a65eb47812085c2ec007643 AS bun
 
@@ -152,6 +155,12 @@ RUN mkdir -p /srv/platform/current/assets
 
 FROM ${PREVIOUS_PROXY_IMAGE} AS previous-assets
 
+FROM --platform=$BUILDPLATFORM ${ENGINE_IMAGE} AS engine
+FROM bun AS workspace-client
+COPY --from=engine /opt/engine/apps/server/dist/client /workspace
+RUN test -s /workspace/workspace.json && test -s /workspace/index.html \
+ || { echo "This engine image has no page for Lictory. Pin one that does." >&2; exit 1; }
+
 # ------------------------------------------------------------ runtime images
 # The servers' runtime: Debian and the node binary of the node image, without
 # its npm, corepack, yarn and C headers (31 MB on disk that no server process
@@ -182,7 +191,7 @@ FROM runtime AS api
 # Preserve the project and bundled-source notices in distributed images.
 COPY LICENSE THIRD_PARTY_NOTICES.md /usr/share/licenses/lictory/
 COPY LICENSES /usr/share/licenses/lictory/bundled/
-ENV NODE_ENV=production PORT=3002 PLATFORM_DIST_DIR=/app/platform
+ENV NODE_ENV=production PORT=3002 PLATFORM_DIST_DIR=/app/platform WORKSPACE_CLIENT_DIR=/app/workspace
 WORKDIR /app
 COPY --from=server-dependencies /deps/node_modules ./node_modules
 # The servers load the native packages with their first use, so prove here,
@@ -197,6 +206,7 @@ COPY --from=server-build /src/apps/collaboration/dist ./apps/collaboration/dist
 # The API renders the SPA's index.html as the document; the proxy serves every
 # other file of the build (apps/api/src/routes/public.ts).
 COPY --from=platform-build /src/apps/platform/dist/index.html ./platform/index.html
+COPY --from=workspace-client /workspace ./workspace
 # The health checks of the three services (bash, not a Node start).
 COPY --chmod=0755 deploy/docker/healthcheck /usr/local/bin/lictory-healthcheck
 USER node

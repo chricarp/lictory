@@ -604,6 +604,8 @@ export const projectMemberSchema = z.object({
   projectId: id,
   userId: id,
   role: z.enum(projectRoles),
+  // Only for the member role: administrators always have it.
+  terminalAccess: z.boolean(),
 });
 export type ProjectMember = z.infer<typeof projectMemberSchema>;
 // Work item capabilities a discipline grants its members in its project.
@@ -754,6 +756,21 @@ export function canManageProject(
     !!project &&
     !project.archivedAt &&
     projectRoleOf(directory.projectMembers, userId, projectId) === "admin"
+  );
+}
+// Whether someone may open a terminal in the workspaces of a project's agents.
+// Its administrators and the organization's always may.
+export function hasTerminalAccess(
+  directory: Pick<Directory, "projectMembers">,
+  userId: string,
+  organizationAdmin: boolean,
+  projectId: string,
+) {
+  const member = directory.projectMembers.find(
+    (m) => m.projectId === projectId && m.userId === userId,
+  );
+  return (
+    organizationAdmin || member?.role === "admin" || !!member?.terminalAccess
   );
 }
 export const memberSearchSchema = z.object({
@@ -2253,6 +2270,16 @@ export const commandSchema = z.discriminatedUnion("type", [
       ),
   }),
   z.object({
+    type: z.literal("setTerminalAccess"),
+    projectId: id,
+    userId: id,
+    allowed: z
+      .boolean()
+      .describe(
+        "true lets the member open a terminal in the workspaces of this project's agents.",
+      ),
+  }),
+  z.object({
     type: z.literal("createDiscipline"),
     projectId: id,
     disciplineId: z.uuid(),
@@ -3260,6 +3287,7 @@ export type ProjectConfigurationCommand = Extract<
       | "publishReadinessChecks"
       | "archiveProject"
       | "setProjectMember"
+      | "setTerminalAccess"
       | "createDiscipline"
       | "updateDiscipline"
       | "setDisciplineMember"
@@ -3281,6 +3309,7 @@ const projectConfigurationCommandTypes = new Set<string>([
   "publishReadinessChecks",
   "archiveProject",
   "setProjectMember",
+  "setTerminalAccess",
   "createDiscipline",
   "updateDiscipline",
   "setDisciplineMember",

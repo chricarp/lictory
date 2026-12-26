@@ -40,13 +40,12 @@ async function open() {
     codingTool: "claude",
   });
   const who = { ...person, connectionId, runnerId: node.id };
-  // Plan sign-in also works without a workspace domain.
-  const site = { ...hub, domain: undefined };
+  const site = hub;
   const server = workspaceServer(
     site,
     async (headers) =>
       headers.has("cookie")
-        ? { session: { id: headers.get("cookie")! } }
+        ? { session: { id: headers.get("cookie")!, userId: person.userId } }
         : null,
     (_, res) => res.end(),
   );

@@ -48,6 +48,7 @@ import type { Mentionable } from "@lictory/platform/components/editor/markdown-e
 import { useFactory } from "@lictory/platform/components/factory/store";
 import { activeStatuses } from "@lictory/platform/components/factory/labels";
 import { useSessionStateOf } from "@lictory/platform/components/factory/parts";
+import { useMaySteer } from "@lictory/platform/components/shell/approval-request";
 import type { SessionState } from "@lictory/platform/lib/session-state";
 import { ChannelHeader } from "@lictory/platform/components/channels/header";
 import {
@@ -189,8 +190,8 @@ function Conversation({ channel }: { channel: Channel }) {
     userId,
     speakerOf,
   );
-  // A thread an agent session is working in: replies by its requester or
-  // the agent's owner steer it, anyone else's stay conversation.
+  // A thread an agent session is working in: replies of whoever may steer it
+  // reach the agent, anyone else's stay conversation.
   const threadSession = threadId
     ? factory.sessions.find(
         (s) =>
@@ -202,9 +203,8 @@ function Conversation({ channel }: { channel: Channel }) {
   const threadAgent = threadSession
     ? factory.agentById.get(threadSession.agentId)
     : undefined;
-  const steers =
-    threadSession &&
-    (threadSession.requestedById === userId || threadAgent?.ownerId === userId);
+  const maySteer = useMaySteer();
+  const steers = threadSession && maySteer(threadSession, threadAgent);
   const base = paths.channel(organization.slug, channel.id);
 
   useEffect(() => {
@@ -447,12 +447,16 @@ function Conversation({ channel }: { channel: Channel }) {
                   threadSession && threadAgent
                     ? steers
                       ? `Reply to steer ${threadAgent.name}…`
-                      : `Reply… (${threadAgent.name} takes instructions only from ${[
-                          ...new Set([
-                            memberName(threadSession.requestedById),
-                            memberName(threadAgent.ownerId),
-                          ]),
-                        ].join(" and ")})`
+                      : `Reply… (${threadAgent.name} takes instructions only from ${
+                          threadSession.projectId
+                            ? "members of its project"
+                            : [
+                                ...new Set([
+                                  memberName(threadSession.requestedById),
+                                  memberName(threadAgent.ownerId),
+                                ]),
+                              ].join(" and ")
+                        })`
                     : "Reply…"
                 }
                 mentions={mentions}

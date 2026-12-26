@@ -23,6 +23,7 @@ import {
 } from "@lictory/core/ai/analyzer";
 import { DomainError } from "@lictory/core/domain/errors";
 import type { Database } from "@lictory/core/domain/service";
+import { projectScope } from "@lictory/core/factory/authority";
 import {
   hostedConfig,
   type HostedConfig,
@@ -769,7 +770,7 @@ function principalFor(state: State): Principal {
       name: agent.name,
       handle: agent.handle,
       access,
-      projectIds: agent.projectIds ?? null,
+      projectIds: projectScope(agent, session),
       sessionId: session.id,
     },
     parts: state.parts,

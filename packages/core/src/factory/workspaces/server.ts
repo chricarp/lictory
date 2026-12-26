@@ -21,16 +21,27 @@ import {
   windowBytes,
   type HeadersList,
 } from "@lictory/machine-protocol/workspaces";
+import { DomainError } from "@lictory/core/domain/errors";
 import { hash } from "@lictory/core/factory/machines/base";
 import { authenticateMachine } from "@lictory/core/factory/machines/enroll";
 import {
   authorize,
-  firstThread,
-  exchange,
-  origin,
-  sessionHostId,
+  recordOpened,
+  refused,
+  requireClient,
+  same,
+  type Access,
   type Installation,
 } from "@lictory/core/factory/workspaces/access";
+import {
+  always,
+  pagePolicy,
+  readable,
+  sendClientFile,
+  sendNotice,
+  untrusted,
+  workspacePath,
+} from "@lictory/core/factory/workspaces/client";
 import { gate } from "@lictory/core/factory/workspaces/events";
 import { mayRequest, pass } from "@lictory/core/factory/workspaces/policy";
 import {
@@ -39,8 +50,8 @@ import {
 } from "@lictory/core/factory/workspaces/sign-in";
 export type Login = (
   headers: Headers,
-) => Promise<{ session: { id: string } } | null>;
-const blocked = "Open this workspace again from the session.";
+) => Promise<{ session: { id: string; userId: string } } | null>;
+const blocked = "You can no longer open this workspace.";
 const offline = "The engine is not connected. Wait a moment and reload.";
 const crowded =
   "Too much is open here. Close other tabs of this workspace and reload.";
@@ -51,6 +62,27 @@ const maxMessage = 2 * 1024 * 1024;
 const maxAhead = maxFrame * 8;
 /** How long a browser may read nothing of what waits for it. */
 const maxStall = 60_000;
+class SignedOut extends Error {}
+
+const session =
+  /^\/_workspace\/([a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12})(\/[^]*)$/;
+/** Which session an address is about, and whether the machine answers it or the page does. */
+function placeOf(url: string) {
+  const [, sessionId, path] = session.exec(url) ?? [];
+  if (!sessionId || !path) return null;
+  let plain = path.split("?", 1)[0]!;
+  try {
+    plain = decodeURIComponent(plain);
+  } catch {
+    return null;
+  }
+  return {
+    sessionId,
+    path,
+    data: /^\/(?:api|ws|mcp|oauth|\.well-known)(?:\/|$)/i.test(plain),
+  };
+}
+
 type Upgrade = { socket: Duplex; head: Buffer };
 type Stream = { read: (type: number, data: Buffer) => void; reset: () => void };
 export type Tunnel = {
@@ -68,47 +100,23 @@ export function workspaceServer(
   listener: (req: IncomingMessage, res: ServerResponse) => unknown,
 ) {
   const platform = new URL(hub.platform);
-  const security = {
-    "cache-control": "no-store",
-    "referrer-policy": "no-referrer",
-    "x-content-type-options": "nosniff",
-    "cross-origin-opener-policy": "same-origin",
-    "cross-origin-resource-policy": "same-origin",
-    "permissions-policy":
-      "camera=(), display-capture=(), geolocation=(), microphone=()",
-    // The page may be the agent's. It loads nothing from elsewhere, or a person's browser would carry
-    // out what the node's network rules keep in.
-    "content-security-policy": `default-src 'self' 'unsafe-inline' 'unsafe-eval' blob: data:; frame-ancestors ${platform.origin}; base-uri 'none'; object-src 'none'; connect-src 'self' blob: data:; form-action 'self'; worker-src 'self' blob:`,
-  };
   function reject(res: ServerResponse, status = 403, message = blocked) {
     if (res.headersSent) res.destroy();
-    else res.writeHead(status, security).end(message);
-  }
-  async function secret(req: IncomingMessage) {
-    let text = "";
-    for await (const chunk of req) {
-      text += chunk;
-      if (text.length > 200) throw new Error();
-    }
-    return new URLSearchParams(text).get("secret") ?? "";
-  }
-  function page(res: ServerResponse, script: string, destination: string) {
-    res
-      .writeHead(200, {
-        ...security,
-        "referrer-policy": "origin",
-        "content-type": "text/html; charset=utf-8",
-        "content-security-policy": `default-src 'none'; script-src 'unsafe-inline'; frame-ancestors ${platform.origin}; base-uri 'none'; form-action ${destination}; connect-src 'self'`,
-      })
-      .end(
-        `<!doctype html><title>Lictory</title><p>Opening workspace…</p><form method="post"><input type="hidden" name="secret"></form><script>const form=document.forms[0];${script}</script>`,
-      );
+    else
+      res
+        .writeHead(status, {
+          ...always,
+          "cache-control": "no-store",
+          "content-type": "text/plain; charset=utf-8",
+          "content-security-policy": "sandbox; default-src 'none'",
+        })
+        .end(message);
   }
 
-  const secure = platform.protocol === "https:";
-  const name = secure ? "__Host-lictory.workspace" : "lictory.workspace";
   const tunnels = new Map<string, Tunnel>();
-  const checks = new Map<string, ReturnType<typeof authorize>>();
+  const checks = new Map<string, Promise<Access>>();
+  // Who opened which attempt from which sign-in: one line in the audit log for each.
+  const opened = new Set<string>();
   const upgraded = new Set<Duplex>();
   const options = {
     noServer: true,
@@ -118,97 +126,81 @@ export function workspaceServer(
   const nodes = new WebSocketServer({ ...options, maxPayload: maxFrame + 5 });
   const browsers = new WebSocketServer({ ...options, maxPayload: maxMessage });
 
-  /** All that one cookie opens shares one look at the database, at most a second old. */
-  function check(
-    sessionId: string,
-    grant: string,
-  ): ReturnType<typeof authorize> {
-    const key = sessionId + ":" + hash(grant);
+  /** All that one sign-in opens shares one look at the database, at most a second old. */
+  function check(sessionId: string, cookie = ""): Promise<Access> {
+    const key = sessionId + ":" + hash(cookie);
     const known = checks.get(key);
     if (known) return known;
-    const access = authorize(hub, sessionId, grant);
+    const access = login(new Headers({ cookie })).then((found) => {
+      if (!found) throw new SignedOut();
+      return authorize(hub, sessionId, found.session);
+    });
     checks.set(key, access);
     setTimeout(() => checks.delete(key), 950).unref();
     return access;
   }
-  function workspace(req: IncomingMessage) {
-    const host = req.headers.host?.toLowerCase();
-    if (!host) throw new Error();
-    if (host === platform.host || !hub.domain) return null;
-    // Internal clients (Zero, health probes and direct machine addresses) do not use PLATFORM_URL.
-    if (!host.split(":")[0]!.endsWith("." + hub.domain)) return null;
-    const id = host.split(".")[0]!;
-    if (!sessionHostId.test(id) || new URL(origin(hub, id)).host !== host)
-      throw new Error();
-    return id;
+
+  async function page(
+    req: IncomingMessage,
+    sessionId: string,
+    res: ServerResponse,
+  ) {
+    try {
+      const { engineVersion } = await check(sessionId, req.headers.cookie);
+      const client = requireClient(engineVersion);
+      res
+        .writeHead(200, {
+          ...always,
+          "cache-control": "no-store",
+          "content-type": "text/html; charset=utf-8",
+          "cross-origin-opener-policy": "same-origin",
+          "permissions-policy":
+            "camera=(), display-capture=(), geolocation=(), microphone=()",
+          "content-security-policy": pagePolicy(
+            platform.origin,
+            sessionId,
+            client,
+          ),
+        })
+        .end(req.method === "HEAD" ? undefined : client.html);
+    } catch (error) {
+      if (error instanceof SignedOut)
+        return sendNotice(
+          res,
+          platform.origin,
+          401,
+          "Sign in to Lictory to open this workspace.",
+          {
+            href: `/sign-in?callbackUrl=${encodeURIComponent(`${workspacePath}/${sessionId}/`)}`,
+            text: "Sign in",
+          },
+        );
+      if (!(error instanceof DomainError)) throw error;
+      sendNotice(res, platform.origin, 403, error.message, {
+        href: "/",
+        text: "Go to Lictory",
+      });
+    }
   }
 
   async function request(req: IncomingMessage, res: ServerResponse) {
     const url = req.url!;
-    const sessionId = workspace(req);
-    if (!sessionId) {
-      const open = /^\/_lictory\/open\/([a-f0-9-]+)$/.exec(url);
-      if (!open) return listener(req, res);
-      if (req.headers.host !== platform.host) return reject(res);
-      const dest = origin(hub, open[1]!);
-      if (req.method === "GET")
-        return page(
-          res,
-          `form.elements.secret.value=location.hash.slice(1);history.replaceState(null,"",location.pathname);form.submit()`,
-          platform.origin,
-        );
-      if (req.method !== "POST" || req.headers.origin !== platform.origin)
-        return reject(res);
-      const current = await login(
-        new Headers({ cookie: req.headers.cookie ?? "" }),
-      );
-      if (!current) return reject(res);
-      const entry = await exchange(
-        hub,
-        open[1]!,
-        await secret(req),
-        "ticket",
-        current.session.id,
-      );
-      return page(
-        res,
-        `form.action="${dest}/_lictory/enter";form.elements.secret.value="${entry}";form.submit()`,
-        dest,
-      );
-    }
-    if (url === "/_lictory/open" && req.method === "GET") {
-      // Redirect preserves the fragment without disclosing it to either HTTP server.
-      res
-        .writeHead(302, {
-          ...security,
-          location: platform.origin + "/_lictory/open/" + sessionId,
-        })
-        .end();
-      return;
-    }
+    if (!url.startsWith(workspacePath + "/")) return listener(req, res);
+    const reading = req.method === "GET" || req.method === "HEAD";
+    // Nothing here may stay behind in a browser and answer for Lictory.
     if (
-      url === "/_lictory/enter" &&
-      req.method === "POST" &&
-      req.headers.origin === platform.origin
-    ) {
-      const value = await exchange(hub, sessionId, await secret(req), "entry");
-      const embedded = req.headers["sec-fetch-dest"] === "iframe";
-      const flags = embedded
-        ? "SameSite=None; Secure; Partitioned"
-        : "SameSite=Strict" + (secure ? "; Secure" : "");
-      res.setHeader(
-        "Set-Cookie",
-        name + "=" + value + "; HttpOnly; Path=/; " + flags,
-      );
-      const thread = await firstThread(hub, await check(sessionId, value));
-      const go = thread
-        ? `fetch("/.well-known/t3/environment").then(r=>r.json()).then(({environmentId:id})=>{
-        location.replace(typeof id==="string" && /^[a-zA-Z0-9_:-]+$/.test(id)? "/"+encodeURIComponent(id)+"/${thread}" : "/")
-      }).catch(()=>location.replace("/"))`
-        : 'location.replace("/")';
-      return page(res, go, "'self'");
-    }
-    return proxy(req, sessionId, res);
+      req.headers["service-worker"] !== undefined ||
+      req.headers["sec-fetch-dest"] === "serviceworker"
+    )
+      return reject(res);
+    if (url.startsWith(workspacePath + "/app/"))
+      return reading
+        ? sendClientFile(url, res, platform.origin)
+        : reject(res, 405);
+    const at = placeOf(url);
+    if (!at) return reject(res, 404, "Not found.");
+    if (at.data) return proxy(req, at.sessionId, at.path, res);
+    return reading ? page(req, at.sessionId, res) : reject(res, 405);
   }
   const server = createServer(
     // Any other upgrade is only an offer, which HTTP lets us ignore.
@@ -217,7 +209,13 @@ export function workspaceServer(
         req.headers.upgrade?.toLowerCase() === "websocket",
     },
     (req, res) => {
-      request(req, res).catch(() => reject(res));
+      request(req, res).catch((error) =>
+        error instanceof SignedOut
+          ? reject(res, 401)
+          : error instanceof DomainError
+            ? reject(res)
+            : reject(res, 503, offline),
+      );
     },
   );
   // Upgraded connections are outside Node's HTTP drain.
@@ -240,12 +238,8 @@ export function workspaceServer(
       Number(req.headers["content-length"])
     )
       return socket.destroy();
-    const sessionId = workspace(req);
-    if (
-      !sessionId &&
-      req.url === NODE_API + "/tunnel" &&
-      req.headers.origin === undefined
-    ) {
+    const at = placeOf(req.url!);
+    if (req.url === NODE_API + "/tunnel" && req.headers.origin === undefined) {
       const credential = req.headers.authorization?.match(
         /^Bearer (lmachine_\S+)$/,
       )?.[1];
@@ -295,32 +289,32 @@ export function workspaceServer(
       });
       return;
     }
-    const terminal = sessionId ? null : terminalAt(req.url!);
+    const terminal = terminalAt(req.url!);
     if (
       terminal &&
       req.headers.host === platform.host &&
       req.headers.origin === platform.origin
     )
       return carrySignIn(hub, login, tunnels, browsers, req, u, terminal);
-    if (!sessionId || req.headers.origin !== origin(hub, sessionId))
+    if (!at?.data || req.headers.origin !== platform.origin)
       return socket.destroy();
-    await proxy(req, sessionId, undefined, u);
+    await proxy(req, at.sessionId, at.path, undefined, u);
   }
 
   async function proxy(
     req: IncomingMessage,
     sessionId: string,
+    path: string,
     res?: ServerResponse,
     u?: Upgrade,
   ) {
-    const path = req.url!;
     const method = req.method!;
     const reading = method === "GET" || method === "HEAD";
     if (
       !mayRequest(method, path, !!u) ||
-      req.headers["service-worker"] !== undefined ||
-      req.headers["sec-fetch-dest"] === "serviceworker" ||
-      (req.headers.origin && req.headers.origin !== origin(hub, sessionId)) ||
+      // The machine's bytes are never a script, a worker or a stylesheet of Lictory's.
+      !readable.test(req.headers["sec-fetch-dest"] ?? "empty") ||
+      (req.headers.origin && req.headers.origin !== platform.origin) ||
       (!reading && !req.headers.origin) ||
       // The engine would read a body that no header announces as the next request.
       (reading &&
@@ -329,29 +323,25 @@ export function workspaceServer(
       (req.headers["sec-fetch-site"] &&
         !["none", "same-origin"].includes(req.headers["sec-fetch-site"]))
     )
-      throw new Error();
-    const grant = req.headers.cookie
-      ?.split(/;\s*/)
-      .find((c) => c.startsWith(name + "="))
-      ?.slice(name.length + 1);
-    if (!grant || !/^ws_[a-zA-Z0-9_-]{43}$/.test(grant)) {
-      if (res && path === "/" && req.headers["sec-fetch-dest"] === "iframe")
-        return page(
-          res,
-          `document.querySelector("p").textContent="Your browser blocked this workspace. Open it in its own tab from Lictory.";parent.postMessage("lictory.workspace.blocked","${platform.origin}")`,
-          "'none'",
-        );
-      throw new Error();
+      throw refused();
+    const { cookie } = req.headers;
+    const access = await check(sessionId, cookie);
+    const visit = hash(
+      `${access.loginId}:${access.attemptId}:${access.terminal}`,
+    );
+    if (u && !opened.has(visit)) {
+      await recordOpened(hub, access);
+      if (opened.size >= 10_000) opened.delete(opened.values().next().value!);
+      opened.add(visit);
     }
-    const access = await check(sessionId, grant);
     if (res?.destroyed || u?.socket.destroyed) return;
     const refuse = (why: string) =>
       res ? reject(res, 503, why) : u!.socket.destroy();
     const tunnel = tunnels.get(access.runnerId);
-    if (tunnel?.organizationId !== access.binding.organizationId)
+    if (tunnel?.organizationId !== access.organizationId)
       return refuse(offline);
     const { streams, socket, people } = tunnel;
-    const { userId } = access.binding;
+    const { userId } = access;
     const theirs = people.get(userId) ?? { streams: 0, sockets: 0 };
     if (
       streams.size >= maxStreams ||
@@ -425,9 +415,10 @@ export function workspaceServer(
       if (outstanding && performance.now() - moved > maxStall) return reset();
       if (checking) return;
       checking = true;
-      check(sessionId, grant).then(() => {
+      check(sessionId, cookie).then((latest) => {
         checking = false;
-        if (streams.has(id)) deadline.refresh();
+        if (!same(access, latest)) reset();
+        else if (streams.has(id)) deadline.refresh();
       }, reset);
     }, 1000);
     const deadline = setTimeout(reset, 6000);
@@ -475,21 +466,13 @@ export function workspaceServer(
                 .on("close", reset);
             });
           } else if (res && status >= 200 && status < 600) {
-            // The engine sandboxes files the agent wrote. Another policy can only take more away.
-            const own = headers.find(
+            const own = headers.filter(
               ([k]) => k.toLowerCase() === "content-security-policy",
-            )?.[1];
-            // Only the app's blanket framing rule is replaced. File sandboxes
-            // and any future restrictions from the engine still apply.
-            if (
-              own &&
-              (own !== "frame-ancestors 'none'" || path.startsWith("/api/"))
-            )
-              res.appendHeader("content-security-policy", own);
-            for (const [k, v] of [
-              ...pass(headers, "out"),
-              ...Object.entries(security),
-            ])
+            );
+            for (const [k, v] of untrusted(
+              [...pass(headers, "out"), ...own],
+              platform.origin,
+            ))
               res.appendHeader(k, v);
             res.writeHead(status);
           } else reset();
@@ -526,8 +509,9 @@ export function workspaceServer(
     send(
       f.open,
       JSON.stringify({
-        browser: hash(grant),
-        attemptId: access.binding.attemptId,
+        browser: visit,
+        attemptId: access.attemptId,
+        terminal: access.terminal,
         method,
         path,
         headers,

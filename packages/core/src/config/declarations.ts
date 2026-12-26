@@ -117,6 +117,14 @@ export const declarations: readonly Declaration[] = [
       "Directory of the built platform SPA; the API serves its `index.html` as the document.",
   },
   {
+    name: "WORKSPACE_CLIENT_DIR",
+    group: "Runtime",
+    services: ["api"],
+    default: "`apps/api/workspace-client`",
+    description:
+      "Directory of the page that shows a session’s live workspace. The image has it; in a checkout, `bun run workspace:client` takes it out of the engine image.",
+  },
+  {
     name: "ZERO_SERVER_LOG_LEVEL",
     group: "Runtime",
     services: ["api"],
@@ -137,14 +145,6 @@ export const declarations: readonly Declaration[] = [
     value: { type: "origin" },
     description:
       "The platform's one public origin (`https://lictory.example.com`): Better Auth's base URL, links in email, links back to Lictory from code hosts and Slack, and the exact-origin check for cookie-authenticated writes and for WebSocket connections to the collaboration service.",
-  },
-  {
-    name: "WORKSPACE_DOMAIN",
-    group: "Public URLs",
-    services: ["api"],
-    default: "Live workspaces off",
-    description:
-      "Separate domain for live session workspaces. Point its wildcard at the API. In Compose, WORKSPACE_TLS names the directory with workspace.caddy, the certificate and the private key. See [live workspaces](../internals/factory.md#live-workspaces).",
   },
   {
     name: "BETTER_AUTH_URL",

@@ -24,7 +24,7 @@ import { own } from "@lictory/core/factory/machines/base";
 import { factoryWrite, sharedLock } from "@lictory/core/factory/store";
 import {
   issue,
-  lookup,
+  redeem,
   refused,
   signedIn,
   type Person,
@@ -97,7 +97,7 @@ async function requireTerminal(tx: Tx, who: Plan) {
 export function startSignIn(hub: Installation, who: Plan) {
   return factoryWrite(hub.db, who.organizationId, async (tx) => {
     await requireTerminal(tx, who);
-    return { path: prefix + (await issue(tx, "terminal", who)) };
+    return { path: prefix + (await issue(tx, who)) };
   });
 }
 
@@ -115,7 +115,7 @@ export async function carrySignIn(
   );
   if (!current) throw refused();
   const { who, plan } = await hub.db.transaction(async (tx) => {
-    const who = (await lookup(tx, "terminal", secret)) as Plan;
+    const who = (await redeem(tx, secret)) as Plan;
     if (who.loginId !== current.session.id) throw refused();
     await sharedLock(tx, who.organizationId);
     const { open, name } = await requireTerminal(tx, who);

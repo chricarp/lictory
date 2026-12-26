@@ -529,6 +529,8 @@ export const tunnelFrames = {
 export const tunnelOpen = z.object({
   browser: z.string().length(64),
   attemptId: z.string(),
+  /** Whether this person may use the engine's terminal. */
+  terminal: z.boolean(),
   method: z.string(),
   path: z.string(),
   headers: z.array(z.tuple([z.string(), z.string()])),

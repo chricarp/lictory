@@ -6,15 +6,16 @@ import { mkdirSync } from "node:fs";
 import { type AddressInfo, createServer } from "node:net";
 import { test } from "node:test";
 import { eq } from "drizzle-orm";
-import { chromium } from "@playwright/test";
+import { chromium, type Page } from "@playwright/test";
 import * as s from "@lictory/core/db/schema";
 import { sessionCookie, sessionReader } from "@lictory/core/lib/session-cookie";
 import { workspaceServer } from "@lictory/core/factory/workspaces/server";
-import { ticket, authorize } from "@lictory/core/factory/workspaces/access";
+import { workspaceClient } from "@lictory/core/factory/workspaces/client";
 import { workspaceFixture } from "@lictory/core/factory/workspaces/workspace.test-helper";
-import { addWorld } from "@lictory/core/factory/machines/machines.test-helper";
+import { report } from "@lictory/core/factory/machines/machines.test-helper";
 import { WebSocket } from "ws";
 import { ORCHESTRATION_PROTOCOL } from "@lictory/machine/engine/protocol";
+import { WITHOUT_TERMINAL } from "@lictory/machine/engine/engine";
 import { harnessSetup } from "@lictory/machine/engine/harness";
 import {
   workspaceTheme,
@@ -53,19 +54,25 @@ const fixture = output
 if (output && fixture)
   void test(
     "embedded and separate workspaces on the engine image",
-    { timeout: 100000 },
+    { timeout: 140000 },
     async () => {
-      const { setup, db } = fixture;
+      const { setup, colleague, login, db } = fixture;
       const portProbe = createServer().listen(0, "127.0.0.1");
       await once(portProbe, "listening");
       const { port } = portProbe.address() as AddressInfo;
       portProbe.close();
       const platform = "http://localhost:" + port;
-      const hub = { db, domain: "localhost", platform };
+      const hub = { db, platform };
+      const client = workspaceClient();
+      assert.ok(client, "Run `bun run workspace:client <engine image>` first.");
       const threadId = crypto.randomUUID();
-      const { person, world, given, credential, attempt } =
+      const { person, world, given, credential, attempt, node, as } =
         await setup(threadId);
-      const host = "http://" + person.sessionId + ".localhost:" + port;
+      await db
+        .update(s.runner)
+        .set({ report: report({ engineVersion: client.version }) })
+        .where(eq(s.runner.id, node.id));
+      const path = "/_workspace/" + person.sessionId + "/";
       const cookie = sessionCookie({
         PLATFORM_URL: platform,
         BETTER_AUTH_SECRET: "workspace-browser-test-only-credential",
@@ -75,7 +82,7 @@ if (output && fixture)
         res
           .writeHead(200, { "content-type": "text/html" })
           .end(
-            '<!doctype html><title>Lictory</title><body style="margin:0"><iframe sandbox="allow-scripts allow-same-origin allow-forms" style="border:0;width:100vw;height:100vh"></iframe></body>',
+            '<!doctype html><title>Lictory</title><body style="margin:0"><iframe sandbox="allow-scripts allow-same-origin allow-forms allow-downloads allow-popups" style="border:0;width:100vw;height:100vh"></iframe></body>',
           ),
       );
       const name = "one-space-" + crypto.randomUUID();
@@ -98,6 +105,8 @@ if (output && fixture)
       let stop: (() => void) | undefined;
       let engine: WebSocket | undefined;
       let started = false;
+      // Whatever the browser blocks or cannot run is said here.
+      const complaints: string[] = [];
       mkdirSync(output, { recursive: true });
       const page = await browser.newPage({
         viewport: { width: 1440, height: 940 },
@@ -119,7 +128,7 @@ if (output && fixture)
           "DO_NOT_TRACK=1",
           "-p",
           "127.0.0.1::3773",
-          process.env.WORKSPACE_IMAGE ?? "lictory-shift-engine:try",
+          process.env.WORKSPACE_IMAGE ?? "lictory-engine:space",
           "sleep",
           "150",
         );
@@ -275,9 +284,19 @@ if (output && fixture)
         const door = {
           engine: {
             address,
-            pair: async (): Promise<unknown> =>
+            pair: async (_ttl: number, terminal: boolean): Promise<unknown> =>
               JSON.parse(
-                cli("auth", "pairing", "create", "--ttl", "60s", "--json"),
+                cli(
+                  "auth",
+                  "pairing",
+                  "create",
+                  "--ttl",
+                  "60s",
+                  ...(terminal
+                    ? []
+                    : WITHOUT_TERMINAL.flatMap((s) => ["--scope", s])),
+                  "--json",
+                ),
               ),
           },
           workspaceSignal: new AbortController().signal,
@@ -290,7 +309,7 @@ if (output && fixture)
             },
           },
         });
-        const signIn = async (loginId: string) => {
+        const signIn = async (on: Page, loginId: string) => {
           const [login] = await db
             .select()
             .from(s.session)
@@ -298,7 +317,7 @@ if (output && fixture)
           const signature = createHmac("sha256", cookie.secret)
             .update(login!.token)
             .digest("base64");
-          await page.context().addCookies([
+          await on.context().addCookies([
             {
               url: platform,
               name: cookie.name,
@@ -308,38 +327,37 @@ if (output && fixture)
             },
           ]);
         };
-        await signIn(person.loginId);
-        const open = async () => (await ticket(hub, person)).url;
-        await page.goto(platform);
-        const link = await open();
+        const listen = (on: Page) => {
+          on.on("console", (m) => {
+            if (m.type() === "error" || /Content Security/i.test(m.text()))
+              complaints.push(m.text().slice(0, 300));
+          });
+          on.on("pageerror", (e) => complaints.push(e.message.slice(0, 300)));
+          on.on("response", (r) => {
+            if (r.status() >= 400)
+              complaints.push(r.status() + " " + new URL(r.url()).pathname);
+          });
+        };
         const stranger = await browser.newPage();
-        const denied = stranger.waitForResponse((r) => r.status() === 403);
-        await stranger.goto(link, { waitUntil: "commit" });
-        await denied;
+        assert.equal((await stranger.goto(platform + path))?.status(), 401);
+        await stranger
+          .getByRole("link", { name: "Sign in", exact: true })
+          .waitFor();
         await stranger.close();
+        await signIn(page, person.loginId);
+        listen(page);
+        await page.goto(platform);
         let closed = 0;
         page.on("websocket", (ws) => ws.on("close", () => closed++));
-        page.on("response", (r) => {
-          if (r.status() >= 400)
-            console.log(r.status(), new URL(r.url()).pathname);
-        });
-        page.on("pageerror", (e) => console.log(e.message.slice(0, 100)));
         await page
           .locator("iframe")
-          .evaluate((frame, url) => frame.setAttribute("src", url), link);
+          .evaluate((frame, url) => frame.setAttribute("src", url), path);
         const frame = page.frameLocator("iframe");
         await frame
           .getByText("The invoice totals now round", { exact: false })
           .first()
           .waitFor({ timeout: 18000 });
         await capture("embedded");
-        const cookies = await page.context().cookies(host);
-        assert.ok(
-          cookies.some(
-            (c) =>
-              c.httpOnly && c.secure && c.sameSite === "None" && c.partitionKey,
-          ),
-        );
         const compose = frame.locator('[data-testid="composer-editor"]').last();
         await compose.click();
         await page.keyboard.type("Check rounding on the invoice totals");
@@ -407,58 +425,115 @@ if (output && fixture)
           .first()
           .click();
         await page.emulateMedia({ colorScheme: "dark" });
-        await page.goto(await open(), { waitUntil: "commit" });
+        await page.goto(platform + path);
         await page
           .getByText("I checked rounding", { exact: false })
           .first()
           .waitFor({ timeout: 16000 });
         await page.waitForTimeout(1200);
         await capture("tab");
-        const strict = (await page.context().cookies(host)).find(
-          (c) => c.sameSite === "Strict",
+        assert.deepEqual(complaints, []);
+        // Even its own scripts reach this session's engine and nothing more.
+        const reaches = (url: string) =>
+          page.evaluate(
+            (url) =>
+              fetch(url).then(
+                (r) => r.status,
+                () => "blocked",
+              ),
+            url,
+          );
+        assert.equal(await reaches(path + "api/auth/session"), 200);
+        for (const url of [
+          "/api/zero/query",
+          "/_workspace/" + crypto.randomUUID() + "/api/auth/session",
+        ])
+          assert.equal(await reaches(url), "blocked");
+        complaints.length = 0;
+
+        // Nothing of it lies where the rest of Lictory keeps its things.
+        await page.goto(platform);
+        assert.deepEqual(
+          await page.evaluate(async () => [
+            Object.keys(localStorage),
+            await indexedDB.databases(),
+            Object.keys(sessionStorage).filter(
+              (k) => !k.startsWith("lictory:workspace:"),
+            ),
+          ]),
+          [[], [], []],
         );
-        assert.ok(strict?.httpOnly);
-        await authorize(hub, person.sessionId, strict.value);
-        await assert.rejects(
-          ticket(hub, {
-            ...person,
-            userId: world.ada,
-            loginId: await fixture.login(world.ada),
-          }),
+        await page.goto(platform + path);
+
+        // A colleague of the project, on a phone: the same conversation, and no shell.
+        const cam = await as(await colleague(world));
+        const phone = await browser.newPage({
+          viewport: { width: 390, height: 844 },
+          colorScheme: "dark",
+        });
+        listen(phone);
+        await signIn(phone, cam.loginId);
+        await phone.goto(platform + path);
+        await phone
+          .getByText("I checked rounding", { exact: false })
+          .first()
+          .waitFor({ timeout: 16000 });
+        await phone.waitForTimeout(1200);
+        await phone.screenshot({ path: output + "/phone-no-terminal.png" });
+        await phone.setViewportSize({ width: 1440, height: 940 });
+        await phone.waitForTimeout(500);
+        const toggle = (on: Page) =>
+          on.getByLabel("Toggle terminal drawer", { exact: true });
+        assert.equal(await toggle(phone).count(), 0);
+        await phone.keyboard.press("Control+j");
+        await phone.keyboard.press("Control+`");
+        await phone.waitForTimeout(500);
+        assert.equal(
+          await phone.locator('[data-terminal-owner="drawer"]').count(),
+          0,
         );
-        const other = await addWorld(db);
-        await assert.rejects(
-          ticket(hub, {
-            ...person,
-            userId: other.owner,
-            organizationId: other.organizationId,
-            loginId: await fixture.login(other.owner),
-          }),
-        );
+        await phone.keyboard.press("Control+k");
+        await phone.waitForTimeout(500);
+        await phone.screenshot({ path: output + "/no-terminal.png" });
+        assert.equal(await phone.getByText(/terminal/i).count(), 0);
+        await phone.keyboard.press("Escape");
+        // Given and taken while the page is open.
+        const allow = (terminalAccess: boolean) =>
+          db
+            .update(s.projectMember)
+            .set({ terminalAccess })
+            .where(eq(s.projectMember.userId, cam.userId));
+        await allow(true);
+        await toggle(phone).first().click({ timeout: 15000 });
+        await phone
+          .locator('[data-terminal-owner="drawer"] canvas')
+          .first()
+          .waitFor({ timeout: 7500 });
+        await allow(false);
+        await toggle(phone)
+          .first()
+          .waitFor({ state: "detached", timeout: 15000 });
+        await phone.close();
+
         const atLogout = closed;
         await db.delete(s.session).where(eq(s.session.id, person.loginId));
         await eventually(() => assert.ok(closed > atLogout), 6500);
-        await assert.rejects(authorize(hub, person.sessionId, strict.value));
-        assert.equal((await page.goto(host))?.status(), 403);
-        person.loginId = await fixture.login(person.userId);
-        await signIn(person.loginId);
-        await page.goto(await open(), { waitUntil: "commit" });
+        assert.equal((await page.goto(platform + path))?.status(), 401);
+        await signIn(page, await login(person.userId));
+        await page.goto(platform + path);
         await page
           .getByText("I checked rounding", { exact: false })
           .first()
           .waitFor({ timeout: 18000 });
-        const fresh = (await page.context().cookies(host)).find(
-          (c) => c.sameSite === "Strict",
-        );
-        assert.ok(fresh?.httpOnly);
-        await authorize(hub, person.sessionId, fresh.value);
         const before = closed;
         await attempt.end("completed");
         await eventually(() => assert.ok(closed > before), 6500);
-        assert.equal((await page.goto(host))?.status(), 403);
-        await assert.rejects(authorize(hub, person.sessionId, fresh.value));
+        await capture("closed");
+        assert.equal((await page.goto(platform + path))?.status(), 403);
+        await capture("refused");
       } catch (error) {
         await capture("failure").catch(() => undefined);
+        console.log(complaints);
         console.log(page.frames().map((f) => new URL(f.url()).pathname));
         throw error;
       } finally {

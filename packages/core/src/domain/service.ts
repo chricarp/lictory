@@ -681,7 +681,12 @@ function assembleDirectory([
   // Project and discipline memberships never outlive organization membership.
   const projectMembers = projectMemberRows
     .filter((m) => memberIds.has(m.userId))
-    .map((m) => ({ projectId: m.projectId, userId: m.userId, role: m.role }));
+    .map(({ projectId, userId, role, terminalAccess }) => ({
+      projectId,
+      userId,
+      role,
+      terminalAccess,
+    }));
   const projectMemberKeys = new Set(
     projectMembers.map((m) => `${m.projectId}:${m.userId}`),
   );
@@ -6982,6 +6987,7 @@ function leavesItemsUnchanged(c: ProjectConfigurationCommand) {
     case "updateStatus":
       return c.category === undefined;
     case "createStatus":
+    case "setTerminalAccess":
     case "createTeam":
     case "updateTeam":
     case "createIteration":

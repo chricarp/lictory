@@ -27,7 +27,7 @@ import {
 } from "@lictory/platform/components/factory/conversation";
 import { useDecider } from "@lictory/platform/components/factory/parts";
 import { startableAgents } from "@lictory/platform/components/factory/start-session-defaults";
-import { canDecide } from "@lictory/platform/components/shell/approval-request";
+import { useMaySteer } from "@lictory/platform/components/shell/approval-request";
 import { useLoginOwner } from "@lictory/platform/components/code/store";
 import {
   changeNoun,
@@ -313,6 +313,7 @@ function useSendBackOffer(
   const { agentById, sessions: known } = useFactory();
   const ofItem = useWorkItemSessions(workItemId ?? "", !!workItemId);
   const decider = useDecider();
+  const maySteer = useMaySteer();
   const agent = pr.agentId ? agentById.get(pr.agentId) : undefined;
   const conversation = conversationsOf(
     workItemId ? ofItem.sessions : known,
@@ -334,7 +335,7 @@ function useSendBackOffer(
     refusal: sendBackRefusal({
       sessions: conversation?.sessions ?? [],
       agentName: agent?.name ?? "The agent",
-      mine: (session) => canDecide(session, agent, userId),
+      mine: (session) => maySteer(session, agent),
       decider: (session) => decider(session, agent),
       canStart: !!agent && startableAgents([agent], userId).length > 0,
     }),

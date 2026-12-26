@@ -50,8 +50,9 @@ ACME_EMAIL=ops@example.com
 Your proxy must:
 
 - forward the original `Host`;
-- pass WebSocket upgrades for `/zero/*` (realtime updates) and
-  `/collaboration` (live editing of pages and specifications) with the browser's
+- pass WebSocket upgrades for `/zero/*` (realtime updates),
+  `/collaboration` (live editing of pages and specifications) and
+  `/_workspace/*` (live workspaces) with the browser's
   `Origin`, the session cookie and the path unchanged;
 - not buffer responses (at least `/api/` and `/relay/`): server-sent events
   and AI answers stream;
@@ -65,7 +66,7 @@ Do not publish the API, zero-cache, the collaboration service or PostgreSQL
 directly, and do not strip the gateway's security headers.
 
 This nginx example sends every path, both WebSockets included, through one
-`location /`. If you split locations, give `/zero/` and `/collaboration` the
+`location /`. If you split locations, give `/zero/`, `/_workspace/` and `/collaboration` the
 same upgrade headers, no buffering and long timeouts.
 
 ```nginx
@@ -157,44 +158,12 @@ anything beyond a local trial.
 
 ## Live workspaces
 
-A live workspace lets someone steering an agent open the conversation,
-files, changes and terminal on the machine. Plan sign-in works without this
-setup. Leave `WORKSPACE_DOMAIN` unset to keep live workspaces off.
-
-Choose a separate site. For example, if Lictory runs on
-`app.example.com`, use `work.example.net`. Two subdomains of
-`example.com` share cookie access and Lictory refuses that setup.
-
-1. Point wildcard DNS for `*.work.example.net` to the gateway. Serve it on
-   the same scheme and public port as Lictory.
-2. Get a wildcard certificate for `*.work.example.net`. Put its chain and
-   private key in a directory readable by Caddy and protect the private key.
-   Add the directory and domain to the installation's `.env`.
-
-   ```sh
-   WORKSPACE_DOMAIN=work.example.net
-   WORKSPACE_TLS=/etc/lictory/workspaces
-   ```
-
-3. Save this site as `workspace.caddy` in that directory. The bundled
-   gateway mounts the directory read-only.
-
-   ```text title="Caddyfile"
-   {$PROXY_SCHEME}://*.{$WORKSPACE_DOMAIN} {
-       tls /etc/caddy/workspaces/fullchain.pem /etc/caddy/workspaces/privkey.pem
-       import api_upstream
-   }
-   ```
-
-4. Recreate the API and gateway with the new settings. Reload Caddy
-   whenever you replace the certificate.
-
-If your own proxy terminates TLS, install the wildcard certificate there,
-set `PROXY_SCHEME=http` and omit the `tls` line. Forward all workspace
-paths and WebSocket upgrades to the gateway. Preserve `Host`, `Origin`
-and `Sec-Fetch-*` headers. Leave the API's framing and content policies in
-place. Disable caching and keep cookies, request bodies and query strings
-out of logs.
+A session's **Workspace** tab shows the conversation, files, changes and
+terminal on the machine. It needs no setup of its own: the page comes from
+Lictory's address, and everything below `/_workspace/` follows the same path
+through your proxy as the rest. Your proxy only has to pass WebSocket upgrades
+there, as it does for `/zero/` and `/collaboration`. Keep the API's security
+headers on these answers, and do not cache them.
 
 For a single API process each machine connects to `LICTORY_URL`. With
 multiple API processes, give each machine a comma-separated
@@ -202,6 +171,5 @@ multiple API processes, give each machine a comma-separated
 its own connection, even behind a load balancer. All must share the same
 database and public settings. Machines need only outbound connections.
 
-Open a running session you can steer and try its workspace. If your browser
-blocks embedded workspaces, open it in its own tab. Plain HTTP on a local
-evaluation network only supports the separate tab. Use HTTPS for real work.
+If the tab says **Update this machine to open the workspace**, the machine
+still runs the engine of another version. [Update it](/factory/machines#update).

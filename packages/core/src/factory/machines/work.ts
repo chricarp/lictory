@@ -475,6 +475,7 @@ export const publishSessionAgain = (
       actor,
       input.organizationId,
       input.sessionId,
+      { only: "responsible" },
     );
     requireStep(agentSession, session.status, "publish");
     await checkReopen(tx, session);

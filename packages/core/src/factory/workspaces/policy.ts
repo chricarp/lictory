@@ -224,6 +224,18 @@ export function admit(
   return { payload };
 }
 
+/**
+ * What only somebody with terminal access may ask for. A file below `.git` counts: the agent's next
+ * commit would run a hook from there.
+ */
+export function opensShell(tag: unknown, payload: unknown) {
+  if (typeof tag !== "string") return false;
+  if (/^terminal\.|^subscribeTerminal/.test(tag)) return true;
+  if (tag !== "projects.writeFile") return false;
+  const { relativePath } = (payload ?? {}) as { relativePath?: unknown };
+  return /(?:^|[\\/])\.git(?:[\\/. ]|$)/i.test(String(relativePath));
+}
+
 /** The engine's HTTP interface can do all that its calls can, so it is held to the same. */
 export function mayRequest(
   method: string,

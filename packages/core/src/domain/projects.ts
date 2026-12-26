@@ -454,6 +454,27 @@ export async function applyProjectCommand(
         );
       return;
     }
+    case "setTerminalAccess": {
+      const current = found(
+        roster.projectMembers.find(
+          (m) => m.projectId === project.id && m.userId === c.userId,
+        ),
+        "That person is not a member of this project.",
+      );
+      if (current.role === "admin" || member(c.userId).role === "admin")
+        fail("Administrators always have terminal access.", "conflict");
+      await tx
+        .update(s.projectMember)
+        .set({ terminalAccess: c.allowed })
+        .where(
+          and(
+            eq(s.projectMember.organizationId, organizationId),
+            eq(s.projectMember.projectId, project.id),
+            eq(s.projectMember.userId, c.userId),
+          ),
+        );
+      return;
+    }
     case "createDiscipline":
     case "updateDiscipline": {
       const existing =

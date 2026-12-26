@@ -154,31 +154,17 @@ test("the task composer adds an agent and a connected model without sending the 
   await expect(form.getByText(/Studio Fast · /)).toBeVisible();
 });
 
-test("workspace openings get new addresses and only the frame can report a block", async ({
+test("the workspace opens in the item and in a tab of its own", async ({
   page,
 }) => {
   const w = await crewStory();
   await signIn(page, w.owner.email);
-  let opened = 0;
   await page.route(/\/sessionWorkspace$/, (r) =>
-    r.fulfill({
-      json: {
-        configured: true,
-        available: true,
-        reason: null,
-        keepOpen: false,
-        embeddable: true,
-      },
-    }),
-  );
-  await page.route(/\/openSessionWorkspace$/, (r) =>
-    r.fulfill({
-      json: { url: `https://workspace.example.test/view-${++opened}` },
-    }),
+    r.fulfill({ json: { available: true, reason: null, keepOpen: false } }),
   );
   await page
     .context()
-    .route("https://workspace.example.test/**", (r) =>
+    .route(/\/_workspace\/[\w-]+\/$/, (r) =>
       r.fulfill({ contentType: "text/html", body: "<p>Repository</p>" }),
     );
   await page.route(/\/keepSessionWorkspaceOpen$/, (r) =>
@@ -187,35 +173,93 @@ test("workspace openings get new addresses and only the frame can report a block
   await page.goto(w.itemPath(1));
   await page.getByRole("tab", { name: "Workspace" }).click();
   const frame = page.locator('iframe[title="Live workspace"]');
-  await expect(frame).toHaveAttribute(
-    "sandbox",
-    "allow-forms allow-scripts allow-same-origin",
-  );
   await expect(frame.contentFrame().getByText("Repository")).toBeVisible();
-  await page.evaluate(() =>
-    window.postMessage("lictory.workspace.blocked", "*"),
-  );
   await page.getByRole("button", { name: "Keep open for an hour" }).click();
   await expect(
     page.getByRole("button", { name: "Close when the agent finishes" }),
   ).toBeVisible();
-  await frame
-    .contentFrame()
-    .getByText("Repository")
-    .evaluate(() => parent.postMessage("lictory.workspace.blocked", "*"));
-  await expect(frame).toHaveCount(0);
-  await expect(
-    page.getByRole("button", { name: "Open the workspace" }),
-  ).toBeVisible();
-  await page.getByRole("tab", { name: "Activity" }).click();
-  await page.getByRole("tab", { name: "Workspace" }).click();
-  await expect(frame).toHaveAttribute("src", /view-2$/);
   const popup = page.waitForEvent("popup");
-  await page.getByRole("button", { name: "Open in its own tab" }).click();
+  await page.getByRole("link", { name: "Open in its own tab" }).click();
   const tab = await popup;
-  await expect(tab).toHaveURL(/view-3$/);
+  await expect(tab).toHaveURL(/\/_workspace\/[\w-]+\/$/);
   await expect(tab.getByText("Repository")).toBeVisible();
   await tab.close();
+});
+
+test("a member of the project talks to the agent, and an administrator gives them terminal access", async ({
+  page,
+  browser,
+}) => {
+  const w = await crewStory();
+  const [ada, grace] = w.users;
+  await w.command({
+    type: "setProjectMember",
+    projectId: w.projectId,
+    userId: grace!.id,
+    role: "member",
+  });
+  await signIn(page, ada!.email);
+  await page.goto(w.projectPath("/settings/members"));
+  const own = page.getByRole("switch", {
+    name: `Terminal access of ${ada!.name}`,
+  });
+  await expect(own).toBeChecked();
+  await own.focus();
+  await page.keyboard.press("Tab");
+  await page.keyboard.press("Shift+Tab");
+  await expect(own).toBeFocused();
+  await expect(
+    page.getByText("Organization admins always have terminal access."),
+  ).toBeVisible();
+  await own.press("Space");
+  await expect(own).toBeChecked();
+  const access = page.getByRole("switch", {
+    name: `Terminal access of ${grace!.name}`,
+  });
+  await expect(access).not.toBeChecked();
+  await access.click();
+  await expect(access).toBeChecked();
+
+  const other = await newPerson(browser);
+  try {
+    await signIn(other.page, grace!.email);
+    await other.page.goto(w.projectPath("/settings/members"));
+    const seen = other.page.getByRole("switch", {
+      name: `Terminal access of ${grace!.name}`,
+    });
+    await expect(seen).toBeChecked();
+    await expect(seen).toBeDisabled();
+    await other.page.goto(w.itemPath(1));
+    const input = await fillMarkdown(
+      other.page,
+      "Message Forge",
+      "Keep the old order for ties.",
+    );
+    await input.press("Enter");
+    await expect(
+      other.page.getByRole("list", { name: "Session transcript" }),
+    ).toContainText("Keep the old order for ties.");
+  } finally {
+    await other.context.close();
+  }
+  await access.click();
+  await expect(access).not.toBeChecked();
+  await page.reload();
+  await expect(access).not.toBeChecked();
+});
+
+test("a machine that is too old says so in the workspace's place", async ({
+  page,
+}) => {
+  const w = await crewStory();
+  await signIn(page, w.owner.email);
+  const reason = "Update this machine to open the workspace.";
+  await page.route(/\/sessionWorkspace$/, (r) =>
+    r.fulfill({ json: { available: false, reason, keepOpen: false } }),
+  );
+  await page.goto(w.itemPath(1) + "?tab=workspace");
+  await expect(page.getByText(reason)).toBeVisible();
+  await expect(page.locator("iframe")).toHaveCount(0);
 });
 
 test("the owner orders a default crew, and a new task starts with that order", async ({

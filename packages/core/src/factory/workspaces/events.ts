@@ -15,12 +15,15 @@ import {
 import {
   current,
   refused,
+  type Access,
   type Installation,
-  type authorize,
 } from "@lictory/core/factory/workspaces/access";
-import { admit, type Deed } from "@lictory/core/factory/workspaces/policy";
+import {
+  admit,
+  opensShell,
+  type Deed,
+} from "@lictory/core/factory/workspaces/policy";
 
-type Access = Awaited<ReturnType<typeof authorize>>;
 type Outcome = (succeeded: boolean) => Promise<unknown>;
 const refusal = "Manage this from Lictory instead.";
 /** Answers the hub waits for on one connection. An engine that never answers fills no memory. */
@@ -71,7 +74,10 @@ export function gate(
           return true;
         }
         if (item.id === undefined) throw refused();
-        const admitted = admit(item.tag, item.payload);
+        const admitted =
+          access.terminal || !opensShell(item.tag, item.payload)
+            ? admit(item.tag, item.payload)
+            : null;
         changed ||= !admitted || admitted.payload !== item.payload;
         if (!admitted) {
           const exit = {
@@ -151,10 +157,10 @@ export function gate(
 
 async function record(
   hub: Installation,
-  { binding }: Access,
+  access: Access,
   deed: Deed,
 ): Promise<Outcome> {
-  const { organizationId, userId, sessionId, attemptId } = binding;
+  const { organizationId, userId, sessionId, attemptId } = access;
   const { message, memberId, name } = deed;
   const callId = crypto.randomUUID();
   const i = s.agentSessionInput;
@@ -170,7 +176,7 @@ async function record(
   const generation = await factoryWrite(hub.db, organizationId, async (tx) => {
     const row = await lockSession(tx, organizationId, sessionId);
     if (!row) throw refused();
-    await current(tx, binding);
+    await current(tx, access);
     if (message || name === "thread.stop") {
       if (!memberId) throw refused();
       await targetMember(tx, row, memberId, message ? "message" : "interrupt");

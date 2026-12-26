@@ -180,13 +180,47 @@ export async function agentOf(tx: Tx | Database, session: SessionRow) {
   return row!;
 }
 
-// Who may steer a session: the person who started it and the agent's owner.
-export function canSteer(
-  session: SessionRow,
-  agent: typeof s.agent.$inferSelect,
+// Who answers for a session: the person who started it and the agent's owner.
+// Only they start it again and publish its work.
+export function answersFor(
+  session: Pick<SessionRow, "requestedById">,
+  agent: Pick<typeof s.agent.$inferSelect, "ownerId">,
   userId: string,
 ) {
   return session.requestedById === userId || agent.ownerId === userId;
+}
+
+// Who may talk to a session, answer it and open its workspace: whoever
+// answers for it, the members of its project and organization administrators.
+export async function canSteer(
+  tx: Tx,
+  session: Pick<SessionRow, "requestedById" | "organizationId" | "projectId">,
+  agent: Pick<typeof s.agent.$inferSelect, "ownerId">,
+  membership: { userId: string; role: string },
+) {
+  const { userId } = membership;
+  if (answersFor(session, agent, userId) || isAdmin(membership)) return true;
+  return !!(await projectMembership(tx, session, userId));
+}
+
+export async function projectMembership(
+  tx: Tx,
+  session: Pick<SessionRow, "organizationId" | "projectId">,
+  userId: string,
+) {
+  if (!session.projectId) return null;
+  const m = s.projectMember;
+  const [found] = await tx
+    .select({ role: m.role, terminalAccess: m.terminalAccess })
+    .from(m)
+    .where(
+      and(
+        eq(m.organizationId, session.organizationId),
+        eq(m.projectId, session.projectId),
+        eq(m.userId, userId),
+      ),
+    );
+  return found ?? null;
 }
 
 export async function steerable(
@@ -194,20 +228,26 @@ export async function steerable(
   actor: SessionActor,
   organizationId: string,
   sessionId: string,
-  options: { adminMay?: boolean } = {},
+  // Colleagues of the project talk to it; ending, retrying and publishing it
+  // stays with who answers for it, as does an agent that speaks to another.
+  options: { only?: "responsible" | "responsible or admin" } = {},
 ) {
   const membership = await authorize(tx, actor.userId, organizationId);
   const session = await lockSession(tx, organizationId, sessionId);
   if (!session) throw notFound();
   const agent = await agentOf(tx, session);
   assertAgentProject(actor.agent, session.projectId);
-  if (
-    !canSteer(session, agent, actor.userId) &&
-    !(options.adminMay && isAdmin(membership))
-  )
+  const only = options.only ?? (actor.agent ? "responsible" : null);
+  const may = only
+    ? answersFor(session, agent, actor.userId) ||
+      (only === "responsible or admin" && isAdmin(membership))
+    : await canSteer(tx, session, agent, membership);
+  if (!may)
     throw new DomainError(
       "forbidden",
-      `Only the person who started this session or ${agent.name}'s owner can steer it.`,
+      only || !session.projectId
+        ? `Only the person who started this session or ${agent.name}'s owner can do this.`
+        : "Only the members of this session's project can steer it.",
     );
   return { session, agent, membership };
 }
@@ -1059,7 +1099,7 @@ export async function cancelSession(
     } else {
       session = (
         await steerable(tx, actor, organizationId, sessionId, {
-          adminMay: true,
+          only: "responsible or admin",
         })
       ).session;
     }
@@ -1154,6 +1194,7 @@ export async function retrySession(
       actor,
       input.organizationId,
       input.sessionId,
+      { only: "responsible" },
     );
     if (!membership.parts.factory) throw partOffError("factory");
     requireStep(agentSession, session.status, "retry");
@@ -1553,8 +1594,8 @@ export async function continueSessionIn(
   return session;
 }
 
-// A person's answer to what the agent asked. Only the person who started
-// the session or the agent's owner decides; an agent never answers.
+// A person's answer to what the agent asked. Whoever may steer the session
+// decides; an agent never answers.
 export async function answerApproval(
   db: Database,
   actor: SessionActor,

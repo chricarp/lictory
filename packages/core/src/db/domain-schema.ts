@@ -199,6 +199,9 @@ export const projectMember = pgTable(
       .notNull()
       .references(() => user.id, { onDelete: "cascade" }),
     role: projectRole("role").default("member").notNull(),
+    // May open a terminal in the workspaces of the project's agents.
+    // Administrators may without it.
+    terminalAccess: boolean("terminal_access").default(false).notNull(),
     createdAt: createdAt(),
   },
   (t) => [

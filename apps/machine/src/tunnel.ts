@@ -28,16 +28,19 @@ import { PassThrough, Writable } from "node:stream";
 import { reason } from "@lictory/machine/log";
 import type { SignIns } from "@lictory/machine/sign-ins";
 
-type Engine = { readonly address: string; pair(ttl: number): Promise<unknown> };
+type Engine = {
+  readonly address: string;
+  pair(ttl: number, terminal: boolean): Promise<unknown>;
+};
 type Attempt = { engine: Engine | null; workspaceSignal: AbortSignal };
 
 // Pair inside the supervisor. The browser only ever sees Lictory's cookie. Cache by
-// engine object (not port, which can be reused) and by digest of the workspace grant.
+// engine object (not port, which can be reused) and by digest of who it is and what they may do.
 const sessions = new WeakMap<Engine, Map<string, Promise<string>>>();
-async function pair(engine: Engine) {
+async function pair(engine: Engine, terminal: boolean) {
   const { credential } = z
     .object({ credential: z.string().min(1) })
-    .parse(await engine.pair(60));
+    .parse(await engine.pair(60, terminal));
   const response = await fetch(engine.address + "/api/auth/browser-session", {
     method: "POST",
     body: JSON.stringify({ credential }),
@@ -50,14 +53,14 @@ async function pair(engine: Engine) {
   if (!response.ok || !cookie) throw new Error("Pairing failed");
   return cookie;
 }
-function session(engine: Engine, browser: string) {
+function session(engine: Engine, browser: string, terminal: boolean) {
   let cache = sessions.get(engine);
   if (!cache)
     sessions.set(engine, (cache = new Map<string, Promise<string>>()));
   const current = cache.get(browser);
   if (current) return current;
   if (cache.size >= 256) cache.delete(cache.keys().next().value!);
-  const issued = pair(engine);
+  const issued = pair(engine, terminal);
   cache.set(browser, issued);
   issued.catch(() => cache.delete(browser));
   return issued;
@@ -262,7 +265,7 @@ function connect(
         else reset();
       },
     });
-    session(engine, input.browser)
+    session(engine, input.browser, input.terminal)
       .then((cookie) => {
         if (!streams.has(id)) return;
         const headers = { ...Object.fromEntries(input.headers), cookie };

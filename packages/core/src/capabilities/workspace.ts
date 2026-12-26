@@ -323,6 +323,11 @@ const commandDocs: Record<CommandType, CommandDoc> = {
     description:
       "Project administrators: add a person to the project as `admin` or `member`, change their project role, or remove them (role null), which also removes their disciplines and team memberships in the project.",
   },
+  setTerminalAccess: {
+    title: "Set terminal access",
+    description:
+      "Project administrators: allow or stop a project member opening a terminal in the live workspaces of this project's agents. A terminal can do whatever the agent can. Project and organization administrators always have it. Stopping it closes the terminals they have open.",
+  },
   createDiscipline: {
     title: "Create discipline",
     description:

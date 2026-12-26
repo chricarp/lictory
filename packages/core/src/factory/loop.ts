@@ -47,6 +47,7 @@ import {
   syncSessionCard,
 } from "@lictory/core/factory/session-cards";
 import {
+  canSteer,
   sendSessionMessageIn,
   continueSession,
   startSession,
@@ -1089,17 +1090,14 @@ async function mentioned(tx: Tx, event: AgentMentionEvent) {
   for (const agent of agents) {
     const running = live.find((l) => l.agent.id === agent.id);
     if (running) {
-      // Already working in this thread: the reply steered it (requester or
-      // owner) or stays conversation.
-      const steers =
-        running.session.requestedById === event.mentionedById ||
-        agent.ownerId === event.mentionedById;
-      if (!steers)
+      // Already working in this thread: the reply steered it or stays
+      // conversation.
+      if (!(await steers(tx, running, event.mentionedById)))
         await politeReply(
           tx,
           where,
           event.mentionedById,
-          `mentioned @${agent.handle}, who is already working in this thread. Only the person who started it and ${agent.name}'s owner steer it; your message stays part of the conversation.`,
+          `mentioned @${agent.handle}, who is already working in this thread. Only ${running.session.projectId ? "members of its project" : `the person who started it and ${agent.name}'s owner`} steer it; your message stays part of the conversation.`,
         );
       continue;
     }
@@ -1206,8 +1204,25 @@ async function mentioned(tx: Tx, event: AgentMentionEvent) {
   }
 }
 
-// Replies in a session's thread: the requester's or the owner's own words
-// steer the agent; anyone else's stay conversation.
+async function steers(
+  tx: Tx,
+  { session, agent }: Awaited<ReturnType<typeof liveThreadSessions>>[number],
+  userId: string,
+) {
+  const [member] = await tx
+    .select({ userId: s.member.userId, role: s.member.role })
+    .from(s.member)
+    .where(
+      and(
+        eq(s.member.organizationId, session.organizationId),
+        eq(s.member.userId, userId),
+      ),
+    );
+  return !!member && canSteer(tx, session, agent, member);
+}
+
+// Replies in a session's thread: the words of whoever may steer it reach the
+// agent; anyone else's stay conversation.
 async function replied(tx: Tx, event: ThreadReplyEvent) {
   if (event.authorKind !== "user" || event.via) return;
   const live = await liveThreadSessions(
@@ -1216,12 +1231,9 @@ async function replied(tx: Tx, event: ThreadReplyEvent) {
     event.channelId,
     event.threadRootId,
   );
-  for (const { session, agent } of live) {
-    if (
-      session.requestedById !== event.authorUserId &&
-      agent.ownerId !== event.authorUserId
-    )
-      continue;
+  for (const running of live) {
+    const { session } = running;
+    if (!(await steers(tx, running, event.authorUserId))) continue;
     const text = plainMessage(event.body).slice(0, 8_000);
     if (!text) continue;
     try {

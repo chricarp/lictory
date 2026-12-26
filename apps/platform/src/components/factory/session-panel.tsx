@@ -46,6 +46,7 @@ import { useWorkspace } from "@lictory/platform/components/workspace/provider";
 import {
   ApprovalRequest,
   canDecide,
+  useMaySteer,
 } from "@lictory/platform/components/shell/approval-request";
 import { SessionStateChip } from "@lictory/platform/components/shell/session-chip";
 import {
@@ -102,7 +103,8 @@ export function useSessionControls(session: SessionEntity) {
   const { organization, userId, isAdmin } = useWorkspace();
   const { agentById } = useFactory();
   const agent = agentById.get(session.agentId);
-  const steer = canDecide(session, agent, userId);
+  const steer = useMaySteer()(session, agent);
+  const own = canDecide(session, agent, userId);
   const allows = (step: Parameters<typeof agentSession.allows>[1]) =>
     agentSession.allows(session.status, step);
   const act = async (name: string, label: string, keepTasks = false) => {
@@ -127,6 +129,7 @@ export function useSessionControls(session: SessionEntity) {
   return {
     agent,
     steer,
+    own,
     underClaim,
     canStart,
     interrupt:
@@ -134,19 +137,19 @@ export function useSessionControls(session: SessionEntity) {
         ? () => act("interruptAgentSession", "Interrupting")
         : undefined,
     cancel:
-      (steer || isAdmin) && allows("cancel")
+      (own || isAdmin) && allows("cancel")
         ? (keepTasks: boolean) =>
             act("cancelAgentSession", "Canceling", keepTasks)
         : undefined,
     publish:
-      steer && session.mayPublish && allows("publish")
+      own && session.mayPublish && allows("publish")
         ? () => act("publishAgentSession", "Publishing")
         : undefined,
     retry:
-      steer && allows("retry") && !underClaim
+      own && allows("retry") && !underClaim
         ? () => act("retryAgentSession", "Retrying")
         : undefined,
-    retryInQueue: steer && allows("retry") && underClaim,
+    retryInQueue: own && allows("retry") && underClaim,
     canContinue: canStart && allows("continue") && !session.continuedById,
     canMessage: steer && allows("sendMessage"),
   };
@@ -748,10 +751,10 @@ function Asks({
   runner: Parameters<typeof ApprovalRequest>[0]["runner"];
   stateLabel: string;
 }) {
-  const { agent, steer } = useSessionControls(session);
+  const { agent, own } = useSessionControls(session);
   return (
     <section
-      aria-label={steer ? "Waiting on you" : stateLabel}
+      aria-label={own ? "Waiting on you" : stateLabel}
       // Urgency is a rule in the warning color along its top; a tint over
       // the whole band read as dirty olive on near-black.
       className="max-h-[55%] shrink-0 overflow-y-auto border-t-2 border-warning/60 bg-warning/5 py-3 max-sm:max-h-[70%] dark:bg-transparent"
@@ -759,7 +762,7 @@ function Asks({
       <div className="mx-auto max-w-3xl space-y-2 px-4 sm:px-6">
         <p className="flex items-center gap-1.5 text-xs font-semibold text-[color-mix(in_oklab,var(--warning)_70%,var(--foreground))]">
           <Hand className="size-3.5" aria-hidden />
-          {steer ? "Waiting on you" : stateLabel}
+          {own ? "Waiting on you" : stateLabel}
         </p>
         {session.approvals.map((approval) => (
           <ApprovalRequest

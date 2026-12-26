@@ -34,7 +34,8 @@ export async function forgetAccountLocally(userId: string | undefined) {
       clearRecoveryFor(userId);
       for (let index = sessionStorage.length - 1; index >= 0; index--) {
         const key = sessionStorage.key(index);
-        if (key?.includes(userId)) sessionStorage.removeItem(key);
+        if (key?.includes(userId) || key?.startsWith("lictory:workspace:"))
+          sessionStorage.removeItem(key);
       }
     } catch {
       // Storage unavailable: nothing was kept.

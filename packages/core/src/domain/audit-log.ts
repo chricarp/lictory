@@ -292,6 +292,12 @@ function describeConfiguration(
           ? `Removed ${person} from ${project}`
           : `Set ${person}'s role in ${project} to ${command.role === "admin" ? "admin" : "member"}`;
       break;
+    case "setTerminalAccess":
+      if (project)
+        return command.allowed === true
+          ? `Gave ${person} terminal access in ${project}`
+          : `Took ${person}'s terminal access in ${project} away`;
+      break;
     case "setSpaceGrant": {
       const space = names.space ?? "a space";
       const level = typeof command.level === "string" ? command.level : null;

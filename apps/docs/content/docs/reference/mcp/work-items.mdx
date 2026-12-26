@@ -113,6 +113,30 @@ Organization administrators: problems the server knows about in this organizatio
 }
 ```
 
+### `setTerminalAccess`
+
+**Set terminal access.** Command · retry key `mutationId`
+
+Project administrators: allow or stop a project member opening a terminal in the live workspaces of this project's agents. A terminal can do whatever the agent can. Project and organization administrators always have it. Stopping it closes the terminals they have open.
+
+| Field            | Type    | Required | Description                                                                      |
+| ---------------- | ------- | -------- | -------------------------------------------------------------------------------- |
+| `organizationId` | string  | Yes      | Exact organization id or slug from listOrganizations.                            |
+| `mutationId`     | id      |          | Idempotency key. Retrying with the same value never applies the command twice.   |
+| `projectId`      | string  | Yes      | Project id (from getWorkspace).                                                  |
+| `userId`         | string  | Yes      | A member's user id (from getWorkspace or searchMembers).                         |
+| `allowed`        | boolean | Yes      | true lets the member open a terminal in the workspaces of this project's agents. |
+
+```json title="setTerminalAccess arguments"
+{
+  "organizationId": "acme",
+  "mutationId": "6f1d2c3b-8a9e-4f70-b1c2-d3e4f5a6b7c8",
+  "projectId": "3b0f6c1e-5d2a-4e8b-9f61-2a7c4d9e8b10",
+  "userId": "6ccb2121-4ffd-40b0-ac2c-1607cf6a05be",
+  "allowed": true
+}
+```
+
 ### `createWorkItem`
 
 **Create work item.** Command · retry key `mutationId`

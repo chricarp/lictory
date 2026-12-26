@@ -1,0 +1,1 @@
+ALTER TABLE "project_member" ADD COLUMN "terminal_access" boolean DEFAULT false NOT NULL;

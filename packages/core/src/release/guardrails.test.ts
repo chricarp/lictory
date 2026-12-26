@@ -27,6 +27,7 @@ import {
 } from "@lictory/core/release/images";
 import { nightlyEvents } from "@lictory/core/release/plan";
 import { latestDesktopInstallers } from "@lictory/core/release/downloads";
+import { ENGINE_IMAGE } from "@lictory/machine/release";
 import { assertBuildVersion } from "@lictory/core/release/version";
 
 void test("releases are pinned by digest in the configured registry", () => {
@@ -739,6 +740,14 @@ void test("base images are pinned by digest", async () => {
       /^(\$\{[A-Z_]+:-)?[\w./-]+:[\w.-]+@sha256:[a-f0-9]{64}\}?$/,
       image,
     );
+});
+
+void test("the workspace's page comes from the engine that machines run", async () => {
+  const dockerfile = await readFile(
+    new URL("../../../../Dockerfile", import.meta.url),
+    "utf8",
+  );
+  assert.equal(/^ARG ENGINE_IMAGE=(.*)$/m.exec(dockerfile)?.[1], ENGINE_IMAGE);
 });
 
 void test("pull requests get layered checks behind one required Verify gate", () => {

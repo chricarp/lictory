@@ -705,7 +705,10 @@ async function earlierAnswer(
   const member = await authorize(tx, person, session.organizationId).catch(
     () => null,
   );
-  if (!member || !canSteer(session, await agentOf(tx, session), person))
+  if (
+    !member ||
+    !(await canSteer(tx, session, await agentOf(tx, session), member))
+  )
     return false;
   await tx
     .update(s.agentApproval)

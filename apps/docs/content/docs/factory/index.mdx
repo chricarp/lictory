@@ -69,7 +69,7 @@ The task keeps the conversation and the change together.
 
 If an agent hands over a file, select its name in the session summary under **Activity** to download it.
 
-When configured, [**Workspace**](/factory/crew#open-the-live-workspace) opens the live files and terminal.
+While the work runs on a machine, [**Workspace**](/factory/crew#open-the-live-workspace) shows the live conversation, files and changes.
 
 Next to the title, one line says where the work stands and one button is the
 next step:
@@ -110,8 +110,10 @@ More is in the menu above the conversation:
 - **Retry** runs a failed or stopped session again, with the messages you sent.
   **Change the task…** lets you say it differently first.
 
-Only the person who started a session and the agent's owner can steer it. An
-organization administrator can stop it.
+The members of the session's project can steer it, and so can the person who
+started it, the agent's owner and organization administrators. Only the person
+who started it and the agent's owner can retry it; they and administrators can
+stop it.
 
 ## Answer what the agent asks
 
@@ -121,9 +123,8 @@ Home and in the [Inbox](/inbox), and on the task. For a permission request,
 read the exact command or file, then choose **Approve** or **Deny**. For a
 question, type an answer and choose **Send answer**, or choose **Dismiss**.
 
-Only the person who started the session and the agent's owner can answer. An
-agent never answers for them, and Lictory never approves an action on its title
-alone.
+Whoever may steer the session can answer. An agent never answers for them, and
+Lictory never approves an action on its title alone.
 
 A session waits at most 30 minutes for an answer. Then it fails: nothing is
 pushed, and **Retry** runs it again.

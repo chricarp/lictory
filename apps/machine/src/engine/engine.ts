@@ -44,6 +44,19 @@ export type Result = {
 };
 
 const READY_MS = 90_000;
+/** The engine's usual permissions of a person, less its terminal and the granting of further access. */
+export const WITHOUT_TERMINAL = [
+  "orchestration:read",
+  "orchestration:operate",
+  "settings:write",
+  "providers:manage",
+  "environment:maintain",
+  "preview:operate",
+  "diagnostics:read",
+  "source-control:write",
+  "filesystem:read",
+  "filesystem:write",
+];
 /** An agent that stays quiet this long between turns is done. */
 const SETTLE_MS = 700;
 /** How often to look at commands the agent left running, and how long they may keep the job at most. */
@@ -290,7 +303,7 @@ export class Engine {
     return this.#url;
   }
   /** A one-time pairing credential for this engine alone. It dies with the attempt. */
-  async pair(ttlSeconds: number): Promise<unknown> {
+  async pair(ttlSeconds: number, terminal: boolean): Promise<unknown> {
     const { paths, engine } = this.#sandbox;
     const result = await this.#sandbox.run(
       [
@@ -302,6 +315,7 @@ export class Engine {
         paths.data,
         "--ttl",
         `${ttlSeconds}s`,
+        ...(terminal ? [] : WITHOUT_TERMINAL.flatMap((s) => ["--scope", s])),
         "--json",
       ],
       { cwd: paths.home, timeoutMs: 30_000 },

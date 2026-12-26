@@ -5,13 +5,12 @@ import {
   gt,
   isNotNull,
   isNull,
-  like,
   lt,
+  like,
   ne,
   or,
   sql,
 } from "drizzle-orm";
-import { getDomain } from "tldts";
 import type { Principal } from "@lictory/core/capabilities/core";
 import * as s from "@lictory/core/db/schema";
 import { recordAuditEvent } from "@lictory/core/domain/audit";
@@ -19,6 +18,7 @@ import { DomainError } from "@lictory/core/domain/errors";
 import { agentsMayWork, requirePart } from "@lictory/core/domain/parts";
 import {
   authorize as membership,
+  isAdmin,
   type Database,
   type Tx,
 } from "@lictory/core/domain/service";
@@ -28,24 +28,26 @@ import {
   newSecret,
   own,
 } from "@lictory/core/factory/machines/base";
-import { addInput, canSteer } from "@lictory/core/factory/sessions";
+import {
+  addInput,
+  canSteer,
+  projectMembership,
+} from "@lictory/core/factory/sessions";
 import {
   appendEvents,
   factoryWrite,
   lockSession,
   projectSession,
-  sharedLock,
   updateSession,
 } from "@lictory/core/factory/store";
+import { workspaceClient } from "@lictory/core/factory/workspaces/client";
 import { requireOwnCredential } from "@lictory/core/gateway/connections";
 import { platformUrl } from "@lictory/core/lib/auth-base-url";
-import { env } from "@lictory/core/lib/env";
 
-export type Installation = { db: Database; platform: string; domain?: string };
+export type Installation = { db: Database; platform: string };
 export const installation = (db: Database): Installation => ({
   db,
   platform: platformUrl(),
-  domain: env("WORKSPACE_DOMAIN"),
 });
 export type Person = {
   organizationId: string;
@@ -54,7 +56,7 @@ export type Person = {
 };
 export type Target = Person & { sessionId: string };
 export const refused = () =>
-  new DomainError("forbidden", "Open the workspace again from the session.");
+  new DomainError("forbidden", "You can no longer open this workspace.");
 const now = sql`clock_timestamp()`;
 
 export function person(principal: Principal, organizationId: string): Person {
@@ -89,40 +91,9 @@ export async function signedIn(tx: Tx, who: Person) {
   return membership(tx, userId, organizationId);
 }
 
-export const sessionHostId = /^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/;
-export function origin(
-  { platform, domain }: Pick<Installation, "platform" | "domain">,
-  sessionId: string,
-) {
-  if (!domain)
-    throw new DomainError(
-      "unavailable",
-      "Live workspaces need a separate domain on this installation.",
-    );
-  const workspace = new URL(platform);
-  // A sibling of the platform can evict or set its cookies. Draw the same site
-  // boundary that browsers do, including shared hosting domains.
-  const site = getDomain(workspace.hostname, { allowPrivateDomains: true });
-  if (
-    !/^[a-z0-9-]+(?:\.[a-z0-9-]+)*$/.test(domain) ||
-    (workspace.hostname === domain && domain !== "localhost") ||
-    workspace.hostname.endsWith("." + domain) ||
-    (site &&
-      site === getDomain("workspace." + domain, { allowPrivateDomains: true }))
-  )
-    throw new DomainError(
-      "unavailable",
-      "Choose a workspace domain outside Lictory’s own site.",
-    );
-  if (!sessionHostId.test(sessionId)) throw refused();
-  workspace.hostname = sessionId + "." + domain;
-  if (workspace.hostname !== sessionId + "." + domain) throw refused();
-  return workspace.origin;
-}
-
 export async function live(tx: Tx, target: Target) {
   const { organizationId, sessionId, userId } = target;
-  await signedIn(tx, target);
+  const member = await signedIn(tx, target);
   const a = s.sessionAttempt;
   const [row] = await tx
     .select({ session: s.agentSession, agent: s.agent })
@@ -136,10 +107,12 @@ export async function live(tx: Tx, target: Target) {
     );
   if (!row) throw refused();
   const { session, agent } = row;
-  if (!canSteer(session, agent, userId))
+  if (!(await canSteer(tx, session, agent, member)))
     throw new DomainError(
       "forbidden",
-      "Only the person who started the session or the agent’s owner can open its workspace.",
+      session.projectId
+        ? "Only the members of this session’s project can open its workspace."
+        : "Only the person who started the session or the agent’s owner can open its workspace.",
     );
   if (session.readOnly)
     throw new DomainError(
@@ -148,7 +121,12 @@ export async function live(tx: Tx, target: Target) {
     );
   await requireOwnCredential(tx, session, userId);
   const [held] = await tx
-    .select({ attemptId: a.id, runnerId: a.runnerId, leaseHash: a.leaseHash })
+    .select({
+      attemptId: a.id,
+      runnerId: a.runnerId,
+      leaseHash: a.leaseHash,
+      report: s.runner.report,
+    })
     .from(a)
     .innerJoin(s.runner, own(s.runner, organizationId, a.runnerId))
     .where(
@@ -169,16 +147,38 @@ export async function live(tx: Tx, target: Target) {
       "conflict",
       "Open the workspace while the session is running on a machine.",
     );
-  return { ...held, generation: session.generation };
+  const { report, ...attempt } = held;
+  const mine = await projectMembership(tx, session, userId);
+  return {
+    ...attempt,
+    generation: session.generation,
+    engineVersion: report?.engineVersion ?? null,
+    terminal:
+      isAdmin(member) || mine?.role === "admin" || !!mine?.terminalAccess,
+  };
+}
+
+/** The page comes from Lictory and the data from the machine, so both have to be of one version. */
+export function requireClient(engineVersion: string | null) {
+  const client = workspaceClient();
+  if (!client)
+    throw new DomainError(
+      "unavailable",
+      "This installation was built without the workspace. Install a released version of Lictory.",
+    );
+  if (client.version !== engineVersion)
+    throw new DomainError(
+      "conflict",
+      "Update this machine to open the workspace.",
+    );
+  return client;
 }
 
 export async function sessionWorkspace(hub: Installation, target: Target) {
-  let configured = false;
   try {
-    origin(hub, target.sessionId);
-    configured = true;
     return await factoryWrite(hub.db, target.organizationId, async (tx) => {
-      const { attemptId } = await live(tx, target);
+      const { attemptId, engineVersion } = await live(tx, target);
+      requireClient(engineVersion);
       const i = s.agentSessionInput;
       const [last] = await tx
         .select({ data: i.data })
@@ -194,28 +194,18 @@ export async function sessionWorkspace(hub: Installation, target: Target) {
         .orderBy(desc(i.sequence))
         .limit(1);
       return {
-        configured,
         available: true,
         reason: null,
         keepOpen: last?.data.open === true,
-        embeddable:
-          hub.platform.startsWith("https:") || hub.domain === "localhost",
       };
     });
   } catch (error) {
     if (!(error instanceof DomainError)) throw error;
-    return {
-      configured,
-      available: false,
-      reason: error.message,
-      keepOpen: false,
-      embeddable: false,
-    };
+    return { available: false, reason: error.message, keepOpen: false };
   }
 }
 
 export function keepOpen(hub: Installation, target: Target, open: boolean) {
-  origin(hub, target.sessionId);
   return factoryWrite(hub.db, target.organizationId, async (tx) => {
     const row = await lockSession(tx, target.organizationId, target.sessionId);
     if (!row) throw refused();
@@ -247,131 +237,85 @@ export function keepOpen(hub: Installation, target: Target, open: boolean) {
   });
 }
 
-type Binding = Target & {
-  generation: number;
-  attemptId: string;
-  leaseHash: string;
-};
-type Kind = "ticket" | "entry" | "browser" | "terminal";
-const key = (kind: Kind, secret: string) =>
-  "workspace:" + kind + ":" + hash(secret);
-export async function issue(tx: Tx, kind: Kind, binding: Person) {
+// One-use proofs that a person opened a terminal from a page of their own.
+const key = (secret: string) => "workspace:terminal:" + hash(secret);
+export async function issue(tx: Tx, binding: Person) {
   const secret = newSecret("ws_");
-  const id = key(kind, secret);
-  if (kind === "ticket" || kind === "terminal")
-    await tx
-      .delete(s.verification)
-      .where(
-        and(
-          like(s.verification.id, "workspace:%"),
-          lt(s.verification.expiresAt, now),
-        ),
-      );
-  await tx.insert(s.verification).values({
+  const id = key(secret);
+  const v = s.verification;
+  await tx
+    .delete(v)
+    .where(and(like(v.id, "workspace:%"), lt(v.expiresAt, now)));
+  await tx.insert(v).values({
     id,
     identifier: id,
     value: JSON.stringify(binding),
-    expiresAt:
-      kind === "browser"
-        ? sql`now()+interval '8 hours'`
-        : sql`now()+interval '60 seconds'`,
+    expiresAt: sql`now()+interval '60 seconds'`,
   });
   return secret;
 }
 
-export async function lookup(db: Database | Tx, kind: Kind, secret: string) {
+export async function redeem(tx: Tx, secret: string) {
   const v = s.verification;
-  const match = and(eq(v.id, key(kind, secret)), gt(v.expiresAt, now));
-  const [row] =
-    kind === "browser"
-      ? await db.select({ value: v.value }).from(v).where(match)
-      : await db.delete(v).where(match).returning({ value: v.value });
+  const [row] = await tx
+    .delete(v)
+    .where(and(eq(v.id, key(secret)), gt(v.expiresAt, now)))
+    .returning({ value: v.value });
   if (!row) throw refused();
   return JSON.parse(row.value) as unknown;
 }
 
-export async function ticket(hub: Installation, target: Target) {
-  const host = origin(hub, target.sessionId);
-  return factoryWrite(hub.db, target.organizationId, async (tx) => {
-    const binding = { ...target, ...(await live(tx, target)) };
-    const secret = await issue(tx, "ticket", binding);
-    return { url: host + "/_lictory/open#" + secret };
-  });
+/** What one person has open: this attempt of the session, with or without its terminal. */
+export type Access = Target & Awaited<ReturnType<typeof live>>;
+
+export const same = (
+  a: Access,
+  b: Pick<Access, "attemptId" | "leaseHash" | "terminal">,
+) =>
+  a.attemptId === b.attemptId &&
+  a.leaseHash === b.leaseHash &&
+  a.terminal === b.terminal;
+
+export async function current(tx: Tx, access: Access) {
+  if (!same(access, await live(tx, access))) throw refused();
 }
 
-export async function current(tx: Tx, binding: Binding) {
-  const held = await live(tx, binding);
-  if (
-    held.attemptId !== binding.attemptId ||
-    held.leaseHash !== binding.leaseHash
-  )
-    throw refused();
-  return held;
-}
-
+/** The session names its organization, and only a member of it gets an answer. */
 export async function authorize(
   hub: Installation,
   sessionId: string,
-  secret: string,
-) {
-  const binding = (await lookup(hub.db, "browser", secret)) as Binding;
-  if (binding.sessionId !== sessionId) throw refused();
-  const { runnerId } = await factoryWrite(
-    hub.db,
-    binding.organizationId,
-    (tx) => current(tx, binding),
-  );
-  return { binding, runnerId };
-}
-
-// Only Lictory's own page can compare the ticket with the browser's real login.
-// Consuming each secret in the transaction lets any API replica take the next step.
-export function exchange(
-  hub: Installation,
-  sessionId: string,
-  secret: string,
-  kind: "ticket" | "entry",
-  loginId?: string,
-) {
-  return hub.db.transaction(async (tx) => {
-    const binding = (await lookup(tx, kind, secret)) as Binding;
-    if (
-      binding.sessionId !== sessionId ||
-      (kind === "ticket" && binding.loginId !== loginId)
-    )
-      throw refused();
-    await sharedLock(tx, binding.organizationId);
-    await current(tx, binding);
-    if (kind === "entry")
-      await recordAuditEvent(tx, {
-        organizationId: binding.organizationId,
-        actor: { id: binding.userId },
-        action: "agent_session.workspace_opened",
-        target: { type: "agent_session", id: sessionId },
-        detail: { attemptId: binding.attemptId },
-      });
-    return issue(tx, kind === "ticket" ? "entry" : "browser", binding);
-  });
-}
-
-// The engine's root starts a new draft. Land on the lead's conversation.
-export async function firstThread(
-  hub: Installation,
-  { binding }: Awaited<ReturnType<typeof authorize>>,
-) {
-  const m = s.sessionMember;
-  const [first] = await hub.db
-    .select({ id: m.memberId })
-    .from(m)
-    .where(
+  { id: loginId, userId }: { id: string; userId: string },
+): Promise<Access> {
+  const [found] = await hub.db
+    .select({ organizationId: s.agentSession.organizationId })
+    .from(s.agentSession)
+    .innerJoin(
+      s.member,
       and(
-        eq(m.organizationId, binding.organizationId),
-        eq(m.sessionId, binding.sessionId),
-        eq(m.generation, binding.generation),
-        sql`${m.data}->>'kind' in ('lead','crew')`,
+        eq(s.member.organizationId, s.agentSession.organizationId),
+        eq(s.member.userId, userId),
       ),
     )
-    .orderBy(desc(sql`${m.data}->>'kind' = 'lead'`), m.memberId)
+    .where(eq(s.agentSession.id, sessionId))
     .limit(1);
-  return first && /^[a-zA-Z0-9_:-]+$/.test(first.id) ? first.id : null;
+  if (!found) throw refused();
+  const target = { ...found, sessionId, userId, loginId };
+  return factoryWrite(hub.db, found.organizationId, async (tx) => ({
+    ...target,
+    ...(await live(tx, target)),
+  }));
+}
+
+export function recordOpened(hub: Installation, access: Access) {
+  const { organizationId, sessionId, userId, attemptId, terminal } = access;
+  return factoryWrite(hub.db, organizationId, async (tx) => {
+    await current(tx, access);
+    await recordAuditEvent(tx, {
+      organizationId,
+      actor: { id: userId },
+      action: "agent_session.workspace_opened",
+      target: { type: "agent_session", id: sessionId },
+      detail: { attemptId, terminal },
+    });
+  });
 }

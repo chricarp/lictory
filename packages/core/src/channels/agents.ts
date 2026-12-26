@@ -82,7 +82,7 @@ export interface AgentDirectory {
   /**
    * Called inside the reply's transaction for every thread reply, before
    * `mentioned`. Replies are conversation: only what the Factory decides
-   * (the session's requester or the agent's owner writing themselves)
+   * (somebody who may steer the session, writing themselves)
    * reaches an agent, as a steering message.
    */
   replied?(tx: Tx, event: ThreadReplyEvent): Promise<void>;

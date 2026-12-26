@@ -1,6 +1,6 @@
 import { askingAgent } from "@lictory/platform/components/factory/crew";
 import { asksPermission, sessionTitle } from "@lictory/core/factory/entities";
-import { useId, useMemo, useState, type ReactNode } from "react";
+import { useCallback, useId, useMemo, useState, type ReactNode } from "react";
 import {
   Check,
   ChevronDown,
@@ -62,8 +62,11 @@ import {
 // A request that names no action (no tool and input) is a question, not a
 // permission: it is answered in words or denied, never approved (text is
 // never permission). The decision is the server's `answerAgentApproval`
-// capability; only the person who started the session or the agent's owner
-// may answer, and everyone else sees who decides.
+// capability; whoever may steer the session answers, and everyone else sees
+// who decides.
+
+// Who answers for a session: it waits on them, and they end, retry and
+// publish it.
 
 export function canDecide(
   session: Pick<SessionEntity, "requestedById">,
@@ -71,6 +74,24 @@ export function canDecide(
   userId: string,
 ) {
   return session.requestedById === userId || agent?.ownerId === userId;
+}
+
+// Who may talk to a session and answer it: also the members of its project
+// and organization administrators. The server checks the same.
+export function useMaySteer() {
+  const { directory, userId, isAdmin } = useWorkspace();
+  return useCallback(
+    (
+      session: Pick<SessionEntity, "requestedById" | "projectId">,
+      agent: Pick<AgentEntity, "ownerId"> | undefined,
+    ) =>
+      isAdmin ||
+      canDecide(session, agent, userId) ||
+      directory.projectMembers.some(
+        (m) => m.projectId === session.projectId && m.userId === userId,
+      ),
+    [directory.projectMembers, userId, isAdmin],
+  );
 }
 
 type Props = {
@@ -413,7 +434,7 @@ function Context({
   compact,
   onDecide,
 }: Props & { linkSession: boolean; linkItem: boolean }) {
-  const { organization, userId, items, projects, memberName } = useWorkspace();
+  const { organization, items, projects, memberName } = useWorkspace();
   const org = organization.slug;
   const { events, complete } = useSessionEvents(
     session.id,
@@ -436,7 +457,7 @@ function Context({
   const claim = item ? claims.get(item.id) : undefined;
   const dispatched =
     claim?.source === "dispatcher" && claim.agentSessionId === session.id;
-  const decider = canDecide(session, agent, userId);
+  const decider = useMaySteer()(session, agent);
   const deciders = [
     ...new Set([agent?.ownerId, session.requestedById].filter(Boolean)),
   ] as string[];
@@ -631,9 +652,11 @@ function Context({
         />
       ) : (
         <p className="text-xs text-muted-foreground">
-          {deciders.length
-            ? `${deciders.map((id) => firstName(memberName(id))).join(" or ")} decides`
-            : "The agent’s owner or the person who started the session decides."}
+          {session.projectId
+            ? "The members of this project decide."
+            : deciders.length
+              ? `${deciders.map((id) => firstName(memberName(id))).join(" or ")} decides`
+              : "The agent’s owner or the person who started the session decides."}
         </p>
       )}
     </div>

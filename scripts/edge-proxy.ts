@@ -19,13 +19,6 @@ const dist = env("PLATFORM_DIST_DIR") ?? "apps/platform/dist";
 const api = env("API_ORIGIN") ?? "http://localhost:3002";
 const zero = env("ZERO_ORIGIN") ?? "http://localhost:4848";
 const collaboration = env("COLLABORATION_ORIGIN") ?? "http://localhost:3004";
-const workspaceDomain = env("WORKSPACE_DOMAIN");
-const isWorkspace = (req: IncomingMessage) =>
-  workspaceDomain &&
-  req.headers.host
-    ?.split(":")[0]
-    ?.toLowerCase()
-    .endsWith("." + workspaceDomain);
 const isCollaboration = (pathname: string) =>
   pathname === "/collaboration" || pathname.startsWith("/collaboration/");
 
@@ -79,7 +72,6 @@ function staticFile(pathname: string) {
 const server = createServer((req, res) => {
   forwardedFor(req);
   const pathname = new URL(req.url ?? "/", "http://edge").pathname;
-  if (isWorkspace(req)) return proxy.web(req, res, { target: api });
   if (pathname.startsWith("/zero/"))
     return proxy.web(req, res, { target: zero });
   if (isCollaboration(pathname))
@@ -88,7 +80,7 @@ const server = createServer((req, res) => {
     res.writeHead(404).end();
     return;
   }
-  if (pathname.startsWith("/api/") || pathname.startsWith("/relay/"))
+  if (/^\/(?:api|relay|_workspace)\//.test(pathname))
     return proxy.web(req, res, { target: api });
   const file =
     req.method === "GET" || req.method === "HEAD" ? staticFile(pathname) : null;
@@ -124,10 +116,10 @@ const server = createServer((req, res) => {
 server.on("upgrade", (req, socket, head) => {
   forwardedFor(req);
   const pathname = new URL(req.url ?? "/", "http://edge").pathname;
-  // The API checks the workspace and sign-in origins. A machine presents
+  // The API checks the origin of workspaces and sign-ins. A machine presents
   // its credential instead and a browser Origin is forbidden there.
   if (
-    isWorkspace(req) ||
+    pathname.startsWith("/_workspace/") ||
     pathname === "/api/machine/v1/tunnel" ||
     pathname === "/api/machine/sign-in"
   )

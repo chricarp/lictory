@@ -15,7 +15,7 @@ import {
   type Database,
 } from "@lictory/core/capabilities/core";
 import { recordAccountAuditEvent } from "@lictory/core/domain/audit";
-import type { AgentScope } from "@lictory/core/factory/authority";
+import { projectScope, type AgentScope } from "@lictory/core/factory/authority";
 
 // Personal access tokens: a script or tool (an MCP client) acting as the
 // person, in every organization they belong to. A token's name and id
@@ -59,6 +59,8 @@ export async function authenticateAccessToken(
       deactivatedAt: s.user.deactivatedAt,
       agent: s.agent,
       sessionStatus: s.agentSession.status,
+      projectId: s.agentSession.projectId,
+      steeredBy: s.agentSession.steeredBy,
       work: s.organizationParts.work,
       factory: s.organizationParts.factory,
     })
@@ -118,7 +120,7 @@ export async function authenticateAccessToken(
             name: agent.name,
             handle: agent.handle,
             access: agent.access === "read" ? "read" : "write",
-            projectIds: agent.projectIds ?? null,
+            projectIds: projectScope(agent, row.agentSessionId ? found : null),
             sessionId: row.agentSessionId ?? null,
           }
         : null,

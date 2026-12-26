@@ -15,6 +15,10 @@ import { DomainError } from "@lictory/core/domain/errors";
 //   spaces) is refused rather than filtered.
 //
 // So the effective authority is owner ∩ scope and never more than either.
+//
+// Sharing an agent lends that authority to colleagues. An agent its owner
+// keeps private does not: once a colleague of the project steers its session,
+// it reaches only that project for the rest of it.
 
 export type AgentScope = {
   id: string;
@@ -27,6 +31,22 @@ export type AgentScope = {
   // Set for a session-scoped token issued to one agent session.
   sessionId: string | null;
 };
+
+export function projectScope(
+  agent: { ownerId: string; shared: boolean; projectIds: string[] | null },
+  session: { projectId: string | null; steeredBy: string[] | null } | null,
+): string[] | null {
+  if (
+    agent.shared ||
+    !session ||
+    (session.steeredBy ?? []).every((id) => id === agent.ownerId)
+  )
+    return agent.projectIds;
+  const { projectId } = session;
+  return projectId && (agent.projectIds?.includes(projectId) ?? true)
+    ? [projectId]
+    : [];
+}
 
 const outside = (agent: AgentScope) =>
   new DomainError(

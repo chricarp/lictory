@@ -46,9 +46,9 @@ agent ids and handles, naming the agent an authenticated call executes as
 (from the token's agent scope), and two in-transaction hooks: `mentioned`
 when a message mentions agents and `replied` for every thread reply. The
 Factory registers it: a mention by a person who may use the agent starts a
-session whose thread is the message's thread, and a reply by the session's
-requester or the agent's owner steers it; see
-[sessions in channels](factory.md#sessions-in-channels). The hooks only
+session whose thread is the message's thread, and a reply by someone who may
+steer the session steers it; see
+[who may steer](factory.md#who-may-steer). The hooks only
 write rows (sessions, inputs, cards) in the message's transaction; the
 events say who wrote the message and whether through an agent or a token,
 because only a person's own words start or steer work. With no directory registered, agents are

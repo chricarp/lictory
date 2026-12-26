@@ -53,7 +53,7 @@ ACME_EMAIL=ops@example.com
 Requirements for the proxy in front:
 
 - **Host.** Forward the original `Host` (the gateway serves `APP_HOST` only).
-- **WebSockets.** `/zero/*` and `/collaboration` upgrade to WebSockets. Pass
+- **WebSockets.** `/zero/*`, `/collaboration` and `/_workspace/*` upgrade to WebSockets. Pass
   `Upgrade` and `Connection` through, keep the browser's `Origin` header and
   the session cookie unchanged, and do not strip or rewrite the path. The
   collaboration socket authenticates with the session cookie only, never a

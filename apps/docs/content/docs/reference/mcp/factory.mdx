@@ -559,7 +559,7 @@ Agent sessions waiting on you (you started the session or own the agent): one en
 
 **Start agent.** Command · retry key `mutationId`
 
-Ask an agent to do a task. Hosted agents work in Lictory. Coding agents wait for a repository and an available machine. `prompt` says what to do; `workItemId` names the work item (its key becomes the default branch), which moves to In Progress, yours if nobody has it, when its scope is agreed; `repositoryUrl` (https or ssh, no credentials) and `baseBranch` say where the code is. You need to own the agent or the agent must be shared. With `channelId` (and optionally `threadRootMessageId`) the session's live card, its approval requests and the agent's answers are posted in that thread, and replies there by you or the agent's owner steer it; you must be able to post in the channel. Retrying with the same `mutationId` returns the same session.
+Ask an agent to do a task. Hosted agents work in Lictory. Coding agents wait for a repository and an available machine. `prompt` says what to do; `workItemId` names the work item (its key becomes the default branch), which moves to In Progress, yours if nobody has it, when its scope is agreed; `repositoryUrl` (https or ssh, no credentials) and `baseBranch` say where the code is. You need to own the agent or the agent must be shared. With `channelId` (and optionally `threadRootMessageId`) the session's live card, its approval requests and the agent's answers are posted in that thread, and replies there by you, the agent's owner, members of its project or an organization administrator steer it; you must be able to post in the channel. Retrying with the same `mutationId` returns the same session.
 
 | Field                 | Type                                        | Required | Description                                                                                                                                     |
 | --------------------- | ------------------------------------------- | -------- | ----------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -619,7 +619,7 @@ Give an agent a task: creates a plain work item, in progress and assigned to you
 
 **Send message to agent session.** Command · no retry key: read before repeating
 
-Send a steering message to the lead of a session you started or whose agent you own. Pass a memberId from [getAgentSession](/reference/mcp/factory#getagentsession) to reach just that thread if canMessage is true. Send a message to the agent while the agent session is queued, assigned, running or waiting.
+Send a steering message to the lead of a session you started, whose agent you own or whose project you are a member of; organization administrators can too. An agent only steers sessions of the person it works for. Pass a memberId from [getAgentSession](/reference/mcp/factory#getagentsession) to reach just that thread if canMessage is true. Send a message to the agent while the agent session is queued, assigned, running or waiting.
 
 | Field            | Type   | Required | Description                                            |
 | ---------------- | ------ | -------- | ------------------------------------------------------ |
@@ -744,7 +744,7 @@ Send an agent's work back with what should change. Name the pull request, the wo
 
 **Answer agent approval request.** Command · no retry key: read before repeating · **a person's decision**: refused to agents (the person decides in The approval card in the session's thread, Home or Factory)
 
-Answer what an agent session asked. A request that names its action (a tool and its input) is a permission: approve or deny it. One that names none is a question: answer it in words (decision answer, with the note) or deny it; it cannot be approved. A person's decision: only the person who started the session or the agent's owner, never an agent. Approve or deny what the agent asked for while the agent session is queued, running or waiting.
+Answer what an agent session asked. A request that names its action (a tool and its input) is a permission: approve or deny it. One that names none is a question: answer it in words (decision answer, with the note) or deny it; it cannot be approved. A person's decision: the person who started the session, the agent's owner, a member of its project or an organization administrator, never an agent. Approve or deny what the agent asked for while the agent session is queued, running or waiting.
 
 | Field            | Type                              | Required | Description                                                                     |
 | ---------------- | --------------------------------- | -------- | ------------------------------------------------------------------------------- |

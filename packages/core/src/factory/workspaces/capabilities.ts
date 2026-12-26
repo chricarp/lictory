@@ -9,7 +9,6 @@ import {
   installation,
   person,
   sessionWorkspace,
-  ticket,
   keepOpen,
 } from "@lictory/core/factory/workspaces/access";
 import { startSignIn } from "@lictory/core/factory/workspaces/sign-in";
@@ -26,25 +25,11 @@ export const liveWorkspaceCapabilities = [
     name: "sessionWorkspace",
     title: "Check workspace access",
     description:
-      "Whether the installation has a workspace domain and this session’s live workspace can open.",
+      "Whether you can open this session’s live workspace now, and why not.",
     kind: "query",
     input: session,
     run: ({ db, principal }, input) =>
       sessionWorkspace(installation(db), {
-        ...person(principal, input.organizationId),
-        sessionId: input.sessionId,
-      }),
-  }),
-  defineCapability({
-    ...browser,
-    name: "openSessionWorkspace",
-    title: "Open workspace",
-    description:
-      "Get a one-use address for this session’s files, terminal and changes.",
-    kind: "command",
-    input: session,
-    run: ({ db, principal }, input) =>
-      ticket(installation(db), {
         ...person(principal, input.organizationId),
         sessionId: input.sessionId,
       }),

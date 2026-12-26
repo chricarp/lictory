@@ -1,5 +1,6 @@
 import { execFileSync, spawn, type ChildProcess } from "node:child_process";
 import { mkdirSync, mkdtempSync, rmSync, symlinkSync } from "node:fs";
+import { createHmac } from "node:crypto";
 import { createServer, type AddressInfo } from "node:net";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -20,7 +21,7 @@ import { executeMutation } from "@lictory/core/domain/service";
 import { once } from "node:events";
 import { WebSocket } from "ws";
 import { ORCHESTRATION_PROTOCOL } from "@lictory/machine/engine/protocol";
-import { ticket, exchange } from "@lictory/core/factory/workspaces/access";
+import { sessionCookie } from "@lictory/core/lib/session-cookie";
 import { createRunnerRegistration } from "@lictory/core/factory/runners";
 import {
   answerApproval,
@@ -122,6 +123,13 @@ async function freePort() {
   const { port } = server.address() as AddressInfo;
   await new Promise((resolve) => server.close(resolve));
   return port;
+}
+
+/** The cookie that somebody who signed in to this Lictory sends. */
+export function signedCookie(env: Record<string, string>, token: string) {
+  const { name, secret } = sessionCookie(env);
+  const signature = createHmac("sha256", secret).update(token).digest("base64");
+  return `${name}=${encodeURIComponent(`${token}.${signature}`)}`;
 }
 
 // One organization with a project, its repository, an agent and a model
@@ -259,7 +267,7 @@ export async function openLictory({
     PORT: String(port),
     HOST: "127.0.0.1",
     PLATFORM_URL: url,
-    WORKSPACE_DOMAIN: "localhost",
+    WORKSPACE_CLIENT_DIR: join(root, "apps/api/workspace-client"),
     SITE_URL: url,
     BETTER_AUTH_SECRET: "machine-drills-only-secret-of-32-characters",
     DELIVERY_CREDENTIALS_KEY: CREDENTIALS_KEY,
@@ -358,35 +366,19 @@ export async function openLictory({
       await start();
     },
     async workspace(sessionId: string) {
-      const loginId = crypto.randomUUID();
+      const token = crypto.randomUUID();
       await db.insert(s.session).values({
-        id: loginId,
-        token: crypto.randomUUID(),
+        id: crypto.randomUUID(),
+        token,
         userId: owner,
         expiresAt: new Date(Date.now() + 300_000),
         updatedAt: new Date(),
       });
-      const hub = { db, platform: url, domain: "localhost" };
-      const link = await ticket(hub, {
-        sessionId,
-        userId: owner,
-        organizationId,
-        loginId,
-      });
-      const entry = await exchange(
-        hub,
-        sessionId,
-        new URL(link.url).hash.slice(1),
-        "ticket",
-        loginId,
-      );
-      const cookie =
-        "lictory.workspace=" + (await exchange(hub, sessionId, entry, "entry"));
-      const { host, origin } = new URL(link.url);
+      const cookie = signedCookie(env, token);
       return async () => {
         const ws = new WebSocket(
-          `ws://127.0.0.1:${port}/ws?orchestrationProtocol=${ORCHESTRATION_PROTOCOL}`,
-          { headers: { host, origin, cookie } },
+          `ws://127.0.0.1:${port}/_workspace/${sessionId}/ws?orchestrationProtocol=${ORCHESTRATION_PROTOCOL}`,
+          { headers: { origin: url, cookie } },
         );
         ws.on("error", () => undefined);
         await once(ws, "open");

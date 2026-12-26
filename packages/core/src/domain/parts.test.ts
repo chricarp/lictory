@@ -129,7 +129,7 @@ void test("every capability declares a part or is explicitly shared", () => {
   const shared = `
     listOrganizations getWorkspace listWorkItems getWorkItem listLabels searchMembers
     syncDirectory getAdministratorHealth createProject updateProject archiveProject
-    setProjectMember createWorkItem updateWorkItem rankWorkItem addRelation removeRelation
+    setProjectMember setTerminalAccess createWorkItem updateWorkItem rankWorkItem addRelation removeRelation
     reorderWorkItem createLabel updateLabel archiveWorkItem updateSpecification
     setProjectType createStatus updateStatus archiveStatus
     listNotifications countUnreadNotifications getNotificationPreferences getWatching

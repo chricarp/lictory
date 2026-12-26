@@ -1,57 +1,80 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { eq, sql } from "drizzle-orm";
+import { and, eq, sql } from "drizzle-orm";
+import { authenticateAccessToken } from "@lictory/core/capabilities/access-tokens";
 import { invoke } from "@lictory/core/capabilities/registry";
+import { PROTOCOL } from "@lictory/core/contracts/protocol";
 import * as s from "@lictory/core/db/schema";
+import { readAuditLog } from "@lictory/core/domain/audit-log";
+import { executeMutation } from "@lictory/core/domain/service";
 import {
-  web,
   addWorld,
+  report,
   sessionOf,
+  start,
+  web,
 } from "@lictory/core/factory/machines/machines.test-helper";
 import { messagesAfter } from "@lictory/core/factory/machines/attempts";
 import {
-  authorize,
-  exchange,
-  sessionWorkspace,
-  ticket,
   keepOpen,
-  origin,
+  recordOpened,
+  sessionWorkspace,
 } from "@lictory/core/factory/workspaces/access";
 import { gate } from "@lictory/core/factory/workspaces/events";
 import { workspaceFixture } from "@lictory/core/factory/workspaces/workspace.test-helper";
 import { until } from "@lictory/core/gateway/gateway.test-helper";
 import { Window, windowBytes } from "@lictory/machine-protocol/workspaces";
-const { hub, db, login, setup } = await workspaceFixture(
+const { hub, db, colleague, inProject, setup } = await workspaceFixture(
   process.env.SCHEMA_TEST_DATABASE_URL,
 );
 
-void test("one login, session and redemption, even on racing API replicas", async () => {
-  const { job, person, secret, enter } = await setup();
+void test("the members of the project open it, and the terminal needs its own permission", async () => {
+  const { world, person, as, enter } = await setup();
+  const terminal = async (userId: string) =>
+    (await enter(await as(userId))).terminal;
+  assert.equal(await terminal(person.userId), true);
+  // An organization administrator who has nothing to do with the session.
+  assert.equal(await terminal(world.ada), true);
+  assert.equal(await terminal(await colleague(world)), false);
+  assert.equal(await terminal(await colleague(world, "member", true)), true);
+  assert.equal(await terminal(await colleague(world, "admin")), true);
+  const elsewhere = await as(await colleague(world, null));
+  await assert.rejects(enter(elsewhere), /members of this session’s project/);
+  assert.deepEqual(await sessionWorkspace(hub, elsewhere), {
+    available: false,
+    reason:
+      "Only the members of this session’s project can open its workspace.",
+    keepOpen: false,
+  });
+  // A member of another project of the same organization is no member of this one.
+  const otherProject = crypto.randomUUID();
+  await db.insert(s.project).values({
+    id: otherProject,
+    organizationId: world.organizationId,
+    name: "Payroll",
+    slug: "payroll",
+    key: "ROLL",
+    createdById: world.owner,
+  });
+  await db.insert(s.projectMember).values({
+    organizationId: world.organizationId,
+    projectId: otherProject,
+    userId: elsewhere.userId,
+    role: "admin",
+    terminalAccess: true,
+  });
+  await assert.rejects(enter(elsewhere));
+  const other = await addWorld(db);
+  await assert.rejects(enter(await as(other.owner)), /no longer open/);
+});
+
+void test("without a project it stays with who started it, the agent's owner and administrators", async () => {
+  const { world, as, enter } = await setup("t", false);
   await assert.rejects(
-    exchange(hub, job.id, secret, "ticket", await login(person.userId)),
+    enter(await as(await colleague(world))),
+    /agent’s owner/,
   );
-  await assert.rejects(
-    exchange(hub, crypto.randomUUID(), secret, "ticket", person.loginId),
-  );
-  const winners = (await Promise.allSettled([enter(), enter()])).filter(
-    (r) => r.status === "fulfilled",
-  );
-  assert.equal(winners.length, 1);
-  const entry = winners[0]!.value;
-  const cookie = await exchange(hub, job.id, entry, "entry");
-  await assert.rejects(exchange(hub, job.id, entry, "entry"));
-  assert.equal(
-    (await authorize(hub, job.id, cookie)).binding.loginId,
-    person.loginId,
-  );
-  const actions = await db
-    .select()
-    .from(s.auditEvent)
-    .where(eq(s.auditEvent.targetId, job.id));
-  assert.equal(
-    actions.filter((r) => r.action === "agent_session.workspace_opened").length,
-    1,
-  );
+  assert.equal((await enter(await as(world.ada))).terminal, true);
 });
 
 void test("the web capability uses only the signed-in person and their login", async () => {
@@ -60,110 +83,78 @@ void test("the web capability uses only the signed-in person and their login", a
   const input = { organizationId, sessionId };
   const ctx = web(db, userId);
   const signed = { ...ctx, principal: { ...ctx.principal, loginId } };
-  const before = process.env.WORKSPACE_DOMAIN;
-  try {
-    process.env.WORKSPACE_DOMAIN = "workspace.other.test";
-    await assert.rejects(
-      invoke(ctx, "openSessionWorkspace", { ...input, userId, loginId }),
-    );
+  await assert.rejects(invoke(ctx, "sessionWorkspace", input));
+  await assert.rejects(
+    invoke(
+      { ...signed, principal: { ...signed.principal, tokenId: "token" } },
+      "sessionWorkspace",
+      input,
+    ),
+  );
+  assert.deepEqual(await invoke(signed, "sessionWorkspace", input), {
+    available: true,
+    reason: null,
+    keepOpen: false,
+  });
+  for (const name of [
+    "sessionWorkspace",
+    "keepSessionWorkspaceOpen",
+    "startModelSignIn",
+  ])
     await assert.rejects(
       invoke(
-        { ...signed, principal: { ...signed.principal, tokenId: "token" } },
-        "openSessionWorkspace",
+        { ...signed, principal: { ...signed.principal, surface: "mcp" } },
+        name,
         input,
       ),
     );
-    assert.deepEqual(await invoke(signed, "sessionWorkspace", input), {
-      configured: true,
-      available: true,
-      reason: null,
-      keepOpen: false,
-      embeddable: true,
-    });
-    const link = await invoke(signed, "openSessionWorkspace", input);
-    assert.ok(
-      link &&
-        typeof link === "object" &&
-        "url" in link &&
-        typeof link.url === "string",
-    );
-    await exchange(
-      hub,
-      sessionId,
-      new URL(link.url).hash.slice(1),
-      "ticket",
-      loginId,
-    );
-  } finally {
-    if (before === undefined) delete process.env.WORKSPACE_DOMAIN;
-    else process.env.WORKSPACE_DOMAIN = before;
-  }
 });
 
-void test("no admin override, foreign tenant, token, review or disabled installation", async () => {
-  const { world, person, job } = await setup();
-  await assert.rejects(
-    ticket(hub, {
-      ...person,
-      userId: world.ada,
-      loginId: await login(world.ada),
-    }),
-    /owner/,
-  );
-  const other = await addWorld(db);
-  await assert.rejects(
-    ticket(hub, {
-      ...person,
-      organizationId: other.organizationId,
-      userId: other.owner,
-      loginId: await login(other.owner),
-    }),
-  );
-  const ctx = web(db, person.userId);
-  for (const name of [
-    "sessionWorkspace",
-    "openSessionWorkspace",
-    "keepSessionWorkspaceOpen",
-    "startModelSignIn",
-  ]) {
-    await assert.rejects(
-      invoke(
-        { ...ctx, principal: { ...ctx.principal, surface: "mcp" } },
-        name,
-        {},
-      ),
+void test("no workspace for a review, and none for an engine of another version", async () => {
+  const { person, job, node, enter } = await setup();
+  const engine = (engineVersion: string | null) =>
+    db
+      .update(s.runner)
+      .set({ report: report({ engineVersion }) })
+      .where(eq(s.runner.id, node.id));
+  for (const version of ["0.9.0", null]) {
+    await engine(version);
+    assert.equal(
+      (await sessionWorkspace(hub, person)).reason,
+      "Update this machine to open the workspace.",
     );
   }
-  const off = { ...hub, domain: undefined };
-  const disabled = await sessionWorkspace(off, person);
-  assert.equal(disabled.configured, false);
-  assert.equal(disabled.available, false);
-  await assert.rejects(ticket(off, person), /domain/);
+  await engine("1.0.0");
+  assert.equal((await sessionWorkspace(hub, person)).available, true);
   await db
     .update(s.agentSession)
     .set({ readOnly: true })
     .where(eq(s.agentSession.id, job.id));
-  assert.equal((await sessionWorkspace(hub, person)).configured, true);
-  await assert.rejects(ticket(hub, person), /Review/);
+  await assert.rejects(enter(person), /Review/);
 });
 
 for (const loss of [
   "login",
   "member",
+  "project",
   "lease",
   "renewed",
   "attempt",
   "machine",
   "credential",
 ])
-  void test("revokes a browser grant on loss of " + loss, async () => {
-    const { person, job, world, given, enter, attempt, node } = await setup();
-    const cookie = await exchange(hub, job.id, await enter(), "entry");
-    await authorize(hub, job.id, cookie);
+  void test("nobody stays in a workspace after loss of " + loss, async () => {
+    const { world, given, enter, as, attempt, node } = await setup();
+    const person = await as(await colleague(world));
+    const before = await enter(person);
     if (loss === "login")
       await db.delete(s.session).where(eq(s.session.id, person.loginId));
     if (loss === "member")
       await db.delete(s.member).where(eq(s.member.userId, person.userId));
+    if (loss === "project")
+      await db
+        .delete(s.projectMember)
+        .where(eq(s.projectMember.userId, person.userId));
     if (loss === "lease")
       await db
         .update(s.sessionAttempt)
@@ -185,22 +176,47 @@ for (const loss of [
         .update(s.modelConnection)
         .set({ ownerId: world.ada })
         .where(eq(s.modelConnection.id, world.connectionId));
-    await assert.rejects(authorize(hub, job.id, cookie));
+    await assert.rejects(recordOpened(hub, before));
+    if (loss !== "renewed") await assert.rejects(enter(person));
   });
 
-void test("an independent site even on shared hosting and country suffixes", () => {
-  const at = (platform: string, domain: string) =>
-    origin({ platform, domain }, "00000000-0000-0000-0000-000000000001");
-  assert.throws(() => at("https://app.example.com", "work.example.com"));
-  assert.throws(() => at("https://example.co.uk", "work.example.co.uk"));
-  assert.throws(() => at("https://me.github.io", "work.me.github.io"));
-  assert.ok(
-    at("https://app.example.co.uk", "work.another.co.uk").endsWith(
-      ".work.another.co.uk",
-    ),
+void test("terminal access: who gives it, who always has it, and the record", async () => {
+  const { world, as, enter } = await setup();
+  const { organizationId, projectId, owner } = world;
+  const cam = await colleague(world);
+  const lead = await colleague(world, "admin");
+  const set = (by: string, userId: string, allowed: boolean) =>
+    executeMutation(
+      db,
+      { userId: by },
+      {
+        protocol: PROTOCOL,
+        id: crypto.randomUUID(),
+        organizationId,
+        command: { type: "setTerminalAccess", projectId, userId, allowed },
+      },
+    );
+  const access = async () => (await enter(await as(cam))).terminal;
+  await assert.rejects(set(cam, cam, true));
+  assert.equal(await access(), false);
+  await set(lead, cam, true);
+  assert.equal(await access(), true);
+  await set(owner, cam, false);
+  assert.equal(await access(), false);
+  await assert.rejects(set(owner, lead, false), /always have terminal access/);
+  await assert.rejects(
+    set(owner, await colleague(world, null), true),
+    /not a member of this project/,
   );
-  assert.ok(
-    at("http://intranet.local:3002", "work.lan").endsWith(".work.lan:3002"),
+  const { entries } = await readAuditLog(db, owner, organizationId);
+  assert.deepEqual(
+    entries
+      .filter((e) => e.action === "setTerminalAccess")
+      .map((e) => [e.actor?.id, e.summary]),
+    [
+      [owner, "Took Cam's terminal access in Payments away"],
+      [lead, "Gave Cam terminal access in Payments"],
+    ],
   );
 });
 
@@ -216,11 +232,11 @@ void test("keep open and close are delivered only to this attempt", async () => 
   );
 });
 
-void test("one record per workspace message, including the thread, never fed back to this engine", async () => {
-  const { person, job, attempt, enter } = await setup();
-  const cookie = await exchange(hub, job.id, await enter(), "entry");
+void test("a colleague's message is on record under their own name, never fed back to this engine", async () => {
+  const { world, job, attempt, enter, as } = await setup();
+  const person = await as(await colleague(world));
   const reached: string[] = [];
-  const calls = gate(hub, await authorize(hub, job.id, cookie), {
+  const calls = gate(hub, await enter(person), {
     engine: (data) =>
       reached.push(
         (JSON.parse(data.toString()) as { payload: { commandId: string } })
@@ -277,11 +293,75 @@ void test("one record per workspace message, including the thread, never fed bac
     .from(s.agentSessionInput)
     .where(eq(s.agentSessionInput.sessionId, person.sessionId));
   assert.deepEqual(
-    saved.map((r) => r.data.memberId),
-    ["t", "t", "t"],
+    saved.map((r) => [r.data.memberId, r.createdById]),
+    Array.from({ length: 3 }, () => ["t", person.userId]),
   );
+  // Whose words the agent followed decides later who may approve its change.
+  assert.ok((await sessionOf(db, job.id)).steeredBy?.includes(person.userId));
   await attempt.end("completed");
   assert.equal((await sessionOf(db, job.id)).status, "completed");
+});
+
+void test("colleagues of the project talk to a session in Activity, others do not", async () => {
+  const world = await addWorld(db);
+  const { organizationId } = world;
+  const { id: sessionId } = await start(db, world);
+  await inProject(world, sessionId);
+  const say = async (userId: string) =>
+    invoke(web(db, userId), "sendAgentSessionMessage", {
+      organizationId,
+      sessionId,
+      text: "Mind the discount.",
+    });
+  const cam = await colleague(world);
+  await say(cam);
+  assert.ok((await sessionOf(db, sessionId)).steeredBy?.includes(cam));
+  await assert.rejects(
+    say(await colleague(world, null)),
+    /members of this session's project/,
+  );
+  // To end it stays with who answers for it.
+  await assert.rejects(
+    invoke(web(db, cam), "cancelAgentSession", { organizationId, sessionId }),
+    /owner can do this/,
+  );
+  await db
+    .delete(s.projectMember)
+    .where(
+      and(
+        eq(s.projectMember.organizationId, organizationId),
+        eq(s.projectMember.userId, cam),
+      ),
+    );
+  await assert.rejects(say(cam));
+});
+
+void test("a private agent reaches only the project once a colleague steers it", async () => {
+  const { world, job, given } = await setup();
+  const { organizationId, projectId, agent } = world;
+  const scope = async () =>
+    (await authenticateAccessToken(db, given.lictory!.token))!.agent!
+      .projectIds;
+  const say = (userId: string) =>
+    invoke(web(db, userId), "sendAgentSessionMessage", {
+      organizationId,
+      sessionId: job.id,
+      text: "Look again.",
+    });
+  const cam = await colleague(world);
+  await say(cam);
+  // Its owner shared it, with all that they may do.
+  assert.equal(await scope(), null);
+  await db
+    .update(s.agent)
+    .set({ shared: false })
+    .where(eq(s.agent.id, agent.id));
+  assert.deepEqual(await scope(), [projectId]);
+  await db
+    .update(s.agentSession)
+    .set({ steeredBy: [world.owner] })
+    .where(eq(s.agentSession.id, job.id));
+  assert.equal(await scope(), null);
 });
 
 void test("a full window never stalls a different stream", () => {

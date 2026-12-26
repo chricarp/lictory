@@ -800,7 +800,7 @@ const startSessionCapability = defineCapability({
   name: "startAgentSession",
   title: "Start agent",
   description:
-    "Ask an agent to do a task. Hosted agents work in Lictory. Coding agents wait for a repository and an available machine. `prompt` says what to do; `workItemId` names the work item (its key becomes the default branch), which moves to In Progress, yours if nobody has it, when its scope is agreed; `repositoryUrl` (https or ssh, no credentials) and `baseBranch` say where the code is. You need to own the agent or the agent must be shared. With `channelId` (and optionally `threadRootMessageId`) the session's live card, its approval requests and the agent's answers are posted in that thread, and replies there by you or the agent's owner steer it; you must be able to post in the channel. Retrying with the same `mutationId` returns the same session.",
+    "Ask an agent to do a task. Hosted agents work in Lictory. Coding agents wait for a repository and an available machine. `prompt` says what to do; `workItemId` names the work item (its key becomes the default branch), which moves to In Progress, yours if nobody has it, when its scope is agreed; `repositoryUrl` (https or ssh, no credentials) and `baseBranch` say where the code is. You need to own the agent or the agent must be shared. With `channelId` (and optionally `threadRootMessageId`) the session's live card, its approval requests and the agent's answers are posted in that thread, and replies there by you, the agent's owner, members of its project or an organization administrator steer it; you must be able to post in the channel. Retrying with the same `mutationId` returns the same session.",
   kind: "command",
   surfaces: everywhere,
   idempotent: true,
@@ -950,7 +950,7 @@ const startTaskCapability = defineCapability({
 const sendMessageCapability = defineCapability({
   name: "sendAgentSessionMessage",
   title: "Send message to agent session",
-  description: `Send a steering message to the lead of a session you started or whose agent you own. Pass a memberId from getAgentSession to reach just that thread if canMessage is true. ${agentSession.rule("sendMessage")}`,
+  description: `Send a steering message to the lead of a session you started, whose agent you own or whose project you are a member of; organization administrators can too. An agent only steers sessions of the person it works for. Pass a memberId from getAgentSession to reach just that thread if canMessage is true. ${agentSession.rule("sendMessage")}`,
   kind: "command",
   surfaces: everywhere,
   input: z.object({
@@ -1085,7 +1085,7 @@ const sendBackCapability = defineCapability({
 const answerCapability = defineCapability({
   name: "answerAgentApproval",
   title: "Answer agent approval request",
-  description: `Answer what an agent session asked. A request that names its action (a tool and its input) is a permission: approve or deny it. One that names none is a question: answer it in words (decision answer, with the note) or deny it; it cannot be approved. A person's decision: only the person who started the session or the agent's owner, never an agent. ${agentSession.rule("answerApproval")}`,
+  description: `Answer what an agent session asked. A request that names its action (a tool and its input) is a permission: approve or deny it. One that names none is a question: answer it in words (decision answer, with the note) or deny it; it cannot be approved. A person's decision: the person who started the session, the agent's owner, a member of its project or an organization administrator, never an agent. ${agentSession.rule("answerApproval")}`,
   kind: "command",
   surfaces: everywhere,
   decision: true,

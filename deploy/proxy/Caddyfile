@@ -79,15 +79,12 @@
 	}
 }
 
-# Optional wildcard site and certificate, mounted read-only. An empty
-# directory leaves installations without live workspaces unchanged.
-import /etc/caddy/workspaces/*.caddy
-
 {$PROXY_SCHEME}://{$APP_HOST} {
 	import access_log
 	import common_headers
-	# The workspace entry has its own frame-ancestors policy.
-	@ordinary not path /_lictory/open/*
+	# A session shows its live workspace in a frame. The API sends that page
+	# with its own frame-ancestors policy.
+	@ordinary not path /_workspace/*
 	header @ordinary X-Frame-Options DENY
 	header {
 		# The API may send a complete Content-Security-Policy for documents;
@@ -212,6 +209,18 @@ import /etc/caddy/workspaces/*.caddy
 		# Compression waits for a minimum length, which would hold back streams.
 		@compressible not path /api/events /api/events/* /api/intelligence/chat /api/mcp /api/mcp/* /api/machine/* /relay/*
 		encode @compressible zstd gzip
+		import api_upstream
+	}
+
+	# A session's live workspace: its page and files come from the API, what it
+	# shows through the API from the machine. The API holds uploads to what the
+	# machine takes and checks the Origin of the WebSocket.
+	handle /_workspace/* {
+		@workspaceFiles path /_workspace/app/*
+		encode @workspaceFiles zstd gzip
+		request_body {
+			max_size 51MB
+		}
 		import api_upstream
 	}
 
