@@ -75,13 +75,13 @@ Every fact about another product comes from its own website, documentation or re
     entries: [
       {
         product: "lictory",
-        summary: `Lictory is the open-source, self-hosted system where a software team and its AI agents do the work, built around one idea: **requirements are reviewed like code**. Specifications change through immutable revisions; reviewers discuss the exact text, accept or reject suggested wording and approve a specific revision; readiness checks show when work can start.
+        summary: `Lictory is an open-source, self-hosted app with two parts. **Work & Spaces** is the Jira alternative, built around one idea: requirements are reviewed like code. Specifications change through immutable revisions; reviewers discuss the exact text, accept or reject suggested wording and approve a specific revision; readiness checks show when work can start.
 
-Delivery runs in Lictory too (board, ranked backlog, sprints or automatic cycles, estimates, burndown, velocity and relations), so one system owns the work. The same product has team chat with agents as members, GitHub, GitLab and Bitbucket links, and coding agents on machines you control.`,
+Delivery runs in Lictory too (board, ranked backlog, sprints or automatic cycles, estimates, burndown, velocity and relations), with pages, team chat and links to GitHub, GitLab and Bitbucket. The **Factory** runs coding agents on machines you connect: one agent or a crew takes a work item, the team follows it live, and a person reviews the pull request.`,
         bestFor:
-          "Software teams whose problem with Jira is unclear requirements and untraceable sign-off, not ticket tracking.",
+          "Software teams that want to agree on requirements before work starts, and want coding agents to do part of that work under their control.",
         considerations:
-          "No Gantt charts, time tracking, custom fields or portfolio planning, by design. No Jira importer, no hosted cloud, and single sign-on through OpenID Connect only (no SAML or SCIM).",
+          "No Gantt charts, time tracking, custom fields or portfolio planning, by design. No Jira importer, no hosted cloud, and single sign-on through OpenID Connect only (no SAML or SCIM). Coding agents need a machine you provide.",
       },
       {
         product: "plane",
@@ -150,10 +150,10 @@ Also check what the open-source edition contains. Plane and OpenProject sell edi
       {
         question: "Can I keep Jira and still use Lictory?",
         answer:
-          "Not for the same work. Lictory runs delivery itself and does not connect to Jira, so one system owns the work.",
+          "Not for the same planning: Lictory runs delivery itself and does not connect to Jira. You can keep Jira and use only Lictory’s Factory for coding agents, with their tasks in Lictory.",
       },
     ],
-    updated: "2026-12-07",
+    updated: "2026-12-26",
   },
   {
     path: "/self-hosted-jira-alternative",
@@ -231,9 +231,10 @@ Atlassian's path forward is Jira Cloud. If your data has to stay on servers you 
 - **Memory:** 2 GB minimum, 4 GB recommended.
 - **Disk:** 10 GB free (20 GB recommended), plus your data.
 - **Network:** ports 80 and 443 and a DNS name for the server; certificates are issued automatically, or you put Lictory behind your own reverse proxy.
+- **For coding agents, optional:** another computer with Docker. Start with two cores, 4 GB of memory and 20 GB of free disk for one task at a time.
 - **Install:** \`curl -fsSL https://raw.githubusercontent.com/chricarp/lictory/main/deploy/get.sh | sudo sh\`, then \`sudo lictory install\`.
 
-Releases are checked against their published digests before anything runs. Backups, restores, upgrades and rollbacks are commands of the same tool. Data leaves the server only for the services you connect: your AI provider (none, if the model runs on your own servers) and email. See the [installation guide](https://docs.lictory.com/self-hosting/install).`,
+Releases are checked against their published digests before anything runs. Backups, restores, upgrades and rollbacks are commands of the same tool. Data leaves the server only for the services you connect: your AI provider (none, if the model runs on your own servers), your code host and email. A coding agent’s container can reach the public internet unless you allow only named hosts. See the [installation guide](https://docs.lictory.com/self-hosting/install).`,
       },
       {
         id: "moving",
@@ -261,10 +262,10 @@ Releases are checked against their published digests before anything runs. Backu
       {
         question: "Does Lictory need Kubernetes?",
         answer:
-          "No. An installation is one Linux server with Docker Compose. Any compatible PostgreSQL, including managed services, can replace the bundled database.",
+          "No. An installation is one Linux server with Docker Compose. Machines for coding agents are separate computers with Docker, and only the Factory needs them. Any compatible PostgreSQL, including managed services, can replace the bundled database.",
       },
     ],
-    updated: "2026-12-07",
+    updated: "2026-12-26",
   },
   {
     path: "/best-requirements-management-tools",
@@ -289,7 +290,7 @@ The tools fall into four groups:
         product: "lictory",
         summary: `Lictory treats a requirement like a code change. Specifications change on branches and are reviewed through pull requests; every accepted change is an immutable revision; discussions attach to the exact text; approvals belong to a revision and go stale when it changes materially; readiness checks show when work can start.
 
-Approved specifications become delivery work in Lictory, each item linked to the revision it came from.`,
+Approved specifications become delivery work in Lictory, each item linked to the revision it came from. People build it, or coding agents on machines you connect.`,
         bestFor:
           "Software product teams that need product, engineering and QA to agree on requirements before development.",
         considerations:
@@ -404,10 +405,10 @@ Lictory brings that discipline in the form software teams know from code review:
       {
         question: "Can I use Lictory without changing my tracker?",
         answer:
-          "No. Lictory runs delivery itself, with boards, backlog, sprints and cycles, and does not connect to Jira, Linear or other trackers. One system owns the work.",
+          "Not for requirements. Lictory runs delivery itself, with boards, backlog, sprints and cycles, and does not connect to Jira, Linear or other trackers. Only the Factory, for coding agents, can be used beside another tracker.",
       },
     ],
-    updated: "2026-11-28",
+    updated: "2026-12-26",
   },
 ];
 

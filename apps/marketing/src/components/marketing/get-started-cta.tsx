@@ -97,8 +97,8 @@ export function RepositoryCta({
 }
 
 /**
- * Under the trial button: what the trial needs (Lictory always runs with a
- * model), then the step after it, the server installation guide.
+ * Under the trial button: what the trial needs, then the step after it, the
+ * server installation guide.
  */
 export function InstallServerLink({
   placement,
@@ -111,8 +111,7 @@ export function InstallServerLink({
 }) {
   return (
     <p className={className}>
-      Needs Docker. Factory agents use their own models. Work &amp; Spaces needs
-      an installation model.
+      One command on your computer. Needs Docker and access to a language model.
       <br />
       Ready for your team?{" "}
       <TrackedLink

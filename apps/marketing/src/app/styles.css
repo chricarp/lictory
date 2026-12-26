@@ -585,8 +585,16 @@ html {
   gap: 16px;
   margin-top: 56px;
 }
-.module-parts {
-  grid-template-columns: repeat(4, minmax(0, 1fr));
+.module-connects {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+}
+.module-parts .module-card h3 {
+  font-size: 24px;
+}
+.module-alone {
+  padding-top: 16px;
+  color: var(--muted-foreground) !important;
+  font-size: 14px !important;
 }
 .module-subhead {
   margin-top: 48px;
@@ -734,17 +742,10 @@ html {
 .mv-check svg.lucide {
   color: var(--positive);
 }
-.module-vignette > .mv-ready {
-  justify-self: start;
-  min-height: 26px;
-  border-radius: 999px;
-  background: color-mix(in srgb, var(--positive) 12%, var(--card));
-  box-shadow: inset 0 0 0 1px
-    color-mix(in srgb, var(--positive) 26%, transparent);
-  color: var(--positive);
-  font-weight: 500;
+.module-vignette > .mv-agent-row[data-depth="1"] {
+  margin-left: 18px;
 }
-.mv-runner .mv-status {
+:is(.mv-agent-row, .mv-check) .mv-status {
   margin-left: auto;
 }
 .mv-status {
@@ -772,30 +773,6 @@ html {
   background: transparent;
   box-shadow: none;
   padding-inline: 0;
-}
-.module-vignette > .mv-tree {
-  position: relative;
-  min-height: 28px;
-}
-.module-vignette > .mv-tree[data-depth="1"] {
-  margin-left: 18px;
-}
-.module-vignette > .mv-tree[data-active] {
-  color: var(--foreground);
-  font-weight: 500;
-}
-.mv-caret {
-  width: 2px;
-  height: 14px;
-  border-radius: 1px;
-  background: var(--lane-eng);
-}
-.mv-caret[data-tone="b"] {
-  margin-left: -2px;
-  background: var(--lane-mcp);
-}
-.mv-caret[data-tone="a"] {
-  margin-left: auto;
 }
 .mv-litto {
   display: grid;
@@ -939,20 +916,95 @@ html {
   background: var(--lane-eng);
 }
 
-/* Agents: the runners scene under its copy, then the autonomy levels beside
-   theirs. */
-.runners-scene,
-.branches-scene {
+/* The Factory: a picture of the Workspace, the ways of working and the
+   autonomy levels beside their copy, then agents with other jobs. */
+.branches-scene,
+.workspace-shot {
   margin-top: 56px;
 }
-.runners-copy {
+.product-picture {
+  display: block;
+}
+.product-picture img {
+  display: block;
+  width: 100%;
+  height: auto;
+}
+.dark .product-picture[data-theme-only="light"],
+html:not(.dark) .product-picture[data-theme-only="dark"] {
+  display: none;
+}
+/* A light picture on the dark page: dimmed, so it does not glare. */
+.dark .product-picture[data-theme-only="any"] img {
+  filter: brightness(0.86);
+}
+.workspace-shot .product-picture {
+  overflow: hidden;
+  border: 1px solid var(--border);
+  border-radius: 22px;
+  box-shadow: 0 24px 64px -32px rgb(17 18 20 / 0.28);
+}
+.workspace-shot figcaption {
+  margin-top: 16px;
+  color: var(--muted-foreground);
+  font-size: 13px;
+  line-height: 20px;
+}
+.workspace-shot figcaption a {
+  color: var(--secondary-text);
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+.agents-copy {
   margin-top: 96px;
+  scroll-margin-top: 104px;
 }
-.runners-copy p {
-  max-width: 40rem;
+.agents-copy p {
+  max-width: 44rem;
 }
-.runners-copy + .runners-scene {
+.agents-copy + .job-grid {
   margin-top: 32px;
+}
+.ways {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+  padding: 8px;
+  border-radius: 26px;
+  background: var(--muted);
+  box-shadow: inset 0 0 0 1px var(--hairline);
+}
+.ways li {
+  padding: 20px;
+  border-radius: 18px;
+  background: var(--card);
+  box-shadow: 0 0 0 1px var(--hairline);
+}
+.marketing-site .ways svg.lucide {
+  width: 20px;
+  height: 20px;
+  color: var(--brand);
+}
+.ways p {
+  margin-top: 4px;
+  color: var(--secondary-text);
+  font-size: 14px;
+  line-height: 22px;
+}
+.ways .ways-name {
+  margin-top: 14px;
+  color: var(--foreground);
+  font-size: 16px;
+  font-weight: 600;
+}
+.factory-shots .product-picture {
+  overflow: hidden;
+  margin: -32px -32px 28px;
+  border-bottom: 1px solid var(--border);
+  border-radius: 21px 21px 0 0;
+}
+.factory-shots + .factory-facts {
+  margin-block: 56px 0;
 }
 .review-stage + .delivery-options {
   margin-top: 96px;
@@ -1541,15 +1593,23 @@ html {
   .hero-scene,
   .branches-scene,
   .review-scene,
-  .runners-scene,
   .agents-scene,
   .models-scene,
   .spaces-editor-scene {
     margin-inline: -16px;
   }
   .branches-scene,
-  .runners-scene {
+  .workspace-shot {
     margin-top: 32px;
+  }
+  .workspace-shot .product-picture {
+    border-radius: 16px;
+  }
+  .ways {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .factory-shots .product-picture {
+    margin: -24px -24px 24px;
   }
   .spaces-editor-scene {
     margin-top: 32px;
@@ -1633,7 +1693,7 @@ html {
     padding: 24px;
   }
   .factory-detail,
-  .runners-copy {
+  .agents-copy {
     margin-top: 64px;
   }
   .factory-detail-copy h3 {

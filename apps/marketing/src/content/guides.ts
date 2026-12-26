@@ -281,7 +281,7 @@ Not zero meetings: meetings only for the questions that need one.`,
     description:
       "How to run coding agents such as Claude Code or Codex on machines your team controls: isolation, credentials, accountable owners, approvals and proof that the work is done.",
     published: "2026-11-24",
-    updated: "2026-12-07",
+    updated: "2026-12-26",
     body: `Coding agents (Claude Code, Codex, GitHub Copilot, OpenCode and Pi) can now implement a well-described task, run the tests and open a pull request. Most teams start on one developer’s laptop, with that developer’s credentials. That stops working when several agents run at once, on shared work, for a team that answers for what they changed.
 
 A **machine** is a computer your team controls that executes agent sessions for the team: a build server, a VPS, a spare laptop, a Mac mini. Here is what to get right before you leave agents running on one.
@@ -289,7 +289,7 @@ A **machine** is a computer your team controls that executes agent sessions for 
 ## Why run agents on your own machines
 
 - **Your code and your network.** The agent works next to your repositories, package mirrors and internal services, behind your firewall.
-- **Your choice of harness and model.** A machine can offer several agents; the team picks one per task.
+- **Your choice of tool and model.** A machine can run several coding tools; the team picks an agent and a model per task.
 - **Capacity you can see.** A machine has a fixed number of slots. Work queues instead of spawning without limit.
 - **Shared, not personal.** A team session keeps running when the person who started it closes their laptop.
 
@@ -299,18 +299,31 @@ A machine should **connect out** to the system that assigns work (over HTTPS, lo
 
 Assignments should be **leases** renewed with each heartbeat. A machine that disappears loses its session, which returns to the queue instead of staying “running” forever.
 
-## Isolate every session
+## Isolate every attempt
 
-Give each session its **own git worktree**, so two agents never edit the same files and a failed session leaves nothing behind. For untrusted or experimental work, run the harness in a **container** and let a project require it.
+Give each attempt its **own container** with its own copy of the code, so a failed one leaves nothing behind. Run it without root and without the Docker socket, and close your private network to it. Agents that try the same task at once need separate **git worktrees**, or they edit the same files.
 
-## Issue credentials, do not store them
+A container is not a virtual machine: it shares the computer’s kernel. Use a machine you can dedicate to agents, and restrict which hosts it can reach when the code matters.
+
+## Keep credentials away from the agent
 
 The most common mistake is giving an agent a long-lived personal access token. Instead:
 
-1. Issue a **short-lived token per session**, scoped to the one repository it works on.
+1. Let the **machine check out and push the code** from outside the container, so the agent never holds git credentials.
 2. Bind the session’s access to the **agent’s identity**, not to a shared service account.
-3. Keep **model API keys on the server** where possible, and send model calls through it, so a compromised machine leaks nothing reusable.
-4. Never paste secrets into prompts, issues or chat messages an agent will read.
+3. Keep **model API keys on the server** and send model calls through it. Give the agent a temporary key.
+4. Remember that a **coding plan’s sign-in** has to be on the machine, where the tool can read it. For code you do not trust, use an API key instead.
+5. Never paste secrets into prompts, issues or chat messages an agent will read.
+
+## Use more than one agent when it helps
+
+A second agent is useful in three ways. It can take a separate part of the task, review the first agent’s change, or solve the same task differently so you can compare. Keep one **lead** that puts the work together, and one change for people to review. More agents cost more, even when they finish sooner.
+
+## Watch, steer and limit
+
+- Make the conversation, the files and the changes **visible to the team** while the agent works, not only to the person who started it.
+- Let people **correct the agent early**. A sentence after two minutes is cheaper than a rejected pull request.
+- Set a **budget per day or month**, so an agent that goes in circles stops by itself.
 
 ## Give every agent an accountable person
 
@@ -344,19 +357,26 @@ When every check passes, the item moves to done and records which version of the
 ## A checklist before you leave agents running
 
 1. The machine connects out only and holds leases with heartbeats.
-2. Every session works in its own worktree, in a container where required.
-3. Credentials are short-lived, per session and per repository.
+2. Every attempt runs in its own container, without root or the Docker socket.
+3. Git credentials and model keys stay outside the container.
 4. Every agent has an owner and a scope, and its actions are audited via that person.
 5. Agents take instructions only from the work item, its specification and the person who started them.
 6. Agents claim only work that is ready to start.
 7. The project’s autonomy level is written down and visible on the pull requests it governs.
 8. Done is decided by checks, not by the agent’s report.
+9. Spending has a limit, and somebody sees the total.
 
 ## How Lictory runs agents
 
-The Factory works on its own or with Work & Spaces. From Machines, connect a Linux machine to your server. It takes work over HTTPS and runs each attempt in a separate container. Git credentials stay outside the container. With a model connection that uses an API key, the agent receives a temporary gateway key for its attempt.
+The **Factory** is the part of Lictory that runs coding agents. It works on its own or with Work & Spaces.
 
-Each task is a work item. Its Activity tab holds the conversation, where people steer the agent, answer its questions and approve its requests; its Changes tab holds the diff, where they send lines back to the agent or merge. Agents claim only items the readiness policy allows to start, and items reach done through the Definition of Done. Each project chooses Assist, Build or Autopilot; specification approvals always stay with people.`,
+- **Machines.** Connect a Linux server, or a Mac, Windows or Linux computer with Docker. It connects out over HTTPS and runs each attempt in its own container. If it stops, another machine continues from the last checkpoint.
+- **A crew.** Give a task to one agent, or to a lead with up to eight others. They split the work, review each other or solve it several times.
+- **The Workspace.** Every task has a live view with each agent’s conversation, the files, the changes and a terminal. The project’s members can open it and write to the agent. The terminal needs a permission of its own.
+- **Review.** The result is a pull request on your code host. Read it beside what was asked, comment on lines to send it back, or merge.
+- **Spend.** See the cost by task, person, agent and model, and set daily or monthly budgets.
+
+Each project chooses Assist, Build or Autopilot. Approving a specification always stays with people. The [machines documentation](https://docs.lictory.com/factory/machines) lists what a container can reach and what a coding tool can read.`,
   },
 ];
 

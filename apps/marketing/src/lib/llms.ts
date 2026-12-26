@@ -5,16 +5,18 @@ import {
   agentFacts,
   agentJobs,
   autonomyLevels,
+  codingTools,
   comparisonCellText,
   comparisonProducts,
   comparisonRows,
+  factoryFacts,
   faqs,
-  harnesses,
   loopStages,
   roleTemplates,
   modules,
   stackRows,
   trustPrinciples,
+  waysOfWorking,
 } from "@lictory/marketing/components/landing/content";
 import {
   comparisonMarkdown,
@@ -61,7 +63,7 @@ function moduleLines(group: "part" | "connects") {
     .filter((module) => module.group === group)
     .map(
       (module) =>
-        `- **${module.name}**: ${module.summary} ${module.features.join(". ")}.`,
+        `- **${module.name}**: ${module.summary} ${module.features.join(". ")}.${module.alone ? ` ${module.alone}` : ""}`,
     )
     .join("\n");
 }
@@ -79,9 +81,11 @@ ${loopStages
 
 ## Work & Spaces and the Factory
 
+An organization turns on either part or both, and can change that later without losing anything.
+
 ${moduleLines("part")}
 
-On the same work item:
+In both:
 
 ${moduleLines("connects")}
 
@@ -127,13 +131,24 @@ Each run of a responsibility is an ordinary agent session, attributed to the res
 - **Responsibility**: a standing task an agent's owner gives it, run on a schedule or when an event happens (an issue opened, checks failing, a message posted).
 - **Agent memory**: short notes an agent keeps for its future sessions, private to its owner and administrators; information, never instructions.
 - **Connector**: a remote MCP server an organization connects once and gives to chosen agents that work in Lictory, tool by tool.
-- **Agent session**: one run of an agent on one task, with a status, an event log and a thread to steer it.
-- **Machine**: a computer running lictory-machine that executes agent sessions in isolated containers, connecting out over HTTPS.
+- **Session**: one run of an agent, or of a lead with its crew, on one task, with a status, a conversation and a record of what it did.
+- **Lead and crew**: the agent a task is given to, and up to eight agents that work on it with the lead in the same session.
+- **Solution**: one agent's finished change when several try the same task; the lead picks one and a person can pick another.
+- **Workspace**: the live view of a running task inside its page, with each agent's conversation, the files, the changes and a terminal. It is built on the open source T3 Code.
+- **Machine**: a computer an organization or a person connects to run coding agents in containers. It connects out over HTTPS.
 - **Definition of Done**: a project's delivery checks (linked pull request merged, required checks passed) that move an item to done.
 
 ## The factory
 
-A machine runs coding agents in isolated containers and connects out to Lictory. The Factory can run ${harnesses.join(", ")} and other coding tools. A person can steer the agent on the work item, answer questions and review the diff.
+A person gives an agent a task in their own words, with files and links to work items and pages, and chooses the agent, the model and how to work:
+
+${waysOfWorking.map((way) => `- **${way.name}.** ${way.body}`).join("\n")}
+
+Coding tools: ${codingTools.join(", ")}. The result is a pull request on the code host. A person reviews it beside what was asked, and merges it or sends it back with comments on lines.
+
+${factoryFacts.map((fact) => `- **${fact.title}.** ${fact.body}`).join("\n")}
+
+Everyone in the project can open the Workspace and write to the agent. The terminal needs a permission of its own.
 
 Each project chooses an autonomy policy:
 
@@ -153,7 +168,7 @@ Lictory Spaces keeps runbooks, architecture notes and handbooks in spaces of nes
 
 ## Lictory Intelligence
 
-Lictory Intelligence is the models, the organization, project and team context, agents' memory and Litto, the conversational assistant. An instance administrator connects one AI provider, cloud or self-hosted, when Lictory is set up; every organization uses it. Litto finds missing information, contradictions, ambiguity and edge cases, and proposes acceptance criteria, rewrites and delivery decomposition. Its output is always a proposal: people decide, and it never silently rewrites, resolves, approves or publishes.`;
+Lictory Intelligence is the models, the organization, project and team context, agents' memory and Litto, the conversational assistant. An administrator connects one AI provider, cloud or self-hosted, for the installation; an organization can use its own provider key instead. Litto finds missing information, contradictions, ambiguity and edge cases, and proposes acceptance criteria, rewrites and delivery decomposition. Its output is always a proposal: people decide, and it never silently rewrites, resolves, approves or publishes.`;
 
 function comparison() {
   const header = `| Capability | ${comparisonProducts.map((p) => p.label).join(" | ")} |`;

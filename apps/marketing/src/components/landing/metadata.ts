@@ -22,9 +22,9 @@ export const landingMetadata: Metadata = {
   robots: indexableRobots,
   keywords: [
     "AI agents for software teams",
-    "AI employees",
     "self-hosted AI agents",
     "coding agents",
+    "multi-agent coding",
     "software factory",
     "specification review",
     "open-source Jira alternative",

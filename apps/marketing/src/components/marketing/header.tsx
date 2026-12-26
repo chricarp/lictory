@@ -24,8 +24,8 @@ export function MarketingHeader({
 }) {
   const links = [
     ["Product", `${sections}#product`],
+    ["Factory", `${sections}#factory`],
     ["How it works", `${sections}#how-it-works`],
-    ["Agents", `${sections}#agents`],
     ["Self-hosted", `${sections}#self-hosted`],
     ["Guides", "/guides"],
     [downloadLabel, downloadPath],

@@ -61,8 +61,9 @@ export default function DownloadPage() {
 
       <Section id="desktop" title="Desktop app">
         <Lead>
-          Your Lictory servers in one window, with native notifications and{" "}
-          <code>lictory://</code> links.{" "}
+          Your team’s Lictory in a window of its own, with native notifications
+          and <code>lictory://</code> links. If you use several servers, switch
+          between them from the <strong>Servers</strong> menu.{" "}
           <a href={desktopDocsUrl} className={textLink}>
             Install and connect it
           </a>
@@ -124,7 +125,7 @@ export default function DownloadPage() {
               "@id": absoluteUrl(`${downloadPath}#desktop-app`),
               name: "Lictory desktop app",
               description:
-                "The Lictory desktop app: your team’s Lictory servers in one window, with native notifications, a badge and lictory:// links.",
+                "The Lictory desktop app: your team’s Lictory in a window of its own, with native notifications, a badge and lictory:// links.",
               applicationCategory: "BusinessApplication",
               operatingSystem: "macOS, Windows, Linux",
               downloadUrl: desktopDownloads

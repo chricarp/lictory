@@ -20,10 +20,10 @@ const footerLinkClass = "hover:text-foreground";
 
 /** The landing page's sections, in reading order. */
 const homeSections = [
-  ["Why one system", "compare"],
   ["Product", "product"],
+  ["Factory", "factory"],
   ["How it works", "how-it-works"],
-  ["Agents", "agents"],
+  ["Why one system", "compare"],
   ["Specifications", "specifications"],
   ["Spaces", "spaces"],
   ["Trust", "trust"],

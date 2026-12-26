@@ -40,7 +40,7 @@ export const siteDescription =
 /** A self-contained summary that still makes sense when quoted on its own. */
 export const siteSummary =
   siteTagline +
-  " Use Work & Spaces to agree on a specification and plan delivery. Use the Factory to run coding agents on your own machines. Use both to follow one work item from the first idea to a merged change on GitHub, GitLab or Bitbucket. People approve specifications. Autopilot merges code only when the project allows it and every required check passes. " +
+  " It has two parts, used alone or together. Work & Spaces is for specifications, planning and documentation. The Factory gives tasks to one coding agent or a crew, in containers on machines you connect, with a live Workspace where the team can follow and steer them. With both, one work item goes from the first idea to a merged change on GitHub, GitLab or Bitbucket. People approve specifications. Lictory merges code by itself only when the project allows it and every required check passes. " +
   `${openSource.summary} ${openSource.detail}`;
 
 /** Browser chrome colors: the page's paper and ink backgrounds. */
@@ -112,7 +112,8 @@ export const publicPages: readonly PublicPage[] = [
   {
     path: "/download",
     title: "Download Lictory",
-    description: "The Lictory desktop app for macOS, Windows and Linux.",
+    description:
+      "The Lictory desktop app for macOS, Windows and Linux. It opens your team’s own Lictory server.",
     changeFrequency: "monthly",
     priority: 0.8,
   },

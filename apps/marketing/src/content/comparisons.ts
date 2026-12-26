@@ -1,4 +1,5 @@
 import {
+  codingTools,
   comparisonCellText,
   comparisonRows,
   type ComparisonCell,
@@ -61,6 +62,25 @@ export type Comparison = {
   updated: string;
 };
 
+/**
+ * What the Factory adds to every comparison. It says nothing about the other
+ * product: `close` ends the section with what is fair to say about it.
+ */
+function factorySection(close: string) {
+  return {
+    id: "agents",
+    title: "Coding agents in the same product",
+    body: `The **Factory** is the other part of Lictory: it runs coding agents on machines you connect. Turn it on beside Work & Spaces, or use it alone.
+
+- **A crew.** A lead hands out parts of a task, has other agents review the change, or compares several solutions.
+- **A live Workspace.** The team follows each agent’s conversation, files and changes on the item’s page, and can step in. The terminal needs a permission of its own.
+- **Your tools and models.** ${codingTools.slice(0, -1).join(", ")} or ${codingTools.at(-1)}, with a provider key, a coding plan or your own model server.
+- **Limits on spend.** Daily or monthly budgets for the organization, a project or an agent.
+
+You provide the machines, and containers share the machine’s kernel: use computers you can dedicate to agents. ${close}`,
+  };
+}
+
 export const comparisons: readonly Comparison[] = [
   {
     slug: "slack-and-jira",
@@ -108,7 +128,7 @@ export const comparisons: readonly Comparison[] = [
         competitor: "partial",
       },
       {
-        feature: "Coding agents on machines you register, each with an owner",
+        feature: "Coding agents on machines you connect, each with an owner",
         lictory: "yes",
         competitor: "undocumented",
       },
@@ -153,22 +173,26 @@ Lictory is one product for the whole path: a **channel** message is **promoted**
         title: "Where they differ",
         body: `- **Decisions leave the chat.** A message or thread becomes a proposal, a decision or a discussion anchored on the specification’s text, linked back to the conversation.
 - **Requirements are reviewed like code.** Specifications change through immutable revisions with diffs; reviewers approve a specific revision, and approvals go stale when the text changes. A Jira description is edited in place.
-- **Agents are accountable members.** An agent has a name, an owner and a scope, and acts with its owner’s permissions. It claims only work the readiness policy allows to start, and asks people in its session’s thread.
+- **Agents are accountable members.** An agent has a name, an owner and a scope, and acts with its owner’s permissions. It claims only work the readiness policy allows to start, and asks a person when it needs an answer.
 - **Done is evidence.** An item is done when its Definition of Done passes: linked pull requests merged, required checks green. An agent’s report changes nothing.
 - **Knowledge in the same place.** Lictory Spaces holds runbooks and handbooks with the same reviewed history as specifications, instead of a separate wiki with its own permissions.
 - **One record.** Chat, specifications, delivery, pages and agent sessions share one permission check and one history.`,
       },
+      factorySection(
+        "Slack and Jira have agent features of their own; check where those run and which keys they hold.",
+      ),
       {
         id: "moving",
         title: "What moves and what stays",
         body: `- **Delivery moves.** Boards, backlog, sprints or cycles and estimates run in Lictory, which does not connect to Jira, so a team moves its delivery rather than running both. Lictory has no Jira importer.
+- **Or start with the Factory only.** Keep planning in Jira and give agents their tasks in Lictory. Nothing links the two.
 - **Slack can stay for a while.** A Lictory channel can be linked to a Slack channel. Each message is owned by the system it was written in, and Lictory never rewrites a Slack-authored message.
 - **Your code host stays.** GitHub, GitLab or Bitbucket stays the home of your code; Lictory links branches, pull requests and checks to work items.`,
       },
       {
         id: "cost",
         title: "Seats, integrations and where data lives",
-        body: `Slack and Jira are each licensed per user and run on their vendor’s cloud. Lictory is MIT licensed with every feature in the open-source code: you pay for the server, the machines and the model: a provider’s API, or a model server you run.
+        body: `Slack and Jira are each licensed per user and run on their vendor’s cloud. Lictory is MIT licensed with every feature in the open-source code: you pay for the server, the machines and the models: a provider’s API, a coding plan, or a model server you run.
 
 Fewer products means fewer integrations to maintain and fewer places to revoke access when someone leaves. The trade-off: you operate the server yourself. There is no Lictory cloud.`,
       },
@@ -187,7 +211,7 @@ Fewer products means fewer integrations to maintain and fewer places to revoke a
       {
         question: "Can we keep Jira and still use Lictory?",
         answer:
-          "Not for the same work. Lictory runs delivery itself and does not connect to Jira, so a project moves its delivery to Lictory: one system owns the work, from conversation to merged code.",
+          "For planning, no: Lictory runs delivery itself and does not connect to Jira. You can keep Jira and use only the Factory, and give agents their tasks in Lictory.",
       },
       {
         question: "What happens to messages in a linked Slack channel?",
@@ -200,7 +224,7 @@ Fewer products means fewer integrations to maintain and fewer places to revoke a
           "Lictory runs only on your own server; there is no Lictory cloud. Slack stores each workspace’s data in one region of its own service, the United States unless the workspace uses data residency.",
       },
     ],
-    updated: "2026-12-07",
+    updated: "2026-12-26",
   },
   {
     slug: "jira",
@@ -211,7 +235,7 @@ Fewer products means fewer integrations to maintain and fewer places to revoke a
       "Lictory compared with Jira for specification review, delivery and agents with an accountable owner, and what moving a team from Jira to Lictory means.",
     headline: "Lictory vs Jira",
     intro:
-      "Jira tracks delivery. Lictory tracks delivery too, covers the step before it (turning a rough proposal into a specification product, engineering and QA agreed on) and runs the agents that build it, each with an owner. One system owns the work, from the conversation to the merged pull request.",
+      "Jira tracks delivery. Lictory covers the step before it, where product, engineering and QA agree on a specification, tracks delivery too, and runs the coding agents that build it on your own machines. One system owns the work, from the conversation to the merged pull request.",
     verdict: {
       lictory:
         "Choose Lictory when agents do part of the work and people need to agree on what they build: traceable reviews, revision-bound approvals, readiness and agents that answer to a person, on your own server.",
@@ -249,17 +273,20 @@ Lictory does not connect to Jira and has no Jira importer: moving a team means m
 
 Lictory is not a time tracker, a capacity planner, a portfolio suite or a workflow builder.`,
       },
+      factorySection(
+        "Jira has agent features of its own; check where those run and which keys they hold.",
+      ),
       {
         id: "when-jira",
         title: "When Jira is the better fit",
-        body: `Jira is stronger if you depend on workflow schemes with validators and transition rules, Marketplace apps, Jira Service Management, built-in time tracking or portfolio planning across many teams. Then keep Jira.`,
+        body: `Jira is stronger if you depend on workflow schemes with validators and transition rules, Marketplace apps, Jira Service Management, built-in time tracking, portfolio planning across many teams or a service somebody else hosts. Then keep Jira. Lictory’s Factory works without Work & Spaces, if you want only the coding agents.`,
       },
     ],
     faqs: [
       {
         question: "Can we use Lictory and Jira together?",
         answer:
-          "Not for the same work. Lictory runs delivery itself and does not connect to Jira: specifications, boards, sprints, agents and the Definition of Done all read the same items, so one system owns them.",
+          "Not for the same planning. Lictory runs delivery itself and does not connect to Jira: specifications, boards, sprints, agents and the Definition of Done all read the same items. You can keep Jira and use only the Factory, and give agents their tasks in Lictory.",
       },
       {
         question: "Can we import our Jira projects?",
@@ -272,7 +299,7 @@ Lictory is not a time tracker, a capacity planner, a portfolio suite or a workfl
           "No. The workflow is inspired by pull requests, but the language is about proposals, revisions, reviews and approvals.",
       },
     ],
-    updated: "2026-12-07",
+    updated: "2026-12-26",
   },
   {
     slug: "linear",
@@ -283,7 +310,7 @@ Lictory is not a time tracker, a capacity planner, a portfolio suite or a workfl
       "Lictory compared with Linear for specification review, approvals, readiness, delivery and agents, and when to use each.",
     headline: "Lictory vs Linear",
     intro:
-      "Linear is a fast, opinionated issue tracker. Lictory shares its taste for simplicity and adds what Linear leaves to documents and meetings (reviewing, approving and proving a specification ready before work starts) and the agents that build it, on your own server.",
+      "Linear is a fast, opinionated issue tracker. Lictory shares its taste for simplicity and adds what Linear leaves to documents and meetings (reviewing, approving and proving a specification ready before work starts) and the coding agents that build it, on your own server and machines.",
     verdict: {
       lictory:
         "Choose Lictory when product, engineering and QA need to agree on behavior before agents and people build it, and you want revision-bound approvals, readiness checks and a self-hosted product.",
@@ -307,7 +334,7 @@ In Linear, the requirement is an issue or project description plus comments. In 
 - **Readiness checks.** Per project and versioned: by default specification written, no open blocking discussions, required reviews requested and approved on the current revision, and every child specification ready. Projects add required sections, discipline approvals or manual sign-offs.
 - **Decisions.** Durable records such as “retries reuse the original transaction ID” that outlive their thread.
 - **AI that proposes, never decides.** Lictory Intelligence finds gaps, contradictions and missing edge cases; people accept or reject what it proposes.
-- **Agents with an owner.** Agents have a role, steering and standing responsibilities, and act with their owner’s permissions. Coding agents run on machines you control.`,
+- **Agents with an owner.** Agents have a role, steering and standing responsibilities, and act with their owner’s permissions.`,
       },
       {
         id: "delivery",
@@ -316,17 +343,20 @@ In Linear, the requirement is an issue or project description plus comments. In 
 
 Delivery items record the revision they came from, agents claim only items the readiness policy allows, and an item is done when its Definition of Done passes.`,
       },
+      factorySection(
+        "Linear has agent features of its own; check where those run and which keys they hold.",
+      ),
       {
         id: "when-linear",
         title: "When Linear is the better fit",
-        body: `If your requirements are short, owned by engineers and rarely disputed, reviews and approvals may be more structure than you need. Linear’s speed, keyboard-first interface and integrations make it an excellent tracker on its own.`,
+        body: `If your requirements are short, owned by engineers and rarely disputed, reviews and approvals may be more structure than you need. Linear is also hosted for you, while Lictory needs a server you run. Linear’s speed, keyboard-first interface and integrations make it an excellent tracker on its own.`,
       },
     ],
     faqs: [
       {
         question: "Can we refine in Lictory and deliver in Linear?",
         answer:
-          "No. Lictory runs delivery itself, with boards, backlog, sprints and cycles, and does not connect to Linear. One system owns the work.",
+          "No. Lictory runs delivery itself, with boards, backlog, sprints and cycles, and does not connect to Linear. You can plan in Linear and use only Lictory’s Factory for coding agents, with their tasks in Lictory.",
       },
       {
         question: "Is Lictory as simple as Linear?",
@@ -339,7 +369,7 @@ Delivery items record the revision they came from, agents claim only items the r
           "Yes. The specification is the document, with its own revisions, discussions, approvals and readiness. No separate PRD to keep in sync.",
       },
     ],
-    updated: "2026-12-07",
+    updated: "2026-12-26",
   },
   {
     slug: "lictory-vs-plane",
@@ -350,7 +380,7 @@ Delivery items record the revision they came from, agents claim only items the r
       "Lictory and Plane are both open source and self-hostable. How they differ in licensing, editions, specification review, delivery features and Jira migration.",
     headline: "Lictory vs Plane",
     intro:
-      "Plane and Lictory are both open-source, self-hostable work management with boards, cycles and estimates. Plane is a broad project tool with paid editions for governance. Lictory is built around reviewing and approving specifications before work starts, in one MIT-licensed edition.",
+      "Plane and Lictory are both open-source, self-hostable work management with boards, cycles and estimates. Plane is a broad project tool with paid editions for governance. Lictory is built around two things: approving a specification before work starts, and running the coding agents that build it. It has one MIT-licensed edition.",
     verdict: {
       lictory:
         "Choose Lictory when agents do part of the work and people must agree on what they build: reviewed specifications, revision-bound approvals and proven readiness. MIT licensed, no paid tier.",
@@ -427,6 +457,9 @@ Delivery items record the revision they came from, agents claim only items the r
 
 Lictory is narrower on purpose. Its core is the step before delivery: a **specification** changes through immutable **revisions**, reviewers comment on the **exact text**, suggested wording is **accepted or rejected**, **approvals belong to the revision**, and **readiness checks** prove the work can start. Delivery has boards, backlog, sprints, cycles and estimates, without Gantt charts or time tracking.`,
       },
+      factorySection(
+        "Plane documents an MCP server, so agents you run elsewhere can work with its items.",
+      ),
       {
         id: "editions",
         title: "Open source, editions and what costs money",
@@ -442,7 +475,7 @@ If you modify the code, MIT does not require you to publish changes; AGPL-3.0 ha
         title: "Self-hosting",
         body: `Plane supports Docker Compose, Kubernetes with Helm, Podman and one-click platforms such as Coolify and Portainer, and offers air-gapped deployments.
 
-Lictory runs on **one Linux server with Docker Compose**. The \`lictory\` command installs a release, checks the server, takes backups, upgrades and rolls back. PostgreSQL runs in a container by default, or on your own or a managed server. Lictory is only self-hosted: if you want a vendor to run it, Plane Cloud is the closer fit.`,
+Lictory runs on **one Linux server with Docker Compose**. Coding agents run on other computers you connect. The \`lictory\` command installs a release, checks the server, takes backups, upgrades and rolls back. PostgreSQL runs in a container by default, or on your own or a managed server. Lictory is only self-hosted: if you want a vendor to run it, Plane Cloud is the closer fit.`,
       },
       {
         id: "migration",
@@ -479,7 +512,7 @@ Lictory has **no Jira importer** and does not connect to Jira. A team moving to 
           "Into Plane, yes: its Jira importer is available on Plane Cloud and the Commercial Edition. Lictory has no Jira importer; teams start new work in Lictory.",
       },
     ],
-    updated: "2026-12-07",
+    updated: "2026-12-26",
   },
   {
     slug: "lictory-vs-openproject",
@@ -490,7 +523,7 @@ Lictory has **no Jira importer** and does not connect to Jira. A team moving to 
       "Lictory and OpenProject are both open source and self-hosted. How they compare on licensing, editions, document review, Gantt and time tracking, delivery and Jira migration.",
     headline: "Lictory vs OpenProject",
     intro:
-      "OpenProject is a mature open-source suite for classic, agile and hybrid projects: Gantt charts, time and cost tracking, wikis, meetings and portfolios. Lictory covers far less ground and goes deeper on one thing: getting a software specification reviewed, approved and proven ready before delivery starts.",
+      "OpenProject is a mature open-source suite for classic, agile and hybrid projects: Gantt charts, time and cost tracking, wikis, meetings and portfolios. Lictory covers far less ground and goes deeper on two things: getting a software specification approved and ready before delivery starts, and running the coding agents that build it.",
     verdict: {
       lictory:
         "Choose Lictory when your software team and its agents need to agree on what to build: reviews on the exact text, revision-bound approvals and provable readiness, with delivery and agents in the same product.",
@@ -529,6 +562,7 @@ Lictory has **no Jira importer** and does not connect to Jira. A team moving to 
         feature: "Time tracking, costs and budgets",
         lictory: "no",
         competitor: "yes",
+        note: "Lictory: budgets only for what AI models and agents spend.",
       },
       {
         feature: "Portfolio management",
@@ -574,12 +608,15 @@ Lictory is built for software teams and focuses on the requirements. A specifica
 
 In Lictory, the review workflow is the product. Every change is a numbered revision. When Engineering approved revision 12 and the text is now revision 14, Engineering's approval needs another review. A blocking discussion keeps the specification from being ready until resolved, and resolving never deletes history.`,
       },
+      factorySection(
+        "This page does not cover agents you connect to OpenProject through its API.",
+      ),
       {
         id: "scope",
         title: "Scope: a suite or a focused tool",
         body: `OpenProject suits organizations that plan schedules, track hours and costs, or run projects outside software.
 
-Lictory has no Gantt charts, time tracking, budgets, capacity planning or portfolio management, and will not grow into them. If you need those, choose OpenProject; Lictory is for software teams who want delivery essentials with Linear-like simplicity.`,
+Lictory has no Gantt charts, time tracking, project budgets, capacity planning or portfolio management, and will not grow into them. If you need those, choose OpenProject; Lictory is for software teams who want delivery essentials with Linear-like simplicity.`,
       },
       {
         id: "editions",
@@ -604,7 +641,7 @@ Lictory is **MIT licensed** with a single edition. It is only self-hosted, on on
       {
         question: "Does Lictory have Gantt charts or time tracking?",
         answer:
-          "No. Lictory deliberately has no Gantt charts, time tracking, budgets or portfolio management. OpenProject covers all of these.",
+          "No. Lictory deliberately has no Gantt charts, time tracking, project budgets or portfolio management. Its budgets limit what AI models and agents spend. OpenProject covers all of these.",
       },
       {
         question: "Are both free to self-host?",
@@ -617,7 +654,7 @@ Lictory is **MIT licensed** with a single edition. It is only self-hosted, on on
           "OpenProject has a beta migrator for Jira Data Center. Lictory has no Jira importer; teams start new work in Lictory.",
       },
     ],
-    updated: "2026-12-07",
+    updated: "2026-12-26",
   },
   {
     slug: "lictory-vs-taiga",
@@ -628,7 +665,7 @@ Lictory is **MIT licensed** with a single edition. It is only self-hosted, on on
       "Lictory and Taiga are both open source and self-hostable agile tools. How they compare on licensing, hosting, Scrum and Kanban, requirements review and Jira migration.",
     headline: "Lictory vs Taiga",
     intro:
-      "Taiga is a long-standing open-source agile tool with Scrum, Kanban, epics and a wiki. Lictory covers the same everyday delivery and adds what Taiga leaves to story descriptions and comments: reviewing, approving and proving a specification ready.",
+      "Taiga is a long-standing open-source agile tool with Scrum, Kanban, epics and a wiki. Lictory covers the same everyday delivery and adds what Taiga leaves to story descriptions and comments: reviewing, approving and proving a specification ready, and coding agents that build it on your own machines.",
     verdict: {
       lictory:
         "Choose Lictory when user stories are not enough: product, engineering and QA review the exact text, approve a specific revision and see readiness as evidence before people or agents build it.",
@@ -704,6 +741,9 @@ Lictory covers similar delivery ground (board, ranked backlog, sprints or automa
 
 In Lictory, the specification is reviewed like code. Engineering, QA, Security and other disciplines review it; their discussions attach to the sentence and can block readiness; approvals name their revision and go stale when it changes materially. Conclusions become durable **decisions** instead of staying buried in a thread.`,
       },
+      factorySection(
+        "This page does not cover agents you connect to Taiga through its API.",
+      ),
       {
         id: "project-status",
         title: "Licensing, hosting and project status",
@@ -744,7 +784,7 @@ Lictory is **MIT licensed**, only self-hosted on one Linux server with Docker Co
           "Taiga's importer supports Jira up to release 8.5. Lictory has no Jira importer; teams start new work in Lictory.",
       },
     ],
-    updated: "2026-12-07",
+    updated: "2026-12-26",
   },
 ];
 

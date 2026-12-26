@@ -3,8 +3,9 @@ import type { ReactNode } from "react";
 import { ArrowUpRight } from "lucide-react";
 
 import {
+  codingTools,
+  factoryFacts,
   faqs,
-  harnesses,
   heroLead,
   heroTitle,
   roleTemplates,
@@ -16,7 +17,14 @@ import {
   LoopDiagram,
   ModuleGrid,
   StackComparison,
+  WaysOfWorking,
 } from "@lictory/marketing/components/landing/factory-sections";
+import {
+  ProductPicture,
+  crewPicture,
+  startPicture,
+  workspacePictures,
+} from "@lictory/marketing/components/landing/product-picture";
 import { StructuredData } from "@lictory/marketing/components/landing/structured-data";
 import { MarketingFooter } from "@lictory/marketing/components/marketing/chrome";
 import { MarketingHeader } from "@lictory/marketing/components/marketing/header";
@@ -28,7 +36,6 @@ import {
 import { FactoryScene } from "@lictory/marketing/components/landing/scenes/factory-scene";
 import { BranchesScene } from "@lictory/marketing/components/landing/scenes/branches-scene";
 import { ReviewScene } from "@lictory/marketing/components/landing/scenes/review-scene";
-import { RunnersScene } from "@lictory/marketing/components/landing/scenes/runners-scene";
 import { AgentsScene } from "@lictory/marketing/components/landing/scenes/agents-scene";
 import { ModelsScene } from "@lictory/marketing/components/landing/scenes/models-scene";
 import { SpacesEditorScene } from "@lictory/marketing/components/landing/scenes/spaces-editor-scene";
@@ -38,10 +45,7 @@ import {
 } from "@lictory/marketing/components/landing/scenes/delivery-scenes";
 import { openSource } from "@lictory/marketing/lib/open-source";
 import { TrackedLink } from "@lictory/marketing/components/marketing/tracked-link";
-import {
-  machineDocsUrl,
-  downloadPath,
-} from "@lictory/marketing/lib/get-started";
+import { crewDocsUrl, downloadPath } from "@lictory/marketing/lib/get-started";
 
 export function Landing() {
   return (
@@ -50,9 +54,9 @@ export function Landing() {
       <main id="main-content">
         <Hero />
         <Product />
-        <Comparison />
+        <Factory />
         <Loop />
-        <Agents />
+        <Comparison />
         <Specifications />
         <Spaces />
         <Trust />
@@ -154,9 +158,9 @@ function Product() {
         label="Product"
         title="Start with either part. Add the other anytime."
       >
-        Work &amp; Spaces brings discussions, specifications and planning
-        together. The Factory runs coding agents. Turn on both and review the
-        diff beside the requirements, with the same projects and people.
+        One app with two parts. Use Work &amp; Spaces to agree and plan, or the
+        Factory to put coding agents to work. With both, agents build the
+        specification your team approved.
       </SectionHeading>
       <ModuleGrid />
     </section>
@@ -172,7 +176,7 @@ function Loop() {
     >
       <SectionHeading
         id="how-it-works"
-        label="The software factory"
+        label="Both together"
         title="One loop, with a person at every gate"
       >
         Agents do the work inside each stage. A person, or evidence, moves it to
@@ -183,37 +187,73 @@ function Loop() {
   );
 }
 
-/** Agents with a job, the machines coding agents work on, and autonomy. */
-function Agents() {
+/** The Factory: a task, its crew, the Workspace, the rules and other jobs. */
+function Factory() {
   return (
     <section
-      id="agents"
-      aria-labelledby="agents-title"
+      id="factory"
+      aria-labelledby="factory-title"
       className="section site-width"
     >
       <SectionHeading
-        id="agents"
-        label="Agents"
-        title="Hire agents for real jobs"
+        id="factory"
+        label="Factory"
+        title="Give the task to a crew. Watch it work."
       >
-        Start from a role: {roleTemplates.slice(0, -1).join(", ")} or{" "}
-        {roleTemplates.at(-1)}. Each comes with steering and standing
-        responsibilities you can change, and answers to the person who hired it.
+        Follow every agent in the live Workspace of the task: its conversation,
+        files, changes and terminal. Everyone in the project can open it and
+        tell an agent what to do differently.
       </SectionHeading>
-      <AgentJobs />
+      <figure className="workspace-shot">
+        <ProductPicture pictures={workspacePictures} />
+        <figcaption>
+          The sample project, with a scripted model. The Workspace is built on
+          the open source{" "}
+          <a href="https://github.com/pingdotgg/t3code">T3 Code</a>.
+        </figcaption>
+      </figure>
 
-      <div className="factory-detail-copy runners-copy">
-        <h3>Coding agents on machines you control</h3>
-        <p>
-          Connect a machine from Lictory. Each attempt runs in its own
-          container. Choose a tool such as {harnesses.join(" or ")}. If the
-          machine goes offline, another can pick up from the last checkpoint.{" "}
-          <a href={machineDocsUrl} className="section-intro-link">
-            Connect a machine
-          </a>
-        </p>
+      <div className="factory-detail">
+        <div className="factory-detail-copy">
+          <h3>Choose how they work</h3>
+          <p>
+            Pick a lead, then add agents to its crew.{" "}
+            <a href={crewDocsUrl} className="section-intro-link">
+              Agents working together
+            </a>
+          </p>
+        </div>
+        <WaysOfWorking />
       </div>
-      <RunnersScene />
+
+      <div className="delivery-options factory-shots">
+        <article>
+          <ProductPicture pictures={startPicture} />
+          <h3>Say it in your words</h3>
+          <p>
+            Add files, and point to work items and pages with #. Keep the
+            agent’s model or choose another for this task. Agents work with{" "}
+            {codingTools.slice(0, -1).join(", ")} or {codingTools.at(-1)}.
+          </p>
+        </article>
+        <article>
+          <ProductPicture pictures={crewPicture} />
+          <h3>See who does what</h3>
+          <p>
+            Each agent has its own conversation, model and part of the task.
+            Write to one, stop one, or stop them all.
+          </p>
+        </article>
+      </div>
+
+      <dl className="hosting-facts factory-facts">
+        {factoryFacts.map(({ title, body }) => (
+          <div key={title}>
+            <dt>{title}</dt>
+            <dd>{body}</dd>
+          </div>
+        ))}
+      </dl>
 
       <div className="factory-detail">
         <div className="factory-detail-copy">
@@ -222,6 +262,16 @@ function Agents() {
         </div>
         <AutonomyLevels />
       </div>
+
+      <div id="agents" className="factory-detail-copy agents-copy">
+        <h3>Agents for more than code</h3>
+        <p>
+          Start from a role: {roleTemplates.slice(0, -1).join(", ")} or{" "}
+          {roleTemplates.at(-1)}. Give it a task to repeat, on a schedule or
+          when something happens. Agents without code to write need no machine.
+        </p>
+      </div>
+      <AgentJobs />
     </section>
   );
 }
@@ -331,7 +381,7 @@ function Trust() {
 const hostingFacts = [
   [
     "On your server",
-    "One Linux server with Docker Compose and PostgreSQL. No Lictory cloud.",
+    "One Linux server with Docker Compose and PostgreSQL. There is no Lictory cloud.",
   ],
   [
     "Company sign-in",
@@ -341,7 +391,10 @@ const hostingFacts = [
     "Organizations kept apart",
     "Every record belongs to one organization, authorized on the server.",
   ],
-  ["Your machines", "Each attempt runs in a separate container."],
+  [
+    "Agents on their own machines",
+    "Coding agents run apart from the server, on computers you connect.",
+  ],
 ] as const;
 
 function SelfHosted() {
@@ -371,21 +424,23 @@ function SelfHosted() {
       <ModelsScene />
       <div className="model-facts">
         <div>
-          <h3>One model for the instance</h3>
+          <h3>One model for everybody, or your own</h3>
           <p>
-            An administrator connects it once, at setup, in the admin console or
-            with <code>lictory ai setup</code>. Every organization uses it.
+            An administrator connects the installation’s model once. An
+            organization can use its own provider key instead.
           </p>
         </div>
         <div>
           <h3>Self-hosted means self-hosted</h3>
-          <p>Content goes to your model server and nowhere else.</p>
+          <p>
+            Connect your own model server, and no AI provider sees your content.
+          </p>
         </div>
         <div>
           <h3>Desktop app</h3>
           <p>
-            Every Lictory server you use in one window, on macOS, Windows and
-            Linux.{" "}
+            Your Lictory with native notifications, on macOS, Windows and Linux.
+            Switch to another server from the menu.{" "}
             <Link href={downloadPath} className="section-intro-link">
               Download
             </Link>
@@ -454,8 +509,11 @@ function FinalCta() {
   return (
     <section aria-labelledby="start-title" className="final-cta site-width">
       <div>
-        <h2 id="start-title">Start with one rough idea</h2>
-        <p>Invite the people who need to agree. Hire your first agent.</p>
+        <h2 id="start-title">Start with one task</h2>
+        <p>
+          Give the sample project to an agent, or write down what your team
+          should agree on.
+        </p>
       </div>
       <div>
         <div className="final-cta-actions">

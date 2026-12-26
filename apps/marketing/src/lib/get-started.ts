@@ -23,6 +23,7 @@ export const repositoryLabel = "GitHub";
 export const downloadPath = "/download";
 export const downloadLabel = "Download";
 
-/** The documentation of the desktop app and machines. */
+/** The documentation of the desktop app, machines and crews. */
 export const desktopDocsUrl = `${docsUrl}/basics/desktop`;
 export const machineDocsUrl = `${docsUrl}/factory/machines`;
+export const crewDocsUrl = `${docsUrl}/factory/crew`;

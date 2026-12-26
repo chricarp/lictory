@@ -57,10 +57,10 @@ export const products: Record<ProductId, ProductProfile> = {
       "MIT. Every feature is in the open-source code; there is no paid edition.",
     licenseShort: "MIT",
     hosting:
-      "Self-hosted only: one Linux server with Docker Compose and PostgreSQL (bundled or your own). There is no Lictory cloud.",
+      "Self-hosted only: one Linux server with Docker Compose and PostgreSQL (bundled or your own). Coding agents run on other computers with Docker that you connect. There is no Lictory cloud.",
     hostingShort: "Self-hosted",
     pricing:
-      "Free. You pay for your server and your model provider, or run the model on your own hardware.",
+      "Free. You pay for your server, any machines for agents and your model provider, or run the model on your own hardware.",
     selfHosting: "Docker Compose on one Linux server",
     jiraImport: "No importer",
     sources: [
@@ -72,8 +72,12 @@ export const products: Record<ProductId, ProductProfile> = {
         label: "Self-hosting requirements",
         url: "https://docs.lictory.com/self-hosting",
       },
+      {
+        label: "Machines for coding agents",
+        url: "https://docs.lictory.com/factory/machines",
+      },
     ],
-    reviewed: "2026-12-07",
+    reviewed: "2026-12-26",
   },
   jira: {
     id: "jira",

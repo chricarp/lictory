@@ -12,7 +12,10 @@ import {
   PackageCheck,
   Plug,
   Server,
+  Split,
   UserCheck,
+  UserRound,
+  UsersRound,
   Zap,
 } from "lucide-react";
 import { IntelligenceMark } from "@lictory/ui/intelligence-mark";
@@ -23,12 +26,13 @@ import {
   loopStages,
   modules,
   stackRows,
+  waysOfWorking,
   type ModuleId,
 } from "@lictory/marketing/components/landing/content";
 
-// Static parts of the landing page's factory story: the loop, the product's
-// parts, agents at work, the autonomy levels and the comparison with a tool
-// stack. Everything here is plain HTML and CSS, so it renders without scripts
+// Static parts of the landing page's story: the loop, the product's parts,
+// ways of working, agents at work, the autonomy levels and the comparison with
+// a tool stack. Everything here is plain HTML and CSS, so it renders without scripts
 // and costs no motion.
 
 const stageIcons = [
@@ -79,7 +83,7 @@ export function LoopDiagram() {
   );
 }
 
-/** A small, decorative scene for each module card. */
+/** A small, decorative scene for each card. */
 function Vignette({ id }: { id: ModuleId }) {
   const scenes: Record<ModuleId, ReactNode> = {
     channels: (
@@ -113,14 +117,16 @@ function Vignette({ id }: { id: ModuleId }) {
           <strong>Refunds over the API</strong>
           <span className="mv-pill">Revision 4</span>
         </div>
-        {["Acceptance criteria", "No blocking discussions", "QA approved"].map(
-          (check) => (
-            <div key={check} className="mv-check">
-              <Check /> {check}
-            </div>
-          ),
-        )}
-        <div className="mv-ready">Ready</div>
+        <div className="mv-check">
+          <Check /> QA approved
+          <span className="mv-status" data-tone="ok">
+            Ready
+          </span>
+        </div>
+        <div className="mv-line">
+          <FileText /> <strong>Refund runbook</strong>
+          <span className="mv-pill">Spaces</span>
+        </div>
       </>
     ),
     intelligence: (
@@ -145,22 +151,27 @@ function Vignette({ id }: { id: ModuleId }) {
     ),
     factory: (
       <>
-        <div className="mv-runner">
+        <div className="mv-agent-row">
           <span className="mv-avatar mv-agent">
             <Bot />
           </span>
-          <strong>Ledger</strong> <em>Analyst</em>
+          <strong>Forge</strong> <em>Lead</em>
           <span className="mv-status" data-tone="ok">
-            09:00
+            Working
           </span>
         </div>
-        <div className="mv-runner">
-          <Server /> <strong>Forge</strong> <em>build-01</em>
-          <span className="mv-status" data-tone="ok">
-            Running
+        <div className="mv-agent-row" data-depth="1">
+          <span className="mv-avatar mv-agent">
+            <Bot />
           </span>
+          <strong>Reviewer</strong> <em>Checks the change</em>
         </div>
-        <div className="mv-ask">Beacon asks Theo for approval</div>
+        <div className="mv-agent-row" data-depth="1">
+          <span className="mv-avatar mv-agent">
+            <Bot />
+          </span>
+          <strong>Tester</strong> <em>Adds tests</em>
+        </div>
       </>
     ),
     code: (
@@ -180,20 +191,6 @@ function Vignette({ id }: { id: ModuleId }) {
         <div className="mv-chip">
           Linked to <span className="mv-key">PAY-148</span>
         </div>
-      </>
-    ),
-    spaces: (
-      <>
-        <div className="mv-tree">Runbooks</div>
-        <div className="mv-tree" data-depth="1" data-active>
-          Refund incidents
-          <span className="mv-caret" data-tone="a" />
-          <span className="mv-caret" data-tone="b" />
-        </div>
-        <div className="mv-tree" data-depth="1">
-          Payments architecture
-        </div>
-        <div className="mv-tree">Team handbook</div>
       </>
     ),
   };
@@ -216,7 +213,7 @@ export function ModuleGrid() {
       <ModuleList
         group="connects"
         label="On the same work item"
-        className="module-grid"
+        className="module-grid module-connects"
       />
     </>
   );
@@ -235,7 +232,7 @@ function ModuleList({
     <ul className={className} aria-label={label}>
       {modules
         .filter((module) => module.group === group)
-        .map(({ id, name, summary, features }) => (
+        .map(({ id, name, summary, features, alone }) => (
           <li key={id} className="module-card">
             <Vignette id={id} />
             <h3>{name}</h3>
@@ -245,8 +242,29 @@ function ModuleList({
                 <li key={feature}>{feature}</li>
               ))}
             </ul>
+            {alone ? <p className="module-alone">{alone}</p> : null}
           </li>
         ))}
+    </ul>
+  );
+}
+
+const wayIcons = [UserRound, UsersRound, Split, BadgeCheck] as const;
+
+/** The four ways a lead and its crew take a task. */
+export function WaysOfWorking() {
+  return (
+    <ul className="ways" aria-label="Ways of working">
+      {waysOfWorking.map(({ name, body }, index) => {
+        const Icon = wayIcons[index]!;
+        return (
+          <li key={name}>
+            <Icon aria-hidden />
+            <p className="ways-name">{name}</p>
+            <p>{body}</p>
+          </li>
+        );
+      })}
     </ul>
   );
 }
