@@ -66,11 +66,17 @@ export const ways = ["solo", "crew", "compare", "review"] as const;
 export type Way = (typeof ways)[number];
 export const MAX_CREW = 8;
 export const guest = z.object({
-  codingTool,
-  model: z.string().trim().min(1).max(200),
+  codingTool: codingTool.describe("The coding tool that speaks to the model."),
+  model: z
+    .string()
+    .trim()
+    .min(1)
+    .max(200)
+    .describe("The model's id in its connection (from listModelConnections)."),
   options: z
     .record(z.string().max(80), z.union([z.string().max(300), z.boolean()]))
-    .optional(),
+    .optional()
+    .describe("Settings of the coding tool by name, such as its effort."),
   connectionId: z.string().min(1).max(100).optional(),
 });
 /** A model with the coding tool that speaks to it: a guest's, or a person's choice for one task. */

@@ -224,8 +224,6 @@ export function ChatField({
       }}
     >
       <MarkdownEditor
-        // What "@" does is fixed when the editor starts.
-        key={atMenu ? "at" : "plain"}
         ref={ref}
         value={value}
         onValueChange={onValueChange}

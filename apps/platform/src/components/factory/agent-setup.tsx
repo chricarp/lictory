@@ -139,36 +139,38 @@ export function useAgentSetup(
   const options = useCrewOptions(agent, plan, projectId, query);
 
   // "@" adds to the crew: who is called is not part of the words.
-  const atMenu: MarkdownEditorProps["atMenu"] = supports
-    ? {
-        title: "Add to crew",
-        empty: () =>
-          plan.crew.length >= MAX_CREW
-            ? "The crew is full."
-            : (query.error ??
-              (query.data
-                ? "No matching agents or models."
-                : "Looking for models…")),
-        items: (typed) =>
-          (plan.crew.length < MAX_CREW ? options : [])
-            .filter((o) =>
-              [o.label, o.hint, o.keywords].some((word) =>
-                word?.toLowerCase().includes(typed.toLowerCase()),
-              ),
-            )
-            .slice(0, 8)
-            .map((o) => ({
-              id: o.value,
-              label: o.label,
-              detail: o.hint,
-              icon: o.icon,
-              run: (editor, range) => {
-                editor.chain().focus().deleteRange(range).run();
-                add(o.choice);
-              },
-            })),
-      }
-    : undefined;
+  // Always there, though empty for an agent that leads no crew: the field must
+  // not start anew, and lose what is being typed, when the agent arrives.
+  const atMenu: MarkdownEditorProps["atMenu"] = {
+    title: "Add to crew",
+    empty: () =>
+      !supports
+        ? ""
+        : plan.crew.length >= MAX_CREW
+          ? "The crew is full."
+          : (query.error ??
+            (query.data
+              ? "No matching agents or models."
+              : "Looking for models…")),
+    items: (typed) =>
+      (supports && plan.crew.length < MAX_CREW ? options : [])
+        .filter((o) =>
+          [o.label, o.hint, o.keywords].some((word) =>
+            word?.toLowerCase().includes(typed.toLowerCase()),
+          ),
+        )
+        .slice(0, 8)
+        .map((o) => ({
+          id: o.value,
+          label: o.label,
+          detail: o.hint,
+          icon: o.icon,
+          run: (editor, range) => {
+            editor.chain().focus().deleteRange(range).run();
+            add(o.choice);
+          },
+        })),
+  };
 
   const modelPick = supports && (
     <>

@@ -175,6 +175,11 @@ test("a new task keeps the last model of each person and agent, until it is gone
   await field.press("Shift+Enter");
   await field.pressSequentially("to cents.");
 
+  // The field is already here, so "New task" goes to it.
+  await page.getByRole("button", { name: "New task" }).first().click();
+  await expect(form.locator("[data-markdown-editor]")).toBeFocused();
+  await expect(page.getByRole("dialog")).toHaveCount(0);
+
   const model = form.getByRole("button", { name: /^Model:/ });
   await model.focus();
   await page.keyboard.press("Enter");
@@ -200,7 +205,8 @@ test("a new task keeps the last model of each person and agent, until it is gone
     model: "studio-large",
   });
   expect(String(body.prompt)).toMatch(/^Round refunds\W+to cents\.$/);
-  await expect(page).toHaveURL(/MOD-1/i);
+  await expect(page).toHaveURL(/\/MOD-1\?/i);
+  await expect(page).toHaveTitle(/Round refunds(?!\\)/);
 
   await page.goto(`/${seeded.slug}`);
   await expect(model).toHaveAccessibleName("Model: Studio Large");

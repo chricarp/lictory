@@ -6,6 +6,8 @@ export const firstLine = (markdown: string) =>
     .split("\n")[0]!
     .replace(/^(?:#{1,6}|[-*>]|\d+[.)])\s+/, "")
     .replace(/!?\[((?:\\.|[^\]\\])*)\]\([^)\s]*\)/g, "$1")
+    // A backslash at the end only breaks the line.
+    .replace(/(?<!\\)((?:\\\\)*)\\$/, "$1")
     .replace(/\\([!-/:-@[-`{-~])/g, "$1")
     .replace(/\s+/g, " ")
     .trim();

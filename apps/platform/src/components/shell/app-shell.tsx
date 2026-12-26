@@ -375,7 +375,7 @@ function ShellFrame({
   const openNewTask = useCallback(() => {
     // On Home the field is already on the page.
     const field = document.querySelector<HTMLElement>(
-      "[data-task-composer] textarea",
+      "[data-task-composer] :is(textarea, [data-markdown-editor])",
     );
     if (field) return field.focus();
     overlayOpener.current ??= document.activeElement;

@@ -1027,7 +1027,10 @@ const removeFileCapability = defineCapability({
   surfaces: everywhere,
   destructive: true,
   idempotent: true,
-  input: z.object({ organizationId, fileId: id }),
+  input: z.object({
+    organizationId,
+    fileId: id.describe("File id (from uploadAgentFile)."),
+  }),
   async run(ctx, { organizationId, fileId }) {
     await removeSessionFile(ctx.db, ctx.principal.userId, {
       organizationId,

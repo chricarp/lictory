@@ -49,7 +49,7 @@ createInterface({input:process.stdin}).on("line",line=>{
 `;
 const output = process.env.WORKSPACE_SCREENS;
 const fixture = output
-  ? await workspaceFixture(process.env.SCHEMA_TEST_DATABASE_URL)
+  ? await workspaceFixture(process.env.SCHEMA_TEST_DATABASE_URL, true)
   : null;
 if (output && fixture)
   void test(

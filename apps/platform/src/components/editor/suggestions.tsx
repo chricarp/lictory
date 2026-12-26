@@ -12,7 +12,7 @@ import { Pin } from "lucide-react";
 import { createPortal } from "react-dom";
 import { Extension, type Editor, type Range } from "@tiptap/core";
 import { PluginKey } from "@tiptap/pm/state";
-import Suggestion from "@tiptap/suggestion";
+import Suggestion, { type SuggestionProps } from "@tiptap/suggestion";
 import { cn } from "@lictory/core/lib/utils";
 
 // Inline pickers typed into a document: "/" for blocks and actions, "#"
@@ -126,6 +126,22 @@ export function suggestionExtension(
   },
 ) {
   const { store, empty } = options;
+  const show = (props: SuggestionProps<MenuItem, MenuItem>) => {
+    const none = typeof empty === "string" ? empty : empty();
+    // With nothing to offer and nothing to say, the character is just text.
+    store.set(
+      props.items.length || none
+        ? {
+            title: options.title,
+            empty: none,
+            items: props.items,
+            index: 0,
+            rect: props.clientRect?.() ?? null,
+            range: props.range,
+          }
+        : null,
+    );
+  };
   return Extension.create({
     name,
     addProseMirrorPlugins() {
@@ -141,24 +157,9 @@ export function suggestionExtension(
           render: () => ({
             onStart: (props) => {
               store.attach(props.editor);
-              store.set({
-                title: options.title,
-                empty: typeof empty === "string" ? empty : empty(),
-                items: props.items,
-                index: 0,
-                rect: props.clientRect?.() ?? null,
-                range: props.range,
-              });
+              show(props);
             },
-            onUpdate: (props) =>
-              store.set({
-                title: options.title,
-                empty: typeof empty === "string" ? empty : empty(),
-                items: props.items,
-                index: 0,
-                rect: props.clientRect?.() ?? null,
-                range: props.range,
-              }),
+            onUpdate: show,
             onKeyDown: ({ event }) => {
               const state = store.getSnapshot();
               if (!state) return false;

@@ -654,6 +654,8 @@ void test("a new organization can choose the Factory before its first project, a
 void test("a task's title is the first sentence of what was asked", () => {
   assert.equal(taskTitle("Fix v1.2 login. Then test it."), "Fix v1.2 login");
   assert.equal(taskTitle("  Retry refunds\nmore detail"), "Retry refunds");
+  // Shift+Enter in the task field.
+  assert.equal(taskTitle("Round refunds\\\nto cents."), "Round refunds");
   assert.equal(
     taskTitle("Fix [PAY-2](item:a1) as in [Refunds](page:b2), keep user\\_id"),
     "Fix PAY-2 as in Refunds, keep user_id",

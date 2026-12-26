@@ -35,10 +35,14 @@ function clientFixture() {
   after(() => rmSync(dir, { recursive: true, force: true }));
 }
 
-export async function workspaceFixture(url: string | undefined) {
+export async function workspaceFixture(
+  url: string | undefined,
+  // The page a script took out of the engine's image, instead of a stand-in.
+  realClient = false,
+) {
   const database = await openDatabase(url);
   const { db } = database;
-  if (!process.env.WORKSPACE_SCREENS) clientFixture();
+  if (!realClient) clientFixture();
   before(installCodeHost);
   after(async () => {
     removeCodeHost();

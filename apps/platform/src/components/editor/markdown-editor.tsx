@@ -59,7 +59,8 @@ export type MarkdownEditorProps = {
   // What "#" offers after the work items (pages, channels).
   moreReferences?: (query: string) => MenuItem[];
   // What "@" offers instead of `mentions`: choices that do something else
-  // than mention someone. Fixed for the life of the field.
+  // than mention someone. Whether it is there is fixed for the life of the
+  // field; while it has no items and says nothing, no menu opens.
   atMenu?: {
     title: string;
     empty: () => string;
@@ -106,7 +107,8 @@ export const MarkdownEditor = forwardRef<
         .catch(() => undefined);
   };
   useEffect(() => {
-    if (eager && !Rich)
+    // Also when it is on its way for a field this one replaced.
+    if ((eager || loading) && !Rich)
       void loadRichEditor()
         .then((editor) => setRich(() => editor))
         .catch(() => undefined);
@@ -188,7 +190,11 @@ const PlainMarkdownField = forwardRef<
         ref={ref}
         id={id}
         value={value}
-        onChange={(e) => onValueChange(e.target.value)}
+        onChange={(e) => {
+          onValueChange(e.target.value);
+          // Once more, if the editor could not load when it was focused.
+          onActivate();
+        }}
         onKeyDown={(e) => {
           if (
             e.key === "Enter" &&
