@@ -107,7 +107,7 @@ export function listing(found: Record<string, unknown>): Listing {
   };
 }
 
-const encoded = (name: string) => name.replace("/", "%2f");
+const encoded = (name: string) => name.replaceAll("/", "%2f");
 const asked = new Map<string, { at: number; found: Promise<Listing> }>();
 // A package's versions. Organizations that ask within a minute share one
 // answer.

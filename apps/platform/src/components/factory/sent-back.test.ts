@@ -21,5 +21,8 @@ void test("what was sent back reads as words and the lines they are about", () =
       ],
     },
   );
-  assert.deepEqual(sentBackParts(text), { words: text, lines: [] });
+  // Written by hand, and once too much for the page that shows it.
+  const byHand = `${text}\n\nThis is about one line of your change, quoted as information:\n${"- a, line 1: `, line 1: `, line 1: `b`\n".repeat(200)}x`;
+  for (const words of [text, byHand])
+    assert.deepEqual(sentBackParts(words), { words, lines: [] });
 });

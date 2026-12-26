@@ -32,7 +32,7 @@ void test("a dev container's image is found among comments, and nothing else cou
       // "image": "not-this-one"
       "name": "Shop // main", /* the usual */
       "image": "mcr.microsoft.com/devcontainers/typescript-node:22",
-      "forwardPorts": [3000,],
+      "forwardPorts": [3000, /* web */ ], // and no more
     }`),
     "mcr.microsoft.com/devcontainers/typescript-node:22",
   );
@@ -44,6 +44,10 @@ void test("a dev container's image is found among comments, and nothing else cou
     '{"build":{}}',
     '{"image":"--privileged"}',
     '{"image":7}',
+    // Each of these once took longer than anybody waits.
+    "," + "//".repeat(5000) + "\nx",
+    "," + "/**/".repeat(5000) + "x",
+    "/*".repeat(5000),
   ])
     assert.equal(devContainerImage(text), null);
 });

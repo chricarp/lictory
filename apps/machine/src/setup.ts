@@ -11,12 +11,20 @@ export const DEV_CONTAINER = [
   ".devcontainer.json",
 ];
 
-/** JSON as editors write it, with comments and a comma after the last entry. */
+/**
+ * JSON as editors write it, with comments and a comma after the last entry. The text is a
+ * repository's, so each pass reads it once: one expression for both takes minutes over `,//////`.
+ */
 const plainJson = (text: string) =>
-  text.replace(
-    /("(?:[^"\\\n]|\\.)*")|\/\/[^\n]*|\/\*[\s\S]*?\*\/|,(?=(?:\s|\/\/[^\n]*|\/\*[\s\S]*?\*\/)*[}\]])/g,
-    (_, string?: string) => string ?? "",
-  );
+  text
+    .replace(
+      /("(?:[^"\\\n]|\\.)*"?)|\/\/[^\n]*|\/\*[\s\S]*?(?:\*\/|$)/g,
+      (_, string?: string) => string ?? " ",
+    )
+    .replace(
+      /("(?:[^"\\\n]|\\.)*"?)|,(?=\s*[}\]])/g,
+      (_, string?: string) => string ?? "",
+    );
 
 /** The image a dev container names. Null: it is built from a file or made of several, or names none we can use. */
 export function devContainerImage(text: string): string | null {
