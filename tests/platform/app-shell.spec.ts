@@ -439,6 +439,9 @@ test("on a phone the navigation is a drawer with the rail", async ({
     .poll(async () => Math.round((await drawer.boundingBox())?.x ?? -1))
     .toBe(0);
   await snapshot(page, "Phone drawer");
+  // The mouse still points at the menu button, now under an organization:
+  // Escape would close that tooltip first. A phone has no mouse.
+  await page.mouse.move(380, 400);
   // Escape closes it; choosing a page closes it too.
   await page.keyboard.press("Escape");
   await expect(drawer).toBeHidden();

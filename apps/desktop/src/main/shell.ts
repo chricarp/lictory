@@ -244,8 +244,12 @@ export class Shell {
       this.chrome = null;
       for (const view of this.views.values()) view.destroy();
       this.views.clear();
+      // Electron keeps a view's page alive without its window, and a page
+      // still loading then keeps the app from quitting.
+      if (!chrome.webContents.isDestroyed()) chrome.webContents.close();
     });
     chrome.webContents.once("did-finish-load", () => {
+      if (this.window !== win) return;
       if (saved.maximized) win.maximize();
       if (!this.options.startHidden) win.show();
       this.focusContent();
