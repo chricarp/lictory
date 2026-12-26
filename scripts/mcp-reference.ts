@@ -120,7 +120,7 @@ function group(
 group(
   "factory",
   "Factory: claims and agent sessions",
-  "Claim agreed work, report progress, ask people, and run agent sessions on runners.",
+  "Claim agreed work, report progress, ask people, and run agent sessions on machines.",
   named(claimCapabilities),
   named(factoryCapabilities),
 );

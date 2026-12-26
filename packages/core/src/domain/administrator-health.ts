@@ -83,16 +83,18 @@ export async function readAdministratorHealth(
         ),
       ),
     );
-  const [queuedRuns] = await db
-    .select({ waiting: count() })
-    .from(s.aiRun)
-    .where(
-      and(
-        eq(s.aiRun.organizationId, organizationId),
-        eq(s.aiRun.status, "queued"),
-        lt(s.aiRun.createdAt, ago(WAITING)),
-      ),
-    );
+  const [queuedRuns] = membership.parts.work
+    ? await db
+        .select({ waiting: count() })
+        .from(s.aiRun)
+        .where(
+          and(
+            eq(s.aiRun.organizationId, organizationId),
+            eq(s.aiRun.status, "queued"),
+            lt(s.aiRun.createdAt, ago(WAITING)),
+          ),
+        )
+    : [];
   const waiting =
     (events?.waiting ?? 0) +
     (emails?.waiting ?? 0) +
@@ -101,7 +103,7 @@ export async function readAdministratorHealth(
     problems.push({
       key: "background_work",
       title: "Background work is not being processed",
-      detail: `${waiting} ${waiting === 1 ? "task has" : "tasks have"} waited more than 15 minutes (notifications, email or Lictory Intelligence). The server's worker may be stopped or overloaded: whoever runs this server checks it (lictory status).`,
+      detail: `${waiting} ${waiting === 1 ? "task has" : "tasks have"} waited more than 15 minutes (${membership.parts.work ? "notifications, email or Lictory Intelligence" : "notifications or email"}). The server's worker may be stopped or overloaded: whoever runs this server checks it (lictory status).`,
     });
 
   // Email that failed for good in the last day.
@@ -128,36 +130,41 @@ export async function readAdministratorHealth(
     });
 
   // Lictory Intelligence runs that failed in the last day or are stuck.
-  const [runs] = await db
-    .select({
-      failed:
-        sql<number>`count(*) filter (where ${s.aiRun.status} = 'failed')`.mapWith(
-          Number,
-        ),
-      stuck:
-        sql<number>`count(*) filter (where ${s.aiRun.status} = 'running')`.mapWith(
-          Number,
-        ),
-    })
-    .from(s.aiRun)
-    .where(
-      and(
-        eq(s.aiRun.organizationId, organizationId),
-        or(
+  const [runs] = membership.parts.work
+    ? await db
+        .select({
+          failed:
+            sql<number>`count(*) filter (where ${s.aiRun.status} = 'failed')`.mapWith(
+              Number,
+            ),
+          stuck:
+            sql<number>`count(*) filter (where ${s.aiRun.status} = 'running')`.mapWith(
+              Number,
+            ),
+        })
+        .from(s.aiRun)
+        .where(
           and(
-            eq(s.aiRun.status, "failed"),
+            eq(s.aiRun.organizationId, organizationId),
             or(
-              gt(s.aiRun.completedAt, ago(DAY)),
-              and(isNull(s.aiRun.completedAt), gt(s.aiRun.createdAt, ago(DAY))),
+              and(
+                eq(s.aiRun.status, "failed"),
+                or(
+                  gt(s.aiRun.completedAt, ago(DAY)),
+                  and(
+                    isNull(s.aiRun.completedAt),
+                    gt(s.aiRun.createdAt, ago(DAY)),
+                  ),
+                ),
+              ),
+              and(
+                eq(s.aiRun.status, "running"),
+                lt(s.aiRun.startedAt, ago(2 * WAITING)),
+              ),
             ),
           ),
-          and(
-            eq(s.aiRun.status, "running"),
-            lt(s.aiRun.startedAt, ago(2 * WAITING)),
-          ),
-        ),
-      ),
-    );
+        )
+    : [];
   if (runs && (runs.failed > 0 || runs.stuck > 0)) {
     const [latest] = runs.failed
       ? await db

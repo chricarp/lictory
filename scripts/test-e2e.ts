@@ -616,6 +616,8 @@ try {
       env: {
         ...parentEnv,
         DATABASE_URL: url,
+        // The simulated machine seals handed-over files for the API to read.
+        DELIVERY_CREDENTIALS_KEY: appEnv.DELIVERY_CREDENTIALS_KEY,
         E2E_PLATFORM_URL: platformUrl,
         E2E_MARKETING_URL: siteUrl,
         E2E_DOCS_URL: docsUrl,

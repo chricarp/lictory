@@ -4,7 +4,7 @@ import { TrackedLink } from "@lictory/marketing/components/marketing/tracked-lin
 import { releaseName } from "@lictory/marketing/content/downloads";
 import type { CtaPageType } from "@lictory/marketing/lib/cta-analytics";
 
-// What the download pages of Lictory and Lictory Shift are made of.
+// What the Lictory download page are made of.
 
 export const textLink =
   "text-foreground underline decoration-foreground/25 underline-offset-4 hover:decoration-foreground";

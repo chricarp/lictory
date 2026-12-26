@@ -12,23 +12,19 @@ import {
   installUrl,
   repositoryLabel,
   repositoryUrl,
-  shiftDocsUrl,
   tryUrl,
 } from "@lictory/marketing/lib/get-started";
-import { shift } from "@lictory/ui/shift";
 
 // The website's calls to action: try Lictory on your computer (primary),
 // install it on a server (second) or read its code.
 
 export function HeaderGetStartedLinks({ page }: { page: CtaPageType }) {
-  // Shift is another product: its page must not lead to Lictory's trial.
-  const own = page === "shift";
   return (
     <>
       <CtaLink
-        href={own ? shift.repositoryUrl : repositoryUrl}
+        href={repositoryUrl}
         tracking={{
-          cta: own ? "shift_github" : "github",
+          cta: "github",
           placement: "header",
           page,
         }}
@@ -38,15 +34,15 @@ export function HeaderGetStartedLinks({ page }: { page: CtaPageType }) {
         {repositoryLabel}
       </CtaLink>
       <CtaLink
-        href={own ? shiftDocsUrl : tryUrl}
+        href={tryUrl}
         tracking={{
-          cta: own ? "shift_docs" : "get_started",
+          cta: "get_started",
           placement: "header",
           page,
         }}
         className="h-9 px-4 shadow-none"
       >
-        {own ? "Shift docs" : getStartedLabel}
+        {getStartedLabel}
       </CtaLink>
     </>
   );
@@ -101,8 +97,8 @@ export function RepositoryCta({
 }
 
 /**
- * Under the trial button: what the trial needs (Lictory always runs with a
- * model), then the step after it, the server installation guide.
+ * Under the trial button: what the trial needs, then the step after it, the
+ * server installation guide.
  */
 export function InstallServerLink({
   placement,
@@ -115,7 +111,7 @@ export function InstallServerLink({
 }) {
   return (
     <p className={className}>
-      Needs Docker and a model: an API key, or Ollama.
+      One command on your computer. Needs Docker and access to a language model.
       <br />
       Ready for your team?{" "}
       <TrackedLink

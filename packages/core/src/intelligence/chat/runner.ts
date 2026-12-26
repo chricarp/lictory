@@ -10,7 +10,7 @@ import { toCapabilityError } from "@lictory/core/capabilities/errors";
 import { getCapability, invoke } from "@lictory/core/capabilities/registry";
 import { serverContext } from "@lictory/core/capabilities/server";
 import { directory, type Database } from "@lictory/core/domain/service";
-import { requireModel } from "@lictory/core/domain/ai";
+
 import {
   describeProviderError,
   isProviderError,
@@ -145,7 +145,7 @@ export async function processChatRuns(
     // Never store a session or captured permissions in a job. Resolve current
     // organization membership again on every recovered attempt.
     await directory(db, run.userId, run.organizationId);
-    if (!options.generate) requireModel();
+
     let steps = run.steps;
     while (true) {
       signal.throwIfAborted();
@@ -239,7 +239,12 @@ export async function processChatRuns(
             ?.parts.flatMap((p) => (p.type === "text" ? [p.text] : []))
             .join("\n");
           if (prompt && !options.generate) {
-            const title = await generateTitle(prompt);
+            const title = await generateTitle(prompt, {
+              db,
+              organizationId: run.organizationId,
+              requestedById: run.userId,
+              purpose: "summary",
+            });
             if (title) await updateChat(db, run, run.chatId, { title });
           }
         }

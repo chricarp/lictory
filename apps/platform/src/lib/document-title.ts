@@ -8,7 +8,7 @@ import {
 export const productName = "Lictory";
 
 type TitleContext = {
-  organization: { name: string };
+  organization: { name: string; parts?: { work: boolean } };
   // The project named by the route, when any.
   project: Project | undefined;
   // The open item, once the store has it.
@@ -35,10 +35,17 @@ export function workspaceTitle(pathname: string, ctx: TitleContext) {
       parts.push("Channels", ctx.organization.name);
       break;
     case "factory":
-      parts.push("Factory", ctx.organization.name);
+      parts.push(
+        second === "machines"
+          ? "Machines"
+          : second === "sessions"
+            ? "Agent activity"
+            : "Agents",
+        ctx.organization.name,
+      );
       break;
     case "code":
-      parts.push("Code", ctx.organization.name);
+      parts.push("Changes", ctx.organization.name);
       break;
     case "search":
       parts.push("Search", ctx.organization.name);
@@ -76,7 +83,11 @@ export function workspaceTitle(pathname: string, ctx: TitleContext) {
         second === "stories" ||
         second === "items"
       ) {
-        if (third === undefined) parts.push("All items", context);
+        if (third === undefined)
+          parts.push(
+            ctx.organization.parts?.work === false ? "Tasks" : "All items",
+            context,
+          );
         else {
           const title = itemTitle(third, ctx);
           if (title) parts.push(title);
@@ -86,7 +97,7 @@ export function workspaceTitle(pathname: string, ctx: TitleContext) {
       else if (second === "refinement") parts.push("Refinement", context);
       else if (second === "board") parts.push("Board", context);
       else if (second === "backlog") parts.push("Backlog", context);
-      else if (second === "queue") parts.push("Factory queue", context);
+      else if (second === "queue") parts.push("Agent queue", context);
       else if (second === "reviews") parts.push("Needs my review", context);
       else if (second === "views" && third) {
         const view = views.find((v) => v.id === third);

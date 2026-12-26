@@ -3,6 +3,7 @@ import {
   type Directory,
   type Entity,
 } from "@lictory/core/contracts/protocol";
+import type { OrganizationParts } from "@lictory/core/contracts/parts";
 
 // The read projections synchronized to browsers. Server writers and client
 // predictions both route rows through `projectionRow`, so an optimistic row
@@ -33,6 +34,8 @@ export type OrganizationProfile = {
   logos: { mark: string | null; full: string | null; icon?: string | null };
   // The organization's brand color (#rrggbb), or null for Lictory's.
   brandColor?: string | null;
+  // The parts of Lictory it uses. Rows written before parts lack it: both.
+  parts?: OrganizationParts;
   // Set while an owner has scheduled the organization's deletion: it is
   // locked until `deleteAfter` (ISO), when it is permanently deleted.
   // Optional for clients that predate it.

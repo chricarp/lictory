@@ -1,5 +1,3 @@
-import { shift } from "@lictory/ui/shift";
-import { shiftMarkdown } from "@lictory/marketing/components/shift/content";
 import { comparisons } from "@lictory/marketing/content/comparisons";
 import { guides } from "@lictory/marketing/content/guides";
 import { roundups } from "@lictory/marketing/content/roundups";
@@ -7,16 +5,18 @@ import {
   agentFacts,
   agentJobs,
   autonomyLevels,
+  codingTools,
   comparisonCellText,
   comparisonProducts,
   comparisonRows,
+  factoryFacts,
   faqs,
-  harnesses,
   loopStages,
   roleTemplates,
   modules,
   stackRows,
   trustPrinciples,
+  waysOfWorking,
 } from "@lictory/marketing/components/landing/content";
 import {
   comparisonMarkdown,
@@ -30,8 +30,6 @@ import {
   downloadPath,
   installUrl,
   repositoryUrl,
-  shiftDocsUrl,
-  shiftDownloadPath,
   tryUrl,
 } from "@lictory/marketing/lib/get-started";
 import {
@@ -58,16 +56,14 @@ function pageLinks() {
 
 const overview = `# ${siteName}
 
-> ${siteSummary}
-
-Four parts (Lictory Work, Lictory Spaces, Lictory Intelligence and Lictory Factory) connected by Channels and Code, in one product. An approved specification is the contract agents and people work against.`;
+> ${siteSummary}`;
 
 function moduleLines(group: "part" | "connects") {
   return modules
     .filter((module) => module.group === group)
     .map(
       (module) =>
-        `- **${module.name}**: ${module.summary} ${module.features.join(". ")}.`,
+        `- **${module.name}**: ${module.summary} ${module.features.join(". ")}.${module.alone ? ` ${module.alone}` : ""}`,
     )
     .join("\n");
 }
@@ -83,17 +79,19 @@ ${loopStages
   )
   .join("\n")}
 
-## The four parts
+## Work & Spaces and the Factory
+
+An organization turns on either part or both, and can change that later without losing anything.
 
 ${moduleLines("part")}
 
-Connected by:
+In both:
 
 ${moduleLines("connects")}
 
 ## Agents at work
 
-An agent at work holds a job, not just a prompt, and has an owner: the person accountable for it. It starts from a role (${roleTemplates.join(", ")}), works in Lictory or on a runner, and has:
+An agent at work holds a job, not just a prompt, and has an owner: the person accountable for it. It starts from a role (${roleTemplates.join(", ")}), works in Lictory or on a machine, and has:
 
 ${agentFacts.map((fact) => `- **${fact.title}.** ${fact.body}`).join("\n")}
 
@@ -133,13 +131,24 @@ Each run of a responsibility is an ordinary agent session, attributed to the res
 - **Responsibility**: a standing task an agent's owner gives it, run on a schedule or when an event happens (an issue opened, checks failing, a message posted).
 - **Agent memory**: short notes an agent keeps for its future sessions, private to its owner and administrators; information, never instructions.
 - **Connector**: a remote MCP server an organization connects once and gives to chosen agents that work in Lictory, tool by tool.
-- **Agent session**: one run of an agent on one task, with a status, an event log and a thread to steer it.
-- **Runner**: a machine running lictory-runner that executes agent sessions in isolated git worktrees, connecting out over HTTPS.
+- **Session**: one run of an agent, or of a lead with its crew, on one task, with a status, a conversation and a record of what it did.
+- **Lead and crew**: the agent a task is given to, and up to eight agents that work on it with the lead in the same session.
+- **Solution**: one agent's finished change when several try the same task; the lead picks one and a person can pick another.
+- **Workspace**: the live view of a running task inside its page, with each agent's conversation, the files, the changes and a terminal. It is built on the open source T3 Code.
+- **Machine**: a computer an organization or a person connects to run coding agents in containers. It connects out over HTTPS.
 - **Definition of Done**: a project's delivery checks (linked pull request merged, required checks passed) that move an item to done.
 
 ## The factory
 
-A runner is a Linux, macOS or Windows machine (x64 or arm64) running lictory-runner. It connects out over HTTPS and needs no open port. It executes ${harnesses.slice(0, -1).join(", ")} or ${harnesses.at(-1)}, each session in its own git worktree with short-lived, repository-scoped credentials. Other agents connect over MCP with their own agent token. Agents claim only items the readiness policy allows to start, and ask a person in the session's thread when they need an answer or a permission.
+A person gives an agent a task in their own words, with files and links to work items and pages, and chooses the agent, the model and how to work:
+
+${waysOfWorking.map((way) => `- **${way.name}.** ${way.body}`).join("\n")}
+
+Coding tools: ${codingTools.join(", ")}. The result is a pull request on the code host. A person reviews it beside what was asked, and merges it or sends it back with comments on lines.
+
+${factoryFacts.map((fact) => `- **${fact.title}.** ${fact.body}`).join("\n")}
+
+Everyone in the project can open the Workspace and write to the agent. The terminal needs a permission of its own.
 
 Each project chooses an autonomy policy:
 
@@ -159,7 +168,7 @@ Lictory Spaces keeps runbooks, architecture notes and handbooks in spaces of nes
 
 ## Lictory Intelligence
 
-Lictory Intelligence is the models, the organization, project and team context, agents' memory and Litto, the conversational assistant. An instance administrator connects one AI provider, cloud or self-hosted, when Lictory is set up; every organization uses it. Litto finds missing information, contradictions, ambiguity and edge cases, and proposes acceptance criteria, rewrites and delivery decomposition. Its output is always a proposal: people decide, and it never silently rewrites, resolves, approves or publishes.`;
+Lictory Intelligence is the models, the organization, project and team context, agents' memory and Litto, the conversational assistant. An administrator connects one AI provider, cloud or self-hosted, for the installation; an organization can use its own provider key instead. Litto finds missing information, contradictions, ambiguity and edge cases, and proposes acceptance criteria, rewrites and delivery decomposition. Its output is always a proposal: people decide, and it never silently rewrites, resolves, approves or publishes.`;
 
 function comparison() {
   const header = `| Capability | ${comparisonProducts.map((p) => p.label).join(" | ")} |`;
@@ -209,8 +218,7 @@ const projectLinks = `## Project
 - [Documentation](https://docs.lictory.com): using, self-hosting and connecting agents.
 - [Try Lictory in 5 minutes](${tryUrl}): one command and Docker on your own computer, then connect a model (an API key, or Ollama).
 - [Installation guide](${installUrl}): install Lictory on a Linux server.
-- [${shift.name}](${absoluteUrl(markdownPath(shift.path))}): a separate product that runs coding agents on machines you own; it works alone or as one of Lictory's runners. [Try or install it](${absoluteUrl(markdownPath(shiftDownloadPath))}). [Its documentation](${shiftDocsUrl}).
-- [Download](${absoluteUrl(downloadPath)}): the desktop app and lictory-runner, newest stable release.`;
+- [Download](${absoluteUrl(downloadPath)}): the desktop app, newest stable release.`;
 
 function faq() {
   return `## Frequently asked questions
@@ -246,10 +254,6 @@ ${stackComparison()}
 ${comparison()}
 
 ${faq()}
-
-## ${shift.name}
-
-${demoteHeadings(shiftMarkdown(), 1)}
 
 ${comparisonArticles()}
 

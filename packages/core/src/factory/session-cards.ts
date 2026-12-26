@@ -26,7 +26,7 @@ type AgentRow = typeof s.agent.$inferSelect;
 type ApprovalRow = typeof s.agentApproval.$inferSelect;
 
 const sessionStatusLabels: Record<SessionRow["status"], string> = {
-  queued: "Queued for a runner",
+  queued: "Queued for a machine",
   assigned: "Starting",
   running: "Working",
   waiting: "Waiting on a person",
@@ -51,9 +51,6 @@ export type SessionCardPayload = {
   workItemId: string | null;
   workItemKey: string | null;
   summary: string | null;
-  // Files it changed with no repository linked, discarded as it ended.
-  // Absent on cards written before it existed.
-  discardedFiles?: number | null;
   error: string | null;
   path: string;
   // The code pull request its branch became: Lictory's page and the host's.
@@ -103,14 +100,25 @@ async function organizationSlug(tx: Tx, organizationId: string) {
   return org?.slug ?? "";
 }
 
+// A channel cards can be posted in: not archived, and Work & Spaces is on.
 async function activeChannel(tx: Tx, organizationId: string, id: string) {
   const [channel] = await tx
-    .select({ id: s.channel.id, archivedAt: s.channel.archivedAt })
+    .select({
+      id: s.channel.id,
+      archivedAt: s.channel.archivedAt,
+      work: s.organizationParts.work,
+    })
     .from(s.channel)
+    .leftJoin(
+      s.organizationParts,
+      eq(s.organizationParts.organizationId, s.channel.organizationId),
+    )
     .where(
       and(eq(s.channel.organizationId, organizationId), eq(s.channel.id, id)),
     );
-  return channel && !channel.archivedAt ? channel : undefined;
+  return channel && !channel.archivedAt && channel.work !== false
+    ? channel
+    : undefined;
 }
 
 async function itemKeyOf(tx: Tx, workItemId: string | null) {
@@ -200,7 +208,6 @@ export async function syncSessionCard(
     workItemId: session.workItemId,
     workItemKey: item?.key ?? null,
     summary: session.resultSummary?.slice(0, 2000) ?? null,
-    discardedFiles: session.discardedFiles,
     error: session.error?.slice(0, 1000) ?? null,
     path,
     pullRequest: session.pullRequestId
@@ -212,7 +219,7 @@ export async function syncSessionCard(
       : null,
   };
   const body = [
-    `**${agent.name}** · ${sessionStatusLabels[session.status]}${session.discardedFiles ? `, work not kept (${session.discardedFiles === 1 ? "1 file" : `${session.discardedFiles} files`} discarded: no repository is linked)` : ""}`,
+    `**${agent.name}** · ${sessionStatusLabels[session.status]}`,
     item && session.workItemId
       ? ` · ${formatReference({ kind: "item", id: session.workItemId }, item.key)}`
       : "",

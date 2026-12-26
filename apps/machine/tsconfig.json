@@ -1,0 +1,9 @@
+{
+  "extends": "../../tsconfig.base.json",
+  "compilerOptions": {
+    // Node only: with the browser's types a response body could not be read piece by piece.
+    "lib": ["esnext"],
+    "types": ["node", "ws"]
+  },
+  "include": ["src/**/*.ts", "scripts/**/*.ts"]
+}

@@ -176,7 +176,9 @@ function AuditLog() {
           >
             {categories.map((c) => (
               <DropdownSelectOption key={c.value} value={c.value}>
-                {c.label}
+                {c.value === "agent" && !organization.parts.factory
+                  ? "Automation"
+                  : c.label}
               </DropdownSelectOption>
             ))}
           </DropdownSelect>
@@ -257,6 +259,7 @@ function AuditLog() {
 }
 
 function AuditRow({ entry }: { entry: AuditEntry }) {
+  const { organization } = useWorkspace();
   const hasDetail = Object.keys(entry.detail).length > 0;
   return (
     <div className="px-5 py-2.5 text-[13px]" data-testid="audit-entry">
@@ -271,7 +274,11 @@ function AuditRow({ entry }: { entry: AuditEntry }) {
         </time>
       </div>
       <div className="mt-0.5 flex flex-wrap items-center gap-2 text-xs text-muted-foreground">
-        <Badge>{categoryLabel[entry.category]}</Badge>
+        <Badge>
+          {entry.category === "agent" && !organization.parts.factory
+            ? "Automation"
+            : categoryLabel[entry.category]}
+        </Badge>
         {entry.actor?.email && <span>{entry.actor.email}</span>}
         {hasDetail && (
           <Collapsible className="w-full">

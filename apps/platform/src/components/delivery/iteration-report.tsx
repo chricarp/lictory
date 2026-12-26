@@ -55,7 +55,7 @@ export function IterationReportPage() {
         title={
           iteration
             ? iterationLabel(iteration, project?.iterationMode)
-            : "Iteration"
+            : "Sprint"
         }
         icon={<BarChart3 />}
         back={{
@@ -204,7 +204,7 @@ function Burndown({
   if (series.length < 2)
     return (
       <p ref={frame} className="text-[13px] text-muted-foreground">
-        The chart appears once the iteration has started.
+        The chart appears once the sprint has started.
       </p>
     );
   const { start: t0, end: t1, max, ticks } = burndownFrame(series, iteration);

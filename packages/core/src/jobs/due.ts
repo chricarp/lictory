@@ -4,6 +4,7 @@ import type { Sql } from "postgres";
 import type { Database } from "@lictory/core/domain/service";
 import { AI_RUN_LEASE_MS } from "@lictory/core/ai/runner";
 import { REFRESH_EVERY_MS } from "@lictory/core/connectors/connectors";
+import { partOn } from "@lictory/core/domain/part-filter";
 import { agentEventSubscription } from "@lictory/core/contracts/state-machines";
 import { RUNNER_ONLINE_MS } from "@lictory/core/factory/entities";
 
@@ -42,6 +43,8 @@ export const dueKeys = [
   "agent-events",
   "responsibilities",
   "factory-leases",
+  "machines",
+  "coding-agents",
   "slack",
   "connectors",
   "schedules",
@@ -97,7 +100,8 @@ const branches: Record<DueKey, ReturnType<typeof sql>> = {
   ai: untilUtc(sql`(
     select min(case when status = 'queued' then ${utc}
       else started_at + ${ms(AI_RUN_LEASE_MS)} end)
-    from ai_run where status in ('queued', 'running'))`),
+    from ai_run where status in ('queued', 'running')
+      and ${partOn(sql`ai_run.organization_id`, "work")})`),
   // notifications/events.ts processNotificationEvents (now()).
   notification: untilLocal(sql`(
     select min(next_attempt_at) from notification_event
@@ -157,7 +161,8 @@ const branches: Record<DueKey, ReturnType<typeof sql>> = {
     or exists (
       select 1 from autonomy_policy p join runner r
         on r.organization_id = p.organization_id
-      where p.level <> 'assist' and not r.hosted and r.revoked_at is null
+      where p.level <> 'assist'
+        and ${partOn(sql`p.organization_id`, "factory")} and not r.hosted and r.revoked_at is null
         and r.last_seen_at > now() - ${ms(RUNNER_ONLINE_MS + 60_000)})
     then 0 end`,
   // agent-events/delivery.ts processAgentEventDeliveries and
@@ -189,22 +194,38 @@ const branches: Record<DueKey, ReturnType<typeof sql>> = {
   responsibilities: sql`least(
     ${until(sql`(
       select min(next_run_at) from agent_responsibility
-      where state = 'active' and archived_at is null)`)},
+      where state = 'active' and archived_at is null
+        and ${partOn(sql`agent_responsibility.organization_id`, "factory")})`)},
     ${now0(sql`select 1 from agent_trigger_event where processed_at is null`)},
     ${until(sql`(
       select min(lease_until) from agent_responsibility_firing
-      where status = 'pending')`)})`,
-  // factory/sessions.ts recoverExpiredSessions and stopOvertimeSessions.
-  "factory-leases": sql`least(
+      where status = 'pending'
+        and ${partOn(sql`agent_responsibility_firing.organization_id`, "factory")})`)})`,
+  // Only hosted sessions carry leases on the session itself.
+  "factory-leases": until(sql`(
+    select min(lease_expires_at) from agent_session
+    where generation = 0 and status in ('assigned', 'running', 'waiting'))`),
+  // factory/machines/recovery.ts recoverLostAttempts and keepParkedClaims:
+  // while a session waits without a machine, its claim is renewed every
+  // interval.
+  machines: sql`least(
     ${until(sql`(
-      select min(lease_expires_at) from agent_session
-      where status in ('assigned', 'running', 'waiting'))`)},
+      select min(lease_expires_at) from session_attempt
+      where state in ('assigned', 'running', 'waiting'))`)},
+    ${now0(sql`select 1 from agent_session
+      where status = 'waiting' and parked_at is not null`)})`,
+  // factory/machines/versions.ts lookForVersions.
+  "coding-agents": sql`least(
     ${until(sql`(
-      select min(coalesce(s.working_since, s.updated_at)
-        + make_interval(secs => a.max_work_minutes * 60 - s.worked_seconds))
-      from agent_session s join agent a on a.id = s.agent_id
-      where s.status in ('assigned', 'running') and s.waiting_for is null
-        and a.kind = 'runner' and a.fleet_agent_id is null)`)})`,
+      select min(v.next_check_at) from coding_agent_version v
+      where v.mode <> 'off' and exists (
+        select 1 from runner r
+        where r.organization_id = v.organization_id
+          and r.protocol = 2 and r.revoked_at is null))`)},
+    ${now0(sql`select 1 from runner r
+      where r.protocol = 2 and r.revoked_at is null and not exists (
+        select 1 from coding_agent_version v
+        where v.organization_id = r.organization_id)`)})`,
   // channels/slack: inbound claimEvents and processSlackBackfills,
   // outbound claim (now()).
   slack: sql`least(
@@ -214,10 +235,12 @@ const branches: Record<DueKey, ReturnType<typeof sql>> = {
         and due_at is not null)`)},
     ${now0(sql`select 1 from channel_external_link
       where source = 'slack' and unlinked_at is null
-        and backfilled_at is null and backfill_limit > 0`)},
+        and backfilled_at is null and backfill_limit > 0
+        and ${partOn(sql`channel_external_link.organization_id`, "work")}`)},
     ${untilLocal(sql`(
       select min(greatest(due_at, leased_until)) from channel_mirror
-      where due_at is not null and failed_at is null)`)})`,
+      where due_at is not null and failed_at is null
+        and ${partOn(sql`channel_mirror.organization_id`, "work")})`)})`,
   // connectors/connectors.ts refreshDueConnectors (process clock).
   connectors: until(sql`(
     select min(greatest(

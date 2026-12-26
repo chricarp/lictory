@@ -2,11 +2,11 @@
 
 `apps/desktop` (`@lictory/desktop`) is an Electron shell around the web app
 of one or more Lictory servers. Lictory is self-hosted, so the app ships
-with no server: the person adds the servers their teams use, like Slack
-workspaces, and switches between them on the left. It adds what a browser
+with no server: the person adds the one their team uses, and can add more.
+It adds what a browser
 tab cannot do well: native notifications, a dock or taskbar badge,
 `lictory://` links, a tray icon, launch at login, keyboard shortcuts,
-updates, and (in preparation) a personal runner for the person's agents.
+and updates.
 
 The app adds no server behavior. It loads the web app from each server and
 talks to it through a small bridge; everything the web app shows comes from
@@ -16,9 +16,9 @@ the server as in a browser.
 
 One window per installation (a second launch focuses it):
 
-- **The shell page**, the window's base layer: the top bar, the server
-  switcher on the left and the app's own screens (welcome, add a server,
-  settings, a server that cannot be loaded). It is the app's own code,
+- **The shell page**, the window's base layer: the top bar and the app's own
+  screens (welcome, servers, add a server, settings, a server that cannot be
+  loaded). It is the app's own code,
   served from `lictory-app://shell/`.
 - **One view per server** (a `WebContentsView`) over the content area. Only
   the active server's view is visible; the others stay loaded so their
@@ -63,10 +63,18 @@ workspace (`.dockerignore`), so they do not grow.
 - **Names.** A server is first named after its host. Once its page reports
   the organization the person uses there (the bridge's
   `setOrganizationName`, sent when they belong to exactly one), the
-  switcher, menus and notifications use that name and its initials ("HF"
-  for Harborline Freight) instead of "LO" for `localhost`. A name the person
+  servers screen, menus and notifications use that name. A name the person
   chose is kept; without a single organization the name goes back to the
   host.
+- **Switching.** Most people have one server, so nothing in the window is
+  reserved for several. The servers screen lists, opens, adds and removes
+  them. It opens from the page (the organization menu and the sign-in page,
+  through the bridge's `showServers`), the Servers menu, settings and the
+  screen of a server that cannot be loaded. The menu bar must stay a way in
+  of its own: a page can be an older version without the bridge's method, or
+  not load at all. Windows shows no menu bar with our title bar, so there the
+  top bar has a button for it. News on a server that is not in front shows in
+  the top bar only while there is some.
 - **Stored files** (user data directory): `servers.json` (origins, names,
   the reported organization, order, last path, zoom), `settings.json` and
   `window.json`. The shell
@@ -166,11 +174,13 @@ The preload (`src/preload/web.ts`) implements exactly that shape.
   tag replace each other.
 - `setBadge` sets that server's count. The dock (macOS), taskbar overlay
   (Windows, drawn as a red disc with the count) and launcher badge (Linux
-  desktops that show one) carry the sum over servers; each server's button
-  in the switcher and its tray menu entry carry its own.
+  desktops that show one) carry the sum over servers; each server's row on
+  the servers screen and its tray menu entry carry its own.
 - `onNavigate` delivers paths from deep links, notification clicks and the
   tray. A page that has not registered a listener (signed out, an error
   page) is loaded at the path instead.
+- `showServers` and `showSettings` open the app's own screens, only for the
+  server in front. The page learns nothing about the other servers.
 - `setOrganizationName` names the server after the person's organization
   (see Servers); the web app sends it once memberships have loaded, so the
   name never flips to the host while they load.
@@ -197,8 +207,7 @@ in the signed-in layout by `components/app/desktop-connector.tsx`):
   count them). Everything is still forwarded as native notifications.
 - `onNavigate` paths go through the router only when they are pages of the
   app: other origins and the account flows are refused.
-- The page is a view under the window's top bar and beside the server
-  switcher, so it declares no drag regions and leaves no room for window
+- The page is a view under the window's top bar, so it declares no drag regions and leaves no room for window
   buttons.
 - New notifications become native ones. The first read only records what
   is there (starting the app never replays the inbox), and later reads
@@ -296,7 +305,7 @@ from the release's source with its version (`scripts/inject-release-version.ts`;
 the app takes the repository's version) and checked before publication:
 each `latest*.yml` must be for that version and describe its installer by
 SHA-512 and size, since an installed app finds no update without it. See
-[releases](../operations/releases.md#runner-and-desktop-app). The asset names
+[releases](../operations/releases.md#machine-and-desktop-app). The asset names
 come from `package.mjs` (`Lictory-<version>-mac-universal.zip`,
 `-windows-setup.exe`, `-linux-<arch>.AppImage`, `lictory_<version>_<arch>.deb`)
 and contain no spaces, which GitHub would rename, breaking `latest*.yml`.
@@ -357,61 +366,11 @@ changes the app, with the same workflow releases use:
 - The package holds only `dist/` and `package.json` (no `node_modules`);
   icons are rendered from the Lictory mark by `icons.mjs` into `static/`.
 
-## Personal runner (prepared)
-
-The desktop app can run `lictory-runner` (`apps/runner`, the Factory
-stream) as a child process, so the person's agents can work on this
-computer. It is behind `LICTORY_DESKTOP_RUNNER=1` until the runner ships
-inside the package; with the flag, **Settings › Personal runner (preview)**
-shows it. No package includes the binary yet, and the section says so: to
-run agents on the computer today, the person installs the runner from
-**Factory › Runners › Add runner**, which runs on its own; to drive that
-binary from the app, they start it with `LICTORY_RUNNER_PATH`.
-
-Implemented here, without depending on the runner:
-
-- `src/shared/runner.ts` supervises the process: start, stop (SIGTERM, then
-  SIGKILL after 10 seconds), restart after an unexpected exit with an
-  exponential backoff from 1 second to 1 minute (reset after a minute of
-  running), no restart after a clean exit or a configuration error, and a
-  log of the last thousand lines without terminal colours.
-- `src/main/runner.ts` finds the binary (`LICTORY_RUNNER_PATH`, or
-  `resources/runner/lictory-runner[.exe]` in the package), gives it the
-  person's login-shell `PATH` (apps started from the Dock or a launcher do
-  not get it, and harnesses and git live there) without Electron's own
-  variables, stops it before the app quits, and stops it when its server is
-  removed.
-- The settings screen: status, start and stop, start with the app,
-  registering this computer with a server, and the live log.
-
-**Contract with `lictory-runner`** (to confirm when apps/runner lands):
-
-- `lictory-runner register --server <origin> --config-dir <dir> --name
-<hostname> --token-stdin` reads the one-time registration token from
-  standard input, exchanges it and stores the runner credential in
-  `<dir>`. The app passes the token once and never stores it, and stores no
-  runner credential: only which server the runner works for.
-- `lictory-runner start --server <origin> --config-dir <dir>` runs until
-  SIGTERM, then finishes or hands back its sessions and exits 0.
-- Exit codes: 0 for a clean stop; 64 to 78 (sysexits: usage, configuration,
-  not registered) for problems the person must fix, which the app does not
-  retry; anything else is retried.
-- Logs go to standard output and error, one line per event, and never
-  contain tokens or credentials.
-- `LICTORY_RUNNER_MANAGED_BY=lictory-desktop` is set in its environment.
-
-To ship it: add the release's `lictory-runner` binary for each platform and
-architecture (built by the same release workflow, see
-[factory](factory.md#distribution)) with electron-builder `extraResources` to
-`resources/runner/`, sign it with the app on macOS and Windows, and turn the
-flag into a setting.
-
 ## Tests
 
 - Unit tests next to the pure modules (`src/shared/*.test.ts`): addresses
   and the server check, deep links, the navigation allowlist and
-  permissions, notifications, badge drawing, settings, window placement and
-  runner supervision. `apps/platform/src/lib/desktop-bridge.test.ts` covers
+  permissions, notifications, badge drawing, settings and window placement. `apps/platform/src/lib/desktop-bridge.test.ts` covers
   the web app's side (attention kinds, badge sources, what counts as new,
   refresh coalescing). Both run in `bun run test:domain`.
 - `tests/platform/desktop-bridge.spec.ts` runs the real web app with a
@@ -422,7 +381,7 @@ flag into a setting.
 - `apps/desktop/tests/smoke.spec.ts` runs the built app with Playwright's
   Electron support against a fake Lictory server: the bundled font, adding a
   server (and refusing wrong ones in plain words), the bridge without
-  Node.js, the badge, the organization's name in the switcher, native
+  Node.js, the badge, the servers screen and menu with two servers, native
   notifications (shown while working elsewhere, not repeated for the page in
   front), a deep link, links that leave the app, the offline top bar
   (network emulation), settings, an unavailable server and reopening, with

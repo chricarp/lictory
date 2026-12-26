@@ -8,6 +8,12 @@ import { migrate } from "drizzle-orm/postgres-js/migrator";
 import postgres from "postgres";
 import { APICallError } from "ai";
 import { MockLanguageModelV4 } from "ai/test";
+import {
+  environmentState,
+  setAiState,
+} from "@lictory/core/ai/provider-settings";
+import { workModel } from "@lictory/core/ai/work-model";
+import { setBudget } from "@lictory/core/gateway/budgets";
 import { chatGenerator } from "@lictory/core/intelligence/chat/step";
 import * as s from "@lictory/core/db/schema";
 import { noEffects } from "@lictory/core/capabilities/core";
@@ -744,4 +750,47 @@ void test("Stop before retry is durable and a delayed Stop cannot cancel a later
     }),
     /superseded/,
   );
+});
+
+void test("Litto explains an exhausted organization budget in the conversation and keeps the question", async () => {
+  const f = await fixture();
+  const { organizationId, userId } = f.owner;
+  await setBudget(db, userId, {
+    organizationId,
+    period: "day",
+    limitTokens: 1,
+  });
+  await db.insert(s.usageTotal).values({
+    organizationId,
+    day: new Date().toISOString().slice(0, 10),
+    purpose: "machine",
+    inputTokens: 1,
+    calls: 1,
+  });
+  setAiState(
+    environmentState({
+      LICTORY_AI_PROVIDER: "openai",
+      LICTORY_AI_MODEL: "big",
+      LICTORY_AI_API_KEY: "fake-key",
+    }),
+  );
+  try {
+    await submitChatRun(db, f.owner, f.chatId, f.input);
+    const fake = new MockLanguageModelV4();
+    await f.work(
+      chatGenerator(() =>
+        workModel(
+          { db, organizationId, requestedById: userId, purpose: "litto" },
+          fake,
+        ),
+      ),
+    );
+    const { run, messages } = await f.snapshot();
+    assert.equal(run?.status, "failed");
+    assert.match(run?.error ?? "", /budget/i);
+    assert.ok(messages.some((message) => message.role === "user"));
+    assert.equal(fake.doStreamCalls.length, 0);
+  } finally {
+    setAiState(undefined);
+  }
 });

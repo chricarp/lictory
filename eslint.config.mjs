@@ -52,6 +52,8 @@ export default defineConfig([
     // The Stageshow kit the website's illustrations run on, kept as upstream
     // wrote it so it can be refreshed from upstream. TypeScript still checks it.
     "apps/marketing/src/vendor/**",
+    // Compiled among the sources of the engine's web client, by its rules.
+    "engine/brand/*.{ts,tsx}",
     "**/.next/**",
     "**/.open-next/**",
     "**/.wrangler/**",

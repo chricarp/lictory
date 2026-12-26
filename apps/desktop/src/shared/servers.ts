@@ -1,6 +1,6 @@
 import { isInAppPath, originOf } from "./urls";
 
-// The servers a person added, in the order of the server switcher. The file
+// The servers a person added, in the order the app lists them. The file
 // holds addresses and view preferences only: sign-ins live in each server's
 // own browser session (its partition), never here.
 
@@ -227,35 +227,12 @@ export function nameFromOrganization(
   return changed ? { ...state, servers } : state;
 }
 
-// ⌘1…⌘9 (Ctrl on Windows and Linux) open the server at that position in the
-// switcher, as in Slack.
+// ⌘1…⌘9 (Ctrl on Windows and Linux) open the server at that position in
+// the list.
 export function serverForShortcut(
   state: ServersState,
   digit: number,
 ): Server | undefined {
   if (!Number.isInteger(digit) || digit < 1 || digit > 9) return undefined;
   return state.servers[digit - 1];
-}
-
-// Two letters for the switcher: the first letters of the name's first two
-// words, or its first two letters. A name that is an address with nothing to
-// abbreviate (127.0.0.1:3000, [::1], localhost) has none: "12" would read as
-// a count beside the unread badge, so the switcher draws a server glyph.
-export function initials(name: string): string {
-  const host = name.replace(/^https?:\/\//, "").replace(/:\d+$/, "");
-  if (/^(\d{1,3}(\.\d{1,3}){3}|\[[\da-f:.]+\]|localhost)$/i.test(host))
-    return "";
-  const words = name
-    .replace(/^https?:\/\//, "")
-    .split(/[\s.\-_:]+/)
-    .filter(Boolean);
-  const first = words[0] ?? "?";
-  const second = words[1];
-  const letters =
-    second &&
-    /^[a-z]/i.test(second) &&
-    !/^(com|org|net|io|dev|app|local|localhost)$/i.test(second)
-      ? `${first[0]}${second[0]}`
-      : first.slice(0, 2);
-  return letters.toUpperCase();
 }

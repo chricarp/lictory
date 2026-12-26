@@ -1,6 +1,23 @@
-import { and, desc, eq, inArray, isNull, sql, type SQL } from "drizzle-orm";
+import {
+  and,
+  desc,
+  eq,
+  inArray,
+  isNotNull,
+  isNull,
+  sql,
+  type SQL,
+} from "drizzle-orm";
+import { DomainError } from "@lictory/core/domain/errors";
+import { agentSession } from "@lictory/core/contracts/state-machines";
 import * as s from "@lictory/core/db/schema";
-import type { Database, Tx } from "@lictory/core/domain/service";
+import {
+  authorize,
+  isAdmin,
+  lock,
+  type Database,
+  type Tx,
+} from "@lictory/core/domain/service";
 import {
   agentEntity,
   responsibilityEntity,
@@ -24,10 +41,51 @@ import {
 
 export type SessionRow = typeof s.agentSession.$inferSelect;
 
+// Whether publishing again could bring the code host something it does not
+// have. A failed capture may leave only an older checkpoint: that goes back
+// to the agent.
+export async function mayPublish(tx: Tx | Database, session: SessionRow) {
+  if (await continuationOf(tx, session)) return false;
+  const [latest] = await tx
+    .select({
+      publication: s.sessionAttempt.publication,
+      state: s.sessionAttempt.state,
+    })
+    .from(s.sessionAttempt)
+    .where(
+      and(
+        eq(s.sessionAttempt.organizationId, session.organizationId),
+        eq(s.sessionAttempt.sessionId, session.id),
+        isNotNull(s.sessionAttempt.publication),
+      ),
+    )
+    .orderBy(desc(s.sessionAttempt.generation))
+    .limit(1);
+  return latest?.publication === "kept" && latest.state === "completed";
+}
+
 // Trimmed text, or null when blank.
 export function present(value: string | null | undefined) {
   const trimmed = value?.trim();
   return trimmed?.length ? trimmed : null;
+}
+
+// Exclusive Factory commands can read organization data before their next
+// domain check. Check again in case membership changed while waiting.
+export async function lockFactory(
+  tx: Tx,
+  userId: string,
+  organizationId: string,
+  adminOnly?: string,
+) {
+  const check = async () => {
+    const member = await authorize(tx, userId, organizationId, "factory");
+    if (adminOnly && !isAdmin(member))
+      throw new DomainError("forbidden", adminOnly);
+  };
+  await check();
+  await lock(tx, organizationId);
+  await check();
 }
 
 export async function sharedLock(tx: Tx, organizationId: string) {
@@ -36,24 +94,45 @@ export async function sharedLock(tx: Tx, organizationId: string) {
   );
 }
 
-// Runs `write` in a transaction under the shared organization lock.
-export function factoryWrite<T>(
-  db: Database,
-  organizationId: string,
-  write: (tx: Tx) => Promise<T>,
-) {
-  return db.transaction(async (tx) => {
-    await sharedLock(tx, organizationId);
-    return write(tx);
-  });
+// Drizzle wraps PostgreSQL errors. Only retry failures that roll the
+// transaction back, and only for writers with no effects outside it.
+function aborted(error: unknown): boolean {
+  if (!(error instanceof Error)) return false;
+  if ("code" in error && (error.code === "40P01" || error.code === "40001"))
+    return true;
+  return aborted(error.cause);
 }
 
-async function upsertEntity(
+const writer =
+  (retry: boolean) =>
+  async <T>(
+    db: Database,
+    organizationId: string,
+    write: (tx: Tx) => Promise<T>,
+  ) => {
+    for (let tries = 0; ; tries++) {
+      try {
+        return await db.transaction(async (tx) => {
+          await sharedLock(tx, organizationId);
+          return write(tx);
+        });
+      } catch (error) {
+        if (!retry || tries >= 2 || !aborted(error)) throw error;
+      }
+    }
+  };
+
+export const factoryWrite = writer(false);
+export const retryableWrite = writer(true);
+
+export async function upsertEntity(
   tx: Tx,
   organizationId: string,
   type: string,
   id: string,
   data: Record<string, unknown>,
+  workItemId: string | null = null,
+  sessionId: string | null = null,
 ) {
   const now = new Date();
   await tx
@@ -62,12 +141,14 @@ async function upsertEntity(
       key: `${type}:${id}`,
       organizationId,
       type,
+      workItemId,
+      sessionId,
       data,
       updatedAt: now,
     })
     .onConflictDoUpdate({
       target: s.factoryEntity.key,
-      set: { data, updatedAt: now },
+      set: { data, workItemId, sessionId, updatedAt: now },
       // A projection never moves to another organization.
       setWhere: eq(s.factoryEntity.organizationId, organizationId),
     });
@@ -107,8 +188,41 @@ export async function projectSession(tx: Tx, row: SessionRow) {
       { ...row, steeredBy: await recoverSteering(tx, row.organizationId, row) },
       approvals,
       await continuationOf(tx, row),
+      row.generation > 0 &&
+        agentSession.allows(row.status, "publish") &&
+        (await mayPublish(tx, row)),
     ),
+    row.workItemId,
   );
+  if (
+    row.startedBySessionId &&
+    ["queued", "completed", "failed", "canceled"].includes(row.status)
+  ) {
+    const parent = await lockSession(
+      tx,
+      row.organizationId,
+      row.startedBySessionId,
+    );
+    if (parent) {
+      const [counts] = await tx
+        .select({
+          taskCount: sql<number>`count(*)::int`,
+          openTaskCount: sql<number>`count(*) filter(where ${s.agentSession.status} not in ('completed','failed','canceled'))::int`,
+        })
+        .from(s.agentSession)
+        .where(
+          and(
+            eq(s.agentSession.organizationId, row.organizationId),
+            eq(s.agentSession.startedBySessionId, parent.id),
+          ),
+        );
+      if (
+        counts!.taskCount !== parent.taskCount ||
+        counts!.openTaskCount !== parent.openTaskCount
+      )
+        await projectSession(tx, await updateSession(tx, parent, counts!));
+    }
+  }
   // A continuation that starts, fails, is canceled or is retried changes
   // whether the session it continues can be continued again.
   if (
@@ -208,7 +322,12 @@ export async function projectResponsibility(
 export async function appendEvents(
   tx: Tx,
   session: Pick<SessionRow, "id" | "organizationId" | "eventSequence">,
-  events: { type: SessionEventType; data: unknown; at?: Date }[],
+  events: {
+    type: SessionEventType;
+    data: unknown;
+    at?: Date;
+    memberId?: string;
+  }[],
 ) {
   if (!events.length) return session.eventSequence;
   let sequence = session.eventSequence;
@@ -218,6 +337,7 @@ export async function appendEvents(
       sessionId: session.id,
       sequence: ++sequence,
       type: event.type,
+      memberId: event.memberId,
       data: boundEvent(event.data),
       createdAt: event.at ?? new Date(),
     })),
@@ -416,15 +536,19 @@ export async function revokeSessionTokens(tx: Tx, sessionId: string) {
 // session through capabilities; browsers read the synchronized log).
 export async function latestEvents(
   db: Database | Tx,
-  sessionId: string,
-  options: { limit: number; before?: number },
+  session: Pick<SessionRow, "id" | "organizationId">,
+  options: { limit: number; before?: number; memberId?: string },
 ) {
   const rows = await db
     .select()
     .from(s.agentSessionEvent)
     .where(
       and(
-        eq(s.agentSessionEvent.sessionId, sessionId),
+        eq(s.agentSessionEvent.sessionId, session.id),
+        eq(s.agentSessionEvent.organizationId, session.organizationId),
+        options.memberId
+          ? eq(s.agentSessionEvent.memberId, options.memberId)
+          : undefined,
         options.before !== undefined
           ? sql`${s.agentSessionEvent.sequence} < ${options.before}`
           : undefined,

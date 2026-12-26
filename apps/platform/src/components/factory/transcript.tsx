@@ -1,3 +1,9 @@
+import {
+  filePath,
+  splitFiles,
+  type JobFile,
+} from "@lictory/machine-protocol/files";
+import { Handoff } from "./crew-rail";
 import { memo, useMemo, type ReactNode } from "react";
 import {
   AlertTriangle,
@@ -6,10 +12,12 @@ import {
   ChevronRight,
   CircleSlash,
   Dot,
+  Download,
   FileMinus,
   FilePen,
   FilePlus,
   Info,
+  MessageCircleQuestion,
   MessageSquareReply,
   Pause,
   Play,
@@ -26,6 +34,7 @@ import {
 } from "@ui-sdk/react/collapsible";
 import type {
   AgentEntity,
+  SessionMemberEntity as Member,
   SessionEntity,
   SessionEventRow,
 } from "@lictory/core/factory/entities";
@@ -39,6 +48,8 @@ import {
   briefingLine,
   isBriefing,
 } from "@lictory/platform/components/factory/briefing-summary";
+import { SentFiles } from "@lictory/platform/components/factory/agent-files";
+import { sentBackParts } from "@lictory/platform/components/factory/sent-back";
 import {
   AgentAvatar,
   PersonAvatar,
@@ -55,12 +66,16 @@ const str = (value: unknown) => (typeof value === "string" ? value : "");
 const num = (value: unknown) => (typeof value === "number" ? value : null);
 
 export type TranscriptItem =
-  | { kind: "event"; event: SessionEventRow }
+  | { kind: "event"; event: SessionEventRow; files?: JobFile[] }
   // A tool call with its result, paired by call id.
   | { kind: "tool"; call: SessionEventRow; result: SessionEventRow | null };
 
 // Pairs tool calls with their results; everything else stays in order.
-export function transcriptItems(events: readonly SessionEventRow[]) {
+export function transcriptItems(
+  events: readonly SessionEventRow[],
+  // The error shown under the transcript as its outcome.
+  outcome?: string,
+) {
   const results = new Map<string, SessionEventRow>();
   for (const event of events)
     if (event.type === "tool_result") {
@@ -72,9 +87,37 @@ export function transcriptItems(events: readonly SessionEventRow[]) {
   const items: TranscriptItem[] = [];
   // A failed run reports its error, then the status that ends it with the
   // same words: the error is shown once.
-  const errors = new Set<string>();
+  let files: JobFile[] = [];
+  const errors = new Set(outcome ? [outcome] : []);
   for (const event of events) {
-    const message = str((event.data as Data).message).trim();
+    const data = event.data as Data;
+    if (
+      event.type === "status" &&
+      data.phase === "file" &&
+      str(data.fileId) &&
+      str(data.name)
+    ) {
+      files.push({ id: str(data.fileId), name: str(data.name) });
+      continue;
+    }
+    // The summary is the agent's last message: its words are shown once.
+    if (event.type === "summary") {
+      const last = items.findLastIndex(
+        (i) => i.kind === "event" && i.event.type === "message",
+      );
+      const said = items[last];
+      if (
+        said?.kind === "event" &&
+        str((said.event.data as Data).text).trim() === str(data.text).trim()
+      )
+        items.splice(last, 1);
+    }
+    if (event.type === "summary" && files.length) {
+      items.push({ kind: "event", event, files });
+      files = [];
+      continue;
+    }
+    const message = str(data.message).trim();
     if (event.type === "error" && message) errors.add(message);
     // A status without words shows nothing, so it takes no row.
     if (event.type === "status" && (!message || errors.has(message))) continue;
@@ -96,24 +139,133 @@ export function transcriptItems(events: readonly SessionEventRow[]) {
         items.push({ kind: "event", event });
     } else items.push({ kind: "event", event });
   }
+  if (files.length) {
+    const event = events.findLast(
+      (e) => e.type === "status" && (e.data as Data).phase === "file",
+    )!;
+    items.push({ kind: "event", event, files });
+  }
   return items;
+}
+
+function Downloads({
+  sessionId,
+  files,
+}: {
+  sessionId: string;
+  files?: JobFile[];
+}) {
+  if (!files?.length) return null;
+  return (
+    <ul aria-label="Files from the agent" className="mt-2 space-y-1">
+      {files.map((file) => (
+        <li key={file.id}>
+          <a
+            download={file.name}
+            href={filePath(sessionId, encodeURIComponent(file.id))}
+            className="inline-flex max-w-full items-center gap-2 rounded-md bg-muted px-3 py-2 text-[13px] font-medium wrap-anywhere underline-offset-2 focus-ring outline-none hover:underline"
+          >
+            <Download className="size-3.5 shrink-0" aria-hidden />
+            {file.name}
+          </a>
+        </li>
+      ))}
+    </ul>
+  );
+}
+
+// What a person told an agent: their words, the lines of a change they are
+// about, and the files that came with them.
+export function PersonWords({ text }: { text: string }) {
+  const { text: said, files } = splitFiles(text);
+  const { words, lines } = sentBackParts(said);
+  return (
+    <>
+      {words && (
+        <Markdown
+          source={words}
+          answer
+          // Line breaks count, also in words that were not written as Markdown.
+          className="text-[13px] leading-6 [overflow-wrap:anywhere] [&_br]:hidden [&_li]:whitespace-pre-line [&_p]:my-2 [&_p]:whitespace-pre-line"
+        />
+      )}
+      {lines.length > 0 && (
+        <ul
+          aria-label="The lines this is about"
+          className="mt-2 space-y-1.5 border-t pt-2 text-xs leading-5"
+        >
+          {lines.map(({ where, quote }, index) => (
+            <li key={index}>
+              <span className="block wrap-anywhere text-muted-foreground">
+                {where}
+              </span>
+              {quote && (
+                <code className="block font-mono wrap-anywhere">{quote}</code>
+              )}
+            </li>
+          ))}
+        </ul>
+      )}
+      <SentFiles files={files} />
+    </>
+  );
 }
 
 export const TranscriptRow = memo(function TranscriptRow({
   item,
+  member,
+  members,
+  onSelect,
   session,
   agent,
   memberName,
 }: {
   item: TranscriptItem;
+  member?: Member;
+  members?: readonly Member[];
+  onSelect?: (m: Member) => void;
   session: SessionEntity;
   agent: AgentEntity | undefined;
   memberName: (id: string | null | undefined) => string;
 }) {
+  if (
+    member &&
+    onSelect &&
+    (item.kind === "tool" || item.event.type === "tool_result")
+  ) {
+    const result = (item.kind === "tool" ? item.result : item.event)?.data as
+      Data | undefined;
+    const id =
+      str(result?.childId) ||
+      (item.kind === "tool" ? str((item.call.data as Data).childId) : "");
+    const child =
+      id &&
+      members?.find((m) => m.generation === member.generation && m.id === id);
+    if (child)
+      return (
+        <Handoff
+          member={child}
+          session={session}
+          onSelect={onSelect}
+          result={str(result?.output)}
+        />
+      );
+  }
+  if (
+    item.kind === "tool" &&
+    session.taskCount > 0 &&
+    item.result &&
+    !(item.result.data as Data).isError &&
+    /(?:^|[_.:])(startAgentTask|waitForAgentTasks|listAgentTasks)$/.test(
+      str((item.call.data as Data).name),
+    )
+  )
+    return null;
   if (item.kind === "tool")
     return <ToolRow call={item.call} result={item.result} />;
   const { event } = item;
   const data = event.data as Data;
+  const author = member && member.kind !== "lead" ? member : agent;
   switch (event.type) {
     case "user_message": {
       const name = str(data.authorName) || memberName(str(data.authorId));
@@ -124,9 +276,7 @@ export const TranscriptRow = memo(function TranscriptRow({
               {name}
               {str(data.viaAgent) && ` via ${str(data.viaAgent)}`}
             </div>
-            <div className="text-[13px] leading-6 whitespace-pre-wrap">
-              {str(data.text)}
-            </div>
+            <PersonWords text={str(data.text)} />
           </div>
           <PersonAvatar
             person={{ id: str(data.authorId) || name, name }}
@@ -137,8 +287,15 @@ export const TranscriptRow = memo(function TranscriptRow({
       );
     }
     case "context": {
+      // Given an item without a word: who gave it, not a message.
+      if (data.source === "item")
+        return (
+          <Line emphasis icon={<Play />}>
+            {str(data.summary)}
+          </Line>
+        );
       // What Lictory told the agent besides a person's words: its briefing
-      // (role, steering version, Context, memory), where it was asked and
+      // (role, Context, memory), where it was asked and
       // the quoted conversation, or a policy's task. Lictory's text, never
       // shown as anyone's message.
       const summary =
@@ -147,7 +304,7 @@ export const TranscriptRow = memo(function TranscriptRow({
       return (
         <Fold
           icon={<Info />}
-          title={`Context ${agent?.name ?? "the agent"} received`}
+          title={`What ${agent?.name ?? "the agent"} was told`}
           sans
           detail={
             summary ? (
@@ -181,8 +338,8 @@ export const TranscriptRow = memo(function TranscriptRow({
       return (
         <div className="flex gap-2 py-1">
           <span className="grid w-6 shrink-0 justify-items-center pt-0.5">
-            {agent ? (
-              <AgentAvatar agent={agent} size={20} />
+            {author ? (
+              <AgentAvatar agent={author} size={20} />
             ) : (
               <Sparkles className="size-4 text-muted-foreground" aria-hidden />
             )}
@@ -212,18 +369,28 @@ export const TranscriptRow = memo(function TranscriptRow({
           a.id === str(data.approvalId) || a.requestKey === str(data.requestId),
       );
       return (
-        <Line icon={<ShieldQuestion className="text-warning" />}>
+        <Line
+          icon={
+            str(data.tool) ? (
+              <ShieldQuestion className="text-warning" />
+            ) : (
+              <MessageCircleQuestion className="text-primary" />
+            )
+          }
+        >
           <span className="text-foreground">
-            {agent?.name ?? "The agent"}{" "}
+            {author?.name ?? "The agent"}{" "}
             {str(data.tool) ? "asked to approve" : "asked"}{" "}
-            <span className="font-medium">{str(data.title)}</span>
+            <span className="font-medium">
+              {str(data.title).replace(`${author?.name} asks — `, "")}
+            </span>
           </span>
           {str(data.reason) && (
             <span className="block text-muted-foreground">
               {str(data.reason)}
             </span>
           )}
-          {pending && session.status === "waiting" && (
+          {pending && (
             <span className="block text-muted-foreground">
               Waiting for an answer below.
             </span>
@@ -239,6 +406,8 @@ export const TranscriptRow = memo(function TranscriptRow({
               <Check className="text-success" />
             ) : data.decision === "answer" ? (
               <MessageSquareReply className="text-foreground" />
+            ) : data.question ? (
+              <X className="text-muted-foreground" />
             ) : (
               <X className="text-destructive" />
             )
@@ -251,11 +420,22 @@ export const TranscriptRow = memo(function TranscriptRow({
             ? "approved"
             : data.decision === "answer"
               ? "answered"
-              : "denied"}{" "}
+              : data.question
+                ? "dismissed"
+                : "denied"}{" "}
           “{str(data.title)}”{str(data.note) && `: ${str(data.note)}`}
         </Line>
       );
     case "status": {
+      if (data.phase === "tasks")
+        return (
+          <Line icon={<Play />}>
+            The wait ended. The lead can review the task results.
+          </Line>
+        );
+      if (data.phase === "parked" && session.waitingForTasks) return null;
+      if (item.files)
+        return <Downloads sessionId={session.id} files={item.files} />;
       if (!str(data.message)) return null;
       // A person's own act (started, interrupted, canceled, retried) is a
       // decision in the conversation, not log noise: it reads at message
@@ -298,6 +478,7 @@ export const TranscriptRow = memo(function TranscriptRow({
           <div className="text-[13px] leading-6">
             <Markdown source={str(data.text)} answer />
           </div>
+          <Downloads sessionId={session.id} files={item.files} />
         </div>
       );
     case "tool_result":

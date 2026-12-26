@@ -21,10 +21,10 @@ import { identifier, needsMyReview } from "@lictory/core/lib/work-items";
 import type { WorkItem } from "@lictory/core/contracts/protocol";
 import { lifecycleStage, readyForSelection } from "@lictory/core/lib/lifecycle";
 import { useWorkspace } from "@lictory/platform/components/workspace/provider";
+import { useKeepFocus } from "@lictory/platform/lib/keep-focus";
 import { lastCall } from "@lictory/platform/lib/last-call";
 import { ListRow } from "@lictory/platform/components/shell/list-row";
 import { AgentAvatar } from "@lictory/platform/components/identity/actor";
-import { factoryPaths } from "@lictory/platform/components/factory/paths";
 import type {
   AgentEntity,
   RunnerEntity,
@@ -35,6 +35,7 @@ import {
   sessionOutcome,
   titleBeside,
   useItemKey,
+  useSessionHref,
 } from "@lictory/platform/components/factory/parts";
 import { failedForMe } from "@lictory/platform/components/factory/overview-blocks";
 import { ApprovalRequest } from "@lictory/platform/components/shell/approval-request";
@@ -55,7 +56,7 @@ import {
 } from "@lictory/platform/components/knowledge/page-attention";
 import type { CodePullRequestAttentionReason } from "@lictory/platform/components/code/attention";
 import { useCodeAttention } from "@lictory/platform/components/code/code-attention";
-import { codePaths } from "@lictory/platform/components/code/parts";
+import { useChangePlace } from "@lictory/platform/components/code/change-href";
 
 type Entry = {
   item: WorkItem;
@@ -290,9 +291,11 @@ type AgentRequest = {
 };
 
 // Everything waiting on me, as one queue (see `waitingOnYou`): Home and the
-// Inbox's "Waiting on you" read this, so they never disagree.
+// Inbox's "Waiting on you" read this, so they never disagree. What belongs to
+// a part of Lictory the organization does not use waits on nobody.
 export function useWaitingOnYou() {
-  const { userId } = useWorkspace();
+  const { userId, organization } = useWorkspace();
+  const { work, factory } = organization.parts;
   const items = useAttention();
   const pages = usePageAttention();
   const pullRequests = useCodeAttention();
@@ -321,12 +324,22 @@ export function useWaitingOnYou() {
       }),
     );
     return waitingOnYou({
-      items,
-      pages,
-      requests: [...requests, ...failures],
-      pullRequests,
+      items: work ? items : [],
+      pages: work ? pages : [],
+      requests: factory ? [...requests, ...failures] : [],
+      pullRequests: factory ? pullRequests : [],
     });
-  }, [items, pages, pullRequests, sessions, agentById, runnerById, userId]);
+  }, [
+    items,
+    pages,
+    pullRequests,
+    sessions,
+    agentById,
+    runnerById,
+    userId,
+    work,
+    factory,
+  ]);
 }
 
 export type WaitingRow = ReturnType<typeof useWaitingOnYou>[number];
@@ -337,13 +350,15 @@ export type WaitingRow = ReturnType<typeof useWaitingOnYou>[number];
 export function WaitingRowView({ row }: { row: WaitingRow }) {
   const { projects, organization } = useWorkspace();
   const itemKey = useItemKey();
+  const sessionHref = useSessionHref();
+  const changePlace = useChangePlace();
   if (row.kind === "agent") {
     const { session, approval, agent, runner, failed } = row.request;
     const key = itemKey(session.workItemId);
     if (failed)
       return (
         <ListRow
-          href={factoryPaths.session(organization.slug, session.id)}
+          href={sessionHref(session)}
           leading={<CircleX className="size-4 text-destructive" />}
           identifier={key}
           title={
@@ -368,7 +383,7 @@ export function WaitingRowView({ row }: { row: WaitingRow }) {
           // actions appear only on hover, and a phone has none).
           chips={
             agentSession.allows(session.status, "retry") &&
-            // A dispatched session is retried from the Factory queue.
+            // A dispatched session is retried from the agent queue.
             !session.startedByPolicy?.claimId && (
               <RetrySession sessionId={session.id} />
             )
@@ -378,7 +393,7 @@ export function WaitingRowView({ row }: { row: WaitingRow }) {
     if (!approval)
       return (
         <ListRow
-          href={factoryPaths.session(organization.slug, session.id)}
+          href={sessionHref(session)}
           leading={agent ? <AgentAvatar agent={agent} size={20} /> : undefined}
           identifier={key}
           title={titleBeside(session.title, key)}
@@ -430,18 +445,24 @@ export function WaitingRowView({ row }: { row: WaitingRow }) {
   if (row.kind === "pullRequest") {
     const { pullRequest: pr, reason: codeReason, authorLabel } = row.entry;
     const { reason, icon } = codePullRequestReasons[codeReason];
-    const noun = pr.provider === "gitlab" ? "Merge request" : "Pull request";
+    const noun =
+      pr.provider === "lictory"
+        ? "Change"
+        : pr.provider === "gitlab"
+          ? "Merge request"
+          : "Pull request";
+    const place = changePlace(pr);
     return (
       <ListRow
-        href={codePaths.pullRequest(organization.slug, pr.id)}
+        href={place.href}
         leading={icon}
-        identifier={`#${pr.number}`}
+        identifier={place.key ?? `#${pr.number}`}
         title={
           <>
             <span className="sr-only">
               {reason} · {noun} ·{" "}
             </span>
-            {pr.title}
+            {titleBeside(pr.title, place.key)}
           </>
         }
         meta={
@@ -453,9 +474,8 @@ export function WaitingRowView({ row }: { row: WaitingRow }) {
             <span className="truncate font-mono">{pr.repositoryFullName}</span>
             {codeReason === "ready_to_merge" && (
               <span className="shrink-0">
-                {reviewState(pr) === "approved"
-                  ? "Checks passed, approved"
-                  : "Checks passed"}
+                {pr.checks.state === "none" ? "No checks ran" : "Checks passed"}
+                {reviewState(pr) === "approved" && ", approved"}
               </span>
             )}
           </>
@@ -525,8 +545,9 @@ export function AttentionList({ rows }: { rows: readonly WaitingRow[] }) {
   // items, but attention is scarce; the first page is what matters.
   const PAGE = 50;
   const [shown, setShown] = useState(PAGE);
+  const keepFocus = useKeepFocus<HTMLDivElement>();
   return (
-    <div className="h-full overflow-y-auto">
+    <div {...keepFocus} className="h-full overflow-y-auto outline-none">
       {rows.length === 0 ? (
         <EmptyState illustration="inbox" title="Nothing needs your attention" />
       ) : (

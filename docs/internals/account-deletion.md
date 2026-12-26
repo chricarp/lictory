@@ -12,7 +12,7 @@ to:
 
 - every way to act as the person: sessions, password and linked sign-in
   providers, passkeys, two-factor secrets and backup codes, personal access
-  tokens, agent event webhooks and subscriptions, and pending one-time tokens
+  tokens, personal model keys and plan sign-ins, agent event webhooks and subscriptions, and pending one-time tokens
   (password reset);
 - contact details and likeness: the email address (replaced with an address on
   the reserved `.invalid` domain, so the real one can sign up again), the

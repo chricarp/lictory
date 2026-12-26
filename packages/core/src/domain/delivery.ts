@@ -195,7 +195,7 @@ export async function completeIteration(
         eq(s.iteration.id, iterationId),
       ),
     );
-  if (!it) fail("The iteration is unavailable.");
+  if (!it) fail("The sprint is unavailable.");
   requireStep(iterationMachine, it!.state, "complete", "validation");
   if (carryOverTo) {
     const [target] = await tx
@@ -210,7 +210,7 @@ export async function completeIteration(
       );
     if (target?.state !== "planned")
       fail(
-        "Unfinished work can only move to a planned iteration of this project.",
+        "Unfinished work can only move to a planned sprint of this project.",
       );
   }
   const category = new Map(project.statuses.map((x) => [x.id, x.category]));

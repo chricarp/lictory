@@ -740,7 +740,7 @@ reader's own access.
   space only), each once with how it is linked, open work first, with how
   much is done.
 - **Templates.** "New page" offers Blank, Product requirements, Design doc,
-  Runbook, Decision record, Retrospective and Iteration notes:
+  Runbook, Decision record, Retrospective and Sprint notes:
   `templateDocument(kind, context)` in `packages/core/src/spaces/templates.ts`
   (`templatePageContent` for `createPage`'s `content`; names in
   `template-catalog.ts`). `context` (`projectId`, `iterationId`, `epicId`)
@@ -751,7 +751,7 @@ reader's own access.
 
 ### Search and product knowledge
 
-`searchKnowledge` finds a phrase in what the person can read: published
+`searchKnowledge` finds words in what the person can read: published
 pages, work items (title and current specification), recorded decisions and
 approved or delivered specification revisions. The command palette shows its
 results under its instant title matches ("In pages", "In specifications",
@@ -810,8 +810,10 @@ palette's footer, until a re-read succeeds.
   history (`?history=<revisionId>&compare=none`), and a decision as the
   revision it was recorded on, even after the specification moved on;
   `currentHref` ("Open current") opens the item as it is now.
-- **Simple matching.** A case-insensitive phrase match (LIKE wildcards are
-  literal; Markdown escapes such as `refund\_limit` do not hide a match),
+- **Simple matching.** A text matches when it holds every word of the query,
+  in any order and case (LIKE wildcards are
+  literal; Markdown escapes such as `refund\_limit` do not hide a match); a
+  typed key finds its item. The order is
   title matches first, then the most recent (ties by id, so a position is
   exact), at most `limit` results of each kind. Trigram indexes make it fast; there is no separate search index to
   keep in sync, because results come from the same rows readers see.
@@ -1097,7 +1099,8 @@ attributed to the anonymized account, like specification threads.
   the key stored in the content. Page links show the linked page's current
   title (and the cited version when pinned), or "Unavailable page" without a
   title when I cannot read it. Decisions show their stored title.
-- **Editing.** Main in a Direct space opens as published; "Edit" (or
+- **Editing.** Main in a Direct space opens as published (a page I just created
+  opens in its draft); "Edit" (or
   "Edit unpublished draft" when it has unpublished changes) opens its live draft.
   A branch I author or collaborate on opens in its draft. In a Reviewed
   space main is read-only and says "Changes to this page are reviewed. Start

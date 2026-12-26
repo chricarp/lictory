@@ -116,7 +116,7 @@ async function open(
   channelId: string,
 ): Promise<ChannelAccess & { admin: boolean }> {
   await lockConversation(tx, organizationId, channelId);
-  const membership = await authorize(tx, actor.userId, organizationId);
+  const membership = await authorize(tx, actor.userId, organizationId, "work");
   const admin = isAdmin(membership);
   const access = await readChannelAccess(
     tx,

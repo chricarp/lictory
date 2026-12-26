@@ -163,6 +163,9 @@ void test("the badge and Needs you count the same sessions, questions or not", (
     session("ccc", "waiting", { agentId: "scout" }),
     session("dddd", "waiting", { agentId: "scout", requestedById: "ben" }),
     session("eeeee", "running"),
+    session("lead", "waiting", {
+      waitingForTasks: { mode: "all", until: "2026-11-24T11:00:00Z" },
+    }),
   ];
   for (const userId of ["ada", "ben", "cy"]) {
     const badge = sessions.filter((s) => waitsOnMe(s, agents, userId));
@@ -203,6 +206,13 @@ void test("an approval request names the exact action it asks for", () => {
       input: { command: " bun run db:migrate " },
     }),
     { kind: "command", text: "bun run db:migrate" },
+  );
+  assert.deepEqual(
+    approvalAction({
+      tool: "command",
+      input: { kind: "command", request: "npm audit" },
+    }),
+    { kind: "command", text: "npm audit" },
   );
   assert.deepEqual(
     approvalAction({ tool: "Write", input: { file_path: "CHANGES.md" } }),

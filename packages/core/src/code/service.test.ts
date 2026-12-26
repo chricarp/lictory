@@ -758,6 +758,52 @@ void test("outbox: permanent failures stay visible with the host's reason, notif
   assert.deepEqual(await codeProjectionDrift(db, f.organizationId), []);
 });
 
+void test("the files name the host commit, and a push during the read invalidates the diff", async () => {
+  const f = await fixture();
+  const repo = f.repo.externalId;
+  const pr = f.host.openPullRequest(repo, { head: "pay-1-x", title: "PAY-1" });
+  f.host.setChecks(repo, pr.headSha, [
+    { name: "ci", state: "success", url: null },
+  ]);
+  await f.deliver("pull_request", {
+    repository: f.host.repositoryPayload(repo),
+    pull_request: { number: pr.number },
+  });
+  const actor = { userId: f.engineer };
+  const id = (await f.prEntity(pr.number))!.id;
+  const files = () =>
+    f.service.getPullRequestFiles(actor, f.organizationId, id);
+  const old = (await files()).headSha;
+  const push = () =>
+    f.host.updatePullRequest(repo, pr.number, {
+      headSha: f.host.pushBranch(repo, pr.headBranch),
+    }).headSha;
+  const next = push();
+  assert.notEqual(next, old);
+  const seen = (await files()).headSha;
+  assert.equal(seen, next);
+  const decision = {
+    organizationId: f.organizationId,
+    pullRequestId: id,
+    expectedHeadSha: seen,
+  };
+  await assert.rejects(
+    f.service.reviewPullRequest(actor, { ...decision, decision: "approve" }),
+    refusal("conflict", /new commits/),
+  );
+  await assert.rejects(
+    f.service.merge(actor, decision),
+    refusal("conflict", /new commits/),
+  );
+  const read = f.host.provider.listPullRequestFiles.bind(f.host.provider);
+  f.host.provider.listPullRequestFiles = async (...args) => {
+    const result = await read(...args);
+    push();
+    return result;
+  };
+  await assert.rejects(files(), refusal("conflict", /changed/));
+});
+
 void test("merging: authorized, refused for unmet rules and a moved head, and the mirror follows the host", async () => {
   const f = await fixture();
   const pr = f.host.openPullRequest(f.repo.externalId, {

@@ -189,11 +189,11 @@ function StatusRow({
       ...patch,
     });
   return (
-    <li className="group flex h-8 items-center gap-2 text-[13px]">
+    <li className="group flex h-8 items-center gap-2 text-[13px] max-sm:grid max-sm:h-auto max-sm:grid-cols-[auto_minmax(0,1fr)_auto] max-sm:gap-y-1 max-sm:py-1">
       <StatusIcon category={status.category} color={status.color} />
       {editing ? (
         <form
-          className="flex flex-1 items-center gap-2"
+          className="flex min-w-0 flex-1 items-center gap-2 max-sm:col-span-2"
           onSubmit={(e) => {
             e.preventDefault();
             if (name.trim() && name.trim() !== status.name)
@@ -229,7 +229,7 @@ function StatusRow({
       )}
       {canEdit && !editing && (
         <>
-          <div className="flex items-center gap-0.5 opacity-0 group-hover:opacity-100 focus-within:opacity-100">
+          <div className="flex items-center gap-0.5 max-sm:col-span-3 max-sm:row-start-2 max-sm:flex-wrap max-sm:justify-between sm:opacity-0 sm:group-hover:opacity-100 sm:focus-within:opacity-100 pointer-coarse:opacity-100">
             <Popover
               width={180}
               align="end"
@@ -365,7 +365,9 @@ function TypesSection({
   const { run, error } = useCommand();
   const enabled = delivery.projectTypes.get(project.id) ?? new Set<string>();
   const types = [...delivery.types.values()]
-    .filter((t) => !t.archivedAt)
+    .filter(
+      (t) => !t.archivedAt && (organization.parts.work || !t.hasSpecification),
+    )
     .sort((a, b) => b.level - a.level || a.position - b.position);
   return (
     <SettingsSection
@@ -373,7 +375,7 @@ function TypesSection({
       icon={<Shapes />}
       title="Work item types"
       description={
-        isAdmin ? (
+        isAdmin && organization.parts.work ? (
           <>
             Managed in{" "}
             <Link
@@ -407,9 +409,11 @@ function TypesSection({
             />
             <TypeIcon type={t} />
             <span className="flex-1 font-medium">{t.name}</span>
-            <span className="text-xs text-muted-foreground">
-              {t.hasSpecification ? "Specification" : "Plain work"}
-            </span>
+            {organization.parts.work && (
+              <span className="text-xs text-muted-foreground">
+                {t.hasSpecification ? "Specification" : "Plain work"}
+              </span>
+            )}
           </label>
         ))}
       </SettingsList>

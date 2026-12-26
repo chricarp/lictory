@@ -27,6 +27,7 @@ import {
 } from "@lictory/core/release/images";
 import { nightlyEvents } from "@lictory/core/release/plan";
 import { latestDesktopInstallers } from "@lictory/core/release/downloads";
+import { ENGINE_IMAGE } from "@lictory/machine/release";
 import { assertBuildVersion } from "@lictory/core/release/version";
 
 void test("releases are pinned by digest in the configured registry", () => {
@@ -71,7 +72,8 @@ void test("releases are pinned by digest in the configured registry", () => {
   const file = releaseFile(stable(), images());
   assert.match(file, /^LICTORY_VERSION=1\.5\.0$/m);
   assert.match(file, /^LICTORY_CHANNEL=stable$/m);
-  assert.equal(file.trim().split("\n").length, 8);
+  assert.ok(file.includes(`MACHINE_IMAGE=${images().machine}\n`));
+  assert.equal(file.trim().split("\n").length, 9);
 });
 
 void test("builds embed the release version and no installation origins", () => {
@@ -302,7 +304,7 @@ void test("release images are signed and attested before publication, and only t
   );
 });
 
-void test("every release carries runner and desktop downloads, checked, signed and attested before publication", () => {
+void test("every release carries machine and desktop downloads, checked, signed and attested before publication", () => {
   for (const flow of [workflow("release"), workflow("nightly")]) {
     // Built from the candidate's exact source with its version, unprivileged.
     const clients = flow.jobs.clients!;
@@ -352,7 +354,7 @@ void test("every release carries runner and desktop downloads, checked, signed a
   assert.equal(unsigned.uses, "./.github/workflows/release-clients.yml");
   assert.equal(String(unsigned.with?.signing), "false");
   assert.ok(unsigned.with?.artifacts);
-  assert.ok(!`${unsigned.with.artifacts}-runner`.startsWith("clients-"));
+  assert.ok(!`${unsigned.with.artifacts}-machine`.startsWith("clients-"));
   assert.deepEqual(Object.keys(build.on).sort(), [
     "workflow_call",
     "workflow_dispatch",
@@ -394,7 +396,7 @@ void test("every release carries runner and desktop downloads, checked, signed a
       name,
     );
   const check = build.jobs.check!;
-  assert.deepEqual(check.needs, ["runner", "desktop"]);
+  assert.deepEqual(check.needs, ["machine", "desktop"]);
   assert.ok(
     check.steps!.some(
       (step) =>
@@ -407,14 +409,14 @@ void test("every release carries runner and desktop downloads, checked, signed a
       step.run?.startsWith("bun scripts/check-client-downloads.ts "),
     ),
   );
-  assert.equal(build.jobs.runner!.environment, undefined);
+  assert.equal(build.jobs.machine!.environment, undefined);
   assert.equal(
     build.jobs.desktop!.environment,
     "${{ inputs.signing && 'desktop-signing' || '' }}",
   );
   assert.ok(
-    !JSON.stringify(build.jobs.runner).includes("secrets."),
-    "the runner job holds no secret",
+    !JSON.stringify(build.jobs.machine).includes("secrets."),
+    "the machine job holds no secret",
   );
   const sign = compositeAction("sign-clients").runs.steps;
   assert.match(
@@ -740,6 +742,14 @@ void test("base images are pinned by digest", async () => {
     );
 });
 
+void test("the workspace's page comes from the engine that machines run", async () => {
+  const dockerfile = await readFile(
+    new URL("../../../../Dockerfile", import.meta.url),
+    "utf8",
+  );
+  assert.equal(/^ARG ENGINE_IMAGE=(.*)$/m.exec(dockerfile)?.[1], ENGINE_IMAGE);
+});
+
 void test("pull requests get layered checks behind one required Verify gate", () => {
   const ci = workflow("ci");
   const jobs = ci.jobs;
@@ -1056,7 +1066,7 @@ void test("Verify never reports success for a draft whose selected tiers did not
   assert.ok(!clientsOnly.passed);
   assert.match(
     clientsOnly.output,
-    /Draft: domain tests and runner and desktop packages have not run/,
+    /Draft: domain tests and machine and desktop packages have not run/,
   );
   // A failed static check on a draft still fails.
   assert.ok(
@@ -1122,13 +1132,13 @@ void test("pull request suite selection fails open", () => {
   assert.equal(select(".github/actions/trial/action.yml").trial, "true");
   assert.equal(select("deploy/compose.production.yaml").trial, "false");
   // The desktop shell needs its unit tests and package, not the browser
-  // workflows; the runner also runs in the @smoke factory workflow.
+  // workflows; the machine has its own integration drills.
   assert.deepEqual(select("apps/desktop/src/main/index.ts"), {
     ...none,
     unit: "true",
     clients: "true",
   });
-  assert.deepEqual(select("apps/runner/install.sh"), {
+  assert.deepEqual(select("apps/machine/install.sh"), {
     ...none,
     unit: "true",
     e2e: "true",

@@ -11,14 +11,6 @@ const files = [
   "Lictory-linux-arm64.AppImage",
   "lictory_amd64.deb",
   "lictory_arm64.deb",
-  "lictory-runner-darwin-arm64",
-  "lictory-runner-darwin-x64",
-  "lictory-runner-linux-x64",
-  "lictory-runner-linux-arm64",
-  "lictory-runner-windows-x64.exe",
-  "lictory-runner-windows-arm64.exe",
-  "lictory-runner-install.sh",
-  "lictory-runner-install.ps1",
   "SHA256SUMS",
   "SHA256SUMS.sigstore.json",
 ];
@@ -37,12 +29,6 @@ async function expectEveryDownload(page: Page) {
     "https://github.com/chricarp/lictory/releases/latest",
   );
   const main = page.getByRole("main");
-  await expect(main).toContainText(
-    `curl -fsSLO ${latest}lictory-runner-install.sh && sh lictory-runner-install.sh`,
-  );
-  await expect(main).toContainText(
-    `irm ${latest}lictory-runner-install.ps1 | iex`,
-  );
   // This build was not told which files the release carries (the deploy
   // passes NEXT_PUBLIC_RELEASE_ASSETS), so it offers every file and links
   // the release to check, without telling visitors how the site was built.
@@ -300,50 +286,3 @@ for (const width of [960, 1100])
       await page.evaluate(() => document.documentElement.scrollWidth),
     ).toBe(width);
   });
-
-test("Shift has a download page of its own, and its pages lead there", async ({
-  page,
-  request,
-}) => {
-  await page.setViewportSize({ width: 390, height: 844 });
-  await page.goto("/shift/download");
-  const latest =
-    "https://github.com/chricarp/lictory-shift/releases/latest/download/";
-  const main = page.getByRole("main");
-  for (const file of [
-    "lictory-shift.tar.gz",
-    "try.sh",
-    "SHA256SUMS",
-    "attestation.json",
-    "lictory-shift.spdx.json",
-    "lictory-shift-engine.spdx.json",
-  ])
-    await expect(main.locator(`a[href="${latest}${file}"]`)).toBeVisible();
-  await expect(main).toContainText(`curl -fsSL ${latest}try.sh | sh`);
-  await expect(main).toContainText(
-    "gh attestation verify lictory-shift.tar.gz --bundle attestation.json",
-  );
-  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(
-    390,
-  );
-
-  await page.setViewportSize({ width: 1280, height: 900 });
-  const nav = page.getByRole("navigation", { name: "Sections", exact: true });
-  const download = nav.getByRole("link", { name: "Download", exact: true });
-  await expect(download).toHaveAttribute("href", "/shift/download");
-  await expect(download).toHaveAttribute("aria-current", "location");
-
-  await page.goto("/shift");
-  await expect(download).toHaveAttribute("href", "/shift/download");
-  await expect(
-    main.getByRole("link", { name: "Download Shift" }).first(),
-  ).toHaveAttribute("href", "/shift/download");
-
-  await page.goto("/download");
-  await expect(download).toHaveAttribute("href", "/download");
-  await expect(main.locator('a[href="/shift/download"]')).toHaveCount(1);
-
-  const markdown = await request.get("/shift/download.md");
-  expect(markdown.status()).toBe(200);
-  expect(await markdown.text()).toContain(`curl -fsSL ${latest}try.sh | sh`);
-});

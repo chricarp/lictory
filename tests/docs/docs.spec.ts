@@ -43,7 +43,7 @@ const publishedAddresses = [
   "/factory",
   "/factory/agents",
   "/factory/responsibilities",
-  "/factory/runners",
+  "/factory/machines",
   "/factory/autonomy",
   "/ai",
   "/channels",

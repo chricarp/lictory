@@ -174,7 +174,7 @@ an agreement retrospectively.
 
 ## Iterations
 
-Sprints and cycles are one concept, `iteration`, with a project-level mode:
+Sprints and cycles are one concept, `iteration` in code and a sprint in words for people, with a project-level mode:
 
 - `manual` (sprints): create, plan, start and complete explicitly. Completion
   moves unfinished work to a chosen planned iteration or the backlog.
@@ -200,8 +200,8 @@ iteration report lists its iteration's pages. Only pages the viewer can read
 are listed or counted. A link is context, not delivery state: it never moves
 work, and unlinking keeps its history in the page's activity.
 
-"Create iteration notes" creates a new page in a space the person edits (a
-project space first) whose first version is the iteration notes template:
+"Create sprint notes" creates a new page in a space the person edits (a
+project space first) whose first version is the sprint notes template:
 the goal, a live, read-only list of the iteration's work (each item shows its
 current status wherever the page is read), risks and a retrospective.
 Creating a page publishes its first version exactly as "New page" does in the

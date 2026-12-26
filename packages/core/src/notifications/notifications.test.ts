@@ -201,6 +201,18 @@ void test("review workflow notifies the people it asks something of, never the a
     f.reviewerId,
   );
   assert.ok((await f.kinds(f.ownerId)).includes("review_decided"));
+  // The answered request is no longer unread; the QA one still waits.
+  assert.deepEqual(
+    (await f.inbox(f.reviewerId)).map((n) => [
+      n.detail.responsibility,
+      n.readAt !== null,
+    ]),
+    [
+      ["QA", false],
+      ["Engineering", true],
+    ],
+  );
+  assert.equal((await notifications.unread(f.reviewerId))[f.organizationId], 1);
 
   // A material revision stales the approval: the reviewer hears exactly that,
   // not an additional "revised" notice for the same change.

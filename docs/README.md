@@ -24,6 +24,8 @@ and [coding agent / MCP guide](https://docs.lictory.com/integrations/agents).
 - [Feature map](./internals/feature-map.md): each workspace module's route,
   browser specs and seed helpers (generated), and the command that opens it
   against a disposable database
+- [The engine](./operations/engine.md): the image sessions run in, built from
+  T3 Code: change it, publish it, upgrade it
 - [Third-party notices](../THIRD_PARTY_NOTICES.md): bundled materials and dependency reports
 
 ## Internals
@@ -43,15 +45,17 @@ Read these three first:
 ### Software factory
 
 - [The software factory](./internals/software-factory.md): channels, agents,
-  agent sessions, runners, claims, autonomy policy, code hosts and the
+  agent sessions, machines, claims, autonomy policy, code hosts and the
   desktop app, and what text and agents can never do
-- [The Factory](./internals/factory.md): agents (owner ∩ scope), runners,
-  agent sessions, the runner protocol, leases, credential brokering and
+- [The Factory](./internals/factory.md): agents (owner ∩ scope), machines,
+  agent sessions, the machine protocol, leases, credential brokering and
   isolation
 - [Claims, autonomy and the Definition of Done](./internals/claims.md):
   which work agents may claim, leases, agent questions, the autonomy
   policy, evidence-based Done, the dispatcher and the ports the Factory and
   Code modules implement
+- [Models and money](./internals/models-and-money.md): model connections, the
+  model gateway, and budgets for agents on machines
 - [Agents at work](./internals/agents-at-work.md): roles, versioned steering,
   standing responsibilities, hosted agents, agent memory and remote MCP
   connectors
@@ -70,6 +74,8 @@ Read these three first:
 
 ### Core architecture, Work, Spaces and Intelligence
 
+- [Parts](./internals/parts.md): Work & Spaces and the Factory, one or both
+  per organization, where the server asks, and what turning one off does
 - [The workspace shell](./internals/shell.md): the organization rail,
   sidebar sections, Home, the command palette and how modules register into
   them, reserved module routes, and the desktop app's title bar
@@ -100,14 +106,13 @@ Read these three first:
 - [Organization data export](./internals/data-export.md): the export job,
   what an archive contains, and the archive format and its versioning
 - [Database model](./internals/database-model.md)
-- [Lictory Intelligence](./internals/ai.md): always-on AI model wiring,
-  instance-setup gate, reviews, Litto, Context and provider error handling
+- [Lictory Intelligence](./internals/ai.md): model selection, reviews, Litto, Context and provider error handling
 - [Notifications](./internals/notifications.md)
 - [Organization branding](./internals/branding.md): logos, browser icon and
   brand color, how one color becomes readable tones, what email carries and
   what stays Lictory's
-- [Account and workspace onboarding](./internals/onboarding.md): including
-  sign-in methods and account linking
+- [Account and workspace onboarding](./internals/onboarding.md): the setup
+  questions, sign-in methods and account linking
 - [Account deletion](./internals/account-deletion.md): anonymization, what is
   removed and kept, former members
 - [Organization deletion](./internals/organization-deletion.md): scheduling by
@@ -124,7 +129,7 @@ Read these three first:
   scenes, empty states and asset delivery
 - [The desktop app](./internals/desktop.md): the Electron shell for
   self-hosted servers, its security model, the bridge with the web app,
-  deep links, updates, packaging and the personal runner
+  deep links, updates and packaging
 - [Accessibility](./internals/accessibility.md): the WCAG 2.2 AA target,
   automated lint and browser checks, and known gaps
 

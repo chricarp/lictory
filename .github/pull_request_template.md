@@ -30,7 +30,7 @@ Title: a conventional commit in plain language, e.g.
 - [ ] Database schema or migrations
 - [ ] Notifications
 - [ ] Lictory Intelligence or AI provider data
-- [ ] Factory (agents, sessions, runners, claims, autonomy policy)
+- [ ] Factory (agents, sessions, machines, claims, autonomy policy)
 - [ ] Channels or Spaces
 - [ ] External integrations (code hosts, Slack, email, storage)
 - [ ] Audit history

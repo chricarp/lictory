@@ -1,9 +1,8 @@
-import type { RunnerSnapshot, LogLine } from "./runner";
 import type { Settings } from "./settings";
 
 // Messages between the main process and its two kinds of pages: a server's
 // page (through the desktop bridge, preload/web.ts) and the app's own shell
-// page (the server switcher and local screens, preload/shell.ts). The main
+// page (the top bar and local screens, preload/shell.ts). The main
 // process checks every sender before acting on a message.
 
 export const WEB = {
@@ -13,6 +12,8 @@ export const WEB = {
   // Whether the page's browser sees a network (navigator.onLine).
   online: "lictory:online",
   organization: "lictory:organization",
+  // The page asks for one of the app's own screens (PAGE_SCREENS).
+  showScreen: "lictory:show-screen",
 } as const;
 
 export const SHELL = {
@@ -22,6 +23,7 @@ export const SHELL = {
   selectServer: "shell:select-server",
   serverMenu: "shell:server-menu",
   showScreen: "shell:show-screen",
+  appMenu: "shell:app-menu",
   retry: "shell:retry",
   removeServer: "shell:remove-server",
   back: "shell:back",
@@ -29,16 +31,19 @@ export const SHELL = {
   updateSettings: "shell:update-settings",
   installUpdate: "shell:install-update",
   checkForUpdates: "shell:check-for-updates",
-  runner: "shell:runner",
-  runnerLogs: "shell:runner-logs",
 } as const;
+
+// The app's own screens a person opens over a server's page, and which of
+// them a server's page may ask for.
+export const LOCAL_SCREENS = ["servers", "add-server", "settings"] as const;
+export type LocalScreen = (typeof LOCAL_SCREENS)[number];
+export const PAGE_SCREENS = ["servers", "settings"] as const;
 
 // A screen of the shell page shown instead of a server's view.
 export type Screen =
   | { kind: "server" }
   | { kind: "welcome" }
-  | { kind: "add-server" }
-  | { kind: "settings" }
+  | { kind: LocalScreen }
   | {
       kind: "error";
       serverId: string;
@@ -54,8 +59,6 @@ export type ShellServer = {
   name: string;
   origin: string;
   host: string;
-  initials: string;
-  hue: number;
   unread: number;
   loading: boolean;
   // Its page reports that this computer has no network.
@@ -69,15 +72,6 @@ export type UpdateState =
   | { status: "downloading"; percent: number }
   | { status: "ready"; version: string }
   | { status: "error"; message: string };
-
-export type RunnerState = {
-  // The feature flag is on (LICTORY_DESKTOP_RUNNER=1).
-  enabled: boolean;
-  // Where the binary was looked for, and whether it is there.
-  binary: string | null;
-  available: boolean;
-  snapshot: RunnerSnapshot;
-};
 
 export type ShellState = {
   platform: NodeJS.Platform;
@@ -96,19 +90,11 @@ export type ShellState = {
   trayAvailable: boolean;
   launchAtLoginSupported: boolean;
   update: UpdateState;
-  runner: RunnerState;
 };
 
 export type AddServerResult =
   | { ok: true; serverId: string }
   | { ok: false; error: string; detail?: string };
-
-export type RunnerCommand =
-  | { action: "start" }
-  | { action: "stop" }
-  | { action: "register"; serverId: string; token: string };
-
-export type RunnerCommandResult = { ok: true } | { ok: false; error: string };
 
 export type ShellApi = {
   state(): Promise<ShellState>;
@@ -116,7 +102,9 @@ export type ShellApi = {
   addServer(address: string): Promise<AddServerResult>;
   selectServer(id: string): void;
   serverMenu(id: string): void;
-  showScreen(screen: "add-server" | "settings" | "server"): void;
+  showScreen(screen: LocalScreen | "server"): void;
+  // Windows draws no menu bar: its top bar opens the menu at this point.
+  appMenu(x: number, y: number): void;
   retry(id: string): void;
   removeServer(id: string): void;
   back(): void;
@@ -124,8 +112,6 @@ export type ShellApi = {
   updateSettings(patch: unknown): Promise<ShellState>;
   checkForUpdates(): void;
   installUpdate(): void;
-  runner(command: RunnerCommand): Promise<RunnerCommandResult>;
-  runnerLogs(): Promise<readonly LogLine[]>;
 };
 
 declare global {

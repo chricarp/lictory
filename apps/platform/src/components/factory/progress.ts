@@ -133,7 +133,9 @@ export function approvalAction(
       : {};
   const text = (key: string) =>
     typeof input[key] === "string" ? input[key].trim() : "";
-  const command = text("command");
+  // A machine's engine names the kind of act and says the act in words.
+  const command =
+    text("command") || (text("kind") === "command" ? text("request") : "");
   if (command) return { kind: "command", text: command };
   const file = text("file_path") || text("notebook_path") || text("path");
   if (file) return { kind: "file", tool: tool || "Edit", text: file };

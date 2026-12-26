@@ -27,7 +27,7 @@ body:
     attributes:
       label: Area
       options:
-        - Factory (agents, responsibilities, sessions, runners, autonomy)
+        - Factory (agents, responsibilities, sessions, machines, autonomy)
         - Channels and direct messages
         - Specifications and review (revisions, discussions, approvals, readiness)
         - Delivery (board, backlog, iterations, estimates)

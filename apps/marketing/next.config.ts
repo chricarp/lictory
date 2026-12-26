@@ -37,6 +37,24 @@ const nextConfig: NextConfig = {
         destination: `${siteOrigin}/:path*`,
         permanent: true,
       },
+      { source: "/shift", destination: "/", permanent: true },
+      { source: "/shift/download", destination: "/download", permanent: true },
+      { source: "/shift.md", destination: "/llms.txt", permanent: true },
+      {
+        source: "/shift/download.md",
+        destination: "/download",
+        permanent: true,
+      },
+      {
+        source: "/guides/coding-agents-on-your-own-runners",
+        destination: "/guides/coding-agents-on-your-own-machines",
+        permanent: true,
+      },
+      {
+        source: "/guides/coding-agents-on-your-own-runners.md",
+        destination: "/guides/coding-agents-on-your-own-machines.md",
+        permanent: true,
+      },
       { source: "/home", destination: "/", permanent: true },
     ];
   },
@@ -63,12 +81,8 @@ const nextConfig: NextConfig = {
           destination: "/markdown/alternatives/:slug.md",
         },
         {
-          source: "/shift/download.md",
-          destination: "/markdown/shift/download.md",
-        },
-        {
           source:
-            "/:page(shift|self-hosted-jira-alternative|best-requirements-management-tools).md",
+            "/:page(self-hosted-jira-alternative|best-requirements-management-tools).md",
           destination: "/markdown/:page.md",
         },
       ],

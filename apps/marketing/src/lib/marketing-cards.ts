@@ -1,8 +1,6 @@
-import { shift } from "@lictory/ui/shift";
 import { comparison as findComparison } from "@lictory/marketing/content/comparisons";
 import { guide as findGuide } from "@lictory/marketing/content/guides";
 import { roundup as findRoundup } from "@lictory/marketing/content/roundups";
-import { shiftHero } from "@lictory/marketing/components/shift/content";
 import { ogCard } from "@lictory/marketing/lib/og-card";
 import { siteCardTagline, siteUrl } from "@lictory/marketing/lib/site";
 
@@ -16,7 +14,7 @@ export function guideCard(slug: string) {
     eyebrow: "Lictory guide",
     title: guide.headline,
     titleSize: guide.headline.length > 48 ? 60 : 68,
-    subtitle: "From product intent to shipped code, with people and agents.",
+    subtitle: "Practical advice for software teams and their coding agents.",
     footer: [siteCardTagline, `${host}/guides`],
   });
 }
@@ -40,14 +38,5 @@ export function roundupCard(path: string) {
     titleSize: item.headline.length > 32 ? 64 : 76,
     subtitle: "Who each tool suits, sourced from the vendors’ own pages.",
     footer: [siteCardTagline, `${host}${path}`],
-  });
-}
-
-export function shiftCard() {
-  return ogCard({
-    eyebrow: shift.name,
-    title: shiftHero.title,
-    subtitle: shiftHero.card,
-    footer: [siteCardTagline, `${host}${shift.path}`],
   });
 }

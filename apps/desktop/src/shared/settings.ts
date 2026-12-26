@@ -10,13 +10,6 @@ export type Settings = {
   closeToTray: boolean;
   // Download and install updates (when this build can update itself).
   autoUpdate: boolean;
-  runner: RunnerSettings;
-};
-
-export type RunnerSettings = {
-  // The server the personal runner works for, if any.
-  serverId: string | null;
-  startWithApp: boolean;
 };
 
 export const defaultSettings: Settings = {
@@ -25,7 +18,6 @@ export const defaultSettings: Settings = {
   launchAtLogin: false,
   closeToTray: true,
   autoUpdate: true,
-  runner: { serverId: null, startWithApp: false },
 };
 
 function isRecord(value: unknown): value is Record<string, unknown> {
@@ -37,7 +29,6 @@ const flag = (value: unknown, fallback: boolean) =>
 
 export function normalizeSettings(raw: unknown): Settings {
   if (!isRecord(raw)) return defaultSettings;
-  const runner = isRecord(raw.runner) ? raw.runner : {};
   return {
     notifications: flag(raw.notifications, defaultSettings.notifications),
     notificationSound: flag(
@@ -47,16 +38,6 @@ export function normalizeSettings(raw: unknown): Settings {
     launchAtLogin: flag(raw.launchAtLogin, defaultSettings.launchAtLogin),
     closeToTray: flag(raw.closeToTray, defaultSettings.closeToTray),
     autoUpdate: flag(raw.autoUpdate, defaultSettings.autoUpdate),
-    runner: {
-      serverId:
-        typeof runner.serverId === "string" && runner.serverId
-          ? runner.serverId
-          : null,
-      startWithApp: flag(
-        runner.startWithApp,
-        defaultSettings.runner.startWithApp,
-      ),
-    },
   };
 }
 
@@ -64,11 +45,9 @@ export function normalizeSettings(raw: unknown): Settings {
 // the right type.
 export function patchSettings(current: Settings, patch: unknown): Settings {
   if (!isRecord(patch)) return current;
-  const runner = isRecord(patch.runner) ? patch.runner : {};
   return normalizeSettings({
     ...current,
     ...patch,
-    runner: { ...current.runner, ...runner },
   });
 }
 

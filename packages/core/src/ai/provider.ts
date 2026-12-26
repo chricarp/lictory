@@ -20,7 +20,6 @@ import type { LanguageModel, TranscriptionModel } from "ai";
 import {
   dictationConfig,
   isMetadataAddress,
-  requireModel,
   type AiProviderConfig,
   type EntraCredentials,
   type TranscriptionConfig,
@@ -294,9 +293,9 @@ const awsIdentity = async () => {
 /** The SDK model for this configuration; only ever the selected provider. */
 export async function languageModel(
   config: AiProviderConfig,
+  fetch = fetchFor(config),
 ): Promise<LanguageModel> {
   const { apiKey, baseURL, model } = config;
-  const fetch = fetchFor(config);
   switch (config.adapter) {
     case "openai": {
       const { createOpenAI } = await sdk(() => import("@ai-sdk/openai"));
@@ -367,12 +366,6 @@ export async function languageModel(
       }).chatModel(model);
     }
   }
-}
-
-/** The configured model, or the `requireModel` refusal. */
-export async function configuredModel() {
-  const config = requireModel();
-  return { config, model: await languageModel(config) };
 }
 
 /**

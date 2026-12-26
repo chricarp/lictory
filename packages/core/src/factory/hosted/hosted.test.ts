@@ -1,3 +1,5 @@
+import { connectMachine } from "@lictory/core/factory/machine.test-helper";
+import { claim as machineClaim } from "@lictory/core/factory/machines/claim";
 import assert from "node:assert/strict";
 import { after, before, test } from "node:test";
 import { and, asc, eq } from "drizzle-orm";
@@ -26,15 +28,13 @@ import { resetClaimPorts } from "@lictory/core/claims/ports";
 import { registerAgentDirectory } from "@lictory/core/channels/agents";
 import { sessionCardId } from "@lictory/core/factory/thread-ids";
 import {
-  authenticateRunner,
   ensureHostedRunner,
-  registerRunner,
+  renewHostedLease,
 } from "@lictory/core/factory/runners";
 import {
-  appendRunnerEvents,
-  claimSession,
+  appendHostedEvents,
   recoverExpiredSessions,
-  startRun,
+  startHostedRun,
 } from "@lictory/core/factory/sessions";
 import type {
   AgentEntity,
@@ -460,7 +460,7 @@ void test("a hosted agent is refused a repository or a runner", async () => {
   const f = await fixture();
   await assert.rejects(
     f.start({ repositoryUrl: "https://github.com/acme/payments.git" }),
-    /works in Lictory and has no repository; use a runner agent to change code/,
+    /works in Lictory and has no repository; use an agent that works on a machine to change code/,
   );
   await assert.rejects(
     f.start({ baseBranch: "main" }),
@@ -492,17 +492,22 @@ void test("ask_person waits on the person; their answer resumes the session wher
   assert.deepEqual(await work(model), { claimed: 1, parked: 1 });
   let row = await f.session(session.id);
   assert.equal(row.status, "waiting");
-  // What the run used so far is kept with the parked session (the mock
-  // model reports one input and one output token per step).
   const used = () =>
-    Object.values(row.usage ?? {}).map(
-      ({ inputTokens, outputTokens, turns }) => ({
-        inputTokens,
-        outputTokens,
-        turns,
-      }),
-    );
-  assert.deepEqual(used(), [{ inputTokens: 1, outputTokens: 1, turns: 1 }]);
+    db
+      .select({
+        inputTokens: s.usageRecord.inputTokens,
+        outputTokens: s.usageRecord.outputTokens,
+        purpose: s.usageRecord.purpose,
+      })
+      .from(s.usageRecord)
+      .where(
+        and(
+          eq(s.usageRecord.organizationId, f.organizationId),
+          eq(s.usageRecord.sessionId, session.id),
+        ),
+      );
+  const step = { inputTokens: 1, outputTokens: 1, purpose: "hosted" };
+  assert.deepEqual(await used(), [step]);
   // Parked: no lease to expire, and nothing for a worker to do.
   assert.equal(row.leaseExpiresAt, null);
   assert.equal(await nextHostedWork(db), null);
@@ -533,7 +538,7 @@ void test("ask_person waits on the person; their answer resumes the session wher
   // One attempt: waiting used none.
   assert.equal(row.attempts, 1);
   // The resumed run adds its step to the same run's total.
-  assert.deepEqual(used(), [{ inputTokens: 2, outputTokens: 2, turns: 2 }]);
+  assert.deepEqual(await used(), [step, step]);
 });
 
 void test("a mention starts a hosted session; its summary is posted to the thread and the card follows", async () => {
@@ -659,7 +664,7 @@ void test("a stopped worker's session resumes from its log: safe calls run again
   // before recording their results.
   const first = (await nextHostedWork(db))!;
   assert.equal(first.session.id, session.id);
-  await startRun(db, first.runner, session.id, first.leaseToken);
+  await startHostedRun(db, first.runner, session.id, first.leaseToken);
   // The session's agent, as the executor acts.
   const principal: Principal = {
     userId: f.ada,
@@ -689,7 +694,7 @@ void test("a stopped worker's session resumes from its log: safe calls run again
     title: "Partial refunds",
     description: "",
   };
-  await appendRunnerEvents(db, first.runner, session.id, first.leaseToken, [
+  await appendHostedEvents(db, first.runner, session.id, first.leaseToken, [
     {
       seq: 1,
       type: "status",
@@ -726,6 +731,14 @@ void test("a stopped worker's session resumes from its log: safe calls run again
     .update(s.agentSession)
     .set({ leaseExpiresAt: new Date(Date.now() - 1000) })
     .where(eq(s.agentSession.id, session.id));
+  assert.equal(
+    await renewHostedLease(db, first.runner, session.id, first.leaseToken),
+    false,
+  );
+  await assert.rejects(
+    startHostedRun(db, first.runner, session.id, first.leaseToken),
+    /no longer holds/,
+  );
   await recoverExpiredSessions(db);
   assert.equal((await f.session(session.id)).status, "queued");
 
@@ -883,15 +896,15 @@ void test("without a usable model a hosted session fails before anything is sent
     assert.equal(prompts.length, 0);
     const row = await f.session(session.id);
     assert.equal(row.status, "failed");
-    assert.match(row.error ?? "", /no usable AI model/);
+    assert.match(row.error ?? "", /Organization settings → Models/);
     // And none can be started until an instance administrator connects one.
-    await assert.rejects(f.start(), /no AI model connected/);
+    await assert.rejects(f.start(), /Organization settings → Models/);
   } finally {
     process.env.OPENAI_API_KEY = "test-key-not-a-credential";
   }
 });
 
-void test("real runners never take hosted sessions, and Lictory never takes a runner's", async () => {
+void test("machines never take hosted sessions, and Lictory never takes a machine session", async () => {
   const f = await fixture();
   const { agent: forge } = (await invoke(web(f.ada), "createAgent", {
     organizationId: f.organizationId,
@@ -901,25 +914,10 @@ void test("real runners never take hosted sessions, and Lictory never takes a ru
     harness: "claude-code",
     access: "write",
   })) as { agent: AgentEntity };
-  const { token } = (await invoke(web(f.ada), "createRunnerRegistration", {
-    organizationId: f.organizationId,
-    personal: false,
-  })) as { token: string };
-  const registered = await registerRunner(db, {
-    os: "linux",
-    arch: "x64",
-    version: "0.1.0",
-    hostname: "build-1",
-    harnesses: [{ id: "claude-code", version: "2.1.0" }],
-    maxSessions: 4,
-    isolation: "host",
-    token,
-    name: "build-1",
-  });
-  const machine = (await authenticateRunner(db, registered.credential))!;
+  const machine = await connectMachine(db, f.organizationId, f.ada);
   const hostedSession = await f.start();
   // The machine has nothing it may take.
-  assert.equal(await claimSession(db, machine), null);
+  assert.equal(await machineClaim(db, machine), null);
   const { session: coding } = (await invoke(web(f.ada), "startAgentSession", {
     organizationId: f.organizationId,
     agentId: forge.id,
@@ -929,8 +927,8 @@ void test("real runners never take hosted sessions, and Lictory never takes a ru
   const taken = (await nextHostedWork(db))!;
   assert.equal(taken.session.id, hostedSession.id);
   assert.equal(await nextHostedWork(db), null);
-  const lease = (await claimSession(db, machine))!;
-  assert.equal(lease.sessionId, coding.id);
+  const lease = (await machineClaim(db, machine))!;
+  assert.equal(lease.job.id, coding.id);
   // Lictory's runner has no credential and cannot be revoked.
   const hosted = await ensureHostedRunner(db, f.organizationId);
   assert.equal(hosted.credentialHash, null);

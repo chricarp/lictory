@@ -1,3 +1,7 @@
+import {
+  RemainingTasks,
+  StopTasks,
+} from "@lictory/platform/components/factory/stop-tasks";
 import { useMemo, useState } from "react";
 import {
   ArrowUpRight,
@@ -9,7 +13,6 @@ import {
   MessageSquareText,
   ShieldQuestion,
   SquareTerminal,
-  TriangleAlert,
   Wrench,
 } from "lucide-react";
 import { callCapability } from "@lictory/core/capabilities/client";
@@ -123,8 +126,7 @@ function SessionCard({
     card.ownerId === userId
       ? "you"
       : memberName(session?.requestedById ?? card.requestedById);
-  const discardedFiles = session?.discardedFiles ?? card.discardedFiles ?? 0;
-  const state = sessionState(session ?? { status, discardedFiles }, {
+  const state = sessionState(session ?? { status }, {
     decider,
     noRunner: session ? waitsForRunner(session, agent, runners) : false,
   });
@@ -185,48 +187,29 @@ function SessionCard({
           />
         )}
       </div>
+      {detailed && session && session.openTaskCount > 0 && (
+        <RemainingTasks key={session.id} session={session} />
+      )}
       {root && !namedByChip && <p className="px-3 pb-2 font-medium">{title}</p>}
       <Progress
         sessionId={card.sessionId}
         live={state.active || detailed}
         // The request itself is shown; its title is not repeated as a step.
         asking={asks.length > 0}
-        // Ended with no repository: what it changed was not kept anywhere.
-        discarded={
-          !!session &&
-          !state.active &&
-          !session.repositoryId &&
-          !session.repositoryUrl
-        }
       />
-      {status === "waiting" && session && !asks.length && (
-        <p className="flex items-center gap-1.5 border-t px-3 py-2 text-xs font-medium text-[color-mix(in_oklab,var(--warning)_70%,var(--foreground))]">
-          <Hand className="size-3.5 shrink-0" aria-hidden />
-          {decider === "you"
-            ? `${card.agentName} waits for your reply.`
-            : `${card.agentName} waits for ${firstName(decider)}’s reply.`}
-        </p>
-      )}
-      {/* Where the files themselves are not listed, the card still says
-          the work was not kept, and the agent's summary reads as its
-          report, not as what happened. */}
-      {status === "completed" &&
-        discardedFiles > 0 &&
-        !(state.active || detailed) && (
-          <p className="flex items-start gap-1.5 border-t px-3 py-2 text-xs font-medium text-[color-mix(in_oklab,var(--warning)_70%,var(--foreground))]">
-            <TriangleAlert aria-hidden className="mt-px size-3.5 shrink-0" />
-            Not kept:{" "}
-            {discardedFiles === 1 ? "1 file" : `${discardedFiles} files`}{" "}
-            discarded. No repository is linked.
+      {status === "waiting" &&
+        session &&
+        !session.waitingForTasks &&
+        !asks.length && (
+          <p className="flex items-center gap-1.5 border-t px-3 py-2 text-xs font-medium text-[color-mix(in_oklab,var(--warning)_70%,var(--foreground))]">
+            <Hand className="size-3.5 shrink-0" aria-hidden />
+            {decider === "you"
+              ? `${card.agentName} waits for your reply.`
+              : `${card.agentName} waits for ${firstName(decider)}’s reply.`}
           </p>
         )}
       {status === "completed" && summary && (
         <p className="line-clamp-3 border-t px-3 py-2 text-muted-foreground">
-          {discardedFiles > 0 && (
-            <span className="font-medium text-foreground">
-              {card.agentName} reported:{" "}
-            </span>
-          )}
           {summary}
         </p>
       )}
@@ -305,6 +288,8 @@ function SessionControls({
 }) {
   const { organization, isAdmin } = useWorkspace();
   const [confirming, setConfirming] = useState(false);
+  const [stopTasks, setStopTasks] = useState(true);
+  const open = session.openTaskCount ?? 0;
   const canInterrupt =
     steer && agentSession.allows(session.status, "interrupt");
   const canCancel =
@@ -315,6 +300,9 @@ function SessionControls({
       await callCapability(name, {
         organizationId: organization.id,
         sessionId: session.id,
+        ...(name === "cancelAgentSession" &&
+          open > 0 &&
+          !stopTasks && { keepTasks: true }),
       });
       setConfirming(false);
     } catch (error) {
@@ -331,8 +319,15 @@ function SessionControls({
     return (
       <div className="flex basis-full flex-wrap items-center gap-2 border-t pt-1.5 text-xs">
         <span className="mr-auto">
-          Cancel {agentName}’s session? It ends; Retry starts it over.
+          Cancel {agentName}’s session? It ends now. Retry starts it over.
         </span>
+        {open > 0 && (
+          <StopTasks
+            open={open}
+            stopTasks={stopTasks}
+            onChange={setStopTasks}
+          />
+        )}
         <Button size="sm" variant="ghost" onClick={() => setConfirming(false)}>
           Keep it running
         </Button>
@@ -358,7 +353,14 @@ function SessionControls({
         </Button>
       )}
       {canCancel && (
-        <Button size="sm" variant="ghost" onClick={() => setConfirming(true)}>
+        <Button
+          size="sm"
+          variant="ghost"
+          onClick={() => {
+            setStopTasks(true);
+            setConfirming(true);
+          }}
+        >
           <CircleStop className="size-3.5" aria-hidden /> Cancel…
         </Button>
       )}
@@ -372,27 +374,21 @@ function Progress({
   sessionId,
   live,
   asking,
-  discarded,
 }: {
   sessionId: string;
   live: boolean;
   asking: boolean;
-  discarded: boolean;
 }) {
   if (!live) return null;
-  return (
-    <LiveProgress sessionId={sessionId} asking={asking} discarded={discarded} />
-  );
+  return <LiveProgress sessionId={sessionId} asking={asking} />;
 }
 
 function LiveProgress({
   sessionId,
   asking,
-  discarded,
 }: {
   sessionId: string;
   asking: boolean;
-  discarded: boolean;
 }) {
   const { events } = useSessionEvents(sessionId, LAST_EVENTS);
   const progress = useMemo(() => sessionProgress(events), [events]);
@@ -434,21 +430,7 @@ function LiveProgress({
           )}
         </p>
       )}
-      {files.length > 0 && discarded && (
-        // Said in full, not truncated: the agent's summary reads as if the
-        // change exists, and it does not.
-        <p className="flex items-start gap-1.5 font-medium text-[color-mix(in_oklab,var(--warning)_70%,var(--foreground))]">
-          <TriangleAlert aria-hidden className="mt-px size-3.5 shrink-0" />
-          <span>
-            Not kept: {filesChangedLabel(progress).replace(/ changed$/, "")} (
-            <span className="font-mono font-normal wrap-anywhere">
-              {files.map((f) => f.path).join(", ")}
-            </span>
-            ) discarded. No repository is linked.
-          </span>
-        </p>
-      )}
-      {files.length > 0 && !discarded && (
+      {files.length > 0 && (
         <p className="flex min-w-0 items-center gap-1.5">
           <FileDiff aria-hidden className="size-3.5 shrink-0" />
           <span className="shrink-0">{filesChangedLabel(progress)}</span>

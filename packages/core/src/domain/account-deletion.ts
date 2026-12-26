@@ -1,3 +1,4 @@
+import { forgetPersonalConnections } from "@lictory/core/gateway/connections";
 import { and, eq, inArray, isNull, ne, or, sql } from "drizzle-orm";
 import * as s from "@lictory/core/db/schema";
 import { recordAuditEvent } from "@lictory/core/domain/audit";
@@ -123,9 +124,22 @@ export async function deleteAccount(db: Database, userId: string) {
       .sort();
     // A fixed lock order, as every multi-organization writer uses, so
     // concurrent writers cannot deadlock; ownership is checked under the locks.
-    for (const organizationId of organizationIds)
-      await lock(tx, organizationId);
+    const personal = await tx
+      .selectDistinct({ id: s.modelConnection.organizationId })
+      .from(s.modelConnection)
+      .where(
+        and(
+          eq(s.modelConnection.ownerId, userId),
+          isNull(s.modelConnection.removedAt),
+        ),
+      );
+    const affected = [
+      ...new Set([...organizationIds, ...personal.map((r) => r.id)]),
+    ].sort();
+    for (const organizationId of affected) await lock(tx, organizationId);
     await assertDeletable(tx, user);
+    for (const organizationId of affected)
+      await forgetPersonalConnections(tx, organizationId, userId);
 
     // Sign-in methods and everything that acts as the person.
     await tx.delete(s.session).where(eq(s.session.userId, userId));

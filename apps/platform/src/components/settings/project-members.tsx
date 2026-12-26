@@ -10,6 +10,8 @@ import {
 import { Popover } from "@lictory/ui/popover";
 import { PeoplePicker } from "@lictory/platform/components/ui/people-picker";
 import { Avatar, Badge } from "@lictory/ui/primitives";
+import { Switch } from "@lictory/ui/switch";
+import { Tooltip } from "@lictory/ui/tooltip";
 import { useWorkspace } from "@lictory/platform/components/workspace/provider";
 import {
   SettingsList,
@@ -29,12 +31,15 @@ export function ProjectMembers({
   project: Project;
   canEdit: boolean;
 }) {
-  const { directory, userId } = useWorkspace();
+  const { directory, userId, organization } = useWorkspace();
+  const { work } = organization.parts;
   const { run, error } = useCommand();
-  const roles = new Map(
-    directory.projectMembers
-      .filter((m) => m.projectId === project.id)
-      .map((m) => [m.userId, m.role]),
+  const members = directory.projectMembers.filter(
+    (m) => m.projectId === project.id,
+  );
+  const roles = new Map(members.map((m) => [m.userId, m.role]));
+  const terminals = new Set(
+    members.filter((m) => m.terminalAccess).map((m) => m.userId),
   );
   const disciplines = directory.disciplines.filter(
     (d) => d.projectId === project.id && !d.archivedAt,
@@ -58,6 +63,7 @@ export function ProjectMembers({
       id="members"
       icon={<Users />}
       title="Members"
+      description="With terminal access, someone can open a terminal in the workspaces of this project’s agents. A terminal can do whatever the agent can."
       action={
         canEdit ? (
           <Popover
@@ -81,11 +87,51 @@ export function ProjectMembers({
           </span>
         )
       }
-      footer="Removing someone also removes their disciplines and teams here."
+      footer={
+        work &&
+        "Removing someone also removes their disciplines and teams here."
+      }
     >
       <SettingsList isEmpty={people.length === 0} empty="No members">
         {people.map((m) => {
           const role = roles.get(m.id);
+          const always =
+            m.role === "admin"
+              ? "Organization admins always have terminal access."
+              : role === "admin" &&
+                "Project admins always have terminal access.";
+          const terminalSwitch = (
+            <Switch
+              size="sm"
+              aria-label={`Terminal access of ${m.name}`}
+              checked={!!always || terminals.has(m.id)}
+              // Not `disabled`: the reason has to open on keyboard focus too.
+              aria-disabled={!!always}
+              className={always ? "cursor-not-allowed opacity-40" : undefined}
+              disabled={!always && !canEdit}
+              onCheckedChange={(allowed) => {
+                if (!always)
+                  void run({
+                    type: "setTerminalAccess",
+                    projectId: project.id,
+                    userId: m.id,
+                    allowed,
+                  });
+              }}
+            />
+          );
+          const terminalAccess = (
+            <label className="flex h-7 items-center gap-2 text-xs text-muted-foreground">
+              Terminal access
+              {always ? (
+                <Tooltip label={always} side="right">
+                  {terminalSwitch}
+                </Tooltip>
+              ) : (
+                terminalSwitch
+              )}
+            </label>
+          );
           return (
             <div
               key={m.id}
@@ -110,48 +156,51 @@ export function ProjectMembers({
                 <div className="truncate text-xs text-muted-foreground">
                   {m.email}
                 </div>
+                {terminalAccess}
               </div>
               {role ? (
                 <>
-                  <div
-                    role="group"
-                    className="flex flex-wrap gap-1"
-                    aria-label={`Disciplines of ${m.name}`}
-                  >
-                    {disciplines.map((d) => {
-                      const held = d.userIds.includes(m.id);
-                      return (
-                        <Toggle
-                          key={d.id}
-                          pressed={held}
-                          disabled={!canEdit}
-                          title={
-                            canEdit
-                              ? `${held ? "Remove from" : "Add to"} ${d.name}`
-                              : undefined
-                          }
-                          onPressedChange={(member) =>
-                            void run({
-                              type: "setDisciplineMember",
-                              projectId: project.id,
-                              disciplineId: d.id,
-                              userId: m.id,
-                              member,
-                            })
-                          }
-                          className="h-6 rounded-full px-2 text-xs text-muted-foreground shadow-(--shadow-border) transition-colors enabled:not-data-pressed:hover:bg-muted disabled:cursor-default disabled:not-data-pressed:hidden data-pressed:bg-primary/10 data-pressed:font-medium data-pressed:text-primary data-pressed:shadow-none"
-                        >
-                          {d.name}
-                        </Toggle>
-                      );
-                    })}
-                    {!canEdit &&
-                      !disciplines.some((d) => d.userIds.includes(m.id)) && (
-                        <span className="text-xs text-muted-foreground">
-                          No discipline
-                        </span>
-                      )}
-                  </div>
+                  {work && (
+                    <div
+                      role="group"
+                      className="flex flex-wrap gap-1"
+                      aria-label={`Disciplines of ${m.name}`}
+                    >
+                      {disciplines.map((d) => {
+                        const held = d.userIds.includes(m.id);
+                        return (
+                          <Toggle
+                            key={d.id}
+                            pressed={held}
+                            disabled={!canEdit}
+                            title={
+                              canEdit
+                                ? `${held ? "Remove from" : "Add to"} ${d.name}`
+                                : undefined
+                            }
+                            onPressedChange={(member) =>
+                              void run({
+                                type: "setDisciplineMember",
+                                projectId: project.id,
+                                disciplineId: d.id,
+                                userId: m.id,
+                                member,
+                              })
+                            }
+                            className="h-6 rounded-full px-2 text-xs text-muted-foreground shadow-(--shadow-border) transition-colors enabled:not-data-pressed:hover:bg-muted disabled:cursor-default disabled:not-data-pressed:hidden data-pressed:bg-primary/10 data-pressed:font-medium data-pressed:text-primary data-pressed:shadow-none"
+                          >
+                            {d.name}
+                          </Toggle>
+                        );
+                      })}
+                      {!canEdit &&
+                        !disciplines.some((d) => d.userIds.includes(m.id)) && (
+                          <span className="text-xs text-muted-foreground">
+                            No discipline
+                          </span>
+                        )}
+                    </div>
+                  )}
                   <DropdownSelect
                     size="sm"
                     className="w-28"
@@ -182,18 +231,20 @@ export function ProjectMembers({
                   )}
                 </>
               ) : (
-                <span className="text-xs text-muted-foreground">
-                  Manages every project
-                  {canEdit && (
-                    <button
-                      type="button"
-                      className="ml-2 underline underline-offset-2 hover:text-foreground"
-                      onClick={() => setRole(m.id, "member")}
-                    >
-                      Add as member
-                    </button>
-                  )}
-                </span>
+                <>
+                  <span className="text-xs text-muted-foreground">
+                    Manages every project
+                    {canEdit && (
+                      <button
+                        type="button"
+                        className="ml-2 underline underline-offset-2 hover:text-foreground"
+                        onClick={() => setRole(m.id, "member")}
+                      >
+                        Add as member
+                      </button>
+                    )}
+                  </span>
+                </>
               )}
             </div>
           );

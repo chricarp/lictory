@@ -7,9 +7,6 @@ import type { CtaPageType } from "@lictory/marketing/lib/cta-analytics";
 import {
   downloadLabel,
   downloadPath,
-  shiftDownloadPath,
-  shiftLabel,
-  shiftPath,
 } from "@lictory/marketing/lib/get-started";
 
 // Server-rendered: the scroll state, the section being read and the phone
@@ -27,13 +24,11 @@ export function MarketingHeader({
 }) {
   const links = [
     ["Product", `${sections}#product`],
+    ["Factory", `${sections}#factory`],
     ["How it works", `${sections}#how-it-works`],
-    ["Agents", `${sections}#agents`],
     ["Self-hosted", `${sections}#self-hosted`],
     ["Guides", "/guides"],
-    [shiftLabel, shiftPath],
-    // Shift is another product: its pages lead to its own downloads.
-    [downloadLabel, page === "shift" ? shiftDownloadPath : downloadPath],
+    [downloadLabel, downloadPath],
   ] as const;
 
   return (

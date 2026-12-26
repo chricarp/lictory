@@ -35,6 +35,6 @@ test("social preview images exist for every public page category", async ({
   );
   await expect(page.locator('meta[property="og:title"]')).toHaveAttribute(
     "content",
-    "Lictory: Agents do the work. People decide.",
+    "Lictory: From idea to merged code.",
   );
 });

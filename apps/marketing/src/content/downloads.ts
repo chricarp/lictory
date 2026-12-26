@@ -2,9 +2,7 @@ import {
   checksumsName,
   checksumsSignatureName,
   latestDownloadUrl,
-  runnerAsset,
   type LatestDesktopInstaller,
-  type RunnerTarget,
 } from "@lictory/core/release/downloads";
 import type {
   DesktopOs,
@@ -155,27 +153,6 @@ export function otherSystems(primary: DesktopDownload) {
     .filter(({ download }) => download.available);
 }
 
-const installScript = latestDownloadUrl("lictory-runner-install.sh");
-const installPowerShell = latestDownloadUrl("lictory-runner-install.ps1");
-
-/** One command that installs the newest stable lictory-runner. */
-export const runnerInstallCommands = [
-  {
-    id: "unix",
-    label: "macOS and Linux",
-    shell: "Terminal",
-    // Downloaded, then run, so a failed download is an error instead of an
-    // empty script that sh runs successfully.
-    command: `curl -fsSLO ${installScript} && sh lictory-runner-install.sh`,
-  },
-  {
-    id: "windows",
-    label: "Windows",
-    shell: "PowerShell",
-    command: `irm ${installPowerShell} | iex`,
-  },
-] as const;
-
 /** A file of the release: its name, link and whether the release has it. */
 type ReleaseFile = {
   label: string;
@@ -191,36 +168,7 @@ const releaseFile = (label: string, file: string): ReleaseFile => ({
   available: isPublished(file),
 });
 
-const runnerTarget = (target: RunnerTarget, label: string) =>
-  releaseFile(label, runnerAsset(target));
-
-export const runnerBinaries = [
-  runnerTarget("darwin-arm64", "macOS, Apple silicon"),
-  runnerTarget("darwin-x64", "macOS, Intel"),
-  runnerTarget("linux-x64", "Linux x64"),
-  runnerTarget("linux-arm64", "Linux arm64"),
-  runnerTarget("windows-x64", "Windows x64"),
-  runnerTarget("windows-arm64", "Windows arm64"),
-] as const;
-
-export const runnerScripts = [
-  releaseFile("Installer for macOS and Linux", "lictory-runner-install.sh"),
-  releaseFile("Installer for Windows", "lictory-runner-install.ps1"),
-] as const;
-
-/** Whether the one-line installers work with the release. */
-export const runnerInstallersAvailable = runnerScripts.every(
-  (file) => file.available,
-);
-
 export const checksumFiles = [
   releaseFile("Checksums of every file", checksumsName),
   releaseFile("Signature of the checksums (Sigstore)", checksumsSignatureName),
 ] as const;
-
-/** Building lictory-runner from source, for a release without its files. */
-export const runnerFromSource = [
-  "git clone https://github.com/chricarp/lictory.git && cd lictory",
-  "bun install --frozen-lockfile",
-  "bun run --cwd apps/runner build linux-x64   # or darwin-arm64, windows-x64…",
-].join("\n");

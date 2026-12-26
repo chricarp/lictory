@@ -16,7 +16,7 @@ test.beforeEach(async ({ context }) => {
   await context.setExtraHTTPHeaders({ "x-forwarded-for": clientAddress() });
 });
 
-test("an agent that works in Lictory answers a mention in its thread, with no runner", async ({
+test("an agent that works in Lictory answers a mention in its thread, with no machine", async ({
   page,
 }) => {
   const seeded = await seedWorkspace({
@@ -33,8 +33,8 @@ test("an agent that works in Lictory answers a mention in its thread, with no ru
   });
   await signIn(page, seeded.owner.email);
 
-  // No runner: the new agent works in Lictory unless the person says
-  // otherwise, and the form asks for no harness or runner.
+  // No machine: the new agent works in Lictory unless the person says
+  // otherwise, and the form asks for no harness or machine.
   await page.goto(`/${seeded.slug}/factory/agents`);
   await page.getByRole("button", { name: "New agent" }).first().click();
   const dialog = page.getByRole("dialog", { name: "New agent" });
@@ -42,7 +42,7 @@ test("an agent that works in Lictory answers a mention in its thread, with no ru
   const where = dialog.getByRole("radiogroup", { name: "Where it works" });
   await expect(where.getByRole("radio", { name: /In Lictory/ })).toBeChecked();
   await expect(dialog.getByLabel("Harness")).toHaveCount(0);
-  await expect(dialog.getByLabel("Runner", { exact: true })).toHaveCount(0);
+  await expect(dialog.getByLabel("Machine", { exact: true })).toHaveCount(0);
   await dialog.getByLabel("Name", { exact: true }).fill("Scribe");
   await dialog.getByRole("button", { name: "Create agent" }).click();
   await expect(dialog).toBeHidden();
@@ -109,8 +109,8 @@ test("an agent that works in Lictory answers a mention in its thread, with no ru
   await expect(transcript.getByText("getWorkspace").first()).toBeVisible();
   await expect(page.getByText(summary).first()).toBeVisible();
 
-  // The Runners page lists Lictory itself, apart from machines.
-  await page.goto(`/${seeded.slug}/factory/runners`);
+  // The Machines page lists Lictory itself, apart from machines.
+  await page.goto(`/${seeded.slug}/factory/machines`);
   await expect(page.getByText("Lictory (hosted)")).toBeVisible();
-  await expect(page.getByText("No runners yet")).toBeVisible();
+  await expect(page.getByText("No machine connected")).toBeVisible();
 });

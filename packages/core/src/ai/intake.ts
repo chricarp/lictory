@@ -1,6 +1,5 @@
-import type { LanguageModel } from "ai";
 import { z } from "zod";
-import type { AnalyzerCall } from "@lictory/core/ai/analyzer";
+import type { AnalyzerCall, AnalyzerSource } from "@lictory/core/ai/analyzer";
 import { proposalIntakeSystem } from "@lictory/core/ai/prompts";
 
 // Proposal intake turns rough material (meeting notes, customer requests,
@@ -106,7 +105,7 @@ export type ProposalDrafter = {
 };
 
 export async function createProposalDrafter(
-  options: { model?: LanguageModel; modelId?: string } = {},
+  options: AnalyzerSource,
 ): Promise<ProposalDrafter> {
   // The analyzer (and the AI SDK) load with the first drafter, not at boot.
   const { analyzerTarget, generateStructured } =

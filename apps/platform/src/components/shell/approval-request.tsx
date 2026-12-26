@@ -1,5 +1,6 @@
+import { askingAgent } from "@lictory/platform/components/factory/crew";
 import { asksPermission, sessionTitle } from "@lictory/core/factory/entities";
-import { useId, useMemo, useState, type ReactNode } from "react";
+import { useCallback, useId, useMemo, useState, type ReactNode } from "react";
 import {
   Check,
   ChevronDown,
@@ -10,7 +11,6 @@ import {
   Server,
   ShieldQuestion,
   SquareTerminal,
-  TriangleAlert,
   X,
 } from "lucide-react";
 import { Textarea } from "@ui-sdk/react/textarea";
@@ -62,8 +62,11 @@ import {
 // A request that names no action (no tool and input) is a question, not a
 // permission: it is answered in words or denied, never approved (text is
 // never permission). The decision is the server's `answerAgentApproval`
-// capability; only the person who started the session or the agent's owner
-// may answer, and everyone else sees who decides.
+// capability; whoever may steer the session answers, and everyone else sees
+// who decides.
+
+// Who answers for a session: it waits on them, and they end, retry and
+// publish it.
 
 export function canDecide(
   session: Pick<SessionEntity, "requestedById">,
@@ -71,6 +74,24 @@ export function canDecide(
   userId: string,
 ) {
   return session.requestedById === userId || agent?.ownerId === userId;
+}
+
+// Who may talk to a session and answer it: also the members of its project
+// and organization administrators. The server checks the same.
+export function useMaySteer() {
+  const { directory, userId, isAdmin } = useWorkspace();
+  return useCallback(
+    (
+      session: Pick<SessionEntity, "requestedById" | "projectId">,
+      agent: Pick<AgentEntity, "ownerId"> | undefined,
+    ) =>
+      isAdmin ||
+      canDecide(session, agent, userId) ||
+      directory.projectMembers.some(
+        (m) => m.projectId === session.projectId && m.userId === userId,
+      ),
+    [directory.projectMembers, userId, isAdmin],
+  );
 }
 
 type Props = {
@@ -84,6 +105,10 @@ type Props = {
   linkSession?: boolean;
   // Show the work item (off where the surrounding card already names it).
   linkItem?: boolean;
+  // Show the branch and the machine (off where a line above names them).
+  place?: boolean;
+  // Keeps Approve and Deny in sight while the request scrolls.
+  pinned?: boolean;
   // Inside another card (a channel's session card): no card of its own.
   embedded?: boolean;
   // Replaces the server call (the design gallery's examples).
@@ -103,7 +128,21 @@ export function ApprovalRequest({
   const [open, setOpen] = useState(!compact);
   const bodyId = useId();
   const subjectId = useId();
-  const { session, approval, agent } = props;
+  const { session, approval } = props;
+  const author = askingAgent(approval.detail);
+  const agent =
+    author && props.agent
+      ? {
+          ...props.agent,
+          id:
+            typeof approval.detail.memberId === "string"
+              ? approval.detail.memberId
+              : props.agent.id,
+          name: author,
+          avatar: null,
+          role: "",
+        }
+      : props.agent;
   const { items, projects } = useWorkspace();
   if (!compact)
     return (
@@ -185,9 +224,12 @@ export function ApprovalRequest({
                 production) are what a person decides on. It wraps, and the
                 task and agent follow it. */}
             {action && !question ? (
-              <MetaPart>
-                <ActionText action={action} />
-              </MetaPart>
+              // An engine's request is titled with the act itself.
+              action.text !== approval.title && (
+                <MetaPart>
+                  <ActionText action={action} />
+                </MetaPart>
+              )
             ) : (
               <span className="shrink-0 font-medium text-foreground">
                 Question
@@ -233,7 +275,12 @@ export function ApprovalRequest({
       </div>
       {open && (
         <div id={bodyId} className="px-3.5 pb-3.5 pl-[46px]">
-          <Context {...props} linkSession={linkSession} linkItem={linkItem} />
+          <Context
+            {...props}
+            linkSession={linkSession}
+            linkItem={linkItem}
+            compact
+          />
         </div>
       )}
     </li>
@@ -388,11 +435,20 @@ function Context({
   runner,
   linkSession,
   linkItem,
+  place = true,
+  pinned = false,
+  compact,
   onDecide,
 }: Props & { linkSession: boolean; linkItem: boolean }) {
-  const { organization, userId, items, projects, memberName } = useWorkspace();
+  const { organization, items, projects, memberName } = useWorkspace();
   const org = organization.slug;
-  const { events, complete } = useSessionEvents(session.id, 60);
+  const { events, complete } = useSessionEvents(
+    session.id,
+    60,
+    typeof approval.detail?.memberId === "string"
+      ? approval.detail.memberId
+      : undefined,
+  );
   const evidence = useMemo(
     () => approvalEvidence(events, approval),
     [events, approval],
@@ -407,7 +463,7 @@ function Context({
   const claim = item ? claims.get(item.id) : undefined;
   const dispatched =
     claim?.source === "dispatcher" && claim.agentSessionId === session.id;
-  const decider = canDecide(session, agent, userId);
+  const decider = useMaySteer()(session, agent);
   const deciders = [
     ...new Set([agent?.ownerId, session.requestedById].filter(Boolean)),
   ] as string[];
@@ -423,36 +479,22 @@ function Context({
     tool: evidence.tool,
     input: evidence.input,
   });
-  // No repository is linked: what the agent writes is discarded when the
-  // session ends. Said before the approval, not only after it, for a file
-  // and for a command alike (a command's effects outside the workspace,
-  // such as a migration, are never undone).
-  const unkept = !session.repositoryId && !session.repositoryUrl;
   return (
     <div className="mt-3 space-y-3 text-[13px]">
       {reason && <p className="leading-5">{reason}</p>}
-      {unkept && (action?.kind === "file" || action?.kind === "command") && (
-        <p
-          data-not-kept
-          className="flex items-start gap-1.5 text-xs font-medium text-[color-mix(in_oklab,var(--warning)_70%,var(--foreground))]"
-        >
-          <TriangleAlert aria-hidden className="mt-px size-3.5 shrink-0" />
-          {action.kind === "file"
-            ? "No repository linked: the file is discarded when the session ends."
-            : "No repository linked: files it changes are discarded when the session ends. Changes elsewhere, such as a database, stay."}
-        </p>
-      )}
-      <dl className="grid grid-cols-[auto_minmax(0,1fr)] gap-x-3 gap-y-1.5 text-xs">
-        {linkSession && (
-          <Fact label="Session">
-            <Link
-              href={paths.factorySession(org, session.id)}
-              className="truncate font-medium text-foreground underline-offset-2 focus-ring outline-none hover:underline"
-            >
-              {sessionTitle(session.title)}
-            </Link>
-          </Fact>
-        )}
+      <dl className="grid grid-cols-[auto_minmax(0,1fr)] gap-x-3 gap-y-1.5 text-xs empty:hidden">
+        {/* A session started for an item carries the item's title. */}
+        {linkSession &&
+          !(linkItem && item && project && item.title === session.title) && (
+            <Fact label="Session">
+              <Link
+                href={paths.factorySession(org, session.id)}
+                className="truncate font-medium text-foreground underline-offset-2 focus-ring outline-none hover:underline"
+              >
+                {sessionTitle(session.title)}
+              </Link>
+            </Fact>
+          )}
         {linkItem && item && project && (
           <Fact label="Work item">
             <Link
@@ -471,13 +513,13 @@ function Context({
           </Fact>
         )}
         {/* A branch exists only in a repository. */}
-        {session.branch && !unkept && (
+        {place && session.branch && (
           <Fact label="Branch" icon={<GitBranch />}>
             <span className="truncate font-mono">{session.branch}</span>
           </Fact>
         )}
-        {runner && (
-          <Fact label="Runner" icon={<Server />}>
+        {place && runner && (
+          <Fact label="Machine" icon={<Server />}>
             <span className="truncate">{runner.name}</span>
           </Fact>
         )}
@@ -582,11 +624,6 @@ function Context({
       {!complete && !reason && !input && (
         <p className="text-xs text-muted-foreground">Loading what it did…</p>
       )}
-      {question && (
-        <p className="text-[13px] leading-5">
-          Nothing to approve: it names no command or file. Answer or deny it.
-        </p>
-      )}
       {(session.pullRequestId ?? session.pullRequestUrl) && (
         <p className="text-xs">
           {session.pullRequestId ? (
@@ -613,15 +650,20 @@ function Context({
           sessionId={session.id}
           approvalId={approval.id}
           question={question}
-          agentName={agent?.name}
+          agentName={askingAgent(approval.detail) ?? agent?.name}
           subject={approval.title}
+          // Opened in a list to be answered: the cursor goes there.
+          autoFocus={compact}
+          pinned={pinned}
           onDecide={onDecide}
         />
       ) : (
         <p className="text-xs text-muted-foreground">
-          {deciders.length
-            ? `${deciders.map((id) => firstName(memberName(id))).join(" or ")} decides`
-            : "The agent’s owner or the person who started the session decides."}
+          {session.projectId
+            ? "The members of this project decide."
+            : deciders.length
+              ? `${deciders.map((id) => firstName(memberName(id))).join(" or ")} decides`
+              : "The agent’s owner or the person who started the session decides."}
         </p>
       )}
     </div>
@@ -680,6 +722,8 @@ export function Decide({
   question,
   agentName,
   subject,
+  autoFocus,
+  pinned = false,
   onDecide,
 }: {
   sessionId: string;
@@ -688,6 +732,8 @@ export function Decide({
   agentName?: string;
   // The request's title.
   subject: string;
+  autoFocus?: boolean;
+  pinned?: boolean;
   onDecide?: (
     decision: "approve" | "deny" | "answer",
     note?: string,
@@ -719,8 +765,14 @@ export function Decide({
   };
   const status = sent && (
     <span role="status" className="text-xs text-muted-foreground">
-      {sent === "approve" ? "Approved" : sent === "deny" ? "Denied" : "Sent"};
-      telling the agent…
+      {sent === "approve"
+        ? "Approved"
+        : sent === "deny"
+          ? question
+            ? "Dismissed"
+            : "Denied"
+          : "Sent"}
+      ; telling the agent…
     </span>
   );
   if (question)
@@ -737,8 +789,15 @@ export function Decide({
         </label>
         <Textarea
           id={noteId}
+          autoFocus={autoFocus}
           value={note}
           onValueChange={setNote}
+          onKeyDown={(event) => {
+            if (event.key === "Enter" && (event.metaKey || event.ctrlKey)) {
+              event.preventDefault();
+              event.currentTarget.form?.requestSubmit();
+            }
+          }}
           maxLength={2000}
           rows={2}
           disabled={sent !== null}
@@ -758,16 +817,22 @@ export function Decide({
             variant="secondary"
             onClick={() => answer("deny")}
             disabled={sent !== null}
-            aria-label={`Deny: ${subject}`}
+            aria-label={`Dismiss: ${subject}`}
           >
-            <X className="size-3.5" aria-hidden /> Deny
+            <X className="size-3.5" aria-hidden /> Dismiss
           </Button>
           {status}
         </div>
       </form>
     );
   return (
-    <div className="flex flex-wrap items-center gap-2 pt-1">
+    <div
+      className={cn(
+        "flex flex-wrap items-center gap-2 pt-1",
+        pinned &&
+          "sticky -bottom-3 -mx-4 -mb-4 rounded-b-xl bg-card px-4 pt-3 pb-4",
+      )}
+    >
       <Button
         onClick={() => answer("approve")}
         disabled={sent !== null}

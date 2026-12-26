@@ -9,6 +9,15 @@ the work they deliver. It is the "Code" row of
 
 ## Ownership
 
+For code kept in Lictory, a repository has no host connection. The machine
+saves a self-contained Git bundle so a replacement machine can start at the
+approved commit. The same outbox records the change, reviews and delivery.
+Its local adapter checks the approved head and the base again under the
+organization lock. A merge can only advance the branch to the exact commit
+tested by the machine. Combining edits from a newer base requires a new
+test run and review. The repository owns these bundles independently of
+temporary session checkpoints.
+
 - **The code host owns every mirrored field.** Repositories, branches, pull
   requests (title, state, review decision, head), checks, issues and commits
   are written only by ingest (webhooks, reconciliation, backfill) and by the
@@ -187,15 +196,16 @@ connection's identity.
 A merge is a `decision` capability. Lictory refuses it from the state machine
 (`codePullRequest`), for a draft, failing or running checks, requested changes
 (on the host, or a current review recorded in Lictory) or conflicts
-(`mergeBlockers` in `code/merge-rules.ts`, shared with the browser; for a
-[fleet](factory.md#fleets)'s work also what the fleet requires), and when
-the head moved since the person looked (`expectedHeadSha`). When a work item
-the pull request is linked to belongs to a project whose Definition of Done
-requires CI (`definitionRequiresCi`, the default), a head the host reported
-no checks for is refused too: no check is no evidence, for a person's merge
-as for Autopilot's. Pull requests that deliver no such item merge without
-reported checks, and the merge box says none were reported.
-A second merge request while one is in flight returns the first.
+(`mergeBlockers` in `code/merge-rules.ts`, shared with the browser), and when the
+head moved since the person looked (`expectedHeadSha`). When a work item the
+pull request is linked to belongs to a project whose Definition of Done requires
+CI (`definitionRequiresCi`, the default), a head the host reported no checks for
+is refused too: no check is no evidence. A person, never Autopilot or an agent,
+may then merge that exact commit without checks (`withoutChecks`); the audit log
+records it (`code.merged_without_checks`), and it lifts no other blocker. Pull
+requests that deliver no such item merge without reported checks, and the merge
+box says none were reported. A second merge request while one is in flight
+returns the first.
 
 ## Projections
 
@@ -237,7 +247,7 @@ workItemIds)`, the Claims `DeliveryEvidenceSource`, read with the claims
 repositoryId, branch })`): the clone URL, default branch and a credential
   for git over HTTPS (`username`, `token`, `expiresAt`, `longLived`). The
   session's accountable person must be able to work with the repository's
-  code. The credential goes to the runner through the runner protocol, never
+  code. The credential goes to the machine through the machine protocol, never
   into a transcript. `chooseSessionRepository` picks the repository (below).
 - **Links from sessions**: `createCodeService(db).linkCode(actor, { …,
 agentSessionId })` records `source: "agent_session"`.
@@ -249,7 +259,7 @@ after `installFactoryLoop`) installs Code's side of
 [the factory loop](software-factory.md#claims-and-the-factory-loop):
 
 ```text
-ready item ─dispatch─▶ session ─workspace─▶ runner clones the item's repository, pushes its branch
+ready item ─dispatch─▶ session ─workspace─▶ machine clones the item's repository, pushes its branch
    ▲                                                         │ complete (branch)
    │                                                         ▼
  Done ◀─Definition of Done─ mirror ◀─ingest── host ◀─outbox── pull request (linked to item + session)
@@ -260,7 +270,7 @@ ready item ─dispatch─▶ session ─workspace─▶ runner clones the item's
 
 | Port                                 | Where                     | Code's implementation                                                                                                       |
 | ------------------------------------ | ------------------------- | --------------------------------------------------------------------------------------------------------------------------- |
-| `SessionWorkspaceResolver`           | Factory, runner request   | Chooses the repository, mints the credential, records the repository on the session                                         |
+| `SessionWorkspaceResolver`           | Factory, machine request  | Chooses the repository, mints the credential, records the repository on the session                                         |
 | `SessionCompletionListener`          | Factory, after completion | Opens the pushed branch's pull request through the outbox                                                                   |
 | `DeliveryEvidenceSource`             | Claims, in transaction    | The mirror and reviews recorded in Lictory, as Definition of Done evidence and for follow-ups                               |
 | `CodeMergeExecutor`                  | Claims, in transaction    | Queues Autopilot's merge (and its comment) under the policy administrator's authority                                       |
@@ -286,7 +296,7 @@ the session), so key detection links it and two sessions never share one.
 
 ### Pull requests from agent sessions
 
-When a session completes and its runner reports a pushed branch, the Factory
+When a session completes and its machine reports a pushed branch, the Factory
 calls the completion listener after the completion committed. Code opens the
 pull request as the agent acting for its owner (`surface: runner`, the agent
 and session on the write), for the session's work item (titled with its key,
@@ -333,8 +343,12 @@ Done. It needs "Change properties" in a project the repository serves and
 the `review` step of the `codePullRequest` machine (open only). **An agent
 never reviews its own pull request** (`agent_id` of the pull request).
 
-**People review the same way.** The pull request page offers Approve and
-Request changes to people who may work with the code; their review is
+**People review the same way.** A pull request linked to one visible item
+opens its Changes tab. One without a visible item, or linked to several,
+uses the same review panel on its own page. File lists can span pages,
+so Lictory compares the host's head before and after the read and rejects
+a moving head. Approve, Request changes and Merge carry the commit of
+the files on screen and wait for it to match the mirror. A person's review is
 recorded like an agent's (reviewer, no agent), supersedes their earlier one
 and is shown on the host, signed. `reviewState` joins the host's decision
 and the current reviews recorded in Lictory (requested changes outweigh
@@ -342,6 +356,13 @@ approvals): the item's Code panel, the pull request list and board cards
 read it, so no surface says "No reviews" beside a recorded approval. When
 every approval is an agent's, the merge box says that no person has
 reviewed the code.
+
+An organization may require independent approval of agent work. It defaults
+off to preserve solo work and projects using a reviewer agent. Both approval
+and merge exclude the people who started or steered the agent. Merging needs
+a current independent human review in Lictory, even if the host says approved.
+Check again before sending a queued merge. Autopilot acts for its policy
+administrator and waits for that review.
 
 The Definition of Done counts, per pull request, approvals of the head
 commit from reviews recorded in Lictory (agent and person) and from the

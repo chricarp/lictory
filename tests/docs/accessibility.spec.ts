@@ -7,12 +7,10 @@ const pages = [
   "/",
   "/getting-started",
   "/factory/agents",
-  "/factory/runners",
+  "/factory/machines",
   "/basics/account",
   "/basics/accessibility",
   "/reference/mcp",
-  "/shift",
-  "/shift/install",
 ];
 
 for (const colorScheme of ["light", "dark"] as const)
@@ -55,7 +53,7 @@ test("deep pages keep the sidebar's labels whole and commands readable beside th
   ).toBeVisible();
   await expect(sidebar.locator("p", { hasText: "Concepts" })).toHaveCount(0);
 
-  await page.goto("/factory/runners");
+  await page.goto("/factory/machines");
   const block = page.locator("figure.shiki").first();
   // The command wraps inside its block instead of running under the copy
   // button or past the edge.

@@ -11,8 +11,8 @@ import {
 import { Input } from "@lictory/ui/input";
 import { Badge } from "@lictory/ui/primitives";
 import { Link } from "@lictory/platform/lib/navigation";
+import { useMemberships } from "@lictory/platform/data/memberships";
 import { factoryPaths } from "@lictory/platform/components/factory/paths";
-import type { Organization } from "@lictory/platform/components/app/event-webhooks";
 import {
   InlineError,
   SettingsBody,
@@ -37,16 +37,12 @@ function stateOf(token: AccessTokenSummary) {
   return null;
 }
 
-// Where an agent is connected: each organization's Factory › Agents. An
+// Where an agent is connected: each organization's Agents page. An
 // agent has its own name, scope, token and wake-ups there.
 function ConnectAgentLinks() {
-  const [organizations, setOrganizations] = useState<Organization[]>([]);
-  useEffect(() => {
-    callCapability<{ organizations: Organization[] }>("listOrganizations").then(
-      (result) => setOrganizations(result.organizations),
-      () => undefined,
-    );
-  }, []);
+  const organizations = useMemberships().organizations.filter(
+    (o) => o.parts.factory,
+  );
   if (!organizations.length) return null;
   const link =
     "inline-flex items-center gap-1 rounded-sm font-medium text-foreground focus-ring outline-none hover:underline";
@@ -59,14 +55,14 @@ function ConnectAgentLinks() {
           href={factoryPaths.agents(organizations[0]!.slug)}
           className={link}
         >
-          Connect an agent → Factory › Agents
+          Add an agent
         </Link>
       ) : (
         organizations.map((o, i) => (
           <span key={o.id}>
             {i > 0 && " · "}
             <Link href={factoryPaths.agents(o.slug)} className={link}>
-              {o.name} › Factory › Agents
+              {o.name} › Agents
             </Link>
           </span>
         ))
@@ -77,7 +73,7 @@ function ConnectAgentLinks() {
 
 // Personal access tokens let a script or tool (any MCP client) work in
 // Lictory as you, with exactly your permissions in every organization. An
-// AI agent with its own name and scope is a Factory agent instead; its
+// AI agent with its own name and scope is an agent of the organization instead; its
 // tokens are on its page, never here.
 export function AgentAccessSection() {
   const [tokens, setTokens] = useState<AccessTokenSummary[] | null>(null);

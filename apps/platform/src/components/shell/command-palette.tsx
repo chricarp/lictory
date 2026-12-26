@@ -31,6 +31,7 @@ import {
   FilePlus,
   FileText,
   FolderKanban,
+  GitPullRequest,
   KanbanSquare,
   Keyboard,
   Library,
@@ -44,6 +45,7 @@ import {
   UserRound,
   X,
 } from "lucide-react";
+import type { Part } from "@lictory/core/contracts/parts";
 import type { Appearance } from "@lictory/core/lib/appearance";
 import { spaceLevelAtLeast } from "@lictory/core/contracts/protocol";
 import { toast } from "@lictory/ui/toast";
@@ -82,7 +84,10 @@ import { useShell } from "@lictory/platform/components/workspace/shell";
 import { useAgents } from "@lictory/platform/components/claims/claims";
 import { startableAgents } from "@lictory/platform/components/factory/start-session-defaults";
 import { factoryPaths } from "@lictory/platform/components/factory/paths";
-import { organizationSettingsSections } from "@lictory/platform/components/settings/organization-sections";
+import {
+  organizationSettingsSections,
+  sectionInUse,
+} from "@lictory/platform/components/settings/organization-sections";
 import { useDock } from "@lictory/platform/components/intelligence/dock/store";
 import { useSpaces } from "@lictory/platform/components/spaces/store";
 import { SpaceIcon } from "@lictory/platform/components/spaces/space-meta";
@@ -93,7 +98,11 @@ import {
   useContentSearch,
 } from "@lictory/platform/components/workspace/content-search";
 import type { KnowledgeResult } from "@lictory/core/capabilities/product-knowledge";
-import { recentFirst } from "@lictory/platform/components/shell/palette-match";
+import { searchWords } from "@lictory/core/knowledge/snippet";
+import {
+  holdsWords,
+  recentFirst,
+} from "@lictory/platform/components/shell/palette-match";
 
 type Item = {
   id: string;
@@ -111,6 +120,8 @@ type Item = {
   // around the match, on a second line.
   title?: ReactNode;
   excerpt?: ReactNode;
+  // Offered only where the organization uses this part of Lictory.
+  part?: Part;
   run: () => void;
 };
 
@@ -126,13 +137,7 @@ const contentGroups = {
 // then the modules.
 function suggested(commands: Item[]) {
   const current = commands.filter((c) => c.group === "Current item");
-  const create = commands
-    .filter((c) => c.group === "Create")
-    .sort(
-      (a, b) =>
-        Number(b.id === "new-proposal") - Number(a.id === "new-proposal"),
-    )
-    .slice(0, 3);
+  const create = commands.filter((c) => c.group === "Create").slice(0, 3);
   const navigate = commands.filter((c) => c.id.startsWith("nav-"));
   return [...current.slice(0, 4), ...create, ...navigate];
 }
@@ -142,8 +147,9 @@ const navKeywords: Record<string, string> = {
   inbox: "inbox notifications updates to do reviews",
   channels: "channels chat messages conversations team",
   "direct-messages": "direct messages dm chat people",
-  factory: "factory agents sessions runners automation",
-  code: "code repositories pull requests branches checks github gitlab bitbucket",
+  litto: "ai assistant chat history lictory intelligence",
+  agents: "agents factory team automation",
+  machines: "machines servers computers runners factory",
   spaces: "spaces pages knowledge handbook docs wiki",
 };
 
@@ -188,8 +194,10 @@ export function CommandPalette({
     delivery,
     directory,
   } = useWorkspace();
+  const parts = organization.parts;
   const {
     openCreate,
+    openNewTask,
     openStartSession,
     currentItem,
     project: shellProject,
@@ -203,7 +211,8 @@ export function CommandPalette({
     ? null
     : dockStore;
   const agents = useAgents();
-  const canStartAgent = startableAgents(agents.values(), userId).length > 0;
+  const canStartAgent =
+    parts.factory && startableAgents(agents.values(), userId).length > 0;
   const savedViews = useSavedViews();
   const savedViewHref = useSavedViewHref();
   const [query, setQuery] = useState(initialQuery);
@@ -282,17 +291,30 @@ export function CommandPalette({
           openStartSession(currentItem.id);
         },
       });
+    list.push({
+      id: "new-task",
+      label: parts.work ? "New task for an agent" : "New task",
+      group: "Create",
+      part: "factory",
+      icon: <Bot className="size-4" />,
+      keywords: "agent start run build implement fix code",
+      run: () => {
+        onClose();
+        openNewTask();
+      },
+    });
     // Outside a project the dialog chooses the project and its types.
     if (!currentProject)
       list.push({
         id: "create-item",
+        part: "work",
         label: "Create item",
         group: "Create",
         icon: <TypeIcon type={storyGlyph} />,
         keywords: "new item proposal task",
         run: () => {
           onClose();
-          openCreate({});
+          openCreate(parts.factory ? { intent: "work" } : {});
         },
       });
     for (const type of currentProject
@@ -309,6 +331,7 @@ export function CommandPalette({
       // type, no separate "New proposal" beside "Create Story".
       list.push({
         id: `create-${type.id}`,
+        part: "work",
         label: type.hasSpecification
           ? `New ${type.name} proposal`
           : `New ${type.name}`,
@@ -334,6 +357,7 @@ export function CommandPalette({
     list.push(
       {
         id: "intelligence",
+        part: "work",
         label: "Ask Litto",
         group: "Navigate",
         icon: <IntelligenceMark className="size-4" />,
@@ -345,15 +369,8 @@ export function CommandPalette({
         },
       },
       {
-        id: "intelligence-history",
-        label: "Litto conversations",
-        group: "Navigate",
-        icon: <IntelligenceMark className="size-4" />,
-        keywords: "ai assistant chat history lictory intelligence",
-        run: () => go(paths.intelligence(org)),
-      },
-      {
         id: "create-space",
+        part: "work",
         label: "Create space",
         group: "Create",
         icon: <Library className="size-4" />,
@@ -370,7 +387,7 @@ export function CommandPalette({
         label: "Organization settings",
         group: "Navigate",
         icon: <Settings className="size-4" />,
-        keywords: "settings members projects types integrations",
+        keywords: "settings members projects",
         run: () => go(paths.settings(org)),
       },
       {
@@ -401,9 +418,11 @@ export function CommandPalette({
         },
       },
     );
-    // Each section of organization settings and of the Factory, so "audit",
-    // "runners" or "code hosts" lands on the page, not on its parent.
-    for (const section of organizationSettingsSections)
+    // Each section of organization settings, so "audit" or "code hosts" lands
+    // on the page, not on its parent.
+    for (const section of organizationSettingsSections.filter((s) =>
+      sectionInUse(s, parts),
+    ))
       list.push({
         id: `settings-${section.id}`,
         label: `Organization settings · ${section.label}`,
@@ -412,35 +431,22 @@ export function CommandPalette({
         keywords: `settings ${section.keywords}`,
         run: () => go(paths.settings(org, section.id)),
       });
-    for (const [id, label, keywords, href] of [
-      ["agents", "Agents", "agents harness owner scope", factoryPaths.agents],
-      [
-        "runners",
-        "Runners",
-        "runners machines register install",
-        factoryPaths.runners,
-      ],
-      [
-        "sessions",
-        "Sessions",
-        "sessions runs agent history",
-        factoryPaths.sessions,
-      ],
-    ] as const)
-      list.push({
-        id: `factory-${id}`,
-        label: `Factory · ${label}`,
-        group: "Navigate",
-        icon: <Bot className="size-4" />,
-        keywords: `factory ${keywords}`,
-        run: () => go(href(org)),
-      });
+    list.push({
+      id: "agent-activity",
+      label: "Agents · Activity",
+      part: "factory",
+      group: "Navigate",
+      icon: <Bot className="size-4" />,
+      keywords: "agents sessions runs history",
+      run: () => go(factoryPaths.sessions(org)),
+    });
     // Every module in the sidebar, by name.
     for (const section of navSections) {
       if (section.id === "projects") continue;
       const Icon = section.icon;
       list.push({
         id: `nav-${section.id}`,
+        part: section.part,
         label: `Go to ${section.label}`,
         group: "Navigate",
         icon: <Icon className="size-4" />,
@@ -453,6 +459,7 @@ export function CommandPalette({
       if (!space.archivedAt && spaceLevelAtLeast(levelOf(space.id), "edit"))
         list.push({
           id: `new-page-${space.id}`,
+          part: "work",
           label: `New page in ${space.name}`,
           group: "Create",
           icon: <FilePlus className="size-4" />,
@@ -518,6 +525,7 @@ export function CommandPalette({
         },
         {
           id: `backlog-${p.id}`,
+          part: "work",
           label: `${p.name} · Backlog`,
           group: "Navigate",
           icon: <ListOrdered className="size-4" />,
@@ -525,8 +533,20 @@ export function CommandPalette({
           run: () => go(paths.backlog(org, p.key)),
         },
         {
+          id: `code-${p.id}`,
+          label: `${p.name} · Changes`,
+          part: "factory",
+          group: "Navigate",
+          icon: <GitPullRequest className="size-4" />,
+          keywords:
+            "code repositories pull requests branches checks github gitlab bitbucket",
+          run: () =>
+            go(`${paths.code(org)}?project=${encodeURIComponent(p.id)}`),
+        },
+        {
           id: `queue-${p.id}`,
-          label: `${p.name} · Factory queue`,
+          label: `${p.name} · Agent queue`,
+          part: "factory",
           group: "Navigate",
           icon: <Bot className="size-4" />,
           keywords: "agents claims claimable autonomy dispatch",
@@ -538,6 +558,7 @@ export function CommandPalette({
       ))
         list.push({
           id: `team-${t.id}`,
+          part: "work",
           label: `${t.name} · Team backlog`,
           group: "Navigate",
           icon: <ListOrdered className="size-4" />,
@@ -549,7 +570,9 @@ export function CommandPalette({
         label: `${p.name} · Project settings`,
         group: "Navigate",
         icon: <Settings2 className="size-4" />,
-        keywords: "settings workflow teams disciplines members delivery",
+        keywords: parts.work
+          ? "settings workflow teams disciplines members delivery"
+          : "settings workflow members",
         run: () => go(paths.projectSettings(org, p.key)),
       });
     }
@@ -557,6 +580,7 @@ export function CommandPalette({
       if (!space.archivedAt)
         list.push({
           id: `space-${space.id}`,
+          part: "work",
           label: `${space.name} · Space`,
           group: "Spaces",
           icon: <SpaceIcon space={space} />,
@@ -567,6 +591,7 @@ export function CommandPalette({
       list.push(
         {
           id: `proposals-${p.id}`,
+          part: "work",
           label: `${p.name} · Proposals`,
           group: "Navigate",
           icon: <TypeIcon type={storyGlyph} />,
@@ -575,6 +600,7 @@ export function CommandPalette({
         },
         {
           id: `refinement-${p.id}`,
+          part: "work",
           label: `${p.name} · Refinement`,
           group: "Navigate",
           icon: <BookOpenCheck className="size-4" />,
@@ -582,13 +608,14 @@ export function CommandPalette({
         },
         {
           id: `items-${p.id}`,
-          label: `${p.name} · All items`,
+          label: `${p.name} · ${parts.work ? "All items" : "Tasks"}`,
           group: "Navigate",
           icon: <TypeIcon type={storyGlyph} />,
           run: () => go(paths.items(org, p.key)),
         },
         {
           id: `reviews-${p.id}`,
+          part: "work",
           label: `${p.name} · Needs my review`,
           group: "Navigate",
           icon: <BookOpenCheck className="size-4" />,
@@ -599,6 +626,7 @@ export function CommandPalette({
         if (!["needs-my-review", "all", "drafts", "ready"].includes(v.id))
           list.push({
             id: `view-${p.id}-${v.id}`,
+            part: "work",
             label: `${p.name} · ${v.label}`,
             group: "Views",
             run: () => go(paths.view(org, p.key, v.id)),
@@ -610,6 +638,7 @@ export function CommandPalette({
       if (project && href)
         list.push({
           id: `saved-view-${v.id}`,
+          part: "work",
           label: `${project.name} · ${v.name}`,
           group: "Views",
           icon: <SavedViewIcon view={v} className="size-4" />,
@@ -617,8 +646,10 @@ export function CommandPalette({
           run: () => go(href),
         });
     }
-    return list;
+    return list.filter((c) => !c.part || parts[c.part]);
   }, [
+    parts,
+    openNewTask,
     currentItem,
     currentProject,
     canStartAgent,
@@ -647,23 +678,26 @@ export function CommandPalette({
     projectOf,
   ]);
   const q = query.trim().toLowerCase();
+  const words = useMemo(() => searchWords(q), [q]);
   const parsed = useMemo(() => parseIdentifier(query), [query]);
-  const content = useContentSearch(userId, organization.id, query, !parsed);
+  const content = useContentSearch(
+    userId,
+    organization.id,
+    query,
+    parts.work && !parsed,
+  );
   // What a keystroke matches against, built once per item list: each
   // keystroke is then one pass over lowercase strings.
   const searchable = useMemo(
     () => ({
-      entries: items
-        .filter((i) => !i.archivedAt)
-        .map((item) => {
-          const project = projectOf(item.projectId);
-          return {
-            item,
-            project,
-            id: identifier(project, item.number).toLowerCase(),
-            title: item.title.toLowerCase(),
-          };
-        }),
+      entries: items.map((item) => {
+        const project = projectOf(item.projectId);
+        return {
+          item,
+          project,
+          text: `${identifier(project, item.number)} ${item.title}`.toLowerCase(),
+        };
+      }),
       byId: new Map(items.map((i) => [i.id, i])),
     }),
     [items, projectOf],
@@ -673,10 +707,11 @@ export function CommandPalette({
       q
         ? recentFirst(
             searchable.entries,
-            ({ item, project, id, title }) =>
+            // A whole key opens its item, archived or not.
+            ({ item, project, text }) =>
               parsed
                 ? project?.key === parsed.key && item.number === parsed.number
-                : id.includes(q) || title.includes(q),
+                : !item.archivedAt && holdsWords(words, text),
             12,
           )
         : []
@@ -684,6 +719,7 @@ export function CommandPalette({
       id: item.id,
       label: item.title,
       identifier: identifier(project, item.number),
+      hint: item.archivedAt ? "Archived" : undefined,
       group: "Items",
       icon: <TypeIcon type={typeOf(delivery, item)} />,
       run: () =>
@@ -693,10 +729,11 @@ export function CommandPalette({
     }));
     // Page titles of readable, active spaces.
     const matchedPages: Item[] = [];
-    if (q && !parsed)
+    if (q && !parsed && parts.work)
       for (const page of spaceIndex.pageById.values()) {
         if (matchedPages.length >= 12) break;
-        if (page.archivedAt || !page.title.toLowerCase().includes(q)) continue;
+        if (page.archivedAt || !holdsWords(words, page.title.toLowerCase()))
+          continue;
         const space = spaceIndex.spaceById.get(page.spaceId);
         if (!space || space.archivedAt) continue;
         matchedPages.push({
@@ -758,22 +795,24 @@ export function CommandPalette({
         });
       }
     const matchedCommands = commands.filter(
-      (c) => !q || c.label.toLowerCase().includes(q) || c.keywords?.includes(q),
+      (c) =>
+        !q || holdsWords(words, `${c.label} ${c.keywords ?? ""}`.toLowerCase()),
     );
-    // A command whose name has a word starting with what was typed ("dark",
+    // A command whose name has a word starting with each word typed ("dark",
     // "home") is what the person is asking for: it leads the content search.
-    const named = (c: Item) =>
-      c.label
-        .toLowerCase()
-        .split(/[^\p{L}\p{N}]+/u)
-        .some((word) => word.startsWith(q));
+    const named = (c: Item) => {
+      const name = c.label.toLowerCase().split(/[^\p{L}\p{N}]+/u);
+      return words.every((typed) =>
+        name.some((word) => word.startsWith(typed)),
+      );
+    };
     const namedCommands = q ? matchedCommands.filter(named) : [];
     const otherCommands = q
       ? matchedCommands.filter((c) => !named(c))
       : suggested(commands);
     // Everything the content says, beyond the first few, with filters.
     const seeAll: Item[] =
-      !parsed && query.trim().length >= MIN_CONTENT_QUERY
+      parts.work && !parsed && query.trim().length >= MIN_CONTENT_QUERY
         ? [
             {
               id: "see-all-results",
@@ -786,7 +825,7 @@ export function CommandPalette({
         : [];
     // Anything typed can also be a question for Litto.
     const ask: Item[] =
-      q && !parsed && dock
+      q && !parsed && parts.work && dock
         ? [
             {
               id: "ask-intelligence",
@@ -813,6 +852,7 @@ export function CommandPalette({
   }, [
     searchable,
     q,
+    words,
     query,
     parsed,
     content.results,
@@ -823,14 +863,17 @@ export function CommandPalette({
     dock,
     onClose,
     spaceIndex,
+    parts.work,
   ]);
   // Results modules register (channels, agents), matched like commands.
   const provided: { group: string; entries: readonly PaletteEntry[] }[] = [];
-  for (const provider of paletteProviders)
+  for (const provider of paletteProviders) {
+    const entries = provider.useEntries(query.trim());
     provided.push({
       group: provider.group,
-      entries: provider.useEntries(query.trim()),
+      entries: provider.part && !parts[provider.part] ? [] : entries,
     });
+  }
   const fromProviders: Item[] = parsed
     ? []
     : provided.flatMap(({ group, entries }) =>
@@ -838,8 +881,7 @@ export function CommandPalette({
           .filter(
             (e) =>
               !q ||
-              e.label.toLowerCase().includes(q) ||
-              e.keywords?.toLowerCase().includes(q),
+              holdsWords(words, `${e.label} ${e.keywords ?? ""}`.toLowerCase()),
           )
           .slice(0, q ? 5 : 3)
           .map<Item>((e) => ({
@@ -922,7 +964,11 @@ export function CommandPalette({
           <div className="flex shrink-0 items-center gap-2 border-b px-3">
             <CommandInput
               ref={inputRef}
-              placeholder="Search items, pages or commands…"
+              placeholder={
+                parts.work
+                  ? "Search items, pages or commands…"
+                  : "Search tasks or commands…"
+              }
               aria-label="Search"
               className="h-11 w-full bg-transparent text-sm outline-none placeholder:text-placeholder touch:text-base"
               onKeyDown={(event) => {

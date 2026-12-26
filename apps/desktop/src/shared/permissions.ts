@@ -1,6 +1,6 @@
 // Which web permissions a server's page receives. Only the server's own
-// top-level page asks; identity provider pages and embedded frames get
-// nothing.
+// top-level page asks; identity provider pages get nothing, and frames of
+// the server (a live workspace) only write to the clipboard.
 //
 // - notifications and writing to the clipboard: granted;
 // - camera and microphone: asked of the person each time a page requests
@@ -22,8 +22,11 @@ const granted = new Set(["notifications", "clipboard-sanitized-write"]);
 export function decidePermission(
   request: PermissionRequest,
 ): PermissionDecision {
-  if (request.requestingOrigin !== request.serverOrigin || !request.isMainFrame)
-    return "deny";
+  if (request.requestingOrigin !== request.serverOrigin) return "deny";
+  if (!request.isMainFrame)
+    return request.permission === "clipboard-sanitized-write"
+      ? "allow"
+      : "deny";
   if (granted.has(request.permission)) return "allow";
   if (request.permission === "media") return "ask";
   return "deny";

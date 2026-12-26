@@ -577,7 +577,7 @@ html {
   color: var(--positive);
 }
 
-/* The product: the four parts in a row of cards, then what connects them.
+/* The product: the features in a row of cards, then what connects them.
    Each card has a small product vignette. */
 .module-grid {
   display: grid;
@@ -585,8 +585,16 @@ html {
   gap: 16px;
   margin-top: 56px;
 }
-.module-parts {
-  grid-template-columns: repeat(4, minmax(0, 1fr));
+.module-connects {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+}
+.module-parts .module-card h3 {
+  font-size: 24px;
+}
+.module-alone {
+  padding-top: 16px;
+  color: var(--muted-foreground) !important;
+  font-size: 14px !important;
 }
 .module-subhead {
   margin-top: 48px;
@@ -734,17 +742,10 @@ html {
 .mv-check svg.lucide {
   color: var(--positive);
 }
-.module-vignette > .mv-ready {
-  justify-self: start;
-  min-height: 26px;
-  border-radius: 999px;
-  background: color-mix(in srgb, var(--positive) 12%, var(--card));
-  box-shadow: inset 0 0 0 1px
-    color-mix(in srgb, var(--positive) 26%, transparent);
-  color: var(--positive);
-  font-weight: 500;
+.module-vignette > .mv-agent-row[data-depth="1"] {
+  margin-left: 18px;
 }
-.mv-runner .mv-status {
+:is(.mv-agent-row, .mv-check) .mv-status {
   margin-left: auto;
 }
 .mv-status {
@@ -772,30 +773,6 @@ html {
   background: transparent;
   box-shadow: none;
   padding-inline: 0;
-}
-.module-vignette > .mv-tree {
-  position: relative;
-  min-height: 28px;
-}
-.module-vignette > .mv-tree[data-depth="1"] {
-  margin-left: 18px;
-}
-.module-vignette > .mv-tree[data-active] {
-  color: var(--foreground);
-  font-weight: 500;
-}
-.mv-caret {
-  width: 2px;
-  height: 14px;
-  border-radius: 1px;
-  background: var(--lane-eng);
-}
-.mv-caret[data-tone="b"] {
-  margin-left: -2px;
-  background: var(--lane-mcp);
-}
-.mv-caret[data-tone="a"] {
-  margin-left: auto;
 }
 .mv-litto {
   display: grid;
@@ -939,20 +916,95 @@ html {
   background: var(--lane-eng);
 }
 
-/* Agents: the runners scene under its copy, then the autonomy levels beside
-   theirs. */
-.runners-scene,
-.branches-scene {
+/* The Factory: a picture of the Workspace, the ways of working and the
+   autonomy levels beside their copy, then agents with other jobs. */
+.branches-scene,
+.workspace-shot {
   margin-top: 56px;
 }
-.runners-copy {
+.product-picture {
+  display: block;
+}
+.product-picture img {
+  display: block;
+  width: 100%;
+  height: auto;
+}
+.dark .product-picture[data-theme-only="light"],
+html:not(.dark) .product-picture[data-theme-only="dark"] {
+  display: none;
+}
+/* A light picture on the dark page: dimmed, so it does not glare. */
+.dark .product-picture[data-theme-only="any"] img {
+  filter: brightness(0.86);
+}
+.workspace-shot .product-picture {
+  overflow: hidden;
+  border: 1px solid var(--border);
+  border-radius: 22px;
+  box-shadow: 0 24px 64px -32px rgb(17 18 20 / 0.28);
+}
+.workspace-shot figcaption {
+  margin-top: 16px;
+  color: var(--muted-foreground);
+  font-size: 13px;
+  line-height: 20px;
+}
+.workspace-shot figcaption a {
+  color: var(--secondary-text);
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+.agents-copy {
   margin-top: 96px;
+  scroll-margin-top: 104px;
 }
-.runners-copy p {
-  max-width: 40rem;
+.agents-copy p {
+  max-width: 44rem;
 }
-.runners-copy + .runners-scene {
+.agents-copy + .job-grid {
   margin-top: 32px;
+}
+.ways {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+  padding: 8px;
+  border-radius: 26px;
+  background: var(--muted);
+  box-shadow: inset 0 0 0 1px var(--hairline);
+}
+.ways li {
+  padding: 20px;
+  border-radius: 18px;
+  background: var(--card);
+  box-shadow: 0 0 0 1px var(--hairline);
+}
+.marketing-site .ways svg.lucide {
+  width: 20px;
+  height: 20px;
+  color: var(--brand);
+}
+.ways p {
+  margin-top: 4px;
+  color: var(--secondary-text);
+  font-size: 14px;
+  line-height: 22px;
+}
+.ways .ways-name {
+  margin-top: 14px;
+  color: var(--foreground);
+  font-size: 16px;
+  font-weight: 600;
+}
+.factory-shots .product-picture {
+  overflow: hidden;
+  margin: -32px -32px 28px;
+  border-bottom: 1px solid var(--border);
+  border-radius: 21px 21px 0 0;
+}
+.factory-shots + .factory-facts {
+  margin-block: 56px 0;
 }
 .review-stage + .delivery-options {
   margin-top: 96px;
@@ -1240,187 +1292,6 @@ html {
 }
 .source-link:hover {
   text-decoration: underline;
-}
-
-/* Lictory Shift (/shift): real screenshots in the scenes' tray, in the
-   page's theme. On the ink band they are always the dark ones. */
-.shift-shot {
-  display: block;
-}
-.shift-shot[data-theme="dark"],
-.dark .shift-shot[data-theme="light"],
-.ink .shift-shot[data-theme="light"] {
-  display: none;
-}
-.dark .shift-shot[data-theme="dark"],
-.ink .shift-shot[data-theme="dark"] {
-  display: block;
-}
-.shift-shot img {
-  width: 100%;
-  height: auto;
-  border-radius: 16px;
-  box-shadow: var(--window-shadow);
-}
-.shift-promise {
-  margin-top: 20px;
-  font-family: var(--font-display), sans-serif;
-  font-size: clamp(22px, 2.4vw, 30px);
-  font-weight: 500;
-  line-height: 1.2;
-  letter-spacing: -0.02em;
-}
-.shift-why {
-  max-width: 34rem;
-  margin-top: 12px;
-  color: var(--muted-foreground);
-  font-size: 15px;
-  line-height: 24px;
-}
-.shift-figure {
-  margin: 56px 0 0;
-}
-.shift-figure figcaption,
-.shift-night figcaption {
-  margin-top: 14px;
-  color: var(--muted-foreground);
-  font-size: 13px;
-  line-height: 20px;
-}
-.shift-facts {
-  display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: 32px;
-  margin-top: 56px;
-}
-.shift-facts > div {
-  padding-top: 20px;
-  border-top: 1px solid var(--border);
-}
-.shift-facts dt {
-  font-size: 16px;
-  font-weight: 500;
-  line-height: 24px;
-}
-.shift-facts dd {
-  margin-top: 8px;
-  color: var(--secondary-text);
-  font-size: 15px;
-  line-height: 24px;
-}
-/* Three tests: what to do beside what it looked like. */
-.shift-proofs ol {
-  display: grid;
-  gap: 64px;
-  margin-top: 64px;
-}
-.shift-proof {
-  display: grid;
-  grid-template-columns: minmax(0, 0.62fr) minmax(0, 1.38fr);
-  align-items: center;
-  gap: 64px;
-}
-.shift-proof h3 {
-  font-size: 24px;
-  font-weight: 600;
-  letter-spacing: -0.02em;
-  line-height: 1.2;
-}
-.shift-proof p {
-  margin-top: 12px;
-  color: var(--secondary-text);
-  font-size: 16px;
-  line-height: 26px;
-}
-.shift-proof .shift-proof-note {
-  color: var(--muted-foreground);
-  font-size: 13px;
-  line-height: 20px;
-}
-/* The first story: its steps under each other beside one panel. */
-.shift-night {
-  align-items: start;
-  margin-top: 56px;
-}
-.shift-night .shift-facts {
-  grid-template-columns: minmax(0, 1fr);
-  gap: 24px;
-  margin-top: 0;
-}
-.shift-panel {
-  overflow: hidden;
-  border-radius: 18px;
-  box-shadow: 0 0 0 1px var(--border);
-}
-.shift-panel img {
-  border-radius: 0;
-  box-shadow: none;
-}
-.shift-session {
-  overflow-wrap: anywhere;
-  white-space: pre-wrap;
-  padding: 28px;
-  background: var(--card);
-  font-family: var(--font-geist-mono), ui-monospace, monospace;
-  font-size: 13px;
-  line-height: 22px;
-}
-.shift-more {
-  margin-top: 64px;
-  font-size: 15px;
-  line-height: 24px;
-}
-.shift-status {
-  display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 32px 64px;
-  padding: 40px;
-  border: 1px solid var(--border);
-  border-radius: 22px;
-  background: var(--card);
-}
-.shift-status h2 {
-  font-family: var(--font-display), sans-serif;
-  font-size: 32px;
-  font-weight: 600;
-  line-height: 1.1;
-  letter-spacing: -0.04em;
-}
-.shift-status :is(p, li) {
-  color: var(--secondary-text);
-  font-size: 15px;
-  line-height: 24px;
-}
-.shift-status p {
-  margin-top: 12px;
-}
-.shift-status ul {
-  display: grid;
-  gap: 6px;
-  margin-top: 12px;
-  padding-left: 18px;
-  list-style: disc;
-}
-.shift-status li::marker {
-  color: var(--caution);
-}
-.final-cta .shift-notice {
-  max-width: 34rem;
-  color: var(--muted-foreground);
-  font-size: 13px;
-  line-height: 20px;
-}
-/* The landing page's way to it, under the runners. */
-.shift-link {
-  align-items: center;
-  margin-top: 40px;
-  padding: 28px 32px;
-}
-.section .shift-link h3 {
-  font-size: 18px;
-}
-.shift-link p {
-  margin-top: 6px;
 }
 
 /* FAQ */
@@ -1722,15 +1593,23 @@ html {
   .hero-scene,
   .branches-scene,
   .review-scene,
-  .runners-scene,
   .agents-scene,
   .models-scene,
   .spaces-editor-scene {
     margin-inline: -16px;
   }
   .branches-scene,
-  .runners-scene {
+  .workspace-shot {
     margin-top: 32px;
+  }
+  .workspace-shot .product-picture {
+    border-radius: 16px;
+  }
+  .ways {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .factory-shots .product-picture {
+    margin: -24px -24px 24px;
   }
   .spaces-editor-scene {
     margin-top: 32px;
@@ -1813,46 +1692,8 @@ html {
     margin-top: 72px;
     padding: 24px;
   }
-  .shift-link {
-    margin-top: 32px;
-  }
-  .shift-facts,
-  .shift-proof,
-  .shift-status {
-    grid-template-columns: minmax(0, 1fr);
-  }
-  .shift-facts,
-  .shift-proof {
-    gap: 24px;
-  }
-  .shift-facts {
-    margin-top: 40px;
-  }
-  .shift-proofs ol {
-    gap: 56px;
-    margin-top: 40px;
-  }
-  .shift-session {
-    padding: 20px;
-    font-size: 12px;
-    line-height: 20px;
-  }
-  .shift-more {
-    margin-top: 48px;
-  }
-  .shift-figure,
-  .shift-night {
-    margin-top: 32px;
-  }
-  .shift-page .scene-stage {
-    padding: 8px;
-    border-radius: 24px;
-  }
-  .shift-status {
-    padding: 24px;
-  }
   .factory-detail,
-  .runners-copy {
+  .agents-copy {
     margin-top: 64px;
   }
   .factory-detail-copy h3 {

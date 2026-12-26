@@ -56,15 +56,16 @@ export function HomeSelect({
   value: { projectId: string | null; teamId: string | null };
   onChange: (home: { projectId: string | null; teamId: string | null }) => void;
 }) {
-  const { directory } = useWorkspace();
+  const { directory, organization } = useWorkspace();
   const projects = directory.projects.filter(
     (p) => !p.archivedAt && (!projectIds.length || projectIds.includes(p.id)),
   );
-  const current = value.teamId
-    ? `t:${value.teamId}`
-    : value.projectId
-      ? `p:${value.projectId}`
-      : "org";
+  const current =
+    organization.parts.work && value.teamId
+      ? `t:${value.teamId}`
+      : value.projectId
+        ? `p:${value.projectId}`
+        : "org";
   return (
     <DropdownSelect
       id={id}
@@ -86,7 +87,12 @@ export function HomeSelect({
           {project.name}
         </DropdownSelectOption>,
         ...directory.teams
-          .filter((t) => t.projectId === project.id && !t.archivedAt)
+          .filter(
+            (t) =>
+              organization.parts.work &&
+              t.projectId === project.id &&
+              !t.archivedAt,
+          )
           .map((team) => (
             <DropdownSelectOption key={team.id} value={`t:${team.id}`}>
               {project.name} · {team.name}

@@ -393,7 +393,7 @@ function PeekContent({
                 }
               />
             </Row>
-            {project.estimateScale !== "none" && (
+            {organization.parts.work && project.estimateScale !== "none" && (
               <Row label="Estimate">
                 {editable ? (
                   <EstimatePicker
@@ -405,7 +405,7 @@ function PeekContent({
                 )}
               </Row>
             )}
-            {project.iterationMode !== "off" && (
+            {organization.parts.work && project.iterationMode !== "off" && (
               <Row
                 label={
                   project.iterationMode === "automatic" ? "Cycle" : "Sprint"

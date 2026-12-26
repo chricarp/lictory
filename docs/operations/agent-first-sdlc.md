@@ -101,7 +101,7 @@ tests and the browser suite cost less there.
 ### Where each step landed
 
 - 1.1–1.3: router redirects allowed in `eslint.config.mjs`; all 18 `exhaustive-deps` and 5 of the 7 `set-state-in-effect` directives are gone (`useEffectEvent`, state derived during render); two `set-state-in-effect` directives stay, with a reason (the effect creates the collaboration session). `allowedWithoutReason` is 0.
-- 1.4: `packages/core/src/release/casts.test.ts` ratchets `as unknown as` in production (36 → 6) and test code (125 → 16); `apps/runner/src/client.test-helper.ts` is a typed fake client.
+- 1.4: `packages/core/src/release/casts.test.ts` ratchets `as unknown as` in production (36 → 6) and test code (125 → 16).
 - 1.5: `no-restricted-syntax` rules in `eslint.config.mjs` (widget roles, `aria-checked`/`aria-selected`, `setBadge`) and `packages/core/src/release/css-important.test.ts` (7 declarations; the 9 counted earlier included two comments).
 - 2.1–2.2: `scripts/feature-map.ts` writes [the feature map](../internals/feature-map.md); `scripts/drive.ts` runs the `drive` Playwright project through `scripts/test-e2e.ts`, with private services from `scripts/private-services.ts`. Only Spaces has its own seed recipe so far.
 - 2.3: an Evidence section in `.github/pull_request_template.md` and the table in `CONTRIBUTING.md`; no check on pull request descriptions.

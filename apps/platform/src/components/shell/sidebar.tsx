@@ -1,5 +1,6 @@
 import { useRef, useSyncExternalStore } from "react";
 import {
+  AppWindow,
   Check,
   ChevronsUpDown,
   LogOut,
@@ -7,10 +8,10 @@ import {
   PanelLeftOpen,
   Plus,
   Search,
+  Server,
   Settings,
   ShieldCheck,
   ShieldUser,
-  SquarePen,
   UserRound,
 } from "lucide-react";
 import { PrivacyPreferencesButton } from "@lictory/platform/routes/consent";
@@ -27,8 +28,8 @@ import {
   MenuSeparator,
   MenuTrigger,
 } from "@lictory/ui/menu";
-import { Kbd } from "@lictory/ui/primitives";
 import { PersonAvatar } from "@lictory/platform/components/identity/actor";
+import { desktop } from "@lictory/platform/lib/desktop";
 import { Link, usePathname, useRouter } from "@lictory/platform/lib/navigation";
 import {
   useSessionState,
@@ -37,10 +38,11 @@ import {
 import { useWorkspace } from "@lictory/platform/components/workspace/provider";
 import { SyncStatus } from "@lictory/platform/components/workspace/sync-status";
 import { OrganizationMark } from "@lictory/platform/components/workspace/organization-logo";
+import { navSections } from "@lictory/platform/components/shell/nav-registry";
 import {
-  navSections,
-  topSections,
-} from "@lictory/platform/components/shell/nav-registry";
+  SidebarNew,
+  type NewAction,
+} from "@lictory/platform/components/shell/new-menu";
 import { useNavBadges } from "@lictory/platform/components/shell/nav-badges";
 import {
   CompactSidebarContext,
@@ -59,12 +61,12 @@ const isMac = () =>
   typeof navigator !== "undefined" &&
   /Mac|iP(hone|ad)/.test(navigator.platform);
 
-// The sidebar: the organization, search and create, the registered sections
+// The sidebar: the organization, New and search, the registered sections
 // in order, then settings and my account. `compact` draws icons only.
 export function Sidebar({
   compact = false,
   user,
-  onCreate,
+  newActions,
   onSearch,
   onCollapse,
   sidebarId,
@@ -72,8 +74,7 @@ export function Sidebar({
 }: {
   compact?: boolean;
   user: SidebarUser;
-  // Absent when my disciplines cannot create work items here.
-  onCreate?: () => void;
+  newActions: readonly NewAction[];
   onSearch: () => void;
   // Absent in the phone drawer, which closes instead.
   onCollapse?: () => void;
@@ -81,6 +82,7 @@ export function Sidebar({
   onSignOut: () => Promise<void>;
 }) {
   const { organization } = useWorkspace();
+  const parts = organization.parts;
   const badges = useNavBadges();
   const pathname = usePathname();
   const org = organization.slug;
@@ -123,57 +125,32 @@ export function Sidebar({
           </button>
         )}
       </div>
+      {/* What I can start, then what I can find. */}
       <div
         className={cn(
-          "flex shrink-0 gap-1 px-2 pb-2",
-          compact ? "flex-col items-center pt-1" : "items-center pt-1",
+          "flex shrink-0 items-center gap-1 px-2 pt-1 pb-3",
+          compact && "flex-col",
         )}
       >
+        <SidebarNew actions={newActions} compact={compact} />
         <button
           type="button"
-          aria-label={compact ? "Search Lictory" : undefined}
+          aria-label="Search Lictory"
           aria-keyshortcuts={
             singleKey ? "Meta+K Control+K /" : "Meta+K Control+K"
           }
-          title={compact ? `Search  ${shortcut}` : undefined}
+          title={`Search  ${shortcut}`}
           onClick={onSearch}
           className={cn(
-            "flex items-center gap-2 rounded-lg text-[13px] text-muted-foreground focus-ring outline-none hover:text-foreground",
-            compact
-              ? "size-8 justify-center hover:bg-sidebar-accent"
-              : "h-8 min-w-0 flex-1 bg-sidebar-accent/60 px-2 shadow-(--shadow-border) hover:bg-sidebar-accent",
+            "flex h-8 items-center gap-2 rounded-lg text-[13px] text-muted-foreground focus-ring outline-none hover:bg-sidebar-accent hover:text-foreground",
+            compact || newActions.length
+              ? "w-8 shrink-0 justify-center"
+              : "min-w-0 flex-1 px-2",
           )}
         >
           <Search className="size-4 shrink-0" aria-hidden />
-          {!compact && (
-            <>
-              <span className="min-w-0 flex-1 truncate text-left">Search…</span>
-              {/* No keyboard hint where the screen is the pointer. */}
-              <span
-                aria-hidden
-                className="flex items-center gap-0.5 max-sm:hidden [@media(pointer:coarse)]:hidden"
-              >
-                <Kbd>{shortcut}</Kbd>
-              </span>
-            </>
-          )}
+          {!compact && !newActions.length && "Search…"}
         </button>
-        {onCreate && (
-          <button
-            type="button"
-            aria-label="Create work item"
-            title={singleKey ? "New item  C" : "New item"}
-            aria-keyshortcuts={singleKey ? "C" : undefined}
-            onClick={onCreate}
-            className={cn(
-              "grid size-8 shrink-0 place-items-center rounded-lg focus-ring outline-none",
-              // An action beside the search field, not a second field.
-              "text-muted-foreground hover:bg-sidebar-accent hover:text-foreground",
-            )}
-          >
-            <SquarePen className="size-4" aria-hidden />
-          </button>
-        )}
       </div>
       {/* The list keeps its scroll position across navigation and never
           scrolls by itself: the groups above (Channels, Direct messages)
@@ -185,20 +162,22 @@ export function Sidebar({
           compact ? "items-center gap-1.5" : "gap-3.5",
         )}
       >
-        {navSections.map((section, index) => (
-          <div
-            key={section.id}
-            data-nav-section={section.id}
-            className={cn(
-              "space-y-0.5",
-              compact && "flex flex-col items-center",
-              // The single-row destinations sit together at the top.
-              !compact && index > 0 && index < topSections && "-mt-3",
-            )}
-          >
-            <section.Section badge={badges.get(section.id) ?? null} />
-          </div>
-        ))}
+        {navSections
+          .filter((section) => !section.part || parts[section.part])
+          .map((section) => (
+            <div
+              key={section.id}
+              data-nav-section={section.id}
+              className={cn(
+                "space-y-0.5",
+                compact && "flex flex-col items-center",
+                // Single rows that belong together sit together.
+                !compact && section.follows && "-mt-3",
+              )}
+            >
+              <section.Section badge={badges.get(section.id) ?? null} />
+            </div>
+          ))}
         <div
           className={cn(
             "mt-auto pt-2",
@@ -231,11 +210,13 @@ export function Sidebar({
 }
 
 // The organization I am in, with switching, its settings and creating
-// another. The rail beside the full sidebar switches with one click; this
-// menu also works in the compact sidebar and on phones.
+// another, and the desktop app's servers. For people in several organizations
+// the rail beside the full sidebar switches with one click; this menu also
+// works in the compact sidebar and on phones.
 function OrganizationMenu({ compact }: { compact: boolean }) {
   const { organization, directory } = useWorkspace();
   const router = useRouter();
+  const app = desktop();
   const sessionUser = useSessionState().session?.user;
   return (
     <Menu>
@@ -261,7 +242,9 @@ function OrganizationMenu({ compact }: { compact: boolean }) {
             {/* Beside the rail (wide windows) the name is enough. */}
             <OrganizationMark
               organization={organization}
-              className="min-[96rem]:hidden"
+              className={cn(
+                directory.organizations.length > 1 && "min-[96rem]:hidden",
+              )}
             />
             <span className="truncate">{organization.name}</span>
           </>
@@ -312,6 +295,15 @@ function OrganizationMenu({ compact }: { compact: boolean }) {
             Create organization
           </MenuItem>
         )}
+        {app?.showServers && (
+          <>
+            <MenuSeparator className="mx-0" />
+            <MenuItem onSelect={() => app.showServers?.()}>
+              <Server className="size-3.5" aria-hidden />
+              Servers…
+            </MenuItem>
+          </>
+        )}
       </MenuContent>
     </Menu>
   );
@@ -331,6 +323,7 @@ function AccountMenu({
   // Instance policy for the menu (the server enforces it either way).
   const sessionUser = useSessionState().session?.user;
   const privacyItem = useRef<HTMLDivElement>(null);
+  const app = desktop();
   return (
     <Menu>
       <MenuTrigger
@@ -393,6 +386,12 @@ function AccountMenu({
             >
               <ShieldUser className="size-3.5 text-muted-foreground" /> Admin
               console
+            </MenuItem>
+          )}
+          {app?.showSettings && (
+            <MenuItem onSelect={() => app.showSettings?.()}>
+              <AppWindow className="size-3.5 text-muted-foreground" /> Desktop
+              app settings
             </MenuItem>
           )}
           {analyticsConfigured() && (

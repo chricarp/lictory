@@ -22,8 +22,8 @@ const loopStages = [
   },
   {
     name: "Claim & build",
-    actor: "Agent on runner",
-    detail: "Claims agreed work, edits in a worktree, opens a PR",
+    actor: "Agent on a machine",
+    detail: "Takes agreed work, builds it in a container, opens a PR",
   },
   {
     name: "Checks & merge",
@@ -103,14 +103,14 @@ const workplaces = [
   {
     name: "In Lictory",
     touches: "Work items, pages, channels, code host issues and connectors",
-    needs: "Nothing to install — uses the instance's language model",
+    needs: "Nothing to install; uses the same model as Litto",
     forJobs: "Issue triager, Planner, Analyst, On-call, Scribe",
   },
   {
-    name: "On a runner",
-    touches: "A git worktree, shell commands, code branches and pull requests",
-    needs:
-      "lictory-runner with Claude Code, Codex, OpenCode, Gemini CLI or the built-in agent",
+    name: "On a machine",
+    touches:
+      "A copy of the code, shell commands, code branches and pull requests",
+    needs: "lictory-machine with Docker or Podman and a model connection",
     forJobs: "Developer, Reviewer and repository automation",
   },
   {
@@ -187,7 +187,7 @@ export function AgentWorkplaces() {
         </div>
       </div>
       <figcaption className="text-fd-muted-foreground mt-2.5 text-xs">
-        An agent in Lictory can move to a runner (or back) whenever it has no
+        An agent in Lictory can move to a machine (or back) whenever it has no
         session running.
       </figcaption>
     </figure>
@@ -207,7 +207,7 @@ const deliveryStages = [
   },
   {
     name: "Session",
-    actor: "Agent on runner",
+    actor: "Agent on a machine",
     detail: "Works in a branch; Lictory opens the PR",
   },
   {

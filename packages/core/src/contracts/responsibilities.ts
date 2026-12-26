@@ -1,4 +1,5 @@
 import { z } from "zod";
+import type { Part } from "@lictory/core/contracts/parts";
 
 // Responsibilities (docs/internals/agents-at-work.md#responsibilities): a
 // standing task an agent performs without being asked, on a schedule or
@@ -20,10 +21,15 @@ export type ResponsibilityEvent = (typeof responsibilityEvents)[number];
 // What each event fires on, and which filter it takes: a repository for the
 // code host's events, a channel for messages (required: a responsibility
 // never listens to every conversation), the responsibility's project for
-// work item events.
+// work item events. `part`: the event only happens while the organization
+// uses that part of Lictory.
 export const responsibilityEventMeta: Record<
   ResponsibilityEvent,
-  { label: string; filter: "repository" | "channel" | "project" | "none" }
+  {
+    label: string;
+    filter: "repository" | "channel" | "project" | "none";
+    part?: Part;
+  }
 > = {
   "issue.opened": { label: "An issue is opened", filter: "repository" },
   "pull_request.opened": {
@@ -32,14 +38,20 @@ export const responsibilityEventMeta: Record<
   },
   "checks.failed": { label: "Checks fail", filter: "repository" },
   "item.created": { label: "A work item is created", filter: "project" },
-  "item.ready": { label: "A specification becomes Ready", filter: "project" },
+  "item.ready": {
+    label: "A specification becomes Ready",
+    filter: "project",
+    part: "work",
+  },
   "specification.approved": {
     label: "A specification is accepted for delivery",
     filter: "project",
+    part: "work",
   },
   "message.posted": {
     label: "Someone posts in a channel",
     filter: "channel",
+    part: "work",
   },
   "session.failed": {
     label: "Another agent's session fails",

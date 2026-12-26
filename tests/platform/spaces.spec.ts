@@ -172,7 +172,9 @@ test("a project's space: pages are created, nested, moved and archived @smoke", 
       .getByRole("navigation", { name: "Breadcrumb" })
       .getByRole("link", { name: "Runbooks" }),
   ).toBeVisible();
-  await expect(page.getByText("Published version 1")).toBeVisible();
+  await expect(
+    page.getByText("Not published yet").filter({ visible: true }),
+  ).toBeVisible();
   await expect(page.getByText(/^by Sasha Owner/)).toBeVisible();
   // The undone archive's notice has left (its closing animation is not
   // part of the page being checked).

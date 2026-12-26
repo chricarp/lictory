@@ -250,7 +250,10 @@ export function CreateSpaceDialog({
               {showAccess ? "Hide" : "Configure"}
               <ChevronDown
                 aria-hidden
-                className="size-3.5 text-muted-foreground in-data-open:rotate-180 motion-safe:transition-transform motion-safe:duration-150 motion-safe:ease-out"
+                className={cn(
+                  "size-3.5 text-muted-foreground motion-safe:transition-transform motion-safe:duration-150 motion-safe:ease-out",
+                  showAccess && "rotate-180",
+                )}
               />
             </span>
           </CollapsibleTrigger>

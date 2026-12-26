@@ -1,7 +1,6 @@
 // Public facts about the website shared by metadata, structured data, robots,
 // the sitemap and llms.txt, so search engines and AI assistants read one story.
 
-import { shift } from "@lictory/ui/shift";
 import { openSource } from "@lictory/marketing/lib/open-source";
 import { comparisons } from "@lictory/marketing/content/comparisons";
 import { guides } from "@lictory/marketing/content/guides";
@@ -27,22 +26,21 @@ export function absoluteUrl(path: string) {
 }
 
 export const siteName = "Lictory";
-export const siteTitle = "Lictory: Agents do the work. People decide.";
+export const siteTitle = "Lictory: From idea to merged code.";
 
-/** What Lictory is, in one sentence. The README and the docs home reuse it. */
 export const siteTagline =
-  "Lictory is the open-source, self-hosted system where a company’s people and AI employees do all the work: talk, specify, plan, build, review and ship. People decide.";
+  "Lictory is an open-source, self-hosted workspace for software teams and their coding agents.";
 
 /** The short line in the footer of every generated social card. */
-export const siteCardTagline = "Agents do the work. People decide.";
+export const siteCardTagline = "From idea to merged code.";
 
 export const siteDescription =
-  "Open-source, self-hosted system where a company’s people and AI agents talk, specify, plan, build, review and ship. Agents do the work; people decide. MIT licensed.";
+  "Plan software with Work & Spaces, run coding agents on your own machines with the Factory, or use both from idea to merged code. Open source and self-hosted.";
 
 /** A self-contained summary that still makes sense when quoted on its own. */
 export const siteSummary =
   siteTagline +
-  " It has four parts. Lictory Work: specifications reviewed like code, then delivery on boards, backlogs and iterations. Lictory Spaces: the written knowledge of the organization, its projects and teams. Lictory Intelligence: the model an instance administrator connects, organization, project and team context, agents' memory, and Litto, the assistant. Lictory Factory: agents at work, each with a role, steering, standing responsibilities and an accountable owner, running in Lictory itself or as coding agents (Claude Code, Codex, OpenCode, Gemini CLI or Lictory's built-in agent) on runners the team controls. Channels and Code (GitHub, GitLab or Bitbucket) connect them. People make the decisions: specification approvals stay human, and an agent's code merges automatically only when the project's autonomy policy allows it and every required check passes. " +
+  " It has two parts, used alone or together. Work & Spaces is for specifications, planning and documentation. The Factory gives tasks to one coding agent or a crew, in containers on machines you connect, with a live Workspace where the team can follow and steer them. With both, one work item goes from the first idea to a merged change on GitHub, GitLab or Bitbucket. People approve specifications. Lictory merges code by itself only when the project allows it and every required check passes. " +
   `${openSource.summary} ${openSource.detail}`;
 
 /** Browser chrome colors: the page's paper and ink backgrounds. */
@@ -115,22 +113,7 @@ export const publicPages: readonly PublicPage[] = [
     path: "/download",
     title: "Download Lictory",
     description:
-      "The Lictory desktop app for macOS, Windows and Linux, and lictory-runner for the machines that run your agents.",
-    changeFrequency: "monthly",
-    priority: 0.8,
-  },
-  {
-    path: shift.path,
-    title: `${shift.name}: coding agents on your own servers`,
-    description: `Run Claude Code, Codex and other coding agents on machines you own. When main breaks, a fix is ready for review. Only a commit that met your rules is merged. Open source.`,
-    changeFrequency: "monthly",
-    priority: 0.9,
-  },
-  {
-    path: `${shift.path}/download`,
-    title: `Download ${shift.name}`,
-    description:
-      "Try Shift with one command on a computer with Docker and Compose, or install it on a Linux server. With checksums and signed proof of who built it.",
+      "The Lictory desktop app for macOS, Windows and Linux. It opens your team’s own Lictory server.",
     changeFrequency: "monthly",
     priority: 0.8,
   },

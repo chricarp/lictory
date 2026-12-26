@@ -9,6 +9,7 @@ import {
   publishPendingBranches,
   recoverExpiredSessions,
 } from "@lictory/core/factory/sessions";
+import { leaveRetiredMachines } from "@lictory/core/factory/retired";
 import { createCodeIngest } from "@lictory/core/code/ingest";
 import { createCodeOutbox } from "@lictory/core/code/outbox";
 import { createCodeReconciler } from "@lictory/core/code/reconcile";
@@ -24,6 +25,7 @@ export {
   dispatchNotificationEmails,
   processNotificationEvents,
   recoverExpiredSessions,
+  leaveRetiredMachines,
 };
 export { rebuildProjections } from "@lictory/core/domain/projections";
 export {

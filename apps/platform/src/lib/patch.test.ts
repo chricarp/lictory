@@ -34,6 +34,22 @@ void test("diff lines carry their numbers in the old and the new file", () => {
   );
 });
 
+void test("Git's file headers are no lines of the change", () => {
+  const header =
+    "diff --git a/a.ts b/a.ts\nindex 4b72bbe..5768154 100644\n--- a/a.ts\n+++ b/a.ts\n";
+  assert.deepEqual(numberPatch(header + "@@ -1 +1 @@\n-a\n+b\n"), [
+    { kind: "hunk", text: "@@ -1 +1 @@" },
+    { kind: "delete", text: "-a", old: 1 },
+    { kind: "add", text: "+b", new: 1 },
+  ]);
+  assert.deepEqual(
+    numberPatch("diff --git a/a b/b\nrename from a\nrename to b\n").map(
+      (l) => l.kind,
+    ),
+    ["note", "note", "note"],
+  );
+});
+
 void test("a session's diff splits by file, binary files say so and a cut file is dropped", () => {
   const diff = [
     "diff --git a/src/refunds.ts b/src/refunds.ts",

@@ -1,8 +1,5 @@
 {
   "$schema": "https://unpkg.com/knip@6/schema.json",
-  // Browser specs run `bun <runner cli> register|start`; knip reads the
-  // runner's subcommands as binaries.
-  "ignoreBinaries": ["register", "start"],
   "workspaces": {
     ".": {
       // Bun runs colocated tests; operators and the Better Auth CLI load these by path.
@@ -15,6 +12,7 @@
         "deploy/docker/*.mjs",
         "deploy/docker/src/*.test.mjs",
         "deploy/cloudflare/src/worker.ts",
+        "engine/brand/build.mjs",
         "deploy/cloudflare/src/*.test.ts",
         "better-auth.config.ts",
       ],
@@ -24,6 +22,7 @@
         "tests/**/*.ts",
         "deploy/**/*.mjs",
         "deploy/cloudflare/**/*.ts",
+        "engine/*.ts",
       ],
     },
     "packages/core": {
@@ -32,6 +31,10 @@
     },
     "packages/ui": {
       "project": ["src/**/*.{ts,tsx}"],
+    },
+    "packages/machine-protocol": {
+      "entry": ["src/*.ts"],
+      "project": ["src/**/*.ts"],
     },
     "packages/zero": {
       "entry": ["src/*.ts"],
@@ -73,8 +76,14 @@
       "entry": ["src/**/*.test.ts"],
       "project": ["src/**/*.ts"],
     },
-    "apps/runner": {
-      "entry": ["src/**/*.test.ts"],
+    "apps/machine": {
+      // esbuild bundles the program and what runs beside the agent.
+      "entry": [
+        "src/cli.ts",
+        "src/sandbox/inside.ts",
+        "src/**/*.test.ts",
+        "scripts/*.ts",
+      ],
       "project": ["src/**/*.ts", "scripts/**/*.ts"],
     },
   },

@@ -99,7 +99,7 @@ export type DraftGrant = {
   // The session exists, is the person's and has not expired.
   session: boolean;
   // A current member, not held by the two-factor requirement and not in an
-  // organization scheduled for deletion (`authorize`).
+  // organization scheduled for deletion or with Work & Spaces off (`authorize`).
   member: boolean;
   read: boolean;
   edit: boolean;
@@ -138,7 +138,8 @@ export async function draftGrants(
           (m.id is not null and u.id is not null and o.id is not null
             and not (coalesce(sp_policy.require_two_factor, false)
                      and not coalesce(u.two_factor_enabled, false))
-            and od.delete_after is null) as member,
+            and od.delete_after is null
+            and coalesce(parts.work, true)) as member,
           coalesce(${body.read}, false) as read,
           coalesce(${body.edit}, false) as edit
         from unnest(${sql.param(requests.map((q) => q.author.userId))}::text[],
@@ -156,6 +157,7 @@ export async function draftGrants(
         left join organization_security_policy sp_policy
           on sp_policy.organization_id = r.organization_id
         left join organization_deletion od on od.organization_id = r.organization_id
+        left join organization_parts parts on parts.organization_id = r.organization_id
         left join ${body.draft} d
           on d.organization_id = r.organization_id and d.id = r.draft_id
         ${body.joins}

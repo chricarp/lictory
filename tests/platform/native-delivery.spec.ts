@@ -53,15 +53,22 @@ test("native delivery: plan a sprint, move cards on the board, readiness gates s
     await page.keyboard.press("Escape");
   }
 
-  // Plan: create a sprint and drag both items into it, then start it.
+  // Plan: create a sprint, drag one item into it and move the other with its
+  // menu, then start it.
   await page.getByRole("link", { name: "Backlog & sprints" }).click();
   await page.getByRole("button", { name: "New sprint" }).click();
-  const sprint = page.locator("section[aria-label='Iteration']").first();
+  const sprint = page.locator("section[aria-label='Sprint']").first();
   await expect(sprint.getByText("Sprint 1")).toBeVisible();
-  for (const title of ["Add payment method column", "Save a card for later"]) {
-    await page.locator("[data-row]", { hasText: title }).dragTo(sprint);
-    await expect(sprint.getByText(title)).toBeVisible();
-  }
+  await page
+    .locator("[data-row]", { hasText: "Add payment method column" })
+    .dragTo(sprint);
+  await expect(sprint.getByText("Add payment method column")).toBeVisible();
+  await page
+    .locator("[data-row]", { hasText: "Save a card for later" })
+    .getByRole("button", { name: /^Move / })
+    .click();
+  await page.getByRole("menuitemradio", { name: "Sprint 1" }).click();
+  await expect(sprint.getByText("Save a card for later")).toBeVisible();
   await sprint.getByRole("button", { name: "Start" }).click();
   await expect(sprint.getByText("Active", { exact: true })).toBeVisible();
 
@@ -298,15 +305,17 @@ test("native delivery preserves accepted scope through an amendment, completion 
     .locator("..");
   await properties.getByRole("button", { name: /^Status:/ }).click();
   await page.getByRole("option", { name: /^In Progress/ }).click();
+  // With one revision the header says where the work stands; the workflow
+  // card comes with the second.
   const workflow = page.getByRole("region", {
     name: "Item workflow",
     exact: true,
   });
-  await expect(workflow).toContainText("Accepted revision 1");
+  await expect(workflow).toHaveCount(0);
   await page.getByRole("button", { name: "Edit", exact: true }).click();
   await fillMarkdown(
     page,
-    "Specification",
+    "Description",
     "An amended payment behavior that is not part of the accepted scope yet.",
   );
   await page.getByRole("button", { name: /^Save revision 2/ }).click();

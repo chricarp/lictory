@@ -11,15 +11,15 @@ Organization   a company, or a very large department of one
    └─ Team     a group working on one part of the project
 ```
 
-| Scope        | Owns                                                                                                                                                                                                 | Managed by                                             |
-| ------------ | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------ |
-| Organization | Name, handle and branding, members and invitations, application roles, two-factor requirement, work item types, code host, Slack and connector connections, organization context, the project list   | Organization administrators                            |
-| Project      | Key, members and project roles, disciplines, teams, workflow, enabled types, labels and milestones, iterations, estimates, Definition of Ready, Definition of Done, autonomy policy, project context | Project administrators and organization administrators |
-| Team         | Name, description, members                                                                                                                                                                           | Project administrators                                 |
+| Scope        | Owns                                                                                                                                                                                               | Managed by                                             |
+| ------------ | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------ |
+| Organization | Name, handle and branding, members and invitations, application roles, two-factor requirement, work item types, code host, Slack and connector connections, organization context, the project list | Organization administrators                            |
+| Project      | Key, members and project roles, disciplines, teams, workflow, enabled types, labels and milestones, sprints, estimates, Definition of Ready, Definition of Done, autonomy policy, project context  | Project administrators and organization administrators |
+| Team         | Name, description, members                                                                                                                                                                         | Project administrators                                 |
 
 A work item belongs to exactly one project, which gives it its key
 (`PAY-142`), and optionally to one of its teams. Moving it between teams
-never changes its key, status or iteration; items do not move between
+never changes its key, status or sprint; items do not move between
 projects. Teams own no configuration: items follow their project's workflow,
 readiness policy and planning, and boards and backlogs can be narrowed to a
 team.
@@ -73,6 +73,7 @@ to named people. This covers pages only, never work item capabilities.
 
 | To                                                    | Go to                                                                                   |
 | ----------------------------------------------------- | --------------------------------------------------------------------------------------- |
+| Turn **Work & Spaces** or the **Factory** on or off   | **Organization settings → General** ([what changes](/getting-started#change-it-later))  |
 | Invite people, make someone an administrator          | **Organization settings → Members** ([members](/organization/members))                  |
 | Create or archive a project                           | **Organization settings → Projects** ([projects](/organization/projects))               |
 | Add people to a project and its disciplines           | **Project settings → Members**, **Disciplines**                                         |
@@ -82,13 +83,14 @@ to named people. This covers pages only, never work item capabilities.
 | Shared work item types                                | **Organization settings → Work item types**                                             |
 | Connect GitHub, GitLab or Bitbucket                   | **Organization settings → Code hosts** ([code hosts](/integrations/code-hosts))         |
 | Connect Slack                                         | **Organization settings → Slack** ([Slack](/integrations/slack))                        |
-| Connect MCP tools for hosted agents                   | **Organization settings → Connectors** ([connectors](/factory/agents#connectors))       |
+| Connect MCP tools for agents in Lictory               | **Organization settings → Connectors** ([connectors](/factory/agents#connectors))       |
 | View connected AI model and manage Context            | **Organization settings → Lictory Intelligence** ([AI](/ai))                            |
 | Set project autonomy and Definition of Done           | **Project settings → Autonomy**, **Definition of Done** ([autonomy](/factory/autonomy)) |
 | Manage the installation's accounts and AI providers   | **Admin console** ([instance administration](/organization/instance))                   |
 
-Everyone else can read **Organization settings** and project settings; the
-header says "only administrators can change these settings".
+Settings of a part your organization does not use are left out. Everyone else
+can read **Organization settings** and project settings; the header says "only
+administrators can change these settings".
 
 ## Tips
 

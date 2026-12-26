@@ -7,7 +7,23 @@ Lictory uses these words the same way in the app, in these guides and in what
 agents read. Older documents may say _product_ where Lictory now says
 **project**.
 
+## What an organization uses
+
+### Part
+
+What your organization uses Lictory for: **Work & Spaces** (agree on what to
+build, plan it, write down what you know), the **Factory** (give agents tasks
+and approve what they change), or both. An administrator changes it in
+**Organization settings → General**. See [getting
+started](/getting-started#change-it-later).
+
 ## Agents and the Factory
+
+### Task
+
+What you give an agent: a work item with your words and the agent that works on
+it. It is on the project's board like all other work. **Task** is also the name
+of a [work item type](#work-item). See [the Factory](/factory).
 
 ### Channel
 
@@ -18,11 +34,11 @@ anchored discussions. See [Channels](/channels).
 
 ### Agent
 
-A named, non-human member of your organization with an accountable **owner**
-and a **scope**: an agent working in Lictory on the instance's language model,
-a coding harness on a runner, or an external MCP client using an agent token.
-It acts with its owner's permissions narrowed by its scope, shown as
-"Forge via Ada". See [Agents](/factory/agents).
+A named, non-human member of your organization with an accountable **owner** and
+a **scope**: an agent working in Lictory on your organization's language model,
+a coding tool on a machine, or an external MCP client using an agent token.
+It acts with its owner's permissions narrowed by its scope, shown as "Forge via
+Ada". See [Agents](/factory/agents).
 
 ### Role
 
@@ -48,18 +64,23 @@ One run of an agent on one task, with its status, append-only event log and
 steering thread. Sessions can pause in **Waiting on you** for a person's answer
 or approval. See [the Factory](/factory).
 
-### Runner
+### Crew
 
-A machine (server, VPS, laptop or Mac) running `lictory-runner` to execute
-coding agent sessions in isolated git worktrees. It connects outbound over
-HTTPS and receives short-lived, scoped credentials per session. See
-[Runners](/factory/runners). A [Shift fleet](/factory/runners#connect-a-shift-fleet)
-is many machines behind one runner.
+The agents that work with a **lead** on one task: they take parts of it, review
+the change, or solve it separately so the lead can compare the **solutions**.
+See [agents working together](/factory/crew).
 
-### Shift
+### Workspace
 
-A separate product that runs coding agents in sandboxes on a fleet of your
-machines, alone or as a runner of Lictory. See [What Shift is](/shift).
+The live view of a task while it runs on a machine: each agent's conversation,
+the files, the changes and a terminal. See [the live
+workspace](/factory/crew#open-the-live-workspace).
+
+### Machine
+
+A computer your team controls. It connects to Lictory over outbound HTTPS
+and runs each attempt at a coding task in its own container. See
+[Machines](/factory/machines).
 
 ### Claim
 
@@ -76,7 +97,7 @@ Each run is a session attributed to the responsibility and who set it. See
 
 ### Autonomy policy
 
-A project's choice of how much the factory runs by itself: **Assist** (people
+A project's choice of how much agents do by themselves: **Assist** (people
 start sessions), **Build** (ready work dispatches to implementer agents; people
 merge), or **Autopilot** (Lictory merges an agent's pull request once every
 required check passes). See [Autonomy levels](/factory/autonomy#autonomy-levels).
@@ -195,11 +216,11 @@ grouped into fixed categories: backlog, unstarted, started, done, canceled.
 Separate from refinement state (draft, refinement, in review, ready). See
 [the board](/delivery/board).
 
-### Iteration
+### Sprint
 
 A time-box of planned work: a **sprint** (manual) or a **cycle** (automatic).
-One iteration per project is active at a time. See
-[iterations](/delivery/iterations).
+One sprint per project is active at a time. See
+[sprints](/delivery/iterations).
 
 ### Relation
 
@@ -228,7 +249,7 @@ publishing policy decides whether an approved pull request must come first. See
 ### Knowledge
 
 Bidirectional links between pages and work: mentions, pinned citations,
-attached pages and project/team/iteration context pages. See
+attached pages and project, team and sprint context pages. See
 [knowledge](/knowledge).
 
 ## People and access
@@ -241,7 +262,7 @@ spaces, agents and settings. See [organization and access](/organization).
 ### Project
 
 A product area inside an organization. It owns its work items and keys, members
-and disciplines, workflow, iterations, autonomy policy and Definition of Ready
+and disciplines, workflow, sprints, autonomy policy and Definition of Ready
 and Done. See [projects](/organization/projects).
 
 ### Team

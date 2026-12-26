@@ -11,9 +11,7 @@ import {
   docsUrl,
   downloadPath,
   repositoryUrl,
-  shiftPath,
 } from "@lictory/marketing/lib/get-started";
-import { shift } from "@lictory/ui/shift";
 import { cn } from "@lictory/core/lib/utils";
 
 // Shared footer for the landing page, guides, comparisons and roundups.
@@ -22,10 +20,10 @@ const footerLinkClass = "hover:text-foreground";
 
 /** The landing page's sections, in reading order. */
 const homeSections = [
-  ["Why one system", "compare"],
   ["Product", "product"],
+  ["Factory", "factory"],
   ["How it works", "how-it-works"],
-  ["Agents", "agents"],
+  ["Why one system", "compare"],
   ["Specifications", "specifications"],
   ["Spaces", "spaces"],
   ["Trust", "trust"],
@@ -82,9 +80,6 @@ export function MarketingFooter({ sections = "" }: { sections?: string }) {
           <div className="flex flex-col gap-2">
             <Link href={downloadPath} className={footerLinkClass}>
               Download Lictory
-            </Link>
-            <Link href={shiftPath} className={footerLinkClass}>
-              {shift.name}
             </Link>
             <a href={docsUrl} className={footerLinkClass}>
               Documentation

@@ -14,7 +14,6 @@ import {
   CollapsibleTrigger,
 } from "@ui-sdk/react/collapsible";
 import { cn } from "@lictory/core/lib/utils";
-import { relativeTime } from "@lictory/core/lib/work-items";
 import type { EntityOf } from "@lictory/core/contracts/protocol";
 import { isCarriedApproval } from "@lictory/core/contracts/decomposition";
 import { Button } from "@lictory/ui/button";
@@ -111,6 +110,7 @@ export function useMyReview() {
 // revision; decisions are only offered to assigned reviewers and always name
 // the revision they apply to.
 export function ReviewPanel() {
+  const { directory } = useWorkspace();
   const {
     reviews,
     assignments,
@@ -127,12 +127,11 @@ export function ReviewPanel() {
     canRequestReviews,
     revisionNumber,
   } = useItem();
+  // The status card holds my decision and the count; this list says who.
+  const onCard = useMyReview().review?.id;
   const active = reviews.filter(
     (r) => r.status !== "cancelled" && r.revisionId === current?.id,
   );
-  const approved = active.filter((r) =>
-    approvals.some((a) => a.reviewId === r.id && a.status === "granted"),
-  ).length;
   const history = approvals
     .filter((a) => a.status !== "granted")
     .sort((a, b) => b.createdAt.localeCompare(a.createdAt));
@@ -161,18 +160,6 @@ export function ReviewPanel() {
       <SuggestionsWaiting />
       <div className="mb-2 flex items-center gap-2">
         <SectionLabel>Review</SectionLabel>
-        {active.length > 0 && (
-          <span
-            className={cn(
-              "text-xs tabular-nums",
-              approved === active.length
-                ? "text-success"
-                : "text-muted-foreground",
-            )}
-          >
-            {approved} / {active.length} approved
-          </span>
-        )}
         {canRequestReviews && (
           <RequestReview
             trigger={(props) => (
@@ -267,7 +254,12 @@ export function ReviewPanel() {
                         ) : null}
                         {a.userId
                           ? memberName(a.userId)
-                          : `Anyone in ${disciplineName(a.disciplineId)}`}
+                          : directory.disciplines.some(
+                                (d) =>
+                                  d.id === a.disciplineId && !d.userIds.length,
+                              )
+                            ? `Nobody is in ${disciplineName(a.disciplineId)} yet`
+                            : `Anyone in ${disciplineName(a.disciplineId)}`}
                       </span>
                     ))}
                   {granted.map((a) => (
@@ -275,8 +267,7 @@ export function ReviewPanel() {
                       key={a.id}
                       className="inline-flex items-center gap-1 text-success"
                     >
-                      <Check className="size-3" /> {memberName(a.reviewerId)} ·
-                      revision {revisionNumber(a.revisionId)}
+                      <Check className="size-3" /> {memberName(a.reviewerId)}
                     </span>
                   ))}
                   {/* An approval of an earlier revision for the same
@@ -297,7 +288,7 @@ export function ReviewPanel() {
                       </span>
                     ))}
                 </div>
-                {!readOnly && canDecide(review) && (
+                {!readOnly && canDecide(review) && review.id !== onCard && (
                   <div className="mt-2 flex flex-wrap gap-1 pl-6">
                     {mine ? (
                       <Button
@@ -369,21 +360,14 @@ export function ReviewPanel() {
           </CollapsiblePanel>
         </Collapsible>
       )}
-      {current && (
-        <p className="mt-2 text-xs text-muted-foreground">
-          Approvals apply to revision {current.number} ·{" "}
-          {relativeTime(current.createdAt)}
-        </p>
-      )}
     </section>
   );
 }
 
 export function RequestReview({
   trigger,
-}: {
-  trigger: Parameters<typeof Popover>[0]["trigger"];
-}) {
+  align = "end",
+}: Pick<Parameters<typeof Popover>[0], "trigger" | "align">) {
   const { directory, memberName, userId } = useWorkspace();
   const { mutate, mutateConfirmed, base, reviews, assignments, current, item } =
     useItem();
@@ -392,11 +376,15 @@ export function RequestReview({
     (r) =>
       r.projectId === item.projectId && !r.archivedAt && r.capabilities.review,
   );
-  const [roleId, setRoleId] = useState<string | undefined>(
-    () =>
-      reviewerRoles.find((r) => !r.userIds.includes(userId))?.id ??
-      reviewerRoles[0]?.id,
-  );
+  // Until someone picks, the suggestion follows the directory: this mounts
+  // with the page, before everyone's disciplines have synced.
+  const [pickedRoleId, setRoleId] = useState<string>();
+  const roleId =
+    pickedRoleId ??
+    reviewerRoles.find(
+      (r) => r.userIds.length > 0 && !r.userIds.includes(userId),
+    )?.id ??
+    reviewerRoles[0]?.id;
   const [reviewer, setReviewer] = useState<string>("any");
   const [required, setRequired] = useState(true);
   const [error, setError] = useState<string>();
@@ -425,9 +413,11 @@ export function RequestReview({
         ),
     );
   // Most specifications need every other reviewing discipline: offer that
-  // as one action instead of one round trip per discipline.
+  // as one action instead of one round trip per discipline. One without
+  // people is left out: nobody could approve, and the scope would wait forever.
   const missing = reviewerRoles.filter(
-    (r) => !used.has(r.name) && !r.userIds.includes(userId),
+    (r) =>
+      r.userIds.length > 0 && !used.has(r.name) && !r.userIds.includes(userId),
   );
   // The disciplines of a bulk request in flight. Captured when it starts, so
   // the shortcut stays visible (as progress) after the first review lands
@@ -478,7 +468,7 @@ export function RequestReview({
       ? `${names.slice(0, -1).join(", ")} and ${names.at(-1)}`
       : "";
   return (
-    <Popover width={320} align="end" trigger={trigger}>
+    <Popover width={320} align={align} trigger={trigger}>
       {(close) => (
         <form
           className="space-y-3 p-3 text-[13px]"
@@ -628,12 +618,19 @@ export function RequestReview({
                       ]}
                       value={reviewer}
                       onSelect={(v) => {
+                        setRoleId(roleId);
                         setReviewer(v);
                         closeReviewer();
                       }}
                     />
                   )}
                 </Popover>
+                {role && !role.userIds.length && (
+                  <span className="mt-1 block text-xs text-warning">
+                    Nobody is in {role.name} yet, so nobody can approve. Add
+                    people in the project settings.
+                  </span>
+                )}
                 {role && asked && (
                   <span className="mt-1 block text-xs text-warning">
                     {reviewer === "any"

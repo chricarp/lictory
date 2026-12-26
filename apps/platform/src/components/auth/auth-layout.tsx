@@ -1,5 +1,6 @@
 import type { ReactNode } from "react";
 
+import { desktop } from "@lictory/platform/lib/desktop";
 import { Link } from "@lictory/platform/lib/navigation";
 import { siteUrl } from "@lictory/platform/lib/site";
 import { PrivacyPreferencesButton } from "@lictory/platform/routes/consent";
@@ -18,6 +19,7 @@ export const frameCardClass =
   "rounded-[1.75rem] bg-card px-6 py-8 shadow-(--shadow-panel) sm:px-8";
 
 export function AuthLayout({ children }: { children: ReactNode }) {
+  const app = desktop();
   return (
     <main className={frameGroundClass}>
       <div className="lictory-enter flex w-full max-w-[400px] flex-1 flex-col">
@@ -33,6 +35,16 @@ export function AuthLayout({ children }: { children: ReactNode }) {
         </a>
         <div className={frameCardClass}>{children}</div>
       </div>
+      {/* The wrong server in the desktop app: there is no menu yet. */}
+      {app?.showServers && (
+        <button
+          type="button"
+          onClick={() => app.showServers?.()}
+          className="mt-10 rounded text-xs text-muted-foreground outline-none hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring"
+        >
+          Use another server
+        </button>
+      )}
       <PrivacyPreferencesButton className="mt-10 rounded text-xs text-muted-foreground outline-none hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring">
         Privacy preferences
       </PrivacyPreferencesButton>

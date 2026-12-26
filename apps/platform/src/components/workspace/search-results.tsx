@@ -425,7 +425,7 @@ export function SearchResults() {
             )}
           </div>
           <p className="text-xs text-muted-foreground">
-            Matches the phrase as typed, in any case. Title matches first.
+            Finds every word you type, in any order. Title matches first.
           </p>
           {search.status === "idle" ? (
             <EmptyState

@@ -5,7 +5,7 @@ import { test, expect } from "@playwright/test";
 const tryUrl = "https://docs.lictory.com/self-hosting/try";
 const installUrl = "https://docs.lictory.com/self-hosting/install";
 const repositoryUrl = "https://github.com/chricarp/lictory";
-const heroTitle = "Agents do the work. People decide.";
+const heroTitle = "From idea to merged code.";
 
 for (const width of [320, 390]) {
   test(`mobile landing makes getting started visible and tells the factory story at ${width}px`, async ({
@@ -44,19 +44,23 @@ for (const width of [320, 390]) {
     await expect(loop.getByText("Decided by a person:")).toHaveCount(4);
     await expect(loop.getByText("Evidence:")).toHaveCount(1);
 
-    // The product is four parts, and what connects them.
-    const parts = page.getByRole("list", { name: "The four parts" });
+    await expect(
+      heroRegion.getByText(
+        /Work & Spaces.*crew of coding agents.*Factory.*one work item/,
+      ),
+    ).toBeInViewport();
+    const parts = page.getByRole("list", {
+      name: "Work & Spaces and the Factory",
+    });
     await expect(parts.getByRole("heading", { level: 3 })).toHaveText([
-      "Lictory Work",
-      "Lictory Spaces",
-      "Lictory Intelligence",
-      "Lictory Factory",
+      "Work & Spaces",
+      "Factory",
     ]);
     await expect(
       page
-        .getByRole("list", { name: "Connected by" })
+        .getByRole("list", { name: "On the same work item" })
         .getByRole("heading", { level: 3 }),
-    ).toHaveText(["Channels", "Code"]);
+    ).toHaveText(["Channels", "Code", "Lictory Intelligence"]);
 
     // Agents with a job: each card names its role, its owner, what starts
     // its work and how its last run went.
@@ -87,12 +91,20 @@ for (const width of [320, 390]) {
     expect(reviewBox!.x).toBeGreaterThanOrEqual(0);
     expect(reviewBox!.x + reviewBox!.width).toBeLessThanOrEqual(width);
 
-    // A person answers the agent's request; the scene rests on that answer.
-    const runners = page.getByRole("img", { name: /Theo approves/ });
-    await runners.scrollIntoViewIfNeeded();
+    // Phones get a crop of the Workspace they can read, and one theme's picture.
+    const workspace = page.getByRole("img", { name: /^The Workspace/ });
+    await expect(workspace).toHaveCount(1);
+    await workspace.scrollIntoViewIfNeeded();
+    await expect
+      .poll(() =>
+        workspace.evaluate((image: HTMLImageElement) =>
+          image.naturalWidth > 0 ? new URL(image.currentSrc).pathname : "",
+        ),
+      )
+      .toBe("/pictures/workspace-phone.webp");
     await expect(
-      runners.locator(".ss-states__item[data-on]", { hasText: /Approved$/ }),
-    ).toBeVisible();
+      page.getByRole("list", { name: "Ways of working" }).getByRole("listitem"),
+    ).toHaveCount(4);
     await expect(page.getByRole("img", { name: /same history/ })).toBeVisible();
 
     // The rules agents work under are listed once, not hidden behind a
@@ -191,7 +203,7 @@ test("calls to action lead to the laptop trial, the server installation and the 
 });
 
 for (const width of [320, 390, 768, 1280]) {
-  test(`marketing navigation exposes the factory and agent sections at ${width}px`, async ({
+  test(`marketing navigation leads to the Factory at ${width}px`, async ({
     page,
   }) => {
     await page.setViewportSize({ width, height: 844 });
@@ -208,19 +220,19 @@ for (const width of [320, 390, 768, 1280]) {
       await toggle.click();
       await page
         .getByRole("navigation", { name: "Mobile sections" })
-        .getByRole("link", { name: "Agents", exact: true })
+        .getByRole("link", { name: "Factory", exact: true })
         .click();
-      await expect(page).toHaveURL(/#agents$/);
+      await expect(page).toHaveURL(/#factory$/);
       await expect(toggle).toHaveAttribute("aria-expanded", "false");
     } else {
       await page
         .getByRole("navigation", { name: "Sections", exact: true })
-        .getByRole("link", { name: "Agents", exact: true })
+        .getByRole("link", { name: "Factory", exact: true })
         .click();
     }
-    await expect(page.locator("#agents h2")).toBeInViewport();
+    await expect(page.locator("#factory h2")).toBeInViewport();
     await expect(async () => {
-      const heading = await page.locator("#agents h2").boundingBox();
+      const heading = await page.locator("#factory h2").boundingBox();
       const dock = await page.locator(".header-inner").boundingBox();
       expect(heading!.y).toBeGreaterThan(dock!.y + dock!.height);
       expect(dock!.y).toBeGreaterThanOrEqual(0);

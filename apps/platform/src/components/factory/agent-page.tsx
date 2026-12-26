@@ -1,3 +1,4 @@
+import { AgentCrew, canLead } from "./crew-picker";
 import { useEffect, useMemo, useState, type ReactNode } from "react";
 import {
   Activity,
@@ -10,11 +11,8 @@ import {
   Play,
   RotateCcw,
 } from "lucide-react";
-import {
-  withoutAsking,
-  type AgentEntity,
-} from "@lictory/core/factory/entities";
-import { harnessLabels } from "@lictory/core/factory/protocol";
+import { type AgentEntity } from "@lictory/core/factory/entities";
+import { optionFacts } from "./agent-model";
 import { Button } from "@lictory/ui/button";
 import { Menu, MenuContent, MenuItem, MenuTrigger } from "@lictory/ui/menu";
 import { EmptyState } from "@lictory/ui/primitives";
@@ -28,7 +26,8 @@ import { PageHeader } from "@lictory/platform/components/shell/page-header";
 import { Panel } from "@lictory/platform/components/shell/panel";
 import { ListRow } from "@lictory/platform/components/shell/list-row";
 import { callCapability } from "@lictory/core/capabilities/client";
-import { USAGE_DAYS, type SessionUsage } from "@lictory/core/factory/protocol";
+import type { Spend } from "@lictory/core/gateway/usage";
+import { USAGE_DAYS } from "@lictory/core/factory/protocol";
 import { formatUsage } from "@lictory/platform/components/factory/overview-blocks";
 import {
   Actor,
@@ -84,10 +83,7 @@ export function AgentPage() {
     () =>
       sessions
         .filter((s) => s.agentId === agentId)
-        .map(
-          (s) =>
-            `${s.id}:${s.status}:${s.usage ? s.usage.inputTokens + s.usage.outputTokens : 0}`,
-        )
+        .map((s) => `${s.id}:${s.status}:${s.eventCount}`)
         .join(),
     [sessions, agentId],
   );
@@ -235,6 +231,9 @@ export function AgentPage() {
           <div className="min-w-0 space-y-6">
             <HiredNextSteps agent={agent} />
             <AgentResponsibilities agent={agent} />
+            {canLead(agent) && (
+              <AgentCrew agent={agent} editable={mine && !archived} />
+            )}
             <Panel
               title="Recent sessions"
               icon={<History />}
@@ -288,7 +287,7 @@ export function AgentPage() {
             className="min-w-0 space-y-6"
           >
             <About agent={agent} usageVersion={usageVersion} />
-            {agentUsesConnectors(agent.kind) && (
+            {organization.parts.work && agentUsesConnectors(agent.kind) && (
               <AgentConnectors agent={agent} />
             )}
           </aside>
@@ -319,6 +318,7 @@ function About({
   const { runners } = useFactory();
   const works = agent.kind === "runner" || agent.kind === "hosted";
   const week = useAgentUsage(works ? agent : null, usageVersion);
+  const model = agent.kind === "hosted" ? directory.ai.model : agent.model;
   const owner = directory.members.find((m) => m.id === agent.ownerId);
   const projects = agent.projectIds
     ?.map((id) => directory.projects.find((p) => p.id === id))
@@ -336,14 +336,20 @@ function About({
     ...(agent.role ? ([["Role", agent.role]] as [string, ReactNode][]) : []),
     ["Home", homeLabel(agent, directory)],
     ["Kind", agentKindLabel(agent, runners)],
-    ...(agent.model
+    ...(model
       ? ([
           [
             "Model",
             <span key="model" className="font-mono text-xs">
-              {agent.model}
+              {model}
             </span>,
           ],
+        ] as [string, ReactNode][])
+      : []),
+    ...(agent.kind === "runner"
+      ? ([
+          ["Time limit", agent.maxWorkMinutes + " minutes"],
+          ...optionFacts(agent),
         ] as [string, ReactNode][])
       : []),
     ["Access", agent.access === "read" ? "Read only" : "Read and write"],
@@ -366,14 +372,17 @@ function About({
           ],
         ] as [string, ReactNode][])
       : []),
-    ...(week?.usage
+    ...(week?.total.calls
       ? ([
           [
             `Last ${USAGE_DAYS} days`,
             <span key="usage" className="tabular-nums">
-              {formatUsage(week.usage)}
-              {week.reported < week.sessions &&
-                ` · ${week.reported} of ${week.sessions} sessions`}
+              {formatUsage({
+                ...week.total,
+                turns: 0,
+                costUsd: week.total.costUsd ?? undefined,
+              })}
+              {!!week.total.unpriced && ` · ${week.total.unpriced} unpriced`}
             </span>,
           ],
         ] as [string, ReactNode][])
@@ -400,12 +409,6 @@ function About({
   );
 }
 
-type AgentUsage = {
-  sessions: number;
-  reported: number;
-  usage: SessionUsage | null;
-};
-
 // What the agent's sessions of the last days consumed, read again whenever
 // `version` changes; null until read, or when it could not be.
 function useAgentUsage(agent: AgentEntity | null, version: string) {
@@ -413,13 +416,17 @@ function useAgentUsage(agent: AgentEntity | null, version: string) {
   // Kept with the agent it is for, so another agent's never shows.
   const [read, setRead] = useState<{
     agentId: string;
-    usage: AgentUsage | null;
+    usage: Spend | null;
   } | null>(null);
   const agentId = agent?.id;
   useEffect(() => {
     if (!agentId) return;
     let live = true;
-    callCapability<AgentUsage>("getAgentUsage", {
+    callCapability<Spend>("getSpend", {
+      group: "day",
+      from: new Date(Date.now() - (USAGE_DAYS - 1) * 86400000)
+        .toISOString()
+        .slice(0, 10),
       organizationId: organization.id,
       agentId,
     }).then(
@@ -524,46 +531,18 @@ const targetNouns: Record<string, string> = {
   channelId: "channel",
   projectId: "project",
   agentId: "agent",
-  runnerId: "runner",
+  runnerId: "machine",
 };
 
-// What the agent's harness does before a person is asked, as the runners
-// that can run it report their configuration; said plainly when unknown.
-// Approval requests only reach people for what the harness asks.
 function WithoutAsking({ agent }: { agent: AgentEntity }) {
-  const { runners } = useFactory();
-  if (agent.fleetAgentId)
-    return <span>Decided by the runner that offers it</span>;
-  const id = agent.harness;
-  if (!id) return <span className="text-muted-foreground">Unknown</span>;
-  const harness = harnessLabels[id];
-  const able = runners.filter(
-    (r) =>
-      !r.revokedAt &&
-      (!r.ownerId || r.ownerId === agent.ownerId) &&
-      r.harnesses.some((h) => h.id === id),
-  );
-  if (!able.length)
-    return (
-      <span className="text-muted-foreground">
-        Unknown until a runner with {harness} connects
-      </span>
-    );
-  const said = able.map((r) => ({
-    runner: r.name,
-    text: withoutAsking(id, r.harnesses.find((h) => h.id === id)?.permissions),
-  }));
-  const distinct = new Set(said.map((s) => s.text));
-  const unknown = "Unknown: not reported (older runner version)";
-  if (distinct.size === 1) return <span>{said[0]!.text ?? unknown}</span>;
   return (
-    <ul className="space-y-1">
-      {said.map((s) => (
-        <li key={s.runner}>
-          <span className="font-medium">{s.runner}:</span> {s.text ?? unknown}
-        </li>
-      ))}
-    </ul>
+    <span>
+      {agent.access === "read"
+        ? "Read files"
+        : agent.runtimeMode === "full-access"
+          ? "Edit files and run commands"
+          : "Edit files, ask before commands"}
+    </span>
   );
 }
 

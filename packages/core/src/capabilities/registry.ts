@@ -1,3 +1,4 @@
+import { partIds, type Part } from "@lictory/core/contracts/parts";
 import * as s from "@lictory/core/db/schema";
 import type { CapabilityInvocationDetail } from "@lictory/core/db/agent-schema";
 import { and, eq, or, sql } from "drizzle-orm";
@@ -29,6 +30,7 @@ import {
   deletionScheduledError,
   isOwnerRole,
 } from "@lictory/core/domain/organization-access";
+import { partOffError } from "@lictory/core/domain/errors";
 import {
   isTwoFactorHeld,
   twoFactorRequiredError,
@@ -36,6 +38,7 @@ import {
 import { intakeCapabilities } from "@lictory/core/capabilities/intake";
 import { intelligenceCapabilities } from "@lictory/core/capabilities/intelligence";
 import { notificationCapabilities } from "@lictory/core/capabilities/notifications";
+import { partCapabilities } from "@lictory/core/capabilities/parts";
 import { securityCapabilities } from "@lictory/core/capabilities/security";
 import { spaceCapabilities } from "@lictory/core/capabilities/spaces";
 import { knowledgeCapabilities } from "@lictory/core/capabilities/knowledge";
@@ -46,6 +49,11 @@ import {
 } from "@lictory/core/capabilities/workspace";
 import { factoryCapabilities } from "@lictory/core/capabilities/factory";
 import { connectorCapabilities } from "@lictory/core/capabilities/connectors";
+import { environmentCapabilities } from "@lictory/core/capabilities/environment";
+import { machineCapabilities } from "@lictory/core/capabilities/machines";
+import { sampleCapabilities } from "@lictory/core/capabilities/sample";
+import { liveWorkspaceCapabilities } from "@lictory/core/factory/workspaces/capabilities";
+import { modelCapabilities } from "@lictory/core/capabilities/models";
 import {
   assertAgentOrganization,
   assertAgentProject,
@@ -58,30 +66,44 @@ import {
   agentEventGlobalCapabilities,
 } from "@lictory/core/capabilities/agent-events";
 
+const inPart = (part: Part, list: readonly AnyCapability[]) =>
+  list.map((capability) => ({ ...capability, part }));
+const partsOf = ({ part, alsoPart }: AnyCapability) =>
+  [part, alsoPart].filter((p) => p !== undefined);
+
 // The catalog of everything a person can do in Lictory. Each surface (web
 // routes, the MCP server, the embedded agent) lists and invokes from here.
 export const capabilities: readonly AnyCapability[] = [
   ...workspaceCapabilities,
-  ...spaceCapabilities,
-  ...knowledgeCapabilities,
-  ...decisionCapabilities,
+  ...inPart("work", spaceCapabilities),
+  ...inPart("work", knowledgeCapabilities),
+  ...inPart("work", decisionCapabilities),
   ...notificationCapabilities,
-  ...intelligenceCapabilities,
+  ...inPart("work", intelligenceCapabilities),
   ...attachmentCapabilities,
   ...brandingCapabilities,
   ...accessTokenCapabilities,
   ...securityCapabilities,
+  ...partCapabilities,
   ...auditCapabilities,
   ...exportCapabilities,
   ...organizationDeletionCapabilities,
   ...productKnowledgeCapabilities,
-  ...intakeCapabilities,
-  ...claimCapabilities,
-  ...factoryCapabilities,
-  ...connectorCapabilities,
-  ...channelCapabilities,
-  ...codeCapabilities,
-  ...slackCapabilities,
+  ...inPart("work", intakeCapabilities),
+  ...inPart("factory", claimCapabilities),
+  ...inPart("factory", factoryCapabilities),
+  ...inPart("factory", connectorCapabilities).map((capability) => ({
+    ...capability,
+    alsoPart: "work" as const,
+  })),
+  ...inPart("factory", machineCapabilities),
+  ...inPart("factory", sampleCapabilities),
+  ...inPart("factory", environmentCapabilities),
+  ...modelCapabilities,
+  ...inPart("factory", liveWorkspaceCapabilities),
+  ...inPart("work", channelCapabilities),
+  ...inPart("factory", codeCapabilities),
+  ...inPart("work", slackCapabilities),
   ...agentEventCapabilities,
   humanOnlyCapability(() => capabilities),
 ];
@@ -106,13 +128,15 @@ export function getCapability(name: string, surface: Surface) {
 // What this principal may call, which is what MCP lists: read tokens only
 // reach queries; a Factory agent never reaches a person's decision, and an
 // agent limited to some projects never reaches an operation that cannot name
-// one of them (it would always be refused, see assertAgentScope).
+// one of them (it would always be refused, see assertAgentScope), and an
+// agent of an organization with a part off never reaches that part.
 export function capabilitiesFor(principal: Principal) {
   return listCapabilities(principal.surface).filter(
     (c) =>
       (principal.access !== "read" || c.kind === "query" || c.readTokens) &&
       !(principal.agent && c.decision) &&
-      !(principal.agent?.projectIds && alwaysOutsideProjects(c)),
+      !(principal.agent?.projectIds && alwaysOutsideProjects(c)) &&
+      partsOf(c).every((part) => principal.parts?.[part] !== false),
   );
 }
 
@@ -126,7 +150,7 @@ export function capabilitySetKey(principal: Principal) {
         ? "projects"
         : "agent"
       : "person"
-  }`;
+  }:${principal.parts ? partIds.filter((p) => principal.parts?.[p]).join("+") : "all"}`;
 }
 
 // Agents calling an operation that deliberately stays in the browser get the
@@ -182,6 +206,9 @@ type Membership = {
   requireTwoFactor: boolean | null;
   twoFactorEnabled: boolean | null;
   deleteAfter: Date | null;
+  // Null when the organization has not chosen: both parts are on.
+  work: boolean | null;
+  factory: boolean | null;
 };
 type Memberships = (
   reference: string,
@@ -202,6 +229,8 @@ function membershipsFor(ctx: CapabilityContext): Memberships {
           requireTwoFactor: s.organizationSecurityPolicy.requireTwoFactor,
           twoFactorEnabled: s.user.twoFactorEnabled,
           deleteAfter: s.organizationDeletion.deleteAfter,
+          work: s.organizationParts.work,
+          factory: s.organizationParts.factory,
         })
         .from(s.member)
         .innerJoin(
@@ -219,6 +248,10 @@ function membershipsFor(ctx: CapabilityContext): Memberships {
         .leftJoin(
           s.organizationDeletion,
           eq(s.organizationDeletion.organizationId, s.member.organizationId),
+        )
+        .leftJoin(
+          s.organizationParts,
+          eq(s.organizationParts.organizationId, s.member.organizationId),
         )
         .where(
           and(
@@ -606,7 +639,10 @@ export async function invoke(
   let outcome = "ok";
   let failure: CapabilityError | null = null;
   try {
-    if (!capability)
+    if (
+      !capability ||
+      (capability.humanOnly && (ctx.principal.tokenId || ctx.principal.agent))
+    )
       throw (
         humanOnlyError(name) ??
         new CapabilityError("unavailable", `Unknown operation “${name}”.`)
@@ -623,7 +659,7 @@ export async function invoke(
       throw new CapabilityError(
         "forbidden",
         ctx.principal.agent
-          ? `${ctx.principal.agent.name} is read only. Its owner can give it read and write access in Factory → Agents → ${ctx.principal.agent.name} → Edit → Scope.`
+          ? `${ctx.principal.agent.name} is read only. Its owner can give it read and write access in Agents → ${ctx.principal.agent.name} → Edit → Scope.`
           : "This access token is read-only. Create a token with write access to make changes.",
       );
     let raw: unknown = rawInput ?? {};
@@ -654,6 +690,8 @@ export async function invoke(
       // What `authorize` admits: a member, not held by two-factor (checked
       // above) and in an organization not scheduled for deletion.
       const [row] = rows;
+      for (const part of partsOf(capability))
+        if (row?.[part] === false) throw partOffError(part);
       if (row && !row.deleteAfter)
         membership = {
           organizationId,

@@ -46,7 +46,7 @@ export function WelcomePage() {
     <OnboardingFrame accountLink={false}>
       <PageTitle title="Choose your handle" />
       <OnboardingHeading title="Choose your handle">
-        How teammates and agents @mention you.
+        How others @mention you.
       </OnboardingHeading>
       {data ? (
         <HandleForm

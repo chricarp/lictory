@@ -51,7 +51,7 @@ void test("assembly joins the amd64 and arm64 builds of every image and returns 
     "/tmp",
     async () => `sha256:${"c".repeat(64)}`,
   );
-  assert.equal(calls.length, 4);
+  assert.equal(calls.length, imageNames.length);
   for (const name of imageNames) {
     const reference = result[name];
     assert.equal(

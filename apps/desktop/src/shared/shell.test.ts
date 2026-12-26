@@ -169,25 +169,15 @@ void test("settings keep their defaults and known keys only", () => {
   const settings = normalizeSettings({
     notifications: false,
     closeToTray: "yes",
-    runner: { serverId: "aaaaaaaa-1", startWithApp: true },
     secret: "x",
   });
   assert.equal(settings.notifications, false);
   assert.equal(settings.closeToTray, true);
-  assert.deepEqual(settings.runner, {
-    serverId: "aaaaaaaa-1",
-    startWithApp: true,
-  });
   assert.equal("secret" in settings, false);
   const patched = patchSettings(settings, {
     launchAtLogin: true,
-    runner: { startWithApp: false },
   });
   assert.equal(patched.launchAtLogin, true);
-  assert.deepEqual(patched.runner, {
-    serverId: "aaaaaaaa-1",
-    startWithApp: false,
-  });
   assert.deepEqual(patchSettings(settings, "nope"), settings);
 });
 

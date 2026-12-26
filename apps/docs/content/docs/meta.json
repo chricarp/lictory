@@ -2,6 +2,9 @@
   "pages": [
     "index",
     "getting-started",
+    "getting-started/factory",
+    "getting-started/work",
+    "getting-started/both",
     "---Factory---",
     "...factory",
     "integrations/agents",
@@ -26,8 +29,6 @@
     "integrations/code-hosts",
     "---Self-hosting---",
     "...self-hosting",
-    "---Shift---",
-    "...shift",
     "---Reference---",
     "...reference",
     "develop"

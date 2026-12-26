@@ -76,6 +76,7 @@ import {
 } from "@lictory/platform/data/rows";
 import {
   reconnectWorkspace,
+  refreshQueries,
   useApplyMutation,
   usePendingTracker,
 } from "@lictory/platform/data/zero";
@@ -222,6 +223,19 @@ export function WorkspaceProvider({
     }
     return () => clearAnalyticsOrganization();
   }, [membership.id, membership.role, userId]);
+
+  // Whoever turned a part on or off, here or elsewhere: open pages follow.
+  const { work, factory } = membership.parts;
+  const lastParts = useRef({ id: membership.id, work, factory });
+  useEffect(() => {
+    const last = lastParts.current;
+    lastParts.current = { id: membership.id, work, factory };
+    if (
+      last.id === membership.id &&
+      (last.work !== work || last.factory !== factory)
+    )
+      refreshQueries();
+  }, [membership.id, work, factory]);
 
   const connectionState = useConnectionState();
   const connection: ConnectionName = connectionState.name;
@@ -405,7 +419,22 @@ export function WorkspaceProvider({
     };
   }, []);
 
-  const delivery = useMemo(() => deliveryIndex(directory), [directory]);
+  // Keep the full directory for permissions and mutations. Readers of
+  // older items get the plain item fallback for a hidden type.
+  const delivery = useMemo(
+    () =>
+      deliveryIndex(
+        work
+          ? directory
+          : {
+              ...directory,
+              types: directory.types.filter((t) => !t.hasSpecification),
+              teams: [],
+              iterations: [],
+            },
+      ),
+    [directory, work],
+  );
   // Directory-derived helpers keep their identity while only entities change,
   // so memoized rows receiving them do not re-render on every change.
   const roles = useMemo(() => {
@@ -421,7 +450,7 @@ export function WorkspaceProvider({
       disciplineIds: myDisciplineIds(directory, userId),
       capabilitiesIn: (projectId: string | null | undefined) =>
         projectId
-          ? capabilitiesOf(directory.disciplines, userId, projectId)
+          ? capabilitiesOf(directory, userId, projectId)
           : noCapabilities,
       canManage: (projectId: string | null | undefined) =>
         !!projectId && canManageProject(directory, userId, admin, projectId),
@@ -492,6 +521,7 @@ export function WorkspaceProvider({
             slug: profile.slug,
             logos: { icon: null, ...profile.logos },
             brandColor: profile.brandColor ?? null,
+            parts: profile.parts ?? membership.parts,
           }
         : membership,
       view,
@@ -604,3 +634,7 @@ export function useItemView(itemId: string, enabled = true) {
   );
   return { view, entities, mutate, loaded };
 }
+
+// The parts of Lictory this organization uses (docs/internals/parts.md). A
+// part that is off is absent: no navigation, no page, no words about it.
+export const useParts = () => useWorkspace().organization.parts;

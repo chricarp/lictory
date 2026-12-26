@@ -18,6 +18,7 @@ import {
   ServerUnreachableError,
   type Session,
 } from "@lictory/platform/lib/session";
+import type { Part } from "@lictory/core/contracts/parts";
 import { Redirect } from "@lictory/platform/lib/navigation";
 import { LoadingScreen, RootLayout } from "@lictory/platform/routes/root";
 import {
@@ -300,6 +301,7 @@ const inboxRoute = createRoute({
 const searchRoute = createRoute({
   getParentRoute: () => orgRoute,
   path: "/search",
+  staticData: { part: "work" },
   component: lazyRouteComponent(
     () => import("@lictory/platform/components/workspace/search-results"),
     "SearchResults",
@@ -320,6 +322,7 @@ const inboxSettingsRoute = createRoute({
 const intelligenceRoute = createRoute({
   getParentRoute: () => orgRoute,
   path: "/intelligence",
+  staticData: { part: "work" },
   component: lazyRouteComponent(
     () => import("@lictory/platform/routes/intelligence"),
     "IntelligenceLayout",
@@ -376,6 +379,7 @@ const orgSettingsSectionRoute = createRoute({
 const spacesRoute = createRoute({
   getParentRoute: () => orgRoute,
   path: "/spaces",
+  staticData: { part: "work" },
   component: lazyRouteComponent(
     () => import("@lictory/platform/routes/spaces"),
     "SpacesRoute",
@@ -385,6 +389,7 @@ const spacesRoute = createRoute({
 const spaceRoute = createRoute({
   getParentRoute: () => orgRoute,
   path: "/spaces/$space",
+  staticData: { part: "work" },
   component: lazyRouteComponent(
     () => import("@lictory/platform/routes/spaces"),
     "SpaceRoute",
@@ -434,12 +439,13 @@ const spaceSettingsRoute = createRoute({
   pendingComponent: SettingsSectionSkeleton,
 });
 
-// The Factory: agents, runners and agent sessions. Static segments rank
-// above `$project` (FACTORY is a reserved project key).
+// Agents, machines and agent sessions. Static segments rank above
+// `$project` (FACTORY is a reserved project key).
 const factoryRoute = (path: string, name: string) =>
   createRoute({
     getParentRoute: () => orgRoute,
     path,
+    staticData: { part: "factory" },
     component: lazyRouteComponent(
       () => import("@lictory/platform/routes/factory"),
       name as "FactoryRoute",
@@ -450,6 +456,7 @@ const factoryRoutes = [
   factoryRoute("/factory", "FactoryRoute"),
   factoryRoute("/factory/agents", "FactoryAgentsRoute"),
   factoryRoute("/factory/agents/$agent", "FactoryAgentRoute"),
+  factoryRoute("/factory/machines", "FactoryMachinesRoute"),
   factoryRoute("/factory/runners", "FactoryRunnersRoute"),
   factoryRoute("/factory/sessions", "FactorySessionsRoute"),
   factoryRoute("/factory/sessions/$session", "FactorySessionRoute"),
@@ -459,6 +466,7 @@ const factoryRoutes = [
 const channelsRoute = createRoute({
   getParentRoute: () => orgRoute,
   path: "/channels",
+  staticData: { part: "work" },
   component: lazyRouteComponent(
     () => import("@lictory/platform/routes/channels"),
     "ChannelsRoute",
@@ -468,6 +476,7 @@ const channelsRoute = createRoute({
 const channelRoute = createRoute({
   getParentRoute: () => orgRoute,
   path: "/channels/$channel",
+  staticData: { part: "work" },
   component: lazyRouteComponent(
     () => import("@lictory/platform/routes/channels"),
     "ChannelRoute",
@@ -491,6 +500,7 @@ const designGalleryRoute = createRoute({
 const codeRoute = createRoute({
   getParentRoute: () => orgRoute,
   path: "/code",
+  staticData: { part: "factory" },
   component: lazyRouteComponent(
     () => import("@lictory/platform/routes/code"),
     "CodeRoute",
@@ -500,6 +510,7 @@ const codeRoute = createRoute({
 const codePullRequestRoute = createRoute({
   getParentRoute: () => orgRoute,
   path: "/code/pull-requests/$pr",
+  staticData: { part: "factory" },
   component: lazyRouteComponent(
     () => import("@lictory/platform/routes/code"),
     "CodePullRequestRoute",
@@ -574,10 +585,12 @@ const projectPage = (
   load: () => Promise<Record<string, unknown>>,
   name: string,
   pending = () => <DocumentSkeleton />,
+  part?: Part,
 ) =>
   createRoute({
     getParentRoute: () => projectRoute,
     path,
+    staticData: { part },
     component: lazyRouteComponent(
       load as () => Promise<Record<string, () => null>>,
       name,
@@ -593,47 +606,58 @@ const backlogRoute = projectPage(
   "/backlog",
   () => import("@lictory/platform/components/delivery/backlog"),
   "Backlog",
+  undefined,
+  "work",
 );
-// The factory queue (docs/internals/claims.md).
+// The agent queue (docs/internals/claims.md).
 const factoryQueueRoute = projectPage(
   "/queue",
   () => import("@lictory/platform/components/claims/factory-queue"),
   "FactoryQueue",
   ListSkeleton,
+  "factory",
 );
 const proposalsRoute = projectPage(
   "/proposals",
   () => import("@lictory/platform/routes/items"),
   "ProposalsRoute",
   ListSkeleton,
+  "work",
 );
 const refinementRoute = projectPage(
   "/refinement",
   () => import("@lictory/platform/routes/items"),
   "RefinementRoute",
   ListSkeleton,
+  "work",
 );
 const reviewsRoute = projectPage(
   "/reviews",
   () => import("@lictory/platform/routes/items"),
   "ReviewsRoute",
   ListSkeleton,
+  "work",
 );
 const iterationRoute = projectPage(
   "/iterations/$iteration",
   () => import("@lictory/platform/components/delivery/iteration-report"),
   "IterationReportPage",
+  undefined,
+  "work",
 );
 const teamRoute = projectPage(
   "/teams/$team",
   () => import("@lictory/platform/components/delivery/team-backlog"),
   "TeamBacklog",
+  undefined,
+  "work",
 );
 const viewRoute = projectPage(
   "/views/$view",
   () => import("@lictory/platform/routes/items"),
   "SavedViewRoute",
   ListSkeleton,
+  "work",
 );
 const projectSettingsRoute = createRoute({
   getParentRoute: () => projectRoute,
@@ -773,5 +797,10 @@ export const router = createRouter({
 declare module "@tanstack/react-router" {
   interface Register {
     router: typeof router;
+  }
+  interface StaticDataRouteOption {
+    // The part of Lictory a page belongs to; without it the page is
+    // everyone's (docs/internals/parts.md).
+    part?: Part;
   }
 }

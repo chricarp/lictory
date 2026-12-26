@@ -1,4 +1,4 @@
-import { getSchema, Node, mergeAttributes } from "@tiptap/core";
+import { getSchema, InputRule, Node, mergeAttributes } from "@tiptap/core";
 import StarterKit from "@tiptap/starter-kit";
 import UniqueID from "@tiptap/extension-unique-id";
 import { TableKit } from "@tiptap/extension-table";
@@ -71,6 +71,28 @@ const workList = Node.create({
 export function isSafePageLink(href: string): boolean {
   return /^(https?:\/\/|mailto:|\/[^/]|#)/i.test(href);
 }
+// "- " starts a bullet before "[ ] " can follow it, and a bullet cannot hold a
+// task, so the bullet itself becomes the task.
+export const Task = TaskItem.extend({
+  addInputRules() {
+    return [
+      ...(this.parent?.() ?? []),
+      new InputRule({
+        find: /^\[( |x)?\]\s$/,
+        handler: ({ state, range, match, chain }) => {
+          const { $from } = state.selection;
+          if ($from.depth < 2 || $from.node(-2).type.name !== "bulletList")
+            return null;
+          chain()
+            .deleteRange(range)
+            .toggleTaskList()
+            .updateAttributes("taskItem", { checked: match[1] === "x" })
+            .run();
+        },
+      }),
+    ];
+  },
+}).configure({ nested: true });
 /** Shared schema; the browser adds collaboration, cursors and placeholders. */
 export function pageExtensions() {
   return [
@@ -84,7 +106,7 @@ export function pageExtensions() {
     }),
     TableKit,
     TaskList,
-    TaskItem.configure({ nested: true }),
+    Task,
     Image.extend({
       addAttributes() {
         return {

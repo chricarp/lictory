@@ -27,15 +27,16 @@ import { appendSystemMessage } from "@lictory/core/channels/writer";
 import { intelligenceMayReadSlack } from "@lictory/core/channels/slack/ai-access";
 import { parseReferenceTarget } from "@lictory/core/contracts/references";
 import { DomainError, requireStep } from "@lictory/core/domain/errors";
+import { organizationParts } from "@lictory/core/domain/parts";
 import type { Actor, Database, Tx } from "@lictory/core/domain/service";
 import { SLOT_STATUSES } from "@lictory/core/factory/entities";
 import {
-  sessionRepositoryAddress,
   sessionRepositoryNamed,
   setSessionLeaseListener,
   setSessionThreadPublisher,
   type SessionThreadEvent,
 } from "@lictory/core/factory/ports";
+import { inService } from "@lictory/core/factory/retired";
 import {
   announceQuestion,
   postSessionMessage,
@@ -46,6 +47,7 @@ import {
   syncSessionCard,
 } from "@lictory/core/factory/session-cards";
 import {
+  canSteer,
   sendSessionMessageIn,
   continueSession,
   startSession,
@@ -53,13 +55,16 @@ import {
 } from "@lictory/core/factory/sessions";
 import {
   agentEntity,
-  fleetAgentOf,
-  isFleet,
   RUNNER_ONLINE_MS,
   runnerCanRun,
   runnerEntity,
-  runnerWait,
 } from "@lictory/core/factory/entities";
+import {
+  onMachine,
+  pendingApprovals,
+  spoken,
+  stopAttempt,
+} from "@lictory/core/factory/machines/attempts";
 import { signalFactory } from "@lictory/core/factory/signals";
 import {
   appendEvents,
@@ -80,7 +85,7 @@ import { paths } from "@lictory/core/lib/paths";
 // The factory loop, joined up (docs/internals/factory.md#the-factory-loop):
 // the Factory installs the implementations of the boundaries Claims and
 // Channels left open, so a team experiences one loop. Talk to an agent in a
-// channel, it works on a runner, reports and asks in the thread, a person
+// channel, it works on a machine, reports and asks in the thread, a person
 // steers or approves there, and claimed work moves by evidence.
 //
 // `installFactoryLoop` runs at process start in the API and the worker
@@ -149,7 +154,7 @@ const claimAgents: ClaimAgentDirectory = {
       );
     return new Set(rows.map((r) => r.organizationId));
   },
-  agents: async (tx, organizationId, now = new Date(), projectIds = []) => {
+  agents: async (tx, organizationId, now = new Date()) => {
     const rows = await tx
       .select()
       .from(s.agent)
@@ -182,53 +187,12 @@ const claimAgents: ClaimAgentDirectory = {
             eq(s.runner.organizationId, organizationId),
             eq(s.runner.hosted, false),
             isNull(s.runner.revokedAt),
+            inService,
           ),
         )
     ).map(runnerEntity);
-    // Where a dispatched session of each project would work.
-    const places = new Map<string, { url: string | null }>();
-    if (runners.some(isFleet))
-      for (const projectId of projectIds)
-        places.set(projectId, {
-          url: await sessionRepositoryAddress(tx, {
-            organizationId,
-            projectId,
-            repositoryId: null,
-            repositoryUrl: null,
-          }),
-        });
     const openOf = (agentId: string) =>
       open.find((o) => o.agentId === agentId)?.count ?? 0;
-    // What a fleet's agent finds there: the machines its agents share, and
-    // why nothing starts in a project, as the claim would answer.
-    const onFleet = (a: (typeof rows)[number]) => {
-      const agent = agentEntity(a);
-      const able = runners.filter((runner) =>
-        runnerCanRun(runner, agent, { requestedRunnerId: null }, now.getTime()),
-      );
-      const [roomiest] = able
-        .map((runner) => ({
-          id: runner.id,
-          spare:
-            runner.maxSessions -
-            rows
-              .filter((other) => fleetAgentOf(runner, other))
-              .reduce((sum, other) => sum + openOf(other.id), 0),
-        }))
-        .sort((x, y) => y.spare - x.spare);
-      const waits: Record<string, string> = {};
-      for (const [projectId, { url }] of places) {
-        const reasons = able.map((runner) => runnerWait(runner, agent, url));
-        if (reasons.every(Boolean))
-          waits[projectId] =
-            reasons[0]?.text ?? `No online runner offers what runs ${a.name}.`;
-      }
-      return {
-        spareSessions: Math.max(0, roomiest?.spare ?? 0),
-        sharedBy: roomiest?.id,
-        waits,
-      };
-    };
     return rows.map((a) => ({
       id: a.id,
       name: a.name,
@@ -247,7 +211,6 @@ const claimAgents: ClaimAgentDirectory = {
           now.getTime(),
         ),
       ),
-      ...(a.fleetAgentId ? onFleet(a) : {}),
     }));
   },
 };
@@ -255,14 +218,22 @@ const claimAgents: ClaimAgentDirectory = {
 // What a dispatched session is told. The item's own text is read with
 // Lictory's tools, where its authority (approved revision, accepted scope)
 // is visible; the prompt only says what to do and how the loop works.
-function dispatchPrompt(request: SessionLaunch, title: string) {
+//
+// `work`: the organization uses Work & Spaces, so items can have a
+// specification and questions a discussion on it. Without it the agent asks
+// the people behind its session.
+function dispatchPrompt(request: SessionLaunch, title: string, work: boolean) {
   return [
     `Work on ${request.itemKey}: ${title}.`,
     "",
     `The project's autonomy policy dispatched this item to you. You hold claim ${request.claimId} on it (organization ${request.organizationId}).`,
-    `- Read the item and the specification it is agreed against with Lictory's tools before changing code.`,
-    `- Your runner keeps the claim while this session runs; reportProgress (claimId ${request.claimId}) tells people where you are.`,
-    `- When the specification leaves a question open, ask it with askQuestion (the claimId, the section and the exact quote) and wait for the answer, which arrives as a message. Do not guess.`,
+    work
+      ? `- Read the item and the specification it is agreed against with Lictory's tools before changing code.`
+      : `- Read the item with Lictory's tools before changing code.`,
+    `- Your machine keeps the claim while this session runs; reportProgress (claimId ${request.claimId}) tells people where you are.`,
+    work
+      ? `- When the specification leaves a question open, ask it with askQuestion (the claimId, the section and the exact quote) and wait for the answer, which arrives as a message. Do not guess.`
+      : `- When the item leaves a question open, ask it with askPerson and end your turn: the answer arrives as your next message. Do not guess.`,
     `- Put ${request.itemKey} in your commit messages and the pull request title. The item reaches Done through its Definition of Done (merged pull request, checks, sign-offs), not through your report.`,
   ].join("\n");
 }
@@ -270,7 +241,11 @@ function dispatchPrompt(request: SessionLaunch, title: string) {
 // What a follow-up session is told: the pull request it returns to and
 // what to do. Why it was sent back (check names, review text) is quoted in
 // its context as information, apart from the task.
-function followUpPrompt(request: SessionLaunch, followUp: FollowUpLaunch) {
+function followUpPrompt(
+  request: SessionLaunch,
+  followUp: FollowUpLaunch,
+  work: boolean,
+) {
   const pr = followUp.number
     ? `pull request #${followUp.number}`
     : "your pull request";
@@ -279,7 +254,9 @@ function followUpPrompt(request: SessionLaunch, followUp: FollowUpLaunch) {
     "",
     `The project's autonomy policy sent you back: the head commit has failing required checks or requested changes. This is follow-up ${followUp.round} of at most ${followUp.rounds}; you still hold claim ${request.claimId} (organization ${request.organizationId}).`,
     `- Your worktree is the pull request's branch ${followUp.branch}. Fix what fails, commit and finish: your commits update this pull request; do not open another.`,
-    `- Change only what the failures and reviews call for, within ${request.itemKey}'s specification. When a review asks for something the specification does not cover, ask with askQuestion instead of guessing.`,
+    work
+      ? `- Change only what the failures and reviews call for, within ${request.itemKey}'s specification. When a review asks for something the specification does not cover, ask with askQuestion instead of guessing.`
+      : `- Change only what the failures and reviews call for. When a review asks for something ${request.itemKey} does not cover, ask with askPerson instead of guessing.`,
     `- Put ${request.itemKey} in your commit messages.`,
   ].join("\n");
 }
@@ -363,7 +340,8 @@ const launcher = (db: Database): AgentSessionLauncher => ({
           "The project is on Assist now, so agents start only when a person asks.",
         retryable: false,
       };
-    let channelId = policy.channelId;
+    const { work } = await organizationParts(db, request.organizationId);
+    let channelId = work ? policy.channelId : null;
     if (channelId) {
       const [channel] = await db
         .select({ archivedAt: s.channel.archivedAt })
@@ -396,7 +374,7 @@ const launcher = (db: Database): AgentSessionLauncher => ({
             {
               organizationId: request.organizationId,
               sessionId: followUp.continues,
-              text: followUpPrompt(request, followUp),
+              text: followUpPrompt(request, followUp, work),
             },
             {
               sessionId,
@@ -416,7 +394,11 @@ const launcher = (db: Database): AgentSessionLauncher => ({
             {
               organizationId: request.organizationId,
               agentId: request.agentId,
-              prompt: dispatchPrompt(request, item?.title ?? request.itemKey),
+              prompt: dispatchPrompt(
+                request,
+                item?.title ?? request.itemKey,
+                work,
+              ),
               title: `${request.itemKey}: ${item?.title ?? "dispatched work"}`,
               workItemId: request.workItemId,
               sessionId,
@@ -490,12 +472,14 @@ async function tellSession(
   if (seen) return false;
   const sequence = session.inputSequence + 1;
   const data = { text, key, authorId: byId, authorName: "Lictory" };
+  // An agent on a machine that waits for an answer hears it first.
+  const asked = onMachine(session) && (await pendingApprovals(tx, session));
   await tx.insert(s.agentSessionInput).values({
     organizationId: session.organizationId,
     sessionId: session.id,
     sequence,
     kind: "message",
-    data,
+    data: asked ? { ...data, held: true } : data,
     createdById: byId,
   });
   const eventSequence = await appendEvents(tx, session, [
@@ -506,6 +490,7 @@ async function tellSession(
     { type: "user_message", data },
   ]);
   const row = await updateSession(tx, session, {
+    ...spoken(session, asked),
     inputSequence: sequence,
     eventSequence,
     steeredBy: steeredBy(session, byId, ...people),
@@ -705,7 +690,8 @@ async function mergedPull(
       by: ` by ${name}${sent.via ? ` via ${sent.via}` : ""}`,
     };
   }
-  if (!pull.mergedByLogin) return { number: pull.number, by: "" };
+  if (!pull.mergedByLogin || !pull.connectionId)
+    return { number: pull.number, by: "" };
   const [linked] = await tx
     .select({ name: s.user.name })
     .from(s.codeHostIdentity)
@@ -835,14 +821,16 @@ const resumer = (): SessionResumer => ({
           data: {
             phase: "canceled",
             status: "canceled",
-            message: `Its claim ended before a runner started it (${why}).`,
+            message: `Its claim ended before a machine started it (${why}).`,
           },
         },
       ]);
       await expireApprovals(tx, session.id);
       await revokeSessionTokens(tx, session.id);
+      await stopAttempt(tx, session);
       const row = await updateSession(tx, session, {
         status: "canceled",
+        notBefore: null,
         eventSequence,
         completedAt: new Date(),
       });
@@ -1102,17 +1090,14 @@ async function mentioned(tx: Tx, event: AgentMentionEvent) {
   for (const agent of agents) {
     const running = live.find((l) => l.agent.id === agent.id);
     if (running) {
-      // Already working in this thread: the reply steered it (requester or
-      // owner) or stays conversation.
-      const steers =
-        running.session.requestedById === event.mentionedById ||
-        agent.ownerId === event.mentionedById;
-      if (!steers)
+      // Already working in this thread: the reply steered it or stays
+      // conversation.
+      if (!(await steers(tx, running, event.mentionedById)))
         await politeReply(
           tx,
           where,
           event.mentionedById,
-          `mentioned @${agent.handle}, who is already working in this thread. Only the person who started it and ${agent.name}'s owner steer it; your message stays part of the conversation.`,
+          `mentioned @${agent.handle}, who is already working in this thread. Only ${running.session.projectId ? "members of its project" : `the person who started it and ${agent.name}'s owner`} steer it; your message stays part of the conversation.`,
         );
       continue;
     }
@@ -1219,8 +1204,25 @@ async function mentioned(tx: Tx, event: AgentMentionEvent) {
   }
 }
 
-// Replies in a session's thread: the requester's or the owner's own words
-// steer the agent; anyone else's stay conversation.
+async function steers(
+  tx: Tx,
+  { session, agent }: Awaited<ReturnType<typeof liveThreadSessions>>[number],
+  userId: string,
+) {
+  const [member] = await tx
+    .select({ userId: s.member.userId, role: s.member.role })
+    .from(s.member)
+    .where(
+      and(
+        eq(s.member.organizationId, session.organizationId),
+        eq(s.member.userId, userId),
+      ),
+    );
+  return !!member && canSteer(tx, session, agent, member);
+}
+
+// Replies in a session's thread: the words of whoever may steer it reach the
+// agent; anyone else's stay conversation.
 async function replied(tx: Tx, event: ThreadReplyEvent) {
   if (event.authorKind !== "user" || event.via) return;
   const live = await liveThreadSessions(
@@ -1229,12 +1231,9 @@ async function replied(tx: Tx, event: ThreadReplyEvent) {
     event.channelId,
     event.threadRootId,
   );
-  for (const { session, agent } of live) {
-    if (
-      session.requestedById !== event.authorUserId &&
-      agent.ownerId !== event.authorUserId
-    )
-      continue;
+  for (const running of live) {
+    const { session } = running;
+    if (!(await steers(tx, running, event.authorUserId))) continue;
     const text = plainMessage(event.body).slice(0, 8_000);
     if (!text) continue;
     try {

@@ -1,15 +1,12 @@
 import type * as s from "@lictory/core/db/schema";
-import type {
-  FleetReport,
-  HarnessId,
-  Isolation,
-  WorkWait,
-} from "@lictory/core/factory/protocol";
+import type { HarnessId, Isolation } from "@lictory/core/factory/protocol";
+import { harnessOf, ONLINE_SECONDS } from "@lictory/core/factory/protocol";
+import type { Wait } from "@lictory/machine-protocol/causes";
 import {
-  ONLINE_SECONDS,
-  repositoryName,
-  sumUsage,
-} from "@lictory/core/factory/protocol";
+  fileLink,
+  splitFiles,
+  withFiles,
+} from "@lictory/machine-protocol/files";
 
 // The Factory's synchronized projections (`factory_entity.data`), as the
 // browser reads them. Built only from these functions, so credentials and
@@ -59,13 +56,28 @@ export type SessionBriefingRecord = {
   notesOmitted: number;
 };
 
-// Why a session waits on a runner, as Lictory stores it.
-export type SessionWait = WorkWait & {
+// Why a session waits on a machine, as Lictory stores it.
+export type SessionWait = {
+  text: string;
+  until: string | null;
   runnerId: string;
   at: string;
-  // The runner gave it back: it is not offered there again before this.
-  notBefore?: string;
+  // On a machine: what kind of thing it waits for, since when, and whose.
+  on?: Wait["on"];
+  since?: string;
+  connectionId?: string;
 };
+
+// Why it is queued although a runner could run it, or held there.
+export const waitEntity = (wait: SessionWait | null) =>
+  wait
+    ? {
+        ...(wait.on && { on: wait.on }),
+        runnerId: wait.runnerId,
+        text: wait.text,
+        until: wait.until,
+      }
+    : null;
 
 // One version of an agent's steering (listAgentSteering).
 export type SteeringVersion = {
@@ -94,7 +106,7 @@ export type MemoryNote = {
 
 export type AgentKind = "runner" | "external" | "intelligence" | "hosted";
 
-// Agents that run sessions: on a runner, or in Lictory itself.
+// Agents that run sessions: on a machine, or in Lictory itself.
 export const runsSessions = (kind: AgentKind) =>
   kind === "runner" || kind === "hosted";
 export type AgentAccess = "read" | "write";
@@ -115,9 +127,13 @@ export function agentEntity(row: AgentRow) {
     kind: row.kind,
     harness: row.harness as HarnessId | null,
     model: row.model,
-    // The one agent of a fleet it points at (`FleetReport`): the fleet
-    // decides harness, model and limits, and runs this one or none.
-    fleetAgentId: row.fleetAgentId,
+    way: row.way,
+    mayStartTasks: row.mayStartTasks,
+    crew: row.crew,
+    // A null model connection allows any that fits.
+    modelConnectionId: row.modelConnectionId,
+    toolOptions: row.toolOptions,
+    runtimeMode: row.runtimeMode,
     // The current steering and its version (0: never steered). Earlier
     // versions: listAgentSteering. Memory is never projected (private to
     // the owner and administrators).
@@ -153,6 +169,7 @@ export function runnerEntity(row: RunnerRow) {
     version: row.version,
     hostname: row.hostname,
     harnesses: row.harnesses,
+    // Read by the browser of the release before machines after a rollback.
     labels: row.labels,
     maxSessions: row.maxSessions,
     isolation: row.isolation as Isolation,
@@ -162,8 +179,23 @@ export function runnerEntity(row: RunnerRow) {
       row.lastError && row.lastErrorAt
         ? { message: row.lastError, at: row.lastErrorAt.toISOString() }
         : null,
-    // What a fleet takes; null for a single machine.
-    fleet: row.fleet ?? null,
+    // Set for `lictory-machine`: what an administrator had it do, whether it
+    // takes work, and the versions of its coding agents.
+    machine: row.report
+      ? {
+          state: row.state,
+          refusing: row.refusing,
+          agents: row.agents,
+          engineVersion: row.report.engineVersion,
+          updates: row.report.updates,
+          updating: row.report.updating,
+          updateFailed: row.report.updateFailed,
+          freeMemoryMb: row.report.freeMemoryMb,
+          cpus: row.report.cpus,
+          memoryMb: row.report.memoryMb,
+          freeDiskMb: row.report.freeDiskMb,
+        }
+      : null,
     registeredAt: row.registeredAt.toISOString(),
     revokedAt: iso(row.revokedAt),
   };
@@ -181,102 +213,49 @@ export function runnerOnline(
   return now - Date.parse(runner.lastSeenAt) < RUNNER_ONLINE_MS;
 }
 
-// A runner with a fleet of machines behind it. Rows projected before fleets
-// existed lack the key.
-export const isFleet = <R extends { fleet?: FleetReport | null }>(
-  runner: R,
-): runner is R & { fleet: FleetReport } => runner.fleet != null;
-
-// What a fleet says of the agent this one points at.
-export const fleetAgentOf = (
-  runner: { fleet?: FleetReport | null },
-  agent: Pick<AgentEntity, "fleetAgentId">,
+// The coding tool of this work: the chosen model's, or else the agent's own.
+export const toolIn = (
+  session: Partial<Pick<SessionEntity, "chosenModel">>,
+  agent: Pick<AgentEntity, "harness">,
 ) =>
-  isFleet(runner)
-    ? runner.fleet.agents.find((a) => a.id === agent.fleetAgentId)
-    : undefined;
+  session.chosenModel
+    ? harnessOf(session.chosenModel.codingTool)
+    : agent.harness;
 
-// What keeps a runner from starting a session of `agent` in `repository`
-// (its address; null for none) now: null when nothing does. The claim and
-// the dispatcher ask this, and the claim stores the answer on the session,
-// so what people read is what was decided.
-export function runnerWait(
-  runner: Pick<RunnerEntity, "name" | "fleet">,
-  agent: Pick<AgentEntity, "fleetAgentId">,
-  repository: string | null,
-): WorkWait | null {
-  if (!isFleet(runner)) return null;
-  const offered = fleetAgentOf(runner, agent);
-  if (!offered)
-    return {
-      text: "No fleet offers this session's agent any more. Choose another on the agent's page.",
-      until: null,
-    };
-  if (offered.wait) return offered.wait;
-  const wanted = repository === null ? null : repositoryName(repository);
-  const listed = runner.fleet.repositories.map((r) => ({
-    name: r.url === null ? null : repositoryName(r.url),
-    waits: r.waits,
-  }));
-  const place =
-    listed.find((r) => r.name === wanted) ??
-    listed.find(
-      (r) => r.name?.endsWith("/*") && wanted?.startsWith(r.name.slice(0, -1)),
-    );
-  if (place) return place.waits[offered.id] ?? null;
-  return {
-    text: wanted
-      ? `${runner.name} takes no work in ${wanted}. Add it there.`
-      : `${runner.name} takes no work without a repository.`,
-    until: null,
-  };
-}
-
-// Whether a runner may take a session of this agent now, by the claim's own
-// rule (`claimSession`): online, reporting the agent's harness (a fleet:
-// the agent itself), the runner the session asked for if any, and only its
-// owner's agents on a personal runner. Capacity is left out: a full runner takes it when a slot frees.
 export function runnerCanRun(
   runner: Pick<
     RunnerEntity,
-    "id" | "lastSeenAt" | "revokedAt" | "harnesses" | "ownerId" | "fleet"
-  >,
-  agent: Pick<
-    AgentEntity,
-    "kind" | "harness" | "fleetAgentId" | "ownerId" | "archivedAt"
-  >,
-  session: Pick<SessionEntity, "requestedRunnerId">,
+    "id" | "lastSeenAt" | "revokedAt" | "harnesses" | "ownerId"
+  > & {
+    machine: Pick<
+      NonNullable<RunnerEntity["machine"]>,
+      "state" | "refusing"
+    > | null;
+  },
+  agent: Pick<AgentEntity, "kind" | "harness" | "ownerId" | "archivedAt">,
+  session: Pick<SessionEntity, "requestedRunnerId"> &
+    Partial<Pick<SessionEntity, "chosenModel">>,
   now = Date.now(),
 ) {
   return (
     agent.kind === "runner" &&
     !agent.archivedAt &&
     runnerOnline(runner, now) &&
-    (agent.fleetAgentId
-      ? !!fleetAgentOf(runner, agent)
-      : !isFleet(runner) &&
-        runner.harnesses.some((h) => h.id === agent.harness)) &&
+    runner.machine?.state === "active" &&
+    !runner.machine.refusing &&
+    runner.harnesses.some((h) => h.id === toolIn(session, agent)) &&
     (!session.requestedRunnerId || session.requestedRunnerId === runner.id) &&
     (!runner.ownerId || runner.ownerId === agent.ownerId)
   );
 }
 
-// A queued session no online runner can take: it waits silently unless
-// someone starts or adds a runner, so every surface says so. A fleet that
-// said why it does not start the session answers better (`waitingFor`).
 export function waitsForRunner(
   session: Pick<SessionEntity, "status" | "requestedRunnerId"> &
-    Partial<Pick<SessionEntity, "waitingFor">>,
+    Partial<Pick<SessionEntity, "waitingFor" | "chosenModel">>,
   agent:
-    | Pick<
-        AgentEntity,
-        "kind" | "harness" | "fleetAgentId" | "ownerId" | "archivedAt"
-      >
+    | Pick<AgentEntity, "kind" | "harness" | "ownerId" | "archivedAt">
     | undefined,
-  runners: readonly Pick<
-    RunnerEntity,
-    "id" | "lastSeenAt" | "revokedAt" | "harnesses" | "ownerId" | "fleet"
-  >[],
+  runners: readonly Parameters<typeof runnerCanRun>[0][],
   now = Date.now(),
 ) {
   return (
@@ -290,47 +269,6 @@ export function waitsForRunner(
     ) &&
     !runners.some((runner) => runnerCanRun(runner, agent, session, now))
   );
-}
-
-// What a harness does without asking a person, in plain words, from the
-// permission mode its runner reports (docs/internals/factory.md#harnesses).
-// Null when the runner did not say (an older runner) or the mode is not
-// one Lictory knows: surfaces then say it is unknown rather than guess.
-export function withoutAsking(
-  harness: string,
-  permissions: string | undefined,
-): string | null {
-  if (harness === "claude-code")
-    switch (permissions) {
-      case "default":
-        return "Asks before editing files and before running commands, unless the machine's or repository's Claude Code settings allow them.";
-      case "acceptEdits":
-        return "Edits files in its worktree without asking. Asks before running commands, unless the machine's or repository's Claude Code settings allow them.";
-      case "plan":
-        return "Changes nothing: it reads and proposes a plan.";
-      case "bypassPermissions":
-        return "Never asks: it edits files and runs any command without a person's approval.";
-      default:
-        return null;
-    }
-  if (harness === "codex")
-    switch (permissions) {
-      case "read-only":
-        return "Never asks; its commands run in a read-only sandbox.";
-      case "workspace-write":
-        return "Never asks; its commands run in a sandbox that can write only to its worktree.";
-      case "danger-full-access":
-        return "Never asks; its commands run with no sandbox.";
-      default:
-        return null;
-    }
-  if (harness === "opencode" && permissions === "rules")
-    return "Never asks: it edits files in its worktree and runs any command, unless the machine's or repository's OpenCode permission rules deny it. A rule that would ask a person refuses instead.";
-  if (harness === "gemini" && permissions === "yolo")
-    return "Never asks: it edits files in its worktree and runs any command without a person's approval.";
-  if (harness === "lictory")
-    return "Never asks: it edits files in its worktree and runs commands there without a person's approval.";
-  return null;
 }
 
 export type SessionStatus = SessionRow["status"];
@@ -378,15 +316,43 @@ export function approvalEntity(row: ApprovalRow) {
 export type ApprovalEntity = ReturnType<typeof approvalEntity>;
 
 const PROMPT_PREVIEW = 4000;
+// Long words are cut; the files sent with them stay named.
+function preview(prompt: string) {
+  if (prompt.length <= PROMPT_PREVIEW) return prompt;
+  const { text, files } = splitFiles(prompt);
+  return withFiles(
+    text.length > PROMPT_PREVIEW ? `${text.slice(0, PROMPT_PREVIEW)}…` : text,
+    files.map((f) => fileLink(f.jobId, f)).join("\n"),
+  );
+}
+// Whether the entity holds only the beginning of what the session was asked.
+export const promptIsCut = (prompt: string) =>
+  splitFiles(prompt).text.length > PROMPT_PREVIEW;
 
 export function sessionEntity(
   row: SessionRow,
   approvals: ApprovalRow[],
   // The session that continues this one (its child), when known.
   continuedById: string | null = null,
+  mayPublish = false,
 ) {
   return {
     type: "session" as const,
+    way: row.way,
+    crew: row.crew,
+    // The model a person chose for this work, instead of the agent's own.
+    chosenModel: row.chosenModel,
+    generation: row.generation,
+    startedBySessionId: row.startedBySessionId,
+    rootSessionId: row.rootSessionId ?? row.id,
+    taskCount: row.taskCount,
+    openTaskCount: row.openTaskCount,
+    ...(row.taskCount > 0 && { integratedItems: row.integratedItems }),
+    waitingForTasks: row.taskWait
+      ? { mode: row.taskWait.mode, until: row.taskWait.until }
+      : null,
+    agentCount: row.agentCount,
+    workingCount: row.workingCount,
     id: row.id,
     agentId: row.agentId,
     runnerId: row.runnerId,
@@ -401,27 +367,16 @@ export function sessionEntity(
     // The steering version it received (null before briefings existed).
     steeringVersion: row.steeringVersion ?? null,
     status: row.status,
-    // Why it is queued although a runner could run it, or held there.
-    waitingFor: row.waitingFor
-      ? {
-          runnerId: row.waitingFor.runnerId,
-          text: row.waitingFor.text,
-          until: row.waitingFor.until ?? row.waitingFor.notBefore ?? null,
-        }
-      : null,
+    waitingFor: waitEntity(row.waitingFor),
     readOnly: row.readOnly,
     title: row.title,
-    prompt:
-      row.prompt.length > PROMPT_PREVIEW
-        ? `${row.prompt.slice(0, PROMPT_PREVIEW)}…`
-        : row.prompt,
+    prompt: preview(row.prompt),
     workItemId: row.workItemId,
     projectId: row.projectId,
     repositoryUrl: row.repositoryUrl,
     repositoryId: row.repositoryId,
     baseBranch: row.baseBranch,
     branch: row.branch,
-    ...(row.jobUrl && { jobUrl: row.jobUrl }),
     ...(row.headSha && { headSha: row.headSha }),
     channelId: row.channelId,
     threadRootMessageId: row.threadRootMessageId,
@@ -429,16 +384,17 @@ export function sessionEntity(
     parentSessionId: row.parentSessionId ?? null,
     continuedById,
     resultSummary: row.resultSummary,
-    // Ended with no repository after changing files: none of it was kept.
-    discardedFiles: row.discardedFiles ?? null,
     pullRequestId: row.pullRequestId,
     pullRequestUrl: row.pullRequestUrl,
     error: row.error,
+    ...(row.generation > 0 && {
+      reason: row.nextReason,
+      parked: Boolean(row.parkedAt),
+      saved: Boolean(row.checkpointSha),
+    }),
+    ...(mayPublish && { mayPublish }),
     attempts: row.attempts,
     maxAttempts: row.maxAttempts,
-    // What its runs consumed together, as their harnesses reported it;
-    // null when none reported usage.
-    usage: sumUsage(Object.values(row.usage ?? {})),
     eventCount: row.eventSequence,
     // Pending questions only; answered ones are in the event log.
     approvals: approvals
@@ -501,11 +457,28 @@ export function responsibilityEntity(
 }
 export type ResponsibilityEntity = ReturnType<typeof responsibilityEntity>;
 
+export function memberEntity(row: typeof s.sessionMember.$inferSelect) {
+  const agent = { ...row.data };
+  delete agent.usage;
+  if ("beforeLoss" in agent) delete agent.beforeLoss;
+  return {
+    type: "sessionMember" as const,
+    sessionId: row.sessionId,
+    generation: row.generation,
+    ...agent,
+  };
+}
+export type SessionMemberEntity = ReturnType<typeof memberEntity>;
 export type FactoryEntity =
-  AgentEntity | RunnerEntity | SessionEntity | ResponsibilityEntity;
+  | SessionMemberEntity
+  | AgentEntity
+  | RunnerEntity
+  | SessionEntity
+  | ResponsibilityEntity;
 
 // One row of the event log as the browser reads it.
 export type SessionEventRow = {
+  readonly memberId?: string | null;
   readonly sessionId: string;
   readonly sequence: number;
   readonly type: string;

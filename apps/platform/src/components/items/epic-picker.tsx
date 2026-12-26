@@ -119,7 +119,7 @@ export function EpicPicker({
           placeholder="Search for a parent…"
           autoComplete="off"
           spellCheck={false}
-          className="h-8 min-w-0 flex-1 bg-transparent text-[13px] text-ellipsis outline-none placeholder:text-muted-foreground touch:text-base"
+          className="h-8 min-w-0 flex-1 bg-transparent text-[13px] text-ellipsis outline-none placeholder:text-muted-foreground touch:text-base touch:placeholder:text-[13px]"
           onFocus={show}
           onClick={show}
           onKeyDown={(event) => {

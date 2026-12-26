@@ -20,6 +20,7 @@ import { MarkdownEditor } from "@lictory/platform/components/editor/markdown-edi
 import { Kbd, SectionLabel } from "@lictory/ui/primitives";
 import { Markdown } from "@lictory/platform/components/items/markdown";
 import { RevisionDiff } from "@lictory/ui/diff";
+import { useParts } from "@lictory/platform/components/workspace/provider";
 import { useItem } from "@lictory/platform/components/items/item-context";
 import { PageSkipLink } from "@lictory/platform/components/shell/skip-links";
 import {
@@ -42,6 +43,7 @@ import {
   keyboardSelect,
   keyboardSelectionHint,
 } from "@lictory/platform/lib/keyboard-selection";
+import { sendKeys } from "@lictory/platform/lib/shortcuts";
 
 type Mode = "read" | "edit";
 
@@ -50,6 +52,7 @@ export function Specification({
   setMode,
   onQuote,
   onSuggest,
+  shown,
 }: {
   mode: Mode;
   setMode: (mode: Mode) => void;
@@ -57,9 +60,12 @@ export function Specification({
   onQuote: (draft: QuoteDraft) => void;
   // Suggests a change of the selected text (reviewable specifications).
   onSuggest?: (draft: QuoteDraft) => void;
+  // The tab with this text is open: its skip link has somewhere to go.
+  shown: boolean;
 }) {
   const { current, readOnly, canEdit, memberName, reviewable, entities } =
     useItem();
+  const { work } = useParts();
   const mainDraft = useSpecificationDraft();
   const sectionRef = useRef<HTMLElement>(null);
   if (!current) return null;
@@ -72,36 +78,44 @@ export function Specification({
         (c) => c.id === p.mergedCommitId && c.revisionId === current.id,
       ),
   );
+  // Closing the editor removes what had the focus; the text takes it, so the
+  // keyboard goes on from here and not from the top of the page.
+  const closeEditor = () => {
+    setMode("read");
+    sectionRef.current?.focus({ preventScroll: true });
+  };
   // Plain work (tasks, bugs) has a description that is edited directly; only
   // specifications are reviewed through suggestions and anchored discussions.
   return (
-    <section ref={sectionRef}>
+    <section ref={sectionRef} tabIndex={-1} className="outline-none">
       {/* A keyboard reviewer's way past the item list and the header,
           straight to the text (or its editor). */}
-      <PageSkipLink
-        label={reviewable ? "Skip to specification" : "Skip to description"}
-        target={() => {
-          const section = sectionRef.current;
-          // The reader, else the editor, else the empty text's "start
-          // writing" button, in that order (not document order).
-          for (const selector of [
-            "[data-spec-root]",
-            '[contenteditable="true"]',
-            "textarea",
-            "[data-spec-empty]",
-          ]) {
-            const element = section?.querySelector<HTMLElement>(selector);
-            if (element) return element;
-          }
-          return section;
-        }}
-      />
+      {shown && (
+        <PageSkipLink
+          label={reviewable ? "Skip to specification" : "Skip to description"}
+          target={() => {
+            const section = sectionRef.current;
+            // The reader, else the editor, else the empty text's "start
+            // writing" button, in that order (not document order).
+            for (const selector of [
+              "[data-spec-root]",
+              '[contenteditable="true"]',
+              "textarea",
+              "[data-spec-empty]",
+            ]) {
+              const element = section?.querySelector<HTMLElement>(selector);
+              if (element) return element;
+            }
+            return section;
+          }}
+        />
+      )}
       <div className="mb-2 flex items-center gap-2">
         <SectionLabel>
           {reviewable ? "Specification" : "Description"}
         </SectionLabel>
         <span className="min-w-0 truncate text-xs text-muted-foreground">
-          Revision {current.number} ·{" "}
+          {work && <>Revision {current.number} · </>}
           {mergedFrom && mergedFrom.authorId !== current.authorId
             ? `${memberName(mergedFrom.authorId)}'s proposed change, applied by ${memberName(current.authorId)}`
             : memberName(current.authorId)}{" "}
@@ -140,9 +154,9 @@ export function Specification({
           onEdit={() => canEdit && setMode("edit")}
         />
       ) : reviewable ? (
-        <LiveEditor onDone={() => setMode("read")} />
+        <LiveEditor onDone={closeEditor} />
       ) : (
-        <Editor mode={mode} onDone={() => setMode("read")} />
+        <Editor onDone={closeEditor} />
       )}
     </section>
   );
@@ -755,7 +769,7 @@ function SaveRevision({
           {pending === "saving"
             ? `Saving revision ${next}…`
             : `Save revision ${next}`}
-          <Kbd>⌘↵</Kbd>
+          <Kbd>{sendKeys}</Kbd>
         </Button>
       </div>
       {error && (
@@ -774,8 +788,10 @@ function SaveRevision({
 // Plain work items (no specification): the description is edited directly.
 // Saving creates a revision against the exact base; if the base moved while
 // typing the user sees a diff, never a merge.
-function Editor({ mode, onDone }: { mode: "edit"; onDone: () => void }) {
+function Editor({ onDone }: { onDone: () => void }) {
   const { current, mutate, base, revisions, item } = useItem();
+  // Without Work & Spaces there are no revisions to name.
+  const { work } = useParts();
   const [baseRevision] = useState(current!);
   const [content, setContent] = useState(current?.content ?? "");
   const [summary, setSummary] = useState("");
@@ -807,8 +823,10 @@ function Editor({ mode, onDone }: { mode: "edit"; onDone: () => void }) {
       {conflicted && (
         <div className="space-y-2 rounded-md border border-warning/40 bg-warning/10 p-3 text-[13px]">
           <p>
-            Revision {current.number} was saved while you edited revision{" "}
-            {baseRevision.number}. Your text is kept.
+            {work
+              ? `Revision ${current.number} was saved while you edited revision ${baseRevision.number}.`
+              : "Someone else saved this while you were writing."}{" "}
+            Your text is kept.
           </p>
           <RevisionDiff before={content} after={current.content} />
           <Button
@@ -819,7 +837,9 @@ function Editor({ mode, onDone }: { mode: "edit"; onDone: () => void }) {
               onDone();
             }}
           >
-            Discard my edits and load revision {current.number}
+            {work
+              ? `Discard my edits and load revision ${current.number}`
+              : "Discard my edits and load theirs"}
           </Button>
         </div>
       )}
@@ -833,11 +853,11 @@ function Editor({ mode, onDone }: { mode: "edit"; onDone: () => void }) {
         onValueChange={setContent}
         onSubmit={() => void submit()}
         onEscape={onDone}
-        aria-label="Specification"
-        placeholder="Intent, expected behavior, failure behavior, acceptance criteria. Type / for blocks"
+        aria-label="Description"
+        placeholder="What should happen, and how to tell that it does. Type / for blocks"
         minHeight="20rem"
       />
-      {mode === "edit" && (
+      {work && (
         <Input
           value={summary}
           onValueChange={setSummary}
@@ -855,8 +875,8 @@ function Editor({ mode, onDone }: { mode: "edit"; onDone: () => void }) {
           onClick={() => void submit()}
           disabled={pending || conflicted}
         >
-          {`Save revision ${(revisions[0]?.number ?? 0) + 1}`}
-          <Kbd>⌘↵</Kbd>
+          {work ? `Save revision ${(revisions[0]?.number ?? 0) + 1}` : "Save"}
+          <Kbd>{sendKeys}</Kbd>
         </Button>
       </div>
       {error && (
@@ -864,11 +884,6 @@ function Editor({ mode, onDone }: { mode: "edit"; onDone: () => void }) {
           {error}
         </p>
       )}
-      <p className="text-xs text-muted-foreground">
-        {mode === "edit"
-          ? "Saving marks existing approvals outdated and re-requests reviews."
-          : "An assigned reviewer merges it as the next revision."}
-      </p>
     </div>
   );
 }

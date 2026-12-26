@@ -11,7 +11,7 @@ description: >-
 inputs:
   subjects:
     description: >-
-      JSON object from `bun run release assemble`: for api, proxy, migrate and
+      JSON object from `bun run release assemble`: for api, proxy, migrate, machine and
       ops, the repository ("name") and index digest ("digest").
     required: true
 
@@ -29,7 +29,7 @@ runs:
       # workflow run (OIDC), recorded in the Rekor transparency log.
       run: |
         set -euo pipefail
-        for name in api proxy migrate ops; do
+        for name in api proxy migrate ops machine; do
           reference=$(jq -er --arg name "$name" '.[$name] | "\(.name)@\(.digest)"' <<<"$SUBJECTS")
           cosign sign --yes "$reference"
         done
@@ -62,5 +62,12 @@ runs:
       with:
         subject-name: ${{ fromJSON(inputs.subjects).ops.name }}
         subject-digest: ${{ fromJSON(inputs.subjects).ops.digest }}
+        push-to-registry: "true"
+        create-storage-record: "false"
+    - name: Attest the machine image
+      uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6 # v4.2.2
+      with:
+        subject-name: ${{ fromJSON(inputs.subjects).machine.name }}
+        subject-digest: ${{ fromJSON(inputs.subjects).machine.digest }}
         push-to-registry: "true"
         create-storage-record: "false"

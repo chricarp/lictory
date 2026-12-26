@@ -17,7 +17,7 @@ function Connected({ bridge }: { bridge: DesktopBridge }) {
     bridge,
     organizations.map((o) => o.id),
   );
-  // The app's server switcher shows the organization rather than the host
+  // The app's server list shows the organization rather than the host
   // when the person belongs to exactly one here (once that is known).
   const only = organizations.length === 1 ? organizations[0]!.name : null;
   useEffect(() => {

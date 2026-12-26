@@ -22,6 +22,8 @@ export function statusChangeBlocker(
   if (
     !project ||
     !type ||
+    // Nothing gates a specification while Work & Spaces is off.
+    directory.parts?.work === false ||
     !from ||
     !to ||
     project.readinessPolicy !== "block" ||
