@@ -88,7 +88,7 @@ call them out in the pull request:
 - revisions, approvals, readiness checks and their semantics
 - Zero synchronization: `lictory_zero` publication, projections, mutators and
   locks
-- agent authority: scopes, credential brokering, claims, runners, autonomy
+- agent authority: scopes, credential brokering, claims, machines, autonomy
   policy and Autopilot merges
 - database schema and migrations (`drizzle/`)
 - external side effects: code hosts, Slack, email, AI providers

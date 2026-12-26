@@ -42,15 +42,15 @@ claim back with `alreadyHeld` instead of a conflict; nothing moves twice.
 The dispatcher sweeps claims whose lease ended and releases them
 (`expired`); until the sweep, the holder can still renew. A new claim of the
 same item sweeps an expired one first. A claim whose session is still
-queued (every runner busy, or none online) is renewed before either sweep
-(`renewQueuedSessionClaims`): waiting for a runner is not a failed
+queued (every machine busy, or none online) is renewed before either sweep
+(`renewQueuedSessionClaims`): waiting for a machine is not a failed
 attempt. It still ends with its session (canceled, failed), when a
 person releases it, or by its lease once the session is no longer queued.
 
 **People do not claim.** Claims are agents' leases (`agent_required`
 otherwise); people assign items to themselves. Litto does not claim delivery
 work. External MCP agents claim with their access token as the agent
-identity, so external agents use the same loop as runner agents.
+identity, so external agents use the same loop as machine agents.
 
 ### Claimability
 
@@ -171,7 +171,7 @@ One row per project (`autonomy_policy`; none means Assist):
 | Field                   | Meaning                                                                                      |
 | ----------------------- | -------------------------------------------------------------------------------------------- |
 | `level`                 | Assist (people start every session), Build (the dispatcher starts sessions), Autopilot       |
-| `implementerAgentIds`   | Runner agents the dispatcher starts sessions for                                             |
+| `implementerAgentIds`   | Machine agents the dispatcher starts sessions for                                            |
 | `reviewerAgentId`       | The agent whose approval of a pull request's head commit counts as code review               |
 | `maxConcurrentSessions` | Most live claims the dispatcher fills the project up to (agents' own claims count too)       |
 | `reportingChannelId`    | Optional channel where dispatched sessions post their card and agent questions are announced |
@@ -185,7 +185,7 @@ Only project and organization administrators set it, in the browser
 its own autonomy). Every change writes the configuration audit with the
 previous policy, and the settings page restores an earlier version as a new
 one. Saving validates against the Factory's agents: implementers must be
-runner agents whose scope includes the project, acting for people who can
+machine agents whose scope includes the project, acting for people who can
 change properties there. Optimistic concurrency (`expectedVersion`) refuses
 a save over a newer policy.
 
@@ -255,11 +255,11 @@ work.
 
 `runDispatcher` (`claims/dispatcher.ts`) is deterministic worker code (the
 `factory` job, every `WORKER_FACTORY_INTERVAL_MS`, default one minute, while
-there are live claims or a Build or Autopilot project with a runner online,
+there are live claims or a Build or Autopilot project with a machine online,
 and woken by the `factory` work signal: policy and claim changes, and
 accepting an item's delivery scope, so accepted work is dispatched within
 seconds rather than at the next round). It only visits organizations with
-live claims, or a project on Build or Autopilot and a runner online
+live claims, or a project on Build or Autopilot and a machine online
 (`AgentDirectory.mayRun`; without one nothing could be reserved), so idle
 organizations cost nothing. Per organization, under its lock:
 
@@ -271,12 +271,12 @@ organizations cost nothing. Per organization, under its lock:
    fails.
 4. For each Build or Autopilot project: reserve claimable items in rank
    order up to `maxConcurrentSessions`, each for the least busy implementer,
-   as `starting` claims. Only implementers an online runner can run are
-   chosen (the `AgentDirectory`'s `runnable`: the runner side's own rule,
+   as `starting` claims. Only implementers an online machine can run are
+   chosen (the `AgentDirectory`'s `runnable`: the machine side's own rule,
    `runnerCanRun`); with none, nothing is reserved and the items wait in the
-   queue rather than being started and backed off. Runner capacity is not
+   queue rather than being started and backed off. Machine capacity is not
    counted: the policy's limit is the cap, and a session queued behind busy
-   runners keeps its claim until a slot frees. Nor is an implementer chosen
+   machines keeps its claim until a slot frees. Nor is an implementer chosen
    once its queued and working sessions reach its own limit of sessions at
    once (`spareSessions`, [factory limits](factory.md#limits)); follow-ups
    (step 3) draw on the same count first. Work a person owns stays theirs: an item assigned
@@ -313,7 +313,7 @@ back (`claims/follow-up.ts`), so the factory does not stop where a person
 would push a fix. A claim gets a follow-up when, at a dispatcher run:
 
 - its project is on **Build or Autopilot** and the policy still names its
-  agent as an implementer it can start, which an online runner can run
+  agent as an implementer it can start, which an online machine can run
   (Assist: people start every session, by hand as before);
 - the claim is `active` and its session has completed, and so has the
   newest session continuing it, if a person continued it (none is queued,
@@ -346,7 +346,7 @@ person's continuation is not a round: rounds count only the dispatcher's
 `claim_follow_up` entries, so the head that continuation pushes is followed
 up like any other. Its commits update the same pull request (Code opens nothing
 for another session's branch). The started session becomes the claim's
-session, so the claim follows it: renewed while it is queued for a runner
+session, so the claim follows it: renewed while it is queued for a machine
 (like a first dispatch, waiting is not a failure, plans no other follow-up
 and uses no round), kept for delivery when it completes, released when it
 fails or a person cancels it. Like any dispatched session, a failed or
@@ -421,7 +421,7 @@ network service. The Factory's implementations are described in
 The other direction is not a port: the Factory calls
 `claims/session-follow.ts` after its own writes commit (claims take the
 exclusive lock its shared-lock writes never upgrade to).
-`renewSessionClaims` keeps the claim of a session whose runner renewed its
+`renewSessionClaims` keeps the claim of a session whose machine renewed its
 lease (at most every five minutes). `followSessionEnd` releases the claim of
 a failed (`session_failed`, a failed dispatch attempt) or canceled
 (`session_canceled`, held until someone retries) session and returns the

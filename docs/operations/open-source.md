@@ -83,7 +83,7 @@ snapshot in a Markdown file as evidence that protection is enabled.
   and [website credentials](websites.md#github-configuration). Restrict the
   optional `desktop-signing` environment, which holds the desktop app's
   signing certificates, to `main` and `release/*`
-  ([runner and desktop app](releases.md#runner-and-desktop-app)).
+  ([machine and desktop app](releases.md#machine-and-desktop-app)).
 - Secret scanning, push protection and private vulnerability reporting are on.
   Keep dependency and security alerts enabled. Verify who receives reports; the
   code of conduct documents the sole-maintainer reporting limitation.

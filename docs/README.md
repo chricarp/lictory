@@ -47,7 +47,7 @@ Read these three first:
 - [The software factory](./internals/software-factory.md): channels, agents,
   agent sessions, machines, claims, autonomy policy, code hosts and the
   desktop app, and what text and agents can never do
-- [The Factory](./internals/factory.md): agents (owner ∩ scope), runners,
+- [The Factory](./internals/factory.md): agents (owner ∩ scope), machines,
   agent sessions, the machine protocol, leases, credential brokering and
   isolation
 - [Claims, autonomy and the Definition of Done](./internals/claims.md):
@@ -129,7 +129,7 @@ Read these three first:
   scenes, empty states and asset delivery
 - [The desktop app](./internals/desktop.md): the Electron shell for
   self-hosted servers, its security model, the bridge with the web app,
-  deep links, updates, packaging and the personal runner
+  deep links, updates and packaging
 - [Accessibility](./internals/accessibility.md): the WCAG 2.2 AA target,
   automated lint and browser checks, and known gaps
 

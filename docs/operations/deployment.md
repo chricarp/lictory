@@ -486,7 +486,7 @@ runs every five minutes and alerts on public route failures (the app's
 above 80 %, unhealthy or stopped containers, a lagging, lost or orphaned
 replication slot, `pg_wal` above 6 GB, failed or stuck AI runs, failed or
 overdue notification events and email, automatic cycles overdue by
-two hours, offline organization runners, agent sessions no online runner can
+two hours, offline machines of an organization, agent sessions no online machine can
 take (or stuck in assigned), suspended or failing agent event subscriptions,
 refused Slack tokens and failed or stalled Slack events and mirrored messages,
 and a backup older than 30 hours
@@ -543,8 +543,8 @@ Production runs one copy of each service. Whether a service can run as
 several replicas depends on whether its state lives in PostgreSQL:
 
 - **`api`: yes.** Sessions, authentication rate limits and domain state are in
-  PostgreSQL. The MCP and runner request limits are token buckets in each
-  process, so each replica allows a token or runner its full rate. Each replica LISTENs for presence and inbox signals, so an
+  PostgreSQL. The MCP and machine request limits are token buckets in each
+  process, so each replica allows a token or machine its full rate. Each replica LISTENs for presence and inbox signals, so an
   `/api/events` stream on one replica receives events caused by writes on
   another. Streams end after four minutes and reconnect to any replica.
   For live workspaces and plan sign-in, set `LICTORY_MACHINE_TUNNELS` on

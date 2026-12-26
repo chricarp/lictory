@@ -27,7 +27,7 @@ Three append-only tables, all scoped to one organization, are read together:
 - **Access** (who and what can act or read): `access_token.created`
   (access, prefix, expiry) and `access_token.revoked` (a token acts for its
   owner in every organization the owner belongs to, so each of those
-  organizations records it); agents, their scope and archive; runner
+  organizations records it); agents, their scope and archive; machine
   registration and revocation; private channels and their members; Slack
   connections and channel links; agent event webhooks and subscriptions.
 - **Two-factor**: `two_factor.requirement_changed` (with the previous value)

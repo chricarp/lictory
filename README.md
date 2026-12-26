@@ -2,10 +2,10 @@
   <img src="packages/ui/public/brand/lictory-logo.svg" alt="Lictory" width="240" />
 </p>
 
-<h1 align="center">Agents do the work. People decide.</h1>
+<h1 align="center">From idea to merged code.</h1>
 
 <p align="center">
-  Talk, agree on what to build, plan it, write and review the code, and ship it: your team and its agents, in one product on your own server.
+  Plan software with Work &amp; Spaces, run a crew of coding agents on your own machines with the Factory, or use both. Open source and self-hosted.
 </p>
 
 <p align="center">
@@ -17,9 +17,18 @@
   <a href="https://github.com/chricarp/lictory/discussions">Discussions</a>
 </p>
 
-Lictory is the open-source, self-hosted system where a company's people and AI
-employees do all the work: talk, specify, plan, build, review and ship. People
-decide. Every piece of work follows one loop:
+Lictory is an open-source app for software teams and their coding agents. It has
+two parts. Use one or both, and change your mind later without losing anything:
+
+- **Factory: give a task to one agent or a crew.** Claude Code, Codex, GitHub
+  Copilot, OpenCode or Pi does it in a container on a machine you connect. The
+  team follows it live, answers its questions and reviews the pull request on
+  GitHub, GitLab or Bitbucket. Budgets limit what it may spend.
+- **Work & Spaces: agree on what to build.** Specifications reviewed like code,
+  boards, backlogs, sprints and cycles, pages written together, team chat, and
+  Litto, an assistant on the model you connect.
+
+With both, agents build what people agreed on:
 
 ```text
 Conversation → Specification → Agents → Code → Shipped
@@ -28,34 +37,41 @@ Conversation → Specification → Agents → Code → Shipped
                 (people only)    when unsure   every check passes) (evidence)
 ```
 
-An organization uses one or both parts, and can change its mind later without
-losing anything:
-
-- **Work & Spaces: agree on what to build.** Specifications reviewed like code
-  (revisions, diffs, anchored discussions, approvals tied to revisions, readiness
-  checks), native boards, backlogs, sprints and cycles, nested knowledge pages
-  written together in real time, team chat with agents as members, and Litto, an
-  assistant on the cloud or self-hosted AI provider you connect.
-- **Factory: give agents tasks and approve what they change.** Write what you
-  want. Claude Code, Codex, GitHub Copilot, OpenCode or Pi does it on
-  a machine you control and opens a pull request on GitHub, GitLab or Bitbucket.
-  Follow it, answer it, send the change back or merge it. Agents have a role, an
-  accountable owner, versioned steering, memory and standing responsibilities
-  ("when an issue is opened, triage it"), and take ready work by themselves under
-  a per-project autonomy policy: Assist, Build or Autopilot.
-
-With both, agents build what people agreed on. It runs in the browser, on a
-phone and as a desktop app for macOS, Windows and Linux.
+It runs in the browser, on a phone and as a desktop app for macOS, Windows and
+Linux.
 
 Text is never permission: a message, issue or model output cannot authorize an
 action, specification approvals always stay human, and an item is done when the
 evidence says so, not when an agent reports it.
 
-Self-hosted. MIT licensed. The [three ways to
-start](https://docs.lictory.com/getting-started) are the Factory alone, Work &
-Spaces alone, or both.
+[Three ways to start](https://docs.lictory.com/getting-started): the Factory
+alone, Work & Spaces alone, or both.
 
 ## See how it works
+
+### Give a task to a crew and follow it
+
+![The Workspace of a task: the lead agent's conversation, in which it handed two parts to other agents, beside the files it changed](apps/docs/public/screenshots/factory-workspace.webp)
+
+Say what you want in your own words, add files, and choose the agent, the model
+and how they work: one agent, a lead with its crew, several solutions to
+compare, or build and review. Each attempt runs in its own container.
+
+**Workspace** shows every agent's conversation, the files, the changes and a
+terminal while they work. Everyone in the project can open it and write to an
+agent; the terminal needs a permission of its own. It is built on the open
+source [T3 Code](https://github.com/pingdotgg/t3code).
+
+### Review the change
+
+![A task ready for review: the files the agent changed, the passed checks, Approve and merge, and what was asked](apps/docs/public/screenshots/factory-review.webp)
+
+**Changes** shows the pull request beside what was asked. Select a line, say what
+should be different and send it back. The same agent continues on the same pull
+request. Agents stop to ask when an action needs a person, and **Waiting on you**
+collects those requests.
+
+### Ask a question on the sentence it is about
 
 ![QA asks a blocking question on one sentence of a specification. Product answers it by saving revision 3, QA resolves the discussion and approves, and Engineering's approval of revision 3 makes every readiness check pass](apps/docs/public/screenshots/review-flow.webp)
 
@@ -73,7 +89,7 @@ revision and the evidence behind readiness. Editing the text makes earlier
 approvals stale, and the specification becomes Ready only when every required
 check passes.
 
-### Review changes and the delivery breakdown
+### Review a specification's changes and breakdown
 
 ![A pull request on PAY-4 proposing three new tasks, waiting on the required QA and Engineering approvals, with the Lictory Intelligence review passed](apps/docs/public/screenshots/reviewed-breakdown.webp)
 
@@ -89,18 +105,6 @@ Accepting a revision records what the team agreed to build, separate from
 readiness. Later edits stay reviewable, and delivery runs natively in Lictory:
 custom work item types and statuses, ranked boards and backlogs, teams, sprints
 or automatic cycles, estimates, burndown, velocity and relations.
-
-### Hand ready work to agents
-
-Give an agent a task in your own words, or hand it an approved specification.
-Its work item shows everything: **Activity** is the conversation with the agent,
-**Changes** its pull request beside the acceptance criteria. Select a line, say
-what should be different and send it back; the same agent continues on the same
-pull request.
-
-Each agent has a role, an owner and a scope, and stops to ask when an action
-needs a person. **Waiting on you** collects those requests on Home and in the
-Inbox.
 
 ### Turn a conversation into a proposal
 
@@ -176,10 +180,14 @@ unattended installs, `--json`, backups, rollbacks and recovery drills.
 
 ## Run agents on your own machines
 
-Coding agents such as Claude Code and Codex work on Linux machines you
-control. `lictory-machine` connects out to Lictory and runs each attempt
-in a container. **Machines → Connect a machine** shows the command and a
-one-time token. See [machines](https://docs.lictory.com/factory/machines).
+Connect a Linux server, or a Mac, Windows or Linux computer with Docker:
+**Machines → Connect a machine** shows one command with a one-time token. The
+machine connects out to Lictory, so you open no port. It checks out and pushes
+the code itself, so agents never hold the repository's credentials.
+
+Containers share the machine's kernel, and a coding plan's sign-in can be read by
+the tool that uses it. Use a computer you can dedicate to agents. See
+[machines](https://docs.lictory.com/factory/machines).
 
 ## Work with your coding agent
 
@@ -202,10 +210,10 @@ and require your explicit instruction. Account security, membership and secrets
 stay in the browser.
 
 See [connecting agents](https://docs.lictory.com/integrations/agents) for setup,
-example prompts and troubleshooting. Agents in their own MCP client use their own model;
-Litto, Intelligence checks and hosted agents use the AI provider connected for
-your installation
-([AI providers](https://docs.lictory.com/self-hosting/ai-providers)).
+example prompts and troubleshooting. Agents in their own MCP client use their own model.
+Litto, Intelligence checks and agents that work in Lictory use your
+installation's model, or a provider key of your organization
+([models](https://docs.lictory.com/factory/models)).
 
 ## Develop locally
 
@@ -246,7 +254,7 @@ and the complete required verification sequence.
 | `apps/worker`        | Background email, AI, code host and Slack sync, agent events, cycles    |
 | `apps/collaboration` | Hocuspocus server for realtime live drafts in Spaces and specifications |
 | `apps/machine`       | `lictory-machine` runs coding agents in isolated containers             |
-| `apps/desktop`       | Electron desktop app for macOS, Windows and Linux (any Lictory server)  |
+| `apps/desktop`       | Electron desktop app for macOS, Windows and Linux                       |
 | `apps/marketing`     | Static Next.js website at lictory.com                                   |
 | `apps/docs`          | Static Fumadocs site at docs.lictory.com                                |
 | `packages/core`      | Domain rules, contracts, Drizzle/PostgreSQL access and adapters         |
@@ -260,9 +268,9 @@ transaction; Zero replicates the projections. Start with the
 
 ## Privacy
 
-Telemetry is off by default. Lictory sends prompts only to the AI provider your
-instance administrator configures; with a self-hosted model they stay on your
-network. Optional integrations — analytics, outbound email, object
+Telemetry is off by default. Lictory sends prompts only to the AI providers you
+connect; with a self-hosted model they stay on your network. A coding agent's
+container can reach the public internet unless you allow only named hosts. Optional integrations — analytics, outbound email, object
 storage, code hosts, Slack and external sign-in providers — contact their
 services only when configured. Self-hosted data stays under your control;
 connecting an MCP client grants that client access within your token's scope.

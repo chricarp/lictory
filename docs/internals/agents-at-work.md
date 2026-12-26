@@ -11,9 +11,9 @@ person, and every decision in the product remains a person's.
 The model comes from how Lictory itself is built: one person with a handful
 of agents, each with a role (an analyst reading the product dashboards every
 morning, a triager going through new GitHub issues, an on-call engineer
-watching the server, developers implementing ready work on a runner), steered
+watching the server, developers implementing ready work on a machine), steered
 from one place. This document holds the durable rules. Agents, sessions and
-runners are specified in [the Factory](factory.md); authority in
+machines are specified in [the Factory](factory.md); authority in
 [the software factory](software-factory.md#authority-what-text-and-agents-can-never-do).
 
 ## The four parts of the product an agent uses
@@ -23,7 +23,7 @@ runners are specified in [the Factory](factory.md); authority in
 | **Lictory Work**         | The agreed work: items, approved specifications, readiness, claims, the Definition of Done |
 | **Lictory Spaces**       | The team's written knowledge, read through knowledge search and pages                      |
 | **Lictory Intelligence** | Models, the organization, project and team context, and the agent's own memory             |
-| **Lictory Factory**      | Its identity, sessions, steering threads, runners and the hosted workplace                 |
+| **Lictory Factory**      | Its identity, sessions, steering threads, machines and the hosted workplace                |
 
 Channels are where people and agents talk; Code is where code work is
 evidenced. Neither changes what follows.
@@ -54,7 +54,7 @@ its project. Scope, not home, is authority.
 ## Roles you can hire
 
 Most agents hold one of a handful of well-known jobs, so "New agent" starts
-from a **role template**: Developer and Reviewer (on a runner), Issue
+from a **role template**: Developer and Reviewer (on a machine), Issue
 triager, Planner, On-call, Analyst and Scribe (in Lictory). A template is
 static data in core (`factory/roles.ts`), versioned, validated by a test
 (every trigger in the responsibility catalog, every text within the
@@ -215,13 +215,13 @@ the active responsibilities listening to them, and starts what it queued.
 A firing records the responsibility's version and how it was triggered;
 its status is one of:
 
-| Status    | Means                                                                   |
-| --------- | ----------------------------------------------------------------------- |
-| `pending` | queued; the worker starts its session (and retries it after a lease)    |
-| `started` | its session was created                                                 |
-| `skipped` | a limit held it back (a run still going, the hourly limit reached)      |
-| `refused` | it cannot run, with the reason (owner left, archived, no runner for it) |
-| `failed`  | starting it failed three times                                          |
+| Status    | Means                                                                    |
+| --------- | ------------------------------------------------------------------------ |
+| `pending` | queued; the worker starts its session (and retries it after a lease)     |
+| `started` | its session was created                                                  |
+| `skipped` | a limit held it back (a run still going, the hourly limit reached)       |
+| `refused` | it cannot run, with the reason (owner left, archived, no machine for it) |
+| `failed`  | starting it failed three times                                           |
 
 A refused or failed firing tells the person who set the responsibility
 (`responsibility_failed`, with the reason, linking to the agent's
@@ -243,7 +243,7 @@ The session's context says who ran it.
 
 Which agents hold responsibilities: those that run sessions (every kind
 except external agents, which bring their own loop, and Lictory
-Intelligence). A firing for a runner agent is refused while no runner
+Intelligence). A firing for a machine agent is refused while no machine
 reports its harness; for other kinds, while the instance has no usable model.
 
 The autonomy policy's dispatcher remains the way implementers take ready
@@ -254,9 +254,10 @@ the delivery loop runs by itself.
 
 An agent runs in one of two workplaces:
 
-- **On a runner** (`runner` agents): a coding harness (Claude Code, Codex,
-  another supported harness) on a machine the team controls, with a git worktree,
-  a shell and brokered repository credentials. For writing code and
+- **On a machine** (`runner` agents): a coding tool (Claude Code, Codex,
+  GitHub Copilot, OpenCode or Pi) in a container on a machine the team
+  controls, with a copy of the code and a shell. The machine keeps the
+  repository credentials. For writing code and
   operating machines.
 - **In Lictory** (`hosted` agents): the built-in model loop executed by
   Lictory's own worker with the organization's AI provider. Its tools are
@@ -274,7 +275,7 @@ run on the organization's selected model, within a step and time budget per sess
 concurrency limit per organization. A session whose model cannot be used
 fails before any content is sent.
 
-As built, Lictory's worker acts as a per-organization **hosted runner** that
+As built, Lictory's worker acts as a per-organization **hosted machine** that
 claims only hosted sessions, and the session's event log is its checkpoint:
 a session waiting on a person holds no process (it is parked, so no lease
 expires), and a session whose worker stopped resumes from the log without
@@ -302,7 +303,7 @@ agent page says so.
 **The token.** Optional, a static header value: a bearer token or a custom
 header (`X-API-Key`). It is encrypted with the credentials module, bound to
 the organization and the connector, never returned by any query, never in a
-projection, never sent to browsers or runners. It is sent only to the
+projection, never sent to browsers or machines. It is sent only to the
 server it was entered for: moving a connector to another origin needs the
 token again. URLs are shown in full to administrators only, since some
 servers put a key in the URL.
@@ -321,7 +322,7 @@ so an outage never undoes choices.
 
 **Who may be given one.** Only agents that work in Lictory (`hosted`
 agents). Administrators may limit a connector to named agents, or to agents
-whose scope lies inside listed projects. Runner agents are out of scope:
+whose scope lies inside listed projects. Machine agents are out of scope:
 their harness configures its own MCP servers on the machine it runs on, as
 external agents do.
 
@@ -366,5 +367,5 @@ is safe.
 Agents, roles, steering, memory and responsibilities are configuration that
 stays readable and editable whatever the provider does. When the instance's
 model cannot be used, hosted sessions and their responsibilities fail with
-the reason; runner agents keep running on their runners with their own
-harness credentials.
+the reason; machine agents keep running on their machines with their own
+model connections.

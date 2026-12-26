@@ -49,7 +49,7 @@ rendered state with seeded data:
 - the shell and the factory loop, in light **and dark**: Home and the Inbox
   holding an agent's request, the channels index, a channel whose thread holds a
   live session card with its request, the Agents and Machines pages and a work
-  item with its session; a real runner with the scripted harness drives the
+  item with its session; a real machine with the scripted harness drives the
   session
 - Code: the code host settings, the pull request list, a pull request with
   failing checks (conversation and files) and the item it delivers
@@ -61,11 +61,10 @@ rendered state with seeded data:
 
 **The desktop app's own screens** (`apps/desktop/tests/smoke.spec.ts`, run
 by hand with the Electron binary, see [the desktop app](desktop.md#tests)):
-the connect screen and its error, the server rail with a named server and
-its unread badge, add a server, settings, the offline top bar and the
-unavailable-server screen; a Tab trail of the connect screen and the shell
-checks that every stop is named ("HF Harborline Freight, 3 unread, Ctrl+1",
-"Add a server", "Settings") and shows its ring. Electron windows cannot open the extra
+the welcome screen and its error, **Servers**, adding a server, the notice of
+news on another server, settings, the offline top bar and the
+unavailable-server screen; a Tab trail checks that every stop is named and
+shows its ring. Electron windows cannot open the extra
 page axe uses to combine frames, so they run with the helper's `singlePage`
 option (the shell page has no frames).
 

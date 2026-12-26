@@ -188,7 +188,7 @@ in Account settings (the 401 says both). Only a SHA-256 hash is stored; tokens
 are `read` or `write`, may expire and are revoked immediately. Requests with a
 foreign `Origin` are refused. Each token has a token bucket of JSON-RPC messages
 (300 at once, refilled at 5 per second; a batch counts each message, and a batch
-of more than 300 is refused with `413`) in each API process, like the runner
+of more than 300 is refused with `413`) in each API process, like the machine
 protocol's; over it, the answer is `429` with `Retry-After` and a JSON-RPC error
 naming the wait. With several replicas a token can reach that rate on each: the
 limit stops runaway loops, it is not a quota.
