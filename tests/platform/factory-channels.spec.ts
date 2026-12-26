@@ -107,7 +107,12 @@ test("a person asks an agent in a channel, steers it and approves in the thread 
     kind: "Write",
     file_path: "CHANGES.md",
   });
-  await expect(panel.getByText("Got it: Mention the v2 API.")).toBeVisible();
+  // The session's card may repeat its latest words.
+  await expect(
+    panel
+      .getByRole("paragraph")
+      .filter({ hasText: "Got it: Mention the v2 API." }),
+  ).toBeVisible();
 
   // It asks for approval. The session's card holds the request, with its
   // context, beside the state that says it waits: one place to decide. The
